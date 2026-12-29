@@ -14,6 +14,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { shownFile, SHOWN_MAX } from "../agents/shown.ts";
 import { agentEnv } from "../agents/turn.ts";
 import { FsError, type Place } from "../files/place.ts";
+import { OLDEST } from "../kernels/copy.ts";
 import { regularBytes } from "../files/regular.ts";
 import type { registerFileTools } from "./file-tools.ts";
 import type { ToolImage, ToolTable } from "./table.ts";
@@ -28,8 +29,8 @@ export type CheckToolsOptions = {
   placeName: () => string;
   /** the host's working folder */
   work: string;
-  /** the sagebrush command (kernels.ts sagebrushCommand); null: none here */
-  command: () => string[] | null;
+  /** the sagebrush command, or why it isn't run (kernels.ts commandHere); both null: none here */
+  command: () => { cmd: string[] | null; refused: string | null };
   /** whether the conversation's agent is held back (any mode but the default) */
   held: (chat: string) => boolean;
   /** a file shown in the conversation's running turn; false: none runs */
@@ -47,8 +48,9 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
 
   /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
   function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
-    const cmd = o.command();
-    if (!cmd) throw new FsError("the sagebrush program isn't on this host, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)");
+    const { cmd, refused } = o.command();
+    if (refused) throw new FsError(`this can't be done here, and the person has to change it: ${refused}`);
+    if (!cmd) throw new FsError(`the sagebrush program isn't on this host${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)`);
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {

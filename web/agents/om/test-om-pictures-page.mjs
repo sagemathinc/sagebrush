@@ -200,7 +200,7 @@ try {
   // ---- what its Python saves: an SVG and a picture, there again after a reload; a % in a name
   await typed(`RUN ${JSON.stringify("import matplotlib.pyplot as plt\nplt.plot([3, 2, 1], linewidth=5)\nplt.savefig('blue.svg')\nplt.savefig('blue.png')\nplt.close()")}`);
   const v1 = await go(180000), vw = words(v1.at(-1).messages.findLast((m) => m.role === "tool")), vp = pics(v1.at(-1)), vs = await Promise.all(vp.slice(-2).map(look));
-  ok("P-svg", /shown to you, in this order: [^\]]*blue\.svg, [^\]]*blue\.png/.test(vw) && vs.every((p) => p.w > 200 && p.ink > 500 && p.clear === 0), "an SVG its Python saves is drawn and sent, as a PNG is", [vw.slice(-400), vs]);
+  ok("P-svg", /pictures after this, in this order: [^\]]*blue\.svg, [^\]]*blue\.png/.test(vw) && vs.every((p) => p.w > 200 && p.ink > 500 && p.clear === 0), "an SVG its Python saves is drawn and sent, as a PNG is", [vw.slice(-400), vs]);
   await sleep(500); await open("&ui=next", null);
   await until(`/reply \\d+ end/.test(document.getElementById('log').innerText)`);
   await paste(60, 30, "#00c000", "95% CI.png"); await paste(60, 30, "#c000c0", "score%20plot.png"); await paste(60, 30, "#c0c000", "score plot.png");

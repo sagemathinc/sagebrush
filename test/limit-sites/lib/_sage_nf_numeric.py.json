@@ -1,0 +1,6 @@
+{
+ "lib/_sage_nf_numeric.py :: power :: raise NotImplementedError(\"use an exact integer for an integral real exponent\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ }
+}

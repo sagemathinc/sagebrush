@@ -22,23 +22,29 @@ export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "
   const program = agentName(k);
   return async (say) => {
     if (await programs.findAsync(k)) return;
-    let last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
-    const tell = () => {
+    let bytes = -1, last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
+    const tell = (edge = false) => {
       clearTimeout(later); later = undefined;
-      // (each percent or MB once, and not many a second: these are kept in the conversation's log)
-      const p = at!, now = `${p.step} ${p.total ? Math.floor((p.got / p.total) * 100) : ""} ${MB(p.got)}`;
-      if (now === last) return;
+      // One log entry per percent or MB, whichever is finer. Keep exact first and final counts too.
+      const p = at!, unit = p.total ? Math.min(1e6, p.total / 100) : 1e6;
+      const now = `${p.step} ${Math.floor(p.got / unit)} ${p.total}`;
+      if (now === last && (!edge || bytes === p.got)) return;
+      bytes = p.got;
       last = now; said = Date.now();
       say({
         type: "model_prep", state: "load", program, step: p.step,
-        text: p.step === "unpack" ? `Unpacking ${program}` : `Installing ${program}${p.total ? ` (${MB(p.total)} MB)` : ""}`,
+        text: p.step === "unpack" ? `Installing ${program}` : `Downloading ${program}${p.total ? ` (${MB(p.total)} MB)` : ""}`,
         ...(p.step === "download" ? { done: p.got, ...(p.total ? { total: p.total, frac: Math.min(1, p.got / p.total) } : {}) } : {}),
       });
     };
     return programs.install(k, (p) => {
+      // Even a download faster than SAY_MS should show bytes. Send the first immediately and
+      // flush the last before installation, including when the registry gave no total.
+      if (at && at.step !== p.step) tell(true);
+      const first = p.step === "download" && p.got > 0 && !at?.got;
       at = p;
-      const wait = last.startsWith(p.step) ? said + SAY_MS - Date.now() : 0;
-      if (wait <= 0) tell(); else later ??= setTimeout(tell, wait);
+      const wait = !first && last.startsWith(p.step) ? said + SAY_MS - Date.now() : 0;
+      if (wait <= 0) tell(first); else later ??= setTimeout(() => tell(), wait);
     }).finally(() => clearTimeout(later)).catch((e: InstallError) => { throw new Error(`Couldn't install ${program}: ${e.brief ?? e.message}`); });
   };
 }
@@ -70,7 +76,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     }
     // (its agent's own start of the turn isn't said twice: a page takes it to mean that what was queued runs now)
     try { real = begin((e) => { if (e.type !== "turn_started") emit(e); }); }
-    catch (e) { say({ type: "turn_error", code: "start", message: String((e as Error)?.message ?? e).slice(0, 2000) }); return end("error"); }
+    catch (e) { say({ type: "turn_error", code: "start", message: String((e as Error)?.message ?? e).slice(0, 2000), kind: "program" }); return end("error"); }
     void real.done.then(finish);
   })();
   return {
