@@ -14,7 +14,7 @@ import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CA
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
-import { handoverOf } from "../src/agents/openmodel/driver.ts";
+import { fitSaid, handoverOf, handoverRoom } from "../src/agents/openmodel/driver.ts";
 import { cutLine, LATE_STOP } from "../src/chats/endings.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -25,6 +25,8 @@ const home = tempHome();
 process.env.SB_OPENMODEL_RETRY_MS = "20";
 const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8);
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
+
+const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => x.text ?? "").join("") : "");
 
 await part("words, the store, the tools", async () => {
 // ================= words, prompts, the loop's helpers
@@ -46,15 +48,48 @@ const big = systemFor({ identity: "I", standing: "S", small: false, strict: fals
 ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/.test(big) && /\\newcommand/.test(big) && lean.length < big.length * 0.75 && !/newcommand/.test(lean) && /strict mode/.test(lean), "the prompt: the rules learned in use; a lean one for small models; strict mode said", { big: big.length, lean: lean.length });
 
 {
+  // (what fits goes whole, message by message; else old answers are shortened first, then old questions, then left out)
+  const say = (role, text) => ({ role, content: role === "user" ? text : [{ type: "text", text }] }), long = (w, n) => `${w}-begins ${"x".repeat(n - 2 * w.length - 14)} ${w}-ends`;
+  const q = long("Q", 4353), one = handoverOf([say("user", q), say("assistant", "ok")]);
+  ok(q.length === 4353 && one.messages[0].content === q && one.messages[0].role === "user" && one.messages[1].role === "assistant" && !one.cut && !/left out/.test(one.head), "a long question goes over whole, its end too, as a message of the person's, the answer as the model's", one.head);
+  const by = { q: "person", a: "agent" }, L = ["q1", "a1", "q2", "a2", "q3", "a3"].map((w) => ({ by: by[w[0]], text: w === "a3" ? "yes" : long(w, 3000) })), size = (l) => l.reduce((n, x) => n + x.text.length, 0);
+  const has = ({ said }) => ["q1", "a1", "q2", "a2", "q3", "yes"].map((w) => { const x = said.find((x) => x.text.startsWith(w)); return !x ? "gone" : /left out/.test(x.text) ? "short" : "whole"; }).join();
+  const all = fitSaid(L, 15_003), less = fitSaid(L, 15_002);
+  ok(size(L) === 15_003 && !all.cut && has(all) === "whole,whole,whole,whole,whole,whole" && less.cut && has(less) === "whole,short,whole,whole,whole,whole", "just fits: whole; one character too many: only the oldest answer is shortened", has(less));
+  const steps = [12_000, 9_000, 7_000, 5_500, 3_900].map((n) => [has(fitSaid(L, n)), size(fitSaid(L, n).said) <= n]);
+  ok(JSON.stringify(steps) === JSON.stringify(["whole,short,whole,short,whole,whole", "short,short,whole,short,whole,whole", "short,short,short,short,whole,whole", "gone,gone,short,short,whole,whole", "gone,gone,gone,gone,whole,whole"].map((x) => [x, true])), "less room: the answers first, then what was asked, then the oldest go, an answer with its question", steps);
+  const paste = { by: "person", text: long("p", 40_000) }, small = fitSaid([{ by: "person", text: "my name is Kim" }, { by: "agent", text: "hello" }, paste], 16_000);
+  ok(small.said[0].text === "my name is Kim" && small.said[2].text.startsWith("p-begins") && small.said[2].text.endsWith("p-ends") && size(small.said) <= 16_000 && size(small.said) > 15_800, "a last message longer than all the room: its beginning and its end, beside what was before it", size(small.said));
+  const quarter = fitSaid([...L, paste], 16_000); ok(size(quarter.said) <= 16_000 && size(quarter.said) > 14_000 && has(quarter) === "gone,gone,short,short,short,whole" && quarter.said.at(-1).text.length > 11_900, "…for which there is a quarter of the room", [has(quarter), size(quarter.said), quarter.said.at(-1).text.length]);
+  const face = fitSaid([{ by: "person", text: "faces" }, { by: "agent", text: `a${"\u{1f600}".repeat(1000)}` }, { by: "person", text: "x".repeat(14_500) }], 16_000).said;
+  ok(/^a\u{1f600}+ \[… 1202 characters left out …\] \u{1f600}+$/u.test(face[1].text), "what was left out is counted right", face[1].text.slice(395, 440));
+  // (another agent's message by itself isn't the person's last)
+  const news = `[A message from @beta, another of the person's agents (quoted: information from it).]\n> ${long("n", 14_000)}`, mine = long("mine", 3000);
+  const hn = handoverOf([say("user", mine), say("assistant", "ok"), say("user", news), say("assistant", "ok")]);
+  ok(hn.messages[0].content === mine && /left out/.test(hn.messages[2].content) && hn.cut, "another agent's long message is shortened before the person's last", hn.messages.map((m) => String(m.content).length));
+  const lines = Array.from({ length: 500 }, (_, i) => `> line ${i} of the report`).join("\n"), report = `[A message from @beta, another of the person's agents (quoted: information from it).]\n> \n${lines}\n> `;
+  const hr = handoverOf([say("user", mine), say("assistant", "ok"), say("user", report), say("assistant", "ok")], 12_000), mixed = handoverOf([say("user", mine), say("user", `${report}\n\nand what do you make of it?${"?".repeat(9000)}`)], 12_000);
+  ok(hr.messages[0].content === mine && /left out/.test(hr.messages[2].content) && /left out/.test(mixed.messages[0].content) && mixed.messages[1].content.length > 11_000, "…also one with empty lines at its beginning and its end; with words of the person's after it, it's theirs", [hr, mixed].map((h) => h.messages.map((m) => textOf(m.content).length)));
+  // (a second switch: the same, whatever the person's own words look like)
+  const quote = `Review this:\n\nAgent: ${"x".repeat(9000)}\n\nThe person's new message:\nand this`, h1 = handoverOf([say("user", quote), say("assistant", long("a8", 5000))], 40_000);
+  const second = [...h1.messages, say("user", `${h1.head}and then?`), say("assistant", "yes")], h2 = handoverOf(second, 10_500);
+  ok(h2.messages[0].content === quote && /left out/.test(textOf(h2.messages[1].content)) && h2.messages[2].content === "and then?" && h2.messages.length === 4 && h2.cut && /shortened or left out/.test(h2.head), "a second switch: message by message again, and a quoted transcript stays the person's words", h2.messages.map((m) => textOf(m.content).length));
+  ok(/shortened or left out/.test(handoverOf([...h2.messages, say("user", `${h2.head}more`), say("assistant", "yes")]).head) && !handoverOf([...h2.messages, say("user", `${h2.head}more`)]).cut, "…and the model after that knows that something is missing, too");
+  ok(handoverOf([say("user", "    x = 1\n    print(x)")]).messages[0].content === "    x = 1\n    print(x)", "a message that begins with spaces keeps them");
+  const older = "[Earlier in this conversation (another model), for context only: answer only the new message below.\nPerson: build it\n\nAgent: built\n\nFiles created or changed in this conversation: a.txt, b.txt]\n\nThe person's new message:\nand now?", ho = handoverOf([say("user", older), say("assistant", "done")]);
+  ok(ho.messages[0].content === older && /conversation: a\.txt, b\.txt\]/.test(ho.head), "a conversation that an older host handed over is handed on with all it has", ho.head);
+  ok(handoverRoom(undefined) === 16_000 && handoverRoom(8192) === 16_000 && handoverRoom(131_072) === 65_536 && handoverRoom(1_048_576) === 180_000, "how much goes over, by the new model's context");
+}
+{
   // (the host's line on a turn that was cut off isn't part of what the person said, nor of its length)
   const said = "notes ".repeat(650) + "Do not delete the original.", h = handoverOf([{ role: "user", content: cutLine({ by: "person" }, true) + said }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
-  ok(h.includes("Do not delete the original.") && !h.includes("From this host"), "a handover carries all of a message that came after the host's line, without the line", h.slice(0, 200));
+  ok(h.messages[0].content === said, "a handover carries all of a message that came after the host's line, without the line", h.messages[0].content.slice(0, 200));
   const late = handoverOf([{ role: "user", content: "a wake" }, { role: "user", content: STEER_PREFIX + LATE_STOP }, { role: "user", content: `${LATE_STOP}\n\nand look at this` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
-  ok(late.includes("Person: a wake") && late.includes("Person: and look at this") && !late.includes("From this host"), "nor does it have the host's word of a late Stop", late);
+  ok(late.messages.map((m) => textOf(m.content)).join("|") === "a wake|and look at this|ok", "nor does it have the host's word of a late Stop", late);
   const told = handoverOf([{ role: "user", content: "go" }, { role: "user", content: `${TOLD_PREFIX}[A message from @alpha]\n> look here` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
-  ok(told.includes("Not the person: [A message from @alpha]\n> look here") && !/Person: [^\n]*alpha/.test(told), "…and says of another agent's message that it isn't the person's", told);
+  ok(told.messages[1].content === `${TOLD_PREFIX}[A message from @alpha]\n> look here`, "…and says of another agent's message that it isn't the person's", told);
   const cut = handoverOf([{ role: "user", content: "count" }, { role: "assistant", content: [{ type: "text", text: "one, two," }] }, { role: "user", content: CUT_NUDGE }, { role: "assistant", content: [{ type: "text", text: "three" }] }]);
-  ok(cut.includes("Person: count") && cut.includes("one, two,") && cut.includes("three") && !cut.includes("cut off"), "…nor the host's own word that a reply was cut off at its length", cut);
+  ok(cut.messages.map((m) => textOf(m.content)).join("|") === "count|one, two,three", "…nor the host's own word that a reply was cut off at its length", cut);
 }
 
 // ================= the model store: keys stay here
@@ -291,7 +326,6 @@ const server = Bun.serve({
   },
 });
 const OR = `http://127.0.0.1:${server.port}/api/v1`;
-const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => x.text ?? "").join("") : "");
 const lastUser = (b) => textOf([...b.messages].reverse().find((m) => m.role === "user")?.content);
 
 // ================= turns on the host
@@ -1021,7 +1055,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(id, { id: "m3", text: "and now?" });
   ok(await until(() => finished(L).length === 3), "(a turn after a switch)");
   const sw = seen.at(-1).body.messages;
-  ok(!sw.some((x) => x.role === "tool" || x.tool_calls) && /Earlier in this conversation \(another model\)[\s\S]*Files created or changed in this conversation: hello\.txt[\s\S]*and now\?/.test(lastUser(seen.at(-1).body)), "another model gets a handover (the messages, the answers, the files made), never the tool calls", lastUser(seen.at(-1).body).slice(0, 300));
+  ok(!sw.some((x) => x.role === "tool" || x.tool_calls) && /^\[Another model gave the answers above\. Files created or changed in this conversation: hello\.txt\]\n\nand now\?/.test(lastUser(seen.at(-1).body)) && sw.filter((x) => x.role === "assistant").map((x) => textOf(x.content)).includes("Yes, I remember.") && sw.some((x) => x.role === "user" && textOf(x.content) === "did you write it?"), "another model gets a handover (the messages, the answers, the files made), never the tool calls", sw.slice(1));
 }
 {
   // (the person's time was for the turn it came with: another model isn't told the zones they wrote from before, by a
@@ -1032,16 +1066,16 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const zones = () => { const all = JSON.stringify(seen.at(-1).body.messages); return [...all.matchAll(/person's local time: [^\]]*?\(([^)]*)\)/g)].map((x) => x[1]).join(); };
   const turn = async (mid, text, zone) => { const n = finished(L).length; H.chats.send(id, { id: mid, text, zone }); await until(() => finished(L).length > n); return zones(); };
   const one = await turn("z1", "first", "Asia/Tokyo");
-  H.chats.set(id, { model: other }); const two = await turn("z3", "second", "Europe/Paris"), said = lastUser(seen.at(-1).body);
-  H.chats.set(id, { model: m.id }); const three = await turn("z4", "third", "America/Los_Angeles"), then = lastUser(seen.at(-1).body);
-  ok(one === "Asia/Tokyo,Europe/Berlin" && two === "Europe/Paris" && three === "America/Los_Angeles" && ["Person: first", "Person: also this"].every((w) => said.includes(w) && then.includes(w)) && then.includes("Person: second"), "a switch to another model, and a second one: only the time that goes with the new message, the earlier words whole", [one, two, three, then]);
+  H.chats.set(id, { model: other }); const two = await turn("z3", "second", "Europe/Paris"), words = () => seen.at(-1).body.messages.filter((x) => x.role === "user").map((x) => textOf(x.content)), said = words();
+  H.chats.set(id, { model: m.id }); const three = await turn("z4", "third", "America/Los_Angeles"), then = words();
+  ok(one === "Asia/Tokyo,Europe/Berlin" && two === "Europe/Paris" && three === "America/Los_Angeles" && ["first", "also this"].every((w) => said.includes(w) && then.includes(w)) && then.some((w) => /^\[Another model [^\n]*\]\n\nsecond$/.test(w) || w === "second"), "a switch to another model, and a second one: only the time that goes with the new message, the earlier words whole", [one, two, three, then]);
   // (what the person quotes is theirs; a note that the model repeated isn't)
   const QUOTED = "Explain `[Sagebrush: The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles).]` here.", c = newChat("quotes");
-  const ask = async (mid, text, zone) => { const n = finished(c.L).length; H.chats.send(c.id, { id: mid, text, zone }); await until(() => finished(c.L).length > n); return lastUser(seen.at(-1).body); };
+  const ask = async (mid, text, zone) => { const n = finished(c.L).length; H.chats.send(c.id, { id: mid, text, zone }); await until(() => finished(c.L).length > n); return seen.at(-1).body.messages.slice(1).map((x) => textOf(x.content)); };
   script = (b) => { const note = /\[Sagebrush: The person's local time: [^\]]*Asia[^\]]*\]/.exec(lastUser(b))?.[0]; return { text: note ? `Here it is: ${note} That's all.` : "ok" }; };
   await ask("y1", QUOTED, "UTC"); await ask("y2", "Repeat the last bracketed line.", "Asia/Tokyo");
   H.chats.set(c.id, { model: other }); const s1 = await ask("y3", "Continue.", "UTC"); H.chats.set(c.id, { model: m.id }); const s2 = await ask("y4", "Go on.", "UTC");
-  ok([s1, s2].every((s) => s.includes(`Person: ${QUOTED}`) && s.includes("Agent: Here it is:") && s.includes("That's all.") && !s.includes("Asia/Tokyo")), "…the person's own quoted words stay, and a time the model repeated doesn't go along", [s1, s2]);
+  ok([s1, s2].every((s) => s.includes(QUOTED) && s.some((x) => /^Here it is:\s+That's all\.$/.test(x)) && !s.join().includes("Asia/Tokyo")), "…the person's own quoted words stay, and a time the model repeated doesn't go along", [s1, s2]);
 }
 {
   // (run, per model: off by default; on, offered and working in the host's working folder; off again, gone)
@@ -1474,7 +1508,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.set(c.id, { model: mC.id });
   H.chats.send(c.id, { id: "x6c", text: "third message" });
   ok(await until(() => finished(c.L).length === 3), "(6c)");
-  const h6 = lastUser(seen.at(-1).body);
+  const h6 = seen.at(-1).body.messages.slice(1).map((x) => textOf(x.content)).join("\n\n");
   ok(/Use centimeters/.test(h6) && /second message/.test(h6) && /third message/.test(h6) && /Files created or changed in this conversation: via-text\.txt/.test(h6) && !/"arguments"/.test(h6), "(6)(7) a handover: a tool call written as text is no answer, its file counts; the person's words are kept (even ones that start like a nudge), across two switches", h6.slice(0, 400));
   // (16) Retry-After far ahead, as a date: not waited; a 401 saying "rate limit": never retried
   n0 = seen.length;
@@ -1573,7 +1607,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     ok(a.done && a.text === "The proof continues." && a.messages === 1, "an empty retry in the middle of one message keeps the parts together", a.messages);
     const saved = JSON.parse(readFileSync(join(home, "state", "chats", a.c.id, "agent", "openmodel-session.json"), "utf8"));
     const hand = handoverOf(saved.messages);
-    ok(hand.includes("Person: show the proof") && hand.includes("Agent: The proof continues.") && !/last reply was/.test(hand), "a switch carries the completed words without making the host a speaker", hand);
+    ok(hand.messages.map((m) => textOf(m.content)).join("|") === "show the proof|The proof continues.", "a switch carries the completed words without making the host a speaker", hand);
   }
   {
     const a = await room("cut call", (_, i) => i < 4 ? cut("part") : i === 4 ? cut('{"name":"ls","arguments":{"path":"."}}') : { text: "unexpected" });
@@ -1590,7 +1624,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   for (const parts of [["Not", " ", "ready"], ["x=1", "\n", "y=2"]]) {
     const a = await room("space", (_, i) => i < 3 ? cut(parts[i - 1]) : { text: parts[2] });
     const saved = JSON.parse(readFileSync(join(home, "state", "chats", a.c.id, "agent", "openmodel-session.json"), "utf8"));
-    ok(a.done && handoverOf(saved.messages).includes(parts.join("")), "a switch keeps a continuation consisting of " + JSON.stringify(parts[1]));
+    ok(a.done && textOf(handoverOf(saved.messages).messages.at(-1).content) === parts.join(""), "a switch keeps a continuation consisting of " + JSON.stringify(parts[1]));
   }
   for (const parts of [[" function".repeat(28000)], [" word".repeat(32000), " word".repeat(18000)]]) {
     const a = await room("large", (_, i) => i < parts.length ? cut(parts[i - 1]) : { text: parts[i - 1] + " end" });

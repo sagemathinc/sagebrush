@@ -291,7 +291,7 @@ try {
   await press(row("Mine.ipynb", "browser"));
   await until(`!!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3" && !document.querySelector('.nb-opening')`, 20000);
   const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
-  ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && mine.notice && /Python here can.t see your workspace/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
+  ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /asks before it changes one/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
   ok("FV-browser-open", await until(`document.querySelector('#open-main:not([hidden])')?.getAttribute("href")?.startsWith("/?nb=")`, 3000).catch(() => false), "the local notebook has Open ↗ to the notebook page");
   ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["⇱", "✕"]), "…its pane head: ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
   // (its toolbar and cells flush with the pane, as the prototype's: no inset of the notebook's own)

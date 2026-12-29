@@ -8,10 +8,9 @@
 //     second one, also with hardly any storage left; what the site says for certain replaces "may have been published";
 //     not a byte goes when it can't be recorded here first;
 //   - a link that was deleted is let go, said, and the next is a new one;
-//   - the quick link holds the code and text, and opens as a notebook.
+//   - one way to share, a published link: no tabs.
 // (The dialog's file list: test-share-dialog.mjs.)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && node web/share/test-share-agents.mjs
-import { inflateRawSync } from "node:zlib";
 import { startDev } from "./serve-dev.mjs";
 import { device } from "../workspace/cloud-devices.mjs";
 
@@ -65,11 +64,7 @@ try {
   await share(P);
   ok("SA-signed-out", /Sign in to publish/.test(await P.ev(text("#sharechecking"))) && (await P.ev(`decodeURIComponent(${DLG}.querySelector("#signin").getAttribute("href"))`)).startsWith("/auth/login?return=/agents/") && (await P.ev(`${DLG}.querySelector("#shareform").hidden`)), "signed out: it says to sign in, which comes back here", await P.ev(`${DLG}.innerText`));
 
-  // ---- the quick link
-  await P.ev(`(${DLG}.querySelector("#sharetab-quick").click(), navigator.clipboard.writeText = async (t) => { window.__copied = t; }, ${DLG}.querySelector("#sharelink").click(), true)`);
-  await P.until(`!!window.__copied`, 5000);
-  const quick = await P.ev(`window.__copied`), z = /^http.*\/#z=([\w-]+)$/.exec(quick)?.[1];
-  ok("SA-quick", z && J(JSON.parse(inflateRawSync(Buffer.from(z, "base64url")).toString())) === J([`print(open("data.csv").read())`, { md: "# Títle" }]), "the quick link holds the code and text", quick);
+  ok("SA-one-way", await P.ev(`!${DLG}.querySelector('[role="tab"], [role="tabpanel"], #sharelink') && !/quick link/i.test(${DLG}.textContent)`), "one way to share, a published link: no tabs", await P.ev(`${DLG}.innerText`));
   await close(P);
 
   // ---- published
