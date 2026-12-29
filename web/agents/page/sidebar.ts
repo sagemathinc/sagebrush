@@ -227,7 +227,7 @@ const listedIn = (tags: readonly string[] | undefined) => (grouped() ? inKnown(t
 /** The project one of this browser's own chats is listed in. */
 const listedHere = (t: Thread) => (t.project ? listedIn([t.project]) : undefined);
 /** When something was last said in it (nothing yet: later than any). */
-const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
+export const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
 /** The person's projects with their chats, from every host and this browser: the pinned first, then the latest. (Taken out
  *  of the lists: only while a chat is still in it.) */
 function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {

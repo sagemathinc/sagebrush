@@ -213,6 +213,16 @@ one = await back(d1); two = await back(d2);
   rmSync(process.env.STUB_OUT);
   await call(one, "chat.unarchive", p); await Bun.sleep(200);
   ok(!A.chats.isRunning(c) && came(A, c, "person").length === 3 && (await call(one, "chat.archiving", p)).queued === 0, "back out: they're in the chat, and none is given to it by itself");
+  // (…and with another agent chosen since for the chat, which what others write doesn't begin either)
+  { const d = agent(A, "swapped"), q = { conversation: d }, gone = () => log(A, d).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "archived").length;
+    writeFileSync(process.env.STUB_OUT, "");
+    await call(two, "chat.send", { ...q, id: "s1", text: "for the one before" }); await quiet(A, d);
+    rmSync(process.env.STUB_OUT);
+    const set = await call(one, "chat.set", { ...q, agent: "codex" }); await send(A, rider, "swapped", "from the rider"); await Bun.sleep(300);
+    const w = await call(one, "chat.archiving", q), done = await call(one, "chat.archive", { ...q, seen: w.seen }), fellHere = gone();
+    await call(one, "chat.unarchive", q); await send(A, rider, "swapped", "do:nothing more"); await quiet(A, d);
+    const told = log(A, d).filter((e) => e.method === "chat.receipt" && e.params.state === "started").map((e) => e.params.id);
+    ok(!set.error && w.queued === 2 && w.yours === 1 && done.archived === true && fellHere === 2 && !told.includes("s1"), "another agent chosen while they waited: counted, dropped with the archiving, and not given to it once it's back", [set, w, done, fellHere, told]); }
   // (behind a running turn, another agent's among them; and a turn begun since)
   const idle = await call(one, "chat.archiving", p);
   person(A, c, "do:gate-never"); await until(() => A.chats.isRunning(c));

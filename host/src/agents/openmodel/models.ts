@@ -121,15 +121,20 @@ export class ModelStore {
   /** Every key, for scrubbing what's shown. */
   keys(): string[] { return this.all.map((m) => m.key).filter((k) => k.length >= 8); }
 
-  /** A model added by the person: the same provider, base and model replace one (its key kept if none is given). */
-  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; readMarks?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
+  /** A model added by the person: the same provider, base and model replace one (its key kept if none is given). `keyOf`:
+   *  it takes the key of that model, both OpenRouter's. */
+  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; keyOf?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; readMarks?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
     const model = p.model.trim();
     if (!MODEL_ID_RE.test(model)) throw new Error("model: a model id (letters, digits, . _ : / @ -)");
     if (isBatchId(model)) throw new Error(BATCH_ONLY);
     const base = p.provider === "openrouter" ? (this.o.openRouterBase ?? OPENROUTER) : baseOf(p.base ?? "");
     if (!base) throw new Error("base: the endpoint's URL: https:// (http:// only on this computer or your own network), with no user, query or fragment (ending in /v1 as a rule)");
-    const key = (p.key ?? "").trim();
-    if (key.length > 400 || /\s/.test(key) || (key && key.length < 8)) throw new Error("key: that doesn't look like a key (at least 8 characters, or none for an endpoint that takes none)");
+    const from = p.keyOf === undefined ? null : this.raw(p.keyOf);
+    if (p.keyOf !== undefined && (p.provider !== "openrouter" || p.key !== undefined || from?.provider !== "openrouter" || !from.key)) throw new Error("keyOf: another OpenRouter model of this host whose key it takes, in place of a key");
+    const key = from?.key ?? (p.key ?? "").trim();
+    if (!from && /\s/.test(key)) throw new Error("key: it has a space or a line break in it: copy it again");
+    if (!from && /[^\x21-\x7e]/.test(key)) throw new Error("key: there's a character in it that no key has: copy it again");
+    if (key.length > 400 || (key && key.length < 8)) throw new Error("key: that doesn't look like a key (at least 8 characters, or none for an endpoint that takes none)");
     const was = this.all.find((m) => m.provider === p.provider && m.base === base && m.model === model);
     if (p.provider === "openrouter" && !key && !was?.key) throw new Error("key: OpenRouter needs your key");
     if (!was && this.all.length >= MAX_MODELS) throw new Error(`at most ${MAX_MODELS} open models on a host`);
@@ -142,7 +147,7 @@ export class ModelStore {
       ...((p.readChats ?? was?.readChats) === true ? { readChats: true } : {}),
       ...((p.ghReads ?? was?.ghReads) === true ? { ghReads: true } : {}),
       ...((p.readMarks ?? was?.readMarks) === true ? { readMarks: true } : {}),
-      ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}), ...(was?.facts ? { facts: was.facts } : {}),
+      ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}), ...(was?.facts ? { facts: was.facts } : {}), ...(from?.keyInfo ? { keyInfo: from.keyInfo } : {}),
     };
     this.save([...this.all.filter((x) => x !== was), m]);
     return this.view(m);
@@ -209,12 +214,26 @@ export class ModelStore {
     }
     this.told(facts);
   }
-  /** Its key's limit and usage, asked of OpenRouter now (kept with the model; not a secret). Never throws. */
+  /** The keys asked about now, each its last asking; and the asking whose answer each one's facts are. */
+  private keyAsks = new Map<string, Promise<void>>(); private heard = new Map<string, number>(); private asks = 0;
+  /** Its key's limit and usage, asked of OpenRouter now (kept with every model that has this key; not a secret). An answer
+   *  that comes after a later asking's is dropped, and so is one about a key that was replaced meanwhile. Never throws. */
   async refreshKey(id: string): Promise<void> {
-    const m = this.raw(id);
-    if (!m || m.provider !== "openrouter" || !m.key) return;
-    const info = await Promise.race([(this.o.keyInfo ?? keyInfoOf)(this.o.openRouterBase ?? OPENROUTER, m.key), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
-    const now = this.raw(id);
-    if (info && now) { try { this.save(this.all.map((x) => (x === now ? { ...now, keyInfo: info } : x))); } catch {} }
+    const m = this.raw(id), key = m?.key;
+    if (!m || m.provider !== "openrouter" || !key) return;
+    const n = ++this.asks, has = (x: ModelEntry) => x.provider === "openrouter" && x.key === key;
+    const run = (async () => {
+      const info = await Promise.race([(this.o.keyInfo ?? keyInfoOf)(this.o.openRouterBase ?? OPENROUTER, key), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
+      if (!info || n < (this.heard.get(key) ?? 0) || !this.all.some(has)) return;
+      this.heard.set(key, n);
+      try { this.save(this.all.map((x) => (has(x) ? { ...x, keyInfo: info } : x))); } catch {}
+    })();
+    this.keyAsks.set(key, run);
+    await run;
+    if (this.keyAsks.get(key) === run) this.keyAsks.delete(key);
+  }
+  /** Until what's asked of keys now has come, `ms` at most. */
+  async keysAsked(ms: number): Promise<void> {
+    if (this.keyAsks.size) await Promise.race([Promise.all(this.keyAsks.values()), new Promise((r) => setTimeout(r, ms))]);
   }
 }
