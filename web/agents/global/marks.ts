@@ -48,6 +48,8 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
     has: (to: string): boolean => each().has(to),
     /** Set; one there is already stays as it is. `at`: when it was set first, for one put back. */
     set: (t: Thing & { at?: number }): Promise<Done> => copy.turn(async () => { const why = whyNotKept(t.to); return each().has(t.to) ? { id: idOf(t.to) } : why ? { why } : make(t.to, { ...shown(t), at: t.at ?? now(), ...added() }); }),
+    /** One of a cell whose notebook couldn't be read (`unsure`): it could now, and keeps its cells' ids, or not. */
+    sure: (to: string, ids: boolean): Promise<Done> => copy.turn(async () => { const m = each().get(to); return m?.unsure ? make(to, { ...shown(m), unsure: undefined, nth: ids ? undefined : m.nth, at: m.at, ...added(m) }) : { id: idOf(to) }; }),
     /** Taken off: what was shown of it goes with it. */
     remove: (to: string): Promise<Done> => copy.turn(async () => { const m = each().get(to); return m ? make(to, off(m.kind)) : { id: idOf(to) }; }),
     /** The thing is at another address now: its bookmark is, as it was set. One that is there already is of what was there
