@@ -20,7 +20,8 @@ export function mathSpans(md: string): { tex: string; display: boolean }[] {
   const out: { tex: string; display: boolean }[] = [];
   // (code out, so nothing in it is read as math)
   const t = withoutCode(md);
-  const re = /\\\$|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/g;
+  // (one between single dollars may hold a line break, never an empty line, as markdown-math.ts reads it)
+  const re = /\\\$|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)((?:\\.|[^$\\\n]|\n(?![ \t]*\n))+?)(?<!\s)\$(?!\d)/g;
   for (const m of t.matchAll(re)) {
     if (m[0] === "\\$") continue;
     if (m[1] !== undefined) out.push({ tex: m[1], display: true });
