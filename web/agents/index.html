@@ -990,7 +990,8 @@
   body.file-main.home-empty.side-hidden #home-side, body.file-main.home-empty.side-collapsed #home-side { display: inline-grid; }
   @media (max-width: 900px) { body.file-main #pane-side, body.file-main.home-empty #home-side { display: inline-grid; } }
   /* (a narrow window's chat list, asked for in Home: over the file, which fills the window) */
-  @media (max-width: 900px) { body.file-main.nav-open nav.side { z-index: 21; } }
+  /* (over a file that covers the window, beside a chat too: Settings' search opens the list from there) */
+  @media (max-width: 900px) { body:is(.file-main, .has-artifact).nav-open nav.side { z-index: 21; } }
   /* (the tab shown: its background and a line under it, never bolder text, so no tab changes width (A4)) */
   body.ui-next .tab.on { font-weight: inherit; }
   body.ui-next .tab-wrap.on { box-shadow: 0 0 0 1px var(--line), inset 0 -2px 0 light-dark(#4a6b49, #97b496); }

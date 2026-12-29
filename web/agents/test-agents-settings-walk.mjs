@@ -2,7 +2,8 @@
 // Every entry of Settings' search, gone to by Enter, in headless Chromium against the assembled host with an account signed
 // in: what has the focus then is the thing named, and is in sight, on a wide window and on a phone (390 x 740). An entry
 // that isn't in WANT below is red: a new one says here where it leads. With a chat of a computer shown, all of them; in a
-// new chat there, in this browser's own chat and at Home, those of the chat.
+// new chat there, in this browser's own chat and at Home, those of the chat. On a phone, with a file over the chat too, those
+// that open the chat list.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-settings-walk.mjs
 //   SHOTS=<folder>: a picture of each that is red; ONLY=<part of a name>: those alone
 import { spawn } from "node:child_process";
@@ -41,7 +42,7 @@ const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch:
   return new Response(a.body, { status: a.status, headers: h });
 } });
 const origin = `http://127.0.0.1:${site.port}`, home = tempHome("sb-settings-walk-"), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
-process.env.STUB_LOG = join(home, "stub.log"); mkdirSync(join(home, "work"), { recursive: true });
+process.env.STUB_LOG = join(home, "stub.log"); mkdirSync(join(home, "work"), { recursive: true }); writeFileSync(join(home, "notes.txt"), "a line of notes\n");
 const call0 = VerbTable.prototype.call; let table, ctx0;
 VerbTable.prototype.call = async function (name, raw, ctx) { table = this; if (name === "sensor.list") ctx0 = ctx; return call0.call(this, name, raw, ctx); };
 const H = await startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), port: 0, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
@@ -77,6 +78,14 @@ async function walk(W, HT) {
       if (where === "home") { await P.ev(`(document.querySelector("#brand").click(), true)`); await seen(`document.body.classList.contains("file-main")`); }
       if (where === "new") { await P.ev(`(document.querySelector('#threads .thost [aria-label^="New"], #threads .thost [title^="New"]').click(), true)`); await seen(`!${its}?.classList.contains("on")`); await sleep(300); }
       await seen(`!!document.querySelector("#acctslot .sbacct-btn")`);
+      // (a file its agent opens while Settings is: from the list of files here, which a phone doesn't show)
+      if (where === "file") {
+        const size = (width, height) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 }), row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.path?.split("/").pop() === "notes.txt")`;
+        await size(1400, 900); await seen(`!!${row}`); await P.ev(`(${row}.click(), true)`);
+        const there = await seen(`/a line of notes/.test(document.querySelector("#artifacts")?.innerText ?? "")`);
+        await size(W, HT); await sleep(300);
+        if (!there) throw new Error("the file didn't open");
+      }
     };
     const open = async (q) => {
       await P.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu [role=menuitem]")].find((b) => b.textContent === "Settings…").click(), true)`);
@@ -125,6 +134,7 @@ async function walk(W, HT) {
       }
       for (const [n, w] of all) if (WANT[n] && (where === "chat" || OF_CHAT.includes(n)) && (!process.env.ONLY || n.includes(process.env.ONLY))) await go(where, n, w);
     }
+    if (W < 600) for (const [n, w] of [["Account", "Your account's menu"], ["Rename this chat", "“harbor”, this chat"]]) await go("file", n, w);
     ok(!P.errors?.length, `SW-errors-${W}: no error in the page`, P.errors);
   } catch (e) { ok(false, `stopped early at ${at}`, String(e?.stack ?? e).slice(0, 600)); }
   finally { await B.close(); }
