@@ -204,7 +204,7 @@
   #host-ask.asks > button { flex: none; font: inherit; font-size: 13px; border: 0; border-radius: 8px; background: var(--accent2); color: light-dark(#fff, #10140f); padding: 5px 14px; cursor: pointer; }
   .new-menu { position: relative; z-index: 30; display: flex; flex-direction: column; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden auto; overscroll-behavior: contain; box-sizing: border-box; flex: none; }
   .new-menu button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
-  .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; }
+  .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-top: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; }
   .new-menu button:hover, .new-menu button:focus { background: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.0675)); outline: none; }
   @media (pointer: coarse) { .new-menu button { min-height: 44px; justify-content: center; align-content: center; } }
   .new-menu button:disabled { color: var(--muted); cursor: default; background: transparent; }
@@ -607,6 +607,9 @@
   .stop-confirm button.danger { color: light-dark(#fff, #10140f); background: var(--bad); border-color: var(--bad); }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
   body.line-room #agent-opts[hidden] { display: flex !important; visibility: hidden; height: 21.25px; } /* (its line's, om/settings.ts) */
+  #agent-opts .no-ask { flex: none; font: inherit; font-size: 12.5px; padding: 0 4px; border-radius: 5px; border: 0; color: light-dark(#994906, #efa66d); background: transparent; cursor: pointer; }
+  #agent-opts .no-ask:is(:hover,:focus-visible) { text-decoration: underline; }
+  @media (max-width: 640px) { #agent-opts:has(.no-ask) { gap: 2px; } }
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */
@@ -977,9 +980,14 @@
   }
   /* (the account, at the sidebar's foot (William, Dec 19: "as ChatGPT, Claude and CoCalc have it"); its menu opens
      upward, inside the window) */
+  .side-tools { display: contents; }
+  #side-help { display: none; }
+  body.ui-next .side-tools { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-top: auto; }
+  body.ui-next #side-help { display: flex; align-items: center; grid-column: 2; grid-row: 1; padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: 13px; text-decoration: none; }
+  body.ui-next #side-help:hover { background: light-dark(#e8e5db, #2c302d); color: var(--ink); }
   body.ui-next nav.side .side-acct { flex: none; border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
   #side-settings { display: none; flex: none; align-items: center; gap: 8px; width: 100%; margin-top: auto; padding: 6px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 13px; text-align: left; cursor: pointer; }
-  body.ui-next #side-settings:not([hidden]) { display: flex; } #side-settings:hover { background: light-dark(#e8e5db, #2c302d); color: var(--ink); } body.ui-next #side-settings:not([hidden]) + .side-acct { margin-top: 0; }
+  body.ui-next #side-settings:not([hidden]) { display: flex; } #side-settings:hover { background: light-dark(#e8e5db, #2c302d); color: var(--ink); } body.ui-next #side-settings:not([hidden]) + .side-acct { grid-column: 1 / -1; margin-top: 4px; }
   body.ui-next nav.side .side-acct .sbacct-menu { top: auto; bottom: calc(100% + 6px); right: auto; left: 0; }
   /* ==== end of the next UI's shell ==== */
   /* ==== the next UI's chat view (page landing S2): classes only the new parts use (a tool's code, a model getting ready
@@ -1350,9 +1358,18 @@
   #activity-strip { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
   #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
-  .link-msg { right: 52px; }
+  /* (beside Copy, however large the browser draws that: a smallest size of its own for letters counts in ch, not in em) */
+  .link-msg { --beside-copy: max(52px, 4.4ch + 22px); right: var(--beside-copy); }
   /* (at the end of an answer's first line, so those that are bookmarked are found going down the edge) */
-  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: 28px; } body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: 80px; }
+  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: var(--mark-space, 28px); }
+  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: calc(var(--mark-space, 28px) + var(--beside-copy)); }
+  @media (pointer: coarse) {
+    /* (the least width is the icon's alone: the words' buttons are as wide as their words) */
+    body.ui-next .copy-msg { min-height: 36px; box-sizing: border-box; --mark-space: 40px; } body.ui-next .mark-msg { min-width: 36px; }
+    body.ui-next .user > .mark-msg { margin-left: 4px; }
+    body.ui-next .turn:has(> .copy-msg) > .who { min-height: 36px; padding-right: 96px; }
+    body.ui-next .turn:has(> .link-msg) > .who { padding-right: max(172px, 84px + 12.4ch); }
+  }
   /* the bookmark icon (page/bookmark-button.ts), the same everywhere; on what is bookmarked it stays, filled */
   .mark-b { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
   .mark-b[hidden], body.no-marks .mark-b { display: none; } .mark-chat.mark-none { visibility: hidden; }
@@ -1458,10 +1475,16 @@
   @media (pointer: coarse) and (max-height: 599.98px) {
     body.ui-next nav.side .sb-cs { gap: 3px; } body.ui-next nav.side .sb-cs-row :is(input[type=search], select) { padding-top: 1px; padding-bottom: 1px; }
     /* (Settings: its sign alone, in the brand's row, which takes no room from them) */
-    body.ui-next nav.side:has(#side-settings:not([hidden])) .brand { padding-right: 40px; }
+    body.ui-next nav.side:has(#side-settings:not([hidden])) .brand { padding-right: 90px; }
+    body.ui-next .side-tools:has(#side-settings:not([hidden])) { display: contents; }
+    body.ui-next #side-settings:not([hidden]) ~ #side-help { position: absolute; top: 6px; right: 44px; min-height: 36px; }
     body.ui-next #side-settings:not([hidden]) { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; margin: 0; justify-content: center; } #side-settings > span { display: none; }
   }
-  @media (pointer: coarse) and (max-height: 599.98px) and (min-width: 901px) { body.ui-next nav.side { position: relative; } }
+  @media (pointer: coarse) and (max-height: 599.98px) and (min-width: 901px) {
+    body.ui-next nav.side { position: relative; }
+    /* (a list made so narrow has no room for Help beside the name, which opens Home: it's in Settings' search then) */
+    body.ui-next.side-narrow nav.side:has(#side-settings:not([hidden])) .brand { padding-right: 40px; } body.ui-next.side-narrow #side-settings:not([hidden]) ~ #side-help { display: none; }
+  }
   /* (the list's, where the window is high enough: on a phone on its side the chats and the files need the room themselves) */
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side { gap: 4px; } body.ui-next nav.side .sec-hrow { min-height: 38px; }
@@ -1470,8 +1493,8 @@
     body.ui-next #threads .trow .thread { min-height: 40px; } body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 40px; }
     body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; }
     body.ui-next #threads .thost .tnew-host { width: 40px; height: 38px; }
-    body.ui-next :is(#side-board, #side-memory, #side-marks, #side-settings):not([hidden]) { min-height: 40px; }
-    .mark-b:not(.mark-msg) { width: 36px; height: 36px; } .mark-msg.copy-msg { width: 32px; height: 30px; }
+    body.ui-next :is(#side-board, #side-memory, #side-marks, #side-settings, #side-help):not([hidden]) { min-height: 40px; }
+    .mark-b:not(.mark-msg) { width: 36px; height: 36px; }
     .ft-row:not(.ft-status, .ft-note) { min-height: 36px; } .ft-row .ft-act.ft-more { min-width: 38px; min-height: 36px; } .ft-row .ft-caret { width: 20px; }
   }
   @media (pointer: coarse) {
@@ -1539,8 +1562,11 @@
     <!-- (the account, at the sidebar's foot: Sign in, or your initial with its menu; hidden where the site has no accounts:
          web/workspace/account.ts, as the notebook page and the board have it) -->
     <!-- (Settings, for who has no account's menu to open it from: page/settings.ts) -->
-    <button id="side-settings" type="button" aria-label="Settings" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg><span>Settings</span></button>
-    <div id="acctslot" class="side-acct" hidden></div>
+    <div class="side-tools">
+      <button id="side-settings" type="button" aria-label="Settings" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg><span>Settings</span></button>
+      <div id="acctslot" class="side-acct" hidden></div>
+      <a id="side-help" href="/docs/" target="_blank" rel="noopener">Help</a>
+    </div>
   </nav>
   <div class="sep" id="sep-side" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the chat list" aria-controls="chats"></div>
   <main>
