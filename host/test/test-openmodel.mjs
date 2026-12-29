@@ -1288,11 +1288,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
   ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
   // (what's left on its key: as it was, and asked for now)
-  const store = H.models, asks = store.refreshKey; let asked = [];
-  store.refreshKey = async (id) => { asked.push(id); };
+  const store = H.models, asks = store.refreshKey, tells = store.refreshFacts; let asked = [], told = [];
+  store.refreshKey = async (id) => { asked.push(id); }; store.refreshFacts = async (m) => { told.push(m); };
   await client.call("models.list", {}); const quiet = asked.length, fresh = await client.call("models.list", { fresh: add.result.model.id }), badId = await client.call("models.list", { fresh: "x" });
-  store.refreshKey = asks;
+  store.refreshKey = asks; store.refreshFacts = tells;
   ok(quiet === 0 && asked.join() === add.result.model.id && fresh.result?.models.length === list.result.models.length && !!badId.error, "models.list fresh: that model's key asked about first; without it none is", [asked, badId]);
+  ok(told.length === 2 && told[0] === undefined && told[1] === "mistralai/mistral-5-flash", "…and what the catalogue says is waited for only for that model", told);
   const rm = await client.call("models.remove", { id: add.result.model.id });
   ok(rm.result?.removed === true && !H.models.get(add.result.model.id), "models.remove");
   client.close?.();

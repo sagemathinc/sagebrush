@@ -93,6 +93,8 @@ export function baseOf(raw: string): string | null {
   } catch { return null; }
 }
 
+const recent = (at: number | undefined) => at !== undefined && Date.now() - at < 600_000;
+
 export class ModelStore {
   private all: ModelEntry[];
   private readonly file: string;
@@ -174,7 +176,6 @@ export class ModelStore {
    *  hold up every turn; a name asked for by itself that fails holds up no other model. Done once `model` is told of
    *  (none: all). Never throws. */
   refreshFacts(model?: string): Promise<void> {
-    const recent = (at: number | undefined) => at !== undefined && Date.now() - at < 600_000;
     const old = (m: ModelEntry) => m.provider === "openrouter" && !(m.facts && Math.abs(Date.now() - m.facts.at) < DAY) && !this.ones.has(m.model) && !recent(this.oneFailed.get(m.model));
     if (!this.asking && this.all.some(old) && !recent(this.failedAt)) {
       this.askedAt = Date.now();
@@ -189,13 +190,15 @@ export class ModelStore {
   private async askList() {
     const base = this.o.openRouterBase ?? OPENROUTER, said = await (this.o.catalogue ?? catalogue)(base).catch(() => null);
     if (!said) { this.failedAt = Date.now(); return; }
-    const facts = new Map<string, Facts>(), at = this.askedAt;
+    const facts = new Map<string, Facts>(), at = this.askedAt, factsNow = (model: string) => this.all.find((m) => m.provider === "openrouter" && m.model === model)?.facts;
+    const had = new Map(this.all.map((m) => [m.model, factsNow(m.model)]));
     for (const model of new Set(this.all.filter((m) => m.provider === "openrouter").map((m) => m.model))) {
       const f = said(model);
       if (f) facts.set(model, f);
-      else if (!this.ones.has(model)) this.ones.set(model, { at, run: oneModel(base, model).then((one) => {
+      else if (!this.ones.has(model) && !recent(this.oneFailed.get(model))) this.ones.set(model, { at, run: oneModel(base, model).then((one) => {
         this.ones.delete(model);
-        if (one) { this.oneFailed.delete(model); this.told(new Map([[model, one]])); } else this.oneFailed.set(model, Date.now());
+        // (told of by a later list meanwhile: that holds)
+        if (one) { this.oneFailed.delete(model); if (factsNow(model) === had.get(model)) this.told(new Map([[model, one]])); } else this.oneFailed.set(model, Date.now());
       }) });
     }
     this.told(facts);
