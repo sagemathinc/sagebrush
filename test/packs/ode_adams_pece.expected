@@ -1,0 +1,33 @@
+defaults 38 1 79  0.579036956
+tight 69 1 141  0.228055569
+backwards 48 2 100  -19.4872949 -16.8692979
+vector_max 44 1 91  0.780293841 -0.103501652
+vector_whole 31 0 64  0.78037215 -0.10345055
+max_step 23 0 48  1.1515616
+first_step 19 0 40  1.15115498
+van_der_pol 100 6 208  1.99080559 -0.197275635
+jump 54 28 138  -5033.62174
+times 1
+backwards 1
+deval 1
+refine 1
+event 1
+event at the end 1
+events 1
+output function 1
+single 1
+no tolerance 1
+pole 1
+no slope 1
+|Not enough input arguments.
+MATLAB:odearguments:TspanEndpointsNotDistinct|ode113: the last entry of tspan must differ from the first.
+MATLAB:odearguments:TspanNotMonotonic|ode113: the entries of tspan must be strictly increasing or strictly decreasing.
+MATLAB:odearguments:SizeIC|ode113: the ODE function must return a vector of length 1 (as y0).
+|ode113: the ODE function must return a column vector.
+|ode113: complex values are not supported in Sagebrush.
+|ode113: y0 must have at least one value.
+|ode113: the length of tspan must be finite.
+|ode113: the NonNegative option is not supported in Sagebrush.
+|ode113: the MinStep option is not supported in Sagebrush.
+my:id|mine
+refused after the start: 0

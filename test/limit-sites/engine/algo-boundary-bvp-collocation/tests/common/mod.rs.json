@@ -1,0 +1,22 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/common/mod.rs :: certified :: assert!(s.converged(), \"{:?} max residual {:e} bc {:e} nodes {}\", s.status, s.max_residual(), s.max_bc, s.x().len()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/common/mod.rs :: certified :: assert!(s.max_residual() <= s.rtol_used && s.newton_converged); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/common/mod.rs :: certified :: certify(&c, slack, f).unwrap_or_else(|e| panic!(\"refused: {e:?}, claimed {:e}, tolerance {:e}\", s.max_residual(), s.rtol_used)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/common/mod.rs :: certified :: let matlab = o.weight == Weight::Max; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

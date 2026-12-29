@@ -1,0 +1,47 @@
+{
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: check_run :: assert_eq!(m.real_limit(), limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: check_run :: assert_eq!(s.step_limit, f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: check_run :: close(s.step_limit, limit / s.lipschitz, 1e-15, \"step limit\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: check_run :: let limit = [2.0, 2.0, 2.785293563405282, 2.785293563405282, 2.785293563405282, 2.785293563405282, 4.0 / 3.0, 0.9523809523809523, 0.7111111111111111, 2.14315938657365, 4.234498399636937][Method::ALL.iter().position(|&x| x == m).unwrap()]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: coefficients_are_reused_when_h_and_j_repeat :: let opt = AdaptiveOptions { first_step: Some(0.25), max_step: 0.25, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: f :: for &(name, first, max_step, states, [evals, acc, rej, jac, builds], [lo, hi, next]) in v::ADAPTIVE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: f :: let opt = AdaptiveOptions { rtol: 1e-3, atol: vec![1e-4, 1e-3], first_step: (first > 0.0).then_some(first), max_step, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: krylov_action :: let r = phi_action(&mut mv, 3, 0.7, &b, tol, &KrylovOptions { max_dim: dim, ..opt }, None).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/fixed_numbers.rs :: numbers :: assert_eq!(MAX_ELEMENTS, isize::MAX as usize / 8); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

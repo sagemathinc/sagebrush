@@ -1,0 +1,87 @@
+{
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: count_at_the_start :: let e = solve(|_, y: &[f64], p: &[f64], r: &mut [f64]| { calls += 1; if calls > 4 * n + 1 + more { return Err(()) } for i in 0..y.len() { r[i] = 1e-9 * p[i] + y[i] - 1.0; } Ok(()) }, Jacobian::Differences, None, &vec![1.0; n], &vec![0.0; n], &steps(0.0, 1.0), &Options { matrix, index_test, start_limit: 0.0, max_steps: 0, ..tight(1e-6, 1e-6) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: entries_where_f_does_not_move :: let s = solve(|t: f64, y: &[f64], _: &[f64], r: &mut [f64]| -> R { r[0] = (c + y[0]) - (c + t); Ok(()) }, j, None, &[0.0], &[1.0], &steps(0.0, 5.0), &Options { start_limit: f64::INFINITY, ..tight(1e-3, 1e-3) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: entries_where_f_does_not_move :: let s = solve(|t: f64, y: &[f64], p: &[f64], r: &mut [f64]| -> R { r[0] = p[0] - y[1]; r[1] = y[1] - t.sin() + eps * p[1]; Ok(()) }, j, None, &[0.0, 0.0], &[0.0, 1.0], &steps(0.0, 5.0), &Options { index_test: false, start_limit: 1e9, ..o.clone() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: far :: let worst = s.t.iter().zip(&s.y).flat_map(|(&t, y)| y.iter().zip(exact(t)).map(|(a, b)| (a - b).abs() / r).collect::<Vec<_>>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: held_at_the_smallest_step :: let one = Options { max_order: 1, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: held_at_the_smallest_step :: let s = solve(|_, y: &[f64], p: &[f64], r: &mut [f64]| -> R { r[0] = p[0] + y[0]; Ok(()) }, Jacobian::Differences, None, &[1.0], &[-1.0], &steps(0.0, 1.0), &Options { min_step: 0.01, max_step: Some(0.01), ..tight(1e-3, 1e-3) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: many_steps :: let s = solve(f, Jacobian::Differences, None, &[1.0], &[-1.0], &Output::Times(vec![0.0, 1.0]), &Options { max_step: Some(6e-6), ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: max_step_is_never_exceeded :: fn max_step_is_never_exceeded() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: max_step_is_never_exceeded :: let run = |lo: f64, hi: f64| solve(f, Jacobian::Differences, None, &[1.0], &[-1.0], &steps(0.0, 1.0), &Options { min_step: lo, max_step: Some(hi), ..tight(0.1, 0.1) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: oscillator_from_zero :: println!(\"oscillator from 0: {:.1} to {:.1} tolerances\", w.iter().fold(f64::MAX, |a, b| a.min(*b)), w.iter().fold(0.0f64, |a, b| a.max(*b))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: right_jacobians_are_kept :: let s = solve(f, j, None, &[1.0, 0.0], &[-1.0, 1.0], &steps(0.0, 5.0), &Options { norm: Norm::Max, ..tight(rtol, atol) }).unwrap_or_else(|e| panic!(\"{offset} {rtol} {atol} {parts}: {e:?}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: short_scales_at_large_times :: assert!(w <= limit && s.steps.len() < 1000, \"problem {p}, {t0} {tau} {r}: {w} tolerances, {} steps\", s.steps.len()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: short_scales_at_large_times :: let limit = if p != 1 { 25.0 } else if r < 5e-9 { 500.0 } else { 150.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: small_unknowns_in_a_band :: &Options { matrix, index_test: false, start_limit: 0.0, ..tight(1e-6, 1e-15) }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: times_are_distinct :: let Err(Error::Stopped(Stop::MaxSteps, s)) = solve(f, Jacobian::Differences, None, &[1.0], &[-1.0], &Output::Steps { t0: 1.0, end: 2.0, refine }, &o) else { panic!() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: times_are_distinct :: let e = solve(f, Jacobian::Differences, None, &[1.0], &[-1.0], &Output::Steps { t0: 1e6, end: 1e6 + 1.0, refine: 0 }, &Options { max_steps: 1, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/reviews.rs :: times_are_distinct :: let o = Options { first_step: Some(5e-15), max_steps: 3, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

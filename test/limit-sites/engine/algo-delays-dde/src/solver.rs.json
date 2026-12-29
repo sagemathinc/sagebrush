@@ -1,0 +1,87 @@
+{
+ "engine/algo-delays-dde/src/solver.rs :: of :: Norm::Max => e.enumerate().fold(0.0, |m, (i, e)| worse(m, ratio(e, (self.rtol * big(i)).max(atol(i))))), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: breaks = build(seeds, lags, t0, tf, o.max_breaks, &mut *cancelled).map_err(|e| match e { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: h = h.min(hmax).max(least); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: if attempts >= o.max_steps { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: if o.pause < usize::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: if stored(&ctx.store, found.len() + hits.len(), 0) > o.max_stored { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: if stored(&ctx.store, found.len() + hits.len(), 1) > o.max_stored { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: if stored(&ctx.store, found.len(), 1) > o.max_stored { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: let h0 = h0.min(end - a).min(hmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: let hmax = o.max_step.unwrap_or((tf - t0) / 10.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: status = Status::MaxSteps; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: status = Status::MemoryLimit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: status = Status::MemoryLimit; #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: solve :: status = Status::MemoryLimit; #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: validate :: bad(e.terminal.len() > o.max_stored, \"too many event functions\")?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: validate :: bad(n.checked_mul(p.lags.len().saturating_add(16)).is_none_or(|k| k > o.max_stored), \"n (lags + 16) is more than max_stored\")?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/solver.rs :: validate :: bad(o.max_step.is_some_and(|h| !(h > 0.0)), \"max_step must be positive\")?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

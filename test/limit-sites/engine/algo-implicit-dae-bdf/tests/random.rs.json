@@ -1,0 +1,32 @@
+{
+ "engine/algo-implicit-dae-bdf/tests/random.rs :: hostile_values :: let odd = [0.0, -0.0, 1.0, 1e-320, 1e-300, 1e300, -1e308, f64::MAX, 1e16, 1e-9, f64::NAN, f64::INFINITY]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/random.rs :: hostile_values :: max_step: if g[0] > 1.0 { Some(g[0]) } else { None }, first_step: if g[1] > 1.0 { Some(g[1]) } else { None }, min_step: if g[2] > 1.9 { g[2] } else { 0.0 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/random.rs :: hostile_values :: norm: [Norm::Rms, Norm::Max, Norm::Whole][case % 3], max_order: 1 + r.below(5), max_steps: 60, start_limit: f64::INFINITY, index_test: case % 4 == 0, dense: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/random.rs :: hostile_values :: variable_index: if case % 11 == 0 { Some(vec![3; n]) } else { None }, first_step_ends: case % 2 == 0, max_steps_between: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/random.rs :: known_solutions :: let o = Options { rtol: Tol::Scalar(tol), atol: Tol::Scalar(tol), norm: Norm::Max, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/random.rs :: known_solutions :: let q = trajectory(&mut f, &Claim { start: (0.0, &y0, &p0), end, points: &pts, rtol: tol, atol: &vec![tol; n], norm: dae_bdf_check::Norm::Max, limit: 10.0 }).unwrap_or_else(|e| panic!(\"case {case}: {e:?}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

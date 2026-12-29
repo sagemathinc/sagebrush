@@ -1,5 +1,5 @@
 """scipy.integrate for Sagebrush: ordinary differential equations (odeint,
-solve_ivp with RK45, RK23, DOP853, Radau and BDF), integrals of functions (quad, dblquad,
+solve_ivp with RK45, RK23, DOP853, Radau and BDF; solve_bvp), integrals of functions (quad, dblquad,
 nquad, tplquad, cubature, tanhsinh, fixed_quad) and of samples (trapezoid, simpson and their cumulative forms, romb), sums
 of series (nsum), and rules (newton_cotes, lebedev_rule).
 
@@ -16,6 +16,9 @@ Where things come from:
 - odeint ports SciPy 1.18.1's LSODA C rewrite of ODEPACK, including
   automatic Adams/BDF switching, counts and partial-output return paths.
   See scipy/_lsoda.py and NOTICE.md for provenance and deliberate differences.
+- solve_bvp's arguments, checks, messages and result follow SciPy 1.18.1's
+  scipy/integrate/_bvp.py; its solver is the kernel of
+  engine/algo-boundary-bvp-collocation (lib/_packs/boundary_bvp_collocation.py).
 - quad is a translation of QUADPACK's Fortran routines dqagse, dqagie, dqk21,
   dqk15i, dqpsrt and dqelg (Piessens, de Doncker-Kapenga, Uberhuber and
   Kahaner, 1983; public domain), keeping their structure, 1-based work
@@ -44,7 +47,7 @@ from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 __all__ = ["odeint", "ODEintWarning", "solve_ivp", "OdeSolution", "OdeSolver", "DenseOutput",
            "RK23", "RK45", "DOP853", "Radau", "BDF", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
            "trapezoid", "cumulative_trapezoid", "simpson", "ode", "complex_ode", "fixed_quad", "cubature", "tanhsinh",
-           "nsum", "cumulative_simpson", "romb", "newton_cotes", "lebedev_rule"]
+           "nsum", "cumulative_simpson", "romb", "newton_cotes", "lebedev_rule", "solve_bvp"]
 
 _EPS = 2.220446049250313e-16
 _TINY = 2.2250738585072014e-308
@@ -2257,6 +2260,28 @@ class ode:
 class complex_ode(ode):
     def __init__(self, f, jac=None):
         raise NotImplementedError("scipy.integrate.complex_ode is not supported in Sagebrush")
+
+
+# ---------------------------------------------------------------- solve_bvp
+
+def solve_bvp(fun, bc, x, y, p=None, S=None, fun_jac=None, bc_jac=None, tol=1e-3, max_nodes=1000, verbose=0, bc_tol=None):
+    """Solve a boundary value problem dy/dx = fun(x, y, p) + S y/(x - a), a <= x <= b, bc(y(a), y(b), p) = 0, from a guess
+    y (n, m) at the m nodes x and a guess p of the unknown parameters, by a 4th order collocation method with control of
+    the residuals.
+
+    fun is called with x (m,) and y (n, m) (and p) for an (n, m) array, bc with y(a) and y(b) (and p) for n + k numbers;
+    fun_jac and bc_jac give their derivatives, else these are found by differences.  The result has sol (a PPoly), p, x, y,
+    yp, rms_residuals, niter, status, message and success.
+
+    It succeeds when every residual, relative to 1 + abs(fun), and every boundary residual is within its tolerance.  That
+    doesn't prove that the problem has a solution: distrust one that is very large, or changes much with a smaller tol.
+    A linear problem at an eigenvalue, such as y'' = -pi**2 y, y(0) = 0, y(1) = 1, has none, but on a mesh its equations are
+    only badly conditioned, no more than those of solvable problems near it: the result is then large and can be a success,
+    as in SciPy.
+    The digits below tol, and now and then the mesh, differ from SciPy's: a success also asks for a converged Newton
+    iteration, and a NaN in a residual is never within the tolerance."""
+    from _packs.boundary_bvp_collocation import solve_bvp as solve
+    return solve(fun, bc, x, y, p, S, fun_jac, bc_jac, tol, max_nodes, verbose, bc_tol)
 
 
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepack_py.py,

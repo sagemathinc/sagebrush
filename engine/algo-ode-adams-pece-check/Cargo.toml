@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-ode-adams-pece-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent checks for ode-adams-pece: a list of steps recomputed from the definitions, and the coefficients in exact arithmetic"
+
+[lib]
+name = "adams_check"
+
+[lints]
+workspace = true

@@ -269,3 +269,34 @@ Pinned by `test/packs/scattered_rbf.py`.
 | `fresnel_zeros(332)`, the last | `nan` | the zero | |
 
 The proof is mpmath's `erf` and `fresnels` at 60 digits or more, and quadrature (`engine/algo-airy-fresnel/SPEC.md`, "Differences"). Pinned by `test/packs/airy_fresnel.py`.
+
+## `expm_multiply` where the terms cancel
+
+$e^A b$ can be an ordinary number though $e^A$ is huge, as where $Ab = 0$ and so $e^A b = b$. SciPy's scaled Taylor series can
+lose it then, by any factor and without a warning. Sagebrush compares the sum of the terms' moduli with the result, and where
+rounding may have spoiled it computes from the exact numbers, with whole numbers of as many digits as it takes and a bound for the error.
+
+| `expm_multiply(A, [1, 1])` | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `A = [[0, 0], [-50, 50]]` | `[1, 914582.79]` | `[1, 1]` |
+| `A = [[0, 0], [-200, 200]]` | `[1, 1.27e71]` | `[1, 1]` |
+| `A = [[0, 0], [-720, 720]]` | `[1, -2.40e297]` | `[1, 1]` |
+
+The proof: the rows sum to 0, so $A\,(1,1)^T = 0$. On 200 matrices of order 2 and 3 with entries up to 26,000, at four times each, Sagebrush
+agrees with exact sums in mpmath to `4e-12`.
+
+What is admitted without the exact way, by an estimate of the error to first order (of the terms' rounding and of $A$'s):
+
+- up to order 25: each entry with an estimate below 1e-10 of itself, so at most about 6 of 16 digits are lost
+- beyond order 25, where the exact way takes seconds: a column with an estimate below 1e-3 of its largest entry. Up to 13 of the 16 digits
+  of the largest entry may be lost then, and all digits of an entry a thousandth as large. The estimate is far above what happens: over
+  200 calls of orders 26 to 101 whose terms cancel or whose result decays, the largest error was 3e-6 of the column's largest entry
+- beyond order 100 there is no exact way, except where $Ab = 0$: a result with a larger estimate is refused in words
+
+The work is in float64 whatever the types are, and only the result is rounded to float32. SciPy works in float32 when both types are: for
+the periodic Laplacian `4*(2*I - roll - roll)` of order 32, whose rows sum to 0, times a vector of ones, it gives 0.99721 where the
+answer is 1. Sagebrush gives 1.
+
+Pinned by `test/packs/dynamics_exponential.py`.
+
+Ruling: December 21, 2026, the general rule at the top of this list.

@@ -1,0 +1,42 @@
+{
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: a_step_takes_a_tiny_rest_along :: let opt = AdaptiveOptions { first_step: Some(1.0), max_step: 1.0, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: krylov_substeps :: for &(tol, max_dim, want, estimate, products, substeps) in values::SUBSTEPS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: krylov_substeps :: let r = phi_action(&mut mv, 3, 0.2, &b, tol, &KrylovOptions { max_dim, ..Default::default() }, None).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: max_steps_counts_grid_steps :: assert_eq!(run(f64::MAX, u64::MAX), Err(Error::TooManySteps { t: 0.0 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: max_steps_counts_grid_steps :: fn max_steps_counts_grid_steps() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: max_steps_counts_grid_steps :: integrate(Method::Etd1, &l, &mut n, 0.0, &[1.0], &[out], 0.1, &Options { max_steps, cancel: None }).map(|s| (s.steps, s.cut_steps)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: max_steps_counts_grid_steps :: let run = |out: f64, max_steps: u64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/review_points.rs :: simpson_part_of_the_krylov_estimate :: let r = phi_action(&mut mv, 12, 1.0, &[&b], 1e-3, &KrylovOptions { max_dim: 8, ..Default::default() }, None).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

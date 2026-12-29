@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-ode-rosenbrock"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Rosenbrock methods for stiff systems M y' = f(t, y): the ode23s pair, ROS3P and Rodas5P"
+
+[lib]
+name = "ode_rosenbrock"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+rosenbrock_check = { path = "../algo-ode-rosenbrock-check", package = "sagebrush-algos-ode-rosenbrock-check" }
+
+[lints]
+workspace = true

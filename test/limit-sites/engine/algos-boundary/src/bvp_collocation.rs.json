@@ -1,0 +1,37 @@
+{
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: Status::IterationLimit => 4.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: Status::MeshLimit => 1.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: call.give_f64s(vec![status, s.max_bc, s.newton_converged as u32 as f64, bad_bc as f64])?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: let [n, _, plus_one, mean, rtol, bc_tol, max_nodes, remove, complex, meshes, bad_bc, rhs_jac, bc_jac] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: max_meshes: usize::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: max_nodes: max_nodes as usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-boundary/src/bvp_collocation.rs :: bc_jac :: weight: if plus_one != 0.0 { Weight::OnePlus } else { Weight::Max }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

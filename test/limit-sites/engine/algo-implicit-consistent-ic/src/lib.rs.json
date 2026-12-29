@@ -1,0 +1,17 @@
+{
+ "engine/algo-implicit-consistent-ic/src/lib.rs ::  :: pub max_iter: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/src/lib.rs :: default :: Options { rtol: 1e-3, atol: Atol::Scalar(1e-6), max_iter: 50, polish: 3, size_y: None, size_yp: None, index_test: true } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/src/lib.rs :: inputs :: if n == 0 || n.checked_mul(2 * size_of::<f64>()).and_then(|k| k.checked_mul(n)).is_none_or(|k| k > isize::MAX as usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,23 @@
+Robertson [0.0, 1.0, 10.0, 40.0] (4, 3) True
+van der Pol True
+a stiff forcing, at every step True True True
+backward [1.0, 0.0, -2.0] True
+the error of each step True
+regular mass True True
+singular mass True True
+ode23tb: the algebraic equations do not determine the components without a derivative (an index of 2 or more), which this method can't solve.
+a start of its own [0.0, 1.0] True
+ode23tb: the mass matrix must be finite.
+ode23tb: the times of tspan are too far apart.
+ode23tb: the MinStep option is not supported in Sagebrush.
+InitialStep True True MaxStep True
+Jacobian True True True True True
+deval True True
+its slope True
+events [2.0, 1.0] True True True
+a pole True True
+not finite [0.0] [[1.0]]
+KeyError 'mine'
+inside a call True
+no unknowns [(3,), (3, 0)]
+memory True True refused after the start: 0

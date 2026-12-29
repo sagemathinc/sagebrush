@@ -1,8 +1,10 @@
 """MATLAB's nonstiff ODE solvers, for lib/_matlab.py: odeset and odeget,
-ode45 and ode23, and deval for their solution structures.
+ode45, ode23 and ode113 (lib/_packs/ode_adams_pece.py), and deval for their
+solution structures; and for delay equations ddeset, ddeget and dde23
+(lib/_packs/delays_dde.py).
 
-The integration itself is lib/_matlab_rk.py's, whose head names its public
-sources; here are the arguments, options, outputs and messages of the
+ode45's and ode23's integration itself is lib/_matlab_rk.py's, whose head names its
+public sources; here are the arguments, options, outputs and messages of the
 documentation pages of odeset, odeget, ode45, ode23 and deval.
 """
 
@@ -13,6 +15,8 @@ import numpy as np
 import _matlab as _m
 import _matlab_rk as _rk
 from _matlab import _bi, _err, _istext, _text
+
+_EPS = 2.0 ** -52
 
 # ------------------------------------------------------------------ odeset, odeget
 
@@ -121,6 +125,100 @@ def odeget_(nargout, options, name, *default):
     if v is None or _is_empty(v):
         return default[0] if default else _empty()
     return v
+
+
+# ------------------------------------------------------------------ ddeset, ddeget, dde23
+
+_DDE_FIELDS = ["AbsTol", "Events", "InitialStep", "InitialY", "Jumps", "MaxStep", "NormControl", "OutputFcn", "OutputSel",
+               "RelTol", "Stats"]
+
+
+def _dde_field(name, who="ddeset"):
+    """the option a name means: any case, and as few leading characters as tell it from the others"""
+    key = _text(name).lower() if _istext(name) else ""
+    found = [f for f in _DDE_FIELDS if f.lower() == key] or [f for f in _DDE_FIELDS if key and f.lower().startswith(key)]
+    if len(found) != 1:
+        raise _err("%s: %s property name%s." % (who, "ambiguous" if found else "unrecognized", " '%s'" % _text(name) if _istext(name) else ""))
+    return found[0]
+
+
+def _dde_check(name, v):
+    if _is_empty(v):
+        return v
+    if name in ("InitialY", "Jumps"):
+        if not _real_vector(v):
+            raise _err("ddeset: %s must be a real vector." % name)
+        return v
+    try:
+        return _check(name, v)
+    except _m.MatlabError as e:
+        raise _err(str(e).replace("odeset:", "ddeset:", 1)) from None
+
+
+def dde_options(opts):
+    """the values of an options structure that aren't [], by their full names, checked as ddeset checks them"""
+    if opts is None:
+        return {}
+    return {f: _dde_check(f, v) for f, v in ((_dde_field(_m.Char(k)), v) for k, v in opts.a[0].items() if not _is_empty(v))}
+
+
+@_bi("ddeset")
+def ddeset_(nargout, *args):
+    """ddeset as its documentation page describes it: ddeset(Name, Value,
+    ...), ddeset(oldopts, Name, Value, ...) and ddeset(oldopts, newopts)
+    (newopts' values other than [] overwrite), a structure of the page's 11
+    options; a name in any case, or its first letters where they are
+    enough.  With neither arguments nor an output it lists the options (in
+    Sagebrush's own format)"""
+    args = list(args)
+    if not args and nargout == 0:
+        shown = {"AbsTol": "[ positive scalar or vector {1e-6} ]", "RelTol": "[ positive scalar {1e-3} ]", "NormControl": "[ on | {off} ]", "Stats": "[ on | {off} ]"}
+        for f in _DDE_FIELDS:
+            _m._write("%17s: %s\n" % (f, shown.get(f, "[ ]")))
+        return _m.NOVAL
+    opts = {f: _empty() for f in _DDE_FIELDS}
+    while args and type(args[0]) is _m.Struct:
+        opts.update(dde_options(args.pop(0)))
+    if len(args) % 2:
+        raise _err("ddeset: name-value arguments must come in pairs.")
+    for name, v in zip(args[::2], args[1::2]):
+        f = _dde_field(name)
+        opts[f] = _dde_check(f, v)
+    return _m._struct1(opts)
+
+
+@_bi("ddeget")
+def ddeget_(nargout, options, name, *default):
+    """ddeget as its documentation page describes it: the named option's
+    value (the name as in ddeset), or the default when it is [] or absent;
+    options may be []"""
+    if len(default) > 1:
+        raise _err("Too many input arguments.")
+    f = _dde_field(name, "ddeget")
+    if not _is_empty(options):
+        if type(options) is not _m.Struct or _m._numel(options) != 1:
+            raise _err("ddeget: the first input must be an options structure.")
+        v = next((v for k, v in options.a[0].items() if k.lower() == f.lower()), None)
+        if v is not None and not _is_empty(v):
+            return v
+    return default[0] if default else _empty()
+
+
+@_bi("dde23")
+def dde23_(nargout, *args):
+    """dde23 as its documentation page describes it: sol = dde23(ddefun,
+    delays, history, [t0 tf], options) for y'(t) = ddefun(t, y, Z) with
+    constant delays, Z(:,j) being y(t - delays(j)); history is a function, a
+    constant vector, or an earlier sol to go on from; the options are
+    ddeset's.  sol has solver, history, x, y, yp, with Events xe, ye and ie, and
+    Sagebrush's stats and idata; deval gives y and its slope at any time.
+    Every point where a derivative up to the third may jump is a mesh
+    point.  Sagebrush's own choices: the step size control (SciPy's, with a second
+    error estimate), so its steps differ from MATLAB's, isterminal and
+    direction must stay the same during a run, and a plot after the run
+    when there is no output"""
+    from _packs import delays_dde
+    return delays_dde.dde23(nargout, args)
 
 
 # ------------------------------------------------------------------ the solvers
@@ -285,7 +383,7 @@ class _StepData:
     """a solution's steps, for deval (an opaque value in sol.idata), and
     where the solution ends (sol.x(end): a terminal event's, inside its
     step's interpolant).  ode45's and ode23's steps are lib/_matlab_rk.py's,
-    the stiff solvers' are lib/_matlab_ode_stiff.py's tuples"""
+    the others' tuples that begin with the time and the length of the step"""
     __slots__ = ("solver", "steps", "end")
 
     def __init__(self, solver, steps, end):
@@ -300,8 +398,16 @@ class _StepData:
         s = self.steps[i]
         if isinstance(s, _rk.Step):
             return s(t), s.slope(t) if slope else None
-        import _matlab_ode_stiff
-        y, yp = _matlab_ode_stiff.interp(self.solver, s, [(t - s[0]) / s[1]])
+        at = [(t - s[0]) / s[1]]
+        if self.solver == "ode113":
+            from _packs import ode_adams_pece
+            y, yp = ode_adams_pece.interp(s, at)
+        elif self.solver == "ode15i":
+            from _packs import implicit_dae_bdf
+            y, yp = implicit_dae_bdf.interp(s, at)
+        else:
+            import _matlab_ode_stiff
+            y, yp = _matlab_ode_stiff.interp(self.solver, s, at)
         return y[:, 0], yp[:, 0]
 
 
@@ -324,6 +430,19 @@ def ode23_(nargout, *args):
     return _solve("ode23", nargout, list(args))
 
 
+@_bi("ode113")
+def ode113_(nargout, *args):
+    """ode113 as its documentation page describes it: as ode45 (the same interface and options, Refine 1 by default),
+    with the Adams-Bashforth-Moulton PECE formulas of variable order (1 to 13) and step of Shampine and Gordon.  For
+    nonstiff problems with tight tolerances or a function that takes long: it calls the function twice a step at most.
+    A component that starts far below AbsTol and
+    grows can end wrong in size, time or sign, without a warning: lower AbsTol for such a component, below the smallest amount
+    that matters.
+    Mass, NonNegative, MinStep and the DAE options are refused"""
+    from _packs import ode_adams_pece as _side
+    return _side.solve(nargout, list(args))
+
+
 @_bi("deval")
 def deval_(nargout, *args):
     """deval as its documentation page describes it: deval(sol, x) or
@@ -341,10 +460,18 @@ def deval_(nargout, *args):
         raise _err("deval: the solution structure must be the first or second input.")
     idx = args[2] if len(args) > 2 else None
     dd = sol.a[0]
+    if _istext(dd.get("solver")) and _text(dd["solver"]) == "bvp4c":
+        import _matlab_bvp
+        return _deval_out(nargout, *_matlab_bvp.values(sol, np.array(_m._arr(x), dtype=float).reshape(-1)), idx)
     data = dd.get("idata")
     sd = data.a[0].get("_steps") if type(data) is _m.Struct else None
+    # (sol.x in single: its ends are the interval's, rounded, and can lie beyond it)
+    single = "x" in dd and _m.class_(dd["x"]) == "single"
+    if hasattr(sd, "at"):
+        # (a solution of dde23, lib/_packs/delays_dde.py)
+        return _deval_dde(nargout, sd, x, idx, single)
     if not isinstance(sd, _StepData):
-        raise _err("deval: the solution structure must come from ode45, ode23, ode15s or ode23s in Sagebrush.")
+        raise _err("deval: the solution structure must come from ode45, ode23, ode113, ode15s, ode23s, ode23tb, ode15i, bvp4c or dde23 in Sagebrush.")
     xs = np.array(_m._arr(x), dtype=float).reshape(-1)
     steps = sd.steps
     if not steps:
@@ -354,6 +481,8 @@ def deval_(nargout, *args):
     first = sd.bounds(0)
     way = 1 if first[1] > first[0] else -1
     lo, hi = min(first[0], sd.end), max(first[0], sd.end)
+    if single:
+        xs = _within(xs, lo, hi)
     slack = 4 * np.spacing(max(abs(lo), abs(hi)))
     ends = np.array([way * sd.bounds(i)[1] for i in range(len(steps))])
     Y, YP = [], []
@@ -369,13 +498,39 @@ def deval_(nargout, *args):
     n = np.size(sd.value(0, first[0], False)[0])
     Y = np.array(Y).T if Y else np.zeros((n, 0))
     YP = np.array(YP).T if nargout > 1 and YP else np.zeros((n, 0))
+    return _deval_out(nargout, Y, YP, idx)
+
+
+def _within(xs, lo, hi):
+    """points between lo and hi rounded to single, those beyond lo and hi moved there"""
+    a, b = float(np.float32(lo)), float(np.float32(hi))
+    return np.where((xs < lo) & (xs >= a), lo, np.where((xs > hi) & (xs <= b), hi, xs))
+
+
+def _deval_out(nargout, Y, YP, idx):
+    """deval's results: the solution's components idx (None: all)"""
     if idx is not None:
         fi = np.array(_m._arr(idx), dtype=float).reshape(-1) if _real_vector(idx) else np.array([0.5])
         ii = np.where(fi == np.floor(fi), fi, 0).astype(int) - 1
-        if np.any(ii < 0) or np.any(ii >= n):
+        if np.any(ii < 0) or np.any(ii >= len(Y)):
             raise _err("deval: idx must index the solution's components.")
         Y, YP = Y[ii, :], YP[ii, :] if nargout > 1 else YP
     return _m._unmat(Y) if nargout <= 1 else [_m._unmat(Y), _m._unmat(YP)][:nargout]
+
+
+def _deval_dde(nargout, sol, x, idx, single=False):
+    if not _real_vector(x):
+        raise _err("deval: the points must be real numbers.")
+    xs = np.array(_m._arr(x), dtype=float).reshape(-1)
+    lo, hi = sol.start, sol.end
+    if single:
+        xs = _within(xs, lo, hi)
+    # (a few spacings of the numbers there beyond an end are the end, rounded)
+    slack = 4 * np.spacing(max(abs(lo), abs(hi)))
+    if not np.all((xs >= lo - slack) & (xs <= hi + slack)):
+        raise _err("deval: the points must lie in the interval of integration, [sol.x(1) sol.x(end)].")
+    y, yp = sol.at(np.clip(xs, lo, hi))
+    return _deval_out(nargout, np.ascontiguousarray(y.T), np.ascontiguousarray(yp.T), idx)
 
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
