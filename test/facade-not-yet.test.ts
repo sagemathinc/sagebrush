@@ -31,7 +31,7 @@ const OTHER: Record<string, string[]> = {
     "operator", "pathlib", "pickle", "platform", "posixpath", "pprint", "pyexpat", "queue", "random", "reprlib", "shutil", "ssl", "stat",
     "statistics", "string", "tempfile", "textwrap", "threading", "typing", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zoneinfo"],
   // (Sagebrush's own modules, and the notebook's display and widgets)
-  sagebrush: ["sagebrush", "sage_all", "sage_permgroup", "sage_plot", "sage_plot3d", "sage_plot_fields", "board_checks", "IPython", "ipywidgets", "k3d", "marimo"],
+  sagebrush: ["sagebrush", "sage", "sage_all", "sage_permgroup", "sage_plot", "sage_plot3d", "sage_plot_fields", "board_checks", "IPython", "ipywidgets", "k3d", "marimo"],
   // (the live-data clients, which refuse by design, and data)
   data: ["fredapi", "yfinance", "tzdata"],
   // (PyPI packages vendored as their authors wrote them)

@@ -33,6 +33,7 @@ _viewer3d.py
 pairs=()
 for src in lib/sage*.py lib/_sage*.py; do
   case $src in lib/_sage_lazy_fixture.py) continue ;; esac  # (a test's module: not in the package)
+  case $src in lib/sage.py) continue ;; esac  # (Python mode's error for `import sage`: in the package it would hide a real Sage)
   pairs+=("$src:$DEST/_sagelib/${src#lib/}")
 done
 for f in $SHARED; do pairs+=("lib/$f:$DEST/_sagelib/$f"); done
