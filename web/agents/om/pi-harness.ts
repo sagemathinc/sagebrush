@@ -22,7 +22,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
-import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditInStream, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -216,8 +216,8 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
     (body) => {
-      const thought = thoughtTap((t) => spec.onThought?.(t)), web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
-      return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); };
+      const thought = thoughtTap((t) => spec.onThought?.(t)), credit = (ev: any) => { const w = isOR ? creditInStream(ev) : null; if (w) last = scrubSecrets(w, [o.key()]); }, web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
+      return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); if (ev?.error) credit(ev); };
     }, () => !o.key(), (on) => spec.onHold?.(on));
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",

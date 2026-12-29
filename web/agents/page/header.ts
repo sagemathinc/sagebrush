@@ -23,12 +23,14 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
-  if (!rest || late) { who.replaceChildren(d, ...(name ? [name + " "] : []), s); return; }
+  // (the same words stay as they are: a press under way on them is a click still)
+  const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
+  if (!rest || late) { to(d, ...(name ? [name + " "] : []), s); return; }
   const all = document.createElement("span"), room = document.createElement("span");
   room.className = "who-rest";
   room.textContent = rest;
   all.append(name, room, " ");
-  who.replaceChildren(d, all, s);
+  to(d, all, s);
 }
 /** The header's line is as wide once its host has said the thinking level as while it hadn't, whichever it is, so the
  *  buttons beside it stay: as wide as with the longest. `whose`: the host and agent; `rest`: as above. */
@@ -76,7 +78,7 @@ export function renderHeader() {
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
-  if (on) who.title = `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
+  if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (!waits && !on) { who.title = ""; who.style.width = ""; held = null; heldFor = ""; }
@@ -84,8 +86,8 @@ export function renderHeader() {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
-    whoText(who, on.state, [on.agent, on.model, on.effort].filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.rest, on.late);
-    holdWidth(who, `${on.host}\n${on.agent}`, on.model, on.rest);
+    whoText(who, on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.lacks ? "" : on.rest, on.late);
+    holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
   } else if (pairing && pairing.state === "paired") {
@@ -149,7 +151,9 @@ export function renderHeader() {
 
 // (the status's popover, in place of the banner the page had (#1808: a banner in this mode only pushed everything down
 //  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
-export function mountWhoPopover() {
+/** Gives what says that the page is there: a press on the status before that opens it then, unless the person pressed elsewhere since. */
+export function mountWhoPopover(): () => void {
+  let ready = false, asked = false;
   const who = $("#who"), info = $("#who-info");
   // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
   //  placed again on a resize while it is open)
@@ -164,13 +168,15 @@ export function mountWhoPopover() {
   };
   // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4); where
   //  the chooser can't be had (its agents' code didn't load), this popover, so the status always opens something)
-  who.addEventListener("click", () => {
+  const press = () => {
     if (hostAgents?.label(current().id)) { show(false); hostAgents.settings(current().id); return; }
     if (LINUX_PROTO) { const was = info.hidden; show(false); void chooseLinuxAgent().then((chose) => { if (!chose && was) show(true); }); return; }
     show(info.hidden);
-  });
+  };
+  who.addEventListener("click", () => { if (ready) press(); else asked = true; });
   addEventListener("resize", () => { if (!info.hidden) place(); });
-  addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
+  addEventListener("pointerdown", (e) => { asked &&= who.contains(e.target as Node); if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
   // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.hidden) { e.preventDefault(); show(false); who.focus(); } }, true);
+  return () => { ready = true; if (asked) press(); };
 }

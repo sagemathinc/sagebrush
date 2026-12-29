@@ -198,7 +198,7 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: (k) => { accounts.installed(k); choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
@@ -339,6 +339,7 @@ export function startHost(o: HostOptions) {
     chats = new Chats({
       dir: chatsDir, folders,
       prepare: (agent) => (agent === "open" ? null : installs(programs, agent)),
+      install: (agent) => { if (agent !== "open") programs.allow(agent); },
       claude: {
         cwd: o.work, bin: bin("claude"), pathDirs: dirs("claude"), quiet: claudeQuiet, mcp: (chat) => claudeMcpConfig(server, endpoint.url, endpoint.tokenFor(chat)), system: (chat) => standingFor(chat) + memory.standing(scopesOf(chat)),
         onTranscript: (chat, f) => keep(chat, f, "claude-transcript.jsonl"),

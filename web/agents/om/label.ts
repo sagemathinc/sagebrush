@@ -14,6 +14,8 @@ export type OpenModel = {
   model: string;
   /** an endpoint's base URL (…/v1); OpenRouter's is fixed */
   base?: string;
+  /** (an endpoint's) it was used with a key: without one here, that is asked for first */
+  keyed?: boolean;
   /** its name as shown: "Qwen3.5-9B" */
   name: string;
   /** what the model takes (OpenRouter's metadata) */
@@ -63,7 +65,7 @@ export type OMSession = { model: string; clears: number; messages: AgentMessage[
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */
-export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
+export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] }; /** the model that answered here last, where another was chosen since and has answered nothing yet */ omUsed?: OpenModel };
 
 /** Whether it takes pictures: what OpenRouter's catalogue or, for their own endpoint, the person says; none on this browser's
  *  GPU does. null: not known (chosen before that was kept, or by an id the catalogue doesn't have). */
@@ -74,6 +76,13 @@ export function whereOf(m: OpenModel): string {
   if (m.provider === "webllm") return "this browser";
   try { return new URL(m.base ?? "").host || "your endpoint"; } catch { return "your endpoint"; }
 }
+/** When this chat last had `m` answer (a turn says which model it asked, and where); -1: never. */
+export function usedAt(t: Thread, m: OpenModel): number {
+  const id = turnModel(m), at = whereOf(m), e = t.entries.findLast((x) => x.kind === "turn" && x.info?.model === id && !!x.agent?.includes(at));
+  return e?.kind === "turn" ? e.started : -1;
+}
+/** A model's id as its turns say it. */
+export const turnModel = (m: OpenModel) => m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128);
 /** A free model (OpenRouter's ":free" variant, or a catalogue name that says "(free)"). */
 export const isFree = (m: Pick<OpenModel, "model" | "name"> & { free?: boolean }) => !!m.free || /:free$/.test(m.model) || /\(free\)\s*$/i.test(m.name);
 /** Its name everywhere (header, turns, picker, Stop): "Qwen3.5-9B · OpenRouter", "INTELLECT-4 · OpenRouter, free" (a

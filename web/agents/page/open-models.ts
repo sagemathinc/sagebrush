@@ -9,8 +9,8 @@
 import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
-import { sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
+import { allowedAlways, sender, type Sender } from "../om/kept-for";
+import { labelOf, normalizeSaved, seesOf, usedAt, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -86,7 +86,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => (c.unused.say = (words) => toast(words, 12_000), { c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -123,33 +123,66 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   };
 }
 
+/** The open model that last answered the person in another of this browser's chats, as a new chat would have it: how it
+ *  thinks and its stricter privacy with it, but not that chat's own leave to train on what's said (only one given for that
+ *  model always). */
+export function lastModel(t: { id: string } = current()): OpenModel | null {
+  let at = -1, last: OpenModel | null = null;
+  for (const x of state.threads as OMThread[]) {
+    if (x.id !== t.id) for (const m of [x.openModel, x.omUsed]) { const when = m ? usedAt(x, m) : -1; if (when > at) { at = when; last = m!; } }
+  }
+  if (!last) return null;
+  const { allowCollection: may, allowBy: _b, chatName: _c, preamble: _p, ...m } = last;
+  normalizeSaved(m);
+  return { ...structuredClone(m), ...(may && allowedAlways().includes(m.model) ? { allowCollection: true } : {}) };
+}
+/** A chat's model is about to be another, or none: the one that answered there is still the one used last. */
+function keepUsed(t: OMThread) { const m = t.openModel; if (!m || usedAt(t, m) < 0) return; const { preamble: _p, ...used } = m; t.omUsed = used; }
 /** The chat whose picker is open. */
 let picking: { chat: string; gone: AbortController } | null = null;
 /** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. What
  *  the chat had right before (another tab may have changed it while the picker was open), if the person chose one, else null
- *  (the chat's model being another object says nothing: a merge with another tab's copy makes one). */
-export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel | null; label: string | null } | null> {
+ *  (the chat's model being another object says nothing: a merge with another tab's copy makes one). `last`: that one, the
+ *  picker only if it can't answer as it is. */
+export async function chooseOpenModel(t = current(), last: OpenModel | null = null): Promise<{ was: OpenModel | null; label: string | null } | null> {
   let got: Awaited<ReturnType<typeof load>>;
   try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return null; }
   // (another chat shown meanwhile, by Back say: the picker goes, nothing chosen)
   if (current().id !== t.id) return null;
   picking?.gone.abort();
   const mine = picking = { chat: t.id, gone: new AbortController() };
-  const m = await got.c.pickOpenModel(modelOf(t.id), undefined, mine.gone.signal);
+  const m = last && got.c.canAnswer(last) ? last : await got.c.pickOpenModel(last ?? modelOf(t.id), undefined, mine.gone.signal, false, () => isRunning(t));
   if (picking === mine) picking = null;
   if (!m) return null;
   const had = modelOf(t.id), before = { was: had && { ...had }, label: pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null };
-  if (isRunning(t)) interrupt(t);
-  got.om.set(t as OMThread, m);
-  session.agentChanged(t);
+  // (the same one, with another key say: the answer it's writing goes on)
+  const same = !!had && had.provider === m.provider && had.model === m.model && had.base === m.base && isRunning(t);
+  if (isRunning(t) && !same) interrupt(t);
+  keepUsed(t as OMThread);
+  got.om.set(t as OMThread, m, last);
+  if (!same) session.agentChanged(t);
   renderAll();
   renderHeader();
   return before;
 }
 
+/** Another key for the open model of a chat, once its provider refused the one it has: the model stays. */
+export async function otherKey(t = current()): Promise<void> {
+  const now = modelOf(t.id);
+  if (!now || now.provider === "webllm") return;
+  let got: Awaited<ReturnType<typeof load>>;
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
+  if (current().id !== t.id) return;
+  picking?.gone.abort();
+  const mine = picking = { chat: t.id, gone: new AbortController() };
+  const m = await got.c.pickOpenModel(now, undefined, mine.gone.signal, true);
+  if (picking === mine) picking = null;
+  if (m) { renderAll(); renderHeader(); }
+}
+
 /** The same, and a line in the chat says which model it goes on with, if it has turns: whether one was picked. */
-export async function changeOpenModel(t = current()): Promise<boolean> {
-  const had = await chooseOpenModel(t);
+export async function changeOpenModel(t = current(), last: OpenModel | null = null): Promise<boolean> {
+  const had = await chooseOpenModel(t, last);
   if (!had) return false;
   const { was, label: before } = had;
   const m = modelOf(t.id)!;
@@ -177,6 +210,7 @@ export function stopOpenModel(t = current()) {
   const tt = t as OMThread;
   // (a turn still running on the model is stopped first: it spends from the key, and must not save its transcript back)
   if (isRunning(t)) interrupt(t);
+  keepUsed(tt);
   delete tt.openModel; delete tt.omSession;
   save();
   session.agentChanged(t);
@@ -211,7 +245,9 @@ function drawForChat(t: { id: string }) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
     box.append(b("om-who-change", "Change the model…", () => void changeOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));
   } else {
-    box.append(b("om-who-use", "Use an open model in this browser…", () => void changeOpenModel()));
+    const last = lastModel(t);
+    if (last) box.append(b("om-who-last", `Use ${labelOf(last)}`, () => void changeOpenModel(current(), last)), " ");
+    box.append(b("om-who-use", last ? "Another open model…" : "Use an open model in this browser…", () => void changeOpenModel()));
   }
   info.append(box);
 }

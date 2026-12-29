@@ -1,6 +1,6 @@
 // ci: web-runner-sync.1 order=56 runner=bun chrome
 // A message to an agent whose program isn't on its host yet, in headless Chromium against the assembled host with a
-// stand-in registry on a slow line: no error, but the program's size and a bar as it's installed, the same in every page
+// stand-in registry on a slow line: nothing is downloaded before the person's yes, its size before them; then no error, but the program's size and a bar as it's installed, the same in every page
 // that shows the chat, its card the same size all along; then the answer to that message, in the same turn. Stop; a
 // download that fails, and Try again; the host started again in the middle; and a host from before it waited.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-install.mjs
@@ -36,7 +36,7 @@ R.limit = 0;
 let H = start(0);
 const port = H.transport.loopbackPort;
 /** as if it had never been installed */
-const uninstall = (k) => { for (const v of ["claude-2.1.354", "codex-0.171.0"]) if (v.startsWith(k)) rmSync(join(home, ".sagebrush-host", "agents", v), { recursive: true, force: true }); };
+const uninstall = (k) => { H.programs.allow(k); for (const v of ["claude-2.1.354", "codex-0.171.0"]) if (v.startsWith(k)) rmSync(join(home, ".sagebrush-host", "agents", v), { recursive: true, force: true }); };
 
 const B = await browser({ plain: true, args: ["--window-size=1280,900"] });
 try {
@@ -72,7 +72,9 @@ try {
 
   // ---- the first message
   await say("hi");
-  ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: sent: what's installed, and its size, before any of it came", await P.ev(log));
+  ok(await seen(`${card} === "Claude Code isn't installed on this host. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Install it (${mb} MB)"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
+  await shot(P, "install-wide-0-asks"); await press("#log .retry");
+  ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: pressed: what's installed, and its size, before any of it came", await P.ev(log));
   ok(await noError() && await P.ev(`document.querySelector("#log .model-prep progress").value === 0`), "HI-no-error: nothing says error, and one line moves", await P.ev(log));
   await P.ev(`(() => { const s = window.__cards = new Set(), say = window.__said = new Set(); const look = () => { const c = document.querySelector("#log .model-prep.install"); if (c) { const r = c.getBoundingClientRect(); s.add([r.width, r.height].map((v) => Math.round(v * 10) / 10).join("x")); say.add(c.innerText.replace(/\\s+/g, " ")); } requestAnimationFrame(look); }; look(); })()`);
   R.limit = Math.round(bytes * 0.374);
@@ -90,8 +92,8 @@ try {
   await shot(Q, "install-phone-1-downloading");
 
   await front(P); R.limit = Infinity;
-  ok(await seen(`/stub reply to: hi/.test(${log}) && !document.querySelector("#log .model-prep.install")`, 60_000), "HI-runs: once it's installed, the answer to that message, without another press", await P.ev(log));
-  ok(await P.ev(`document.querySelectorAll("#log .turn").length === 1 && document.querySelectorAll("#log .user").length === 1`) && times("hi") === 1, "HI-once: in the same turn, once");
+  ok(await seen(`/stub reply to: hi/.test(${log}) && !document.querySelector("#log .model-prep.install")`, 60_000), "HI-runs: once it's installed, the answer to that message, with no more to press", await P.ev(log));
+  ok(await P.ev(`document.querySelectorAll("#log .user").length === 1 && document.querySelectorAll("#log .model-prep.failed").length === 0`) && times("hi") === 1, "HI-once: the message is there once, and was given once", await P.ev(log));
   const w = await P.ev(`({ sizes: [...window.__cards], said: [...window.__said] })`);
   ok(w.sizes.length === 1 && w.said.some((x) => x === "Installing Claude Code"), "HI-still: the card is the same size from the first of it to unpacking", w);
   await front(Q);
@@ -105,7 +107,7 @@ try {
   // ---- a download that fails
   R.status = 404;
   const c = H.chats.create("codex", "with Codex").id; await open(c); await sleep(500);
-  const asked0 = modelsAsked;
+  const asked0 = modelsAsked; H.programs.allow("codex");
   await say("write a haiku");
   ok(await seen(`${card} === "Couldn't install Codex: the registry answered 404"`), "HI-failed: why, in one short line", await P.ev(log));
   // (the host says why, then that the turn has ended: the button is there from then on)

@@ -3,7 +3,7 @@
 //   - OpenRouter: its live catalogue (public, no key), filterable by name, open weights and a permissive licence, each
 //     model's context, prices and per-step cost, ordered "Best for agents" by default (model-rank.ts), and (open
 //     weights) its Hugging Face card and licence; the person's key, kept only in this browser;
-//   - This browser (WebLLM): the pinned models (webllm/models.json, permissively licensed weights only), each with its
+//   - On this device (WebLLM, in this browser): the pinned models (webllm/models.json, permissively licensed weights only), each with its
 //     download size, the GPU memory it needs and whether it likely fits this GPU; downloaded once, kept in this browser;
 //   - Your endpoint: any OpenAI-compatible URL (Ollama, LM Studio, vLLM, llama.cpp's server), a model id, an optional key.
 // Plain DOM; it resolves with the chosen model (no key in it), or null.
@@ -17,10 +17,11 @@ import { askedNow, keyLabel, keyLine, OPENROUTER_KEYS, type Asked, type KeyFacts
 import { signedInHere, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
+import { canSignIn, DAYS, LIMIT, signInLink } from "./or-signin";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
-import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, thinkOf, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, notAKey, openRouterBase, setKey, shortName, thinkOf, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -50,6 +51,7 @@ function style() {
   .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
   .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent2, #4a6b49); font-weight: 600; }
   .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; overflow: auto; margin: 0 -3px; padding: 3px; }
+  .om-pane > * { flex-shrink: 0; } .om-pane > .om-list { flex-shrink: 1; }
   /* (a low window, as a phone's with its keyboard up: no room for a list that scrolls by itself, so the whole box does, its buttons in sight) */
   @media (max-height: 560px) {
     .om-dlg .om-box { overflow: auto; padding-bottom: 0; } .om-dlg .om-pane { flex: none; overflow: visible; }
@@ -61,6 +63,8 @@ function style() {
   .om-note { color: var(--muted, #666); font-size: 12px; margin: 0; }
   .om-dlg [hidden] { display: none !important; }
   .om-masked { -webkit-text-security: disc; }
+  .om-signin-row { gap: 4px 10px; } .om-signin { flex: none; padding: 7px 14px; border-radius: 8px; background: var(--accent2, #4a6b49); color: #fff; font-weight: 600; text-decoration: none; } .om-signin-row > .om-note { flex: 1 1 220px; }
+  .om-signin-says:empty { display: none; }
   .om-key-saved, .om-key-confirm { font-size: 13px; color: var(--muted, #666); gap: 6px 8px; }
   .om-key-saved .om-key-state { margin-right: auto; }
   .om-row.om-key-before { flex-wrap: nowrap; margin-bottom: 8px; font-size: 13px; } .om-key-before > button { flex: none; }
@@ -82,6 +86,9 @@ function style() {
   .om-details p { margin: 0; }
   .om-list { overflow: auto; border: 1px solid var(--line, #ddd); border-radius: 10px; min-height: 120px; max-height: 46vh; }
   .om-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 7px 10px; border-bottom: 1px solid var(--line, #eee); cursor: pointer; }
+  .om-list.om-or { height: 46vh; } /* (as high before its models are there: what's under it stays where it is) */
+  .om-item b, .om-item .om-id { overflow-wrap: anywhere; min-width: 0; }
+  @media (max-width: 640px) { .om-item .om-id { grid-column: 1 / -1; } .om-tabs button { padding: 7px 8px; } }
   .om-item:last-child { border-bottom: 0; }
   .om-item.om-older { padding-left: 26px; background: color-mix(in srgb, var(--side, #f4f6f8) 55%, transparent); }
   .om-more { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line, #eee); background: none; color: var(--muted, #666); font: inherit; font-size: 12px; padding: 3px 10px 3px 26px; cursor: pointer; }
@@ -142,7 +149,7 @@ let cat: CatModel[] | null = null, catFor = "";
 export type HostKey = { id: string; key: string; models: string[]; info?: KeyFacts | null };
 /** The host the picker is for. `has`: OpenRouter's models it has; `ask`: what's left on a key, asked now (undefined: no answer);
  *  `lends`: a new model there can use a key it has. `other`: it's for another key for the model it opens with. */
-export type ToHost = { host: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean };
+export type ToHost = { host: string; /** which one, of two with one name */ id?: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean; /** those models' names there */ names?: Record<string, string> };
 type Picked = OpenModel & { _key?: string; _keyOf?: string; _allow?: "chat" | "model" };
 /** A free model (its providers, OpenRouter's free ones, may store or train on prompts): shown on request, chosen with
  *  one inline yes (for this chat, or for this model always). */
@@ -161,11 +168,14 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
   box.onclick = (e) => e.stopPropagation();
   at.append(box);
 }
-/** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
+/** `other`: it's for another key of the model `now`, which this browser runs, and for nothing else.
+ *  The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
  *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), or which model's key there it uses (`_keyOf`), nothing of it is
  *  kept in this browser, and it closes if the host is forgotten (`gone`).
- *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen. */
-export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.gone): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
+ *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen.
+ *  `writes`: whether the chat's model is writing an answer now, which another model ends. */
+export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.gone, other = false, writes?: () => boolean): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
+  if (to?.other) other = true;
   const toHost = to?.host;
   wanted = now?.think;
   style();
@@ -183,7 +193,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = to?.other ? [["openrouter", "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = other ? [[to ? "openrouter" : now!.provider, "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "On this device"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -194,11 +204,13 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     const about = toHost ? `${toHost} runs it, with or without this page open. It reads and changes files in its chat's folder there; what more it may do is yours to say, in the chat's settings.` : "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
-    const use = el("button", { type: "button", className: "primary om-use", textContent: to?.other ? "Use this key" : toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
+    const use = el("button", { type: "button", className: "primary om-use", textContent: other ? "Use this key" : toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
     const cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
     const setPick = (f: (() => Picked | null) | null, words = "") => { pick = f; use.disabled = !f; chosenLine.textContent = words; };
+    const ends = el("p", { className: "om-note om-ends", textContent: "An answer is being written. Another model ends it; the same one doesn't.", hidden: !writes?.() });
+    ends.style.marginBottom = "8px";
     // (Use gives the model of the tab shown, as it is now: never one an earlier tab's late callback chose)
     use.onclick = () => { const m = pick?.(); if (m && m.provider === tab) close(m); };
     // (each tab's pane, drawn afresh, with its own pick setter, dead once another tab is drawn: what one that's no
@@ -207,7 +219,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     let drawn = 0;
     const where = el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "" });
     const draw = () => {
-      if (!toHost) try { localStorage.setItem(LAST, tab); } catch {}
+      if (!toHost && !other) try { localStorage.setItem(LAST, tab); } catch {}
       tabBar.replaceChildren(...tabs.map(([k, label]) => { const b = el("button", { type: "button", textContent: label }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(k === tab)); b.dataset.tab = k; b.onclick = () => { tab = k; draw(); }; return b; }));
       const mine = ++drawn, live = () => mine === drawn && dlg.isConnected;
       setPick(null);
@@ -215,13 +227,13 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
       if (!toHost) where.textContent = tab === "openrouter" ? "The model runs at OpenRouter. Your key is kept in this browser and sent only there." : tab === "webllm" ? "The model runs on this computer, in this browser." : "The model runs at your endpoint. Your key is kept in this browser and sent only there.";
-      row = tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, to) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
+      row = other && !to ? drawKey(pane, now!, sp) : tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, to) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
       if (tab === "webllm") drawWebLLM(pane, now, sp, det);
       box.scrollTop = pane.scrollTop = 0; // (another tab begins at its top)
     };
-    box.append(el("h2", { textContent: to?.other ? `Another key for ${now?.name || now?.model} on ${toHost}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+    box.append(el("h2", { textContent: other ? `Another key for ${now?.name || now?.model}${to ? ` on ${toHost}` : ""}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
       where,
-      ...(tabs.length > 1 ? [tabBar] : []), pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
+      ...(tabs.length > 1 ? [tabBar] : []), ends, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
@@ -246,7 +258,7 @@ const manage = () => el("a", { href: OPENROUTER_KEYS, target: "_blank", rel: "no
 /** The keys a host has for OpenRouter, in place of the empty field: each in one line, with what's left on it asked for now.
  *  The field comes for another one; a host whose keys a new model can't use needs it again, which is said. */
 function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
-  let use = to.other || !to.lends ? null : keys[0].id, last = keys[0].id;
+  let use = to.other || !to.lends ? null : keys[0].id, last = keys[0].id, used: (() => void) | null = null;
   const many = keys.length > 1, group = `om-host-key-${Math.random().toString(36).slice(2)}`;
   const lines = keys.map((k) => {
     const words = el("span"), radio = many && to.lends && !to.other ? el("input", { type: "radio", name: group, checked: k.id === use }) : null;
@@ -257,7 +269,7 @@ function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
   });
   const other = el("button", { type: "button", className: "om-small om-other-key", hidden: !to.lends || !!to.other });
   const draw = () => {
-    key.row.hidden = use !== null;
+    key.row.hidden = use !== null; used?.();
     other.textContent = use === null ? "Use the one that's there" : "Use another key";
     for (const r of row.querySelectorAll<HTMLInputElement>("input")) { r.disabled = use === null; r.checked = !r.disabled && lines.indexOf(r.closest("label")!) === keys.findIndex((k) => k.id === use); }
   };
@@ -265,7 +277,7 @@ function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
   const row = el("div", { className: "om-host-keys" }, el("div", { className: "om-host-lines" }, ...lines), el("div", { className: "om-row om-host-acts" }, manage(), other),
     to.lends || to.other ? null : el("p", { className: "om-note om-key-again", textContent: `To add another model, ${to.host} needs the key again, or a new one.` }));
   draw();
-  return { row, /** the model whose key there is used; null: the one typed */ using: () => use };
+  return { row, /** the model whose key there is used; null: the one typed */ using: () => use, /** told as that changes */ onUse: (f: () => void) => { used = f; } };
 }
 function keyRow(slot0: string, label: string, where: string, optional = false, toHost?: string, info = false) {
   let slot = slot0;
@@ -318,7 +330,8 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     if (now !== stored) { stored = now; saved = !!now && !k.value.trim(); if (saved) said(); }
     show();
   };
-  replace.onclick = () => { saved = false; k.value = ""; typedFor = null; show(); k.focus(); };
+  const anew = () => { saved = false; k.value = ""; typedFor = null; show(); k.focus(); };
+  replace.onclick = anew;
   clear.onclick = () => {
     // (the key asked about is the slot's shown now: Forget it forgets that one, even if the URL names another meanwhile)
     const of = slot;
@@ -337,14 +350,14 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   show();
   const note = el("p", { className: "om-key-where", textContent: toHost ? `Your key goes to ${toHost} over this page's encrypted connection and is kept there (a file only ${toHost}'s user reads): never shown back, never in a chat, never given to the agent's tools. ${toHost} sends it only to ${where}.` : `Your key stays in this browser: it goes only to ${where}, never into a chat, never to your hosts.` });
   return {
-    row: block, note, input: k,
+    row: block, note, input: k, anew,
     /** the key a model chosen now uses: the one typed, else the one kept (only while it's shown as kept) */
     value: () => k.value.trim() || (saved ? stored : ""),
     /** whether the key typed (if any) can be one: else NOT_A_KEY said under the field, and it focused */
     ok: () => {
       const v = k.value.trim(), unknown = !toHost && whoseNow() === null && (!!v || !optional);
       if (!unknown && (!v || keyAllowed(slot, v))) { bad.hidden = true; return true; }
-      say(unknown ? UNKNOWN : NOT_A_KEY); k.focus(); return false;
+      say(unknown ? UNKNOWN : notAKey(v)); k.focus(); return false;
     },
     refresh,
     /** kept as the person said, for this row's slot only (`s`, the slot of the model chosen, must be it): a key typed
@@ -377,6 +390,14 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
     bind: () => { if (typedFor === "" && slot) typedFor = slot; },
     slot: () => slot,
     saved: () => saved,
+    /** a key that came by itself (or-signin.ts): as one typed and chosen with, so kept at once; on a host's form, in the field */
+    give: (key: string) => {
+      if (toHost) { k.value = key; k.dispatchEvent(new Event("input")); return; }
+      const remember = rem.checked;
+      if (!setKey(slot, key, remember)) return say(UNKNOWN);
+      stored = key; saved = true; k.value = ""; typedFor = null; bad.hidden = true; said(); show();
+      if (remember && !keyRemembered(slot)) say("This browser's storage is full, so the key is kept until this tab closes.");
+    },
     onShow: (f: () => void) => listeners.push(f),
   };
 }
@@ -437,6 +458,16 @@ export function sortBy(ms: CatModel[], by: string, query = ""): CatModel[] {
 }
 (globalThis as any).__sbOmSort = { stepCost, stepWords, sortBy, bestRows };
 
+/** Another key for the model this browser's chat has: its field alone. The one there is stays till then. */
+function drawKey(pane: HTMLElement, now: OpenModel, setPick: (f: (() => Picked | null) | null, w?: string) => void) {
+  const or = now.provider === "openrouter", slot = keySlot(now), key = keyRow(slot, or ? "Your OpenRouter key" : "Key", or ? "OpenRouter (openrouter.ai)" : now.base!, false, undefined, or);
+  key.anew();
+  pane.replaceChildren(key.row, el("p", { className: "om-note", textContent: `${or ? "" : `The key goes only to ${now.base}. `}Every chat in this browser that uses this key goes on with the new one.` }));
+  setPick(() => { if (!key.ok()) return null; if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter the other key first"; return null; } return key.keep(slot) ? { ...now } : null; });
+  setTimeout(() => key.input.focus(), 0);
+  return key;
+}
+
 function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, go: () => void, det: Det, to?: ToHost) {
   const toHost = to?.host;
   const key = keyRow("openrouter", "Your OpenRouter key", "OpenRouter (openrouter.ai)", false, toHost, true);
@@ -445,8 +476,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const mk = el("p", { className: "om-key-advice" }, el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", textContent: "Make a key" }), toHost ? ` just for ${toHost}, with a credit limit (e.g. $5) and an expiry. Any agent on ${toHost} can read it, so the limit is what it's worth.` : " just for this browser, with a credit limit (e.g. $5) and an expiry. Pages of this site in this browser could read it, so the limit is what it's worth.");
   // (in this browser: its limit, asked of OpenRouter with it as it's typed; on a host, the host asks once it has it)
   const kinfo = el("p", { className: "om-note om-keyinfo" });
-  // (no key yet: where to make one, in a few words (the advice in Details))
-  const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : ["No key yet: ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: "Make a key" }), " (with a credit limit)."])); };
+  // (no key yet: OpenRouter's sign-in first, which makes one; below it the field, for one made by hand)
+  const sign = canSignIn() ? signInLink({ host: toHost, id: to?.id, who: whoseNow, live: () => pane.isConnected && key.row.isConnected, give: (k) => { key.give(k); if (toHost) sign!.says.textContent = `OpenRouter made the key. It goes to ${toHost} as you add the model.`; } }) : null;
+  const signRow = el("div", { className: "om-row om-signin-row" }, sign?.link ?? null, el("span", { className: "om-note", textContent: `It makes a key for ${toHost ?? "this browser"}: at most $${LIMIT}, for ${DAYS} days, unless you choose otherwise there.` }));
+  const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : [...(sign ? [] : ["No key yet: "]), el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: sign ? "Make a key by hand" : "Make a key" }), " (with a credit limit)."])); };
+  // (none for a key that's there: this browser's, or one of the host's that the model will use)
+  const offer = () => { const has = key.saved() || !!there?.using() || (!toHost && offered().keys.includes("openrouter")); signRow.hidden = !sign || has; if (sign && has && toHost) sign.says.textContent = ""; };
+  key.onShow(offer); offer(); there?.onUse(offer);
+  if (sign) key.input.placeholder = "Or paste your OpenRouter key";
   let kt = 0;
   const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; } askCredit(k, (i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
   key.input.addEventListener("input", askInfo); key.onShow(askInfo); askInfo();
@@ -460,7 +497,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   freeOnly.onchange = () => fill();
   const freeNote = el("p", { className: "om-note om-warn om-free-note", textContent: "Free models are rate-limited, and their providers may train on your prompts.", hidden: true });
   const count = el("p", { className: "om-note", textContent: "Loading OpenRouter's list…" });
-  const list = el("div", { className: "om-list", role: "listbox" });
+  const list = el("div", { className: "om-list om-or", role: "listbox" });
   list.setAttribute("aria-label", "OpenRouter's models");
   let sel: CatModel | null = null;
   // (a free model's question, open: asked again in its row each time the list is drawn (a licence that lands redraws it))
@@ -475,7 +512,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   sort.value = (() => { try { const v = localStorage.getItem(SORT); return v && SORTS.some((x) => x.v === v) ? v : DEFAULT_SORT; } catch { return DEFAULT_SORT; } })();
   sort.onchange = () => { try { localStorage.setItem(SORT, sort.value); } catch {} fill(); };
   const catWords = el("p", { className: "om-cat-words" });
-  pane.replaceChildren(...(there ? [there.row] : []), key.row, kinfo,
+  pane.replaceChildren(...(there ? [there.row] : []), signRow, sign?.says ?? "", key.row, kinfo,
     el("div", { className: "om-row om-q-row" }, q, sort),
     el("div", { className: "om-row om-filters" }, el("label", {}, openOnly, "Open weights"), el("label", {}, perm, "Permissive licence"), el("label", { className: "om-free-only-row" }, freeOnly, "Free only")),
     freeNote, el("p", { className: "om-note", textContent: "A step is one thing the agent does, such as reading a file or running a cell. Its price is an estimate." }), count, list);
@@ -490,6 +527,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     if (freeOnly.checked && !zeroPriced(m)) { sel = null; setPick(null); for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); return; }
     sel = m;
     for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x.dataset.id === m.id));
+    const has = !!to?.has?.includes(m.id), as = to?.names?.[m.id];
     const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
       if (!key.ok()) return null;
       // (one that host has already keeps its key; a new one uses one that's there, or the one typed)
@@ -502,7 +540,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       // (always: no room to keep that, and it's for this chat)
       if (allow && !toHost && !(allow === "model" && allowAlways(m.id))) allowTraining(leave, true);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, ...(m.price ? { price: m.price } : {}), tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(!toHost ? {} : lent ? { _keyOf: lent } : key.value() ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
-    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
+    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}${has ? `. ${toHost} has it already${as && as !== shortName(m.name, m.id) ? `, as ${as}` : ""}. Another key here is for every chat there that uses it` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
       setPick(null);
@@ -580,8 +618,20 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     setTimeout(() => key.input.focus(), 0);
     return key;
   }
-  const base = openRouterBase();
-  (cat && catFor === base ? Promise.resolve(cat) : catalogue(base).then((c) => { cat = c; catFor = base; return cat; }))
+  const base = openRouterBase(), old = cat && catFor === base ? cat : null;
+  // (asked anew each time it opens: a model may have gone, or cost more. What was known is there meanwhile; the one chosen
+  //  stays chosen if it's still there, and one that isn't can't be used)
+  const asked = catalogue(base).then((c) => { cat = c; catFor = base; return c; });
+  if (old) asked.then((c) => {
+    if (!pane.isConnected || JSON.stringify(c) === JSON.stringify(old)) return;
+    const was = sel, now = was && c.find((x) => x.id === was.id), top = list.scrollTop;
+    if (was && !now && old.some((x) => x.id === was.id)) { sel = null; asking = null; setPick(null, `${shortName(was.name, was.id)} is no longer on OpenRouter's list`); }
+    fill();
+    // (a question about training that's open stays as it is; one that has just become free asks it)
+    if (now && !asking) choose(now);
+    list.scrollTop = top;
+  }, () => {});
+  (old ? Promise.resolve(old) : asked)
     .then(() => {
       fill();
       // (the chat's model; a saved ":batch" choice as its base model, if listed)

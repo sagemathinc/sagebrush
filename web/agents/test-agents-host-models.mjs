@@ -43,11 +43,12 @@ const before = {}, call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { const a = await before[name]?.(raw, this); return a ?? call0.call(this, name, raw, ctx); };
 // (a stand-in for OpenRouter as the host calls it, and for a server of the person's own)
 const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
-let left = 1.5, keysAsked = 0, deaf = false, spent = "";
+let left = 1.5, keysAsked = 0, deaf = false, spent = "", refuse = "";
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) { keysAsked++; await sleep(700); if (deaf) return new Response("busy", { status: 503 }); return Response.json({ data: { limit: 2, limit_remaining: left, usage: 2 - left, expires_at: null } }); }
   if (req.method === "GET") return Response.json({ data: [] });
   asked.push({ auth: req.headers.get("authorization") });
+  if (refuse && asked.at(-1).auth === `Bearer ${refuse}`) return Response.json({ error: { code: 401, message: "User not found." } }, { status: 401 });
   if (spent) return Response.json({ error: { code: 402, message: spent } }, { status: 402 });
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   return new Response(c({ role: "assistant", content: "Forty-two, says the model." }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
@@ -204,6 +205,23 @@ try {
   }
   spent = "";
 
+  // (its key is refused: another one from the error itself, and the model stays, its name too)
+  {
+    const KEY2 = "sk-or-v1-" + "77aa88bb".repeat(8), last = `[...document.querySelectorAll("#log .turn")].at(-1)`, two = H.models.get(om).name; H.models.set(om, { name: "Practice" });
+    refuse = KEY; await c1.call("chat.send", { conversation: chat, id: "m-refused-01", text: "are you there" });
+    ok("O-refused-key", await seen(`/the key was refused/.test(${last}?.innerText ?? "") && !!${last}.querySelector('[data-retry="key"]')`, 20000), "a key that was refused: Replace key beside Retry", await ev(`${last}.innerText`));
+    await ev(`(${last}.querySelector('[data-retry="key"]').id = "the-new-key", true)`); await mouse("#the-new-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+    ok("O-refused-dialog", await text(".om-dlg h2") === "Another key for Practice on lab box" && await ev(`!document.querySelector(".om-dlg .om-list")`), "...which asks for the key alone", await text(".om-dlg"));
+    await typeKey(".om-dlg .om-key", KEY2.slice(0, 30) + " " + KEY2.slice(30)); await pick(".om-dlg .om-use");
+    ok("O-key-space", await has(".om-dlg", /There's a space or a line break in that key: copy it again\./) && H.models.get(om).key === KEY, "a space inside it is said, and nothing is sent", await text(".om-dlg"));
+    await ev(`(document.querySelector(".om-dlg .om-key").value = "", true)`); await typeKey(".om-dlg .om-key", KEY2); await pick(".om-dlg .om-use"); await until(`!document.querySelector(".om-dlg")`);
+    for (let i = 0; i < 60 && H.models.get(om).key !== KEY2; i++) await sleep(50);
+    ok("O-new-key", H.models.get(om).key === KEY2 && H.models.get(om).name === "Practice" && models().length === 1 && H.chats.get(chat).meta.model === om, "that model has the new key, and is otherwise as it was", { ...models()[0] });
+    await ev(`(${last}.querySelector('[data-retry="same"]').id = "the-retry", true)`); await mouse("#the-retry");
+    ok("O-new-key-goes", await seen(`/Forty-two/.test(${last}?.innerText ?? "")`, 15000) && asked.at(-1).auth === `Bearer ${KEY2}`, "Retry: answered, asked with the new key", await ev(`${last}.innerText`));
+    refuse = ""; H.models.add({ provider: "openrouter", model: "tiny/agent-1b", name: two, key: KEY });
+  }
+
   // ---- what more it may do
   await settings();
   await ev(`document.querySelector(${JSON.stringify(box("run"))}).click()`); await sleep(300);
@@ -300,7 +318,10 @@ try {
   await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(many[7])})`); await again1();
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(300);
   const first = await ev(`(() => { const x = document.querySelector(".om-dlg .om-item"); x.scrollIntoView({ block: "nearest" }); const r = x.getBoundingClientRect(); return { keys: document.querySelectorAll(".om-dlg .om-host-key").length, top: r.top, bottom: r.bottom, hit: x.contains(document.elementFromPoint(r.x + 40, r.y + 10)) }; })()`);
-  ok("O-many-keys", first.keys === 11 && first.bottom <= 780 && first.hit, "eleven keys on a phone: the models are still within reach", first); await shot("key-many-phone", 390, 780, true); await wide(); await leave();
+  ok("O-many-keys", first.keys === 11 && first.bottom <= 780 && first.hit, "eleven keys on a phone: the models are still within reach", first);
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  const tiny = await ev(`[...document.querySelectorAll(".om-dlg .om-item, .om-dlg .om-foot button, .om-dlg .om-host-key, .om-dlg .om-sort")].filter((x) => { x.scrollIntoView({ block: "center" }); const r = x.getBoundingClientRect(); return !x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((x) => x.textContent.slice(0, 40))`);
+  ok("O-small-screen", tiny.length === 0, "and on the smallest one nothing in it lies under another part", tiny); await shot("key-many-small", 320, 568, true); await shot("key-many-phone", 390, 780, true); await wide(); await leave();
   for (const x of [...many, fourth]) H.models.remove(x);
   delete before["models.list"]; delete before["models.add"]; H.models.remove(third);
   await button("Cancel"); await settings(); await seen(`![...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(third)})`);
@@ -329,7 +350,8 @@ try {
   H.models.remove(zero);
   before["models.add"] = () => ({ error: { code: -32000, message: "the disk is full" } });
   await pick(box("add")); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000); await typeKey(".om-dlg .om-key", KEY);
-  await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click()`); await pick(".om-dlg .om-use");
+  await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click()`);
+  ok("O-there-said", /lab box has it already\. Another key here is for every chat there that uses it$/.test(await text(".om-dlg .om-chosen")), "a model that's there already: said, with whom another key would be for", await text(".om-dlg .om-chosen")); await pick(".om-dlg .om-use");
   ok("O-not-added", await has(S + ".hcs-no", /^Not added: the disk is full/), "one it couldn't add: said in the settings, which are back", await text(S)); delete before["models.add"];
   before["models.set"] = () => ({ error: { code: -32602, message: "the disk is full" } });
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
@@ -352,6 +374,13 @@ try {
   ok("O-gone", await has(S, /lab box doesn't have this model any more/) && (await row("Model")).value === om, "the chat's model isn't there any more: said, and still the one shown", await text(S));
   await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
   ok("O-gone-stays", H.chats.get(chat).meta.model === om, "Save without a choice puts no other in its place", [H.chats.get(chat).meta.model, other]);
+  // (said in the header, and under the turn that needs it, with the way to another one)
+  await c1.call("chat.send", { conversation: chat, id: "m-gone-0001", text: "still there?" });
+  const lastTurn = `[...document.querySelectorAll("#log .turn")].at(-1)`;
+  ok("O-gone-turn", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "its turn says so: another one can be chosen there, and the header names no id", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
+  await ev(`(${lastTurn}.querySelector('[data-retry="same"]').id = "the-other", true)`); await mouse("#the-other"); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(other)})`);
+  await row("Model", other); await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
+  ok("O-gone-other", await seen(`${lastTurn}?.querySelector('[data-retry="same"]')?.textContent === "Retry"`, 8000) && await has("#who", /other-7b/), "once one is, Retry gives it the message", [await ev(`${lastTurn}?.innerText`), await text("#who")]);
   H.models.remove(other);
 
   // ---- an endpoint, on a host started strict; an older one

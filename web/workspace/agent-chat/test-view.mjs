@@ -652,12 +652,18 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const told = rows.map(([c, m]) => words(c, m));
     check(told[1] === "Your OpenRouter account is low on credits. This isn't the key's limit." && [0, 4].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && /^Your OpenRouter account is low on credits: .*still running\.$/.test(told[2]) && [3, 5, 6].every((i) => told[i] === rows[i][1]) && [7, 8, 9, 10, 11].every((i) => told[i] === `Error: ${rows[i][1]}`), "…and says which it is, and that it isn't the other; its own words where that can't be told, and every other error's", told);
     t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
+    {
+      const but = (code, over) => { t.error = { code, message: "OpenRouter: the key was refused (401)" }; return [...next(over).matchAll(/data-retry="(\w+)"/g)].map((m) => m[1]).join(); };
+      check(but("key_refused", { newKey() {} }) === "key,same,other" && but("key_refused", {}) === "same,other" && but("model", { newKey() {} }) === "same,other", "a key that was refused: Replace key, before Retry; beside no other error", but("key_refused", { newKey() {} }));
+    }
     t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
   }
   t.retried = true;
   check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
   delete t.retried;
   check(/<svg class="pi-mark"/.test(html) && /data-agent="open"/.test(html) && !/<svg class="pi-mark"/.test(turnNode(th, t, hooks).innerHTML), "an open model in this tab: Pi's mark (the next UI); classic: ✳ as before");
+  const at = (agent) => turnNode(th, { ...t, agent }, { ...hooks, next: true, place: "on lab" }).innerHTML;
+  check(/data-agent="open"[^>]*><svg class="pi-mark"/.test(at("Mistral 5 Flash")) && /data-agent="claude">✳/.test(at("Claude Code")) && /data-agent="codex">✳/.test(at("Codex")), "one on a host too, beside Claude and Codex there", at("Mistral 5 Flash"));
   t.agent = "Claude";
   check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
   check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x" && errorLine("connection", "It was cut off", true) === "It was cut off", "a key's used-up credit and no provider: in their own words, not \"Error: \"");

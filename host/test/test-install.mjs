@@ -5,11 +5,13 @@
 //   bun host/test/test-install.mjs
 // ci: checks.1 order=66 runner=bun
 import "../../web/own-home.mjs";
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installs } from "../src/agents/prepare.ts";
 import { agentPrograms } from "../src/agents/programs.ts";
+import { accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
+import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 import { registry } from "./registry.mjs";
 
@@ -25,7 +27,7 @@ const fresh = () => { R.limit = Infinity; R.breakAt = R.then = null; R.status = 
 // A whole download within one reporting interval, with and without a known total.
 for (const total of [4_000_000, 0]) {
   const heard = [];
-  const start = installs({ known: () => false, findAsync: async () => null, async install(_, report) {
+  const start = installs({ known: () => false, findAsync: async () => null, allowed: () => true, size: () => undefined, async install(_, report) {
     for (const got of [0, 1_000_000, 2_000_000, 4_000_000]) report({ step: "download", got, total });
     report({ step: "unpack", got: 4_000_000, total });
   } }, "codex");
@@ -40,7 +42,7 @@ for (const total of [4_000_000, 0]) {
 {
   const heard = [], now = Date.now;
   let time = now();
-  const start = installs({ known: () => false, findAsync: async () => null, async install(_, report) {
+  const start = installs({ known: () => false, findAsync: async () => null, allowed: () => true, size: () => undefined, async install(_, report) {
     const total = 200_000_000;
     try {
       Date.now = () => time;
@@ -105,7 +107,9 @@ for (const total of [4_000_000, 0]) {
 }
 
 // ---- the turn that waits for it
-const start = (name) => startHost({ dir: join(home, name), name: "lite", home, work: join(home, "work"), origins: [], site: "http://localhost", programs: R.programs, log: () => {} });
+const unasked = (name, more = {}) => startHost({ dir: join(home, name), name: "lite", home, work: join(home, "work"), origins: [], site: "http://localhost", programs: R.programs, log: () => {}, ...more });
+/** a host whose person has said yes to both programs */
+const start = (name) => { const H = unasked(name); for (const k of ["claude", "codex"]) H.programs.allow(k); return H; };
 const evs = (H, id) => H.chats.get(id).after(0, 1e9);
 const turnEvents = (H, id) => evs(H, id).filter((e) => e.method === "turn.event").map((e) => ({ turn: e.params.turn_id, ...e.params.event }));
 const count = (H, id, type) => turnEvents(H, id).filter((e) => e.type === type).length;
@@ -114,6 +118,75 @@ const ended = (H, id, n = 1) => until(() => count(H, id, "turn_finished") >= n &
 const reply = (H, id) => turnEvents(H, id).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
 /** the download held part way, and the chat's turn seen to wait there */
 const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.done > 0)), "(part of it came)", prep(H, id));
+{
+  // ---- nobody was asked: nothing is installed because somebody wrote a message
+  fresh();
+  let H = unasked("h0"), a = H.chats.create("claude"), last = () => prep(H, a.id).at(-1); const n = (w) => times(w);
+  H.chats.send(a.id, { id: "a1", text: "the first of all" }); H.chats.send(a.id, { id: "a2", text: "the one behind" });
+  await until(() => !H.chats.isRunning(a.id));
+  ok(R.asked.length === 0 && last().state === "failed" && last().code === "not_installed" && last().size === size && last().program === "Claude Code" && last().text === "Claude Code isn't installed on this host. Installing it downloads 4 MB.", "a message to an agent that isn't installed, and nobody asked: nothing is downloaded, and its turn says so, and the size", last());
+  H.stop(); H = unasked("h0"); await sleep(200);
+  H.chats.wake(a.id, { id: "w1", text: "a wake at night" }); await sleep(100); await until(() => !H.chats.isRunning(a.id));
+  H.chats.send(a.id, { id: "a3", text: "and once more" }); await sleep(100); await until(() => !H.chats.isRunning(a.id));
+  ok(R.asked.length === 0 && last().code === "not_installed" && n("the first of all") === 0, "…nor by a restart, a wake or the next message", R.asked);
+  ok(H.chats.retry(a.id, last().turn) === true && await until(() => !H.chats.isRunning(a.id)) && R.asked.length === 0, "…nor when the host itself tries again");
+  ok(H.chats.retry(a.id, last().turn, { press: true }) && await until(() => n("and once more") === 1, 10_000) && n("the first of all") === 1 && n("the one behind") === 1 && R.asked.length === 1, "the person's Try again, the size before them, is the yes: it's installed, and all that waited is given, once", given());
+  await until(() => !H.chats.isRunning(a.id)); H.stop();
+}
+{
+  // ---- nor by a wake, a schedule, or another agent's message: each waits, over a restart, till the person says yes
+  fresh();
+  const soon = { watches: { every: { tick: 50, batch: 50 } } }; let H = unasked("h0a", soon); const chats = ["wakes", "schedules", "peers"].map((t) => H.chats.create("claude", t).id), [w, s, p] = chats, words = ["a watch has fired", "it is time again", "from another agent"];
+  const all = async () => { await sleep(500); await until(() => !chats.some((x) => H.chats.isRunning(x)), 10_000); };
+  H.chats.wake(w, { id: "w1", text: words[0] }); H.watches.wake(s, words[1]); H.chats.send(p, { id: "p1", text: words[2], from: "helper" }); await all();
+  const kept = () => R.asked.length === 0 && !H.programs.find("claude") && chats.every((x) => prep(H, x).at(-1)?.code === "not_installed") && words.every((x) => times(x) === 0), before = kept(), turns = () => chats.map((x) => count(H, x, "turn_started")).join(), n0 = turns();
+  H.stop(); H = unasked("h0a", soon); await all();
+  ok(before && kept() && turns() === n0, "a wake, a schedule and another agent's message leave the program uninstalled, over a restart too, and aren't tried over and over", [R.asked, n0, turns(), chats.map((x) => prep(H, x).at(-1))]);
+  for (const x of chats) H.chats.retry(x, prep(H, x).at(-1).turn, { press: true });
+  ok(await until(() => words.every((x) => times(x) === 1), 10_000) && R.asked.length === 1, "…and each is given, once, after the person's yes", [given().slice(-4), R.asked]);
+  await all(); H.stop();
+}
+{
+  // ---- the yes as a page gives it
+  fresh();
+  let H = unasked("h0b", { port: 0 }); const p = H.pairingLink();
+  const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const call = async (m, x) => { const r = await client.call(m, x); return r.error ? r.error.message : r.result; }, idle = (id) => until(() => !H.chats.isRunning(id), 10_000);
+  const l0 = (await call("accounts.list", {})).agents.find((x) => x.agent === "claude");
+  ok(l0.installed === false && l0.size === size, "accounts.list: how much installing it downloads", l0);
+  const a = (await call("chat.create", { agent: "claude" })).conversation.id;
+  await call("chat.send", { conversation: a, id: "a1", text: "waits for a yes" }); await idle(a);
+  const turn = prep(H, a).at(-1).turn;
+  // (another agent chosen: that one's size wasn't said)
+  await call("chat.set", { conversation: a, agent: "codex" });
+  await call("chat.retry", { conversation: a, turn }); await idle(a);
+  ok(R.asked.length === 0 && prep(H, a).at(-1).program === "Codex" && prep(H, a).at(-1).code === "not_installed", "Try again after another agent was chosen isn't a yes to that one", prep(H, a).at(-1));
+  ok(/install/.test(await call("chat.set", { conversation: a, title: "x", install: true })) && /install/.test(await call("chat.create", { agent: "claude", install: "yes" })), "a yes to no agent, or one that's no yes, is refused");
+  // (a page that heard "not installed" a moment ago, and asks again as soon as it's told that something changed)
+  const facts = async () => (await call("host.facts", {})).agents.find((x) => x.agent === "codex"), told = () => client.notes.filter((x) => x.method === "accounts.changed").length;
+  await facts(); await until(async () => !(await facts()).asking); await sleep(100);
+  const f0 = await facts(), n0 = told(), first = until(() => told() > n0, 10_000).then(facts);
+  await call("chat.retry", { conversation: a, turn: prep(H, a).at(-1).turn, install: true }); await until(() => /waits for a yes/.test(reply(H, a)), 10_000); await idle(a);
+  ok(R.asked.map((x) => x.name).join() === "codex" && reply(H, a).split("waits for a yes").length === 2, "chat.retry with install: the present agent's program is installed, and has the message, once", [R.asked, reply(H, a)]);
+  const f1 = await first;
+  ok(f0.installed === false && f1.installed === true && f1.size === undefined, "host.facts says that it's installed from the first word that something changed", [f0, f1]);
+  ok(await until(async () => (await facts()).accounts.every((x) => !x.asking), 10_000), "…and who is signed in there follows", await facts());
+  // (a look that began before it was installed, and ends after)
+  let there = null, end; const looks = [], A = accountChoice(join(home, "h0d"), () => {}, { programs: { findAsync: (k) => (k !== "codex" ? Promise.resolve(null) : looks.push(1) === 1 ? new Promise((r) => { end = () => r(null); }) : Promise.resolve(there)) } });
+  A.now(); await until(() => !!end); there = { bin: join(home, "none"), how: "host" }; A.installed("codex"); end(); await until(() => looks.length > 1); await sleep(50);
+  const f2 = A.now().find((x) => x.agent === "codex");
+  ok(f2.installed === true && looks.length > 1, "…nor does a look from before it was installed say otherwise", [f2, looks.length]);
+  const b = (await call("chat.create", { agent: "claude", install: true })).conversation.id;
+  ok(R.asked.length === 1, "chosen with its size before them: nothing is downloaded yet");
+  H.stop(); H = unasked("h0b");
+  H.chats.send(b, { id: "b1", text: "chosen in the picker" }); await until(() => times("chosen in the picker") === 1, 10_000); await idle(b);
+  ok(times("chosen in the picker") === 1 && !prep(H, b).some((e) => e.code) && readdirSync(join(home, "h0b", "agents")).every((x) => !x.endsWith(".yes")), "…the first message installs it with no more questions, over a restart too", prep(H, b).at(-1));
+  H.stop(); client.close?.();
+  // (an older version is here: the newer one that the host was tested with isn't asked about)
+  fresh(); mkdirSync(join(home, "h0c", "agents", "claude-1.0.0"), { recursive: true }); H = unasked("h0c"); const c = H.chats.create("claude").id;
+  H.chats.send(c, { id: "c1", text: "after an update" }); await until(() => times("after an update") === 1, 10_000); await idle(c);
+  ok(times("after an update") === 1 && !prep(H, c).some((e) => e.code), "a program that only gets a newer version isn't asked about again"); H.stop();
+}
 {
   fresh(); R.limit = 1_500_000;
   const H = start("h1");
@@ -408,7 +481,7 @@ for (const [first, second] of [["plain words", "/compact"], ["/compact", "plain 
   await until(() => since(n).length === 3); await quiet(H, a.id);
   ok(JSON.stringify(since(n)) === '["one","/compact","three"]', "a command that waited behind one that failed: alone, in its place", since(n));
   // (the same words again are the person's own try: once, and the first is said not to have run)
-  fresh(); rmSync(join(home, "i3", "agents"), { recursive: true, force: true }); R.status = 404;
+  fresh(); rmSync(join(home, "i3", "agents"), { recursive: true, force: true }); H.programs.allow("claude"); R.status = 404;
   H.chats.send(a.id, { id: "s1", text: "say it twice" }); await failedTurn(H, a.id); fresh();
   ok(H.chats.send(a.id, { id: "s2", text: "say it twice" }) === "started" && await until(() => times("say it twice") === 1) && receipts(H, a.id, "s1").join() === "dropped:said_again", "the same words sent again after a failure: they run once, and the first is said not to have", receipts(H, a.id, "s1"));
   await quiet(H, a.id); H.stop();

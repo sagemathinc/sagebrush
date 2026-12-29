@@ -455,6 +455,7 @@
   .turn { margin-bottom: 26px; }
   .who { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   .who-info { font-size: 12px; color: var(--muted); margin: -4px 0 6px 31px; }
+  @media (hover: none) { .turn:has(> .copy-msg) > .who { padding-right: 52px; } } /* (Copy, which always shows there) */
   span.who-info { margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; } body.ui-next .who { flex-wrap: wrap; } /* (a long id on a phone) */
   body.ui-next .turn:has(> .copy-msg) > .who { padding-right: 84px; } body.ui-next .turn:has(> .link-msg) > .who { padding-right: 154px; } /* (room for its Copy, bookmark and Copy link, which lie over this line) */
   .avatar { color: var(--accent); font-size: 16px; }
@@ -1082,6 +1083,7 @@
   .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex !important; align-items: center; justify-content: center; font-size: 26px; height: 30px; }
   .lp-opt.om-open-opt .om-on-pi { display: block; font-size: 12px; color: var(--muted, #666); margin-top: 2px; }
   .om-where-note { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
+  #who-info .om-who { display: flex; flex-wrap: wrap; gap: 6px; }
   #who-info .who-connect { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
   /* ==== end of the next UI's Home and places ==== */
   /* ==== the next UI's Files tree (page landing N3: web/workspace/files-tree.ts, mounted only under ?ui=next; its

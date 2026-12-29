@@ -837,6 +837,20 @@ try {
     const there = await until(BUTTON, 6000) && await until(`document.getElementById("send-hint").hidden`, 5000), c = told();
     ok("LO-early-online", waits > 0 && !c.errors && there, "the network back while the page still opens its files: offered, with no Try again", { waits, c, no, now: await chat() });
   }
+  // ---- beside Claude and Codex: the open model used last, which one press takes in a new chat
+  {
+    const who = () => ev(`document.getElementById("who").textContent`), dialog = async () => { await ev(`(document.getElementById("who").click(), true)`); return until(`!!document.querySelector(".lp-dlg .om-open-opt")`, 5000); };
+    signIn("a"); site.down = false; site.may = () => ({ may: true });
+    await open(PROD); await until(BUTTON, 5000); await ev(`(document.getElementById("new").click(), true)`); await sleep(500);
+    await dialog(); const before = await ev(`!!document.querySelector(".om-last-opt")`);
+    await ev(`(document.querySelector(".lp-dlg .om-open-opt").click(), true)`); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`);
+    await ev(`(() => { document.querySelector('.om-dlg [data-tab="endpoint"]').click(); for (const [q, v] of [[".om-url", "https://models.example.org/v1"], [".om-model", "lab/tiny-1b"]]) { const i = document.querySelector(".om-dlg " + q); i.value = v; for (const t of ["input", "change"]) i.dispatchEvent(new Event(t)); } document.querySelector(".om-dlg .om-use").click(); return true; })()`);
+    const set = await until(`/tiny-1b/.test(document.getElementById("who").textContent)`, 5000); await say("hello there"); await sleep(500);
+    await ev(`(document.getElementById("new").click(), true)`); const fresh = await until(`/Choose an agent/.test(document.getElementById("who").textContent)`, 5000);
+    await dialog(); const offered = await ev(`document.querySelector(".om-last-opt")?.innerText`), cards = await ev(`document.querySelectorAll(".lp-dlg .lp-agent").length`); await shots("last-model");
+    await ev(`(document.querySelector(".om-last-opt")?.click(), true)`);
+    ok("LO-last", !before && set && fresh && cards === 3 && /^tiny-1b · models\.example\.org\s+The open model you used last$/.test(offered) && await until(`/tiny-1b/.test(document.getElementById("who").textContent) && !document.querySelector(".lp-dlg, .om-dlg")`, 5000), "a new chat's chooser offers the open model used last under the three, and one press takes it", { before, set, fresh, cards, offered, who: await who() });
+  }
   // ---- the classic page
   await open(PROD); await until(BUTTON, 5000);
   await open(PROD, { ui: "classic" });
