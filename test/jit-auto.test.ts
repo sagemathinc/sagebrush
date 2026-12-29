@@ -255,6 +255,34 @@ def in_turn(f, times, n):
   } finally { auto.on = false; }
 });
 
+test("a function that is slower compiled goes back to Python after three checks, and one or two such calls do not decide", () => {
+  // (a clock that only these programs move: each call takes the time given for it, whatever machine this is)
+  const r = spawnSync(process.execPath, ["-e", `
+let clock = 0, compiled = 0;
+performance.now = () => clock += 1e-5;
+const D = process.argv[1], C = require(D + "/compile"), { auto } = require(D + "/jit/state"), { tuning } = require(D + "/jit/auto"), E = require(D + "/jit/emit-js");
+const { invoke } = E;
+E.invoke = (...xs) => { compiled++; clock += 1; return invoke(...xs); };
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  tuning.hot = 0;
+  // the milliseconds of a call in Python (compiled it takes 1), and those of the first calls that are checked, where they differ
+  for (const [id, python, first] of [["loses", 0.64, []], ["gains", 5, []], ["one", 5, [0.5]], ["two", 5, [0.5, 0.5]], ["three", 5, [0.5, 0.5, 0.5]]]) {
+    const m = C.execModule("def f(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<" + id + ">", id), h = m.f.$hot, { f } = h;
+    h.f = (...xs) => { clock += first.shift() ?? python; return f(...xs); };
+    compiled = 0;
+    for (let i = 0; i < 3000 && h.on; i++) m.f(50);
+    console.log(id, h.on, h.checks, compiled);
+  }
+});`, join(__dirname, "..", "src")], { encoding: "utf8" });
+  const rows = Object.fromEntries(r.stdout.trim().split("\n").map(l => { const [id, ...xs] = l.split(" "); return [id, xs]; }));
+  assert.deepEqual(Object.keys(rows), ["loses", "gains", "one", "two", "three"], r.stdout + r.stderr);
+  // (at 5 times as fast, as is assumed at first, the first check comes after 150 calls)
+  for (const id of ["loses", "three"]) assert.ok(rows[id][0] === "false" && rows[id][1] === "3" && Number(rows[id][2]) < 200, r.stdout);
+  for (const id of ["gains", "one", "two"]) assert.ok(rows[id][0] === "true" && Number(rows[id][1]) > 3, r.stdout);
+});
+
 test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
   for (const step of ["0.02", "0.1"]) {
     const r = spawnSync(process.execPath, ["-e", `
