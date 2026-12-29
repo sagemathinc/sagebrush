@@ -993,6 +993,15 @@ def column(sess, v, digits):
         return shown, ["%s %s" % (t, shown) for t in texts]
 
 
+def alike(sess, v, first):
+    """The numbers of v in the units of first, for one column made of both."""
+    from ...adapt import view
+    try:
+        return in_units(view(sess), v, units_of(first))
+    except (Refused, _units.UnitError) as e:
+        raise RError(str(e))
+
+
 def print_units(sess, call, args):
     x, shown = args[0][1], state(sess).shown(units_of(args[0][1]))
     if len(x.data) == 1 and attr(x, "dim") is None:

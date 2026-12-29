@@ -58,6 +58,9 @@ def plain(v):
 # class -> a function (session, vector, digits or None) that gives (what stands over the vector's numbers, the text of each),
 # for the classes of the packages loaded so far whose vectors a data frame keeps as they are: "units" -> "[m/s]", ["1 [m/s]"]
 KEPT = {}
+# class -> a function (session, vector, first) that gives the vector as numbers of the kind the vector first has, or an
+# error: for putting pieces together under one set of attributes: "units" -> the numbers in first's units
+ALIKE = {}
 
 
 def kept(v):
@@ -68,6 +71,15 @@ def kept(v):
 
 def shown(sess, v, digits=None):
     return KEPT[v.attrs["class"].data[0]](sess, v, digits)
+
+
+def alike(sess, v, first):
+    return ALIKE[first.attrs["class"].data[0]](sess, v, first)
+
+
+def headings(sess, vectors):
+    """What stands over the numbers of each kept vector among these, once each: ["[km]", "[m]"]."""
+    return sorted({shown(sess, RVector(v.type, [], v.attrs))[0] for v in vectors if kept(v)})
 
 
 def text_size(v):

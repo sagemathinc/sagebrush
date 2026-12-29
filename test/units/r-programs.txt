@@ -780,3 +780,44 @@ merge(d, data.frame(x = set_units(100, cm), w = 5))
 2 3 [m]   1   1
 Error: Sagebrush's R doesn't support merge() by a key in different units, [m] and [cm], yet
 ===
+# dplyr's groups: a column is in the units of the first group that has some, the others converted to them
+library(units)
+suppressPackageStartupMessages(library(dplyr))
+d <- tibble(g = c("a", "b"), v = set_units(c(500, 2000), m))
+d %>% group_by(g) %>% mutate(s = if (max(v) > set_units(1, km)) set_units(v, km) else v)
+d %>% group_by(g) %>% summarise(s = if (g[1] == "a") set_units(v, km) else v, twice = s * 2)
+d %>% group_by(g) %>% summarise(s = if (g[1] == "a") NA else v)
+d %>% group_by(g) %>% summarise(s = if (g[1] == "a") v else v^2)
+---
+# A tibble: 2 × 3
+# Groups:   g [2]
+  g        v    s
+  <chr>  [m]  [m]
+1 a      500  500
+2 b     2000 2000
+# A tibble: 2 × 3
+  g        s twice
+  <chr> [km]  [km]
+1 a      0.5     1
+2 b      2       4
+# A tibble: 2 × 2
+  g        s
+  <chr>  [m]
+1 a       NA
+2 b     2000
+Error: cannot convert m^2 into m
+===
+library(units)
+suppressPackageStartupMessages(library(dplyr))
+d <- tibble(g = c("a", "b"), v = set_units(c(500, 2000), m))
+d %>% group_by(g) %>% summarise(s = if (g[1] == "a") v else 5)
+---
+Error: Sagebrush's R doesn't support group results of different classes yet
+===
+library(units)
+vapply(1:2, function(i) set_units(i, m), 0)
+vapply(1:2, function(i) if (i == 1) set_units(1, m) else set_units(1, km), 0)
+---
+[1] 1 2
+Error: Sagebrush's R doesn't support vapply with values in different units, [km] and [m], yet
+===

@@ -18,7 +18,7 @@ from ..eval import NotSupported, RError
 from ..factors import is_factor
 from ..fmt import deparse
 from ..frames import is_df, nrow_of
-from ..values import NULL, RList, RVector, lgl
+from ..values import NULL, RList, RVector, alike, kept, lgl
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
 from .mask import SIZES, Mask, deparse_arg, evaluate
 from .rlang import RlangError
@@ -141,19 +141,25 @@ def _key_text(col, i):
 _RANK = {"logical": 0, "integer": 1, "double": 2}
 
 
-def combine(parts, rows_of, n):
+def combine(sess, parts, rows_of, n):
     """One column of n rows from per-group values: parts[g] fills the rows rows_of[g] (a value of length one fills
-    them all).  Logical, integer and double combine to the widest; other kinds must agree."""
-    first = parts[0]
+    them all).  Logical, integer and double combine to the widest; other kinds must agree.  Values with units are
+    converted to those of the first group that has some (values.ALIKE), or it is an error; NA goes with any."""
+    first = next((p for p in parts if kept(p)), parts[0])
+    attrs = {k: a for k, a in (first.attrs or {}).items() if k != "names"} or None
+    if kept(first):
+        if not all(kept(p) or p.type == "logical" and not p.attrs and all(v is None for v in p.data) for p in parts):
+            raise NotSupported("group results of different classes")
+        parts = [alike(sess, p, first) if kept(p) else p for p in parts]
+    else:
+        for p in parts[1:]:
+            if (p.attrs or {}).get("class") is not None or attrs and "class" in attrs:
+                if not (attrs and p.attrs and _same_class(attrs, p.attrs)):
+                    raise NotSupported("group results of different classes")
     kinds = {p.type for p in parts}
     if len(kinds) > 1 and not kinds <= set(_RANK):
         raise NotSupported("group results of different types")
-    t = max(kinds, key=lambda k: _RANK.get(k, 0)) if len(kinds) > 1 else first.type
-    attrs = {k: a for k, a in (first.attrs or {}).items() if k != "names"} or None
-    for p in parts[1:]:
-        if (p.attrs or {}).get("class") is not None or attrs and "class" in attrs:
-            if not (attrs and p.attrs and _same_class(attrs, p.attrs)):
-                raise NotSupported("group results of different classes")
+    t = max(kinds, key=lambda k: _RANK.get(k, 0))
     data = [None] * n
     for p, rows in zip(parts, rows_of):
         vals = p.data
@@ -172,8 +178,12 @@ def _same_class(a, b):
     ca, cb = a.get("class"), b.get("class")
     if ca is None or cb is None or list(ca.data) != list(cb.data):
         return False
-    la, lb = a.get("levels"), b.get("levels")
-    return (la is None) == (lb is None) and (la is None or list(la.data) == list(lb.data))
+    # (what else says what the numbers are: a factor's levels, a difftime's units, a time's zone)
+    return all(_same_text(a.get(k), b.get(k)) for k in (set(a) | set(b)) - {"names", "class"})
+
+
+def _same_text(a, b):
+    return (isinstance(a, RVector) and isinstance(b, RVector) and a.type == b.type and list(a.data) == list(b.data))
 
 
 def _empty_of(v):
@@ -300,7 +310,7 @@ def grouped_mutate(sess, call, data, dots):
             continue
         if col not in full:
             order.append(col)
-        full[col] = combine(parts, [rows for _, rows in groups], n)
+        full[col] = combine(sess, parts, [rows for _, rows in groups], n)
     return regroup(like(data, [(k, full[k]) for k in order], n), names)
 
 
@@ -539,7 +549,7 @@ def summarise_steps(sess, call, args):
                                  "\nℹ To return more or less than 1 row per group, use `reframe()`."
                                  % (col, deparse_arg(e), group, col, len(v.data)), call, "summarise")
             parts.append(v)
-        made = combine(parts, [[i] for i in range(len(groups))], len(groups))
+        made = combine(sess, parts, [[i] for i in range(len(groups))], len(groups))
         # (a later argument sees each group's value as the combined column has it, of the common type)
         for i, mask in enumerate(masks):
             mask.set(col, take(made, [i]))
