@@ -60,6 +60,8 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       if (typeof d?.then !== "function") put(d);
       else {
         const its = p;
+        delete viewEl.dataset.mode; // (until it's read, the menu says the notebook's: not the language of the version before)
+        o.language(o.comp()?.mode ?? "python");
         view?.load({ mode: o.comp()?.mode ?? "python", cells: [] });
         d.then((x: any) => { if (p === its && drawn === v.time) { put(x); draw(); } }, (e: unknown) => { if (p === its && drawn === v.time) { info.textContent = `${of} · couldn't be read: ${words(e)}`; drawn = ""; } });
       }

@@ -294,7 +294,9 @@ export function notebookChrome(o: {
   });
   // (the language: as the page's, asked first when the notebook has code)
   const showMode = (m: string) => {
-    if (![...T.mode.options].some((x) => x.value === m)) T.mode.add(new Option(LANG_NAME[m] ?? m, m));
+    for (const x of [...T.mode.options]) if (x.dataset.old && x.value !== m) x.remove();
+    // (a language no notebook can be given any more, such as an old version's: in the list only while it is what's shown)
+    if (![...T.mode.options].some((x) => x.value === m)) { const x = new Option(LANG_NAME[m] ?? m, m); x.dataset.old = "1"; T.mode.add(x); }
     T.mode.value = m;
     T.mode.title = MODE_TITLE[m] ?? "";
   };
@@ -303,7 +305,8 @@ export function notebookChrome(o: {
   T.mode.onchange = () => {
     const comp = o.comp();
     const to = T.mode.value, from = comp?.mode ?? "python";
-    if (!comp || to === from) return;
+    if (!comp) return;
+    if (to === from || T.mode.selectedOptions[0]?.dataset.old) { sayMode(); return; }
     const hasCode = comp.cells().some((c: any) => c.type === "code" && c.ta.value.trim());
     if (!mayChangeLanguage(from, to, hasCode)) { showMode(from); return; }
     comp.setMode(to);
