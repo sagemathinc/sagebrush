@@ -1610,7 +1610,8 @@ try {
   await erase(0);
   const left = await button();
   await clickStale();
-  await until("/^0 /.test(sagebrush.notebook.cells()[1].out.textContent)", 15000).catch(() => {}); // (its run may not have begun yet)
+  // (its run may not have begun yet, and the button is drawn after it)
+  await until("/^0 /.test(sagebrush.notebook.cells()[1].out.textContent) && document.querySelector('#runstale').hidden", 15000).catch(() => {});
   ok((await out(1)) === "0 False" && /^Run 1 stale/.test(left) && !(await button()), `code taken out before it ran: Run stale runs its reader, and never the code (${JSON.stringify([left, await out(1), await button()])})`);
   }
 
