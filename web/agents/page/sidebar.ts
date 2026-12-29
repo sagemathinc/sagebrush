@@ -168,7 +168,8 @@ function fold(key: string) {
 let newHere = (_project?: string) => {};
 export function setNewHere(f: (project?: string) => void) { newHere = f; }
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
-const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", e.closest<HTMLElement>(".thost")?.dataset.key ?? "", e.classList[0] ?? ""]);
+// (a heading that says no part: this browser's, as the page's first paint has it)
+const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", (e.closest(".thost") && (e.closest<HTMLElement>(".thost")!.dataset.key ?? "browser")) ?? "", e.classList[0] ?? ""]);
 const buttonLike = (was: string) => [...document.querySelectorAll<HTMLElement>("#threads button")].find((b) => buttonOf(b) === was);
 /** Where in the list the keyboard is now: puts it there again, if by then it's nowhere (a window over the page closed). */
 export function listPlace(): () => void {
@@ -273,7 +274,7 @@ export function renderSidebar() {
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-  const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1, inHead = !!on?.closest(".thost");
+  const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
   const seen = !!on && inSight(on, list);
   // (scrolled, and more or fewer wait at its top: the rows in sight stay where they are)
   const y = list.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, list)) : null, was = first?.getBoundingClientRect().top ?? 0;
@@ -371,8 +372,7 @@ export function renderSidebar() {
   order = new Map(rows().map((r, i) => [placeOf({ id: r.dataset.thread!, pinned: pins.has(r.dataset.thread!) }), i]));
   // (its chat deleted: the next one's row, or the last; with none, New chat)
   if (back) {
-    // (a heading's, and the list has none now, as while the page starts: the first row's)
-    const to = buttonLike(back) ?? (nth >= 0 ? rows()[nth] ?? rows().at(-1) ?? $("#new") : inHead ? rows()[0] ?? $("#new") : null);
+    const to = buttonLike(back) ?? (nth < 0 ? null : rows()[nth] ?? rows().at(-1) ?? $("#new"));
     to?.focus({ preventScroll: true });
     // (in sight before, and moved in the list, as when it's pinned: still in sight)
     if (to && seen && list.contains(to) && rows().findIndex((r) => r.parentElement!.contains(to)) !== nth) to.scrollIntoView({ block: "nearest" });
