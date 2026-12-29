@@ -188,6 +188,7 @@ await rig("agents-bookmarks-files", async (K) => {
   await P.ev(`(document.querySelector("#log .turn .mark-msg").click(), document.querySelector(".top .mark-chat").click(), true)`);
   await until(() => ["message", "chat"].every((k) => marks().some((m) => m.kind === k)), 15_000);
   const over = `!!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("#artifacts")`, its = `[...document.querySelectorAll("#marks-page .k-e")].filter((e) => e.innerText.includes("Partial sums"))`;
+  let its1 = 0; // (which of the two is the message's)
   for (const [w, h] of [[390, 844], [360, 740]]) {
     await K.size(w, h, true); await sleep(200); const got = [];
     for (const i of [0, 1]) {
@@ -197,6 +198,7 @@ await rig("agents-bookmarks-files", async (K) => {
       got.push({ chat, marked: await seen(`!!document.querySelector("#log .msg-here")?.checkVisibility()`, 1000) });
       await seen(`!document.querySelector("#log .msg-here")`, 5000);
     }
+    its1 = got.findIndex((x) => x.marked);
     ok(got.every((x) => x.chat) && got.filter((x) => x.marked).length === 1, `${w} px, a file over the chat: the bookmarks of its message and of the chat itself show the chat, the message marked`, got);
     await K.shot(`phone-over-${w}`);
   }
@@ -209,10 +211,30 @@ await rig("agents-bookmarks-files", async (K) => {
   const put = await P.ev(`(async () => {
     const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(PLACE)}), w = l.writeIfUnchanged, t = ${ED}, t0 = performance.now(); let written = 0, away = 0;
     l.writeIfUnchanged = function (...a) { written ||= performance.now() - t0; return w.apply(l, a); };
-    t.focus(); t.setSelectionRange(0, 0); document.execCommand("insertText", false, ${js(words)}); ${its}[0].querySelector(".k-go").click();
+    t.focus(); t.setSelectionRange(0, 0); document.execCommand("insertText", false, ${js(words)}); ${its}[${its1}].querySelector(".k-go").click();
     while (performance.now() - t0 < 5000 && !(written && away)) { if (!document.body.classList.contains("has-artifact")) away ||= performance.now() - t0; await new Promise((r) => setTimeout(r, 5)); }
     l.writeIfUnchanged = w; return { written, away }; })()`);
   const onDisk = await until(() => readFileSync(join(home, "over.txt"), "utf8").startsWith(words), 10_000);
   await open("/over.txt"); await P.until(over, 10_000);
   ok(put.away > 0 && put.written > 0 && put.written - put.away < 400 && onDisk && await seen(`${ED}?.value.startsWith(${js(words)})`, 5000), "typed in the file and gone to the message at once: written as the file is put away, and there as it's opened again", [put, onDisk]);
+  // ---- the page loaded again at another chat: a result of Search chats shows its message, also once its chat's files are
+  //  here, which are read only then; in a wide window they open beside it
+  const other = H1.chats.create("claude", "Elsewhere").id, files = `(document.querySelector("#arts-top")?.innerText ?? "")`;
+  for (const [w, h] of [[390, 844], [1400, 900]]) {
+    await K.size(w, h, w < 900); await sleep(200);
+    await P.until(`!!document.querySelector(${js(K.row(other))})`, 15_000); await P.ev(`(document.querySelector(${js(K.row(other))}).click(), true)`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(other)}`, 10_000); await sleep(500);
+    await P.navigate(await P.ev(`location.href`)); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(other)}`, 15_000);
+    await P.ev(`(document.querySelector('.sb-cs input[type=search]') ?? document.querySelector(".sb-cs-btn").click(), true)`); await P.until(`!!document.querySelector('.sb-cs input[type=search]')`, 5000);
+    await P.ev(`(() => { const i = document.querySelector('.sb-cs input[type=search]'); i.value = "hello"; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
+    const hit = `document.querySelector('.sb-cs-group[data-chat="${sums}"] .sb-cs-hit')`; await P.until(`!!${hit}`, 15_000); await P.ev(`(${hit}.click(), true)`);
+    await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(sums)} && !!document.querySelector("#log .user")`, 10_000);
+    const came = await seen(w < 900 ? `/\\d/.test(${files})` : `document.body.classList.contains("has-artifact")`, 10_000); await sleep(1500);
+    ok(came && (await P.ev(over)) === false && (await P.ev(`document.body.classList.contains("has-artifact")`)) === w > 900 && await P.ev(`(() => { const e = [...document.querySelectorAll("#log .user")].find((x) => /hello/.test(x.innerText)), r = e?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("#log"); })()`), `${w} px, a search result in a chat that wasn't read yet: its message is in sight once the chat's files are here${w > 900 ? ", which are beside it" : ""}`, [came, await P.ev(files), await P.ev(`document.body.className`)]);
+  }
+  // ---- a file in full screen, and Search chats by its keys: the list is in sight, the file beside the chat
+  await P.until(`!!document.querySelector("#full")`, 5000); await P.ev(`(document.querySelector("#full").click(), true)`);
+  const full = await seen(`!document.querySelector("main")?.checkVisibility() || document.querySelector("#artifacts").getBoundingClientRect().left < 20`, 5000);
+  for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "F", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 10 });
+  const box = `document.querySelector('.sb-cs input[type=search]')`;
+  ok(full && await seen(`(() => { const r = ${box}?.getBoundingClientRect(); return !!r?.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === ${box}; })()`, 5000) && await P.ev(`document.body.classList.contains("has-artifact")`), "a file in full screen, Ctrl+Shift+F: the search is in sight, and the file is beside the chat", [full, await P.ev(`document.body.className`)]);
 });

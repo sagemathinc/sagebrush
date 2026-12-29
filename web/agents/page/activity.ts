@@ -9,6 +9,7 @@ import { tokensOf } from "../../code/tokens";
 import { asleep, ended, inChat, openActivity, jobWords, wakesOf, type Host, type Job, type Wait } from "../activity/data";
 import { blockLang } from "../code-color";
 import { $, toast } from "./dom";
+import { addUnsent } from "./drafts";
 import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
@@ -49,9 +50,25 @@ async function load(): Promise<View | null> {
     openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
     // (a chat is its own computer's: one that names another's has no name here)
     chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? l : null; },
+    chats: (host) => hostAgents?.hosts().find((h) => h.id === host)?.chats.map(({ id, title }) => ({ id, title })) ?? [],
+    write: (host, chat, prompt, name, text) => void write(host, chat, prompt, name, text),
     tokens: (code, language) => tokensOf(code, blockLang(code, language)).map(([c, t]) => [c ?? "", t]),
   })), () => { opening = null; return null; });
   return opening;
+}
+/** A chat opened (""; a new one there) with a message in its box and a file with it. The person sends it, or doesn't. */
+async function write(host: string, chat: string, prompt: string, name: string, text: string) {
+  const agents = hostAgents;
+  if (!agents) return;
+  leavePlaces(chat === state.current && !fileMode);
+  if (chat) await agents.open(chat);
+  // (the person stayed where they were, or the computer is gone: nothing is written there, nor into the chat they see)
+  const id = chat ? agents.nowId(chat) : await agents.create(host), put = id && !fileMode && agents.nowId(id) === agents.nowId(state.current) ? agents.attach(id) : null;
+  if (!id || !put) { toast("The chat didn't open, so nothing was written.", 5000); return; }
+  agents.attaching(id, true);
+  try { const path = await put(name, new TextEncoder().encode(text)); addUnsent(agents.nowId(id), `${prompt}\n\nFile: \`${path}\``); }
+  catch (e) { toast(`Not written: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+  finally { agents.attaching(id, false); }
 }
 /** How many wakes a day a computer allows, to be changed: in its own window, the one place for it. */
 const limit = (host: string, paid: boolean) => hostAgents?.panel(host, paid ? "paid-wakes" : "wakes");

@@ -65,6 +65,20 @@ export type OMSession = { model: string; clears: number; messages: AgentMessage[
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */
 export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
 
+/** The address an endpoint is asked at, all of it: two paths of one server are two endpoints ("": OpenRouter, this browser's own). */
+export const addressOf = (m: Pick<OpenModel, "provider" | "base">): string => { if (m.provider !== "endpoint") return ""; try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return m.base ?? ""; } };
+/** Which model a chat, an answer or a saved key means: whose, at which address, and its id. Nothing else tells two apart (a
+ *  name doesn't: two endpoints may both serve "local"), and nothing else is to be compared. */
+export const modelKey = (m: Pick<OpenModel, "provider" | "base" | "model">): string => `${m.provider}|${addressOf(m)}|${m.model}`;
+export const sameModel = (a: OpenModel | null | undefined, b: OpenModel | null | undefined): boolean => !!a && !!b && modelKey(a) === modelKey(b);
+/** The same in a turn, which is shown, copied and shared: a short mark, from which no address can be read. */
+export function modelMark(m: OpenModel): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const c of new TextEncoder().encode(modelKey(m))) { a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `m${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
 /** Whether it takes pictures: what OpenRouter's catalogue or, for their own endpoint, the person says; none on this browser's
  *  GPU does. null: not known (chosen before that was kept, or by an id the catalogue doesn't have). */
 export const seesOf = (m: OpenModel): boolean | null => (m.provider === "webllm" ? false : m.provider === "endpoint" ? !!m.sees : m.caps?.sees ?? null);
