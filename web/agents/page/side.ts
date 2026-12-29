@@ -21,6 +21,7 @@ import { hasPlaces } from "./may-use";
 import { FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
 import { agentChosen } from "./linux-frame";
 import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
+import { startsIn } from "./projects";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -198,7 +199,8 @@ export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
   const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id)) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  // (an empty one shown already is the new one: in no project, as New chat makes it. A computer's, begun in a project, stays there)
+  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id) && !hostAgents?.agentIn(id)?.tags.length) { startsIn(); setOpenArtifact(null); renderAll(); editor.focus(); return; }
   // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
   //  before it and Back goes to where the person came from)
   if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }

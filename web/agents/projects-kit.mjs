@@ -1,12 +1,14 @@
-// ci: none (imported by the suites of the bookmarks, the history and where an agent runs, not one itself)
-// The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites of what lies
-// beside the chats (the bookmarks, the history): the list, and real presses with the mouse.
+// ci: none (imported by the suites of projects in the chat list, not one itself)
+// The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites about projects,
+// the bookmarks, the history and where an agent runs:
+// the list as text, its menus, a project made, agents put in it, and a real drag with the mouse.
 //   SHOTS=<a folder that is there>: pictures
 import { spawn } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
+import { projectsOf } from "../../host/src/global/projects.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
@@ -41,6 +43,7 @@ export async function rig(suite, run) {
       ok, P, B, H1, H2, origin, seen, start, home,
       idOf: (H) => H.transport.keys.id,
       stop: async (H) => { stopped.add(H); await H.stop(); },
+      names: (H) => [...projectsOf(H.global.all()).values()],
       chat: (H, title) => H.chats.create("claude", title).id,
       shot: async (name) => { if (process.env.SHOTS) { await sleep(250); writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); } },
       /** somebody else signed in in another tab: the page hasn't heard */
@@ -56,8 +59,9 @@ export async function rig(suite, run) {
         await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
         await P.until(`!!document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .conn.on')`, 20_000);
       },
-      /** (and it's settled whose this browser's copy is, a moment after: what is pressed before that is asked about) */
-      async open(n = Math.random()) { await P.navigate(`${origin}/agents/?speed=20&n=${n}`); await P.until(`document.querySelectorAll("#threads .thost-name").length >= 3 && document.querySelectorAll("#threads .conn.on").length === ${2 - stopped.size}`, 20_000); await P.until(`localStorage.getItem("sb-global-whose") === null`, 20_000); },
+      /** (and it's settled whose this browser's copy is, a moment after: what is pressed before that is asked about.
+       *  asked: it's asked whose it is, and the suite answers) */
+      async open({ asked = false } = {}) { const n = Math.random(); await P.navigate(`${origin}/agents/?speed=20&n=${n}`); await P.until(`document.querySelectorAll("#threads .thost-name").length >= 3 && document.querySelectorAll("#threads .conn.on").length === ${2 - stopped.size}`, 20_000); if (!asked) await P.until(`localStorage.getItem("sb-global-whose") === null`, 20_000); },
       press: (sel) => P.ev(`(document.querySelector(${js(sel)}).click(), true)`),
       row: (id) => `#threads .thread[data-thread="${id}"]`,
       sec: (key) => `#threads .thost[data-key="${/^pj-/.test(key) ? "project:" : ""}${key}"]`,
@@ -70,9 +74,54 @@ export async function rig(suite, run) {
       /** whether a section (by its name) has exactly these chats, in any order */
       has: (name, chats, ms) => seen(`${js([...chats].sort().join())} === (${K.LIST}.find((s) => s[0] === ${js(name)}) ?? ["", "no such section"]).slice(1).sort().join()`, ms),
       said: () => P.ev(`(() => { const t = document.querySelector("#toast"); return t && !t.hidden ? t.innerText : ""; })()`),
+      /** a project made in the page: its id */
+      async project(name) {
+        await K.press("#new"); await K.item("New project…");
+        await P.until(`!!document.querySelector("dialog.project-dlg[open] input")`);
+        await P.ev(`(() => { const d = document.querySelector("dialog.project-dlg[open]"), i = d.querySelector("input"); i.value = ${js(name)}; i.dispatchEvent(new Event("input")); d.querySelector(".row .primary").click(); return true; })()`);
+        await P.until(`!document.querySelector("dialog.project-dlg[open]")`);
+        return until(() => K.names(H1).find((p) => p.name === name)?.id && K.names(H2).find((p) => p.name === name)?.id);
+      },
       /** the middle of an element, in the window */
       at: (sel, block = "nearest") => P.ev(`(() => { const e = document.querySelector(${js(sel)}); e.scrollIntoView({ block: ${js(block)} }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 60)), y: Math.round(r.top + r.height / 2) }; })()`),
       mouse: (type, p, more = {}) => P.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...more }),
+      /** A real drag from `sel` with the mouse: pressed and moved. */
+      async drag(sel) {
+        const from = await K.at(sel);
+        await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
+        if (!(await P.ev(`!!document.querySelector("#threads .trow.dragging")`))) { await K.mouse("mouseReleased", from); throw new Error(`no drag began at ${sel}`); }
+        let last = from;
+        return {
+          /** (a row is brought to the list's middle, for near its edges the list scrolls) */
+          async over(p) { last = typeof p === "string" ? await K.at(p, "center") : p; await K.mouse("mouseMoved", last); return last; },
+          wheel: (deltaY) => P.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: last.x, y: last.y, deltaX: 0, deltaY, buttons: 1 }),
+          drop: () => K.mouse("mouseReleased", last),
+          async shot(name) { if (process.env.SHOTS) await K.shot(name); },
+          /** Escape, the button still down */
+          async escape() { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); },
+          async cancel() { await this.escape(); await K.mouse("mouseReleased", last); },
+        };
+      },
+      /** …and of what the browser drags itself (a file's row, a place's, a section's): its own drag begins, and its events are given on. */
+      async dragged(sel) {
+        await P.send("Input.setInterceptDrags", { enabled: true });
+        const from = await K.at(sel), begun = new Promise((r) => { const f = (m) => { if (m.sessionId === P.sessionId && m.method === "Input.dragIntercepted") { B.handlers.delete(f); r(m.params.data); } }; B.handlers.add(f); setTimeout(() => { B.handlers.delete(f); r(null); }, 5000); });
+        await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
+        const data = await begun;
+        if (!data) throw new Error(`no drag began at ${sel}`);
+        let last = from, first = true;
+        const to = async (type, p) => { last = p; await P.send("Input.dispatchDragEvent", { type, x: p.x, y: p.y, data }); };
+        return {
+          /** (twice: the browser tells the page of the first one over another element as dragenter only. A row is brought to
+           *  the list's middle, for near its edges the list scrolls) */
+          async over(p) { const q = typeof p === "string" ? await K.at(p, "center") : p; if (first) { first = false; await to("dragEnter", q); } await to("dragOver", q); await to("dragOver", q); return q; },
+          async drop() { await to("drop", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
+          /** (a picture taken ends the drag's own state in the browser: pointed there anew) */
+          async shot(name) { if (process.env.SHOTS) { await K.shot(name); await to("dragEnter", last); await to("dragOver", last); await to("dragOver", last); } },
+          /** as Escape does */
+          async cancel() { await to("dragCancel", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
+        };
+      },
     };
     await P.navigate(`${origin}/agents/?speed=20&setup=1`);
     await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
