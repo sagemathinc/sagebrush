@@ -12,7 +12,7 @@
 //   CHROME=chromium node web/cloud/sync/test-my-files-first.mjs
 import { checks, rig } from "./my-files-rig.mjs";
 
-const id = (n) => `a9f1a9f1-00${n}-4a9f-8a9f-a9f1a9f1b0${n}`, A = id(21), B = id(22), C = id(23), D = id(24), E = id(25), F = id(26), G = id(27), H = id(28), K = id(30), X = id(29), L = id(31), J = JSON.stringify;
+const id = (n) => `a9f1a9f1-00${n}-4a9f-8a9f-a9f1a9f1b0${n}`, A = id(21), B = id(22), C = id(23), D = id(24), E = id(25), F = id(26), G = id(27), H = id(28), K = id(30), X = id(29), L = id(31), M = id(32), N = id(33), J = JSON.stringify;
 const { ok, done } = checks();
 const HELPERS = `
   m.FIRST_FILES.on = true;
@@ -24,7 +24,7 @@ const HELPERS = `
   true`;
 let r;
 try {
-  r = await rig({ account: A, n: 2, more: { accounts: [A, B, C, D, E, F, G, H, K, X, L] } });
+  r = await rig({ account: A, n: 2, more: { accounts: [A, B, C, D, E, F, G, H, K, X, L, M, N] } });
   // (a browser nobody has signed in to, in device `i`: its storage empty, its workspace a new one)
   const page = async (i, name) => { const P = await r.tab(i); await P.ev(HELPERS); await P.ev(`m.Workspace.open({ name: ${J(name)}, mainName: ${J(name + "-main")} }).then((w) => { window.ws = w; return true; })`); return P; };
   const fresh = async (i, name) => { const P = await r.tab(i); await P.ev(`(localStorage.clear(), true)`); await r.devices[i].closeTab?.(P); return page(i, name); };
@@ -101,6 +101,25 @@ try {
     const here = await a.ev(`files()`), there = await b.ev(`files()`), l = await a.ev(`bound()`);
     ok(Object.keys(sent).length === 2 && !!failed[1]?.["one.txt"] && during.back === 1 && J(during.there) === J({ "/one.txt": "one" }), "2: taken back while one of them is left out of the sync: the other goes from Cloud, and that one isn't said to be gone", { sent, failed, during });
     ok(J(here) === J({ "/one.txt": "one, edited", "/two.txt": "two" }) && J(there) === "{}" && l.back === 0, "2: …it goes too once the sync tries it again, and stays here as it is", { here, there, l });
+    await shut(a, b);
+  }
+  // (…and that one has another name by now, so that it can't be told which file it was: the others are known, and go from Cloud at once.
+  //  One in Trash isn't, and waits: it goes too, also where it is put back from there before)
+  for (const [i, bad] of ["/uno.txt", "/d/one.txt"].entries()) {
+    const who = [M, N][i]; await as(0, who); await as(1, who);
+    const a = await fresh(0, "first-2h" + i); await a.ev(`put("/one.txt", "one").then(() => put("/two.txt", "two")).then(() => put("/three.txt", "three"))`); await boot(a, "dev-a", who);
+    const b = await fresh(1, "first-2hb" + i); await boot(b, "dev-b", who); await both(a, b);
+    const sent = Object.keys(await b.ev(`files()`)).length;
+    await a.ev(`(() => { const f = mf.sync.files; for (const k of ["sha", "read"]) { const was = f[k]; window[k + "1"] = was; f[k] = async (p, ...r) => { if (p === ${J(bad.slice(1))}) throw new Error("the disk failed"); return was(p, ...r); }; } return ${i ? `ws.mkdir("/d")` : "Promise.resolve()"}.then(() => ws.rename("/one.txt", ${J(bad)})).then(() => true); })()`);
+    for (let k = 0; k < 2; k++) { await a.ev(`mf.flush()`); await a.until(`mf.sync.trouble.get(${J(bad.slice(1))})?.n > ${k}`, 10000).catch(() => {}); }
+    const failed = await a.ev(`mf.sync.trouble.get(${J(bad.slice(1))})?.n ?? 0`);
+    await a.ev(`(mf.sync.files.sha = sha1, mf.sync.files.read = read1, true)`);
+    await a.ev(`ws.remove("/three.txt").then(() => mf.undoBrought()).then(() => mf.flush())`); await a.until(`bound().then((x) => x.back < 3)`, 10000).catch(() => {}); await b.ev(`sync2()`);
+    const during = { back: (await a.ev(`bound()`)).back, there: await b.ev(`files()`) };
+    await a.ev(`ws.list(m.TRASH).then((l) => ws.restore(l.find((e) => e.path.includes("three")).path)).then(() => { mf.sync.trouble.forEach((t) => { t.at = 0; }); return true; })`); await both(a, b, a, b);
+    const here = await a.ev(`files()`), there = await b.ev(`files()`), l = await a.ev(`bound()`), at = `(${i ? "moved into a folder" : "renamed"})`;
+    ok(sent === 3 && failed > 1 && !("/two.txt" in during.there), `2: taken back while one with another name since is left out of the sync ${at}: one of the others goes from Cloud at once`, { sent, failed, during });
+    ok(J(here) === J(Object.fromEntries([[bad, "one"], ["/three.txt", "three"], ["/two.txt", "two"]].sort())) && J(there) === "{}" && l.back === 0, `2: …and in the end all of them ${at}, one put back from Trash meanwhile too; here they all are`, { during, here, there, l });
     await shut(a, b);
   }
   // (…offline, one of them in Trash by then and put back after, before Cloud has heard of either; in an account without files, and in one with some)

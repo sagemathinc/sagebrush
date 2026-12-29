@@ -2833,7 +2833,8 @@ export class VolumeSync {
           if (!m || tokenOf(m.mark) !== agreed[p]) { this.again = true; continue; }
           if (!m.trashed && pushed[m.path] !== agreed[p]) { staying.add(p); continue; }
         }
-        if (p in agreed && maybe(p)) { staying.add(p); continue; }
+        // (one taken back that is at its path still is none of those left out)
+        if (p in agreed && !backNow.has(p) && maybe(p)) { staying.add(p); continue; }
         if (p in agreed) changes.push({ path: p, bytes: null, mtime_ms: this.now() });
         pushed[p] = null;
       }
@@ -2856,6 +2857,8 @@ export class VolumeSync {
           more = true;
         }
       }
+      // (…of those taken back, one that isn't at its path may be among them: not said to be gone till none has to stay)
+      if (staying.size) for (const id of backNow.keys()) if (id.startsWith("/")) this.back = this.back.filter((x) => x !== backNow.get(id));
       // (one whose contents are here, too: with its old path gone, and no other file there with the same, they would be on this
       //  device alone. Not where that name is needed by what goes up)
       if (heldAs.size) {
