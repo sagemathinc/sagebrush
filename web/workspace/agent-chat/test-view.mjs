@@ -662,6 +662,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
   delete t.retried;
   check(/<svg class="pi-mark"/.test(html) && /data-agent="open"/.test(html) && !/<svg class="pi-mark"/.test(turnNode(th, t, hooks).innerHTML), "an open model in this tab: Pi's mark (the next UI); classic: ✳ as before");
+  const at = (agent) => turnNode(th, { ...t, agent }, { ...hooks, next: true, place: "on lab" }).innerHTML;
+  check(/data-agent="open"[^>]*><svg class="pi-mark"/.test(at("Mistral 5 Flash")) && /data-agent="claude">✳/.test(at("Claude Code")) && /data-agent="codex">✳/.test(at("Codex")), "one on a host too, beside Claude and Codex there", at("Mistral 5 Flash"));
   t.agent = "Claude";
   check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
   check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x" && errorLine("connection", "It was cut off", true) === "It was cut off", "a key's used-up credit and no provider: in their own words, not \"Error: \"");

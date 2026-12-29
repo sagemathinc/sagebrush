@@ -14,11 +14,17 @@ import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePict
 import { ATTR, decodeEntities, TAG } from "./safe-markup";
 import { textRenderer } from "./markdown-text";
 
+/** The tags kept as such in a person's message. */
+const BOX_TAG = /^<(?:\/?(?:u|br)|img)(?=[\s/>])/i;
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export interface Options {
-  // false to omit even formatting HTML in chat messages
-  html?: boolean;
+  // false to omit even formatting HTML in chat messages. "typed": a person's message, which shows its tags as they were
+  // typed (`f_<d>.txt`, "<b>"), but those the message box writes itself: <u>, <br> and a picture's <img>
+  html?: boolean | "typed";
+  // true for what an agent says: a tag that isn't HTML's (`f_<n>.txt`) is shown as written, not left out (safe-html.ts)
+  unknown?: boolean;
   // syntax highlighting of fenced code (Python and Sage), as HTML
   highlight?: (code: string, lang: string) => string | null;
   // true where text isn't a notebook's (a chat's, a board's): \(...\) and \[...\] are math too, as language models and
@@ -142,6 +148,11 @@ export function render(src: string, opts: Options = {}): string {
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
       del,
+      ...(opts.html !== "typed" ? {} : {
+        // (a block of HTML: a paragraph, as its Markdown and its pictures are the person's too)
+        html: () => undefined,
+        tag(this: Tokenizer, src: string) { return BOX_TAG.test(src) ? Tokenizer.prototype.tag.call(this, src) : undefined; },
+      }),
       // (text ends where Markdown may begin: where that's within such a word, it goes on to the word's end)
       inlineText(src: string) {
         const t = Tokenizer.prototype.inlineText.call(this, src);

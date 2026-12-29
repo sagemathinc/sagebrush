@@ -166,8 +166,9 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
  *  The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
  *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), or which model's key there it uses (`_keyOf`), nothing of it is
  *  kept in this browser, and it closes if the host is forgotten (`gone`).
- *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen. */
-export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.gone, other = false): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
+ *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen.
+ *  `writes`: whether the chat's model is writing an answer now, which another model ends. */
+export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.gone, other = false, writes?: () => boolean): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
   if (to?.other) other = true;
   const toHost = to?.host;
   wanted = now?.think;
@@ -202,6 +203,8 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
     const setPick = (f: (() => Picked | null) | null, words = "") => { pick = f; use.disabled = !f; chosenLine.textContent = words; };
+    const ends = el("p", { className: "om-note om-ends", textContent: "An answer is being written. Another model ends it; the same one doesn't.", hidden: !writes?.() });
+    ends.style.marginBottom = "8px";
     // (Use gives the model of the tab shown, as it is now: never one an earlier tab's late callback chose)
     use.onclick = () => { const m = pick?.(); if (m && m.provider === tab) close(m); };
     // (each tab's pane, drawn afresh, with its own pick setter, dead once another tab is drawn: what one that's no
@@ -224,7 +227,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     };
     box.append(el("h2", { textContent: other ? `Another key for ${now?.name || now?.model}${to ? ` on ${toHost}` : ""}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
       where,
-      ...(tabs.length > 1 ? [tabBar] : []), pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
+      ...(tabs.length > 1 ? [tabBar] : []), ends, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
@@ -595,8 +598,20 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     setTimeout(() => key.input.focus(), 0);
     return key;
   }
-  const base = openRouterBase();
-  (cat && catFor === base ? Promise.resolve(cat) : catalogue(base).then((c) => { cat = c; catFor = base; return cat; }))
+  const base = openRouterBase(), old = cat && catFor === base ? cat : null;
+  // (asked anew each time it opens: a model may have gone, or cost more. What was known is there meanwhile; the one chosen
+  //  stays chosen if it's still there, and one that isn't can't be used)
+  const asked = catalogue(base).then((c) => { cat = c; catFor = base; return c; });
+  if (old) asked.then((c) => {
+    if (!pane.isConnected || JSON.stringify(c) === JSON.stringify(old)) return;
+    const was = sel, now = was && c.find((x) => x.id === was.id), top = list.scrollTop;
+    if (was && !now && old.some((x) => x.id === was.id)) { sel = null; asking = null; setPick(null, `${shortName(was.name, was.id)} is no longer on OpenRouter's list`); }
+    fill();
+    // (a question about training that's open stays as it is; one that has just become free asks it)
+    if (now && !asking) choose(now);
+    list.scrollTop = top;
+  }, () => {});
+  (old ? Promise.resolve(old) : asked)
     .then(() => {
       fill();
       // (the chat's model; a saved ":batch" choice as its base model, if listed)

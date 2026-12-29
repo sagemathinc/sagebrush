@@ -151,7 +151,9 @@ export function renderHeader() {
 
 // (the status's popover, in place of the banner the page had (#1808: a banner in this mode only pushed everything down
 //  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
-export function mountWhoPopover() {
+/** Gives what says that the page is there: a press on the status before that opens it then, unless the person pressed elsewhere since. */
+export function mountWhoPopover(): () => void {
+  let ready = false, asked = false;
   const who = $("#who"), info = $("#who-info");
   // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
   //  placed again on a resize while it is open)
@@ -166,13 +168,15 @@ export function mountWhoPopover() {
   };
   // (the prototype: the status is the chat's agent chooser, the one place an agent is chosen or connected (B4); where
   //  the chooser can't be had (its agents' code didn't load), this popover, so the status always opens something)
-  who.addEventListener("click", () => {
+  const press = () => {
     if (hostAgents?.label(current().id)) { show(false); hostAgents.settings(current().id); return; }
     if (LINUX_PROTO) { const was = info.hidden; show(false); void chooseLinuxAgent().then((chose) => { if (!chose && was) show(true); }); return; }
     show(info.hidden);
-  });
+  };
+  who.addEventListener("click", () => { if (ready) press(); else asked = true; });
   addEventListener("resize", () => { if (!info.hidden) place(); });
-  addEventListener("pointerdown", (e) => { if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
+  addEventListener("pointerdown", (e) => { asked &&= who.contains(e.target as Node); if (!info.hidden && !who.contains(e.target as Node) && !info.contains(e.target as Node)) show(false); }, true);
   // (first, and taken: Escape that closes it doesn't also stop a running turn or leave full screen)
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !info.hidden) { e.preventDefault(); show(false); who.focus(); } }, true);
+  return () => { ready = true; if (asked) press(); };
 }

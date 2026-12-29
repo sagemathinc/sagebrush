@@ -2,6 +2,8 @@
 // An open model in the Agents page whose key or credit fails, against a stand-in for OpenRouter on this computer: the balance
 // under the composer is the one its settings say, also once an error said it's used up; an error in the middle of a reply keeps
 // the words and has its link; a refused key is replaced from the error, the model as it was; and a key with a space in it is told.
+// Tags a person types are shown as typed; the settings say what counts while an answer is written, which the same model chosen
+// again doesn't end and another does; and the picker's list is asked anew each time it opens.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-credit-page.mjs
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -170,6 +172,42 @@ try {
   ok("CP-new", await soon(`!document.querySelector('.om-dlg')`) && await ev(`Object.values(localStorage).join().includes(${JSON.stringify(KEY2)}) && !Object.values(localStorage).join().includes(${JSON.stringify(KEY)})`) && await ev(`document.getElementById('who').textContent`) === before && /\$1\.25 left/.test((await soon(`/left/.test(document.querySelector('#agent-opts .om-line').textContent)`), await line())), "the new one is kept in its place, the model is as it was, and the line is of the new one", [await ev(`document.getElementById('who').textContent`), await line()]);
   await press('[data-retry="same"]');
   ok("CP-goes", await soon(`/hello: are you there/.test(${last}.innerText)`) && seen.at(-1).auth === `Bearer ${KEY2}`, "Retry: answered, asked with it", await turn());
+
+  // ---- words in angle brackets
+  await say("read hilbert_<d>.txt <b>now</b>", `${over} && /hello: read/.test(${last}.innerText)`);
+  const mine = await ev(`[...document.querySelectorAll('#log .user .bubble')].at(-1).innerText.trim()`);
+  ok("CP-tags", mine === "read hilbert_<d>.txt <b>now</b>", "a person's tags are shown as they were typed", mine);
+  ok("CP-tags-agent", /hilbert_<d>\.txt now/.test(await turn()), "in an answer, one that isn't HTML's too", await turn());
+
+  // ---- while an answer is being written
+  const cdlg = (q) => `document.querySelector('.om-dlg ${q}')`;
+  const change = async (id) => { await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`); await until(`!!${cdlg('.om-item')}`); if (id) { await ev(`(${cdlg(`.om-item[data-id="${id}"]`)}.click(), true)`); await until(`!${cdlg('.om-use')}.disabled`); } };
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-x')`);
+  const idle = await ev(`!!document.querySelector('.om-set-now')`); await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`document.activeElement?.classList.contains('om-line')`);
+  await say("SLOW please", `/thinking slowly/.test(${last}.innerText)`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-x')`);
+  ok("CP-now", !idle && /Web search and privacy count from its next step, the rest from your next message/.test(await ev(`document.querySelector('.om-set-now')?.innerText ?? ""`)), "the settings say what counts for the answer being written, only while there is one", idle);
+  await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`document.activeElement?.classList.contains('om-line')`);
+  await change("tiny/agent-1b"); const says = await ev(`${cdlg('.om-ends')}.getClientRects().length > 0`); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(`!document.querySelector('.om-dlg')`); await sleep(300);
+  ok("CP-same", says && await ev(`!document.querySelector('#stop').hidden`) && !/Interrupted/.test(await turn()), "the same model chosen again: the answer goes on", await turn());
+  await change("deep/think"); await ev(`(${cdlg('.om-use')}.click(), true)`);
+  ok("CP-other", await soon(`${over} && /Interrupted/.test(${last}.innerText)`) && /Think/.test(await ev(`document.getElementById('who').textContent`)), "another ends it, as the picker says", await turn());
+
+  // ---- the list, asked again
+  CATALOGUE.data = CATALOGUE.data.filter((m) => m.id !== "open/coder-7b"); CATALOGUE.data[0].pricing = { prompt: "0.000004", completion: "0.00002" };
+  await change();
+  ok("CP-list", await soon(`!${cdlg('.om-item[data-id="open/coder-7b"]')} && /\\$4\\b.*\\$20\\b/.test(${cdlg('.om-item[data-id="tiny/agent-1b"] .om-step')}?.title ?? "")`) && await ev(`${cdlg('.om-item[aria-selected="true"]')}?.dataset.id`) === "deep/think" && await ev(`!${cdlg('.om-ends')}.getClientRects().length`), "a model that's gone isn't offered, prices are the new ones, and the chat's own stays chosen", await ev(`${cdlg('.om-item[data-id="tiny/agent-1b"] .om-step')}?.title`));
+  await ev(`(${cdlg('.om-foot button')}.click(), true)`);
+
+  // ---- the header's status pressed while the page still opens this browser's files, each database half a second late
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const open = IDBFactory.prototype.open, late = (r, f) => (e) => setTimeout(() => f.call(r, { target: r, type: e.type }), 500);
+    IDBFactory.prototype.open = function (...a) { const r = open.apply(this, a), add = r.addEventListener; Object.defineProperty(r, "onsuccess", { set: (f) => add.call(r, "success", late(r, f)) }); r.addEventListener = (t, f, o) => add.call(r, t, t === "success" ? late(r, f) : f, o); return r; };
+    const t = setInterval(() => { if (!/Think/.test(document.getElementById("who")?.textContent ?? "")) return; clearInterval(t); window.early = !document.querySelector("#who-info .om-who-change"); document.getElementById("who").click(); window.shut = document.getElementById("who-info").hidden; }, 5);
+  })()` });
+  await send("Page.reload"); await until(`window.shut !== undefined && !!document.querySelector('#editor .mb')`);
+  ok("CP-early", await ev("window.shut") && await soon(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-change')`), "the header's status pressed before the page is ready opens once it is", await ev("[window.shut, document.getElementById('who-info').hidden, document.getElementById('who').textContent]"));
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   ok("CP-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

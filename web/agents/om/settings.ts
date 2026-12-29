@@ -65,6 +65,7 @@ function style() {
   .om-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
   .om-set-val { min-width: 0; overflow-wrap: anywhere; }
   .om-set-note { margin: 0; font-size: 12.5px; color: var(--muted, #6b6a63); }
+  .om-set-dlg .om-set-now { padding: 0 18px 11px; }
   .om-set-dlg select, .om-set-dlg .om-change { font: inherit; font-size: 13.5px; padding: 4px 8px; border: 1px solid var(--line, #e3e0d6); border-radius: 7px; background: var(--card, #fff); color: inherit; cursor: pointer; }
   .om-set-dlg .om-change { flex: none; }
   .om-set-dlg label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }

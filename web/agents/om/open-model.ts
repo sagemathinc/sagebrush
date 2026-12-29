@@ -963,6 +963,9 @@ export function openModels(d: OMDeps) {
       ] });
     }
     const dlg = settingsDialog(sections, () => lineOf(box, chat));
+    if (d.thread(chat)?.entries.some((e) => e.kind === "turn" && !e.outcome)) dlg.querySelector(".om-set-head")!.after(Object.assign(note(or
+      ? "An answer is being written. Web search and privacy count from its next step, the rest from your next message."
+      : "An answer is being written. A change counts from your next message."), { className: "om-set-note om-set-now" }));
     chg.onclick = () => { dlg.close(); change(); };
     // (what it says of a key is of whoever was here: closed, and drawn anew for the same one)
     const whose = whoseNow(), off = onKept(() => { off(); if (!dlg.isConnected) return; dlg.close(); if (whose === null || whoseNow() === whose) openSettings(box, chat, change); });
