@@ -322,6 +322,8 @@ async function closePaneOf(threadId: string) {
 export function uncoverChat(): boolean {
   const narrow = matchMedia("(max-width: 900px)").matches;
   if (fileMode || openArtifact === null || !(narrow || fullscreen)) return false;
+  // (what was just typed is written now: a phone may put the page to sleep at any moment)
+  void shownHost()?.flush?.().catch(() => {});
   if (narrow) setOpenArtifact(null);
   setFullscreen(false);
   return true;

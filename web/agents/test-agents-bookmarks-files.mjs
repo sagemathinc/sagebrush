@@ -4,7 +4,7 @@
 // renamed in Files, its bookmark goes along; deleted, it says so; this browser's own file is said to be another browser's
 // where it is.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-bookmarks-files.mjs   (SHOTS=<folder>: pictures)
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { rig, sleep, until } from "./projects-kit.mjs";
 
@@ -123,4 +123,14 @@ await rig("agents-bookmarks-files", async (K) => {
     ok(got.every((x) => x.chat) && got.filter((x) => x.marked).length === 1, `${w} px, a file over the chat: the bookmarks of its message and of the chat itself show the chat, the message marked`, got);
     await K.shot(`phone-over-${w}`);
   }
+  // (typed in the file and the bookmark pressed at once: written there, and in the file as it's opened again)
+  const words = "Typed just before.", ED = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) textarea")].find((t) => /Lies over/.test(t.value))`;
+  await open("/over.txt"); await P.until(over, 10_000);
+  if (!(await seen(`!!${ED}`, 1500))) await P.ev(`([...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .mode-toggle")].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`);
+  await P.until(`!!${ED}`, 10_000); await P.ev(`(${ED}.focus(), ${ED}.setSelectionRange(0, 0), true)`);
+  await P.send("Input.insertText", { text: words });
+  await P.ev(`(document.querySelector(${js(ROW)}).click(), true)`); await P.until(`${its}.length === 2`, 15_000); await P.ev(`(${its}[0].querySelector(".k-go").click(), true)`);
+  const onDisk = await until(() => readFileSync(join(home, "over.txt"), "utf8").startsWith(words), 10_000);
+  await open("/over.txt"); await P.until(over, 10_000);
+  ok(onDisk && await seen(`(document.querySelector("#artifacts").innerText + [...document.querySelectorAll("#artifacts textarea")].map((t) => t.value).join()).includes(${js(words)})`, 5000), "typed in the file and gone to the message at once: the words are in the file, and there as it's opened again", [onDisk, readFileSync(join(home, "over.txt"), "utf8").slice(0, 60)]);
 });
