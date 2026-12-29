@@ -98,6 +98,12 @@ await rig("agents-project-window", async (K) => {
   ok(await seen(`/has agents/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-arrived: Remove explains why the newly occupied project stays");
   H2.messages.setAgent(up, { tags: [S] });
   await K.has("CoCalc", []);
+  // (one never written in isn't in the list, and is in the project all the same)
+  const unseen = K.chat(H2, "");
+  H2.messages.setAgent(unseen, { handle: "quiet", tags: [C] }); await sleep(2500);
+  await K.press(`${K.sec(C)} .thread-more`); await K.item("Remove");
+  ok(await seen(`/still has an agent whose chat is empty/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-hidden: Remove says that an agent the list leaves out is still there", await K.said());
+  H2.chats.remove(unseen);
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", []) && !(await P.ev(`!!${D}`)), "PW-fold: the arrow folds it, and opens nothing");
 

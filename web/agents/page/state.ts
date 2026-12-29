@@ -165,6 +165,8 @@ export type HostAgents = {
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
   /** whether its host can do that for it (HostChats.can) */
   can(id: string, what: "rename" | "lead"): boolean;
+  /** that asked of its host again. null once it's known, or why not */
+  fresh(id: string): Promise<string | null>;
   /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
   putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
   create(host: string, project?: string): void;

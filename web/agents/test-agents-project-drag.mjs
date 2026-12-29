@@ -63,6 +63,14 @@ await rig("agents-project-drag", async (K) => {
   await undo();
   ok(await until(() => of(docs) === JSON.stringify(["docs", [S]])), "…and in again", of(docs));
 
+  // ---- a tag another browser gave it, which this page hasn't heard of
+  H1.messages.setAgent(docs, { tags: [S, "external"] });
+  d = await K.drag(K.row(docs)); await d.over(K.sec(C)); await d.drop();
+  ok(await until(() => of(docs) === JSON.stringify(["docs", [C, "external"]])), "PD-tags: moved, it keeps a tag another browser gave it meanwhile", of(docs));
+  await said(`/^Docs of the relay is in CoCalc now/`); await undo();
+  ok(await until(() => of(docs) === JSON.stringify(["docs", [S, "external"]])), "…and so with Undo", of(docs));
+  H1.messages.setAgent(docs, { tags: [S] });
+
   // ---- another there has its name
   d = await K.drag(K.row(twin)); await d.over(K.row(kernel)); await d.drop();
   ok(await seen(`/@docs is taken on this host/.test(document.querySelector("dialog.project-dlg[open] .pj-no")?.textContent ?? "") && document.querySelector("dialog.project-dlg[open] select").value === ${JSON.stringify(S)}`) && of(twin) === JSON.stringify(["", []]), "PD-taken: another agent there has its name: the window, with why, and nothing done", of(twin));
@@ -89,6 +97,20 @@ await rig("agents-project-drag", async (K) => {
   ok(await said(`/is listed in Sagebrush now\\. A chat in this browser gets no messages/`) && (await listed()) === `project:${S}`, "PD-own: a chat of this browser's is listed there, and no more is promised", [await listed(), await K.said()]);
   await undo();
   ok(await seen(`(() => { let e = document.querySelector('${K.row(mine)}').parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key === "browser"; })()`), "…and back", await listed());
+
+  // (in another project by its window since: Undo of the drag leaves it there)
+  d = await K.drag(K.row(mine)); await d.over(K.sec(S)); await d.drop();
+  await said(`/is listed in Sagebrush now/`);
+  await K.press(`.trow:has([data-thread="${mine}"]) .thread-more`); await K.item("Project…"); await P.until(`!!document.querySelector("dialog.project-dlg[open]")`);
+  await P.ev(`(() => { const d = document.querySelector("dialog.project-dlg[open]"), s = d.querySelector("select"); s.value = ${JSON.stringify(C)}; s.dispatchEvent(new Event("change")); d.querySelector(".primary").click(); return true; })()`);
+  await seen(`!document.querySelector("dialog.project-dlg[open]")`); await undo();
+  ok(await said(`/^Not undone: its project/`) && await P.ev(`JSON.stringify(${K.LIST}.find((s) => s[0] === "CoCalc") ?? []) !== '["CoCalc"]'`), "PD-own-since: Undo doesn't put it back over a newer choice", [await K.list(), await K.said()]);
+  // (it's still empty, so + takes it for the new one: as a chat in no project)
+  await K.press(`${K.sec(C)} .tcaret`); await seen(`!!document.querySelector('${K.row(mine)}')`);
+  const was = await listed();
+  await K.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
+  const shown = await P.ev(`(() => { let e = document.querySelector("#threads .thread.on").parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`);
+  ok(was === `project:${C}` && shown === "browser", "PD-own-new: + under In this browser: the new chat is in no project, though the empty one before it was", [was, shown]);
 
   // ---- a long list
   for (let i = 0; i < 40; i++) K.chat(H1, `Chat ${i}`);

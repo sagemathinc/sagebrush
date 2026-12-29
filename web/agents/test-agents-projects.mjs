@@ -10,6 +10,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { projectsOf } from "../../host/src/global/projects.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
@@ -87,7 +88,8 @@ try {
 
   // ---- the other host's chat beside it
   await windowOf(docs); await fill("Project", "Sagebrush");
-  ok((await says()) === "In project Sagebrush: it and @tests can write to each other, also on lite.", "PJ-both-hosts: with whom, and on which other computer", await says());
+  const apart = "In project Sagebrush, with @tests. big-server doesn't work with lite now, so it and the agents there can't write to each other yet.", line = (t) => seen(`${D}?.querySelector(".pj-says").textContent === ${JSON.stringify(t)}`);
+  ok(await line(apart), "PJ-both-hosts: who is there, and that the two computers don't work together", await says());
   await shot("window");
   await fill("Name for messages", "docs"); await go();
   ok(await shut() && (await list())[0].slice(1).sort().join() === "Docs @big-server,Relay tests @lite", "PJ-spans: one project over two hosts, each chat with its host's name", await list());
@@ -104,9 +106,18 @@ try {
   await windowOf(docs);
   ok(await P.ev(`${D}.querySelector("details") && !${D}.querySelector("details").hidden && ${D}.querySelector(".pj-others").textContent === "CoCalc"`), "PJ-others: with two there, whom else it may write to can be ticked");
   await P.ev(`(${D}.querySelector(".pj-others input").click(), true)`);
-  ok((await says()) === "In project Sagebrush: it and @tests can write to each other, also on lite. Also with those in CoCalc.", "…and the line says all of them", await says());
+  ok(await line(`${apart} Also with those in CoCalc.`), "…and the line says all of them", await says());
   await go(); await shut();
   ok(await until(() => H2.messages.tagsOf(docs).join() === `${SB},${CC}`) && (await list()).filter((s) => s.some((x) => x.startsWith("Docs"))).length === 1, "PJ-home: it's listed once, in its own project", await list());
+
+  // (two computers that work together, as the one says)
+  {
+    const call = VerbTable.prototype.call;
+    VerbTable.prototype.call = async function (name, ...a) { return name === "peer.list" ? { result: { on: true, relay: true, hosts: [{ id: H1.transport.keys.id }] } } : call.call(this, name, ...a); };
+    await windowOf(docs);
+    ok(await line("In project Sagebrush: it and @tests can write to each other, also on lite. Also with those in CoCalc."), "PJ-together: …on two that do: with whom, and on which other computer", await says());
+    VerbTable.prototype.call = call; await go("Cancel"); await shut();
+  }
 
   // ---- the header
   await press(row(docs));

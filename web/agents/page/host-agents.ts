@@ -1669,6 +1669,11 @@ const hostAgents: import("./state").HostAgents = {
     return { title: d ? d.thread.title : titleOf(s!), host: l.record.name, ...(handle ? { handle } : {}), tags: (d ? d.tags : tagsOf(s!)) ?? [] };
   },
   can: (chat, what) => { const id = nowId(chat), d = drafts.get(id); return !!d && what === "rename" || !!(d ? live.get(d.host) : hostOf(id))?.chats.can.has(what); },
+  async fresh(chat) {
+    const id = nowId(chat), l = hostOf(id);
+    if (drafts.has(id) || !l) return null;
+    return (await ensure(l)) ? l.chats.refresh() : `${l.record.name} can't be reached now.`;
+  },
   async putIn(chat, a) {
     const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return "That chat is no longer here.";

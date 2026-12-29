@@ -141,6 +141,12 @@ try {
     H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
     ok("HM-names-open", await open() && (await ev(`${box("Name for messages")}.value`)) === "" && (await ev(`${box("Tags")}.value`)) === "", "a chat's menu: Name and project…: no name yet, and no tags", [was, await ev(`${dlg}?.innerText`)]);
     ok("HM-names-whose", await ev(`/^Name and project .+ on .+$/.test(${dlg}.querySelector("h3").textContent)`), "…it says whose", await ev(`${dlg}.querySelector("h3").textContent`));
+    // (the link to the host's window, with something typed: it's there when this one is opened again; Cancel lets it go)
+    const typed = () => ev(`[${box("Name for messages")}.value, ${box("Tags")}.value].join("|")`), hosts = async () => { await ev(`(${dlg}.querySelector(".pj-all button").click(), true)`); await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`); await ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); };
+    await fill("Name for messages", "drafter"); await fill("Tags", "ideas"); await hosts(); await open();
+    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText) && ${dlg}.querySelector("details").open`) && !mine(), "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
+    await ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`); await open();
+    ok("HM-names-let-go", (await typed()) === "|" && !(await ev(`/isn't saved yet/.test(${dlg}.innerText)`)), "…Cancel lets it go", await typed());
     await fill("Name for messages", "builder"); await fill("Tags", "Paper, #data data"); await save();
     ok("HM-names-taken", await seen(`/@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a name another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
     await fill("Name for messages", "@writer"); await save();
@@ -151,6 +157,15 @@ try {
     ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && ${box("Name for messages")}.disabled && ${box("Tags")}.value === "paper, data" && ${dlg}.querySelector("details").open`), "opened again: its name, there for good, and its tags");
     await fill("Tags", ""); await save();
     ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "writer", "no tag any more, and the name stays", mine());
+    // (another browser adds one, which this page hasn't heard of)
+    await open(); await fill("Tags", "initial"); await save(); await closed();
+    H.messages.setAgent(A, { tags: ["initial", "external"] });
+    await open(); await ev(`(() => { const i = ${box("Tags")}; i.value += ", local"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); await save();
+    ok("HM-names-both", await closed() && mine().tags.join() === "initial,external,local", "a tag another browser added meanwhile stays, with the one added here", mine());
+    H.messages.setAgent(A, { tags: ["initial", "external", "later"] });
+    await open();
+    ok("HM-names-fresh", await seen(`${box("Tags")}.value === "initial, external, later"`), "…and the window shows what its host has now", await typed());
+    await fill("Tags", ""); await save(); await closed();
     await open(); await ev(`(${dlg}.querySelector("details").open = true, ${dlg}.querySelector(".pj-all button").click(), true)`);
     ok("HM-all-open", await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-details[open]") && ${tick(0)}?.disabled === false && ${tick(0)}.checked && !${tick(1)}.checked`, 8000), "from there to the host's window: its agents may read each other's chats, and their messages go", await ev(`document.querySelector("dialog[open]")?.innerText`));
     await ev(`(${tick(0)}.click(), true)`); await seen(`!${tick(1)}.disabled && !${tick(0)}.checked`); await ev(`(${tick(1)}.click(), true)`);
