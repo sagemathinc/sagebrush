@@ -695,3 +695,77 @@ Warning message:
 In acos(2) : NaNs produced
 Error in tan("a") : non-numeric argument to mathematical function
 ===
+# powers however large: a unit holds its power, and a conversion works out a size only where the units differ
+library(units)
+x <- set_units(c(1, 2), m)
+y <- x^1e8
+y
+y * x
+y / y
+(x^1e15)^1e15
+sqrt(y)
+set_units(1, m^100000000)
+as_units("m100000000 s-300000000")
+as_units(1, "m^100000000/s") * set_units(1, min)
+deparse_unit(y)
+units(y) == units(x^100000000)
+set_units(set_units(3, km^100000000 * h), m * km^99999999 * s)
+set_units(set_units(3, (km * mm)^100000000), m^200000000)
+set_units(set_units(3, km^100000001 * mm^100000000), m^200000001)
+set_units(as_units(3, "1.0000001^100000000 m"), m)
+set_units(as_units(3, "(pi/3.14159265)^100000000"), 1)
+set_units(as_units(3, "degree_west^100000001"), degree_east^100000001)
+convert_to_base(set_units(1, N^100000000))
+as_units("1000^2 m")
+as_units("10^100000000 m")
+as_units("1e1000000000 m")
+data.frame(y)
+ud_are_convertible("km^200", "m^200")
+set_units(1, km^100000000) == set_units(1, m^100000000)
+---
+Units: [m^100000000]
+[1]   1 Inf
+Units: [m^100000001]
+[1]   1 Inf
+Units: [1]
+[1]   1 NaN
+Units: [m^1000000000000000000000000000000]
+[1]   1 Inf
+Units: [m^50000000]
+[1]   1 Inf
+1 [m^100000000]
+1 [m^100000000/s^300000000]
+60 [m^100000000]
+[1] "m100000000"
+[1] TRUE
+10800000 [m*km^99999999*s]
+3 [m^200000000]
+3000 [m^200000001]
+66079.36 [m]
+3.363153 [1]
+-3 [degree_east^100000001]
+1 [kg^100000000*m^100000000/s^200000000]
+1 [1000000 m]
+1 [10^100000000*m]
+1 [10^1000000000*m]
+                  y
+1   1 [m^100000000]
+2 Inf [m^100000000]
+[1] TRUE
+Error: 1 [m^100000000] in [km^100000000] is a factor of about 1e-300000000, which is no number of R's
+===
+library(units)
+set_units(1, km^200) / set_units(1, m^200)
+---
+Error: the size of [km^200/m^200] in base units is a factor of about 1e600, which is no number of R's
+===
+library(units)
+set_units(as_units("1e400 m"), m)
+---
+Error: 1 [1e400 m] in [m] is a factor of about 1e400, which is no number of R's
+===
+library(units)
+install_unit("big", "km^100000000")
+---
+Error: the size of [km^100000000] in base units is a factor of about 1e300000000, which is no number of R's
+===

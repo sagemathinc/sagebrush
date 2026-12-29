@@ -1,7 +1,10 @@
 """Units as library(units) writes them: a numerator and a denominator of symbols, [m^2/s], under UDUNITS-2's names.
 
-A symbol is the text of one unit, "km", with a number before it where one was written, "1000 m" (the manual of `units`:
-"interpreted as a prefixed unit"), or a number alone.  What it measures and how large it is comes from lib/_units; its name
+Units are a pair (up, down), each a tuple of (symbol, power), power > 0 and no symbol twice: m^100000000 is one pair, and
+its size is worked out only for a conversion.
+
+A symbol is the text of one unit, "km", with a number before it where one was written, "1000 m", which then counts as one
+unit, or a number alone.  What it measures and how large it is comes from lib/_units; its name
 from names.py or from install_unit().  Nothing here knows R: what can't be done is a Refused, whose text R prints.
 
 How an identifier is read is what the manual of install_unit() says of UDUNITS-2: as a name, whatever its case, then as a
@@ -9,6 +12,7 @@ symbol, then with a prefix taken off.
 """
 
 import fractions
+import math
 import re
 
 import _units
@@ -36,6 +40,7 @@ _NUMBER = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
 _IDENTIFIER = re.compile(r"[^\W\d]\w*")
 _SIGNS = "°'\"′″%‰℃℉"
 _POWERS = {c: d for c, d in zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")}
+_LOG2 = fractions.Fraction("0.301029995663981195213738894724493026768189881462108541310")      # (its logarithm to 10)
 _LOG = re.compile(r"\b(?:lg|ln|lb|log)\s*\(\s*re\b", re.I)
 
 
@@ -185,7 +190,7 @@ class Names:
 
     def _unit(self, symbol):
         m = _NUMBER.match(symbol)
-        number, name = (fractions.Fraction(m.group()), symbol[m.end():].strip()) if m else (None, symbol)
+        number, name = (_number(m.group()), symbol[m.end():].strip()) if m else (None, symbol)
         if not name:
             return _units.Unit(self.core, (), _units.Factor(number))
         found = self.find(name)
@@ -213,16 +218,52 @@ class Names:
         return "=" + name
 
     def whole(self, up, down):
-        """The Unit of a numerator and a denominator."""
+        """What a numerator and a denominator measure, a Measure."""
         key = up, down
         if key not in self._units:
-            u = _units.Unit(self.core)
-            for s, n in _counted(up):
-                u = u * self.unit(s) ** n
-            for s, n in _counted(down):
-                u = u / self.unit(s) ** n
-            self._units[key] = u
+            pairs = net(up, down)
+            zero = fractions.Fraction(0)
+            if self.scales(key):
+                zero = self.unit(up[0][0]).zero if len(up) == 1 and not down and up[0][1] == 1 else None
+            self._units[key] = Measure(self.size(pairs, key), self.dimension(pairs), zero)
         return self._units[key]
+
+    def dimension(self, pairs):
+        """The exponents of the base quantities of a product of powers, only those that aren't 0."""
+        out = {}
+        for s, n in pairs:
+            for k, e in self.unit(s).dimension.items():
+                out[k] = out.get(k, 0) + e * n
+        return {k: e for k, e in out.items() if e}
+
+    def scales(self, a):
+        """The degrees of a scale with a zero of its own among these units, as written."""
+        return [name for part in a for s, _ in part for name in self.unit(s).scales()]
+
+    def size(self, pairs, a, b=None):
+        """The size of a product of powers of symbols, a Factor; refused where no number of R is as large or as small.
+        a, b: the units the refusal names."""
+        sizes = [(self.unit(s).si, n) for s, n in pairs]
+        # (exact where that is short; else to 200 binary digits, which round to the same double)
+        if sum(abs(n) * (f.q.numerator.bit_length() + f.q.denominator.bit_length() + len(f.constants)) for f, n in sizes) < 1 << 16:
+            out = _units.ONE
+            for f, n in sizes:
+                out = out * f ** n
+            m, e = _raised(abs(out.q if out.rational is not None else out.approx()), 1, 64)
+        else:
+            sign, m, e = 1, 1, 0
+            keep = 200 + 2 * max(abs(n).bit_length() for _, n in sizes)
+            for f, n in sizes:
+                q = f.approx(keep)
+                sign = -sign if q < 0 and n % 2 else sign
+                m, e = _times((m, e), _raised(abs(q) if n > 0 else 1 / abs(q), abs(n), keep), keep)
+            out = None if abs(m.bit_length() + e) > 1100 else _units.Factor(sign * m * fractions.Fraction(2) ** e)
+        top = m.bit_length() + e
+        if not -1021 < top <= 1024:
+            tens = math.floor(top * _LOG2 + fractions.Fraction(math.log10(fractions.Fraction(m, 1 << m.bit_length())) + 1e-12))
+            raise Refused("%s is a factor of about 1e%d, which is no number of R's" % (
+                "1 [%s] in [%s]" % (write(a), write(b)) if b else "the size of [%s] in base units" % write(a), tens))
+        return out
 
     # ---------------------------------------------------------------- conversion
 
@@ -231,38 +272,50 @@ class Names:
         since = since_of(a), since_of(b)
         if since != (None, None):
             return self._between_clocks(a, b, *since)
-        ua, ub = self.whole(*a), self.whole(*b)
-        if not ua.convertible(ub):
+        up, down = joined(a[0], b[1]), joined(a[1], b[0])
+        pairs = net(up, down)
+        if self.dimension(pairs):
             raise Refused("cannot convert %s into %s" % (write(a), write(b)))
-        if difference:
-            return ua.conversion(ub, absolute=False)
-        if ua.zero is not None and ub.zero is not None:
+        zeros = fractions.Fraction(0), fractions.Fraction(0)
+        if not difference and (self.scales(a) or self.scales(b)):
             # (a temperature is a point on its scale)
-            return ua.conversion(ub, absolute=True)
-        for u, text in ((ua, a), (ub, b)):
-            names = u.scales()
-            if names and self._mixes(u):
-                raise Refused("cannot convert %s into %s: it has degrees of a scale with a zero of its own (%s) beside another "
-                              "unit of temperature, so a temperature may have been multiplied that is not absolute; convert "
-                              "temperatures to K before multiplying" % (write(a), write(b), names[0]))
-        # (degC/m, J/degC: a difference of temperature is all that has a meaning there)
-        return ua.conversion(ub, absolute=False)
+            zeros = tuple(self.unit(c[0][0][0]).zero if c[0] and c[0][0][1] == 1 and len(c[0]) == 1 and not c[1] else
+                          None if self.scales(c) else zeros[0] for c in (a, b))
+            if None in zeros:
+                for c in (a, b):
+                    if self.scales(c) and self._mixes(c):
+                        raise Refused("cannot convert %s into %s: it has degrees of a scale with a zero of its own (%s) beside "
+                                      "another unit of temperature, so a temperature may have been multiplied that is not absolute; "
+                                      "convert temperatures to K before multiplying" % (write(a), write(b), self.scales(c)[0]))
+                # (degC/m, J/degC: a difference of temperature is all that has a meaning there)
+                zeros = fractions.Fraction(0), fractions.Fraction(0)
+        f = self.size(pairs, a, b)
+        if not zeros[0]:
+            return f, -zeros[1]
+        if f.rational is None:
+            raise Refused("cannot convert %s into %s exactly" % (write(a), write(b)))
+        return f, zeros[0] * f.rational - zeros[1]
 
-    @staticmethod
-    def _mixes(u):
-        """Whether a unit has two units of temperature, one of them with a zero of its own."""
-        return len([1 for _, key, _ in u.items if u.units._key_value(key)[1] == {"K": 1}]) > 1
+    def _mixes(self, a):
+        """Whether units have two units of temperature, one of them with a zero of its own."""
+        return len({key for part in a for s, _ in part for _, key, _ in self.unit(s).items if self.core._key_value(key)[1] == {"K": 1}}) > 1
 
     def convertible(self, a, b):
+        since = [since_of(a) is None, since_of(b) is None]
+        if False in since:
+            return True not in since
+        if self.dimension(net(joined(a[0], b[1]), joined(a[1], b[0]))):
+            return False
         try:
             self.conversion(a, b)
         except Refused:
-            return False
+            # (by a factor that is no number of R's, still)
+            return not self.scales(a) and not self.scales(b)
         return True
 
     def zero(self, a):
         """Whether these are the degrees of a scale with a zero of its own."""
-        return since_of(a) is not None or bool(self.whole(*a).scales())
+        return since_of(a) is not None or bool(self.scales(a))
 
     def same_scale(self, a, b):
         """Whether values in a and b can be added: not temperatures of two scales."""
@@ -270,23 +323,25 @@ class Names:
 
     def simplified(self, up, down):
         """(up, down, f): what is above and below in convertible units is taken out, and f is what remains of it."""
-        up, down, f = list(up), list(down), _units.ONE
-        for s in tuple(down):
-            if s in up:
-                up.remove(s)
-                down.remove(s)
-        for s in tuple(down):
-            below = self.unit(s)
-            if below.scales() or len(up) > 1000 and s not in up:
-                continue
-            for t in up:
-                above = self.unit(t)
-                if above.convertible(below) and not above.scales():
-                    f = f * above.factor(below)
-                    up.remove(t)
-                    down.remove(s)
-                    break
-        return tuple(up), tuple(down), f
+        a, above, below, out = (up, down), dict(up), dict(down), []
+
+        def take(t, s):
+            n = min(above[t], below[s])
+            for part, k in ((above, t), (below, s)):
+                part[k] -= n
+                if not part[k]:
+                    del part[k]
+            return n
+        for s in tuple(below):
+            if s in above:
+                take(s, s)
+        for s in tuple(below):
+            unit = self.unit(s)
+            for t in () if unit.scales() else tuple(above):
+                if s in below and self.unit(t).convertible(unit) and not self.unit(t).scales():
+                    n = take(t, s)
+                    out += [(t, n), (s, -n)]
+        return tuple(above.items()), tuple(below.items()), self.size(net(out), a) if out else _units.ONE
 
     # ---------------------------------------------------------------- times since a moment
 
@@ -294,8 +349,8 @@ class Names:
         if since is None or until is None:
             raise Refused("cannot convert %s into %s: one is a time since a moment, the other isn't" % (write(a), write(b)))
         (step, start), (to, end) = since, until
-        f = self.whole((step,), ()).factor(self.whole((to,), ()))
-        return f, (start - end) / self.whole((to,), ()).si.rational
+        f = self.unit(step).factor(self.unit(to))
+        return f, (start - end) / self.unit(to).si.rational
 
     def since(self, text):
         """The symbol of "hours since 1970-01-01 00:00:00", or None for another text; refused where it has no meaning."""
@@ -304,10 +359,10 @@ class Names:
             return None
         step, moment = m.groups()
         up, down = self.read(step)
-        if len(up) != 1 or down or self.whole(up, down).dimension != {"T": 1}:
+        if len(up) != 1 or down or self.dimension(up) != {"T": 1}:
             raise Refused("'%s' is no unit of time in '%s'" % (step, text))
-        if self.whole(up, down).si.rational is None or self.find(up[0]) and self.find(up[0])[1].source == "common" and \
-                re.search("year|yr|month|eon", up[0], re.I):
+        if self.unit(up[0][0]).si.rational is None or self.find(up[0][0]) and self.find(up[0][0])[1].source == "common" and \
+                re.search("year|yr|month|eon", up[0][0], re.I):
             raise Refused("'%s' counts months or years, whose lengths differ: count days, or use seq() of a Date" % text)
         moment_of(moment, text)
         return " ".join((step, "since", moment.strip()))
@@ -320,7 +375,7 @@ class Names:
             raise _logarithmic(text.strip())
         since = self.since(text)
         if since is not None:
-            return (since,), ()
+            return one(since)
         return settle(_Reader(self, text, symbols, check).read(), strict)
 
     def single(self, name, symbols=True, check=True):
@@ -358,7 +413,7 @@ class Names:
             if unit is None:
                 return False
             u = _units.Unit(self.core, [("x", (found[0], found[1].key), 1)])
-            return u.convertible(unit) and u.si == unit.si and u.zero == (fractions.Fraction(zero) if zero else unit.zero)
+            return u.dimension == unit.dimension and u.si == unit.si and u.zero == (fractions.Fraction(zero) if zero else unit.zero)
         aside, taken = [], []
         for kind, some in (("symbol", symbols), ("name", names)):
             for n in some:
@@ -477,6 +532,65 @@ class Names:
         return (self.by_name if key[0] == "name" else self.by_symbol).get(key[1])
 
 
+# ---------------------------------------------------------------- products of powers
+
+class Measure:
+    """What units measure: si, their size in base units; dimension; zero, that of a scale of temperature, None where a
+    point on a scale has no meaning."""
+    __slots__ = ("si", "dimension", "zero")
+
+    def __init__(self, si, dimension, zero):
+        self.si, self.dimension, self.zero = si, dimension, zero
+
+
+def one(symbol):
+    """The units of one symbol."""
+    return ((symbol, 1),), ()
+
+
+def joined(*parts):
+    """The product of products of powers, (symbol, power) in the order they come."""
+    out = {}
+    for part in parts:
+        for s, n in part:
+            out[s] = out.get(s, 0) + n
+    return tuple(out.items())
+
+
+def net(up, down=()):
+    """[(symbol, power)] of up/down, what is above and below taken out."""
+    return [(s, n) for s, n in joined(up, [(s, -n) for s, n in down]) if n]
+
+
+def power_of(a, n):
+    """Units to a whole power."""
+    if not n:
+        return (), ()
+    up, down = (tuple((s, k * abs(n)) for s, k in part) for part in a)
+    return (up, down) if n > 0 else (down, up)
+
+
+def _times(a, b, keep):
+    """The product of two numbers m*2^e, m an integer, to `keep` binary digits."""
+    m, e = a[0] * b[0], a[1] + b[1]
+    more = max(0, m.bit_length() - keep)
+    return m >> more, e + more
+
+
+def _raised(q, n, keep):
+    """q^n of a Fraction q > 0 and n >= 0, as m*2^e to about keep - log2(n) binary digits."""
+    shift = keep - q.numerator.bit_length() + q.denominator.bit_length()
+    base = (q.numerator << shift) // q.denominator if shift >= 0 else q.numerator // (q.denominator << -shift), -shift
+    out = 1, 0
+    while n:
+        if n % 2:
+            out = _times(out, base, keep)
+        n //= 2
+        if n:
+            base = _times(base, base, keep)
+    return out
+
+
 # ---------------------------------------------------------------- moments
 
 def moment_of(text, whole):
@@ -505,22 +619,20 @@ def moment_of(text, whole):
 def since_of(a):
     """(the unit of time, the moment in seconds from 1970) of units like "days since 1970-01-01", or None."""
     up, down = a
-    if len(up) != 1 or down:
-        if any(" since " in s for s in up + down):
-            raise Refused("a time since a moment can't be multiplied or divided: subtract the moment first, or drop_units()")
+    if len(up) != 1 or down or up[0][1] != 1:
+        never_since(a)
         return None
-    step, found, moment = up[0].partition(" since ")
-    return (step, moment_of(moment, up[0])) if found else None
+    step, found, moment = up[0][0].partition(" since ")
+    return (step, moment_of(moment, up[0][0])) if found else None
+
+
+def never_since(*units):
+    """Refuse a product or a power of times since a moment."""
+    if any(" since " in s for a in units for part in a for s, _ in part):
+        raise Refused("a time since a moment can't be multiplied or divided: subtract the moment first, or drop_units()")
 
 
 # ---------------------------------------------------------------- writing
-
-def _counted(symbols):
-    counts = {}
-    for s in symbols:
-        counts[s] = counts.get(s, 0) + 1
-    return counts.items()
-
 
 def _factor(symbol, n, alone=False):
     # (a number before a symbol belongs to it: (100 km)^2, L/(100 km))
@@ -531,7 +643,7 @@ def _factor(symbol, n, alone=False):
 
 def write(a, negative=False, unitless="1"):
     """kg*m^2/s^2; negative: kg*m^2*s^-2."""
-    up, down = _counted(a[0]), _counted(a[1])
+    up, down = a
     top = [_factor(s, n, i == 0) for i, (s, n) in enumerate(up)]
     if negative:
         return "*".join(top + [_factor(s, -n) for s, n in down]) or unitless
@@ -542,10 +654,10 @@ def write(a, negative=False, unitless="1"):
 
 
 def write_powers(a, unitless="1"):
-    """m2 s-1, "product power form"."""
+    """m2 s-1: the powers right after their symbols, negative below the line."""
     out = []
     for symbols, sign in ((a[0], 1), (a[1], -1)):
-        for s, n in _counted(symbols):
+        for s, n in symbols:
             n *= sign
             s = "(%s)" % s if " " in s and (n != 1 or out) and " since " not in s else s
             # (H2O-1, but H2O^2: a digit after a digit would be read as one number)
@@ -561,7 +673,7 @@ def base_text(unit, names):
     for k, e in unit.dimension.items():
         if e.denominator != 1:
             return ""
-        (up if e > 0 else down).extend([letters.get(k, k.lstrip("=").partition("~")[0])] * abs(int(e)))
+        (up if e > 0 else down).append((letters.get(k, k.lstrip("=").partition("~")[0]), abs(int(e))))
     text = write((tuple(up), tuple(down)), unitless="")
     size = repr(number)
     size = size[:-2] if size.endswith(".0") else size
@@ -588,10 +700,44 @@ def settle(parts, strict=False):
         elif _is_number(symbol) and symbol == 1:
             continue
         out.append((symbol, e))
-    up, down = [], []
-    for symbol, e in out:
-        (up if e > 0 else down).extend([_digits(symbol) if _is_number(symbol) else symbol] * abs(e))
-    return tuple(up), tuple(down)
+    out = [(_digits(symbol) if _is_number(symbol) else symbol, e) for symbol, e in out]
+    return joined([(s, e) for s, e in out if e > 0]), joined([(s, -e) for s, e in out if e < 0])
+
+
+def _number(text):
+    """A number as written, exactly."""
+    digits, power = _scientific(text)
+    if power:
+        raise Refused("'%s' is no number of R's" % text)
+    return digits
+
+
+def _scientific(text):
+    """(q, k) of a number as written, q*10^k: k is 0 but for a number no double is near to, 1e1000000000."""
+    mantissa, _, k = text.lower().partition("e")
+    try:
+        k = int(k or 0)
+        far = abs(k) > 400
+        return fractions.Fraction(mantissa if far else text), k if far else 0
+    except ValueError:
+        raise Refused("cannot read a number of %d digits in a unit" % len(text))
+
+
+def _whole(text):
+    try:
+        return int(text)
+    except ValueError:
+        raise Refused("cannot read a power of %d digits" % len(text))
+
+
+def number_to(q, e):
+    """[(symbol or number, exponent)] of a number to a power: multiplied out where the result is as short as a number of
+    R's can be, else held as a power."""
+    if q == 1 or not e:
+        return []
+    if abs(e) * max(q.numerator.bit_length(), q.denominator.bit_length()) <= 1100:
+        return [(q ** e, 1)]
+    return [(q, e)]
 
 
 def _digits(q):
@@ -674,18 +820,20 @@ class _Reader:
             m = re.compile(r"\(\s*([+-]?\d+)\s*\)|([+-]?\d+)(?![.\d]|\s*[eE]\d)").match(s, self.i)
             if m is None:
                 self.fail(": a power is a whole number")
-            self.i, e = m.end(), int(m.group(1) or m.group(2))
+            self.i, e = m.end(), _whole(m.group(1) or m.group(2))
         else:
             m = re.compile("[%s]+" % "".join(_POWERS)).match(s, self.i)
             if m is None:
                 return [(a, sign * e) for a, e in base]
-            try:
-                e = int("".join(_POWERS[c] for c in m.group()))
-            except ValueError:
+            e = "".join(_POWERS[c] for c in m.group())
+            if not re.fullmatch(r"[+-]?\d+", e):
                 self.fail()
+            e = _whole(e)
             self.i = m.end()
-        # (a number to a power is a number)
-        return [(a ** e if e else fractions.Fraction(1), sign * k) if _is_number(a) else (a, sign * k * e) for a, k in base]
+        out = []
+        for a, k in base:
+            out += [(q, sign * n) for q, n in number_to(a, k * e)] if _is_number(a) else [(a, sign * k * e)]
+        return out
 
     def basic(self):
         s, i = self.s, self.i
@@ -697,16 +845,16 @@ class _Reader:
             self.i += 1
             # ((100 km) is one symbol)
             up, down = settle(out)
-            if len(up) == 1 and not down and _NUMBER.match(up[0]) and not _NUMBER.fullmatch(up[0]):
-                return [(up[0], 1)]
+            if len(up) == 1 and not down and up[0][1] == 1 and _NUMBER.match(up[0][0]) and not _NUMBER.fullmatch(up[0][0]):
+                return [(up[0][0], 1)]
             return out
         m = _NUMBER.match(s, i)
         if m is not None:
             self.i = m.end()
-            q = fractions.Fraction(m.group())
+            q, k = _scientific(m.group())
             if not q:
                 self.fail(": a unit can't be zero")
-            return [(q, 1)]
+            return [(q, 1)] + ([(fractions.Fraction(10), k)] if k else [])
         if s[i:i + 1] and s[i] in _SIGNS:
             m = _IDENTIFIER.match(s, i + 1) if s[i] == "°" else None
             name = s[i:m.end()] if m and self.names.find(s[i:m.end()]) else s[i]
@@ -723,13 +871,13 @@ class _Reader:
         if found is None:
             short = name.rstrip("0123456789")
             if short != name and short and (self.names.find(short) is not None or not self.check):
-                name, e = short, int(name[len(short):])
+                name, e = short, _whole(name[len(short):])
                 if re.match(r"\.\d", s[self.i:]):
                     self.fail()     # (m2.5: neither a product nor a power that can be told apart)
         if e == 1:
             m = re.compile(r"[+-]?\d+").match(s, self.i)
             if m is not None:
-                self.i, e = m.end(), int(m.group())
+                self.i, e = m.end(), _whole(m.group())
         if self.names.find(name) is None and self.check:
             raise self.names.unknown(name, s.strip())
         return [(self.names.spelled(name, self.symbols), e)]

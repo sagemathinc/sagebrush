@@ -75,7 +75,9 @@ def text_size(v):
     n, rest = 0, list(v.attrs.values())
     while rest:
         a = rest.pop()
-        if isinstance(a, RList):
+        if hasattr(a, "chars"):
+            n += a.chars()          # (a package's list that is written shorter than it is long: units, m^1000000)
+        elif isinstance(a, RList):
             rest += a.data + list((a.attrs or {}).values())
         elif isinstance(a, RVector) and a.type == "character":
             n += sum(8 + len(s or "") for s in a.data)

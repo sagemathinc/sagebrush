@@ -53,7 +53,12 @@ test("what the vignettes of the package print", () => {
 });
 
 test("programs: a pipe, a dose, an energy bill, temperatures, the manual's examples, what is refused", () => {
-  assert.equal(run("r-programs.txt"), 38);
+  assert.equal(run("r-programs.txt"), 42);
+});
+
+test("units to a power however large: the two vectors that repeat a symbol are made only on demand, within the memory there is", () => {
+  const [out] = outputs(["library(units)\nx <- set_units(3, m^1e15)\nx * x\nstr(units(x))\n"]);
+  assert.match(out, /^9 \[m\^2000000000000000\]\nError: cannot allocate vector of size /);
 });
 
 test("the common cases of units, under UDUNITS-2's names and its symbols", () => {

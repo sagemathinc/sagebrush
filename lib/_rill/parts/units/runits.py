@@ -3,7 +3,7 @@ manual and its two vignettes say (CRAN, units 1.1-2); where they leave something
 refusal in words (design/units.md, R).  symbols.py has the units themselves, lib/_units their sizes.
 
 A units object is a double vector (or matrix) with class "units" and the attribute "units", a symbolic_units: a list of the
-symbols above and below the line.  Every function here is called as f(sess, call, args), args with their formals' names.
+symbols above and below the line, as many times as their power says.  Every function here is called as f(sess, call, args), args with their formals' names.
 """
 
 import fractions
@@ -13,7 +13,8 @@ import _units
 
 from ...adapt import (MISSING, NULL, Force, Invisible, Lang, NotSupported, RBuiltin, RError, RList, RVector, Run, Sym,
                       attr, chr_, deparse_name, has_class, is_df, lgl, make_df, reserve)
-from .symbols import Names, Refused, Unknown, settle, since_of, write, write_powers
+from .symbols import (Names, Refused, Unknown, joined, never_since, number_to, one, power_of, settle, since_of, write,
+                      write_powers)
 
 NONE = (), ()       # (the units of a number)
 CLOCK = {"secs": "s", "mins": "min", "hours": "h", "days": "d", "weeks": "week"}
@@ -43,7 +44,7 @@ class State:
 
     def read(self, text, check=True, single=False):
         if single:
-            return (self.names.single(text, self.on("auto_convert_names_to_symbols"), check),), ()
+            return one(self.names.single(text, self.on("auto_convert_names_to_symbols"), check))
         return self.names.read(text, self.on("strict_tokenizer"), self.on("auto_convert_names_to_symbols"), check)
 
 
@@ -73,15 +74,29 @@ class Difference(tuple):
     temperature of 10 °C is 283.15 K."""
 
 
-class _DifferenceUnits(RList):
-    __slots__ = ()
+class Symbolic(RList):
+    """A symbolic_units, what units(x) gives: .units holds each symbol with its power, and the list's two vectors, which
+    repeat it, are made when something asks for them."""
+    __slots__ = ("units", "made")
+
+    def __init__(self, a):
+        self.units, self.made = a, None
+        self.attrs = {"names": chr_(["numerator", "denominator"]), "class": chr_(["symbolic_units"])}
+
+    @property
+    def data(self):
+        if self.made is None:
+            n = sum(k for part in self.units for _, k in part)
+            with reserve(n, "list"):
+                self.made = [chr_([s for s, k in part for _ in range(k)]) for part in self.units]
+        return self.made
+
+    def chars(self):
+        """The characters of m^100000000/s, about."""
+        return sum(16 + len(s) + len(str(k)) for part in self.units for s, k in part)
 
 
-def symbolic(a):
-    """A symbolic_units, what units(x) gives."""
-    make = _DifferenceUnits if isinstance(a, Difference) else RList
-    return make([chr_(list(a[0])), chr_(list(a[1]))],
-                {"names": chr_(["numerator", "denominator"]), "class": chr_(["symbolic_units"])})
+symbolic = Symbolic
 
 
 def is_symbolic(v):
@@ -94,8 +109,9 @@ def has_units(v):
 
 def units_of(v):
     s = v if is_symbolic(v) else v.attrs["units"]
-    a = tuple(s.data[0].data), tuple(s.data[1].data)
-    return Difference(a) if isinstance(s, _DifferenceUnits) else a
+    if isinstance(s, Symbolic):
+        return s.units
+    return tuple(joined([(symbol, 1) for symbol in part.data]) for part in s.data)
 
 
 def numbers(v):
@@ -148,10 +164,10 @@ def as_quantity(sess, v, what="this value"):
         return RVector("double", [1.0]), units_of(v)
     if has_class(v, "difftime"):
         rest = {k: w for k, w in v.attrs.items() if k not in ("units", "class")}
-        return RVector(v.type, v.data, rest or None), ((CLOCK[v.attrs["units"].data[0]],), ())
+        return RVector(v.type, v.data, rest or None), one(CLOCK[v.attrs["units"].data[0]])
     if has_class(v, "Date"):
         rest = {k: w for k, w in v.attrs.items() if k != "class"}
-        return RVector(v.type, v.data, rest or None), (("days since 1970-01-01",), ())
+        return RVector(v.type, v.data, rest or None), one("days since 1970-01-01")
     if _is_number(v):
         return v, NONE
     if isinstance(v, RVector) and has_class(v, "factor"):
@@ -199,7 +215,8 @@ def added(sess, v, a):
 def product(sess, v, up, down):
     """The numbers v in the units up/down, simplified as units_options("simplify") says."""
     st = state(sess)
-    since_of((tuple(up), tuple(down))) if len(up) + len(down) > 1 else None
+    if len(up) + len(down) > 1:
+        never_since((up, down))
     if st.on("simplify") is not False:
         up, down, f = st.names.simplified(up, down)
         v = scaled(v, f)
@@ -208,7 +225,7 @@ def product(sess, v, up, down):
 
 def _sorted(symbols):
     # (cm*km/(h*s): in the order of the letters, a letter's lower case first)
-    return tuple(sorted(symbols, key=lambda s: (s.lower(), s.swapcase())))
+    return tuple(sorted(symbols, key=lambda s: (s[0].lower(), s[0].swapcase())))
 
 
 def _text(v, what):
@@ -245,7 +262,7 @@ def _exponent(e):
         k = _exponent(e.args[0][1])
         return -k if e.fn.name == "-" else k
     if isinstance(e, RVector) and e.type in ("double", "integer") and len(e.data) == 1 and e.data[0] is not None and \
-            e.data[0] == e.data[0] and abs(e.data[0]) < 1e9 and e.data[0] == int(e.data[0]):
+            math.isfinite(e.data[0]) and e.data[0] == int(e.data[0]):
         return int(e.data[0])
     raise Refused("the power of a unit is a whole number, as in m^2; '%s' isn't one" % deparse_name(e))
 
@@ -261,11 +278,11 @@ def _expression_parts(st, e, check):
             if e.name.isidentifier():
                 raise
             up, down = st.read(e.name)          # (`m2 s-1` between backquotes)
-            return [(s, 1) for s in up] + [(s, -1) for s in down]
+            return list(up) + [(s, -n) for s, n in down]
     if isinstance(e, RVector) and len(e.data) == 1:
         if e.type == "character":
             up, down = st.read(_text(e, "a unit"), check)
-            return [(s, 1) for s in up] + [(s, -1) for s in down]
+            return list(up) + [(s, -n) for s, n in down]
         if e.type in ("double", "integer") and e.data[0] is not None and 0 < e.data[0] < math.inf:
             return [(fractions.Fraction(repr(e.data[0])), 1)]
     if isinstance(e, Lang) and isinstance(e.fn, Sym):
@@ -277,8 +294,8 @@ def _expression_parts(st, e, check):
             return _expression_parts(st, sides[0], check) + ([(s, -k) for s, k in right] if op == "/" else right)
         if op in ("^", "**") and len(sides) == 2:
             k = _exponent(sides[1])
-            return [(s ** k if k else fractions.Fraction(1), j) if isinstance(s, fractions.Fraction) else (s, j * k)
-                    for s, j in _expression_parts(st, sides[0], check)]
+            return [p for s, j in _expression_parts(st, sides[0], check)
+                    for p in (number_to(s, j * k) if isinstance(s, fractions.Fraction) else [(s, j * k)])]
     raise Refused("'%s' is not an expression of units, such as m/s^2; for the value of a variable or a call, use "
                   "mode = \"standard\"" % deparse_name(e))
 
@@ -316,7 +333,7 @@ def give(sess, x, value):
         raise Refused("a data frame has no units of its own: give them to a column")
     if _is_number(x):
         if number is not None and number != 1 and state(sess).on("simplify"):
-            # ("If simplify is TRUE, x is multiplied by this value")
+            # (under simplify = TRUE a unit's own number, the 5 of 5 m, goes into the values)
             x = RVector("double", [None if e is None or number is None else e * number for e in x.data], x.attrs)
     else:
         x = in_units(sess, x, a)
@@ -395,7 +412,7 @@ def units_assign(sess, call, args):
         new = _text(value, "the unit of a time difference")
         if new not in CLOCK:
             raise Refused("the units of a time difference are secs, mins, hours, days or weeks")
-        return RVector("double", in_units(sess, x, ((CLOCK[new],), ())).data, dict(x.attrs, units=chr_([new])))
+        return RVector("double", in_units(sess, x, one(CLOCK[new])).data, dict(x.attrs, units=chr_([new])))
     return give(sess, x, value)
 
 
@@ -420,16 +437,16 @@ def as_difftime(sess, call, args):
     if not has_units(x):
         raise Refused("as_difftime() takes a value with units of time")
     a = units_of(x)
-    name = next((k for k, s in CLOCK.items() if a == ((s,), ())), None)
+    name = next((k for k, s in CLOCK.items() if a == one(s)), None)
     if name is None:
         name = "secs"
-        x = with_units(in_units(sess, x, (("s",), ())), (("s",), ()))
+        x = with_units(in_units(sess, x, one("s")), one("s"))
     return RVector("double", x.data, dict(numbers(x).attrs or {}, **{"class": chr_(["difftime"]), "units": chr_([name])}))
 
 
 # (the database's own base units; sr is defined as rad^2 there, a bit as 1)
-LETTERS = {"L": ["m"], "M": ["kg"], "T": ["s"], "I": ["A"], "K": ["K"], "N": ["mol"], "J": ["cd"], "A": ["rad"], "S": ["rad", "rad"],
-           "D": [], "W": []}
+LETTERS = {"L": ("m", 1), "M": ("kg", 1), "T": ("s", 1), "I": ("A", 1), "K": ("K", 1), "N": ("mol", 1), "J": ("cd", 1), "A": ("rad", 1),
+           "S": ("rad", 2), "D": ("", 0), "W": ("", 0)}
 
 
 def _base_units(names, symbol):
@@ -437,7 +454,9 @@ def _base_units(names, symbol):
     up, down = [], []
     for key, e in ((k, e) for _, k, e in names.unit(symbol).items):
         for k, n in names.core._row_value(names.core._of_id(key[1]))[1].items():
-            (up if n * e > 0 else down).extend(LETTERS.get(k, [k.lstrip("=").partition("~")[0]]) * abs(int(n * e)))
+            letter, times = LETTERS.get(k) or (k.lstrip("=").partition("~")[0], 1)
+            if times:
+                (up if n * e > 0 else down).append((letter, abs(int(n * e)) * times))
     return up, down
 
 
@@ -450,15 +469,13 @@ def convert_to_base(sess, call, args):
     fraction = _flag(given["keep_fraction"], "keep_fraction") if "keep_fraction" in given else True
     up, down = [], []
     for symbols, above, below in ((units_of(x)[0], up, down), (units_of(x)[1], down, up)):
-        for s in symbols:
-            a, b = _base_units(names, s)
+        for s, n in symbols:
+            a, b = power_of(_base_units(names, s), n)
             above += a
             below += b
+    up, down = joined(up), joined(down)
     if simplify or not fraction:
-        for s in tuple(down):
-            if s in up:
-                up.remove(s)
-                down.remove(s)
+        up, down = ([(s, n - dict(b).get(s, 0)) for s, n in a if n > dict(b).get(s, 0)] for a, b in ((up, down), (down, up)))
     a = _sorted(up), _sorted(down)
     return with_units(in_units(sess, x, a), a)
 
@@ -667,13 +684,13 @@ def ops(op):
         x, a = as_quantity(sess, e1, "the left side of %s" % op)
         y, b = as_quantity(sess, e2, "the right side of %s" % op)
         if op in ("*", "/", "%/%", "%%") and (since_of(a) or since_of(b)):
-            since_of((a[0] * 2, a[1])), since_of((b[0] * 2, b[1]))
+            never_since(a, b)
         if op in ("*", "/"):
             up, down = b if op == "*" else b[::-1]
             alone = a if b == NONE else b if op == "*" and a == NONE else None
             if isinstance(alone, Difference):
                 return with_units((yield _base(op, x, y)), alone)       # (twice a difference is one)
-            return product(sess, (yield _base(op, x, y)), a[0] + up, a[1] + down)
+            return product(sess, (yield _base(op, x, y)), joined(a[0], up), joined(a[1], down))
         if op in ("%/%", "%%"):
             return (yield from divided(sess, op, x, a, y, b))
         if _blank(e1) and has_units(e2):
@@ -715,7 +732,7 @@ def clock(sess, op, x, a, y, b, since, until):
 def divided(sess, op, x, a, y, b):
     """x %/% y, the whole number of times y goes into x in the simplified units of x/y, and x %% y, what is left, in
     the units of x."""
-    up, down, f = state(sess).names.simplified(a[0] + b[1], a[1] + b[0])
+    up, down, f = state(sess).names.simplified(joined(a[0], b[1]), joined(a[1], b[0]))
     whole = yield _base("%/%", scaled(x, f), y)
     if op == "%/%":
         return with_units(whole, (_sorted(up), _sorted(down)))
@@ -740,10 +757,9 @@ def power(sess, e1, e2):
     if len(k.data) != 1 or k.data[0] is None or k.data[0] != k.data[0] or math.isinf(k.data[0]):
         raise Refused("a value in %s is raised to one power, a number: its units have only one" % write(a))
     n = k.data[0]
-    since_of((a[0] * 2, a[1]))
+    never_since(a)
     if n == int(n):
-        n = int(n)
-        out = (a[0] * n, a[1] * n) if n >= 0 else (a[1] * -n, a[0] * -n)
+        out = power_of(a, int(n))
     else:
         r = _root(n)
         if r is None:
@@ -755,19 +771,16 @@ def power(sess, e1, e2):
 
 def _part(symbols, r, a):
     """The r-th root of a product of symbols."""
-    counts = {}
-    for s in symbols:
-        counts[s] = counts.get(s, 0) + 1
-    if any(n % r for n in counts.values()):
+    if any(n % r for _, n in symbols):
         raise Refused("%s has no root of order %d among the units; convert the value to units whose powers divide by %d first"
                       % (write(a), r, r))
-    return tuple(s for s, n in counts.items() for _ in range(n // r))
+    return tuple((s, n // r) for s, n in symbols)
 
 
 def matrix_product(sess, call, args):
     x, a = as_quantity(sess, args[0][1], "the left side of %*%")
     y, b = as_quantity(sess, args[1][1], "the right side of %*%")
-    return product(sess, (yield _base("%*%", x, y)), a[0] + b[0], a[1] + b[1])
+    return product(sess, (yield _base("%*%", x, y)), joined(a[0], b[0]), joined(a[1], b[1]))
 
 
 # ---------------------------------------------------------------- mathematical functions
@@ -843,7 +856,7 @@ def ratios(name):
         if not state(sess).names.convertible(a, NONE):
             raise Refused("%s() needs a pure number, not a value in %s: divide it by a value in the same units first" % (name, write(a)))
         out = yield _base(name, in_units(sess, args[0][1], NONE))
-        return with_units(out, (("rad",), ()) if name in ("asin", "acos", "atan") else NONE)
+        return with_units(out, one("rad") if name in ("asin", "acos", "atan") else NONE)
     return run
 
 
@@ -942,7 +955,7 @@ def as_list(sess, call, args):
 
 def as_date(sess, call, args):
     x = args[0][1]
-    days = in_units(sess, x, (("days since 1970-01-01",), ()))
+    days = in_units(sess, x, one("days since 1970-01-01"))
     return RVector("double", days.data, dict({k: v for k, v in (days.attrs or {}).items() if k == "names"}, **{"class": chr_(["Date"])}))
 
 
