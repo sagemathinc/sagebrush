@@ -245,6 +245,14 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
       await other.send("Page.bringToFront");
       await other.send("Page.reload");
       ok("PT-both-other", await visible(`!window.beforeReload && ${tabs} === "three.py,two.py"`), "and the other tab has it so on its own reload", await there(tabs));
+      // (closed there, and that page left at once, before it was kept; then this one, which still shows it, saves)
+      await K.sleep(1600);
+      await there(`(document.querySelector('#artifacts .tab[data-tab$="/two.py"]').closest(".tab-wrap").querySelector(".tab-x").click(), location.href = "about:blank", true)`);
+      await K.sleep(600);
+      await K.send("Page.bringToFront");
+      await open("one.py"); await K.sleep(1600);
+      await load(id);
+      ok("PT-both-left", await seen(`${tabs} === "one.py,three.py"`, 4000), "a file closed in a page that went at once stays closed when another saves, and one closed before is open again", await ev(tabs));
     }
   } finally {
     await other.send("Page.close").catch(() => {});

@@ -10,16 +10,16 @@ import type { KeptChat } from "./host-chats";
 import type { Thread } from "../agent-chat/events";
 import { mergeReader, type ReaderState } from "../agent-chat/reader-model";
 import { openDb, within } from "../../board/idb-open";
-import { mergeOpen, openFiles, type Files, type Open } from "./open-files";
+import { filesBy, marksFrom, merge, movedIn, type FileMark } from "./open-files";
 import { deleteDb, HOST_CHATS_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export const CHAT_MAX = 8_000_000, COUNT_MAX = 200;
 /** how long a reader waits for what's kept (then none does, till the database has answered): it never holds a chat */
 export const READ_WAIT_MS = 1_000;
-type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string; named?: boolean; /** its marks (Thread.reader), which several tabs change: kept beside it; null: none */ reader?: ReaderState | null };
+type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string; named?: boolean; /** its marks (Thread.reader), which several tabs change: kept beside it; null: none */ reader?: ReaderState | null; /** the files open beside it, likewise (open-files.ts); none said by a page from before they were */ files?: FileMark[] };
 /** …when it was last seen, and by which page's writes (writer) */
-type Seen = { host: string; chat: string; at: number; by?: string; reader?: ReaderState | null };
-export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined, /** the text to write, over the chat as another tab wrote it since (`look`: read it anyway), or as this one did */ over?: { look: boolean; json(theirs?: string): string }): Promise<void>; /** the chat alone, at once and without a read, as the page goes: when it was seen and its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
+type Seen = { host: string; chat: string; at: number; by?: string; reader?: ReaderState | null; files?: FileMark[] };
+export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined, /** its files, which go with those kept, and the text with all of them */ files?: { mine: FileMark[]; json(all: FileMark[]): string }): Promise<void>; /** the chat alone, at once and without a read, as the page goes: when it was seen and its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null, files?: (kept: FileMark[]) => FileMark[] | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
 
 /** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). Done
  *  in 3 s at most: true when the others' are known to be gone, else the page's next start does it again. */
@@ -60,7 +60,7 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
     async get(h, c) {
       let x: Seen | undefined;
       const r = await run("readonly", (s, seen) => { const q = seen.get([h, c]) as IDBRequest<Seen | undefined>; q.onsuccess = () => { x = q.result; }; return s.get([h, c]) as IDBRequest<Row | undefined>; });
-      return r && x?.reader !== undefined ? { ...r, reader: x.reader } : r;
+      return r && { ...r, ...(x?.reader !== undefined ? { reader: x.reader } : {}), ...(x?.files ? { files: x.files } : {}) };
     },
     // (a chat written as a page went, after its other half had been let go: as the least recent)
     async keys() {
@@ -70,41 +70,57 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
       return [...its, ...(all as [string, string][]).filter((k) => !had.has(JSON.stringify(k))).map(([host, chat]) => ({ host, chat, at: 0 }))];
     },
     // (the marks read, changed and written in one go: no other tab's write comes between)
-    // (the chat itself is read first only where another tab wrote it last, or files were moved in it)
-    put: async (r, by, marks = () => undefined, over) => void (await run("readwrite", (s, seen, t) => { putting.set(keyOf(r), t); return marksOf(s, seen, r.host, r.chat, (x, kept) => {
-      const w = by();
-      if (w === null) return go(t);
-      seen.put({ host: r.host, chat: r.chat, at: r.at, by: w, reader: marks(kept) ?? null });
-      if (!over || !x || (x.by === w && !over.look)) { s.put(over && x ? { ...r, json: over.json() } : r); return go(t); }
-      const o = s.get([r.host, r.chat]) as IDBRequest<Row | undefined>;
-      o.onsuccess = () => { s.put({ ...r, json: over.json(o.result?.json) }); go(t); };
-    }); }, true)),
+    put: async (r, by, marks = () => undefined, files) => {
+      let its: IDBTransaction | undefined;
+      const k = keyOf(r);
+      try {
+        await run("readwrite", (s, seen, t) => { putting.set(k, (its = t)); return marksOf(s, seen, r.host, r.chat, (x, kept) => {
+          const w = by();
+          if (w === null) return go(t);
+          const write = (had: FileMark[] | undefined) => {
+            const all = files && merge(files.mine, had ?? []);
+            seen.put({ host: r.host, chat: r.chat, at: r.at, by: w, reader: marks(kept) ?? null, ...(all ? { files: all } : {}) });
+            s.put(all ? { ...r, json: files!.json(all) } : r);
+            go(t);
+          };
+          if (!files || !x || x.files) return write(x?.files);
+          // (kept by a page from before they were beside it)
+          const o = s.get([r.host, r.chat]) as IDBRequest<Row | undefined>;
+          o.onsuccess = () => { let had: FileMark[] | undefined; try { had = marksFrom(JSON.parse(o.result!.json) as Thread, o.result!.at); } catch {} write(had); };
+        }); }, true);
+      } finally { if (putting.get(k) === its) putting.delete(k); }
+    },
     // (one with nothing beside it yet: whose it is and when, for dropBy. Where there is, that stays, with its marks: in a
     //  write of its own, as that one fails then, and the page isn't there to say the chat's is to go on)
     //  (one under way for the chat would be undone with the page, and this one, which waits for it, too: it's given up first)
-    leave: async (r, by) => {
+    leave: async ({ files, ...r }, by) => {
       try { putting.get(keyOf(r))?.abort(); } catch {}
       await run("readwrite", (s, _seen, t) => {
       const w = by();
       if (w === null) throw new Error("signed out");
       const beside = t.db.transaction("seen", "readwrite");
-      beside.objectStore("seen").add({ host: r.host, chat: r.chat, at: r.at, by: w }).onerror = (e) => { e.preventDefault(); e.stopPropagation(); };
+      beside.objectStore("seen").add({ host: r.host, chat: r.chat, at: r.at, by: w, ...(files ? { files } : {}) }).onerror = (e) => { e.preventDefault(); e.stopPropagation(); };
       beside.commit?.();
       return s.put(r);
-    });
+      });
     },
     mark: async (h, c, by, marks) => void (await run("readwrite", (s, seen, t) => marksOf(s, seen, h, c, (x, kept) => {
       const w = x ? by() : null;
       if (w !== null) seen.put({ ...x, host: h, chat: c, by: w, reader: marks(kept) ?? null });
       go(t);
     }), true)),
-    change: async (h, c, f, by) => void (await run("readwrite", (s, seen, t) => {
+    change: async (h, c, f, by, files) => void (await run("readwrite", (s, seen, t) => {
       const q = s.get([h, c]) as IDBRequest<Row | undefined>;
       q.onsuccess = () => {
-        const r = q.result && f(q.result), w = r ? by() : null;
-        if (!r || w === null) return go(t);
         const x = seen.get([h, c]) as IDBRequest<Seen | undefined>;
-        x.onsuccess = () => { seen.put({ ...x.result, host: r.host, chat: r.chat, at: r.at, by: w }); s.put(r); go(t); };
+        x.onsuccess = () => {
+          const r = q.result && f(q.result), now = files && x.result?.files ? files(x.result.files) : null, w = r || now ? by() : null;
+          if (w !== null) {
+            seen.put({ ...x.result, host: h, chat: c, at: q.result?.at ?? x.result?.at ?? 0, by: w, ...(now ? { files: now } : {}) });
+            if (r) s.put(r);
+          }
+          go(t);
+        };
       };
       return q;
     }, true)),
@@ -143,28 +159,18 @@ export function writerOf(db: string) {
 }
 const writer = writerOf(HOST_CHATS_DB);
 
-/** A tab's copy of a chat (`json`, its files `mine`) with the files that the kept one (its text, or its files) has from
- *  another tab. */
-function withOpen(json: string, mine: Files, over: string | Files | undefined, open: Open): { json: string; files: Files } {
-  try {
-    const kept: Files | undefined = typeof over === "string" ? JSON.parse(over) : over, had = Array.isArray(kept?.artifacts) ? JSON.parse(json) as Thread : null;
-    const files = had && mergeOpen(had, kept!, open), all = files && JSON.stringify({ ...had, ...files });
-    if (all && all.length <= CHAT_MAX) return { json: all, files: openFiles(files).kept! };
-  } catch {}
-  return { json, files: mine };
-}
-
+/** A chat as it's kept here; `files`: those open beside it, and when each was (open-files.ts) */
+export type Kept = KeptChat & { files: FileMark[] };
 export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Date.now) {
   const quiet = (p: Promise<unknown>) => void p.catch(() => {});
-  let changing: Promise<void> = Promise.resolve(), moves = 0;
+  let changing: Promise<void> = Promise.resolve();
   const each = async (words: string, f: (t: Thread) => boolean, epoch: number) => {
-    moves++;
     const has = JSON.stringify(words).slice(1, -1);
     const one = (r: Row) => {
       if (!r.json.includes(has)) return null;
       try { const t = JSON.parse(r.json) as Thread; return Array.isArray(t?.artifacts) && f(t) ? { ...r, json: JSON.stringify(t) } : null; } catch { return null; }
     };
-    for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
+    for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null), (kept) => (JSON.stringify(kept).includes(has) ? movedIn(kept, f) : null));
   };
   let slow = false; // (the database hasn't answered in time, or since)
   const soon = async <T>(ask: () => Promise<T>, none: T, later?: (value: T) => void): Promise<T> => {
@@ -177,7 +183,7 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
   };
   return {
     /** Once earlier changes are made. A page can still take its tabs if the host went ahead without waiting. */
-    async get(host: string, chat: string, later?: (kept: KeptChat) => void): Promise<KeptChat | null> {
+    async get(host: string, chat: string, later?: (kept: Kept) => void): Promise<Kept | null> {
       await changing;
       const read = async () => {
         const r = await rows.get(host, chat);
@@ -185,37 +191,37 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
         const thread = JSON.parse(r.json) as Thread;
         if (!thread || thread.id !== chat || !Array.isArray(thread.entries) || !Array.isArray(thread.artifacts) || !Number.isSafeInteger(r.last) || !Number.isSafeInteger(r.turnSeq)) return null;
         if (r.reader) thread.reader = r.reader; else if (r.reader === null) delete thread.reader;
-        return { thread, last: r.last, turnSeq: r.turnSeq, named: r.named === true };
+        const files = r.files ?? marksFrom(thread, r.at);
+        if (r.files) Object.assign(thread, filesBy(thread, files));
+        return { files, thread, last: r.last, turnSeq: r.turnSeq, named: r.named === true };
       };
       try { return await soon(read, null, k => { if (k) later?.(k); }); } catch { return null; }
     },
     /** `base`: its marks as this tab last had them from here: what it changed since goes with what the other tabs did. Its
-     *  marks as they're kept now; null: it wasn't. `open`: what this tab knows of the files open beside it: what another
-     *  tab opened or closed goes along (open-files.ts). */
-    async put(host: string, chat: string, k: KeptChat, base?: ReaderState, open?: Open): Promise<ReaderState | null> {
+     *  marks as they're kept now; null: it wasn't. `files`: this tab's, which go with the other tabs' (open-files.ts). */
+    async put(host: string, chat: string, k: KeptChat, base?: ReaderState, files?: FileMark[]): Promise<ReaderState | null> {
       // (a sign-out meanwhile, in this tab or another, forgot these copies (sign-out.ts): none is written after it)
       const epoch = linkEpoch();
       const json = JSON.stringify(k.thread);
       if (json.length > CHAT_MAX) { quiet(rows.del(host, chat)); return null; }
       const mine = k.thread.reader ?? {};
       let marks: ReaderState | null = null, wrote = false;
-      const own = open && openFiles(k.thread, moves);
-      const over = open && { look: open.turn !== moves, json(theirs?: string) { const w = withOpen(json, own!.kept!, theirs ?? open.kept, open); own!.kept = w.files; return w.json; } };
+      const say = (l: FileMark[]) => JSON.stringify(l.map((f) => (f.s === "gone" || (f.s === "open" && !f.a) ? null : [f.id, f.s, f.a])).filter(Boolean));
+      const over = files && { mine: files, json(all: FileMark[]) { if (say(all) === say(files)) return json; const both = JSON.stringify({ ...(JSON.parse(json) as Thread), ...filesBy(k.thread, all) }); return both.length > CHAT_MAX ? json : both; } };
       try {
         if (linkEpoch() !== epoch) return null;
         // (asked again as the write begins: the database may have been a while opening)
         await rows.put({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json, named: k.named }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null), (kept) => (marks = mergeReader(base, mine, kept) ?? {}), over);
         wrote = true;
-        if (open && marks) Object.assign(open, own);
         const all = await rows.keys();
         if (all.length > COUNT_MAX) for (const x of all.sort((a, b) => a.at - b.at).slice(0, all.length - COUNT_MAX)) await rows.del(x.host, x.chat);
       } catch {}
       return wrote ? marks : null;
     },
-    /** …as the page goes, which waits for no answer: the chat alone. Its marks are left apart (page/host-reader.ts). */
-    leave(host: string, chat: string, k: KeptChat, open?: Open): void {
-      const epoch = linkEpoch(), own = JSON.stringify(k.thread), json = open?.turn === moves ? withOpen(own, k.thread, open.kept, open).json : own;
-      if (json.length <= CHAT_MAX) quiet(rows.leave({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json, named: k.named }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null)));
+    /** …as the page goes, which waits for no answer: the chat alone. Its marks and files are left apart (page/host-reader.ts). */
+    leave(host: string, chat: string, k: KeptChat, files?: FileMark[]): void {
+      const epoch = linkEpoch(), json = JSON.stringify(k.thread);
+      if (json.length <= CHAT_MAX) quiet(rows.leave({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json, named: k.named, files }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null)));
     },
     /** Only its marks, at once, if it's kept: as put. */
     async mark(host: string, chat: string, mine: ReaderState, base?: ReaderState): Promise<ReaderState | null> {

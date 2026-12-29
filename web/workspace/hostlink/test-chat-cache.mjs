@@ -3,7 +3,7 @@
 // written back by a change under way; and a database that fails, or doesn't answer, holds up nobody who reads.
 //   bun web/workspace/hostlink/test-chat-cache.mjs
 import { chatCache, idbChatRows, READ_WAIT_MS } from "./chat-cache.ts";
-import { mergeOpen, openFiles } from "./open-files.ts";
+import { filesBy, marksFrom, marksOf, merge, movedIn, openBy } from "./open-files.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -17,7 +17,8 @@ function rows(o = {}) {
     m, o, names: () => [...m.values()].map((r) => `${r.host}/${r.chat}`).sort().join(),
     get: (a, b) => does(() => { const r = m.get(k(a, b)); return r && { ...r }; }),
     keys: () => does(() => [...m.values()].map(({ host, chat, at }) => ({ host, chat, at }))),
-    put: (r) => does(() => void m.set(k(r.host, r.chat), r)),
+    put: (r, _by, _marks, f) => does(() => { const files = f && merge(f.mine, m.get(k(r.host, r.chat))?.files ?? []); m.set(k(r.host, r.chat), files ? { ...r, files, json: f.json(files) } : r); }),
+    leave: (r) => does(() => void m.set(k(r.host, r.chat), { ...r, files: m.get(k(r.host, r.chat))?.files ?? r.files })),
     change: (a, b, f, by) => does(() => { const r = m.get(k(a, b)), w = r ? f({ ...r }) : null; if (w && by() !== null) m.set(k(a, b), w); }),
     del: (a, b) => does(() => void m.delete(k(a, b))),
   };
@@ -35,15 +36,55 @@ const timed = async (p, ms = 5 * READ_WAIT_MS) => { const t = performance.now(),
   await sleep(20);
   ok(R.names() === "h2/a", "a host's chats are let go, one just being kept too; another host's stay", R.names());
 }
-{ // the files open beside a chat, from two tabs that each write their whole copy
-  const f = (...n) => n.map((id) => ({ id, path: "/" + id, title: id })), of = (artifacts, closed) => ({ artifacts, ...(closed ? { closed } : {}) });
-  const say = (r) => r && `${r.artifacts.map((a) => a.id)}|${r.closed}`;
-  const base = openFiles(of(f("a", "b"), ["b"]));
-  ok(say(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b", "c"), ["b"]), base)) === "a,b,c|b", "a file another tab opened is taken over");
-  ok(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b"), ["b"]), base) === null && mergeOpen(of(f("a"), []), of(f("a", "b"), ["b"]), { ...base, closed: new Set() }) === null, "nothing new there, and one let go here: written as it is");
-  ok(say(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b"), ["a", "b"]), base)) === "a,b|b,a" && say(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b"), []), base)) === "a,b|", "closed there, or opened again there: so here");
-  ok(mergeOpen(of(f("a", "b"), ["a", "b"]), of(f("a", "b"), ["b"]), base) === null && mergeOpen(of(f("a", "b"), []), of(f("a", "b"), ["b"]), base) === null, "closed here, or opened again here: so there");
-  ok(mergeOpen(of(f("a", "b"), ["b"]), of([...f("a", "b"), { id: "z", path: "/a", title: "a" }], ["b"]), base) === null, "the same file by another name of the card: not twice");
+{ // the files open beside a chat, from tabs that each write what they have: the last word on each file stands
+  const f = (...n) => n.map((id) => ({ id, path: `/${id}`, title: id })), say = (t) => `${t.artifacts.map((a) => a.id)}|${t.closed ?? ""}`;
+  const first = marksFrom({ artifacts: f("a", "b"), closed: ["b"] }, 5), tab = () => ({ ...filesBy({ artifacts: [] }, first), o: openBy(first, true) });
+  const A = tab(), B = tab();
+  ok(say(A) === "a,b|b" && JSON.stringify(marksOf(A, A.o, 50)) === A.o.kept, "read and looked at again: nothing is newer");
+  A.artifacts.push(...f("c")); A.closed = ["a"];
+  let kept = merge(marksOf(A, A.o, 100), first);
+  ok(say(filesBy(B, merge(marksOf(B, B.o, 200), kept))) === "a,b,c|a", "one tab opens, closes and opens again; the other, which has seen none of it, writes later: it stays so");
+  B.artifacts.push({ id: "z", path: "/c", title: "c" }); B.closed = ["b", "z"];
+  kept = merge(marksOf(B, B.o, 300), kept);
+  ok(say(filesBy(A, merge(marksOf(A, A.o, 400), kept))) === "a,b,z|a,z", "the same file opened in both, and closed in one: closed, and there once", kept);
+  A.closed = ["a", "c"]; marksOf(A, A.o, 500); A.closed = ["a"];
+  kept = merge(marksOf(A, A.o, 600), kept);
+  ok(say(filesBy(B, merge(marksOf(B, B.o, 700), kept))) === "a,b,c|a", "opened again since: open");
+  A.artifacts = A.artifacts.filter((a) => a.id !== "b");
+  ok(!merge(marksOf(A, A.o, 800), kept).some((x) => x.id === "b" && x.s !== "gone"), "let go of: gone");
+  ok(marksOf(A, A.o, 1).every((x) => x.at <= 803) && (A.artifacts.push(...f("d")), marksOf(A, A.o, 1).find((x) => x.id === "d").at > 800), "a clock put back: what's done last is still the newest");
+  const T = { artifacts: [{ id: "t", path: "/t", turn_id: "1" }], closed: ["t"] }, o = { seen: new Map() }, m1 = marksOf(T, o, 10);
+  T.closed = [];
+  ok(m1[0].s === "shut" && !m1[0].a && marksOf(T, o, 20)[0].s === "open" && say(filesBy(T, m1)) === "t|t", "a turn's own file: only whether it's closed");
+  ok(movedIn(kept, (t) => { const a = t.artifacts.find((x) => x.path === "/c"); if (a) a.path = "/e"; return !!a; }).some((x) => x.a?.path === "/e") && movedIn(kept, () => false) === null, "a file moved");
+}
+{ // …at random: three tabs, few files, tabs that go and come; a page that goes leaves its files beside the copy
+  const rnd = (n) => { let x = n * 7919 + 1; return (m) => (x = (x * 48271) % 2147483647) % m; };
+  let bad = 0, ids = 0, log = [];
+  for (let seed = 0; seed < 400 && !bad; seed++) {
+    const r = rnd(seed), R = rows(), left = [], want = new Set(), paths = ["a", "b", "x", "y"];
+    log = [];
+    let clock = 0;
+    const C = chatCache(R, () => clock), k = (t) => ({ thread: { id: "c", title: "", entries: [], artifacts: t.artifacts.map((a) => ({ ...a })), closed: [...(t.closed ?? [])] }, last: 3, turnSeq: 1 });
+    const take = () => left.splice(0).reduce((s, x) => merge(s, x), []);
+    const load = async () => { const x = await C.get("h", "c"), files = merge(take(), x?.files ?? []); const t = { artifacts: [], closed: [], ...(x ? filesBy(x.thread, files) : {}) }; t.closed ??= []; t.o = openBy(files, false); if (x) await C.put("h", "c", k(t), {}, files); return t; };
+    const save = (t) => C.put("h", "c", k(t), {}, merge(marksOf(t, t.o, clock), take()));
+    const shown = (t) => new Set(t.artifacts.filter((a) => !t.closed.includes(a.id)).map((a) => a.path));
+    const tabs = [await load(), await load(), await load()];
+    for (let j = 0; j < 12; j++) {
+      const n = r(3), t = tabs[n], p = paths[r(4)], on = shown(t).has(p);
+      clock += 1000;
+      if (on) { for (const a of t.artifacts) if (a.path === p && !t.closed.includes(a.id)) t.closed.push(a.id); want.delete(p); }
+      else { const a = t.artifacts.find((x) => x.path === p); if (a) t.closed = t.closed.filter((i) => i !== a.id); else t.artifacts.push({ id: `i${ids++}`, path: p, title: p }); want.add(p); }
+      const how = r(3);
+      log.push(`${n}${on ? "-" : "+"}${p}${["", " goes", " and another saves"][how]}`);
+      if (how === 1) { const f = marksOf(t, t.o, clock); C.leave("h", "c", k(t), f); left.push(f); await sleep(0); tabs[n] = await load(); } else await save(t);
+      if (how === 2) await save(tabs[r(3)]);
+    }
+    const got = [...shown(await load())].sort().join();
+    if (got !== [...want].sort().join()) { bad++; log.push(`seed ${seed}: has ${got}, wanted ${[...want].sort()}`); }
+  }
+  ok(!bad, "at random, whoever writes last: each file is as the person left it", log);
 }
 { // let go while each kept chat is looked through for a file's name
   const R = rows(), C = chatCache(R);
