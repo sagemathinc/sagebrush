@@ -386,7 +386,8 @@ const ON = {
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
   leave: () => { void alone(leave).catch((e) => { console.warn("Linux didn't leave:", e); return false; }).then((ok) => post({ left: { ok } })); },
   // (…and hears when there is no sign-in to go on with: one that took it for open lets go of it)
-  terminal: () => { void may().then(() => bootLinux()).then(() => { if (!look) show(true); const id = broken ?? (signing ? null : Object.keys(AGENTS).find(marked)); if (id) void ensureAgent(id, broken ? undefined : resumed(id)).catch(() => {}); else if (look && !signing) show(false); }, (e) => failed(e)); },
+  // (all of Linux taken out since it was asked for: none is started for it, however long the check took)
+  terminal: () => { const born = quits; void may().then(() => bootLinux(born)).then(() => { if (!look) show(true); const id = broken ?? (signing ? null : Object.keys(AGENTS).find(marked)); if (id) void ensureAgent(id, broken ? undefined : resumed(id)).catch(() => {}); else if (look && !signing) show(false); }, (e) => failed(e)); },
   memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };

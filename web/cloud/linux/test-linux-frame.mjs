@@ -955,6 +955,13 @@ try {
     await turn(881, "s2", "", "hello", "codex"); await ev("(__h.port.postMessage({ terminal: {} }), true)"); await sleep(200);
     await ev("(__h.port.postMessage({ forget: { id: 8810, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
     ok(await until(() => ev("__h.log.find((m) => m.forgot?.id === 8810)?.forgot.ok")) && (await sleep(500), true) && await p.js("__fake.kernels === 1") && await noDisk() && await finished(881, "error"), "  ...nor for another chat's turn or the terminal that waited for the new one", await p.js("__fake.kernels"));
+    p = await held("");
+    await turn(885, "s1", "", "hello"); await until(() => p.js("__fake?.kernels === 2")); await p.live();
+    await ev("(__h.port.postMessage({ hold: { on: true } }), __h.port.postMessage({ terminal: {} }), true)"); await sleep(100);
+    await ev("(__h.port.postMessage({ forget: { id: 8850, what: 'disk' } }), true)");
+    const all = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8850)?.forgot.ok"));
+    await ev("(__h.port.postMessage({ hold: { on: false } }), true)"); await sleep(700);
+    ok(all && await p.js("__fake.kernels === 2") && await noDisk(), "  ...nor for a terminal asked for before that, whose check of the account ends after it", await p.js("__fake.kernels"));
     p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__newClaude = true; globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })`);
     await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake?.stops === 1"));
     await ev("(__h.port.postMessage({ forget: { id: 8820, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
