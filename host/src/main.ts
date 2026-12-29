@@ -383,7 +383,7 @@ export function startHost(o: HostOptions) {
         },
       },
       account: (meta) => accounts.account(meta),
-      freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
+      limitReset: (meta) => accounts.limitReset(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },

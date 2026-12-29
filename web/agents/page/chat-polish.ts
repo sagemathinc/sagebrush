@@ -23,6 +23,7 @@ import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { chatMemory, setChatMemory } from "./global";
 import { copyPlaces } from "./may-use";
+import { GO_ON } from "../../workspace/agent-chat/turn-end";
 import { megabytes } from "./host-ready";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { DEMO, uiNext } from "./ui-flag";
@@ -82,6 +83,10 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
   // (its open model was taken off its host: tried again, it would only say so again)
   if (onHost && hostAgents!.modelGone(t.id, turn)) return { other: false, words: "Choose another model…" };
+  // A stopped host turn can also continue in its existing conversation. Leave the draft alone, as Retry does.
+  if (onHost && turn.cut?.by === "person") return { other: false, goOn: () => {
+    if (!turn.retried && retryableOf(t, turn)?.goOn) void hostAgents?.resend(t.id, GO_ON);
+  } };
   return { other: !onHost && hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its

@@ -1140,6 +1140,10 @@ export class HostChats {
           turn.agent = (kind && AGENT_NAMES[kind]) || "the host's agent";
         }
         if (ev.type === "turn_finished") {
+          if (turn && ev.kind === "limit" && turn.outcome !== "completed") {
+            const at = ev.limitReset;
+            turn.limitReset = typeof at === "number" && at > 0 && at < 8e15 ? at : null;
+          }
           const end = ev.ended as { by?: unknown; why?: unknown } | undefined;
           if (turn && turn.outcome !== "completed" && turn.cut?.by !== "person" && (end?.by === "person" || end?.by === "host" || end?.by === "program" || end?.by === "nobody")) turn.cut = { by: end.by, ...(typeof end.why === "string" ? { why: end.why } : {}) };
           for (const x of t.entries) {

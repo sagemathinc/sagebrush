@@ -535,6 +535,13 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     ok(on === "work" && m && w.changed > n && w.A.account(chat()).id === "default" && (await claude(w))[1].signedIn === false, "signed out, but the list can't be written: the clients are told, and no turn picks it", { on, m });
   }
   {
+    // (when a limit ends: with two windows used up, once the later of them has begun anew, whichever was said last)
+    const w = mk("two-windows"), secs = (h) => Math.floor(Date.now() / 1000) + h * 3600, W = secs(96), F = secs(1), none = w.A.limitReset(chat()); w.A.account(chat());
+    const say = (rateLimitType, status, utilization, resetsAt) => { w.A.report("claude", "default", { status, rateLimitType, utilization, resetsAt }); return w.A.limitReset(chat()); };
+    const got = [none, say("seven_day", "allowed", 0.4, W), say("five_hour", "rejected", 1, F), say("seven_day", "rejected", 1, W), say("five_hour", "rejected", 1, F), say("seven_day", "allowed", 0, secs(168)), say("five_hour", "allowed", 0, secs(5))];
+    ok(JSON.stringify(got) === JSON.stringify([undefined, undefined, F * 1000, W * 1000, W * 1000, F * 1000, undefined]), "a limit's end: the later reset of the windows that are used up, also when the sooner one is reported last; one with room doesn't count", got.map((x) => x && (x - Date.now()) / 3_600_000));
+  }
+  {
     // (an outdated program on the PATH that takes its time to say its version)
     const old = join(home, "old-claude"), count = join(home, "asked"), d = join(home, "f-old"); mkdirSync(d); writeFileSync(count, "");
     writeFileSync(old, `#!/bin/sh\necho x >> "${count}"\nsleep 0.5\necho 1.0.0\n`, { mode: 0o755 });

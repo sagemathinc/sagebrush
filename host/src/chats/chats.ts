@@ -110,6 +110,8 @@ export type ChatsOptions = {
   install?: (agent: ChatAgent) => void;
   /** the subscription a turn runs on (the pool's choice); default: the program's own default sign-in */
   account?: (meta: ChatMeta) => Account;
+  /** The reset the program reported for the subscription it used, in ms. Independent of retry scheduling. */
+  limitReset?: (meta: ChatMeta) => number | undefined;
   /** a turn was limited by its subscription (the pool moves the conversation) */
   freeAt?: (meta: ChatMeta) => number | null;
   wakesPaused?: () => boolean;
@@ -1864,6 +1866,10 @@ export class Chats {
         stopped = by?.by === "person";
         if (event.outcome !== "completed") {
           const kind = endKind((event.ended as Ended | undefined) ?? by, said);
+          if (kind === "limit") {
+            const reset = this.o.limitReset?.(l.meta);
+            if (reset && reset > Date.now()) event = { ...event, limitReset: reset };
+          }
           let next = live() && !lost && !ungiven ? this.planFor(l, kind, person, this.goesOnWith.has(turnId), retryAt) : null;
           // A message that started immediately can have file context only in memory.
           // Save it before the plan so a restart cannot retry with a different file.

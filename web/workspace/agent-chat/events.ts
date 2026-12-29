@@ -207,6 +207,8 @@ export interface Turn {
   /** `signIn`: the sign-in that isn't good on its host; `waits`: its agent had nothing of its message, which the host keeps
    *  for it */
   error?: { code: string; message: string; signIn?: { agent: "claude" | "codex"; id: string }; waits?: true };
+  /** A usage limit ended this turn. Its reset in ms, or null if the program gave no time. */
+  limitReset?: number | null;
   /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
    *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
   cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
