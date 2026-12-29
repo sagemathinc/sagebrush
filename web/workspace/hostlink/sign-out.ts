@@ -353,6 +353,8 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
   } catch { done(false); }
 }), 3000, false);
 
+/** The kinds of records that nobody wrote: what was opened, and in which order things are listed. Nobody is asked whose those are. */
+export const BY_ITSELF: ReadonlySet<string> = new Set(["seen", "order"]);
 const localOnly = (x: Copied) => !x.from && !x.there && !x.rec?.data?.linked;
 /** What was opened here, noted by itself: nobody is asked about that. (That they removed something of it is a change.) */
 const onlySeen = (x: Copied) => x.rec?.kind === "seen" && Array.isArray(x.rec.data?.items) && !x.rec.data.items.some((y) => y?.kind === "gone");
