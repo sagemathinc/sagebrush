@@ -101,7 +101,7 @@ try {
   await go("/agents/?ui=next&home");
   const foot = await ev(`(() => { const b = document.querySelector("#side-settings"), r = b?.getBoundingClientRect(), n = document.querySelector("nav.side").getBoundingClientRect(); return b && { shown: b.checkVisibility(), low: n.bottom - r.bottom < 80 && r.top > n.top + n.height / 2, text: b.innerText }; })()`);
   ok("ST-row", foot?.shown && foot.low && foot.text === "Settings", "not signed in: Settings, at the sidebar's foot", foot);
-  await press("#side-settings");
+  await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   const set = await ev(`(() => { const d = document.querySelector("${SET}"); return { modal: d?.matches(":modal"), title: d?.querySelector("h2").textContent, first: d?.querySelector("section h3").textContent, of: [...(d?.querySelector("section").querySelectorAll("label") ?? [])].map((l) => l.textContent + (l.querySelector("input").checked ? "*" : "")).join() }; })()`);
   ok("ST-modal", set.modal && set.title === "Settings" && set.first === "Appearance" && set.of === "Light,Dark,System*", "a modal, Appearance first: light, dark, or as the system is, which it is till said otherwise", set);
 
@@ -173,7 +173,7 @@ try {
   const tex = () => ev(`(() => { const w = ${frame}, c = (q, p) => w.getComputedStyle(w.document.querySelector(q))[p].match(/\\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0) / 3; return { bar: c(".tex-head", "backgroundColor"), source: c(".tex-left", "backgroundColor"), words: c(".tex-hl", "color"), paper: c(".page", "backgroundColor"), ink: c(".page", "color") }; })()`);
   const t1 = await tex();
   ok("ST-tex", t1.bar < 90 && t1.source < 90 && t1.words > 150 && t1.paper > 240 && t1.ink < 90, "LaTeX: its bar and source are dark, the document's page white, as it prints", t1);
-  await press("#side-settings");
+  await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   await unread("ST-read-dialog", "Settings, dark");
   await choose("Appearance", "light");
   // (a frame hears of it a moment later)
@@ -187,7 +187,7 @@ try {
   await until(`${term}?.checkVisibility() && !!${term}.querySelector(".xterm")`);
   const light = () => ev(`${term}.classList.contains("light")`);
   const t0 = await light();
-  await press("#side-settings");
+  await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   const follows = await ev(`document.querySelector('${SET} [aria-label="Terminal"] input:checked').value === "page"`);
   await choose("Terminal", "dark");
   const ownDark = !(await light());
@@ -220,7 +220,7 @@ try {
   await ev(`(document.querySelector("#other").contentWindow.localStorage.setItem("sagebrush-theme", "dark"), true)`);
   ok("ST-other", await seen(`document.documentElement.dataset.theme === "dark"`, 3000) && (await dark()), "chosen in another tab: this one has it at once");
 
-  await press("#side-settings");
+  await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   await ev(`(document.querySelector("#other").contentWindow.localStorage.setItem("sb-term-theme", "light"), true)`);
   ok("ST-term-other", await seen(`${term}.classList.contains("light") && document.querySelector('${SET} [aria-label="Terminal"] input:checked').value === "light"`, 2000), "a change in another tab reaches both the terminal and its open setting");
   await choose("Terminal", "dark");
@@ -322,7 +322,8 @@ try {
   await go("/agents/?ui=next&chat");
   await ev(`(localStorage.setItem("sb-dictation-on-v1", "1"), document.querySelector("#mic").click(), true)`);
   const heard = await seen("window.__listens", 3000);
-  await ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Settings…").click(), document.querySelector("${SET} .set-voice").click(), true)`);
+  await ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Settings…").click(), true)`);
+  await seen(`!!document.querySelector("${SET} .set-voice")`, 5000); await ev(`(document.querySelector("${SET} .set-voice").click(), true)`);
   ok("ST-voice-stops", heard && (await seen("!window.__listens", 3000)) && (await ev(`localStorage.getItem("sb-dictation-on-v1") === null`)), "Voice turned off while the microphone listens: it stops", heard);
   await shut();
 
@@ -330,6 +331,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
   await press("#acctslot .sbacct-btn");
   await ev(`([...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Settings…")?.click(), true)`);
+  await seen(`!!document.querySelector("${SET}")`, 5000);
   const phone = await ev(`(() => { const d = document.querySelector("${SET}"), r = d.getBoundingClientRect(); return { in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, wide: d.scrollWidth <= d.clientWidth }; })()`);
   ok("ST-phone", phone.in && phone.wide, "in a phone's window: all of it in sight", phone);
 

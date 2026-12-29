@@ -73,7 +73,7 @@ export function agentsMay(link: HostLink) {
   const reads = tick("They may read each other's chats", "Unticked, they lose the tools for it. The chats are still files on the host."), holds = tick("Hold their messages to each other", HOLD);
   note.setAttribute("role", "status");
   // (`changes`: how often one of them was pressed, or its answer came; `asked`: the last reading)
-  let read = false, held = false, wait = 0, wants = false, changes = 0, asked = 0, saving: Promise<void> | null = null;
+  let read = false, held = false, wait = 0, changes = 0, asked = 0, saving: Promise<void> | null = null;
   const draw = (on = true) => {
     reads.box.checked = read; holds.box.checked = held;
     reads.box.disabled = holds.box.disabled = !on;
@@ -98,8 +98,8 @@ export function agentsMay(link: HostLink) {
   };
   return {
     el: el("dd", { className: "hp-agents" }, reads.row, holds.row, note),
-    /** the keyboard there, once it can be used */
-    focus: () => { wants = true; },
+    /** its two switches, to go to */
+    reads: reads.box, holds: holds.box,
     async read() {
       const mine = ++asked;
       // (one that began before a change may say what was before it: read again)
@@ -114,7 +114,6 @@ export function agentsMay(link: HostLink) {
       if (!now || typeof may !== "boolean") { note.textContent = `Not read from ${host}: ${why(now ? x : m)}.`; return; }
       note.textContent = ""; read = may; held = now.paused === true; wait = Array.isArray(now.held) ? now.held.length : 0;
       draw();
-      if (wants) { wants = false; reads.box.focus(); }
     },
   };
 }
