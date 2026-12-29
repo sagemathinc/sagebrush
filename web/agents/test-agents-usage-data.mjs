@@ -136,12 +136,13 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
     const row = { day: dayOf(Date.now()), agent: "open", src: "openrouter", paid: "", model: "m/one", input: 10000, output: 1000, none: 11000 };
     const rate = (n) => keepOpenPrices([[row.model, { in: n, out: 4 * n, at: row.day }]], row.day);
     for (const byPayment of [false, true]) l.push(box(byPayment ? "newer" : "earlier", async (m) => ({
-      result: m === "usage.get" ? { days: [row], chats: [{ chat: "c", ...row, ...(byPayment ? { paidNone: row.none, unpriced: [row] } : {}) }], more: 0, first: 1, byPayment }
+      result: m === "usage.get" ? { days: [row], chats: [{ chat: "c", ...row, ...(byPayment ? { paidNone: row.none, unpriced: [row] } : {}) }], more: 0, first: 1, split: true, ...(byPayment ? { byPayment } : {}) }
         : { rows: [{ chat: "c", ...row }], next: null },
     })));
     rate(1); U.refresh(); await settle(); rate(10);
     const file = (await U.rows(["newer", "earlier"])).rows;
-    const agree = (id, usd) => [of(id).answer.days[0], of(id).answer.chats[0], file.find((y) => y.placeId === id)].every((r) => r?.spent === usd && r?.paidNone === (usd ? 0 : 11000));
+    const agree = (id, usd) => [of(id).answer.days[0], of(id).answer.chats[0], file.find((y) => y.placeId === id)].every((r) =>
+      r && (r.spent ?? 0) === usd && (r.guess ?? 0) === usd && r.none === (usd ? 0 : 11000) && r.paidNone === r.none);
     ok(agree("newer", 0.014) && agree("earlier", 0), "file and window agree on the list used and which hosts have separate counts", file);
     l.splice(-2);
   } finally { if (wasStore) globalThis.localStorage = wasStore; else delete globalThis.localStorage; }
