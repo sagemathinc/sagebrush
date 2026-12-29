@@ -16,7 +16,7 @@ import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, homeRenamed, paneOf, saveHome } from "./home";
-import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, type Host } from "./pane";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, shownHost, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
 import { movedHistories } from "../notebook-chrome";
@@ -27,6 +27,7 @@ import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
+import { earlyWords } from "./early-words";
 import { type OpenInto, openInto, pinTab, stillThere, type TabHow, threadOfKey } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace, sizeText } from "../../workspace/files-tree";
@@ -812,6 +813,21 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       //  any other file as a place's file, shown as it is)
       if (loc.kind === "browser") void ws.stat(a.path).then((e) => !stillThere(into) ? undefined : !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab, into) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
       else asPlace(loc);
+    },
+    // (what's typed from its Enter on goes into its first cell, with the cursor)
+    writes: () => {
+      const early = earlyWords("New notebook");
+      return {
+        not: early.lost,
+        into: (a) => void (async () => {
+          const its = () => [...hosts.entries()].find(([key, h]) => { const f = fileOfHost(key); return h.nb && f?.place === a.place && f.path === a.path; })?.[1].nb;
+          for (const till = Date.now() + 20_000; !its() && Date.now() < till; ) await new Promise((r) => setTimeout(r, 30));
+          const nb = its();
+          await (nb?.drawn ?? nb?.ready);
+          const first = nb?.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+          if (first) await early.into(first, shownHost()?.nb !== nb); else early.lost();
+        })().catch(early.lost),
+      };
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a, to) => {

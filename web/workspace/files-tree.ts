@@ -46,6 +46,8 @@ export interface TreeHooks {
   /** a file opened (from the tree: editable). `preview`: a single click in the tree, a preview tab (the next single
    *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
   open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
+  /** a new notebook was named with Enter: the person writes in it next. `into`: it's being opened; `not`: it wasn't made */
+  writes?(): { into(a: TreeAddr): void; not(): void };
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
@@ -1307,7 +1309,7 @@ export function createFiles(hooks: TreeHooks) {
       // (made at once: its row shown now, as it will be; the file written, then opened; the folder listed again after.
       //  A name taken: said, and the name is offered again to change)
       if (namesIn(ed.place, ed.dir).has(name)) { hooks.toast(`${name} is already there${ed.left ? ": nothing made" : ": give it another name"}`, { ms: 3000 }); if (ed.left) return draw(); return ask({ ...ed, initial: name }); }
-      const bytes = ed.kind === "file" ? firstBytes(name) : null;
+      const bytes = ed.kind === "file" ? firstBytes(name) : null, writes = bytes && !ed.left && /\.ipynb$/i.test(name) ? hooks.writes?.() : undefined;
       pendingNew.set(key, { place: ed.place, dir: ed.dir, entry: { name, kind: ed.kind === "folder" ? "dir" : "file", size: bytes?.length ?? 0 }, at: Date.now() });
       focusKey = key; selected.clear(); selected.add(key); picks++;
       draw();
@@ -1318,6 +1320,7 @@ export function createFiles(hooks: TreeHooks) {
         if (opened || !bytes) return;
         opened = true;
         openFile({ key, place: ed.place, path: to, kind: "file", depth: 0, name, off: false }, { pin: true });
+        writes?.into({ place: ed.place, path: to });
       };
       try {
         if (bytes) { const w = await io.write(to, bytes, { create: true, person: true, queued: openIt }); if (w.conflict) throw new Error("it's already there"); }
@@ -1327,6 +1330,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(ed.place, ed.dir);
       } catch (e) {
         pendingNew.delete(key);
+        writes?.not();
         hooks.toast(`Not made: ${/exists|already/.test(errText(e)) ? `${name} is already there` : errText(e)}`, { ms: 5000 });
         draw();
         void load(ed.place, ed.dir);

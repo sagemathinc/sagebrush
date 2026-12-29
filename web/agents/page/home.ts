@@ -10,6 +10,7 @@ import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
+import { earlyWords } from "./early-words";
 import { hooks } from "./hooks";
 import { artsHeld } from "./first-paint";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts, shownHost } from "./pane";
@@ -386,22 +387,22 @@ async function filesOpen() {
   return workspace;
 }
 async function newHere(base: string, ext: string, content?: string) {
+  const early = ext === ".ipynb" ? earlyWords("New notebook") : null;
   const ws = await filesOpen();
-  if (!ws) { toast("Your files aren't open yet in this browser.", 4000); return; }
+  if (!ws) { toast("Your files aren't open yet in this browser.", 4000); early?.lost(); return; }
   try {
     const taken = new Set((await ws.list("/")).map((e) => e.path));
     const p = freePath("/", base, ext, (x) => taken.has(x));
-    if (!p) { toast("No free name for a new file here.", 4000); return; }
+    if (!p) { toast("No free name for a new file here.", 4000); early?.lost(); return; }
     const e = await ws.createByPerson(p, content === undefined ? {} : { content });
     await refreshSideFiles();
     await openFromSide(e, "here");
     // Home's New notebook: ready to type in as soon as the cells show, unless the person went elsewhere meanwhile.
     const nb = e.kind === "notebook" && hosts.get(hostKey(FILES.id, e.path))?.nb;
-    if (nb) {
-      await nb.drawn;
-      if (shownHost()?.nb === nb && document.activeElement === document.body) nb.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea")?.focus();
-    }
-  } catch (err) { toast(`Couldn't make it: ${String((err as Error)?.message ?? err)}`, 6000); }
+    if (nb) await nb.drawn;
+    const first = nb && nb.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+    if (first) await early?.into(first, shownHost()?.nb !== nb); else early?.lost();
+  } catch (err) { early?.lost(); toast(`Couldn't make it: ${String((err as Error)?.message ?? err)}`, 6000); }
 }
 /** Home's New: a notebook, a LaTeX document, a whiteboard, a whitespace (3D), an agent, or the examples gallery; and
  *  Explore in 3D, this browser's files as a space. */
