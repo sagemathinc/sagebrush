@@ -202,6 +202,10 @@ TABLE = {
     "Include": (["sequences and sets"], "A set or sequence with an element added (if not already there)."),
     "Multiplicity": (["sequences and sets"], "How many times an element occurs in a multiset."),
     "Explode": (["sequences and sets"], "A sequence's elements as separate values, one per assigned name."),
+    "SequenceToList": (["sequences and sets"], "The elements of a sequence as a list."),
+    "Seqlist": (["sequences and sets"], "The same as SequenceToList."),
+    "TupleToList": (["sequences and sets"], "The components of a tuple as a list."),
+    "Tuplist": (["sequences and sets"], "The same as TupleToList."),
     "Exclude": (["sequences and sets"], "A set or sequence with an element removed."),
     "Remove": (["sequences and sets"], "A sequence without its i-th element."),
     "Insert": (["sequences and sets"], "A sequence with an element inserted at position i."),
@@ -936,6 +940,18 @@ FF""",
 > a, b := Explode([1, 2]); a; b;
 1
 2""",
+    "SequenceToList": """\
+> SequenceToList([1, 2, 3]);
+[* 1, 2, 3 *]""",
+    "Seqlist": """\
+> Append(Seqlist([1, 2]), "a");
+[* 1, 2, a *]""",
+    "TupleToList": """\
+> TupleToList(<1, "a">);
+[* 1, a *]""",
+    "Tuplist": """\
+> Type(Tuplist(<1, 2>));
+List""",
     "Exclude": """\
 > Exclude({1, 2, 5}, 2);
 { 1, 5 }""",
