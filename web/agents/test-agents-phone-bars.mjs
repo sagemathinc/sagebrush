@@ -41,7 +41,8 @@ await rig("agents-phone-bars", async (K) => {
     ok(a.head <= 44 && a.head > 0 && a.box <= 52 && a.low === h && a.wide <= 0 && b.head === 0 && b.chat / h >= .8 && (h < 400 || a.chat / h >= .8), `PB-rest-${w}x${h}: one row, one line, the rest is the chat's, and the header goes as one reads on  ${js([a, b])}`);
     await swipe(40); const c = await M();
     ok(c.head === a.head, `PB-back-${w}x${h}: …and is back at the first move up  ${js(c)}`);
-    await P.ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(200);
+    await swipe(-60); const mid = await M(); for (let i = 0; i < 12 && (await M()).under > 1; i++) await swipe(-150);
+    const z = await M(); ok(mid.head === 0 && z.under <= 1 && z.head === a.head, `PB-last-${w}x${h}: read down to the last line, it's there again  ${js([mid, z])}`);
     await tap("#editor"); await K.size(w, kb, true); await sleep(400);
     const d = await M(); await K.shot(`bars-${w}x${h}-keyboard`);
     ok(d.head === 0 && d.box <= 100 && d.low === kb && d.chat / kb >= .5 && d.under <= 1 && !d.over, `PB-keys-${w}x${h}: over the keyboard: no header, the box with its options, none over another, half the room or more still the chat's, at its end  ${js(d)}`);
@@ -68,12 +69,16 @@ await rig("agents-phone-bars", async (K) => {
   await seen(`document.querySelector("#stop").hidden`); await sleep(400);
 
   // ---- an iPhone's keyboard lies over the page, which is as tall as before: only visualViewport says so
-  await blur(); const over = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const v = new EventTarget(); let h = 0; Object.defineProperties(v, { height: { get: () => h || innerHeight }, width: { get: () => innerWidth }, scale: { get: () => 1 }, offsetTop: { get: () => 0 }, offsetLeft: { get: () => 0 }, pageTop: { get: () => scrollY } }); Object.defineProperty(window, "visualViewport", { value: v, configurable: true }); window.__keys = (x) => { h = x; v.dispatchEvent(new Event("resize")); }; })()` });
+  await blur(); const over = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const v = new EventTarget(); let h = 0, big = 1; Object.defineProperties(v, { height: { get: () => h || innerHeight }, width: { get: () => innerWidth }, scale: { get: () => big }, offsetTop: { get: () => 0 }, offsetLeft: { get: () => 0 }, pageTop: { get: () => scrollY } }); Object.defineProperty(window, "visualViewport", { value: v, configurable: true }); window.__keys = (x, s = 1) => { h = x; big = s; v.dispatchEvent(new Event("resize")); }; })()` });
   for (const [w, h, kb] of [[390, 664, 335], [339, 577, 291], [223, 379, 192], [844, 390, 190]]) {
     await K.size(w, h, true); await load(); await P.ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await tap("#editor"); await P.ev(`(__keys(${kb}), true)`); await sleep(400);
     const u = await M(); await P.ev(`(__keys(0), true)`); await blur(); const v = await M();
     ok(u.h === h && u.low === kb && u.head === 0 && u.box <= 140 && u.chat >= kb - 145 && u.under <= 1 && v.low === h && v.box <= 52 && v.head > 0, `PB-over-${w}x${h}: a keyboard that lies over the page: Send and what's typed are above it, and all is back as it goes  ${js([u, v])}`);
   }
+  // (enlarged with two fingers over the keyboard, which is then put away)
+  await K.size(390, 664, true); await load(); await tap("#editor"); await P.ev(`(__keys(335), true)`); await sleep(300); await P.ev(`(__keys(168, 2), true)`); await sleep(300);
+  const pinched = await M(); await blur(); await P.ev(`(__keys(332, 2), true)`); await sleep(300); const whole = await M();
+  ok(pinched.low === 335 && whole.low === 664 && whole.box <= 52, `PB-pinch: enlarged, and the keyboard put away: the page has its whole height again  ${js([pinched, whole])}`);
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: over.identifier }); await load();
 
   // ---- a turn runs

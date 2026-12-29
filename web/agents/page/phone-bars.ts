@@ -60,8 +60,8 @@ function keyboard() {
   const look = () => {
     const h = Math.round(v?.height ?? innerHeight), box = document.activeElement?.closest("#editor");
     if (wide !== innerWidth) { wide = innerWidth; tall = 0; }
-    // (enlarged with two fingers: less is seen, and nothing is over it)
-    if (v && v.scale > 1.01) return;
+    // (enlarged with two fingers: less is seen, and how much of that is the keyboard isn't known; it's gone once nothing is written in)
+    if (v && v.scale > 1.01) { if ((document.activeElement ?? document.body) === document.body && document.body.style.height) still(() => { is("keyboard", false); document.body.style.height = ""; }); return; }
     tall = Math.max(tall, h, innerHeight);
     const up = phone() && tall - h > 120;
     const over = phone() && v && innerHeight - h > 120, tallness = over ? `${h}px` : "";
@@ -76,7 +76,7 @@ function keyboard() {
   look();
 }
 
-// ---- the header: away while the person reads on, back at the first move up
+// ---- the header: away while the person reads on, back at the first move up and at the chat's end
 function sliding() {
   const log = $("#log"), top = $("main > .top");
   let last = 0, went = 0, by = -1e9, chat = "";
@@ -85,7 +85,7 @@ function sliding() {
   log.addEventListener("scroll", () => {
     const now = log.scrollTop, room = log.scrollHeight - log.clientHeight, d = now - last;
     last = now;
-    if (now <= 44 || room < 88) return away(false);
+    if (now <= 44 || room < 88 || room - now < 2) return away(false);
     // (moved by the person, their finger or its swing; never by an answer that comes in)
     const at = performance.now();
     if (at - by > 400) return;
