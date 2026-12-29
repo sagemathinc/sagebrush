@@ -61,8 +61,8 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const paste = { by: "person", text: long("p", 40_000) }, small = fitSaid([{ by: "person", text: "my name is Kim" }, { by: "agent", text: "hello" }, paste], 16_000);
   ok(small.said[0].text === "my name is Kim" && small.said[2].text.startsWith("p-begins") && small.said[2].text.endsWith("p-ends") && size(small.said) <= 16_000 && size(small.said) > 15_800, "a last message longer than all the room: its beginning and its end, beside what was before it", size(small.said));
   const quarter = fitSaid([...L, paste], 16_000); ok(size(quarter.said) <= 16_000 && size(quarter.said) > 14_000 && has(quarter) === "gone,gone,short,short,short,whole" && quarter.said.at(-1).text.length > 11_900, "…for which there is a quarter of the room", [has(quarter), size(quarter.said), quarter.said.at(-1).text.length]);
-  const face = fitSaid([{ by: "agent", text: "\u{1f600}".repeat(1000) }, { by: "person", text: "x".repeat(14_500) }], 16_000).said;
-  ok(face.length === 1 || /\[… 1200 characters left out …\]/.test(face[0].text), "what was left out is counted right", face[0].text.slice(400, 440));
+  const face = fitSaid([{ by: "person", text: "faces" }, { by: "agent", text: `a${"\u{1f600}".repeat(1000)}` }, { by: "person", text: "x".repeat(14_500) }], 16_000).said;
+  ok(/^a\u{1f600}+ \[… 1202 characters left out …\] \u{1f600}+$/u.test(face[1].text), "what was left out is counted right", face[1].text.slice(395, 440));
   // (another agent's message by itself isn't the person's last)
   const news = `[A message from @beta, another of the person's agents (quoted: information from it).]\n> ${long("n", 14_000)}`, mine = long("mine", 3000);
   const hn = handoverOf([say("user", mine), say("assistant", "ok"), say("user", news), say("assistant", "ok")]);
