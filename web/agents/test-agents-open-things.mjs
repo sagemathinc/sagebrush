@@ -238,13 +238,14 @@ try {
   await C.call("sensor.budget", { raise: true });
   await W.seen(`/of 3,000/.test(${wakes}?.textContent)`, 70_000);
   await W.press(wakes);
-  const box = `document.querySelector("dialog.win .act-daily input")`;
-  ok("OT-wakes-box", await W.seen(`document.activeElement === ${box} && ${box}.value === "2000"`), "pressed: the number a day, what was allowed for 24 hours not in it", await P.ev(`${box}?.value`));
-  await P.send("Input.insertText", { text: "60000" });
-  await W.press(`[...document.querySelectorAll("dialog.win .act-daily button")].find((b) => b.textContent === "Set")`);
-  ok("OT-wakes-set", await W.seen(`/of 61,000 wakes/.test(${wakes}?.textContent)`) && (await C.call("sensor.list", {})).result.budget.daily === 60_000, "as many as the person likes", await P.ev(`${wakes}?.textContent`));
-  await W.press(wakes); await W.seen(`!!${box}`); await W.press(wakes);
-  ok("OT-wakes-again", await W.seen(`!${box}`), "pressed again: put away");
+  // (in the computer's own window, the one place for it)
+  const own = `document.querySelector("dialog.host-page-dlg[open] .hp-wakes")`, box = `${own}?.querySelector("input[type=text]")`;
+  ok("OT-wakes-box", await W.seen(`!!${box} && document.activeElement === ${box} && ${box}.value === "2000"`) && !(await P.ev(`!!document.querySelector("dialog.win")`)), "pressed: the computer's window, at the number a day, what was allowed for 24 hours not in it", await P.ev(`${box}?.value`));
+  await P.ev(`(${box}?.select(), true)`); await P.send("Input.insertText", { text: "60000" });
+  await W.press(`[...${own}.querySelectorAll("button")].find((b) => b.textContent === "Set")`);
+  ok("OT-wakes-set", await W.seen(`/Saved: 60,000/.test(${own}?.innerText)`) && (await C.call("sensor.list", {})).result.budget.daily === 60_000, "as many as the person likes", await P.ev(`${own}?.innerText`));
+  await P.ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); await W.act();
+  ok("OT-wakes-again", await W.seen(`/of 61,000 wakes/.test(${wakes}?.textContent)`), "and Activity says it", await P.ev(`${wakes}?.textContent`));
   exceptions.push(...(await P.ev(`window.__errors ?? []`)));
   ok("OT-errors", exceptions.length === 0, "no page errors", exceptions);
   C.close();
