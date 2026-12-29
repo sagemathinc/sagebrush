@@ -996,7 +996,8 @@ export class Chats {
     const folder = c.folder ? this.o.folders!.check(c.folder) : undefined;
     // (there must be a folder to keep it to)
     if (mode) { if (!this.o.folders) throw new Error("mode: this host has no folder to keep an agent to"); this.o.folders.at(folder ?? (c.folder === "" ? undefined : l.meta.folder)); }
-    if (swap && this.running.has(id)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
+    // (one that an update cut off while it waited for its program is to go on, as one of the agent it began with)
+    if (swap && (this.running.has(id) || this.ungiven.get(id)?.failed === false)) throw new Error("a turn is running: interrupt it, or wait, before changing the agent");
     const next: ChatMeta = { ...l.meta };
     // (a model or a thinking level is one agent's: it stays with that agent, and the new one has its own as it was last
     //  on it, or none, its default)
@@ -1094,7 +1095,8 @@ export class Chats {
   }
 
   /** A turn failed before its agent had the person's messages, and they chose another agent since: that one gets them as the
-   *  person says so (retry, or a message of their own here), not by what somebody else writes, nor a sign-in. */
+   *  person says so (retry, or a message of their own here), not by what somebody else writes, nor a sign-in, an update or a
+   *  restart: start(), where every turn begins, asks this. */
   private elsewhere(chat: string): boolean {
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     return !!l && !!u?.failed && u.program !== (l.meta.agent === "open" ? "" : agentName(l.meta.agent)) && [...u.msgs, ...(this.queued.get(chat) ?? [])].some((x) => !x.host && !x.agent);
@@ -1188,7 +1190,7 @@ export class Chats {
       // (said again, in its place: so it's said that the first didn't run, and it can still be sent)
       this.drop(l, (this.ungiven.get(chat)?.msgs ?? []).filter((x) => !x.answers && !q.includes(x)), "said_again");
       if (later.length) this.queued.set(chat, later); else this.queued.delete(chat);
-      try { this.start(l, now, own && how.turnId ? m.id : undefined, how.turnId); }
+      try { this.start(l, now, own && how.turnId ? m.id : undefined, how.turnId, undefined, !m.agent && !m.host); }
       catch (e) {
         // (it didn't run: dropped, so the same message can be sent again, and the caller hears why)
         this.queued.delete(chat);
@@ -1394,9 +1396,15 @@ export class Chats {
   private tidyWaits(l: ConversationLog) { if (!this.stopping) try { this.keepWaits(l); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: what waits isn't kept as it is now (${(e as Error).message})`); } }
 
   /** A turn for `msgs` (each queued one gets its "started" receipt; `own`, a message that started it, needs none).
-   *  `again`: one that waited when the host last stopped, with the choices it had. */
-  private start(l: ConversationLog, msgs: Msg[], own?: string, turnId = newTurnId(), again?: { opts?: { model?: string; effort?: string } }) {
+   *  `again`: one that waited when the host last stopped, with the choices it had. `yes`: the person has it begin now, with
+   *  what waits here; else nothing goes to an agent they chose since (elsewhere): it goes on waiting. */
+  private start(l: ConversationLog, msgs: Msg[], own?: string, turnId = newTurnId(), again?: { opts?: { model?: string; effort?: string } }, yes = false) {
     const chat = l.meta.id, agent = l.meta.agent;
+    if (!yes && this.elsewhere(chat)) {
+      const its = this.ungiven.get(chat)!.msgs, back = [...msgs.filter((x) => !its.includes(x)), ...(this.queued.get(chat) ?? [])];
+      if (back.length) this.queued.set(chat, back); else this.queued.delete(chat);
+      return this.o.onList?.();
+    }
     this.ungiven.delete(chat);
     // (a turn an update cut off goes on in this one: with the host's message for that, or as this one's own says so first; a
     //  command and a fresh run say nothing of it)
@@ -1770,7 +1778,7 @@ export class Chats {
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
     if (l.meta.agent !== "open" && (by.install || by.press && u.program === agentName(l.meta.agent))) this.o.install?.(l.meta.agent);
     this.queued.set(chat, later);
-    try { this.start(l, now); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }
+    try { this.start(l, now, undefined, undefined, undefined, by.press); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }
     return true;
   }
 
