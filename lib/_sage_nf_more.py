@@ -6,47 +6,101 @@ import math as _math
 from fractions import Fraction as _F
 
 from _sage_poly import hash_key
-from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
+from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order, _cyclo_power, _is_tower_field,
                       _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
                       _nf_embedded, _real_order, _prime_divisors, _refuse_inexact, _sa)
 
 
+def _residue_action(K, scalar, divide=False):
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §1
+    from _sage_ff import IntegerMod, FiniteFieldElement
+    if type(K) is not NumberField_absolute or not isinstance(scalar, (IntegerMod, FiniteFieldElement)):
+        return None
+    F = scalar.parent()
+    if not F.is_field() or _nf_embedded(K):
+        raise TypeError("no finite scalar action on this coefficient field")
+
+    def reduce_q(q):
+        q = _F(q)
+        return F(q.numerator) / F(q.denominator)
+
+    R = F[K.variable_name()]
+    f = R([reduce_q(c) for c in K.polynomial().monic().list()])
+    if getattr(F, "_is_gf", False) and f.is_irreducible():
+        raise TypeError("the finite field has no quotient action on this module")
+    Q = R.quotient(f, K.variable_name())
+    factor = ~scalar if divide else scalar
+
+    def scale(c):
+        return Q(R([reduce_q(q) * factor for q in c.list()]))
+
+    return Q, scale
+
+
+def _module_residue_action(K, scalar, divide, matrix):
+    # rewritten from public sources: Sage 10.10 printed answers
+    from _sage_ff import Polynomial_ff
+    from _sage_series import Series, PowerSeriesRing, LaurentSeriesRing
+    F = scalar.base_ring()
+    Q, reduce = _residue_action(K, F(1))
+    if isinstance(scalar, Series):
+        if divide:
+            scalar = ~scalar
+        R = scalar.parent()
+        build = LaurentSeriesRing if R._laurent or divide and matrix else PowerSeriesRing
+        P = build(Q, R._name, R._dp, sparse=R._sparse)
+        def scale(c):
+            v = reduce(c)
+            return Series(P, scalar._v, [v * Q(k) for k in scalar._c], scalar._prec)
+    elif isinstance(scalar, Polynomial_ff):
+        if divide:
+            raise TypeError("no division by a finite polynomial in this module")
+        P = Q[scalar.variable_name()]
+        def scale(c):
+            v = reduce(c)
+            return P([v * Q(k) for k in scalar.list()])
+    else:
+        if divide:
+            if matrix or not scalar.is_constant():
+                raise TypeError("no polynomial quotient in this module")
+            scalar = scalar.parent()(~scalar.constant_coefficient())
+        P = scalar.parent().change_ring(Q)
+        def scale(c):
+            v = reduce(c)
+            return P({e: v * Q(k) for e, k in scalar.dict().items()})
+    return P, scale
+
+
 def _with_inexact(a, b, op, rev=False):
-    """a op b (b op a when rev) of an element a and an inexact number b.  An element
-    of a field with an embedding is its number in b's field, complex when a's field is, as Sage; other
-    elements are refused (_refuse_inexact)."""
-    if not _nf_embedded(a._K):
-        return _refuse_inexact(a, b, op, rev)
+    # rewritten from public sources: Sage 10.10 printed answers, IEEE 754-2019 §4.3
     import operator
-    if not a._is_rational():
-        q = _value_beside(a, b)
-        python = type(b) if type(b) is complex or type(b) is float and _nf_real(a._K) else None
-        b = q.parent()(b)
-        f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
-        r = f(b, q) if rev else f(q, b)
-        return bool(r) if op == "==" else python(r) if python else r
-    q = _sa().QQ(a._c[0])
-    if type(b) not in (float, complex) and not _nf_real(a._K):
-        import _sage_ffmat
-        b = _sage_ffmat._complexified(b.parent())(b)
-    if op == "==" and type(b) not in (float, complex):
-        # (in b's field, as Sage: RealField(100)(1/3) == K(1/3))
-        return bool(b.parent()(q) == b)
-    f = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "==": operator.eq}[op]
-    return f(b, q) if rev else f(q, b)
+    from _sage_matrix import _inexact_parent
+    from _sage_nf_numeric import meeting_field
+    from _sage_ffmat import _complexified
+    B = _inexact_parent(b)
+    if B is None:
+        return NotImplemented
+    P = meeting_field(a._K, B)
+    if P is None:
+        return _refuse_inexact(a, b, op, rev)
+    # (the element is rounded once, then the operation is P's, or Python's for its own numbers)
+    if type(b) is complex or type(b) is float and P is _sa().RDF:
+        P = type(b)
+    x, y = P(_algebraic(a)), P(b)
+    if rev:
+        x, y = y, x
+    if op == "//" and not isinstance(P, type) and _complexified(P) is P:
+        op = "/"  # (a complex field's quotient is its floor too, as in Sage)
+    return {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv,
+            "//": operator.floordiv, "%": operator.mod}[op](x, y)
 
 
 def _value_beside(a, b):
     """The value of the element a of an embedded field in the field of the inexact number b (RDF for a Python
     float), or in the complex field of its precision where a's field is not real."""
-    sa = _sa()
-    if type(b) in (float, complex):
-        F = sa.CDF if type(b) is complex or not _nf_real(a._K) else sa.RDF
-    else:
-        F = b.parent()
-        if not _nf_real(a._K):
-            import _sage_ffmat
-            F = _sage_ffmat._complexified(F)
+    from _sage_matrix import _inexact_parent
+    from _sage_nf_numeric import _target
+    F = _target(a._K, _inexact_parent(b))
     return F(_algebraic(a))
 
 
@@ -72,6 +126,11 @@ def _embedded_image(x, K):
         (3*a, 3/2*b, True, True, False, -zeta8^3 + 2*zeta8)
     """
     S = x._K
+    if S._embedding_key == ("rational", 0):
+        return K(x._c[0])
+    y = _changed(x, K)
+    if y is not None:
+        return y
     if not (type(S) is type(K) is NumberField_absolute and _nf_embedded(S) and _nf_embedded(K)):
         return None
     images = K.__dict__.setdefault("_images", {})
@@ -85,6 +144,40 @@ def _embedded_image(x, K):
     for c in reversed(S._to_user(x._c)):
         r = r * g + K(c)
     return r
+
+
+def _changed(x, K):
+    """x, of a field that change_generator made, in K: the field at the start of its chain of changes, or another field
+    of a chain from there; else None.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^3 - 2); J.<t> = K.change_generator(a + 1)[0]
+        sage: N.<u> = J.change_generator(t^2)[0]; N, u == (a + 1)^2, u in K, K(u), N(a), J(u)
+        (Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1, True, True, a^2 + 2*a + 1, -1/6*u^2 + u + 1/2, t^2)
+        sage: u + t, t + u, u + a
+        (-1/6*u^2 + 2*u + 3/2, t^2 + t, a^2 + 3*a + 1)
+    """
+    F = x._K._into_field
+    G = getattr(K, "_into_field", None)
+    if F is None or not (F[0] is K or G is not None and G[0] is F[0]):
+        return None
+    return K(x._K.coerce_embedding()(x))
+
+
+def _chained(S, K):
+    """Whether _changed takes S into the number field K or, for a relative one, into the absolute field under it::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 - 2); T.<b> = K.extension(x^2 - 3)
+        sage: J.<t> = K.change_generator(a + 1)[0]; N.<u> = J.change_generator(t - 1)[0]
+        sage: b + u, vector([t, u, a]), T.has_coerce_map_from(N), N.has_coerce_map_from(K)
+        (b + a, (a + 1, a, a), True, False)
+    """
+    if getattr(S, "_into_field", None) is None:
+        return False
+    while _is_tower_field(K):
+        K = K.base_field()
+    return S is not K and _changed(S.gen(), K) is not None
 
 
 def _same_number(x, y):
@@ -108,7 +201,7 @@ def _embedded_hash(x):
         p, q, D = t
         return hash((p, q * q * D, q > 0))
     if _cyclo_order(x._K) is not None:
-        return _cyclo_hash(*_cyclo_lowest(_cyclo_order(x._K), x._c))
+        return _cyclo_hash(*_cyclo_normalized(x))
     n = x._K._n
     p = _F(x.trace()) / n
     y = x - p
@@ -193,41 +286,33 @@ def _mixed(a, b, op, rev=False):
     return ab[0] + ab[1] if op == "+" else ab[0] - ab[1] if op == "-" else ab[0] * ab[1]
 
 
-def _embedded_value_eq(x, other):
-    """x == other for an inexact number, or an element of SR, AA or QQbar beside a field with an embedding."""
-    if _inexact_number(other):
-        return _with_inexact(x, other, "==")
-    if type(other).__name__.endswith("Infinity"):
-        return False
-    import _sage_qqbar
-    if _is_expression(other):
-        try:
-            return _sa().SR(x) == other
-        except NotImplementedError:
-            # (no form in radicals: as algebraic numbers)
-            if other.variables():
-                raise
-            try:
-                other = _sage_qqbar._convert(other)
-            except TypeError:
-                return False  # (pi is not algebraic)
-    return _sage_qqbar._convert(x) == other
-
-
 def _power(x, e):
-    """x^e for a rational e that is no integer, or an e in SR, by the field's embedding or of a rational x;
-    None where neither applies."""
+    sa = _sa()
     if _is_expression(e):
-        return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
+        if isinstance(v, (int, _F)) and _F(v).denominator == 1:
+            return x ** int(v)
+        return sa.SR(x) ** e
     if x._is_rational():
-        q, e = _F(x._c[0]), _F(e)
-        c = _rational_root(-q) if q < 0 and e.denominator == 2 else None
-        i = _imaginary_unit(x._K) if c is not None else None
-        if i is not None:
-            return (i * x._K(c)) ** e.numerator  # (in the field, as Sage: C(-1)^(1/2) is zeta8^2)
-        r = _sa().QQ(q) ** _sa().QQ(e)
-        return x._K(r) if isinstance(r, (int, _F)) else r
-    return _sa().SR(x) ** e if _nf_embedded(x._K) else None
+        q = x._rational_()
+        if q < 0 and e.denominator == 2:
+            root = _rational_root(-q)
+            if root is not None:
+                if not _nf_embedded(x._K):
+                    raise TypeError("a complex embedding is required for this root")
+                y = sa.I * sa.QQ(root)
+                try:
+                    return x._K(y) ** int(e.numerator)
+                except (TypeError, ValueError):
+                    return y ** int(e.numerator)  # (outside the field: Sage 10.10 raises ValueError)
+        y = sa.QQ(q) ** e
+        return x._K(y) if isinstance(y, (int, _F)) else y
+    if not _nf_embedded(x._K):
+        raise TypeError("an embedding into RR or CC must be specified")
+    return sa.SR(x) ** e
 
 
 def _imaginary_unit(K):
@@ -240,7 +325,7 @@ def _imaginary_unit(K):
     """
     n = _cyclo_order(K)
     if n is not None:
-        return K.gen() ** (n // 4) if n % 4 == 0 else None
+        return K.gen() ** (n // 4 * (_cyclo_power(K) % 4)) if n % 4 == 0 else None
     if not _nf_embedded(K) or K._n % 2 or _nf_real(K):
         return None
     r = K(-1).is_square(root=True)[1]
@@ -248,9 +333,8 @@ def _imaginary_unit(K):
 
 
 def _nf_real(K):
-    """Whether the embedding of K is real."""
     n = _cyclo_order(K)
-    return n < 3 if n is not None else K._real_embedding()
+    return n <= 2 if n else _real_order(K)
 
 
 def _side(K):
@@ -268,10 +352,10 @@ def _side(K):
     s = K.__dict__.get("_root_side")
     if s is None:
         # (the field's roots go up by real part, then by imaginary part: the second is the larger or the upper one)
-        if _cyclo_order(K) is not None:
-            s = 1
-        elif K._embedding_key is not None:
+        if K._embedding_key is not None:
             s = 1 if K._embedding_key[1] else -1
+        elif _cyclo_order(K) is not None:
+            s = 1
         elif K._emb is not None:
             s = 1 if K._chosen_root() == K._algebraic_roots()[1] else -1
         else:
@@ -300,12 +384,12 @@ def _hash(x):
     """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
     coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
     hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
-    if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
-        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
+    if hasattr(x._K, "_cyclotomic_order") and (_cyclo_order(x._K) is None or not _nf_embedded(x._K)):
+        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields, and those without a place)
     K, c = x._K, x._c
     n = _cyclo_order(K)
     if n is not None:
-        n, c = _cyclo_lowest(n, c)
+        n, c = _cyclo_normalized(x)
         if n != 4:
             return _embedded_hash(x)
         a, b = c
@@ -412,8 +496,10 @@ def _in_cyclotomic(e, K):
     tag, args = op[0], op[1:]
     n = _cyclo_order(K)
 
+    step = pow(_cyclo_power(K), -1, n)
+
     def roots(terms):  # the sum of c e^(2 pi I q), for q in (1/n) ZZ
-        return K._element_class(K, [_F(c) for c in _cyclo_fold([(int(q * n) % n, c) for q, c in terms], n)])
+        return K._element_class(K, [_F(c) for c in _cyclo_fold([(int(q * n) * step % n, c) for q, c in terms], n)])
 
     def zeta(q):
         return roots([(q, 1)])
@@ -521,28 +607,8 @@ def _nf_inside(S, K):
 
 
 def _embedded_eq(x, y):
-    """Whether the elements x and y of two fields with embeddings (quadratic or cyclotomic) are one complex
-    number, exactly."""
-    if x._is_rational() or y._is_rational():
-        return x._is_rational() and y._is_rational() and x._c[0] == y._c[0]
-    if _cyclo_order(x._K) and _cyclo_order(y._K):
-        return x == y
-    s, t = _quadratic_parts(x), _quadratic_parts(y)
-    if s is None:
-        x, y, s, t = y, x, t, s
-    if s is None or (t is None and not _cyclo_order(y._K)):
-        raise NotImplementedError("comparing elements of %r and %r is not available in sagebrush yet" % (x._K, y._K))
-    p, q, D = s
-    if t is not None:
-        return p == t[0] and q * q * D == t[1] * t[1] * t[2] and (q > 0) == (t[1] > 0)
-    # (y - p is +- q sqrt(D) when its square is q^2 D; which of the two, a numerical value tells)
-    w = y - p
-    if not w * w == q * q * D:
-        return False
-    import cmath
-    n = _cyclo_order(y._K)
-    z = sum(float(c) * cmath.exp(2j * cmath.pi * k / n) for k, c in enumerate(w._c) if c)
-    return ((z.real if D > 0 else z.imag) > 0) == (q > 0)
+    from _sage_order import field_order, operator
+    return field_order(x, y, operator.eq)
 
 
 def _is_a_polynomial(x):
@@ -579,18 +645,22 @@ def _over_denominator(c):
     return [a.numerator * (D // a.denominator) for a in c], D
 
 
-def _cyclo_embed(m, c, K):
-    """The element with coordinates c in Q(zeta_m), in a cyclotomic field K it maps into (_cyclo_maps):
-    with N the even one of n and 2n, zeta_m = zeta_N^(N/m), where zeta_2n = -zeta_n^((n+1)/2) for an odd
-    n, the embeddings being Sage's (zeta_k = e^(2 pi i/k))."""
+def _cyclo_embed(m, c, K, power):
     n = _cyclo_order(K)
-    c, D = _over_denominator(c)
-    if n % 2 == 0:
-        terms = [(k * (n // m) % n, a) for k, a in enumerate(c) if a]
+    if n % m == 0:
+        stride, alternate = n // m, False
+    elif n % 2 and (2 * n) % m == 0:
+        stride, alternate = ((n + 1) // 2) * (2 * n // m), True
     else:
-        e = 2 * n // m
-        terms = [(k * e * ((n + 1) // 2) % n, -a if k * e % 2 else a) for k, a in enumerate(c) if a]
-    return K._element_class(K, [_F(a, D) for a in _cyclo_fold(terms, n)])
+        raise TypeError("the cyclotomic generator has no compatible image")
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra VI §3
+    # Without compatible places, explicit conversion reads the formal
+    # coordinates. With places, invert the target's generator exponent.
+    if power is not None:
+        stride = stride * power * pow(_cyclo_power(K), -1, n) % n
+    terms = [(j * stride % n, -a if alternate and j % 2 else a)
+             for j, a in enumerate(c) if a]
+    return K._from_model(_cyclo_fold(terms, n))
 
 
 def _cyclo_lowest(n, c):
@@ -628,16 +698,33 @@ def _cyclo_lowest(n, c):
     return n, tuple([_F(a, D) for a in c])
 
 
+def _cyclo_normalized(x):
+    """Minimal conductor and coefficients in the standard primitive root."""
+    n, c = _cyclo_lowest(_cyclo_order(x._K), x._c)
+    power = _cyclo_power(x._K)
+    if power != 1:
+        c = tuple(_cyclo_fold([(k * power % n, a) for k, a in enumerate(c) if a], n))
+    return n, c
+
+
 def _cyclo_convert(x, K):
     """x of a cyclotomic field in the cyclotomic field K, when it is an element of K (zeta9^3 of
     Q(zeta_3)); None when it isn't, or either field isn't cyclotomic."""
     m, n = _cyclo_order(x._K), _cyclo_order(K)
     if not (m and n):
         return None
-    if _cyclo_maps(x._K, K):
-        return _cyclo_embed(m, x._c, K)
+    if x._K is K:
+        return x
+    power = _cyclo_power(x._K) if _nf_embedded(x._K) and _nf_embedded(K) else None
+    if power is None and n % m:
+        # Without places only formal generator powers identify roots
+        # in a smaller order. There is no numerical choice of root.
+        if m % n or x ** (2 * n if n % 2 else n) != 1:
+            return None
+    if (2 * n if n % 2 else n) % m == 0:
+        return _cyclo_embed(m, x._c, K, power)
     d, c = _cyclo_lowest(m, x._c)
-    return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
+    return _cyclo_embed(d, c, K, power) if n % d == 0 else None
 
 
 def _embedded_convert(x, K):
@@ -694,7 +781,8 @@ def _real_sign(x):
     import math
     size = sum(map(abs, c))
     if size < 2 ** 53:
-        v = math.fsum(a * math.cos(2 * math.pi * k / n) for k, a in enumerate(c) if a)
+        power = _cyclo_power(x._K)
+        v = math.fsum(a * math.cos(2 * math.pi * (k * power % n) / n) for k, a in enumerate(c) if a)
         if abs(v) > size * 2.0 ** -44:
             return 1 if v > 0 else -1
     return _algebraic(x)._cmp(0)
@@ -727,7 +815,7 @@ def _cyclo_pushout(a, b):
     if not (isinstance(a, NumberFieldElement) and isinstance(b, NumberFieldElement)):
         return None
     m, n = _cyclo_order(a._K), _cyclo_order(b._K)
-    if not (m and n) or _cyclo_maps(b._K, a._K):
+    if not (m and n and _nf_embedded(a._K) and _nf_embedded(b._K)) or _cyclo_maps(b._K, a._K):
         return None
     if _cyclo_maps(a._K, b._K):
         return b._K.coerce(a), b
@@ -935,6 +1023,8 @@ class RationalValueMethods:
 
     def __floordiv__(self, other):
         # (in a field the quotient itself, as Sage)
+        if isinstance(self, NumberFieldElement) and _inexact_number(other):
+            return _with_inexact(self, other, "//")
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return self / other
         try:
@@ -944,6 +1034,8 @@ class RationalValueMethods:
         return a / b
 
     def __rfloordiv__(self, other):
+        if isinstance(self, NumberFieldElement) and _inexact_number(other):
+            return _with_inexact(self, other, "//", True)
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return other / self
         try:
@@ -961,6 +1053,11 @@ class RationalValueMethods:
             return NotImplemented
         if _inexact_number(b):
             v = _value_beside(self, b)
+            if type(b) is complex:
+                return b ** complex(v)
+            if type(b) is float and v.parent() is _sa().RDF:
+                from _sage_real import _cpow
+                return _cpow(b, float(v))
             return v.parent()(b) ** v
         if isinstance(b, (int, _F)):
             return _sa().SR(b) ** _sa().SR(self)
@@ -1091,6 +1188,8 @@ class RationalValueMethods:
     def _order(self, other, op):
         import operator
         f = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}[op]
+        if other is None:
+            return f(1, 0)
         try:
             return f(_F(self._rational_()), _F(other._rational_() if isinstance(other, _RationalValue) else other)) if isinstance(other, (int, _F, _RationalValue)) else NotImplemented
         except TypeError:
@@ -1226,9 +1325,10 @@ class ElementMethods:
         if n is None:
             raise NotImplementedError("%r of %r as a symbolic expression is not available in sagebrush yet" % (self, K))
         s = _expr(0)
+        power = _cyclo_power(K)
         for k, c in enumerate(self._c):
             if c:
-                s = s + _expr(c) * exp(_expr(_F(2 * k, n)) * pi * I)
+                s = s + _expr(c) * exp(_expr(_F(2 * (k * power % n), n)) * pi * I)
         return s
 
     def denominator(self):

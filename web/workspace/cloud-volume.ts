@@ -2545,8 +2545,13 @@ export class VolumeSync {
       await journal.moving(drop.map((p) => [p, local.get(p)!, null]));
       for (const p of drop) if (!(await takeAway(p, local.get(p)!))) back.add(p);
       if (back.size) {
-        // (its contents came in meanwhile: they are what the volume had, and go to Trash as any other's)
-        for (const { path, trashed, mark: m } of await this.marks()) if (!trashed && path === m.at && back.has(path) && m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)) await this.files.remove(path, m.sha);
+        // (its contents came in meanwhile: they are what the volume had, and go to Trash as any other's. Written down like any
+        //  other's too: closed just then, it isn't the person who deleted it)
+        for (const { path, trashed, mark: m } of await this.marks()) if (!trashed && path === m.at && back.has(path) && m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)) {
+          const { sha } = m, is = (await this.files.version?.(path)) ?? undefined;
+          if (is !== undefined) { this.taking([[path, is]]); mine.set(path, is); }
+          await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), (r) => r);
+        }
         // (deleted here meanwhile, and perhaps put back, or written since: from now on it's one of the person's own, that the
         //  volume has no more)
         await this.outdated(null, agreed, back);
