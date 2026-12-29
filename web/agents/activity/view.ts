@@ -310,12 +310,11 @@ export function mountActivity(o: ViewOptions): View {
       t.open && button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
       s && button(s.label, s.sure ? `ask ${t.key}` : `end ${t.key}`, () => { if (!s.sure) return stopThing(t); sure = t.key; draw(); win.find(`[data-key="keep ${CSS.escape(t.key)}"]`)?.focus(); }, "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
   }
-  /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is shown, but for
-   *  what has been idle since it was opened more than a day ago. */
+  /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is shown. */
   function group(kind: Thing["kind"], all: Thing[]): Kid {
-    const l = all.filter((t) => t.kind === kind), { rest, idle } = shownAll.has(kind) ? { rest: [], idle: false } : foldOf(l, sure);
+    const l = all.filter((t) => t.kind === kind), rest = shownAll.has(kind) ? [] : foldOf(l);
     return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...l.filter((t) => !rest.includes(t)).map(thing),
-      rest.length > 0 && button(`${rest.length} more${idle ? ", idle for more than a day" : ""}`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
+      rest.length > 0 && button(`${rest.length} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
   }
   /** The commands agents left running: those with a name a person can read, then one line for the others and for those that
    *  have printed nothing for hours. */
