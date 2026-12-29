@@ -3176,7 +3176,8 @@ for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
   b.addEventListener("pointerdown", (e) => { if (fbReq && e.isTrusted && performance.now() >= fbReq.armedAt) press(); });
   b.addEventListener("keydown", (e) => { if (fbReq && e.isTrusted && !e.repeat && (e.key === "Enter" || e.key === " ") && performance.now() >= fbReq.armedAt) press(); });
   // (a finger leaves the button as it's lifted, before the click comes, and one that moved off it is lifted there still)
-  b.addEventListener("pointerup", (e) => { const r = b.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) lifted = true; else release(); });
+  // (where it was lifted is asked of the browser, as it decides the click: at the edges and round corners the box says another thing)
+  b.addEventListener("pointerup", (e) => { if (b.contains(document.elementFromPoint(e.clientX, e.clientY))) lifted = true; else release(); });
   b.addEventListener("pointerleave", () => { if (!lifted) release(); });
   for (const ev of ["pointercancel", "blur"]) b.addEventListener(ev, release);
   b.addEventListener("click", (e) => {
