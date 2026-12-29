@@ -350,27 +350,48 @@ def ground(size=20, height=None, color=_GRASS, kind="island", **options):
     colors.append(tone(0.0, 0.0, 0.0))
     # (rings that go outwards on a surface seen from above run the other way round)
     B.add("ground", verts, [tuple(reversed(q)) for q in faces], color, colors)
-    # below the rim: the island's earth, or the disk's flat underside
+    # below the rim: the island's earth, or the disk's flat underside, always below the grass, however deep its valleys
     verts, faces = [], []
     if island:
         n = 24
+        # (how far the earth is moved down: `under` is a depth it surely has, unmoved, at a part r of the way to the coast;
+        # out there it takes part in the move only by `share`, since it hangs on the rim)
+        deeper = 0.0
+        under = ((1.0, 0.014), (0.90, 0.056), (0.66, 0.114), (0.33, 0.166), (0.0, 0.205))
+        for (_, down), ring in zip(rows[:-1], rings):
+            for (x, y, z), a in zip(ring, far):
+                deep = -z - down * drop  # (the depth of the valley here, without the rim's own bend)
+                if deep <= 0:
+                    continue
+                r = min(0.999, 1.01 * math.hypot(x, y) / (R * a))
+                k = next(k for k in range(4) if r >= under[k + 1][0])
+                (r1, d1), (r0, d0) = under[k], under[k + 1]
+                there = d0 + (d1 - d0) * (r - r0) / (r1 - r0)
+                deeper = max(deeper, (deep + (0.01 - there) * size) / min(1.0, (1 - r) / 0.10))
+        deeper = max(deeper, -level(0.0, 0.0, 0.0) - 0.19 * size)
         rim, rings = rings[-1], []
         for r, down in ((0.975, 0.062), (0.72, 0.125), (0.36, 0.182)):
             ring = []
             for i in range(n):
                 a, w = angles[2 * i], far[2 * i]
                 q = R * r * w * chance.between(0.93, 1.05)
-                ring.append((q * math.cos(a), q * math.sin(a), -size * down * chance.between(0.92, 1.08)))
+                ring.append((q * math.cos(a), q * math.sin(a), -size * down * chance.between(0.92, 1.08) - deeper))
             rings.append(ring)
-        _rings(verts, faces, rings, end=(0.0, 0.0, -0.205 * size))
+        _rings(verts, faces, rings, end=(0.0, 0.0, -0.205 * size - deeper))
         # (up to the rim, which has twice as many points)
         k = len(verts)
         verts += rim
         faces += [(i, k + 2 * i, k + 2 * i + 1, k + (2 * i + 2) % m, (i + 1) % n) for i in range(n)]
         B.add("earth", verts, [tuple(reversed(q)) for q in faces], _EARTH, flat=True)
     else:
-        verts = rings[-1] + [(0.0, 0.0, -drop)]
-        faces = [((i + 1) % m, i, m) for i in range(m)]
+        low = min(0.0, level(0.0, 0.0, 0.0), *(p[2] for ring in rings[:-3] for p in ring)) - drop
+        verts = list(rings[-1])
+        if low < -drop:  # (sides from the rim down to the base)
+            verts += [(x, y, low) for x, y, _ in verts]
+            faces = [(i, i + m, (i + 1) % m + m, (i + 1) % m) for i in range(m)]
+        k = len(verts)
+        faces += [(k - m + (i + 1) % m, k - m + i, k) for i in range(m)]
+        verts.append((0.0, 0.0, low))
         B.add("underside", verts, faces, _EARTH, flat=True)
     return B.done()
 
@@ -758,7 +779,7 @@ def person(height=1.75, pose="stand", color=_SHIRT, **options):
     skin, shirt, trousers, shoes, hair = (([], []) for _ in range(5))
     sit = pose == "sit"
     # (all in parts of the height; hip: the height of the hip joints)
-    hip = 0.075 if sit else 0.475
+    hip = 0.047 if sit else 0.475
     back = 0.05 if sit else 0.0  # sitting, the back leans a little
 
     def at(y, z):  # a point of the upper body, z above the hips
@@ -787,17 +808,20 @@ def person(height=1.75, pose="stand", color=_SHIRT, **options):
     def edge(b, c):  # how high the hair's edge is on the unit ball, in the direction (.., b, c)
         front = 0.5 - 0.5 * b / math.sqrt(max(1e-9, 1 - c * c))  # 1 in front, 0 at the back
         return -0.66 + 1.24 * min(1.0, max(0.0, front)) ** 1.4
-    points, triangles = _ball(2)
-    n = len(skin[0])
+    points, triangles = _ball(3)
+    n, hidden = len(skin[0]), set()
     for a, b, c in points:
-        q = 0.88 * r if c > edge(b, c) + 0.14 else r  # (well inside the hair)
+        q = r
+        if c > edge(b, c) + 0.14:  # (well inside the hair)
+            q = 0.88 * r
+            hidden.add(len(skin[0]) - n)
         skin[0].append((H * 0.94 * q * a, H * (y + 0.97 * q * b), H * (z + 1.12 * q * c)))
-    skin[1].extend(tuple(n + i for i in f) for f in triangles)
+    skin[1].extend(tuple(n + i for i in f) for f in triangles if not hidden.issuperset(f))
     rings = []
-    for q, big in ((0.0, 1.05), (0.42, 1.10), (0.82, 1.09)):  # (from its edge to the crown of the head)
+    for q, big in ((0.0, 1.04), (0.34, 1.085), (0.72, 1.09), (0.94, 1.09)):  # (from its edge to the crown of the head)
         ring = []
-        for i in range(12):
-            a = 2 * math.pi * i / 12
+        for i in range(14):
+            a = 2 * math.pi * i / 14
             low = edge(math.sin(a), 0.0)
             s = low + (1 - low) * q
             c = math.sqrt(1 - s * s)
