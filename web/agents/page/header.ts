@@ -11,7 +11,7 @@ import { chooseLinuxAgent } from "./linux";
 import { noAgent } from "./no-agent";
 import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
+import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). `rest`: words still
@@ -92,7 +92,7 @@ export function renderHeader() {
   } else if (otherTabLive) {
     whoText(who, "", "Claude", "in another tab");
   } else if (goneHere(current())) {
-    whoText(who, linuxAsked() ? "wait" : "", goneHere(current())!, linuxAsked() ? "in your browser" : "can't be used here now");
+    whoText(who, linuxAsked() && !linuxMoves() ? "wait" : "", goneHere(current())!, linuxMoves() ? "in another tab" : linuxAsked() ? "in your browser" : "can't be used here now");
   } else if (noAgent(current())) {
     whoText(who, "", "Choose an agent", "");
   } else if (inert(current())) {
@@ -124,7 +124,7 @@ export function renderHeader() {
     : pairing && pairing.state === "paired"
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
     : goneHere(current())
-    ? `${esc(goneHere(current())!)} in your browser can't be used here now, so nothing is sent. ${keptWhere()}`
+    ? `${esc(goneHere(current())!)} in your browser ${linuxMoves() ? "runs in Linux, which is open in another tab of this browser" : "can't be used here now"}, so nothing is sent. ${keptWhere()}`
     : noAgent(current())
     ? `Nobody answers in this chat yet. ${keptWhere()}`
     : inert(current())
