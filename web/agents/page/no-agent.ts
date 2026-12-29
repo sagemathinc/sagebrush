@@ -40,7 +40,7 @@ hooks.headerRender.push((t) => {
   }
   // (out of sight: who is signed in isn't named there meanwhile)
   if (!on) { if (at.dataset.key) { at.dataset.key = ""; at.replaceChildren(); } return; }
-  const host = !hostsOffered() ? "" : hostRecords().length ? "choose a host" : "add a host";
+  const host = !hostsOffered() ? "" : hostRecords().length ? "choose a computer" : "connect a computer";
   // (somebody signed in whom Claude and Codex in the browser aren't open to: why they aren't among the ways)
   const words = linuxInvitation(), key = `${host}\n${words}`;
   if (at.dataset.key === key) return;

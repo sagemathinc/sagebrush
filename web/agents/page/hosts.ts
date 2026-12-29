@@ -427,7 +427,7 @@ hooks.headerRender.push(() => {
     // (the ones there are first: a chat of this browser's can't move to one)
     const rest = [...row.childNodes];
     for (const h of hostAgents?.ours() ?? []) way(`New chat on ${h.name}`, () => hostAgents?.create(h.id));
-    way("Add a host…", openHostsDialog);
+    way("Connect a computer…", openHostsDialog);
     row.append(...rest);
   }
   // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)
@@ -436,7 +436,7 @@ hooks.headerRender.push(() => {
   // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
   if (!hostsOffered()) return;
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
-  entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
+  entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Computer", "Connect a computer, and the ones you have", "sb-hosts-plus");
 });
 
 // (copies that couldn't be deleted as their host was forgotten go at the page's next start: here in the classic UI, by
