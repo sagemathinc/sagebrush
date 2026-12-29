@@ -460,9 +460,13 @@ async function main() {
         if (cell?.type === "code" && x.outputs?.length && from && from !== codeMark(code)) this.old[x.id] = [from, resultMark(x)];
       }
     }
+    /** …kept before the copy is written, beside what was kept: a page left just then has the new code there, and its result known
+     *  as older. Kept too early it does no harm: it counts only with that result and other code. After it, only what holds now. */
+    private keepOldFirst() { const key = keyOf(this.f); rememberOld(key, { ...oldResults()[key], ...this.old }); }
     /** the reader's copy, made once; tried again at the next change where their files weren't open */
     make(doc: any): Promise<unknown> {
       this.noteOld(doc);
+      if (!this.making) this.keepOldFirst();
       return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; rememberOld(keyOf(this.f), this.old); yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
     }
     async save(doc: any) {
@@ -488,6 +492,7 @@ async function main() {
           if (was && was !== c.at && (await c.ws.stat(was))) $("#status").textContent = this.apart = `What you typed is saved in a copy of its own, ${c.at}. Your copy from before is still at ${was}.`;
         } else {
           const { rev: _r, id: _i, ...rest } = doc;
+          this.keepOldFirst();
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
           rememberOld(keyOf(this.f), this.old);
           if (this.unsaved && store === this) yours(this.f, this.copy.at);

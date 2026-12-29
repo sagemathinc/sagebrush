@@ -391,6 +391,15 @@ try {
   await until(`!document.querySelectorAll("#nb .cell")[3].matches(".running, .queued, .stale")`, 120000); await sleep(1500); await saved("print(1)");
   await four();
   ok((await stale()) === "00000", "…nor when opened again, nor one run since", await stale());
+  // (left just as the change is saved: from the copy's own write on, nothing more is kept)
+  await ev(`(() => { const set = Storage.prototype.setItem; window.wrote = 0; for (const m of ["put", "add"]) { const f = IDBObjectStore.prototype[m]; IDBObjectStore.prototype[m] = function (...a) { if (!window.wrote++) Storage.prototype.setItem = () => {}; return f.apply(this, a); }; } return !!set; })()`);
+  await caret(0, 7); await send("Input.insertText", { text: "+2" });
+  const gone = await saved("print(1+2)") && await ev(`window.wrote > 0`);
+  await four();
+  ok(gone && (await code())[0] === "print(1+2)" && (await stale()) === "10000", "left as the change is being saved: its old result is still stale when it's opened again", [gone, await stale(), await code()]);
+  await caret(0, 9);
+  for (let i = 0; i < 2; i++) await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await saved('"print(1)"');
   // (changed and run again, and left before the interpreter is there: what it shows is still the old code's)
   const held = await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(HTMLIFrameElement.prototype, "src", { set() {} });` });
   await four();
