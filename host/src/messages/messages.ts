@@ -515,6 +515,8 @@ export function openMessages(o: MessagesOptions) {
     held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => entry(conversation)?.handle,
+    /** whether its name is of this host's making, and nobody's choice */
+    isAuto: (conversation: string) => !!entry(conversation)?.auto,
     tagsOf: (conversation: string) => entry(conversation)?.tags ?? [],
     /** the conversations with that handle that a scope reaches: host, or group:<tag> */
     agentsNamed: (handle: string, scope: string) => (scope === "host" ? named(handle) : scope.startsWith("group:") ? named(handle, [scope.slice(6)]) : []),
