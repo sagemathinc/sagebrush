@@ -49,6 +49,22 @@ await rig("agents-notebook-phone", async (K) => {
   }
   if (process.env.SHOTS) for (const [w, h] of [[667, 375], [844, 390]]) { await K.size(w, h, true); await sleep(300); await K.shot(`phone-${w}`); }
 
+  // ---- narrow: Run stale, Auto and the language are in ⋯, and work there; wide: in the bar
+  for (const [width, font] of [[320, ""], [320, "DejaVu Sans"], [390, ""], [390, "DejaVu Sans"], [1280, ""]]) {
+    await K.size(width, width < 500 ? 640 : 800, width < 500);
+    await P.ev(`(document.querySelector("#wide-font").textContent = ${js(font ? `* { font-family: "${font}" !important; }` : "")}, document.activeElement?.blur(), true)`); await sleep(400);
+    const PANE = `document.querySelector("#artifacts .pane-host:not([hidden])")`, MORE = `[...document.querySelectorAll('[data-nb="moremenu"]')].at(-1)`;
+    const bar = await P.ev(`(() => { const l = [...${PANE}.querySelector(".hnb-bar").children].filter((e) => e.offsetWidth && !e.classList.contains("sp")); return { rows: new Set(l.map((e) => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2) / 12))).size, in: l.map((e) => e.dataset.nb ?? "search").join() }; })()`);
+    await K.shot(`bar-${width}${font ? "-dejavu" : ""}`);
+    if (width > 500) { ok(bar.in === "runall,add,runstale,autorun,search,mode,filebtn,morebtn" || bar.in === "runall,runstale,autorun,search,mode,filebtn,morebtn", `${width} wide: Run stale, Auto and the language are in the bar`, bar); continue; }
+    await P.ev(`(${PANE}.querySelector('[data-nb="morebtn"]').click(), true)`); await sleep(150);
+    const menu = await P.ev(`(() => { const m = ${MORE}, r = m.getBoundingClientRect(); return { open: !m.hidden, fits: r.left >= 0 && r.right <= innerWidth, has: [...m.querySelectorAll('.sbnb-narrow [data-nb]')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.right <= r.right; }).map((e) => e.dataset.nb).join() }; })()`);
+    await K.shot(`bar-${width}${font ? "-dejavu" : ""}-menu`);
+    const lang = await P.ev(`(() => { const s = ${MORE}.querySelector('[data-nb="mode"]'), was = s.value, ask = window.confirm; window.confirm = () => true; for (const v of ["sage", was]) { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); if (${PANE}.querySelector(".cell").closest(".sbnb") === null || s.value !== v) return "not " + v; } window.confirm = ask; return "ok"; })()`);
+    await P.ev(`(${PANE}.querySelector('[data-nb="morebtn"]').click(), true)`);
+    ok(!/runstale|autorun|mode/.test(bar.in) && bar.rows <= 2 && menu.open && menu.fits && menu.has === "runstale,autorun,mode" && lang === "ok", `${width} wide${font ? `, in ${font}` : ""}: Run stale, Auto and the language are in ⋯, and the bar has at most two rows`, { bar, menu, lang });
+  }
+
   // ---- its computer away and back: the notebook can only be read meanwhile, and its cells stay where they are
   await K.size(390, 780, true); await P.ev(`(document.activeElement?.blur(), true)`); await sleep(300);
   const NB = `document.querySelector("#artifacts .pane-host:not([hidden]) .sbnb")`, only = (is) => K.seen(`${NB}?.classList.contains("readonly") === ${is}`, 30_000);

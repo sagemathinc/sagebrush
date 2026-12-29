@@ -42,7 +42,7 @@ export const BAR_TEXT = {
 /** The toolbar's menus (File, and ⋯): under their button, within the window. `signal`: its listeners end with it (a
  *  toolbar that goes away with its notebook). */
 export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal) {
-  const available = () => [...menu.querySelectorAll<HTMLElement>("button:enabled, a[href]")].filter(x => !x.closest("[hidden]"));
+  const available = () => [...menu.querySelectorAll<HTMLElement>("button:enabled, select:enabled, a[href]")].filter(x => !x.closest("[hidden]"));
   menu.tabIndex = -1; // Escape still belongs to the menu when all its commands are disabled.
   const toggle = (open = menu.hidden) => {
     menu.hidden = !open;
@@ -112,6 +112,26 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
   });
   return toggle;
 }
+
+/** In a narrow pane (a phone), Run stale, Auto and the language are in ⋯, at its top, and back in the bar in a wide one:
+ *  the same controls, moved. `signal`: its observer ends with it. */
+export function narrowBar(T: NotebookBar, signal?: AbortSignal) {
+  const row = (text: string, control: HTMLElement) => { const l = h("label", { className: "sbnb-row" }); l.append(h("span", { textContent: text }), control); return l; };
+  const box = h("div", { className: "sbnb-narrow", hidden: true }), search = T.search.parentElement!;
+  let narrow = false;
+  const size = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width, now = width < NARROW;
+    if (!width || now === narrow) return;
+    narrow = now;
+    box.hidden = !now;
+    if (now) box.replaceChildren(T.runStale, row("Reruns", T.autorun), row("Language", T.mode), h("hr"));
+    else { search.before(T.runStale, T.autorun); T.fileBtn.before(T.mode); }
+  });
+  T.moreMenu.prepend(box);
+  size.observe(T.bar);
+  signal?.addEventListener("abort", () => size.disconnect());
+}
+const NARROW = 480;
 
 const autoPlain = (opt: HTMLOptionElement) => opt.textContent!.replace(/^Auto /, "");
 /** Auto's list closed: the chosen time says "Auto 10 s". */
@@ -366,6 +386,8 @@ const CSS = `
 .sbnb-menu { position: fixed; z-index: 1000; min-width: 210px; background: var(--nbb-cell); border: 1px solid var(--nbb-line); border-radius: 8px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--nbb-fg); }
 .sbnb-menu button, .sbnb-menu a { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 18px; border: 0; border-radius: 5px; background: none; padding: 5px 10px; text-align: left; font: inherit; font-size: 14px; color: var(--nbb-fg); text-decoration: none; cursor: pointer; }
 .sbnb-menu button:hover, .sbnb-menu button:focus, .sbnb-menu a:hover, .sbnb-menu a:focus { background: var(--nbb-code); outline: none; }
+.sbnb-menu .sbnb-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 3px 4px 3px 10px; font-size: 14px; }
+.sbnb-menu .sbnb-row select { font: inherit; border: 1px solid var(--nbb-line); background: var(--nbb-cell); color: var(--nbb-fg); border-radius: 6px; padding: 5px 8px; min-width: 8.5em; }
 .sbnb-menu hr { border: 0; border-top: 1px solid var(--nbb-line); margin: 4px 0; }
 .sbnb-menu .danger { color: var(--nbb-err); }
 .sbnb-menu button[aria-pressed="true"]::after, .sbnb-menu button[aria-checked="true"]::after { content: "✓"; color: var(--nbb-accent); }
