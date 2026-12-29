@@ -122,3 +122,17 @@ export interface Notebook {
   resize(): void;
   destroy(): void;
 }
+
+/** The interpreter of a notebook of the Agents page (page-kernel.ts). */
+export type PageKernel = {
+  kernel: any;
+  /** the person's Run, before it runs: a permission given since this interpreter started takes effect in a new one */
+  beforeRun(): void;
+  /** what it wrote so far is kept (or was refused) */
+  settled(): Promise<void>;
+  /** it isn't in view any more: a question it has open closes, unanswered */
+  hidden(): void;
+  /** File's Permissions…, for a notebook of this browser */
+  permissions: (() => void) | null;
+  dispose(): void;
+};

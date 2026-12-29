@@ -5,7 +5,8 @@
 //
 // Also in:  {files: [[path, bytes]]}   the page's saved files, as the worker starts
 //           {fsDir: path, present}     a workspace directory created or removed
-//           {fsPut: path, data, tok?}  a file uploaded (data) or deleted (null) in the page (tok: its version's, the journal's)
+//           {fsPut: path, data, tok?, after?}  a file uploaded (data) or deleted (null) in the page (tok: its version's, the
+//                                       journal's; after: the last of Python's changes, by its `n`, that the page had by then)
 //           {fsWrite: {epoch, state, trees}}  what this document may change (confinement phase 2: below)
 //           {fsAskable: true}          the page answers a change a run waits on ({fsAsk} below); else refused at once
 //           {mount: [[path, {url, sha256, size}]]}  a shared collection's files,
@@ -18,7 +19,8 @@
 //                                       (the defaults): required before any run, and
 //                                       accepted once; never from a document, a URL
 //                                       or user code (plan-ff-limits r3)
-// Also out: {fsChanged: path, data}   Python wrote (data) or deleted (null) a file
+// Also out: {fsChanged: path, data, n?}  Python wrote (data) or deleted (null) a file (n: which of its changes, counted for
+//                                       a page that keeps folders too, {fsFolders}; an {fsRename} has it as well)
 //           {fsRefused: path, what, why}  a change refused (why: "refused", or "changed"; ready's `epoch`: its shared word)
 //           {fsAsk: {key, id, path, what, epoch}, buffer}  a change refused, asked while the run waits on buffer (below)
 //           {fsRename: {from, to, changes}}  a rename, every path it moves, as one change
@@ -70,7 +72,7 @@ wasmAsset("SKLTREE", __SB_SKLTREE_HASH__);
 import "../build/cli/lib-meta.gen.js";
 import { chunkUrls, onChunkInstalled, onOfflineMissing, prefetchFiles, prefetchMode } from "./lib-lazy";
 import { fetchMoving } from "./stall-fetch.js";
-import { __hooks, load as loadFiles, mount, mediate, put as putFile, putDir, scratch, setWritable, startIn } from "./shims/fs";
+import { __hooks, load as loadFiles, mount, mediate, put as putFile, stale, putDir, scratch, setWritable, startIn } from "./shims/fs";
 import { relayChannel } from "./file-relay";
 import { consumeCtrlC } from "../src/runtime/interrupt";
 import { listingEpoch } from "../src/runtime/listing-epoch";
@@ -98,6 +100,10 @@ import { brokerFetcher, BROKER_WAIT_MS } from "./broker-fetch";
 // library, under /$pyjs, is not a file of the notebook.)
 let reads = new Set<string>(), missing = new Set<string>(), writes = new Set<string>(), sources = new Set<string>();
 const mine = (p: string) => !p.startsWith("/$pyjs");
+// (a document that came from elsewhere, which the page gives none of its files till the person lets it
+// ({filesWithheld: boolean}): what its code looked for in vain is told with the run's `done`, so the page can ask)
+let withheld = false, looked = new Set<string>(), ownDir = "/";
+const look = (p: string) => { if (mine(p) && !scratch(p) && looked.size < 1000) looked.add(p); };
 // Module source is a stale-only dependency. Never treat a search as a data read:
 // putting a Python file in the workspace must not cause code to run.
 const moduleDeps = new WeakMap<object, CachedModule>();
@@ -219,6 +225,8 @@ R.loader.load = (name: string, from?: any) => {
     // Only without a regular module can a directory alone supply a
     // namespace package, including a missing parent of a dotted import.
     if (m === null || m.$ns) for (const dir of namespaceDirs) imports.add(dir);
+    // (a module not found beside a notebook whose files are withheld: looked for there)
+    if (m === null && withheld) for (const end of [".py", ""]) look(`${ownDir === "/" ? "" : ownDir}/${name.split(".")[0]}${end}`);
     if (m && imports.size) {
       const root = name.split(".")[0];
       moduleDeps.set(m, { root, paths: [...imports], uses: [...roots] });
@@ -352,6 +360,7 @@ const session = notebookSession((m) => postMessage(m), {
       imports = new Set();
       roots = new Set();
       reads = new Set();
+      looked = new Set();
       missing = new Set();
       writes = new Set();
       sources = new Set();
@@ -368,6 +377,7 @@ const session = notebookSession((m) => postMessage(m), {
         ...(roots.size ? { roots: [...roots] } : {}),
         ...(cacheChanged ? { moduleCache: cachedModules() } : {}),
         ...(missing.size ? { found: [...reads].filter((p) => !missing.has(p)) } : {}),
+        ...(looked.size ? { looked: [...looked] } : {}),
         ...(sources.size ? { sources: [...sources] } : {}),
         ...(refused.size ? { refused: [...refused.keys()] } : {}),
         ...(usedNames.size ? { mods: [...usedNames] } : {}),
@@ -375,7 +385,7 @@ const session = notebookSession((m) => postMessage(m), {
         ...(evictedNames.size ? { evicted: [...evictedNames] } : {}),
       };
       cacheChanged = false;
-      return { ...(replayEnv.end() as any), ...(reads.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || usedNames.size || evictedNames.size ? { files } : {}) };
+      return { ...(replayEnv.end() as any), ...(reads.size || looked.size || writes.size || sources.size || imports.size || roots.size || files.moduleCache || refused.size || usedNames.size || evictedNames.size ? { files } : {}) };
     },
   },
 });
@@ -385,8 +395,14 @@ __hooks.changed = (path, data) => {
   if (policySet && held?.state !== "on" && scratch(path)) return;
   if (mine(path)) writes.add(path);
   if (path.endsWith(".py")) changedModules.add(path);
-  postMessage({ fsChanged: path, data });
+  postMessage({ fsChanged: path, data, ...numbered([path]) });
 };
+// What Python did to a path since the page last heard stands: a file on its way here from before that is passed over, and the
+// page, which hears of the change next, settles the two (web/notebook/page-kernel.ts).
+let changeCount = 0;
+const changeAt = new Map<string, number>();
+const numbered = (paths: string[]) => { if (!keepsFolders) return {}; changeCount++; for (const p of paths) changeAt.set(p, changeCount); return { n: changeCount }; };
+const outdated = (path: string, after: unknown) => typeof after === "number" && (changeAt.get(path) ?? 0) > after;
 // (a change refused: the page shows its prompt for that path; `why` "changed": the permissions changed meanwhile)
 __hooks.refused = (path, what, why) => postMessage({ fsRefused: path, what, why });
 // A change outside what this document may change, asked of the person while the run waits (the write-wait design, SEC
@@ -401,7 +417,7 @@ __hooks.refused = (path, what, why) => postMessage({ fsRefused: path, what, why 
 // prompt go on as before), nor before the holder says it answers them ({fsAskable: true}: the notebook page only).
 const ASK_MAX = 96 * 1024;
 const ASK_TAG = Math.random().toString(36).slice(2, 10);
-let askCount = 0, asking = false, askRun: number | null = null, askable = false;
+let askCount = 0, asking = false, askRun: number | null = null, askable = false, keepsFolders = false;
 __hooks.ask = (path, what) => {
   if (!askable || !epochWord || !policySet || asking || askRun === null || !(R.INTR.buffer instanceof SharedArrayBuffer)) return "unavailable";
   asking = true;
@@ -424,6 +440,9 @@ __hooks.ask = (path, what) => {
     asking = false;
   }
 };
+// (where its files are withheld: whether one it doesn't have is there, asked the same way before it makes one. Where a run
+// can't wait for the answer, the page keeps no such file, and says so)
+const unseen = (path: string) => __hooks.ask!(path, "new") === "denied";
 // What this document may change (confinement phase 2, write trees; design: PACKET-r3, the correctness review's and the hardening review's DESIGN
 // CLEAR): the page sends {fsWrite: {epoch, state, trees}} before anything runs, and again at every change of it.
 // - One word shared with whoever holds this worker (the page, or the runner's frame) holds only the epoch: the holder
@@ -444,6 +463,7 @@ __hooks.source = (origin) => sources.add(origin);
 __hooks.read = (path, origin, missed) => {
   if (mine(path)) {
     if (missed && !reads.has(path)) missing.add(path);
+    if (missed && withheld) look(path);
     if (!missed) missing.delete(path);
     reads.add(path);
   }
@@ -578,6 +598,18 @@ self.onmessage = async (ev: MessageEvent) => {
   // read-only with it): a policy of off or on, at the next epoch, taken as {fsWrite} is)
   // (the page can answer a change a run waits on (the notebook page's prompt): asked only once it says so; any other
   // holder (an agent's run, the LaTeX editor's) never answers one, and its refusals go on as before, at once)
+  if (typeof m.filesWithheld === "boolean") {
+    withheld = m.filesWithheld;
+    __hooks.looked = withheld ? look : null;
+    __hooks.unseen = withheld ? unseen : null;
+    return;
+  }
+  // (this page keeps folders too, those made, removed and renamed; another isn't told of them)
+  if (m.fsFolders === true) {
+    keepsFolders = true;
+    __hooks.folder = (path, present) => { if (mine(path) && !scratch(path)) postMessage({ fsFolder: path, present }); };
+    return;
+  }
   if (m.fsAskable === true) {
     askable = true;
     return;
@@ -591,10 +623,10 @@ self.onmessage = async (ev: MessageEvent) => {
     if (!policySet) {
       policySet = true;
       // (a rename told as one change, which the page admits whole: only to a page that keeps this document's files)
-      __hooks.renamed = (from, to, changes) => {
+      __hooks.renamed = (from, to, changes, dirs) => {
         const sent = held?.state === "on" ? changes : changes.filter(([p]) => !scratch(p));
         for (const [p] of sent) if (mine(p)) writes.add(p);
-        if (sent.length) postMessage({ fsRename: { from, to, changes: sent } });
+        if (keepsFolders && dirs.length ? !(scratch(from) && scratch(to)) : sent.length) postMessage({ fsRename: { from, to, changes: sent, ...(keepsFolders ? { dirs } : {}) }, ...numbered(sent.map(([p]) => p)) });
       };
     }
     if (!pol) { held = pending = null; return; } // (malformed: fail closed until a good one is adopted)
@@ -613,6 +645,7 @@ self.onmessage = async (ev: MessageEvent) => {
     const d = startDirOf(m.startDir);
     if (d === null) return;
     startIn(d);
+    ownDir = d;
     const sys = R.importModule("sys");
     if (sys.path[0] !== d) sys.path.unshift(d);
     return;
@@ -653,9 +686,13 @@ self.onmessage = async (ev: MessageEvent) => {
   }
   if (m.files) {
     for (const p of m.folders ?? []) putDir(p, true);
-    return loadFiles(m.files);
+    loadFiles(m.files.filter(([p]: [string]) => !outdated(p, m.after)));
+    if (m.given !== undefined) postMessage({ filesGiven: m.given });
+    return;
   }
+  if (m.fsStale !== undefined) return stale(m.fsStale);
   if (m.fsPut !== undefined) {
+    if (outdated(m.fsPut, m.after)) return;
     if (m.fsPut.endsWith(".py")) changedModules.add(m.fsPut);
     return putFile(m.fsPut, m.data, typeof m.tok === "string" ? m.tok : undefined);
   }

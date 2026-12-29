@@ -492,6 +492,14 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e3({ type: "model_prep", state: "load", text: "Loading onto the GPU", frac: 0.57 });
   const preps = tp.parts.filter((p) => p.kind === "prep");
   check(preps.length === 1 && preps[0].state === "load" && preps[0].frac === 0.57 && !tp.parts.some((p) => p.kind === "thinking"), "model_prep: one card per turn, replaced in place, nothing in Thinking", tp.parts);
+  // (Linux getting ready in this tab: when it last said something new is the event's time, which a computer's log says too)
+  {
+    const lx = (time, more = {}) => { const t = newThread("lx", "x"); for (const [i, d] of [{ type: "turn_started" }, { type: "model_prep", state: "load", step: "linux", text: "Starting Linux", ...more }].entries()) apply(t, { seq: i + 1, turn_id: "t", ...d }, time); return t.entries.find((x) => x.kind === "turn").parts.find((x) => x.kind === "prep"); };
+    const bad = '1"><img src=x onerror=alert(1)>', p = lx(bad), html = [prepHtml(p), prepHtml({ ...p, linux: { ...p.linux, at: bad } }), prepHtml(p, false, bad)].join("");
+    check(!/<img|onerror/.test(html) && /data-at="\d+"/.test(html), "Linux's card: a time that isn't a number stays out of the page", html.slice(0, 300));
+    const said = (ms, more) => /prep-quiet"( hidden)?><span role="status">([^<]*)/.exec(prepHtml(lx(Date.now() - ms, more), false, Date.now())).slice(1);
+    check(said(25_000)[1] === "Nothing has moved for 20 seconds." && said(25_000, { slow: true })[0] === " hidden" && said(75_000, { slow: true })[1] === "This step has taken 70 seconds so far. On a slow connection or device it can take some minutes.", "…nothing new for 20 seconds is said; at a step that says nothing for long, not before a minute, and what it may be", [said(25_000), said(25_000, { slow: true }), said(75_000, { slow: true })]);
+  }
   e3({ type: "model_prep", state: "bogus", text: "x" });
   e3({ type: "model_prep", state: "load", text: "x", frac: 7 });
   check(tp.parts.filter((p) => p.kind === "prep").length === 1 && tp.parts.find((p) => p.kind === "prep").frac === undefined, "model_prep: an unknown state is ignored, a fraction outside 0..1 dropped");
