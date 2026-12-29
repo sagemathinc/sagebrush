@@ -69,12 +69,14 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
     if (x?.rev !== undefined && (e.kind === "folder" || e.rev !== x.rev)) refuse("conflict", p + " was changed");
     return e;
   };
+  // (`updated`: as the workspace has it, of an entry written or moved, into Trash and out of it too)
+  let changed = 0;
   const move = (from, to, trashed) => {
     folders(to);
     for (const e of [entries.get(from), ...under(from)]) {
       entries.delete(e.path);
       const n = { ...e, path: to + e.path.slice(from.length) };
-      if (e.path === from) { delete n.trashed; if (trashed) n.trashed = trashed; }
+      if (e.path === from) { delete n.trashed; if (trashed) n.trashed = trashed; n.updated = ++changed; }
       entries.set(n.path, n);
     }
     return entries.get(to);
@@ -109,7 +111,7 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
     async write(p, content, { base, expect } = {}) {
       const e = same(p, expect && { ...expect, rev: base });
       if (e.remote) refuse("missing", p + " is in Cloud");
-      const n = { ...e, bytes: content, sha256: shaOf(content), rev: e.rev + 1, olds: [...(e.olds ?? []), e.bytes] }; // (the file's earlier versions, as the workspace keeps them)
+      const n = { ...e, bytes: content, sha256: shaOf(content), rev: e.rev + 1, updated: ++changed, olds: [...(e.olds ?? []), e.bytes] }; // (the file's earlier versions, as the workspace keeps them)
       entries.set(p, n);
       return { entry: n, rev: n.rev };
     },
@@ -712,6 +714,52 @@ const CASES = {
       await a.sync(), await b.sync(), await a.sync();
       return state(want, [a, b]);
     }]))))),
+  // (what the person deletes stays deleted, whatever a sync here was about to do to that file)
+  ...Object.fromEntries([true, false].flatMap((listOnly) => ["put back as it was", "written anew"].map((there) =>
+    [`a file fetched again and deleted here, changed there and ${there}, this sync cut off before it says so of the one in Trash${listOnly ? "" : ", what is new being fetched whole"}: it stays deleted`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly });
+      await b.make("x", "old"), await b.sync(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await a.fetch("x", "old"), await a.ws.remove("/x");
+      await b.write("x", "new"), await b.sync(), await a.cut("mark");
+      await b.write("x", there === "written anew" ? "newer" : "old"), await b.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state(there === "written anew" ? { x: "newer" } : {}, [a, b]);
+    }]))),
+  ...Object.fromEntries([true, false].flatMap((listOnly) => ["", ", which was changed there since"].map((since) =>
+    [`a file put back there${since}, fetched and deleted here; and the page that had taken it off before syncs${listOnly ? "" : ", what is new being fetched whole"}: it stays deleted`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly }), first = a.vs;
+      await b.make("x", "old"), await b.sync(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await b.ws.remove("/x"), await b.sync();
+      if ((await first.sync()).state !== "idle" || a.ws.entries.has("/x")) return "x isn't taken off";
+      const text = since ? "new" : "old";
+      for (const e of [...b.ws.trash()]) await b.ws.restore(e.path);
+      if (since) await b.write("x", text);
+      await b.sync(), a.again(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await a.fetch("x", text), await a.ws.remove("/x");
+      const pending = await first.pending?.();
+      if ((await first.sync()).state !== "idle") return "the first page's sync fails";
+      await b.sync(), await first.sync();
+      return state({}, [a, b]) ?? (pending && !JSON.stringify(pending).includes('"x"') ? `not waiting to be sent: ${JSON.stringify(pending)}` : null);
+    }]))),
+  ...Object.fromEntries([["x", ["x"]], ["f", ["f/x", "f/y"]]].flatMap(([d, l]) => l.map((_, i) => i + 1).flatMap((n) => [true, false].map((listOnly) =>
+    [`${l.length > 1 ? "a folder" : "a file"} deleted there, put back from Trash here once the sync that takes it off is cut off at ${n} of ${l.length}, fetched just then${listOnly ? "" : ", what is new being fetched whole"}: it stays, on both`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly }), want = Object.fromEntries(l.map((p) => [p, "text of " + p]));
+      for (const p of l) await b.make(p, want[p]);
+      await b.sync(), await a.sync();
+      for (const p of l) if (!a.ws.entries.get("/" + p).remote) await a.letGo(p);
+      await b.ws.remove("/" + d), await b.sync();
+      await a.cutOff(n, (p) => want[p]);
+      const put = [];
+      for (const e of [...a.ws.trash()]) { put.push(e.trashed.from); await a.ws.restore(e.path); }
+      if (!put.length) return "nothing was in Trash";
+      // (the folder's other file, still at its place, nobody put back)
+      const stays = l.map((p) => "/" + p).filter((p) => a.ws.entries.has(p) && !a.ws.entries.get(p).remote && put.some((q) => p === q || p.startsWith(q + "/")));
+      await a.sync(), await b.sync(), await a.sync();
+      return state(Object.fromEntries(stays.map((p) => [p.slice(1), want[p.slice(1)]])), [a, b]);
+    }])))),
   "a sync begins again, one file listed anew already, and another is deleted meanwhile": async ({ a, b, state }) => {
     for (const p of ["x", "y", "z"]) await a.make(p, p);
     await a.sync(), await b.sync(), await b.letGo("x"), await b.letGo("y");
@@ -1397,6 +1445,8 @@ async function one(M, f) {
       const s = await b.vs.sync();
       if (s.state === "idle") throw new Error("answered");
     };
+    // (its contents come in, as when it is opened)
+    b.fetch = async (p, text) => { const e = ws.entries.get("/" + p); ws.install(e.ident, e.cloud, enc.encode(text)); if (ws.entries.get("/" + p).remote) throw new Error(p + " isn't fetched"); };
     // (a page closed just before the sync's first `write` or `place`, or just `after` it; and opened again)
     b.cut = async (name, after = false) => {
       const was = files[name];
