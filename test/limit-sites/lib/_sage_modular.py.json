@@ -167,11 +167,6 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
- "lib/_sage_modular.py :: EllipticCurve_rational_field.height_pairing_matrix :: raise NotImplementedError(\"height_pairing_matrix: only 53 bits of precision are available in Sagebrush yet\") #0": {
-  "class": "coverage",
-  "owner": "elliptic curves",
-  "reason": "elliptic_exponential on a curve over CC or a real field of another precision, and heights beyond 53 bits: those curves and heights are not in Sagebrush; the numbers of the exponential are given at every precision"
- },
  "lib/_sage_modular.py :: EllipticCurve_rational_field.plot :: def plot(self, xmin=None, xmax=None, components='both', **args): #0": {
   "class": "none",
   "owner": "curves over QQ",
