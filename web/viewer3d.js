@@ -30,9 +30,273 @@
 // (checkScene: its form, finite numbers, indices in range, and LIMITS on
 // what would be drawn, counted after expansion) and otherwise keeps the
 // static picture, saying why.
+
+// ---- web/move3d.js, moving around a 3D drawing: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined") return;
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const clampEl = (e) => Math.max(-89, Math.min(89, e));
+  const ease = (x) => x * x * (3 - 2 * x);
+  const dirOf = (az, el) => {
+    const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
+    return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
+  };
+  const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function attach(el, { draw, size = () => [el.clientWidth, el.clientHeight], fov = 30, ortho = false, pick = () => null, home: start = {},
+    dist: D = 5.2, zooms: [ZMIN, ZMAX] = [0.3, 40], reach = 30 * D / 5.2, wheel = false, mode = () => {} }) {
+    // Orbiting turns about the target t, looking (fly mode) turns about
+    // the eye, and moving shifts both.
+    const homeView = () => ({ az: -60, el: 25, zoom: 1, t: [0, 0, 0], ...start });
+    let view = homeView();
+    const th = Math.tan((fov * Math.PI) / 180 / 2), U = D / 5.2;
+    const zoomed = (z) => Math.min(ZMAX, Math.max(ZMIN, z));
+    let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1, released = false;
+    let vel = [0, 0, 0];
+    const keys = new Set(), offs = [];
+    const on = (target, type, fn, o) => { target.addEventListener(type, fn, o); offs.push(() => target.removeEventListener(type, fn, o)); };
+    const locked = () => document.pointerLockElement === el;
+
+    function camera() {
+      const dist = D / view.zoom, d = dirOf(view.az, view.el);
+      const eye = [view.t[0] + dist * d[0], view.t[1] + dist * d[1], view.t[2] + dist * d[2]];
+      const f = [-d[0], -d[1], -d[2]], r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
+      return { eye, dist, d, f, r, u };
+    }
+    const redraw = () => { if (!raf && !released && el.isConnected) raf = requestAnimationFrame(tick); };
+    // turn about the eye (fly) or about the target (orbit)
+    function look(daz, del) {
+      const { eye, dist } = camera();
+      view.az += daz; view.el = clampEl(view.el + del);
+      const d = dirOf(view.az, view.el);
+      view.t = [eye[0] - dist * d[0], eye[1] - dist * d[1], eye[2] - dist * d[2]];
+    }
+    function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
+    function pan(dx, dy) {
+      const c = camera(), s = (2 * c.dist * th) / size()[1];
+      view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
+    }
+    function ray(x, y) {
+      const c = camera(), [W, H] = size(), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
+      if (ortho) {
+        // (parallel rays: from the point of the eye's plane under the cursor)
+        const s = c.dist * th;
+        return { o: [0, 1, 2].map((i) => c.eye[i] + (px / th) * s * c.r[i] + (py / th) * s * c.u[i] - 20 * U * c.f[i]), dir: c.f };
+      }
+      return { o: c.eye, dir: unit([0, 1, 2].map((i) => c.f[i] + px * c.r[i] + py * c.u[i])) };
+    }
+    function set(to) {
+      view = { ...view, ...to };
+      view.t = [...view.t];
+      tween = null; vel = [0, 0, 0]; spin = null;
+    }
+    function glide(to, ms = 550) {
+      const from = { ...view, t: [...view.t] };
+      to = { ...from, ...to };
+      to.az = from.az + (((to.az - from.az) % 360 + 540) % 360 - 180);
+      set(calm() ? to : {});
+      if (!calm()) tween = { from, to, t0: performance.now(), ms };
+      redraw();
+    }
+    // orbit about p from where the eye is, moving in a little
+    function focus(p) {
+      const { eye } = camera(), d = sub(eye, p), L = Math.hypot(...d) || 1;
+      const el = (Math.asin(Math.max(-1, Math.min(1, d[2] / L))) * 180) / Math.PI;
+      const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
+      glide({ az, el: clampEl(el), zoom: zoomed(D / (L * 0.7)), t: p });
+    }
+    function home() { glide(homeView()); }
+
+    function tick(now) {
+      raf = 0;
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
+      lastT = now;
+      let busy = false;
+      if (tween) {
+        const x = Math.min(1, (now - tween.t0) / tween.ms), k = ease(x), a = tween.from, b = tween.to;
+        view.az = a.az + (b.az - a.az) * k; view.el = a.el + (b.el - a.el) * k;
+        view.zoom = Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k);
+        view.t = [0, 1, 2].map((i) => a.t[i] + (b.t[i] - a.t[i]) * k);
+        if (x >= 1) tween = null; else busy = true;
+      }
+      // movement input: right, up, forward
+      const inp = [0, 0, 0];
+      const k = (c) => keys.has(c) ? 1 : 0;
+      inp[0] = k("KeyD") - k("KeyA");
+      inp[1] = k("KeyE") + k("Space") - k("KeyQ") - k("KeyC");
+      inp[2] = k("KeyW") - k("KeyS");
+      let lookX = k("ArrowLeft") - k("ArrowRight"), lookY = k("ArrowUp") - k("ArrowDown");
+      const gp = fly && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
+      if (gp) {
+        const ax = (i) => (Math.abs(gp.axes[i] || 0) > 0.15 ? gp.axes[i] : 0), bt = (i) => gp.buttons[i]?.value || 0;
+        inp[0] += ax(0); inp[2] -= ax(1); inp[1] += bt(7) - bt(6);
+        lookX -= ax(2) * 1.5; lookY -= ax(3) * 1.5;
+        if (bt(0) > 0.5 || bt(10) > 0.5) inp.forEach((v, i) => (inp[i] = v * 3));
+        busy = true; // keep polling while flying with a gamepad
+      }
+      if (lookX || lookY) {
+        (fly ? look : orbit)(lookX * 100 * dt, lookY * 70 * dt);
+        busy = true;
+      }
+      const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1;
+      const c = camera(), v = speed * fast * (fly ? U : c.dist / 5.2 * 1.5);
+      const want = [0, 1, 2].map((i) => (inp[0] * c.r[i] + inp[2] * c.f[i]) * v + (i === 2 ? inp[1] * v : 0));
+      const s = 1 - Math.exp(-dt * 9);
+      vel = vel.map((x, i) => x + (want[i] - x) * s);
+      if (Math.hypot(...vel) > 1e-4 * U || inp.some((x) => x)) {
+        view.t = view.t.map((x, i) => Math.max(-reach, Math.min(reach, x + vel[i] * dt)));
+        busy = true;
+      } else vel = [0, 0, 0];
+      if (spin) {
+        orbit(spin[0] * dt, spin[1] * dt);
+        const damp = Math.exp(-dt * 2.5);
+        spin = [spin[0] * damp, spin[1] * damp];
+        if (Math.hypot(...spin) < 3) spin = null; else busy = true;
+      }
+      if (auto) { orbit(-14 * dt, 0); busy = true; }
+      draw();
+      if (busy) redraw(); else lastT = 0;
+    }
+
+    const cursor = () => { el.style.cursor = fly ? "crosshair" : "grab"; };
+    function setFly(on) {
+      fly = on;
+      cursor();
+      if (!fly && locked()) document.exitPointerLock();
+      spin = null; auto = false;
+      mode("fly");
+      redraw();
+    }
+    function setTurntable(on) { auto = on; mode("turntable"); redraw(); }
+
+    // ---- pointers: one rotates (or looks), two pan and pinch; right/shift pans
+    const ptrs = new Map();
+    let two = null, drag = null;
+    const pair = () => {
+      const [p, q] = [...ptrs.values()];
+      return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
+    };
+    on(el, "contextmenu", (e) => e.preventDefault());
+    on(el, "pointerdown", (e) => {
+      el.focus({ preventScroll: true });
+      tween = null; spin = null;
+      if (fly && e.pointerType === "mouse" && !locked() && el.requestPointerLock) {
+        try { const r = el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ }
+      }
+      if (locked()) return;
+      el.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (!fly) el.style.cursor = "grabbing";
+      drag = { pan: e.button === 2 || e.button === 1 || e.shiftKey, v: [0, 0], at: performance.now() };
+      if (ptrs.size === 2) two = pair();
+    });
+    on(el, "pointermove", (e) => {
+      if (locked()) {
+        look(-e.movementX * 0.14, -e.movementY * 0.14);
+        redraw();
+        return;
+      }
+      const last = ptrs.get(e.pointerId);
+      if (!last) return;
+      const now = [e.clientX, e.clientY], dx = now[0] - last[0], dy = now[1] - last[1];
+      ptrs.set(e.pointerId, now);
+      if (ptrs.size === 2 && two) {
+        const q = pair(), r = q.d / (two.d || 1);
+        pan(q.m[0] - two.m[0], q.m[1] - two.m[1]);
+        if (fly) { const c = camera(); view.t = view.t.map((x, i) => x + c.f[i] * Math.log(r) * 2 * speed * U); }
+        else view.zoom = zoomed(view.zoom * r);
+        two = q;
+      } else if (ptrs.size === 1 && drag) {
+        if (drag.pan && !fly) pan(dx, dy);
+        else if (fly) look(dx * 0.25, dy * 0.25);
+        else {
+          orbit(-dx * 0.5, dy * 0.5);
+          const t = performance.now(), ms = Math.max(1, t - drag.at);
+          drag.v = [0.7 * drag.v[0] + 0.3 * (-dx * 0.5 * 1000 / ms), 0.7 * drag.v[1] + 0.3 * (dy * 0.5 * 1000 / ms)];
+          drag.at = t;
+        }
+      }
+      redraw();
+    });
+    const up = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) two = null;
+      if (!ptrs.size) {
+        if (drag && !drag.pan && !fly && performance.now() - drag.at < 60 && Math.hypot(...drag.v) > 40 && !calm()) { spin = drag.v; redraw(); }
+        drag = null;
+        cursor();
+      }
+    };
+    on(el, "pointerup", up);
+    on(el, "pointercancel", up);
+    on(el, "wheel", (e) => {
+      if (document.activeElement !== el && !e.ctrlKey && !(typeof wheel === "function" ? wheel() : wheel)) return; // let the page scroll
+      e.preventDefault();
+      if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); mode("speed"); return; }
+      // zoom about the point under the cursor (on the plane through the target)
+      const b = el.getBoundingClientRect(), { o, dir } = ray(e.clientX - b.left, e.clientY - b.top), c = camera();
+      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
+      const z = zoomed(view.zoom * Math.exp(-e.deltaY * 0.0015)), s = view.zoom / z;
+      view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
+      view.zoom = z;
+      tween = null;
+      redraw();
+    }, { passive: false });
+    on(el, "dblclick", (e) => {
+      if (fly) return;
+      const b = el.getBoundingClientRect(), p = pick(e.clientX - b.left, e.clientY - b.top);
+      if (p) focus(p); else home();
+    });
+    on(el, "keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const c = e.code;
+      if (c === "KeyF") setFly(!fly);
+      else if (c === "KeyT") setTurntable(!auto);
+      else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
+      else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
+      else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
+      else if (c === "Escape" && fly && !locked()) setFly(false);
+      else if (/^(Key[WASDEQC]|Space|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(c)) { keys.add(c); tween = null; }
+      else return;
+      e.preventDefault();
+      redraw();
+    });
+    on(el, "keyup", (e) => { keys.delete(e.code); });
+    on(el, "blur", () => keys.clear());
+    on(document, "pointerlockchange", () => mode("lock"));
+    on(window, "gamepadconnected", () => { if (fly) redraw(); });
+
+    const before = [el.style.cursor, el.style.touchAction, el.getAttribute("tabindex")];
+    cursor();
+    el.style.touchAction = "none";
+    if (before[2] === null) el.tabIndex = 0;
+    function release() {
+      if (released) return;
+      released = true;
+      for (const off of offs) off();
+      cancelAnimationFrame(raf);
+      if (locked()) document.exitPointerLock();
+      for (const id of ptrs.keys()) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      [el.style.cursor, el.style.touchAction] = before;
+      if (before[2] === null) el.removeAttribute("tabindex");
+    }
+    return { get view() { return { ...view, t: [...view.t] }; }, set, glide, focus, home, camera, ray, redraw, release,
+      get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
+  }
+
+  window.SagebrushMove3d = { attach };
+})();
+// ---- the end of web/move3d.js
+
 (function () {
   "use strict";
   if (typeof window === "undefined" || window.SagebrushViewer3d) return;
+  const { attach } = window.SagebrushMove3d;
 
   // The main program: lit triangles (smooth, or flat from screen-space
   // derivatives), unlit lines, and points (discs, or shaded as spheres).
@@ -1048,8 +1312,12 @@
     // button to show the 3D view anew, not silently.
     // (its headset session while in VR, web/viewer3d-xr.js: ended with the view; starting while one is being asked for)
     let xr = null, starting = false;
+    // (its listeners on the page, taken off with it)
+    const offs = [];
+    const on = (target, type, fn) => { target.addEventListener?.(type, fn); offs.push(() => target.removeEventListener?.(type, fn)); };
+    const release = () => { if (xr) xr.end(); move.release(); for (const off of offs) off(); };
     const restore = () => {
-      if (xr) xr.end();
+      release();
       wrap.remove();
       live.delete(entry);
       if (!container.isConnected) return;
@@ -1068,7 +1336,7 @@
     // replaced): its context and GPU memory are not kept until garbage
     // collection, which the observers above would delay forever
     // (on the page while its wrap is: the wrap holds the canvas, which a headset emulator moves out while a session runs)
-    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
+    const entry = { canvas, node: wrap, release: () => { release(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
     live.add(entry);
     sweepSoon();
 
@@ -1084,33 +1352,28 @@
     };
 
     // The camera looks at the target t from the direction (az, el) at the
-    // distance 5.2 / zoom; z is up.  Orbiting turns about t, looking (fly
-    // mode) turns about the eye, and moving shifts both.
+    // distance 5.2 / zoom; z is up (web/move3d.js moves it).
     const view0 = { az: scene.azimuth ?? -60, el: scene.elevation ?? 25, zoom: 1, t: [0, 0, 0] };
-    let view = { ...view0 }, W = 0, H = 0;
+    let W = 0, H = 0;
     const ink = () => {
       if (inkColor) return hex(inkColor);
       const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(container).color || "");
       return m ? [m[1] / 255, m[2] / 255, m[3] / 255] : [0, 0, 0];
     };
-    const fov = (30 * Math.PI) / 180, ZMIN = 0.3, ZMAX = 40;
-    const dirOf = (az, el) => {
-      const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
-      return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
-    };
-    function camera(v = view) {
-      const dist = 5.2 / v.zoom, d = dirOf(v.az, v.el);
-      const eye = [v.t[0] + dist * d[0], v.t[1] + dist * d[1], v.t[2] + dist * d[2]];
-      const f = [-d[0], -d[1], -d[2]], r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
-      return { eye, dist, d, f, r, u, M: lookAt(eye, v.t, [0, 0, 1]) };
+    const fov = 30, zooms = [0.3, 40], th = Math.tan((fov * Math.PI) / 180 / 2);
+    const move = attach(canvas, { draw: () => { draw(); updateHud(); }, size: () => [W, H], fov, ortho: scene.projection === "orthographic",
+      pick, home: view0, zooms, wheel: () => scene.fill || document.fullscreenElement === wrap, mode: modeChanged });
+    const { redraw, home, setFly, focus } = move;
+    function camera() {
+      const c = move.camera();
+      return { ...c, M: lookAt(c.eye, move.view.t, [0, 0, 1]) };
     }
     // orthographic (MATLAB's default): the half height the perspective view
     // would show at the target, so zooming (the distance) still scales it
     const ortho = scene.projection === "orthographic";
-    const halfH = (v = view) => (5.2 / v.zoom) * Math.tan(fov / 2);
     const projection = () => {
-      if (!ortho) return perspective(fov, W / H, 0.01, 100);
-      const t = halfH(), r = t * W / H, n = -50, f = 50;
+      if (!ortho) return perspective((fov * Math.PI) / 180, W / H, 0.01, 100);
+      const t = move.camera().dist * th, r = t * W / H, n = -50, f = 50;
       return [1 / r, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
     };
 
@@ -1126,9 +1389,9 @@
           e = Math.max(e, Math.abs(q[0] / q[3]), Math.abs(q[1] / q[3]));
         }
         if (!(e > 0)) return;
-        view.zoom = Math.min(12, Math.max(ZMIN, view.zoom * 0.84 / e));
+        move.set({ zoom: Math.min(12, Math.max(zooms[0], move.view.zoom * 0.84 / e)) });
       }
-      view0.zoom = view.zoom;
+      view0.zoom = move.view.zoom;
     }
 
     function draw() {
@@ -1339,39 +1602,10 @@
       for (let i = n; i < labels.length; i++) labels[i].style.display = "none";
     }
 
-    // ---- navigation: orbit (default) and fly, with smooth motion.
-    // Orbit: drag rotates about the target (with inertia), right- or
-    // shift-drag pans, the wheel zooms toward the cursor, a double-click
-    // glides to orbit the point under it.  Fly (F): mouse look (pointer
-    // lock), W A S D / arrows, Space or E up, Q or C down, Shift faster,
-    // wheel sets the speed; a gamepad flies too.  Keys work in both modes.
-    let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1;
-    let vel = [0, 0, 0];
-    const keys = new Set();
-    const clampEl = (e) => Math.max(-89, Math.min(89, e));
-    const redraw = () => { if (!raf && canvas.isConnected) raf = requestAnimationFrame(tick); };
-    // turn about the eye (fly) or about the target (orbit)
-    function look(daz, del) {
-      const { eye, dist } = camera();
-      view.az += daz; view.el = clampEl(view.el + del);
-      const d = dirOf(view.az, view.el);
-      view.t = [eye[0] - dist * d[0], eye[1] - dist * d[1], eye[2] - dist * d[2]];
-    }
-    function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
-    // the ray through the CSS pixel (x, y)
-    function ray(x, y) {
-      const c = camera(), th = Math.tan(fov / 2), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
-      if (ortho) {
-        // (parallel rays: from the point of the eye's plane under the cursor)
-        const s = halfH(), o = [0, 1, 2].map((i) => c.eye[i] + (px / th) * s * c.r[i] + (py / th) * s * c.u[i] - 20 * c.f[i]);
-        return { o, dir: c.f, c };
-      }
-      return { o: c.eye, dir: unit([0, 1, 2].map((i) => c.f[i] + px * c.r[i] + py * c.u[i])), c };
-    }
     // the nearest surface point on a ray (Moller-Trumbore), else the
     // middle of its run through a volume, else null
     function pick(x, y) {
-      const { o, dir } = ray(x, y);
+      const { o, dir } = move.ray(x, y);
       let best = Infinity;
       const tri = (P, a, b, c) => {
         const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2];
@@ -1402,76 +1636,6 @@
       }
       return best === Infinity ? null : [o[0] + best * dir[0], o[1] + best * dir[1], o[2] + best * dir[2]];
     }
-    // glide to a view
-    const ease = (x) => x * x * (3 - 2 * x);
-    function glide(to, ms = 550) {
-      const from = { ...view, t: [...view.t] };
-      let daz = ((to.az - from.az) % 360 + 540) % 360 - 180;
-      tween = { from, to: { ...to, az: from.az + daz }, t0: performance.now(), ms };
-      vel = [0, 0, 0]; spin = null;
-      redraw();
-    }
-    // orbit about p from where the eye is, moving in a little
-    function focus(p) {
-      const { eye } = camera(), d = sub(eye, p), L = Math.hypot(...d) || 1;
-      const el = (Math.asin(Math.max(-1, Math.min(1, d[2] / L))) * 180) / Math.PI;
-      const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
-      glide({ az, el: clampEl(el), zoom: Math.min(ZMAX, Math.max(ZMIN, 5.2 / (L * 0.7))), t: p });
-    }
-    function home() { glide(view0); }
-
-    function tick(now) {
-      raf = 0;
-      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
-      lastT = now;
-      let busy = false;
-      if (tween) {
-        const x = Math.min(1, (now - tween.t0) / tween.ms), k = ease(x), a = tween.from, b = tween.to;
-        view.az = a.az + (b.az - a.az) * k; view.el = a.el + (b.el - a.el) * k;
-        view.zoom = Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k);
-        view.t = [0, 1, 2].map((i) => a.t[i] + (b.t[i] - a.t[i]) * k);
-        if (x >= 1) tween = null; else busy = true;
-      }
-      // movement input: right, up, forward
-      const inp = [0, 0, 0];
-      const k = (c) => keys.has(c) ? 1 : 0;
-      inp[0] = k("KeyD") - k("KeyA");
-      inp[1] = k("KeyE") + k("Space") - k("KeyQ") - k("KeyC");
-      inp[2] = k("KeyW") - k("KeyS");
-      let lookX = k("ArrowLeft") - k("ArrowRight"), lookY = k("ArrowUp") - k("ArrowDown");
-      const gp = fly && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
-      if (gp) {
-        const ax = (i) => (Math.abs(gp.axes[i] || 0) > 0.15 ? gp.axes[i] : 0), bt = (i) => gp.buttons[i]?.value || 0;
-        inp[0] += ax(0); inp[2] -= ax(1); inp[1] += bt(7) - bt(6);
-        lookX -= ax(2) * 1.5; lookY -= ax(3) * 1.5;
-        if (bt(0) > 0.5 || bt(10) > 0.5) inp.forEach((v, i) => (inp[i] = v * 3));
-        busy = true; // keep polling while flying with a gamepad
-      }
-      if (lookX || lookY) {
-        (fly ? look : orbit)(lookX * 100 * dt, lookY * 70 * dt);
-        busy = true;
-      }
-      const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1;
-      const c = camera(), v = speed * fast * (fly ? 1 : c.dist / 5.2 * 1.5);
-      const want = [0, 1, 2].map((i) => (inp[0] * c.r[i] + inp[2] * c.f[i]) * v + (i === 2 ? inp[1] * v : 0));
-      const s = 1 - Math.exp(-dt * 9);
-      vel = vel.map((x, i) => x + (want[i] - x) * s);
-      if (Math.hypot(...vel) > 1e-4 || inp.some((x) => x)) {
-        view.t = view.t.map((x, i) => Math.max(-30, Math.min(30, x + vel[i] * dt)));
-        busy = true;
-      } else vel = [0, 0, 0];
-      if (spin) {
-        orbit(spin[0] * dt, spin[1] * dt);
-        const damp = Math.exp(-dt * 2.5);
-        spin = [spin[0] * damp, spin[1] * damp];
-        if (Math.hypot(...spin) < 3) spin = null; else busy = true;
-      }
-      if (auto) { orbit(-14 * dt, 0); busy = true; }
-      draw();
-      updateHud();
-      if (busy) redraw(); else lastT = 0;
-    }
-
     // ---- controls overlay: a small toolbar (shown on hover), the fly HUD and help
     const btnCss = "pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:4px;" +
       "border:1px solid rgba(128,128,128,.5);background:rgba(255,255,255,.82);color:#222;cursor:pointer";
@@ -1488,8 +1652,8 @@
       return b;
     };
     mk("Home", "Back to the starting view (0)", home);
-    const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!fly));
-    const spinB = mk("Spin", "Turntable rotation (T)", () => { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; redraw(); });
+    const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!move.fly));
+    const spinB = mk("Spin", "Turntable rotation (T)", () => move.setTurntable(!move.turntable));
     if (wrap.requestFullscreen) mk("Full screen", "Full screen (Esc leaves)", () => {
       if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen().catch(() => {});
     });
@@ -1537,137 +1701,37 @@
       "mix-blend-mode:difference;opacity:.8";
     wrap.append(bar, help, hud, cross_);
     const hoverNone = typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
-    const showBar = (on) => { bar.style.opacity = on || fly || hoverNone ? (hoverNone && !on ? "0.6" : "1") : "0"; };
+    const showBar = (on) => { bar.style.opacity = on || move.fly || hoverNone ? (hoverNone && !on ? "0.6" : "1") : "0"; };
     showBar(false);
     wrap.addEventListener("pointerenter", () => showBar(true));
     wrap.addEventListener("pointerleave", () => showBar(false));
     canvas.addEventListener("focus", () => showBar(true));
-    canvas.addEventListener("blur", () => { keys.clear(); showBar(false); });
+    canvas.addEventListener("blur", () => showBar(false));
     let hudText = "";
     function updateHud() {
-      if (!fly) return;
-      const locked = document.pointerLockElement === canvas;
-      const t = (locked ? "Esc releases the mouse" : "Click to look with the mouse") +
+      if (!move.fly) return;
+      const speed = move.speed, t = (move.locked ? "Esc releases the mouse" : "Click to look with the mouse") +
         " · WASD move · Space/Q up/down · Shift faster · wheel: speed ×" + speed.toFixed(speed < 1 ? 2 : 1) + " · F: orbit";
       if (t !== hudText) { hudText = t; hud.textContent = t; }
     }
-    function setFly(on) {
-      fly = on;
-      flyB.style.fontWeight = fly ? "700" : "";
-      hud.style.display = cross_.style.display = fly ? "" : "none";
-      canvas.style.cursor = fly ? "crosshair" : "grab";
-      if (!fly && document.pointerLockElement === canvas) document.exitPointerLock();
-      spin = null; auto = false; spinB.style.fontWeight = "";
-      showBar(true); hudText = ""; updateHud(); redraw();
+    function modeChanged(what) {
+      if (what !== "speed") hudText = "";
+      if (what === "fly") {
+        flyB.style.fontWeight = move.fly ? "700" : "";
+        hud.style.display = cross_.style.display = move.fly ? "" : "none";
+        showBar(true);
+      }
+      if (what === "fly" || what === "turntable") spinB.style.fontWeight = move.turntable ? "700" : "";
+      updateHud();
     }
-    document.addEventListener("pointerlockchange", () => { hudText = ""; if (fly) updateHud(); });
-
-    // ---- pointers: one rotates (or looks), two pan and pinch; right/shift pans
-    const ptrs = new Map();
-    let two = null, drag = null;
-    const pan = (dx, dy) => {
-      const c = camera(), s = (2 * c.dist * Math.tan(fov / 2)) / H;
-      view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
-    };
-    const pair = () => {
-      const [p, q] = [...ptrs.values()];
-      return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
-    };
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    canvas.addEventListener("pointerdown", (e) => {
-      canvas.focus({ preventScroll: true });
-      tween = null; spin = null;
-      if (fly && e.pointerType === "mouse" && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-        try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ }
-      }
-      if (document.pointerLockElement === canvas) return;
-      canvas.setPointerCapture(e.pointerId);
-      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (!fly) canvas.style.cursor = "grabbing";
-      drag = { pan: e.button === 2 || e.button === 1 || e.shiftKey, v: [0, 0], at: performance.now() };
-      if (ptrs.size === 2) two = pair();
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (document.pointerLockElement === canvas) {
-        look(-e.movementX * 0.14, -e.movementY * 0.14);
-        redraw();
-        return;
-      }
-      const last = ptrs.get(e.pointerId);
-      if (!last) return;
-      const now = [e.clientX, e.clientY], dx = now[0] - last[0], dy = now[1] - last[1];
-      ptrs.set(e.pointerId, now);
-      if (ptrs.size === 2 && two) {
-        const q = pair(), r = q.d / (two.d || 1);
-        pan(q.m[0] - two.m[0], q.m[1] - two.m[1]);
-        if (fly) { const c = camera(); view.t = view.t.map((x, i) => x + c.f[i] * Math.log(r) * 2 * speed); }
-        else view.zoom = Math.min(ZMAX, Math.max(ZMIN, view.zoom * r));
-        two = q;
-      } else if (ptrs.size === 1 && drag) {
-        if (drag.pan && !fly) pan(dx, dy);
-        else if (fly) look(dx * 0.25, dy * 0.25);
-        else {
-          orbit(-dx * 0.5, dy * 0.5);
-          const t = performance.now(), ms = Math.max(1, t - drag.at);
-          drag.v = [0.7 * drag.v[0] + 0.3 * (-dx * 0.5 * 1000 / ms), 0.7 * drag.v[1] + 0.3 * (dy * 0.5 * 1000 / ms)];
-          drag.at = t;
-        }
-      }
-      redraw();
-    });
-    const up = (e) => {
-      if (!ptrs.has(e.pointerId)) return;
-      ptrs.delete(e.pointerId);
-      if (ptrs.size < 2) two = null;
-      if (!ptrs.size) {
-        if (drag && !drag.pan && !fly && performance.now() - drag.at < 60 && Math.hypot(...drag.v) > 40) { spin = drag.v; redraw(); }
-        drag = null;
-        canvas.style.cursor = fly ? "crosshair" : "grab";
-      }
-    };
-    canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("pointercancel", up);
-    canvas.addEventListener("wheel", (e) => {
-      if (document.activeElement !== canvas && !e.ctrlKey && !scene.fill && document.fullscreenElement !== wrap) return; // let the page scroll
-      e.preventDefault();
-      if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); updateHud(); return; }
-      // zoom about the point under the cursor (on the plane through the target)
-      const b = canvas.getBoundingClientRect(), { o, dir, c } = ray(e.clientX - b.left, e.clientY - b.top);
-      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
-      const z = Math.min(ZMAX, Math.max(ZMIN, view.zoom * Math.exp(-e.deltaY * 0.0015))), s = view.zoom / z;
-      view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
-      view.zoom = z;
-      tween = null;
-      redraw();
-    }, { passive: false });
-    canvas.addEventListener("dblclick", (e) => {
-      if (fly) return;
-      const b = canvas.getBoundingClientRect(), p = pick(e.clientX - b.left, e.clientY - b.top);
-      if (p) focus(p); else home();
-    });
-    canvas.addEventListener("keydown", (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const c = e.code;
-      if (c === "KeyF") setFly(!fly);
-      else if (c === "KeyT") { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; }
-      else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
-      else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
-      else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
-      else if (c === "Escape" && fly && document.pointerLockElement !== canvas) setFly(false);
-      else if (/^(Key[WASDEQC]|Space|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(c)) { keys.add(c); tween = null; }
-      else return;
-      e.preventDefault();
-      redraw();
-    });
-    canvas.addEventListener("keyup", (e) => { keys.delete(e.code); });
-    window.addEventListener("gamepadconnected", () => { if (fly) redraw(); });
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return { ...view, t: [...view.t] }; }, get fly() { return fly; }, setFly, home, focus, pick, get xr() { return xr; } };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(redraw).observe(container);
-    if (scene.fill) window.addEventListener("resize", redraw);
-    document.addEventListener("fullscreenchange", redraw);
-    if (typeof matchMedia !== "undefined") matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
-    new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    canvas.sagebrush = { get view() { return move.view; }, get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
+    const watch = (o, ...what) => { o.observe(...what); offs.push(() => o.disconnect()); };
+    if (typeof ResizeObserver !== "undefined") watch(new ResizeObserver(redraw), container);
+    if (scene.fill) on(window, "resize", redraw);
+    on(document, "fullscreenchange", redraw);
+    if (typeof matchMedia !== "undefined") on(matchMedia("(prefers-color-scheme: dark)"), "change", redraw);
+    watch(new MutationObserver(redraw), document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     draw();
     return true;
   }
