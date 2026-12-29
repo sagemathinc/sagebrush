@@ -96,6 +96,19 @@ await rig("agents-phone-bars", async (K) => {
   await pick(/^Close chat/);
   ok(await seen(`document.body.classList.contains("home-empty") || document.body.classList.contains("file-main")`, 5000), "PB-close: …and Close chat closes it");
 
+  // ---- Turns, one turn shown by itself; and Safari's zoom, one step up (115 %) and four (175 %): a smaller window
+  await K.size(390, 664, true); await load(); await pick(/^Show turns/); await P.ev(`(document.querySelector("#reader-list .rl-row").click(), true)`); await sleep(600);
+  for (const [w, h] of [[390, 664], [339, 577], [320, 568], [223, 379]]) {
+    await K.size(w, h, true); await P.ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(400); await K.shot(`bars-turn-${w}`);
+    const t = await P.ev(`(() => { const vis = (e) => e && e.getClientRects().length && getComputedStyle(e).visibility === "visible", log = document.querySelector("#log"), all = ["#menu", "#reader-bar .rb-back", "#reader-bar .rb-prev", "#reader-bar .rb-next", "#top-more"].map((s) => document.querySelector(s)); return { seen: all.every((e) => { const r = e.getBoundingClientRect(); return vis(e) && r.width >= 43 && r.height >= 44 && r.bottom <= 45 && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), name: vis(document.querySelector("#who")), pos: document.querySelector("#reader-bar .rb-pos").textContent, over: log.scrollWidth - log.clientWidth, chat: Math.round(document.querySelector(".composer-wrap").getBoundingClientRect().top - document.querySelector("main > .top").getBoundingClientRect().bottom) }; })()`);
+    ok(t.seen && !t.name && /^Turn \d+ of \d+$/.test(t.pos) && t.over <= 0 && t.chat / h >= .74, `PB-turn-${w}: one turn: the way back and the arrows in the header's one row, nothing wider than the screen  ${js(t)}`);
+  }
+  await K.size(390, 664, true); await sleep(300);
+  const its = await items(); await tapAt({ x: 60, y: 500 }); await sleep(200);
+  ok(["Star this turn", "Mark this turn unread", "Show chat", "New chat"].every((x) => its.includes(x)), `PB-turn-menu: the rest of the turn's bar is in the menu  ${js(its)}`);
+  await tap("#reader-bar .rb-back"); const listed = await P.ev(`document.body.classList.contains("reader-list")`); await pick(/^Show chat/);
+  ok(listed && await P.ev(`getComputedStyle(document.querySelector("#who")).visibility === "visible"`), "PB-turn-back: …the way back leads to the list, and the chat has its name again");
+
   // ---- its agent isn't signed in there: in sight at rest, on the smallest phone
   await K.size(320, 568, true);
   const facts = H1.accounts.now; H1.accounts.now = (...a) => { const out = (l) => l.map((x) => ({ ...x, accounts: x.accounts.map((c) => ({ ...c, signedIn: false })) })), l = facts.apply(H1.accounts, a); return l.then ? l.then(out) : out(l); };

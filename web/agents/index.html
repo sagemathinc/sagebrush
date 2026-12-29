@@ -1591,6 +1591,14 @@
     body.ui-next #log { padding-top: calc(max(44px, 2.5em) + 12px); }
     body.ui-next:is(.first, .first-head) #log, body.ui-next main:has(> .sb-find:not([hidden])) > #log { padding-top: 12px; }
     body.ui-next.top-away:not(.task-shown) main:not(:has(> .sb-find:not([hidden]))) > .top, body.ui-next.keyboard:not(.task-shown) main:not(:has(> .sb-find:not([hidden]))) > .top { transform: translateY(-100%); }
+    /* (one turn shown by itself, workspace/agent-chat/reader.ts: the way back, the arrows and which one it is, in the name's place; the bar's other things in the menu) */
+    body.ui-next.reader-item:not(.task-shown) main { position: relative; }
+    body.ui-next.reader-item:not(.task-shown) .top :is(#who, #who *), body.ui-next.reader-item:not(.task-shown) .top #who::before, body.ui-next.reader-item:not(.task-shown) .top #who::after { visibility: hidden !important; } body.ui-next.reader-item:not(.task-shown) .top #new-top { display: none; }
+    body.ui-next.reader-item main > #reader-bar { position: absolute; top: 0; left: 46px; right: 46px; height: max(44px, 2.5em); z-index: 7; box-sizing: border-box; padding: 0; gap: 0; border: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; transition: transform .18s; }
+    body.ui-next main > #reader-bar button { flex: none; min-width: 44px; height: 44px; padding: 0 8px; border: 0; background: none; font-size: 15px; }
+    body.ui-next main > #reader-bar :is(.rb-star, .rb-mark, .rb-unreadn, .grow) { display: none; }
+    body.ui-next main > #reader-bar .rb-state { flex: 0 1 auto; min-width: 0; margin-left: 8px; overflow: hidden; }
+    body.ui-next.top-away main > #reader-bar, body.ui-next.keyboard main > #reader-bar { transform: translateY(-100%); }
     body.ui-next main > .top .top-actions, body.ui-next main > .top :is(#chat-close, #lp-term-btn, .ht-open, .spacer) { display: none !important; }
     body.ui-next .top #menu, body.ui-next .top #top-more { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit; position: relative; }
     #top-more span { font-size: 22px; line-height: 1; }
@@ -1622,14 +1630,22 @@
     body.ui-next.box-open #editor { padding: 0 8px; }
     body.ui-next.box-open .composer .row { margin-top: 0; }
     /* (the model, in the same row, between the box's own buttons; one that isn't signed in says so on a line of its own, at rest too) */
-    body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden], :has(.om-l-warn)) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; --by: max(0px, (100% - 760px) / 2); max-width: none; margin: -45px calc(var(--by) + 90px) 0 calc(var(--by) + 100px); align-items: center; overflow: hidden; pointer-events: none; }
+    @media (min-width: 301px) { body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden], :has(.om-l-warn)) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; --by: max(0px, (100% - 760px) / 2); max-width: none; margin: -45px calc(var(--by) + 90px) 0 calc(var(--by) + 100px); align-items: center; overflow: hidden; pointer-events: none; } }
     body.ui-next.box-open .composer + #agent-opts > * { pointer-events: auto; }
+    /* (Claude's and Codex's in the browser: their two menus share the room; the program's version isn't what one looks for while writing) */
+    body.ui-next.box-open #agent-opts > .lp-ver { display: none; }
+    body.ui-next.box-open #agent-opts > select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
     /* (while a turn runs, with Stop in that row: above the box. Below it, they came under the finger that had just sent) */
     body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) { display: flex; flex-direction: column; align-items: stretch; }
     body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) > #agent-opts { order: -1; margin: 0; }
     body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) > .composer { box-sizing: border-box; width: 100%; }
   }
-  @media (prefers-reduced-motion: reduce) { body.ui-next main > .top { transition: none !important; } }
+  @media (pointer: coarse) and (max-width: 330px) { body.ui-next main > #reader-bar .rb-back { width: 44px; font-size: 0; } body.ui-next main > #reader-bar .rb-back::before { content: "←"; font-size: 17px; } }
+  @media (pointer: coarse) and (max-width: 280px) { /* (Safari's zoom, a few steps up: a message's buttons on as many rows as they need) */
+    body.ui-next .user:has(> .copy-msg) { display: flex; flex-wrap: wrap; justify-content: flex-end; } body.ui-next .user:has(> .copy-msg)::before { content: ""; order: 1; flex: 0 0 100%; }
+    body.ui-next .user:has(> .copy-msg) > :not(.copy-msg) { max-width: 100%; box-sizing: border-box; } body.ui-next .user > .copy-msg { order: 3; white-space: nowrap; }
+    body.ui-next main > #reader-bar :is(.rb-pos, .rb-state) { display: none; } }
+  @media (prefers-reduced-motion: reduce) { body.ui-next main > :is(.top, #reader-bar) { transition: none !important; } }
 </style>
 </head>
 <body class="agents-host first first-chat">

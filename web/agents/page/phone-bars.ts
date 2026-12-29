@@ -117,6 +117,16 @@ function items(): Item[] {
     const words = b === arts ? (b.textContent ?? "").replace(/^☰\s*/, "") : b.matches(".sb-find-btn") ? "Find in this chat" : b.matches(".mark-b") ? (b.getAttribute("aria-pressed") === "true" ? "Remove the bookmark" : "Bookmark this chat") : b.matches("#lp-term-btn, .ht-open") ? "Terminal" : (b.textContent?.trim() || b.getAttribute("aria-label") || b.title);
     if (words) out.push({ words, press: () => b.click(), dot: b.id === "review" || (b === arts && is("arts-new")) });
   }
+  // (one turn shown by itself: the rest of its bar, and what its bar is in the place of)
+  if (is("reader-item") && !is("task-shown")) {
+    const b = (c: string) => document.querySelector<HTMLButtonElement>(`#reader-bar ${c}`), its: Item[] = [];
+    const next = b(".rb-unreadn"), star = b(".rb-star"), mark = b(".rb-mark"), add = $("#new-top");
+    if (next && !next.hidden) its.push({ words: "Next unread turn", press: () => next.click() });
+    if (star) its.push({ words: star.classList.contains("on") ? "Remove this turn's star" : "Star this turn", press: () => star.click() });
+    if (mark) its.push({ words: "Mark this turn unread", press: () => mark.click() });
+    out.unshift(...its);
+    if (!add.hidden) out.push({ words: "New chat", press: () => add.click() });
+  }
   out.push({ words: "Close chat", press: () => $("#chat-close").click() });
   return out;
 }
