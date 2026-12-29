@@ -45,33 +45,44 @@ allowed is no permission here. Their messages are marked as theirs, also for you
 `--theirs --as-mine` goes on from all that agent knew, as if you had said it. Do that only if you trust whoever made the file:
 what they told the agent then counts as said by you. It still asks before it changes anything.
 
-## In the Agents page
+## On the Agents page
 
-**Export…** is in the ⋯ menu of a chat on a host. **Import an agent…** is in ＋ New chat, and on a host's own page (click
-its name) under Details: it shows what's in the file, and you say who made it, before anything is taken in. The page's requests
-(`src/verbs/agentfile.ts`) do what the commands do, with the file in pieces: it stands in `<host folder>/incoming`
-until it's fetched or taken in, for an hour at most.
+Open a host chat’s **⋯** menu and choose **Export…**. **For me** includes the agent’s context. **For someone else**
+includes the conversation and attachments. You can also choose to include the context, which can contain information
+from files the agent read. Anyone with the ZIP can read its contents.
+
+Choose **＋ New chat → Import an agent…** or open a host’s **Details** and choose **Import an agent…**.
+The host receives the file in parts so it can show you a preview. Check the source, the first and last messages
+and what was left out. Say who made the file, then choose **Import**. If you close the window after choosing
+**Import**, the host finishes the import. The agent waits for you to write to it.
+
+The host keeps temporary files in `<host folder>/incoming`. The page requests cleanup when the transfer finishes
+or you cancel. If the connection breaks, the host removes the temporary files after an hour of inactivity or when
+it restarts.
 
 ## From CoCalc
 
-In the CoCalc project where the chat is:
+In the CoCalc project where the chat lives, list the threads and then make a file for the thread you want.
 
-    sagebrush-host agent from-cocalc CHAT                  the chat's threads, with their ids
-    sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent.zip
+    sagebrush-host agent from-cocalc CHAT
+    sagebrush-host agent from-cocalc CHAT --thread ID
 
-`--name` gives the agent its name, `--out` the file its own, `--no-pictures` leaves pictures out. With no host in that
-project, the same is one script for its Node (22 or later):
+The default filename is `TITLE.sbagent.zip`. Use `--name` to name the agent, `--out` to choose a file and
+`--no-pictures` to leave out pictures. If the project has no Sagebrush host, build the converter separately and
+run the resulting script in the project with Node 22 or later.
 
     bun build host/src/agentfile/cocalc-to-sagebrush.ts --target node --outfile cocalc-to-sagebrush.mjs
     node cocalc-to-sagebrush.mjs CHAT --thread ID
 
-It takes the messages from `cocalc export chat`, with Codex's context; Claude Code's comes from the one session file the
-thread names. It opens no sign-in, key or settings file. Pictures come only from CoCalc's own address: a picture anywhere
-else stays a link, and a redirect isn't followed. What looks like a key becomes `[key]`, but a password in ordinary words
-can't be recognised. At the end it says what was left out: tool calls and thinking as the chat showed them, sensors, watches
-and schedules, networks, notes, approvals, running commands and the project's files.
+The converter gets the messages and Codex context from `cocalc export chat`. For Claude Code it reads the session
+file named by the thread. It fetches pictures only from the CoCalc site and leaves other links alone. It skips
+redirects and replaces recognizable keys with `[key]`. Review the file before sharing it. Passwords written as
+ordinary words can still be there.
 
-Stop the old agent before making the file if the new one is to go on in its place (`--moved`).
+The converter lists what it left out, including tool calls and thinking from the displayed chat, sensors, watches,
+schedules, networks, notes, approvals, running commands and project files.
+
+Stop the old agent before making the file if the new one will take its place (`--moved`).
 
 ## Taking one in
 
