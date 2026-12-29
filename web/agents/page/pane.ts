@@ -639,6 +639,7 @@ export function renderArtifacts(liveOnly = false) {
         `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
         (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
+        (fileMode ? $("#new-top").outerHTML.replace('id="new-top"', 'id="pane-new"') : "") +
         `<button class="icon" id="close" title="Close">✕</button>`
       : `<div class="tabs">${tabs}</div>` +
         `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>` +
