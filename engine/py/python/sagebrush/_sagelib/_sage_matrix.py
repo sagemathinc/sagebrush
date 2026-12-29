@@ -1039,6 +1039,16 @@ def _integer_orders():
     return tuple(method(getattr(_operator, op), "__%s__" % op) for op in ("lt", "le", "gt", "ge"))
 
 
+def _zero_over(v):
+    """An integer 0 over the vector v, as Sage: 0 in the fraction field of v's ring, if v isn't zero."""
+    if not any(v):
+        raise IndexError("list index out of range")
+    R = v.base_ring()
+    if R is _sa().ZZ or R is _sa().SR or R.is_field():
+        return _sa().QQ(0) if R is _sa().ZZ else R(0)
+    return R.fraction_field()(0)
+
+
 @_meet_symbolic
 class Vector(_FixedLength, _ToNumPy):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -1459,9 +1469,8 @@ class Vector(_FixedLength, _ToNumPy):
             return _over_qq(w, self, other) if _poly_base(self._ring) else _over_qq(w, self)
 
     def __rtruediv__(self, other):
-        if type(other) is int and other == 0:
-            # (an integer 0 over a vector: 0 in its fraction field, as Sage)
-            return _sa().SR(0) if self.base_ring() is _sa().SR else _sa().QQ(0)
+        if isinstance(other, int) and other == 0:
+            return _zero_over(self)
         if _is_scalar(other):
             # (Sage's coercion error, by the two parents)
             raise TypeError("unsupported operand parent(s) for /: '%s' and '%s'" % (_sa().parent(other), self.parent()))
