@@ -12,6 +12,8 @@ import type { Budget } from "../activity/data";
 export const WAKES_ARE = "What your agents watch, and their schedules, can start them while you're away. Each wake starts a turn, which uses your subscription or costs money. A higher number breaks nothing.";
 const MOST = 100_000;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+/** A whole number as it was typed, also as it's written here: 5,000. Null: anything else, 1,5 too. */
+const whole = (s: string) => (/^(\d+|\d{1,3}(,\d{3})+)$/.test(s.trim()) ? Number(s.replace(/,/g, "")) : null);
 const num = (n: number) => n.toLocaleString("en");
 
 export function wakesOf(link: HostLink) {
@@ -75,8 +77,8 @@ export function wakesOf(link: HostLink) {
   }
   const change = (p: { daily?: number | null; raise?: true }) => send("sensor.budget", p, (r: { budget: Budget }) => { typing = false; now = { ...now!, budget: r.budget }; said.textContent = `Saved: ${num(r.budget.limit)} for now.`; });
   function typed() {
-    const t = box.value.trim(), n = Number(t);
-    if (!/^\d+$/.test(t) || n < 1 || n > MOST) { said.textContent = `Give a whole number from 1 to ${num(MOST)}.`; box.focus(); return; }
+    const n = whole(box.value);
+    if (n === null || n < 1 || n > MOST) { said.textContent = `Give a whole number from 1 to ${num(MOST)}.`; box.focus(); return; }
     return change({ daily: n });
   }
   box.oninput = () => { typing = true; };

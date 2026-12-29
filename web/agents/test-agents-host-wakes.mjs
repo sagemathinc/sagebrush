@@ -68,12 +68,15 @@ try {
   }
   await size(1280, 900);
 
-  for (const bad of ["0", "100001", "many", "1.5", "1,5", "1,000", ""]) { await type("5"); await type(bad || " "); await press("Set"); if (!(await said(/whole number from 1 to 100,000/)) || (await budget()).daily !== null) { ok(false, `HK-bad: ${bad || "nothing"} is refused`, await text()); } }
+  for (const bad of ["0", "100001", "many", "1.5", "1,5", "100,0", "1,0000", ""]) { await type("5"); await type(bad || " "); await press("Set"); if (!(await said(/whole number from 1 to 100,000/)) || (await budget()).daily !== null) { ok(false, `HK-bad: ${bad || "nothing"} is refused`, await text()); } }
   ok((await budget()).daily === null, "HK-bad: what isn't a number of wakes is refused, and the limit stays");
   await enter("Escape", 27);
   ok(await seen(`!!${D} && ${box}.value === "2000"`), "HK-escape: Escape gives back the number that holds, and the window stays open");
   await type("3500"); await enter();
   ok(await said(/Saved: 3,500/) && (await budget()).daily === 3500, "HK-set: a number of the person's, by Enter: the host has it", [await text(), await budget()]);
+  await type("5,000"); await enter();
+  ok(await said(/Saved: 5,000/) && (await budget()).daily === 5000, "HK-comma: 5,000, as it's written here", await budget());
+  await type("3500"); await enter(); await said(/Saved: 3,500/);
   await press("1,000 more for 24 hours");
   ok(await said(/of 4,500: 1,000 more are allowed for now/) && (await budget()).limit === 4500 && (await P.ev(`${box}.value`)) === "3500", "HK-more: 1,000 more for a day, said apart from the number a day", [await text(), await budget()]);
   await press("Usual number");
