@@ -342,6 +342,60 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   r = await T("run", { id: "n1" }); ok(r.isError && /isn't code/.test(r.text), "a note isn't run", r.text);
 }
 
+// ---- numbers JavaScript can't hold, names two things share, a call named twice, a long find
+{
+  const T = agent(), raw = (nodes, more = "") => put(`{"format":"sagebrush-board","version":1,"title":"T","nodes":[${nodes}]${more}}`), text = () => dec.decode(f.get(FILE));
+  const q = (answer, words = "Count?") => `{"id":"q","kind":"ask","input":"number","text":"${words}","answer":${answer}}`;
+  // an answer saved after the agent's read, the same number to JavaScript
+  raw(q("9007199254740992")); await T("read", {});
+  let r = await T("change", { id: "q", text: "How many?" }); ok(!r.isError, "a question's words changed", r.text);
+  raw(q("9007199254740993", "How many?"));
+  r = await T("delete", { ids: ["q"] });
+  ok(r.isError && /9007199254740993/.test(r.text) && text().includes("9007199254740993"), "a newly saved answer, another number only by its digits: not deleted unread", r.text);
+  r = await T("read", { id: "q" }); ok(/9007199254740993/.test(r.text) && !/9007199254740992/.test(r.text), "read digit for digit", r.text);
+  r = await T("read", { find: "9007199254740993" }); ok(/\[q\]/.test(r.text) && / 1 of its/.test(r.text), "and found by its digits", r.text);
+  r = await T("read", { find: "9007199254740992" }); ok(/None of its/.test(r.text), "not by another number's", r.text);
+  // (another spelling of the same number is no change)
+  raw(q("1.50")); await T("read", {}); raw(q("1.5")); r = await T("change", { id: "q", text: "So?" }); ok(!r.isError, "1.50 saved as 1.5: the same", r.text);
+  raw(`{"id":"a","text":"A","x":1.0000000000000001,"y":3}`); await T("read", {});
+  r = await T("change", { id: "a", x: 1 }); ok(!r.isError && /"x":\s*1[,\s]/.test(text()), "a place given is the place written", text());
+
+  // a note named as an arrow is
+  const NAMED = `{"id":"a","text":"A"},{"id":"b","text":"B"},{"id":"a->b","text":"never read"}`;
+  for (const a of [{ kind: "arrow", from: "a", to: "b" }, { items: [{ kind: "arrow", from: "a", to: "b", text: "x" }] }]) {
+    const T = agent(); raw(NAMED); r = await T("add", a); ok(!r.isError && get().edges.length === 1, "an arrow added beside a note of its name", r.text);
+    r = await T("delete", { ids: ["a->b"] }); ok(r.isError && /never read/.test(r.text) && node(get(), "a->b"), "…that note isn't deleted unread", r.text);
+  }
+
+  // `items`: a field beside it, one item twice, one that isn't there
+  raw(`{"id":"g","kind":"group","children":[{"id":"a","text":"original"}]}`); await T("read", {}); let was = text();
+  r = await T("change", { in: "", items: [{ id: "a", text: "two" }] }); ok(r.isError && /in beside items/.test(r.text) && text() === was, "an empty field beside items: refused, not left out", r.text);
+  r = await T("change", { items: [{ id: "a", text: "first" }, { id: "a", page: 1, text: "second" }] }); ok(r.isError && /\[a\] is there twice/.test(r.text) && !/first/.test(r.text) && text() === was, "an item named twice, once with its page: refused", r.text);
+  r = await T("change", { id: "a", color: "red" }); ok(!r.isError, "…and what was read stays read", r.text);
+  r = await T("change", { items: [{ title: "One" }, { page: 1, title: "Two" }] }); ok(r.isError && /the title is there twice/.test(r.text), "the board's title twice, once by its only page", r.text);
+  put({ title: "T", nodes: Array.from({ length: 39 }, (_, i) => ({ id: "s" + i, text: "t" })) });
+  r = await T("add", { items: [{ text: "one" }, { text: "two" }, { kind: "arrow", from: "s0", to: "none" }] });
+  ok(r.isError && /\[s38\]\./.test(r.text) && !/more/.test(r.text) && get().nodes.length === 39, "a refused call names the 39 items there, none it would have added", r.text);
+
+  // a find whose first item has no room beside the long title
+  const L200 = "A".repeat(200), long = { title: L200, nodes: [{ id: "a", title: L200, text: "1\n".repeat(400), detail: "2\n".repeat(400), code: "3\n".repeat(10) }, { id: "b", title: L200, text: "b" }] };
+  for (const max of [5676, 5000, 2000]) {
+    let at = 0, n = 0, all = "";
+    for (; n < 10; n++) { const out = readBoard(parseBoard(JSON.stringify({ format: "sagebrush-board", version: 1, ...long })), { find: L200.slice(0, 100), offset: at }, new Map(), max); all += out; const m = /offset (\d+)\)$/.exec(out); if (!m) break; ok(Number(m[1]) > at, `max ${max}: each answer gets further`, out.slice(-200)); at = Number(m[1]); }
+    ok(n < 5 && /\[a\]/.test(all) && /\[b\]/.test(all), `max ${max}: a long find ends, with both items`, { n, all: all.slice(0, 300) });
+  }
+
+  // many at once: what's wrong is within the answer; names that differ by "#2" are two
+  const M = agent({ katex: async () => (await import("katex")).default });
+  put({ title: "T", nodes: [] });
+  r = await M("add", { items: Array.from({ length: 180 }, (_, i) => ({ text: i ? "fine" : "$x^{2$" })) });
+  ok(!r.isError && r.text.length <= RESULT_MAX && /text: math error in "x\^\{2"/.test(r.text) && get().nodes.length === 180, "180 notes in one call: the first one's error is told", { n: r.text.length, end: r.text.slice(-300) });
+  await M("read", {}); const ids = get().nodes.map((n) => n.id); for (let at = 0; ;) { const m = /offset (\d+)\)$/.exec((await M("read", { offset: at })).text); if (!m) break; at = Number(m[1]); }
+  r = await M("delete", { ids }); ok(!r.isError && r.text.length < 4000 && / and \d+ more\. /.test(r.text) && get().nodes.length === 0, "180 deleted: said in short", { n: r.text.length, t: r.text.slice(-200) });
+  put({ title: "T", nodes: [{ id: "p", text: "$x^{2$" }, { id: "p#2", text: "two" }] }); await M("read", {});
+  r = await M("change", { id: "p#2", text: "$x$" }); ok(!r.isError && !/math error/.test(r.text), "a note p's old error isn't told for p#2", r.text);
+}
+
 // ---- at random: a person with the board open (web/board/take.ts brings each other's changes in), an agent with all its tools
 const seeds = Number(process.env.SEEDS ?? 250), only = process.env.SEED ? Number(process.env.SEED) : null;
 const rng = (s) => () => ((s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) | 0), ((s ^ (s >>> 14)) >>> 0) / 4294967296);
