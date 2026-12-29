@@ -52,7 +52,8 @@ class _Installed:
     sys.path."""
 
     def __init__(self, here):
-        self.here = os.path.realpath(here)
+        self.here = here
+        self.installed = any(_same(here, d) for d in _libraries())
 
     def find_spec(self, name, path=None, target=None):
         if path is not None:
@@ -61,36 +62,47 @@ class _Installed:
         if not ours and not (library and (name in sys.stdlib_module_names or name in _ELSEWHERE)):
             return None
         find = PathFinder.find_spec
-        spec = find(name, [p for p in sys.path if os.path.realpath(p) != self.here or _installed(os.path.join(self.here, ""))])
+        spec = find(name, [p for p in sys.path if self.installed or not _same(p, self.here)])
         if spec is None and find(name, [self.here]) is not None:
             raise ModuleNotFoundError("Sagebrush needs the module %r for this, and it isn't installed" % name if ours
                                       else "No module named %r" % name, name=name)
+        if ours and spec is not None:
+            _FOR_US.add(os.path.normcase(name))
         return spec
 
 
 def _asker():
     """Who asks for the import under way: whether it is the package (of the code that led to it, the innermost that is
-    neither the standard library's nor an installed package's), and whether it is a library at all that asks directly."""
+    neither the standard library's nor an installed package's), and whether it is a library at all that asks directly.
+    A lazy import's name is asked for by whoever made it, whoever uses it first."""
     f, library = sys._getframe(2), None
     while f is not None:
         file = f.f_code.co_filename
         if not (file.startswith("<frozen importlib") or file == importlib.__file__):  # (import_module: its caller asks)
             own = file.startswith(_PACKAGE)
-            here = own or _installed(file)
-            library = here if library is None else library
-            if own and os.path.basename(file) != "_sage_lazy.py":  # (lazy_import imports for whoever uses the name)
+            where, ours = ("installed", True) if own else _where(file)
+            library = bool(where) if library is None else library
+            if own and os.path.basename(file) == "_sage_lazy.py":
+                if f.f_code.co_name == "_get":
+                    made = str(f.f_locals["self"]._home.get("__file__")).startswith(_PACKAGE)
+                    return made, made
+            elif own:
                 return True, library
-            if not here:
+            elif not ours:
                 return False, library
         f = f.f_back
     return False, bool(library)
 
 
-def _installed(file):
-    return file.startswith(_LIBRARIES)
-
-
 _PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
+
+
+def _same(a, b):
+    """Whether two paths are one folder: links, and a system that takes no notice of case, included."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
 def _libraries():
@@ -102,10 +114,42 @@ def _libraries():
             dirs += [got] if isinstance(got, str) else got
         except Exception:
             pass  # (an interpreter without them)
-    return ("<frozen ", *{os.path.join(d, "") for d in dirs if d})
+    return [d for d in dirs if d]
 
 
-_LIBRARIES = _libraries()
+def _folders(here, libraries, named):
+    """Whose the files below each folder are, the longest path first: "installed"; "named", by PYTHONPATH; "", the working
+    folder's (`here`), which is installed only if it is itself one of the libraries, not for lying below one, and never
+    for PYTHONPATH naming it, in whatever way."""
+    of = {}
+    for d in [here, os.path.realpath(here)] if here else ():
+        of[d] = ""
+    for d in named:
+        if d and not (here and _same(d, here)):
+            of[os.path.abspath(d)] = "named"
+    for d in libraries:
+        of[d] = "installed"
+        if here and _same(d, here):
+            of[here] = of[os.path.realpath(here)] = "installed"
+    return sorted(((os.path.normcase(os.path.join(d, "")), w) for d, w in of.items()), key=lambda x: -len(x[0]))
+
+
+# (taken once, before any of the person's code runs: folder_last)
+_FOLDERS = _folders(None, _libraries(), ())
+# The modules the package has asked for itself: of a folder that PYTHONPATH names these are its libraries (mpmath, for
+# one), the others are the person's own code.
+_FOR_US = set()
+
+
+def _where(file):
+    """Whose folder a file is in (_folders), and whether what it imports can be asked for by the package."""
+    if file.startswith("<frozen "):
+        return "installed", True
+    file = os.path.normcase(file)
+    for folder, where in _FOLDERS:
+        if file.startswith(folder):
+            return where, where == "installed" or where == "named" and file[len(folder):].split(os.sep)[0].split(".")[0] in _FOR_US
+    return "", False
 
 
 def folder_last():
@@ -114,6 +158,9 @@ def folder_last():
         here = os.getcwd()
     except OSError:
         return  # (the folder is gone)
+    global _FOLDERS
+    _FOLDERS = _folders(here, _libraries(), os.environ.get("PYTHONPATH", "").split(os.pathsep))
+    _FOR_US.update(os.path.normcase(m.partition(".")[0]) for m in list(sys.modules))
     if FOLDER_LAST and not getattr(sys.flags, "safe_path", False) and here not in sys.path:
         sys.path.append(here)
     sys.meta_path.insert(sys.meta_path.index(PathFinder), _Installed(here))
