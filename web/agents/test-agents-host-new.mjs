@@ -6,7 +6,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-new.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 45);
+const mine = await inParts(import.meta.url, 4, 47);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -299,7 +299,7 @@ try {
     const other = await A.fresh("the other's words", "other box"); await sleep(500); await A.close();
     const B = await tab(); await B.has(a[50]); await sleep(1000);
     const l = await B.list(), s = await B.stored();
-    // (the first two have only their host and id left in the shared list)
+    // (the first two have compact records in the shared list)
     ok("HN-many", [...a, other].every((x) => l.includes(x)) && l.length === 52, "closed, and opened again: all of them, for each has words in it", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
     ok("HN-many-words", a.every((x, i) => s.drafts[x] === `kept no ${i + 1}.`) && s.drafts[other] === "the other's words", "…with their own words", Object.keys(s.drafts).length);
     if (l.includes(a[0])) await B.pick(a[0]);
@@ -396,6 +396,33 @@ try {
     const first = await copy(); await go(1); await sleep(500);
     ok("HN-kept-its-host", !!other && !first && !(await copy()), "a page that goes asks for its host first", { other, first, now: await copy() });
     await C.close();
+  });
+
+  await part("HN-choice", async () => {
+    // Start with 52 full drafts. Opening them writes the oldest two in compact form.
+    const folder = join(home, "project"); mkdirSync(folder);
+    const choice = { agent: "codex", model: "gpt-5", effort: "high", mode: "read-only/never", folder: realpathSync(folder) };
+    const kept = { agent: "open", kept: { agent: "claude", mode: "default" } };
+    const at = Date.now() - DAY, id = (i) => `host-${(at + i).toString(36)}-draft${i}`, key = id(99);
+    const rows = Array.from({ length: 52 }, (_, i) => ({
+      id: id(i), key: i ? id(i) : key, host: H.transport.keys.id, page: "closed", at, typed: at + i, artifacts: [],
+      choice: i === 0 ? choice : i === 1 ? kept : { agent: "claude" },
+    }));
+    const texts = Object.fromEntries(rows.map((r, i) => [r.id, `draft ${i}`]));
+    await K.ev(`(localStorage.setItem("${NEW}", JSON.stringify(${JSON.stringify(rows)})), localStorage.setItem("${DRAFTS}", JSON.stringify(${JSON.stringify(texts)})), true)`);
+    const A = await tab(); await A.has(id(0)); await A.close();
+    const short = await K.ev(`JSON.parse(localStorage.getItem("${NEW}")).filter((x) => x.only)`);
+    ok("HN-choice", short.length === 2 && short.some((x) => x.id === id(0) && x.key === key && x.choice?.mode === choice.mode) &&
+      short.some((x) => x.id === id(1) && x.choice?.kept?.agent === "claude" && x.choice.kept.mode === "default"),
+      "the two compact drafts keep their chosen and remembered modes and the separate creation key", short);
+    const B = await tab(); await B.has(id(0)); await B.pick(id(0)); await B.enter();
+    await B.until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`);
+    const log = H.chats.get(await B.shown());
+    for (let i = 0; i < 100 && !log.after(0, 100, 1 << 20).some((e) => e.method === "chat.message"); i++) await sleep(50);
+    const m = log.meta;
+    ok("HN-choice-sent", m.key === key && Object.entries(choice).every(([k, v]) => m[k] === v) &&
+      log.after(0, 100, 1 << 20).some((e) => e.method === "chat.message" && e.params.text === texts[id(0)]),
+      "the host receives the oldest draft with its agent, model, effort, mode and folder", [m.agent, m.model, m.effort, m.mode, m.folder, m.key]);
   });
 
   await part("HN-out", async () => {

@@ -146,16 +146,18 @@ function keepDrafts(all = false) {
   const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired), ids = new Set(l.map((d) => d.id));
   // (a long message not taken yet is in the box's own record; its id is only for asking again)
   const kept = writeNew([...mine.map((d) => ((d.sent?.text.length ?? 0) > 16384 ? { ...d, sent: undefined } : d)).reverse(), ...was.filter((x) => x.page !== page && !ids.has(x.id))]);
-  if (kept) for (const d of mine) claimed.add(d.id);
-  setUnlisted(kept ? [] : mine.filter((d) => !was.some((x) => x.id === d.id && x.page === page)).map((d) => d.id), keepDrafts);
+  // An empty chat can be left off even when the write succeeds. Retry as soon as it has words.
+  if (kept) for (const id of kept) claimed.add(id);
+  const listed = kept ?? new Set(was.filter((x) => x.page === page).map((x) => x.id));
+  setUnlisted(mine.filter((d) => !listed.has(d.id)).map((d) => d.id), keepDrafts);
   // (`alone`: only here, the shared storage being full; else one that isn't there any more was sent or deleted elsewhere)
   const own = [...l.map((d) => (kept ? d : { ...d, alone: true })), ...[...unsure.values()].filter((k) => live.has(k.host) && !drafts.has(k.id))];
   try { if (own.length) sessionStorage.setItem(DRAFT, JSON.stringify(own)); else sessionStorage.removeItem(DRAFT); } catch {}
 }
 /** Each new chat belongs to the page that wrote it. Keep the full setup for up to 50 chats within 256 KiB,
- *  newest typing first. Keep at least the host and owner (only) for every draft with words, so another tab
- *  can reopen it with the host's default choices when the owner closes (takeLeft). */
-type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
+ *  newest typing first. Even a compact record (only) keeps the choices and creation key. A chat with words
+ *  can reopen in another tab without changing the agent, its permissions or its working folder. */
+type Kept = { id: string; host: string; choice?: Choice; key?: string; made?: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
 const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
 const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
 /** those this page wrote there as its own: with another's name since, they're that one's */
@@ -164,11 +166,15 @@ const claimed = new Set<string>();
  *  its tab. Kept until that is known, and then only what every tab keeps of it counts: the page may have changed, sent or
  *  deleted it since. */
 const unsure = new Map<string, Kept>();
-/** False: the storage took nothing. */
-function writeNew(l: Kept[]): boolean {
+/** The ids actually saved for this page, or null if the write failed. */
+function writeNew(l: Kept[]): Set<string> | null {
   const worded = wordsKept(), bytes = (s: string) => new TextEncoder().encode(s).length;
   const all = l.map((x) => ({ x, words: worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
-    .map(({ x, typed, words }) => { const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true }); return { x, s, words, n: bytes(s) + 1 }; });
+    .map(({ x, typed, words }) => {
+      const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true,
+        choice: x.choice, key: x.key === x.id ? undefined : x.key, made: x.made });
+      return { x, s, words, n: bytes(s) + 1 };
+    });
   let room = NEW_BYTES - 2 - all.reduce((n, e) => n + e.n, 0), full = 0;
   for (const e of all) {
     if (e.x.only || full >= NEW_MAX) continue;
@@ -178,7 +184,8 @@ function writeNew(l: Kept[]): boolean {
   }
   // Even the minimal records can fill the budget. Only empty chats may go.
   while (room < 0 && all.length && !all[all.length - 1].words) room += all.pop()!.n;
-  try { if (all.length) localStorage.setItem(HOST_NEW, `[${all.map((e) => e.s).join()}]`); else localStorage.removeItem(HOST_NEW); return true; } catch { return false; }
+  try { if (all.length) localStorage.setItem(HOST_NEW, `[${all.map((e) => e.s).join()}]`); else localStorage.removeItem(HOST_NEW); } catch { return null; }
+  return new Set(all.filter(({ x }) => x.page === page).map(({ x }) => x.id));
 }
 function restore(k: any): boolean {
   if (typeof k?.id !== "string" || !k.id.startsWith("host-") || typeof k.host !== "string" || !live.has(k.host) || typeof k.key !== "string" || !k.choice || !AGENT_NAMES[k.choice.agent as AgentKind] || !Array.isArray(k.artifacts) || drafts.has(k.id)) return false;
@@ -237,7 +244,9 @@ async function takeLeft(again = 0) {
       // (in full there, as it was last; a long message on its way is in this tab's alone)
       else if (k?.page === x.page) mine.push(x.only ? k : !x.sent && (k.sent?.text.length ?? 0) > 16384 ? { ...x, sent: k.sent } : x);
       else if (worded(x.id)) {
-        const draft = x.only ? { ...x, key: x.id, choice: choiceOn(x.host), artifacts: [] } : x;
+        // Older compact records had no choice. Ask before edits in that case. A saved choice goes through
+        // first() unchanged, so a host that refuses its mode or folder returns the words to the box.
+        const draft = x.only ? { ...x, key: x.key ?? x.id, choice: x.choice ?? { agent: "claude" as const, mode: "default" }, artifacts: [] } : x;
         mine.push(draft);
       } else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
     }
@@ -1178,6 +1187,7 @@ async function first(d: Draft, text: string) {
     const no = await l.chats.unsettled(was);
     if (no !== null) return drafts.get(was) === d ? undo(no) : lost();
     if (!(await ensure(l))) { if (drafts.get(was) === d) undo(null); else lost(); return; }
+    if (d.choice.folder && l.chats.folder === undefined) return undo("this host does not support choosing a folder. Update it first.");
     // (one with a mode kept: made on the agent it's kept for, in that mode, and then given its own, so the host does as for
     //  any chat that changes its agent, though what it offers wasn't known here when that was chosen)
     // (a title only if the person gave one: else its host names it by the message, once it has taken it)
