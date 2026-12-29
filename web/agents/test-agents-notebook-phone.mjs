@@ -1,0 +1,50 @@
+// ci: web-artifacts-files.1 order=100 runner=bun chrome
+// A notebook on a phone, in real Chrome with a host: no cell's toolbar lies over code or text, all of a cell's code takes a
+// tap, nothing moves as a cell is chosen, and each button of its toolbar is in reach.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-notebook-phone.mjs   (SHOTS=<folder>: pictures)
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { rig, sleep } from "./projects-kit.mjs";
+
+await rig("agents-notebook-phone", async (K) => {
+  const { ok, P, H1 } = K, js = JSON.stringify, home = dirname(process.env.STUB_LOG);
+  const nb = (cells) => JSON.stringify({ cells: cells.map(([id, source, type = "code"]) => ({ cell_type: type, id, metadata: {}, source, ...(type === "code" ? { outputs: [], execution_count: null } : {}) })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  const sums = K.chat(H1, "Partial sums");
+  H1.chats.send(sums, { id: "u1", text: "hello" });
+  await K.pair(H1); await K.pair(K.H2); await K.open(); await K.press(K.row(sums)); await P.until(`!!document.querySelector("#log .turn")`, 20_000);
+  const PLACE = `machine:${K.idOf(H1)}`;
+  const row = (path) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === ${js(PLACE)} && r.dataset.path === ${js(path)} && !r.classList.contains("ft-place"))`;
+  const open = async (path) => { await P.until(`!!${row(path)}`, 15_000); await P.ev(`(${row(path)}.scrollIntoView({ block: "center" }), ${row(path)}.click(), true)`); };
+  const cell = (id) => `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .cell")].find((e) => e.cell?.id === ${js(id)})`;
+  const LONG = "print(a**2 + a**3 + a**4 + 1234567)";
+  writeFileSync(join(home, "phone.ipynb"), nb([["one", "a = 7"], ["two", LONG], ["text", "Words, and more words than one line has room for", "markdown"], ["three", LONG]]));
+  await open("/phone.ipynb"); await P.until(`!!${cell("three")}?.querySelector(".mark-cell")`, 20_000);
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  const tap = async ([x, y]) => { await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(250); };
+  for (const width of [360, 390]) for (const font of ["", "DejaVu Sans"]) {
+    await K.size(width, 780, true);
+    await P.ev(`((document.querySelector("#wide-font") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "wide-font" }))).textContent = ${js(font ? `* { font-family: "${font}" !important; }` : "")}, true)`);
+    await sleep(300);
+    const wrong = [];
+    for (const id of ["one", "two", "three"]) {
+      // (a tap on the code's first letter chooses the cell; then along its first line, letter by letter)
+      const line = () => P.ev(`(() => { const t = ${cell(id)}.querySelector(".ed textarea"), r = t.getBoundingClientRect(); return { x: r.left + 13, right: r.right, y: r.top + 17, top: r.top }; })()`);
+      await P.ev(`(document.activeElement?.blur(), ${cell(id)}.scrollIntoView({ block: "center" }), true)`); await sleep(100);
+      const was = await line(); await tap([was.x, was.y]); const is = await line();
+      if (Math.abs(is.y - was.y) > 0.5) wrong.push([id, "moved", was.y, is.y]);
+      const got = await P.ev(`(() => {
+        const c = ${cell(id)}, h = c.querySelector(".head"), b = h.getBoundingClientRect(), out = [];
+        if (!c.classList.contains("active") || getComputedStyle(h).visibility !== "visible") out.push("its toolbar isn't shown");
+        for (const e of document.querySelectorAll("#artifacts .pane-host:not([hidden]) .cell :is(.ed, .mdout)")) { const r = e.getBoundingClientRect(); if (r.height && r.left < b.right && b.left < r.right && r.top < b.bottom - 0.5 && b.top < r.bottom - 0.5) out.push(["over", e.innerText.slice(0, 20), b.bottom - r.top]); }
+        for (let x = ${is.x}; x < ${is.right} - 4; x += 8) for (const y of [${is.top} + 3, ${is.y}]) { const e = document.elementFromPoint(x, y); if (e !== c.querySelector("textarea")) { out.push(["at", x, y, e?.title || e?.tagName]); break; } }
+        for (const e of h.querySelectorAll("button, select")) { const r = e.getBoundingClientRect(); if (!r.width || r.left < 0 || r.right > innerWidth || !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) out.push(["out of reach", e.title]); }
+        return out;
+      })()`);
+      if (got.length) wrong.push([id, ...got.slice(0, 4)]);
+    }
+    const two = await P.ev(`(() => { const r = ${cell("two")}.querySelector("textarea").getBoundingClientRect(); return [r.left, r.top]; })()`);
+    for (const x of [161, 210]) { await P.ev(`(document.activeElement?.blur(), true)`); await tap([x, two[1] + 17]); const at = await P.ev(`(() => { const t = ${cell("two")}.querySelector("textarea"); return document.activeElement === t ? t.selectionStart : document.activeElement?.title ?? "nothing"; })()`); if (!(at > 4)) wrong.push(["tapped at", x, at]); }
+    await K.shot(`phone-${width}${font ? "-dejavu" : ""}`);
+    ok(!wrong.length && (await P.ev(`matchMedia("(pointer: coarse)").matches`)), `on a phone, ${width} wide${font ? `, in ${font}` : ""}: all of a cell's code is in sight and takes a tap beside its toolbar, whose buttons are all in reach`, wrong);
+  }
+});

@@ -708,6 +708,15 @@
     .nb-artifact .sbnb .cell .head button, .nb-artifact .sbnb .cell .head select { padding: 1px 5px; }
     .nb-artifact .sbnb .cell .adder button { padding: 1px 8px; }
   }
+  /* (under a finger, a cell's toolbar in the room above its cell, there for every cell: over the code it hid what is read
+     and tapped there; and nothing moves as another cell is chosen) */
+  @media (pointer: coarse) { @container sbnb-pane (max-width: 640px) {
+    .nb-artifact .sbnb:not(.readonly, .runonly) .cell { padding-top: 21px; }
+    .nb-artifact .sbnb .cell .head { box-sizing: border-box; height: 28px; top: -8px; padding: 1px; }
+    .nb-artifact .sbnb .cell .head :is(button, select) { box-sizing: border-box; height: 24px; }
+    /* (its arrow drawn here: Safari's own chooser cuts its word off at this height) */
+    .nb-artifact .sbnb .cell .head select { appearance: none; padding: 0 20px 0 7px; line-height: 24px; background: linear-gradient(45deg, #0000 50%, currentColor 50%) right 10px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, currentColor 50%) right 5px center / 5px 5px no-repeat; }
+  } }
   /* (the label spans the cell's grid, the gutter and the code: in the gutter column alone it squeezed the code, BAC-1) */
   .nb-written { grid-column: 2; font-size: 13px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
   .nb-agent-mark { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin: 0 0 2px var(--gutter, 44px); }
