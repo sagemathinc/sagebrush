@@ -80,11 +80,14 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
   // (an answer to a question isn't said again without it: the question is open again if its agent never had it)
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
-  if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
+  const after = t.entries.slice(i + 1);
+  if (after.some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
   // (its open model was taken off its host: tried again, it would only say so again)
   if (onHost && hostAgents!.modelGone(t.id, turn)) return { other: false, words: "Choose another model…" };
-  // A stopped host turn can also continue in its existing conversation. Leave the draft alone, as Retry does.
-  if (onHost && turn.cut?.by === "person") return { other: false, goOn: () => {
+  // Only the agent's own work shows it got the task. Installing its program or queuing a correction doesn't.
+  // Once the context is gone, Retry can still send the task again.
+  if (onHost && turn.cut?.by === "person" && turn.parts.some((p) => p.kind !== "prep" && p.kind !== "steer")
+    && !after.some((e) => e.kind === "user" && e.marker === "context-cleared")) return { other: false, goOn: () => {
     if (!turn.retried && retryableOf(t, turn)?.goOn) void hostAgents?.resend(t.id, GO_ON);
   } };
   return { other: !onHost && hasOpenModel(t.id) };

@@ -1372,11 +1372,12 @@ export class Chats {
     // (what's owed goes first, and its own receipt with it: a restart must not find it waiting, nor take it if it comes)
     const no = () => { const e = this.payOwed(l); if (e) throw new Error(`the message wasn't taken back: the conversation's log can't be written (${e.message})`); };
     no();
+    // Check before removing either a queued message or one from the failed turn.
+    const known = this.withdrawn.has(`${chat}\0${id}`), held = this.elsewhere(chat);
     if (waits) {
       const rest = q.filter((m) => m !== waits);
       if (rest.length) this.queued.set(chat, rest); else this.queued.delete(chat);
     }
-    const known = this.withdrawn.has(`${chat}\0${id}`), held = this.elsewhere(chat);
     this.keepOut(chat, id);
     if (at >= 0) u!.msgs.splice(at, 1);
     if (waits || at >= 0 || !known) this.drop(l, [{ id }], "withdrawn");

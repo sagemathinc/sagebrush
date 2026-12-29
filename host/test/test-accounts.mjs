@@ -61,7 +61,7 @@ const folderOf = (agent, id) => file().find((a) => a.agent === agent && a.id ===
 const signInAt = (d) => writeFileSync(join(d, "secret"), SECRET);
 const completed = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").every((e) => e.params.event.outcome === "completed");
 const finished = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").length;
-const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
+const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
 const OWN = join(defaults, "claude");
 
 // ---- all of a host's window at once (host.facts), the programs asked behind it
@@ -540,6 +540,19 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     const say = (rateLimitType, status, utilization, resetsAt) => { w.A.report("claude", "default", { status, rateLimitType, utilization, resetsAt }); return w.A.limitReset(chat()); };
     const got = [none, say("seven_day", "allowed", 0.4, W), say("five_hour", "rejected", 1, F), say("seven_day", "rejected", 1, W), say("five_hour", "rejected", 1, F), say("seven_day", "allowed", 0, secs(168)), say("five_hour", "allowed", 0, secs(5))];
     ok(JSON.stringify(got) === JSON.stringify([undefined, undefined, F * 1000, W * 1000, W * 1000, F * 1000, undefined]), "a limit's end: the later reset of the windows that are used up, also when the sooner one is reported last; one with room doesn't count", got.map((x) => x && (x - Date.now()) / 3_600_000));
+    for (const used of [undefined, 1]) {
+      say("seven_day", "rejected", 1, W);
+      say("seven_day", "allowed", used, W);
+      const next = say("five_hour", "rejected", 1, F);
+      ok(next === F * 1000, "a week allowed again " + (used === undefined ? "without a number" : "at full utilization") + " no longer delays the reset", next);
+    }
+    // (…a window of another length too, also once the host has started again)
+    const own = join(home, "f-three-weeks"), named = (a) => a.limitReset(chat()), L = secs(21 * 24); mkdirSync(own);
+    writeState(join(own, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }] });
+    const one = accountChoice(own); one.account(chat());
+    const tell = (rateLimitType, resetsAt) => { one.report("claude", "default", { status: "rejected", rateLimitType, utilization: 1, resetsAt }); return named(one); };
+    const long = [tell("minutes_30240", L), tell("five_hour", F)], again = accountChoice(own); again.account(chat()); long.push(named(again));
+    ok(long.every((x) => x === L * 1000), "a limit's end: three weeks for a window that long, also with the five hours reported after it, and after the host has started again", long.map((x) => x && (x - Date.now()) / 3_600_000));
   }
   {
     // (an outdated program on the PATH that takes its time to say its version)
