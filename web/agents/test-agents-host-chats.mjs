@@ -343,12 +343,20 @@ try {
   await ev(`(document.querySelector('#threads .thread.on').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Rename").click(), true)`); await until(`!!document.querySelector("input.trename")`, 3000);
   await ran(); await ev(`(document.querySelector("input.trename").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   ok("HC-answer-rename", await seen(`!document.querySelector("input.trename") && !!${mark}`, 5000), "answered while another row was being renamed: marked", await ev(side));
+  // (one never opened in this browser, too)
+  const never = H.chats.create("claude", "Never opened").id, its = (s) => `document.querySelector('#threads .thread[data-thread="${never}"]${s}')`;
+  H.chats.send(never, { id: "n1", text: "slow words" }); await until(`!!${its(" .dot")}`, 5000); await until(`!!${its(" .tnew")}`, 15000);
   H.stop(); await until(`!document.querySelector("#threads .thost .conn.on")`, 15000); const off = await ev(`!!${mark}`); await go(`${origin}/agents/?speed=20&n=new3`);
   ok("HC-answer-offline", off && await seen(`!!${mark}`, 8000), "its host offline, and after a reload too: still marked", [off, await ev(side)]);
+  await click(`#threads .thread[data-thread="${never}"]`); await until(`${its(".on")}`, 5000); await sleep(400); const blank = await ev(`!document.querySelector("#log .turn")`); await other(); await sleep(300);
+  ok("HC-answer-blank", blank && await ev(`!!${its(" .tnew")}`), "opened with its host offline, and none of its messages here: still marked", [blank, await ev(side)]);
   H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); await sleep(300);
-  await click(there); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
+  await click(`#threads .thread[data-thread="${never}"]`); ok("HC-answer-blank-gone", await seen(`!${its(" .tnew")} && ${turns(1)}`, 8000), "…and gone once it's shown");
+  await click(there); H.chats.remove(never); await until(`!${its("")}`, 5000); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
   await say("slower and stopped"); await until(dot, 5000); await other(); H.chats.interrupt(id); await ran();
   ok("HC-answer-stopped", !(await ev(`!!${mark}`)) && !(await ev(dot)), "stopped by the person: no answer to see", await ev(side));
+  await click(there); await say("slow fail words"); await until(dot, 5000); await other(); await ran();
+  ok("HC-answer-failed", !(await ev(`!!${mark}`)) && (await ev(`(localStorage.getItem("sb-host-answered-v1") ?? "").includes(${JSON.stringify(id)})`)) === false, "failed: no answer either, nor kept as one for when its host is offline", [await ev(side), await ev(`localStorage.getItem("sb-host-answered-v1")`)]);
   }
 
   // ---- Claude and Codex offered in this tab too, Codex chosen last there: its version and menus stand under this
@@ -378,11 +386,13 @@ try {
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
   const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
   const upTo = await ev(`document.querySelectorAll("#log .turn").length`);
+  // (held at its first words, so that it isn't over before the host stops, however slow the machine)
+  const HOLD = process.env.STUB_HOLD = join(home, "hold"); writeFileSync(HOLD, "cut off");
   await say("slow cut off");
   await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`);
   const folder = H.chats.get(id).dir, then = join(home, "as-it-was");
   cpSync(folder, then, { recursive: true });
-  H.stop();
+  H.stop(); rmSync(HOLD);
   rmSync(folder, { recursive: true }); cpSync(then, folder, { recursive: true });
   await until(`!document.querySelector("#threads .thost .conn.on")`);
   H = startHost({ ...hostOpts, port: hostPort });

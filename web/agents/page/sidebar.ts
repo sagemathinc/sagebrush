@@ -275,9 +275,10 @@ export function renderSidebar() {
   for (const f of hooks.sideRender) f();
   sayTitle();
   const list = $("#threads"), hosts = hostAgents?.hosts() ?? [], told = (h: { state: string; listed: boolean }) => h.state === "on" && h.listed;
-  // (those with an answer the person hasn't seen, also of one that comes while the list isn't redrawn; a chat not made yet has none)
-  const news = answered([...hosts.flatMap((h) => h.chats.filter((c) => c.updated !== Infinity).map((c) => ({ id: c.id, host: h.id, said: told(h), running: c.running, byPerson: !!c.byPerson }))), ...state.threads.map((t) => ({ id: t.id, host: "", said: true, running: isRunning(t), byPerson: t.entries.findLast((e) => e.kind === "turn")?.outcome === "interrupted" }))],
-    new Set(hosts.filter(told).map((h) => h.id)), fileMode || document.hidden ? "" : state.current, () => $("#log").checkVisibility());
+  // (those with an answer the person hasn't seen, also of one that comes while the list isn't redrawn; a chat not made yet has none;
+  //  one whose messages aren't here, with its host away, shows nothing that could be seen)
+  const news = answered([...hosts.flatMap((h) => h.chats.filter((c) => c.updated !== Infinity).map((c) => ({ id: c.id, host: h.id, said: told(h), running: c.running, noAnswer: !!c.noAnswer }))), ...state.threads.map((t) => ({ id: t.id, host: "", said: true, running: isRunning(t), noAnswer: (t.entries.findLast((e) => e.kind === "turn")?.outcome ?? "completed") !== "completed" }))],
+    new Set(hosts.filter(told).map((h) => h.id)), fileMode || document.hidden ? "" : state.current, () => current().entries.length > 0 && $("#log").checkVisibility());
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed || dragged) { sidebarPending = true; return; }
