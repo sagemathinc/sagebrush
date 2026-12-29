@@ -18,7 +18,7 @@ const HOUR_MS = 3_600_000, FIVE_HOURS_MS = 5 * HOUR_MS, WEEK_MS = 7 * 24 * HOUR_
 const DEFAULT_TURN_COST = 0.02, DEFAULT_HEAVY_TURN_COST = 0.1, MAX_TURN_COST = 0.5, MIN_SAMPLES = 5;
 
 export type Window = { utilization: number; resets_at: number }; // (resets_at in seconds)
-export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; limited_by?: "five_hour" | "seven_day"; reserved?: number };
+export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; /** the window that is used up: "five_hour", "seven_day", or one of another length, "minutes_43200" */ limited_by?: string; reserved?: number };
 export type Cost = { typical: number; heavy: number };
 export type Pick = { id: string } | { hold_until?: number; next?: string };
 
@@ -127,14 +127,17 @@ export class Pool {
     const okAt = Number.isFinite(at) && at * 1000 > now - HOUR_MS && at * 1000 < now + 366 * 24 * HOUR_MS;
     const key = info.rateLimitType === "seven_day" || info.rateLimitType === "seven_day_opus" || info.rateLimitType === "seven_day_sonnet" ? "seven_day" : info.rateLimitType === "five_hour" ? "five_hour" : null;
     if (key && okAt && Number.isFinite(Number(info.utilization))) m[key] = { utilization: Math.min(1, Math.max(0, Number(info.utilization))), resets_at: at };
+    const by = key ?? (/^minutes_\d+$/.test(String(info.rateLimitType)) ? String(info.rateLimitType) : null);
+    // (marked when Codex's week was read as its 5 hours: a reset days away is the week's)
+    if (key === "seven_day" && m.limited_by === "five_hour" && (m.limited_until ?? 0) > now + FIVE_HOURS_MS + HOUR_MS) { m.limited_by = "seven_day"; delete m.five_hour; }
     if (info.status === "rejected") {
       const until = okAt ? at * 1000 : now + FIVE_HOURS_MS;
       if (okAt && until > now) this.resets.set(m, until);
       else this.resets.delete(m);
       m.limited_until = Math.min(now + WEEK_MS, Math.max(now + 60_000, until));
-      if (key) m.limited_by = key; else delete m.limited_by;
+      if (by) m.limited_by = by; else delete m.limited_by;
       if (key && okAt) m[key] = { utilization: 1, resets_at: at };
-    } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && key && key === (m.limited_by ?? "five_hour")) {
+    } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && by && by === (m.limited_by ?? "five_hour")) {
       // (a later "allowed" for the window that was refused clears it; a limit of unknown window, the five-hour one's)
       this.resets.delete(m);
       delete m.limited_until; delete m.limited_by;

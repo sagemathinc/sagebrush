@@ -211,7 +211,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 10080, resetsAt: 1800500000 }, secondary: { usedPercent: 5, windowDurationMins: 43200, resetsAt: 1801000000 } });
     D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: 1800000000 }, secondary: { usedPercent: 5, windowDurationMins: 10080, resetsAt: 1800500000 } });
     const got = JSON.stringify(limits.splice(had).map(([, i]) => i.rateLimitType ?? null));
-    ok(got === '["seven_day",null,"five_hour","seven_day"]', "a plan with only a week, said first: the week, not the 5 hours; a month is neither; a plan with both, as said", got);
+    ok(got === '["seven_day","minutes_43200","five_hour","seven_day"]', "a plan with only a week, said first: the week, not the 5 hours; a month by its length; a plan with both, as said", got);
   }
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");
