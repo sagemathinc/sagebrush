@@ -155,7 +155,7 @@ try {
     ok("HM-names-made", await closed() && mine()?.handle === "the-first-chat", "its name taken away: the one its host makes from its title", mine());
     await open();
     await fill("Tags", ""); await save();
-    ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "writer", "no tag any more, and the name stays", mine());
+    ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "the-first-chat", "no tag any more, and the name stays", mine());
     await open(); await ev(`(${dlg}.querySelector("details").open = true, ${dlg}.querySelector(".pj-all button").click(), true)`);
     ok("HM-all-open", await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-details[open]") && ${tick(0)}?.disabled === false && ${tick(0)}.checked && !${tick(1)}.checked`, 8000), "from there to the host's window: its agents may read each other's chats, and their messages go", await ev(`document.querySelector("dialog[open]")?.innerText`));
     await ev(`(${tick(0)}.click(), true)`); await seen(`!${tick(1)}.disabled && !${tick(0)}.checked`); await ev(`(${tick(1)}.click(), true)`);

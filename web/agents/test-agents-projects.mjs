@@ -155,10 +155,12 @@ try {
   // ---- dragged
   {
     const at = (sel) => P.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) }; })()`), mouse = (type, p) => P.send("Input.dispatchMouseEvent", { type, ...p, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await sleep(1500); // (the list as it is once the new chat has its title)
     const from = await at(row(loose)); await mouse("mousePressed", from); await mouse("mouseMoved", { x: from.x + 9, y: from.y + 9 });
     const to = await at(sec(CC)); await mouse("mouseMoved", to); await mouse("mouseReleased", to);
   }
   ok(await until(() => H1.messages.tagsOf(loose).join() === CC) && (await shut()), "PJ-drag: a chat dragged onto a project: it's in it, with no window (test-agents-project-drag.mjs has the rest)", H1.messages.directory());
+  await seen(`(${LIST}.find((s) => s[0] === "CoCalc") ?? []).includes("Try something @lite")`);
   await windowOf(loose); await fill("Name for messages", "try-out"); await go();
   ok(await shut() && await until(() => H1.messages.handleOf(loose) === "try-out"), "…and its name changed in its window", H1.messages.directory());
 
@@ -177,9 +179,6 @@ try {
   ok(await seen(`JSON.stringify(${LIST}).includes("@this browser")`) && H1.messages.directory().length === calls, "…it's in the list there, and no host is told", await list());
   await sleep(600); await P.navigate(`${origin}/agents/?speed=20&n=own`);
   ok(await seen(`JSON.stringify(${LIST}).includes("@this browser")`, 15_000), "…also once the page is loaded again", await list());
-  await P.navigate(`${origin}/agents/?ui=classic&speed=20`);
-  ok(await seen(`[...document.querySelectorAll("#threads .thread")].some((x) => x.textContent.includes("My notes"))`, 15_000), "PJ-classic: the classic page, which has no projects, lists it too", await P.ev(`document.querySelector("#threads")?.innerText`));
-  await P.navigate(`${origin}/agents/?ui=next&speed=20&n=next`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
 
   // ---- a host's word names nothing
   H1.messages.setAgent(made, { tags: ["pj-" + "z".repeat(16)] });
@@ -238,6 +237,14 @@ try {
   await windowOf(docs); await P.ev(`(${D}.querySelector(".pj-others input").checked && ${D}.querySelector(".pj-others input").click(), true)`); await go(); await shut();
   await press(`${sec(CC)} .thread-more`); await item("Remove");
   ok(await seen(`!document.querySelector('${sec(CC)}')`) && await until(() => names(H2).find((p) => p.id === CC)?.gone) && [...H2.memory.all()].some((n) => n.scope === `group:${CC}`), "PJ-remove: an empty one removed: gone from the list, its notes where they were", [names(H2), hid]);
+
+  // ---- the classic page
+  // (the classic page keeps its chats in a record of its own: one there that was put in a project)
+  const old = await P.ev(`(() => { const had = localStorage.getItem("sagebrush-agents-preview-v1"); localStorage.setItem("sagebrush-agents-preview-v1", JSON.stringify({ current: "t-old", threads: [{ id: "t-old", title: "My notes", named: true, project: "${SB}", entries: [], artifacts: [], applied_seq: 0 }] })); return had; })()`);
+  await P.navigate(`${origin}/agents/?ui=classic&speed=20`);
+  ok(await seen(`[...document.querySelectorAll("#threads .thread")].some((x) => x.textContent.includes("My notes"))`, 15_000), "PJ-classic: the classic page, which has no projects, lists it too", await P.ev(`document.querySelector("#threads")?.innerText`));
+  await P.ev(`(${old === null ? 'localStorage.removeItem("sagebrush-agents-preview-v1")' : `localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(old)})`}, true)`);
+  await P.navigate(`${origin}/agents/?ui=next&speed=20&n=next`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
 
   // ---- signed out
   await P.until(`!!document.querySelector("#acctslot .sbacct-btn")`); await press("#acctslot .sbacct-btn");
