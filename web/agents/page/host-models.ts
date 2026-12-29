@@ -43,12 +43,12 @@ function keysOf(open: OpenModels | null | undefined) {
 }
 /** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the host was
  *  forgotten meanwhile. `open`: those it has, whose keys are shown. `other`: another key for that one instead.
- *  `pressed`: told as soon as one is chosen, before its host has it, with what comes of that. */
-export async function addModel(call: Call, host: string, gone: AbortSignal, open?: OpenModels | null, other?: HostModel, pressed?: (adding: Promise<{ id: string } | { no: string }>) => void): Promise<{ id: string } | { no: string } | null> {
+ *  `pressed`: told as soon as one is chosen, before its host has it, with what comes of that. `id`: the host's, not its name. */
+export async function addModel(call: Call, host: string, gone: AbortSignal, open?: OpenModels | null, other?: HostModel, pressed?: (adding: Promise<{ id: string } | { no: string }>) => void, id?: string): Promise<{ id: string } | { no: string } | null> {
   const keys = keysOf(open).filter((k) => !other || k.ids.includes(other.id)), has = (open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => m.model);
   const ask = async (id: string) => { const l = await readModels(call, id), m = l?.models.find((x) => x.id === id); return m ? m.keyInfo ?? null : undefined; };
   const names = Object.fromEntries((open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => [m.model, m.name]));
-  const m = await pickForHost({ host, gone, has, names, keys, ask, lends: open?.keyOf === true, ...(other ? { other: true } : {}) }, other ? { provider: "openrouter", model: other.model, name: other.name } : null);
+  const m = await pickForHost({ host, id, gone, has, names, keys, ask, lends: open?.keyOf === true, ...(other ? { other: true } : {}) }, other ? { provider: "openrouter", model: other.model, name: other.name } : null);
   if (!m || gone.aborted) return null;
   // (another key: for that model, and nothing else of it is another)
   if (other && !m._key) return null;

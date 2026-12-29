@@ -12,7 +12,8 @@
       if (code && code.length <= 2000 && typeof at === "number" && Date.now() - at < OPEN_MS) {
         delete asked[state];
         localStorage.setItem(ASKED, JSON.stringify(asked));
-        localStorage.setItem(ANSWER, JSON.stringify({ state, code, at: Date.now() }));
+        // (each in a place of its own: another tab's may be waiting too)
+        localStorage.setItem(`${ANSWER}-${state}`, JSON.stringify({ code, at: Date.now() }));
         said = "yes";
       }
     } catch { said = "nobody"; }

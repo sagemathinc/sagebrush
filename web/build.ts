@@ -1254,10 +1254,11 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   if (hasSite) {
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
+    mkdirSync(join(siteDir, "public", "agents", "openrouter"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
     // (the Agents page itself is the site's first page: SITE_MOVED)
     rmSync(join(siteDir, "public", "agents", "index.html"), { force: true });
-    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "openrouter/index.html", "openrouter/answer.js", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The site's own pages at other addresses than here in web/dist, whose first page is the notebook page (the CLI, the apps and

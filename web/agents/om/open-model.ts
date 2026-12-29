@@ -38,7 +38,7 @@ import { authorOf, plainName, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
-import { batchOnly, isFree, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
+import { batchOnly, isFree, labelOf, normalizeSaved, seesOf, turnModel, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, seesOf, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
@@ -115,9 +115,9 @@ export const notAKey = (key: string) => { const x = NO_KEYS.exec(key.trim())?.[0
 export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
 /** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
 export const keyAllowed = (slot: string, key: string) => !NO_KEYS.test(key.trim()) && (key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot)));
-/** Whether a model chosen before can answer at once in another chat: its key is here, and there's nothing to ask first (a
+/** Whether a model chosen before can answer at once in another chat: its key is here (an endpoint's: if it had one), and there's nothing to ask first (a
  *  free one's providers may train on what they're sent, which is allowed chat by chat, or for that model always). */
-export const canAnswer = (m: OpenModel): boolean => (m.provider !== "openrouter" || !!keyFor("openrouter")) && (!isFree(m) || allowedAlways().includes(m.model));
+export const canAnswer = (m: OpenModel): boolean => (!(m.provider === "openrouter" || m.keyed) || !!keyFor(keySlot(m))) && (!isFree(m) || allowedAlways().includes(m.model));
 /** The key whoever is signed in here now keeps for a slot, or "" (kept-for.ts: never another account's). */
 export function keyFor(slot: string): string {
   const k = theirKey(slot);
@@ -475,7 +475,7 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       const level = thinkOf(m);
-      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), ...(level ? { effort: level } : {}) });
+      emit({ type: "turn_info", model: turnModel(m), ...(level ? { effort: level } : {}) });
       // (whose keys may go with it: before the site has said who is signed in here, it waits for that. A model on this
       //  browser's GPU needs none)
       if (m.provider !== "webllm") {
@@ -485,6 +485,7 @@ export function openModels(d: OMDeps) {
           try { await orStop(Promise.race([told, d.who ? d.who().catch(() => {}) : told])); } catch { return finish("interrupted"); } finally { off(); clearTimeout(late); }
         }
         const now = whoseNow(), or = m.provider === "openrouter", slot = keySlot(m);
+        if (!or && !m.keyed && keyFor(slot)) { m.keyed = true; d.save(); }
         // (a server that takes no key is asked all the same)
         if (now === null && (or || takesKey(slot))) return finish("error", { code: "no_key", message: UNKNOWN });
         if (now !== null && now !== by()) return finish("error", { code: "account", message: CHANGED });
@@ -987,9 +988,10 @@ export function openModels(d: OMDeps) {
     /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
     clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
     /** set (or change) a chat's model; settings it had stay: its temperature, thinking and steps, web search on the same
-     *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change) */
-    set(t: OMThread, m: OpenModel) {
-      const was = t.openModel;
+     *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change).
+     *  `from`: for a chat without one, another chat's that this was chosen from: those of it */
+    set(t: OMThread, m: OpenModel, from: OpenModel | null = null) {
+      const was = t.openModel ?? from;
       t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}), ...(was?.think ? { think: was.think } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         // (the same one chosen again: OpenRouter knows it as the same chat still)

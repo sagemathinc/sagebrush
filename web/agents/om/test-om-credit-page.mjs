@@ -58,7 +58,7 @@ const stub = createServer((req, res) => {
     if (/HALFWAY$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/CUT/.test(last)) { res.write(chunk({ role: "assistant", content: "half of an" })); await sleep(300); return void res.destroy(); }
-    if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
+    if (/SLOW please$/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
     // ("WRITE name": the model writes that file in the working folder it was told of, then answers)
     const w = /WRITE (\S+)$/.exec(last), dir = /Your working folder is (browser:\/Agents\/[^:]*?)\/?(?:[:.] )/.exec(body)?.[1];
     if (w && j.messages.at(-1).role !== "tool") {
@@ -214,6 +214,7 @@ try {
 
   // ---- a new chat: the model used last, with one press; what was allowed for the other chat isn't for this one
   await until(`!document.querySelector('.om-dlg')`);
+  await say("a thought", `${over} && /hello: a thought/.test(${last}.innerText)`);
   // (without ?speed, which has the scripted stand-in answer a new chat)
   await ev(`(async () => { await window.__sbChatStore.flush(); location.href = location.href.replace(/speed=20&?/, ""); return true; })()`); await sleep(500);
   await until(`!/speed/.test(location.search) && !!document.querySelector('#editor .mb') && /Think/.test(document.getElementById('who').textContent) && !!window.__sbChatStore`); await sleep(500);
@@ -226,6 +227,46 @@ try {
   await say("a new start", `${over} && /hello: a new start/.test(${last}.innerText)`);
   const sent = JSON.parse(seen.findLast((x) => x.method === "POST" && x.url === "/api/v1/chat/completions").body);
   ok("CP-last-goes", sent.model === "deep/think" && sent.provider.data_collection === "deny", "...and it answers there, no provider that may train", sent.provider);
+
+  // ---- the model used last is one that answered; it keeps its privacy, and asks first for what it lacks
+  const asks = () => JSON.parse(seen.findLast((x) => x.method === "POST" && x.url === "/api/v1/chat/completions").body), startWords = () => ev(`document.getElementById('empty-start').textContent`);
+  const fresh = async () => { await until(`!document.querySelector('.om-dlg')`); await ev(`(document.getElementById('new').click(), true)`); await until(`document.body.classList.contains('no-agent') && /again or/.test(document.getElementById('empty-start').textContent)`); await sleep(200); };
+  const startPress = (words) => ev(`([...document.querySelectorAll('#empty-start button')].find((b) => b.textContent.includes(${JSON.stringify(words)})).click(), true)`);
+  const inDlg = `!!document.querySelector('.om-dlg')`, setNow = `!document.querySelector('.om-dlg') && !!document.querySelector('#agent-opts .om-line')`;
+  const choice = async (id) => { await startPress("another open model"); await until(inDlg); await ev(`(${cdlg('[data-tab="openrouter"]')}.click(), true)`); await until(`!!${cdlg(`.om-item[data-id="${id}"]`)}`); await ev(`(${cdlg(`.om-item[data-id="${id}"]`)}.click(), true)`); await until(`!${cdlg('.om-use')}.disabled`); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); };
+  const noKey = () => ev(`(localStorage.removeItem('sb-open-model-keys-v2'), true)`), putKey = async (k) => { await ev(`(${cdlg('.om-key')}.focus(), true)`); await send("Input.insertText", { text: k }); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); };
+  await fresh(); await choice("tiny/agent-1b");
+  await until(`!!document.querySelector('#editor textarea') || !!document.querySelector('#editor .mb-block')`);
+  if (!(await ev(`!!document.querySelector('#editor textarea')`))) await press('#editor .mb-block');
+  await ev(`(document.querySelector('#editor textarea').focus(), true)`); await send("Input.insertText", { text: "a note to myself" }); for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
+  const noted = await soon(`/a note to myself/.test(document.getElementById('log').innerText) && !document.querySelector('#log .turn')`); await sleep(500);
+  await fresh();
+  ok("CP-last-note", noted && /use Think · OpenRouter again/.test(await startWords()), "a chat with only a note in it: its model wasn't used, so it isn't the one offered", [noted, await startWords()]);
+  await choice("tiny/agent-1b");
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-zdr')`); await ev(`(() => { const b = document.querySelector('.om-set-dlg .om-zdr'); (b.matches("input") ? b : b.querySelector("input")).click(); document.querySelector('.om-set-x').click(); return true; })()`); await until(`!document.querySelector('.om-set-dlg')`);
+  await say("private words", `${over} && /hello: private words/.test(${last}.innerText)`); const zdr1 = asks().provider.zdr;
+  await change("deep/think"); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); await sleep(500);
+  await fresh();
+  ok("CP-last-changed", /use Agent 1B · OpenRouter again/.test(await startWords()), "a chat changed to another model after its answer: the one that answered is offered", await startWords());
+  await noKey(); await startPress("Agent 1B"); await until(inDlg); await until(`!!${cdlg('.om-item[aria-selected=true]')}`); await putKey(KEY2);
+  await say("more private words", `${over} && /hello: more private words/.test(${last}.innerText)`);
+  ok("CP-last-zdr", zdr1 === true && asks().model === "tiny/agent-1b" && asks().provider.zdr === true, "its key gone: the window asks for it, and zero data retention is on still", [zdr1, asks().provider]);
+
+  // (a free one, always allowed)
+  CATALOGUE.data.push({ id: "gift/one:free", name: "Gift: One (free)", context_length: 32768, pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000002 });
+  await fresh(); await startPress("another open model"); await until(inDlg); await until(`!!${cdlg('.om-item')}`); await ev(`(${cdlg('.om-free-only')}.click(), true)`); await until(`!!${cdlg('.om-item[data-id="gift/one:free"]')}`); await ev(`(${cdlg('.om-item[data-id="gift/one:free"]')}.click(), true)`); await until(`!!${cdlg('.om-train-model')}`); await ev(`(${cdlg('.om-train-model')}.click(), true)`); await until(setNow);
+  await say("public words", `${over} && /hello: public words/.test(${last}.innerText)`); const free1 = asks().provider.data_collection;
+  await fresh(); await startPress("One · OpenRouter"); const quiet = await soon(setNow, 3000); await say("public words too", `${over} && /hello: public words too/.test(${last}.innerText)`);
+  ok("CP-last-always", quiet && free1 === "allow" && asks().model === "gift/one:free" && asks().provider.data_collection === "allow", "a free model always allowed: allowed in the new chat too, and nothing is asked", [quiet, free1, asks().provider]);
+
+  // (one's own endpoint that had a key)
+  await fresh(); await startPress("another open model"); await until(inDlg); await ev(`(${cdlg('[data-tab="endpoint"]')}.click(), true)`);
+  await ev(`(() => { for (const [q, v] of [[".om-url", ${JSON.stringify(`${STUB}/api/v1`)}], [".om-model", "lab/own"]]) { const i = document.querySelector(".om-dlg " + q); i.value = v; for (const t of ["input", "change"]) i.dispatchEvent(new Event(t)); } return true; })()`); await putKey("my-endpoint-key-1");
+  await say("to my own", `${over} && /hello: to my own/.test(${last}.innerText)`); const own1 = seen.at(-1).auth;
+  await fresh(); await startPress("own · "); const straight = await soon(setNow, 3000); await fresh();
+  await noKey(); await startPress("own · ");
+  ok("CP-last-endpoint", own1 === "Bearer my-endpoint-key-1" && straight && await soon(`${cdlg('.om-model')}?.value === "lab/own" && ${cdlg('.om-url')}.value === ${JSON.stringify(`${STUB}/api/v1`)}`), "an endpoint used with a key: with it, one press; without it, the window opens at that model", [own1, straight, await ev(`document.querySelector('.om-dlg')?.innerText`)]);
+  await ev(`([...document.querySelectorAll(".om-dlg .om-foot button")].find((b) => b.textContent === "Cancel")?.click(), true)`);
   ok("CP-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

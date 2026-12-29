@@ -1517,7 +1517,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   // (the picker is a dialog of its own: these settings come back after it, with the one added chosen)
   const add = async (other?: HostModel) => {
     d.close();
-    const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, other);
+    const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, other, undefined, l.record.id);
     if (l.forgotten.signal.aborted) return;
     const added = got && "id" in got ? got.id : undefined;
     // (with a thinking level chosen: once its host knows which the new one has)
@@ -1643,7 +1643,7 @@ function lineMenuOf(chat: string) {
         await openOn(l);
         return null;
       });
-    });
+    }, l.record.id);
     await chosen;
     // (its thinking levels, for the menu, also when none was chosen)
     if (got && "id" in got && !l.forgotten.signal.aborted) await levelsOn(l, { agent: "open" }, got.id);
@@ -1780,7 +1780,7 @@ const hostAgents: import("./state").HostAgents = {
       // (an endpoint's key is given with the model, in the chat's settings)
       const m = l.open?.models.find((x) => x.id === summaryOf(id)?.model);
       if (m?.provider !== "openrouter") return settings(id);
-      const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, m);
+      const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, m, undefined, l.record.id);
       if (!got || l.forgotten.signal.aborted) return;
       if ("no" in got) return settings(id, undefined, got.no);
       await openOn(l); redraw();

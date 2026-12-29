@@ -105,7 +105,7 @@ try {
     await sleep(500);
   };
   const LINK = ".om-dlg .om-signin", SAYS = `(document.querySelector(".om-dlg .om-signin-says")?.textContent ?? "")`, SAVED = `(document.querySelector(".om-dlg .om-key-saved")?.getClientRects().length > 0)`;
-  const pick = async (P, to) => { await P.ev(`(import("/agents/open-models.js").then((c) => { window.__picked = c.pickOpenModel(null${to ? `, { host: ${J(to)}, gone: new AbortController().signal }` : ""}); }), true)`); await P.until(`!!document.querySelector(${J(LINK)})?.href`); };
+  const pick = async (P, to, id) => { await P.ev(`(import("/agents/open-models.js").then((c) => { window.__picked = c.pickOpenModel(null${to ? `, { host: ${J(to)}, id: ${J(id ?? to)}, gone: new AbortController().signal }` : ""}); }), true)`); await P.until(`!!document.querySelector(${J(LINK)})?.href`); };
   const leave = (P) => P.ev(`([...document.querySelectorAll(".om-dlg .om-foot button")].find((b) => b.textContent === "Cancel").click(), true)`);
   const kept = (P) => P.ev(`JSON.stringify([{ ...localStorage }, { ...sessionStorage }])`);
   const keyThere = async (P) => /sk-or-v1-fake-made-/.test(await kept(P));
@@ -188,6 +188,40 @@ try {
   const field = await A.seen(`/^sk-or-v1-fake-made-/.test(document.querySelector(".om-dlg .om-key").value)`);
   ok("OS-host", field && /lab box/.test(forHost) && !(await keyThere(A)) && /goes to lab box as you add the model/.test(await A.ev(SAYS)), "for a host: the key goes with the model added there, and is kept nowhere in this browser", [forHost, await A.ev(SAYS)]);
   await C.close(); await leave(A);
+
+  // ---- two hosts of one name: what was asked for one isn't given to the other
+  const answers = (H, s, c) => H.call("Page.navigate", { url: `${s.callback_url}?code=${c}&state=${s.state}` }).then(() => H.until(`/Back to Sagebrush/.test(document.body?.innerText ?? "")`));
+  const holds = async (P) => { mode = "hold"; const H = await opens(() => P.press(LINK)); return [H, asked.at(-1), `code-${asked.length - 1}-made`]; };
+  const FIELD = `/^sk-or-v1-fake-made-/.test(document.querySelector(".om-dlg .om-key").value)`;
+  await pick(A, "lab box", "id-1"); let [H2, s2, c2] = await holds(A); await leave(A);
+  await pick(A, "lab box", "id-2"); await answers(H2, s2, c2); await sleep(700);
+  const wrong = await A.ev(FIELD); await leave(A); await pick(A, "lab box", "id-1");
+  ok("OS-same-name", !wrong && await A.seen(FIELD), "two hosts of one name: the key goes to the one it was asked for", [wrong, await A.ev(SAYS)]);
+  await H2.close(); await leave(A);
+
+  // ---- two tabs ask at once: neither answer takes the other's place
+  await go(A, SETUP); await go(B); await pick(A); await pick(B, "lab box");
+  const [Ha, sa, ca] = await holds(A), [Hb, sb, cb] = await holds(B), p3 = posts.length; await leave(A);
+  await answers(Ha, sa, ca); await answers(Hb, sb, cb);
+  const host2 = await B.seen(FIELD); await pick(A);
+  ok("OS-both", host2 && await A.seen(SAVED) && posts.length === p3 + 2 && posts.slice(p3).every((x) => x.good) && !/openrouter-(answer|mine)/.test(await kept(A)), "two tabs ask, and both answers come before one is taken: each has its own", [host2, posts.slice(p3), await A.ev(SAYS)]);
+  await Ha.close(); await Hb.close(); await leave(A); await leave(B);
+  // (one nobody took in time goes)
+  await A.ev(`(localStorage.setItem("sb-openrouter-answer-${"o".repeat(43)}", ${J(J({ code: "old-code", at: Date.now() - 11 * 60_000 }))}), true)`); await go(A); await A.ev(`(localStorage.removeItem("sb-open-model-keys-v2"), true)`); await pick(A);
+  ok("OS-old", await A.seen(`!Object.values(localStorage).join().includes("old-code")`), "an answer nobody took in ten minutes isn't kept", await kept(A)); await leave(A);
+
+  // ---- the window closed while the key is being made: said, for it's the person's at OpenRouter
+  await go(A, SETUP); await A.ev(`(document.getElementById("who").click(), document.querySelector("#who-info .om-who-use").click(), true)`); await A.until(`!!document.querySelector(${J(LINK)})?.href`);
+  mode = "allow"; let letGo; slow = new Promise((r) => (letGo = r)); const p4 = posts.length;
+  C = await opens(() => A.press(LINK)); await A.until(`/Getting your key/.test(${SAYS})`); for (let i = 0; i < 100 && posts.length === p4; i++) await sleep(50);
+  await leave(A); letGo(); slow = null;
+  ok("OS-unused", await A.seen(`document.getElementById("toast").innerText.includes("OpenRouter made a key that wasn't used here; you can delete it there.")`) && posts.length === p4 + 1 && !(await keyThere(A)), "the window closed while the key is being made: not kept here, and the person is told there is one", await A.ev(`document.getElementById("toast").innerText`));
+  await C.close();
+
+  // ---- another key for a chat's own endpoint: where it goes, by its address
+  await A.ev(`(import("/agents/open-models.js").then((c) => { c.pickOpenModel({ provider: "endpoint", base: "https://models.example.org/v1", model: "lab/tiny", name: "tiny" }, undefined, undefined, true); }), true)`); await A.until(`!!document.querySelector(".om-dlg .om-key")`);
+  ok("OS-where", await A.ev(`document.querySelector(".om-dlg .om-pane").innerText.includes("The key goes only to https://models.example.org/v1.")`), "another key for one's own endpoint: its address is said", await A.ev(`document.querySelector(".om-dlg").innerText`));
+  await leave(A);
   ok("OS-no-exceptions", !exceptions.length, "no script failed", exceptions);
   code = fails ? 1 : 0;
 } catch (e) { console.log("FAIL run:", e?.stack ?? e); } finally {

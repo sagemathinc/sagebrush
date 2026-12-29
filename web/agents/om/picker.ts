@@ -149,7 +149,7 @@ let cat: CatModel[] | null = null, catFor = "";
 export type HostKey = { id: string; key: string; models: string[]; info?: KeyFacts | null };
 /** The host the picker is for. `has`: OpenRouter's models it has; `ask`: what's left on a key, asked now (undefined: no answer);
  *  `lends`: a new model there can use a key it has. `other`: it's for another key for the model it opens with. */
-export type ToHost = { host: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean; /** those models' names there */ names?: Record<string, string> };
+export type ToHost = { host: string; /** which one, of two with one name */ id?: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean; /** those models' names there */ names?: Record<string, string> };
 type Picked = OpenModel & { _key?: string; _keyOf?: string; _allow?: "chat" | "model" };
 /** A free model (its providers, OpenRouter's free ones, may store or train on prompts): shown on request, chosen with
  *  one inline yes (for this chat, or for this model always). */
@@ -460,9 +460,9 @@ export function sortBy(ms: CatModel[], by: string, query = ""): CatModel[] {
 
 /** Another key for the model this browser's chat has: its field alone. The one there is stays till then. */
 function drawKey(pane: HTMLElement, now: OpenModel, setPick: (f: (() => Picked | null) | null, w?: string) => void) {
-  const or = now.provider === "openrouter", slot = keySlot(now), key = keyRow(slot, or ? "Your OpenRouter key" : "Key", or ? "OpenRouter (openrouter.ai)" : "that endpoint", false, undefined, or);
+  const or = now.provider === "openrouter", slot = keySlot(now), key = keyRow(slot, or ? "Your OpenRouter key" : "Key", or ? "OpenRouter (openrouter.ai)" : now.base!, false, undefined, or);
   key.anew();
-  pane.replaceChildren(key.row, el("p", { className: "om-note", textContent: "Every chat in this browser that uses this key goes on with the new one." }));
+  pane.replaceChildren(key.row, el("p", { className: "om-note", textContent: `${or ? "" : `The key goes only to ${now.base}. `}Every chat in this browser that uses this key goes on with the new one.` }));
   setPick(() => { if (!key.ok()) return null; if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter the other key first"; return null; } return key.keep(slot) ? { ...now } : null; });
   setTimeout(() => key.input.focus(), 0);
   return key;
@@ -477,7 +477,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   // (in this browser: its limit, asked of OpenRouter with it as it's typed; on a host, the host asks once it has it)
   const kinfo = el("p", { className: "om-note om-keyinfo" });
   // (no key yet: OpenRouter's sign-in first, which makes one; below it the field, for one made by hand)
-  const sign = canSignIn() ? signInLink({ host: toHost, who: whoseNow, live: () => pane.isConnected && key.row.isConnected, give: (k) => { key.give(k); if (toHost) sign!.says.textContent = `OpenRouter made the key. It goes to ${toHost} as you add the model.`; } }) : null;
+  const sign = canSignIn() ? signInLink({ host: toHost, id: to?.id, who: whoseNow, live: () => pane.isConnected && key.row.isConnected, give: (k) => { key.give(k); if (toHost) sign!.says.textContent = `OpenRouter made the key. It goes to ${toHost} as you add the model.`; } }) : null;
   const signRow = el("div", { className: "om-row om-signin-row" }, sign?.link ?? null, el("span", { className: "om-note", textContent: `It makes a key for ${toHost ?? "this browser"}: at most $${LIMIT}, for ${DAYS} days, unless you choose otherwise there.` }));
   const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : [...(sign ? [] : ["No key yet: "]), el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: sign ? "Make a key by hand" : "Make a key" }), " (with a credit limit)."])); };
   // (none for a key that's there: this browser's, or one of the host's that the model will use)

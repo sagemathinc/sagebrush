@@ -9,8 +9,8 @@
 import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
-import { sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
+import { allowedAlways, sender, type Sender } from "../om/kept-for";
+import { labelOf, normalizeSaved, seesOf, usedAt, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -86,7 +86,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => (c.unused.say = (words) => toast(words, 12_000), { c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -123,19 +123,21 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
   };
 }
 
-/** The open model the person used last, in another of this browser's chats, as a new chat would have it: how it thinks and
- *  its stricter privacy with it, but no leave to train on what's said, which was for that chat. */
+/** The open model that last answered the person in another of this browser's chats, as a new chat would have it: how it
+ *  thinks and its stricter privacy with it, but not that chat's own leave to train on what's said (only one given for that
+ *  model always). */
 export function lastModel(t: { id: string } = current()): OpenModel | null {
   let at = -1, last: OpenModel | null = null;
   for (const x of state.threads as OMThread[]) {
-    const e = x.id === t.id || !x.openModel ? undefined : x.entries.findLast((y) => y.kind === "user"), when = e?.kind === "user" ? e.time : -1;
-    if (when > at) { at = when; last = x.openModel!; }
+    if (x.id !== t.id) for (const m of [x.openModel, x.omUsed]) { const when = m ? usedAt(x, m) : -1; if (when > at) { at = when; last = m!; } }
   }
   if (!last) return null;
-  const { allowCollection: _a, allowBy: _b, chatName: _c, preamble: _p, ...m } = last;
+  const { allowCollection: may, allowBy: _b, chatName: _c, preamble: _p, ...m } = last;
   normalizeSaved(m);
-  return structuredClone(m);
+  return { ...structuredClone(m), ...(may && allowedAlways().includes(m.model) ? { allowCollection: true } : {}) };
 }
+/** A chat's model is about to be another, or none: the one that answered there is still the one used last. */
+function keepUsed(t: OMThread) { const m = t.openModel; if (!m || usedAt(t, m) < 0) return; const { preamble: _p, ...used } = m; t.omUsed = used; }
 /** The chat whose picker is open. */
 let picking: { chat: string; gone: AbortController } | null = null;
 /** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. What
@@ -156,7 +158,8 @@ export async function chooseOpenModel(t = current(), last: OpenModel | null = nu
   // (the same one, with another key say: the answer it's writing goes on)
   const same = !!had && had.provider === m.provider && had.model === m.model && had.base === m.base && isRunning(t);
   if (isRunning(t) && !same) interrupt(t);
-  got.om.set(t as OMThread, m);
+  keepUsed(t as OMThread);
+  got.om.set(t as OMThread, m, last);
   if (!same) session.agentChanged(t);
   renderAll();
   renderHeader();
@@ -207,6 +210,7 @@ export function stopOpenModel(t = current()) {
   const tt = t as OMThread;
   // (a turn still running on the model is stopped first: it spends from the key, and must not save its transcript back)
   if (isRunning(t)) interrupt(t);
+  keepUsed(tt);
   delete tt.openModel; delete tt.omSession;
   save();
   session.agentChanged(t);

@@ -3,5 +3,6 @@
 // of the page's own bundle. Also notebook_check's code-cell runner, for an agent in the browser's notebook_check too, and what gives its Linux My files.
 export { canAnswer, knownCatalogue, openModels, type OpenModels } from "./open-model";
 export { pickOpenModel } from "./picker";
+export { unused } from "./or-signin";
 export { runCells } from "./py-tools";
 export { LinuxCloud } from "./linux-cloud";
