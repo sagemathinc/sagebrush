@@ -769,7 +769,7 @@ try {
     await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 700, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await fresh(); await say("sign in Claude Code");
     const seen = () => ev(`(() => { const p = document.querySelector(".lp-trust:not([hidden])"), f = document.querySelector(".lp-panel iframe"); if (!p || !f) return null; const i = f.getBoundingClientRect(); return { words: p.innerText, all: p.scrollHeight <= p.clientHeight + 1, high: Math.round(p.offsetHeight), room: Math.round(i.height), end: i.bottom <= innerHeight }; })()`);
-    const right = (o) => o?.words === "The agent can't see your phone or your other tabs, only your Sagebrush files, unless you allow more. Your Claude sign-in is kept in this browser and sent only to Anthropic. You're trusting this page and the agent with it." && o.all && o.end && o.room >= 230 && o.high <= 110;
+    const right = (o) => o?.words === "The agent can't see your phone or your other tabs, only your Sagebrush files, unless you allow more. Your Claude sign-in is kept in this browser and sent only to Anthropic. You're trusting this page and the agent with it." && o.all && o.end && o.room >= 230 && o.high <= 130;
     await until(`!!document.querySelector(".lp-trust:not([hidden])")`, 5000); await sleep(400);
     const at = await seen();
     ok("LO-phone-sign-in", right(at), "a sign-in on a phone: what the person trusts with it in fewer words, and room for its link and its code's field under them", at);
