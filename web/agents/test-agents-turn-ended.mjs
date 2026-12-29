@@ -104,6 +104,22 @@ await rig("agents-turn-ended", async (K) => {
   const inbox = `(document.querySelector('#threads .asks-row[data-asks="${relay}"]')?.textContent ?? "")`;
   ok(await seen(`/^The provider's filter stopped it twice in a row\\. Look at its chat\\./.test(${inbox}) && document.querySelector("#threads .asks-n").textContent === "1"`), "TE-twice: twice in a row: it's among those that wait for the person", await P.ev(inbox));
   await K.shot("te-twice");
+  // ---- a button pressed as the line that says how the turn ended comes over it
+  {
+    const id = K.chat(H1, "Pressed as it moves"), say0 = H1.transport.notify; let kept = null;
+    await P.until(row(id)); await shown(id); await P.until(`${row(id)}.classList.contains("on")`);
+    H1.transport.notify = function (m, p) { if (m === "chat.list") kept = [m, p]; else return say0.call(this, m, p); };
+    H1.chats.send(id, { id: "late", text: "do:network Late line" });
+    await P.until(`!!document.querySelector("#log [data-retry=same]") && !/Stopped:/.test(${last}.innerText)`);
+    const at = await K.at("#log [data-retry=same]");
+    await K.mouse("mousePressed", at);
+    H1.transport.notify = say0; say0.call(H1.transport, ...kept);
+    await seen(`${mark(id)} !== ""`); await new Promise((r) => setTimeout(r, 300));
+    const still = await P.ev(`!!document.elementFromPoint(${at.x}, ${at.y})?.closest("[data-retry=same]")`);
+    await K.mouse("mouseReleased", at);
+    ok(still && await until(() => texts(H1, id, "person").length === 2, 5000), "TE-press: a button pressed as its turn is about to be drawn again does what it says", { still, said: texts(H1, id, "person") });
+    ok(await seen(`/Stopped: couldn't reach the provider/.test(document.querySelector("#log .turn").innerText)`), "…and the turn is drawn after it", await P.ev(`document.querySelector("#log").innerText`));
+  }
   // ---- a host that isn't connected; the person's own Stop
   await say(H2, far, "do:network Fetch them"); ok(await seen(`${mark(far)} === "Stopped: couldn't reach the provider"`), "TE-kinds: another reason, in its words", await P.ev(mark(far)));
   H1.chats.send(docs, { id: "slow", text: "slower Write it" }); await until(() => H1.chats.isRunning(docs)); H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));
