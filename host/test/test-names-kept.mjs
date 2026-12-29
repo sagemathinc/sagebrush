@@ -111,6 +111,31 @@ for (const [how, gone, wait] of [["removed", (w) => { w.there.M.forget(id("a"));
   clock += 60_000; ok(/3 times in a row/.test(await h.send("c", "relay@far", "status 4")), "…still, a while later"); h.M.stop(); there.M.stop();
 }
 
+// (the same update, and by then another agent there has the name: one delivered, one that waits)
+for (const held of [false, true]) {
+  const T = conversations(), there = open(`took-${held}-there`, T, { others: others() }); there.set("a", "relay", P);
+  const link = async (_to, verb, p) => (verb === "peer.agents" ? { result: there.M.sharing(HOME, p) } : verb === "peer.message" ? { result: there.M.receive(HOME, p) } : { result: { states: p.messages.map((m) => there.M.became(HOME, m)) } }), c = conversations(), said = [], dir = `took-${held}`, text = "Please check.";
+  if (held) { const wait = (i, t) => ({ id: `am-w${i}`, from: "docs", to: "relay", text: t, at: clock, fromConversation: id("c"), toConversation: "", host: FAR, place: "far" }); put(dir, "agents.json", 1, { agents: { [id("c")]: { handle: "docs", tags: [P, Q] } }, paused: true, retired: [], held: [], heldAway: [wait(1, text), wait(2, "and this")], away: { [FAR]: [{ handle: "relay", tags: [P] }] } }); }
+  else await before(dir, c, [text], { far: link });
+  const h = open(dir, c, { others: others({ call: link }), alert: (_c, t) => { said.push(t); } }); h.set("c", "docs", P, Q);
+  there.set("a", "checks", P); const took = there.set("d", "relay", Q); clock += 12_000; await h.M.reachableAway(id("c"));
+  if (held) {
+    const r = await h.send("c", "relay@far", text); h.M.setPaused(false); for (let i = 0; i < 300 && h.M.held().length; i++) await sleep(5);
+    ok(took === "ok" && T.texts("d").join() === text && !T.texts("a").length && !h.M.held().length && said.length === 2 && said.every((x) => /wasn't delivered: another agent had the name @relay there before/.test(x)), "one that waits since before the update, for a name that another agent there has by now: not given to that one, and its sender is told; the same words sent anew go to it", [took, r, T.sent, said]);
+  } else {
+    const r = await h.send("c", "relay@far", text);
+    ok(took === "ok" && /^Delivered to @relay@far\.$/.test(r) && T.texts("d").join() === text, "delivered before the update, and the same words now for another agent that has the name: it gets them, and isn't said to have had them", [took, r, T.sent]);
+  }
+  h.M.stop(); there.M.stop();
+}
+{ // (…and where nobody else had it, what waits goes, in its order, also to a new name)
+  const T = conversations(), there = open("wait-there", T, { others: others() }); there.set("a", "relay", P); const c = conversations(), wait = (i, t) => ({ id: `am-w${i}`, from: "docs", to: "relay", text: t, at: clock, fromConversation: id("c"), toConversation: "", host: FAR, place: "far" });
+  put("wait", "agents.json", 1, { agents: { [id("c")]: { handle: "docs", tags: [P] } }, paused: true, retired: [], held: [], heldAway: [wait(1, "one"), wait(2, "two")], away: { [FAR]: [{ handle: "relay", tags: [P] }] } });
+  const link = async (_to, verb, p) => { if (verb === "peer.message") { const r = there.M.receive(HOME, p); if (p.text === "one") there.set("a", "checks", P); return { result: r }; } return verb === "peer.agents" ? { result: there.M.sharing(HOME, p) } : { result: { states: p.messages.map((m) => there.M.became(HOME, m)) } }; };
+  const h = open("wait", c, { others: others({ call: link }) }); h.M.setPaused(false); for (let i = 0; i < 300 && h.M.held().length; i++) await sleep(5);
+  ok(T.texts("a").join() === "one,two" && !h.M.held().length, "two that wait since before the update, their agent renamed after the first: it gets both, in their order", [T.sent, h.M.held()]); h.M.stop(); there.M.stop();
+}
+
 // ================= one that waits here, for a chat without a title
 {
   const c = conversations(); c.titles.set(id("e"), ""); const h = open("plain", c); h.M.named(id("e")); h.set("e", undefined, P); h.set("a", "docs", P); const was = h.M.handleOf(id("e"));
@@ -125,6 +150,7 @@ for (const [how, gone, wait] of [["removed", (w) => { w.there.M.forget(id("a"));
 
 // ================= whom the person's posts are for
 {
+  mkdirSync(join(home, "board-old"));
   const names = new Map([["a", "tests"], ["b", "docs"], ["c", "relay"]].map(([c, h]) => [id(c), h])), D = { device: "phone" }, dir = join(home, "board"), macKey = new Uint8Array(32).fill(3); mkdirSync(dir);
   const up = () => { const person = openPerson({ dir, seqFile: join(home, "seq.json"), macKey, host: "h1", place: "here", now }); return openBoard({ dir, macKey, person, now, agentsNamed: (h) => [...names].flatMap(([c, x]) => (x === h ? [c] : [])), whoseWas: () => undefined, nameOf: (c) => names.get(c) }); };
   let b = up(); const p = b.personPost({ title: "T", text: "Mind the reef.", to: ["tests"] }, D).post, reader = (c) => ({ scopes: new Set(["host"]), handle: names.get(id(c)), conversation: id(c) }), now1 = () => b.person.get(p.id);
@@ -134,6 +160,18 @@ for (const [how, gone, wait] of [["removed", (w) => { w.there.M.forget(id("a"));
   ok(at(e) === `checks,docs ${id("a")},${id("b")}`, "one more is added: both have it", e);
   names.set(id("b"), "docs-2"); b.follow?.(); const e2 = b.personChange(p.id, { to: ["tests", "docs", "relay"] }, D);
   ok(at(e2) === `checks,docs-2,relay ${id("a")},${id("b")},${id("c")}`, "…also from a page that shows the names they had as it was opened", e2);
+  // (another takes the name it had, while a page still shows that)
+  names.set(id("d"), "tests"); const e3 = b.personChange(p.id, { to: ["tests", "docs-2", "relay"] }, D), still = now1().for.join(), e4 = b.personChange(p.id, { to: ["checks", "docs-2", "relay", "tests"] }, D), e5 = b.personChange(p.id, { to: ["tests", "docs-2", "relay"] }, D);
+  ok(!e3.ok && /@tests is another agent's name now.*@checks/.test(e3.why) && still === [id("a"), id("b"), id("c")].join(), "…but where another has that name by now: refused, with the name its agent has, and nothing changed", [e3, still]);
+  ok(at(e4) === `checks,docs-2,relay,tests ${id("a")},${id("b")},${id("c")},${id("d")}` && at(e5) === `tests,docs-2,relay ${id("d")},${id("b")},${id("c")}`, "…the other one can be added by a list that has both, and then be the only one of the two", [e4, e5]);
+  names.delete(id("d")); b.personChange(p.id, { to: ["checks", "docs-2", "relay"] }, D);
+  // (a post from before it was written down whose the names are)
+  const old = openPerson({ dir: join(home, "board-old"), seqFile: join(home, "seq-old.json"), macKey, host: "h1", place: "here", now }), names2 = new Map([[id("a"), "tests"], [id("c"), "relay"]]), was2 = { tests: id("a"), relay: id("c") };
+  const b2 = openBoard({ dir: join(home, "board-old"), macKey, person: old, now, agentsNamed: (h) => [...names2].flatMap(([c, x]) => (x === h ? [c] : [])), whoseWas: (h) => was2[h], nameOf: (c) => names2.get(c) });
+  const made = old.add({ thread: "t0000000001", title: "T", scope: "host", to: ["tests"], n: 1, text: "Mind the reef." }, D).post, edit = (...to) => b2.personChange(made.id, { to }, D);
+  names2.set(id("a"), "checks"); names2.set(id("d"), "tests"); const o1 = edit("tests", "relay"), kept1 = old.get(made.id).to.join(); names2.delete(id("d")); const o2 = edit("tests", "relay");
+  ok(!made.for && !o1.ok && /another agent's name now.*@checks/.test(o1.why) && kept1 === "tests", "a post from before the update, its agent renamed and another with that name, and one more is added: refused, nothing changed", [o1, kept1]);
+  ok(at(o2) === `checks,relay ${id("a")},${id("c")}`, "…and where no other has it, it's for the one it was for, and the one more", o2);
   const no = b.personChange(p.id, { to: ["checks", "nobody"] }, D); ok(!no.ok && /no agent @nobody/.test(no.why) && now1().to.length === 3, "a name nobody has or had: refused, nothing changed", no);
   // (a host from before goes by the names in the file, under a code over them)
   const f = JSON.parse(readFileSync(join(dir, "person.json"), "utf8")).data, at1 = (m) => (m ? [m.at, m.device] : null);

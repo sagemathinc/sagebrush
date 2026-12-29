@@ -84,7 +84,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!Array.isArray(l)) return false;
       if (r.all === true) whole.add(id); else whole.delete(id);
       for (const e of l.slice(0, PAGE)) if (typeof e?.handle === "string" && HANDLE_RE.test(e.handle) && (!handle || e.handle === handle) && Array.isArray(e.tags)) {
-        const is = typeof e.is === "string" && /^[0-9a-f]{16}$/.test(e.is) ? e.is : undefined, one: Named = { handle: e.handle, tags: [], ...(is ? { is } : {}) }, key = keyIs(one);
+        const is = typeof e.is === "string" && /^[0-9a-f]{16}$/.test(e.is) ? e.is : undefined, one: Named = { handle: e.handle, tags: [], ...(is ? { is } : {}), ...(e.taken === true ? { taken: true } : {}) }, key = keyIs(one);
         const its = [...new Set([...(found.get(key)?.tags ?? []), ...e.tags.flatMap((t: unknown) => by.get(t as string) ?? [])])];
         if (its.length && (found.size < AWAY_MAX || found.has(key))) found.set(key, { ...one, tags: its });
       }
@@ -108,7 +108,8 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Which one that name is, for an agent with these tags. */
   const isTwo = (id: string, handle: string, tags: string[]) => those(id, handle, tags).length > 1;
   const twoThere = (handle: string, place: string) => `two agents on ${place} are called @${handle} for you: the person can give one of them another name`;
-  const whoIs = (id: string, handle: string, tags: string[]) => { const l = those(id, handle, tags); return l.length === 1 ? l[0].is : undefined; };
+  const theOne = (id: string, handle: string, tags: string[]) => { const l = those(id, handle, tags); return l.length === 1 ? l[0] : undefined; };
+  const whoIs = (id: string, handle: string, tags: string[]) => theOne(id, handle, tags)?.is;
   /** …asked now, if that's a while ago. False: it can't say now. */
   const look = async (id: string, handle: string, tags: string[], anew = false) => !tags.length || (!anew && fresh(askKey(id, tags, handle))) || (await askAway(id, tags, handle));
   /** …and, where they share none as that was said a while ago, asked again: before it's said to anyone. False: it can't say now. */
@@ -218,12 +219,17 @@ export function openAway(c: Core, others: Others | undefined) {
       const now = (c.state().away?.[id] ?? []).find((e) => e.is === m0.is && e.tags.some((t) => tags().includes(t))), x = still(m0);
       if (now && x && now.handle !== x.to) try { change(new Set([x.id]), { to: now.handle, sent: c.keyOf(x) }); } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
     }
+    // (one written down by the name alone, as by a host from before it could change: it's for the one that has it, if no
+    //  other had it before. All of them at once, so that they stay in their order)
+    const its = m0.is ? undefined : theOne(id, m0.to, tags());
+    if (its?.is && !its.taken) try { change(new Set(c.state().held.filter((x) => x.host === id && !x.is && !x.over && x.to === m0.to && x.fromConversation === m0.fromConversation).map((x) => x.id)), { is: its.is }); } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
     let m = still(m0);
     if (!m || cut.has(m.id)) return { no: "it isn't held any more." };
     if (c.state().paused) return { later: "the person paused messages between agents on this host", all: true };
     const end = (r: { no: string }) => (over(m!, r) ? r : { later: "what became of it can't be written on this host now" });
     if (late(m)) return end({ no: "its deadline passed." });
     if (!c.entry(m.fromConversation)?.handle) return end({ no: "its sender has no name for agents any more." });
+    if (its?.taken) return end({ no: `another agent had the name @${m.to} there before, and it isn't known which of the two it was for. Send it again if you mean the one that has it now.` });
     const both = shared(id, m.to, tags(), m.is);
     if (!both.length && shared(id, m.to, tags()).length) return end({ no: `another agent has the name @${m.to} there now.` });
     if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
@@ -332,7 +338,8 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!isOther(id)) return `Not sent: ${place} doesn't work with this host any more.`;
       if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's tags).`;
       // (a retried send is one message: while it waits, here or there, or within 20 s of its turn)
-      const its = [...new Set([thatOne(id, handle, is), thatOne(id, handle)])], keys = c.keysOf(fromConversation, its, text), find = () => c.state().held.find((x) => !x.over && x.host === id && (!x.is || !is || x.is === is) && keys.includes(c.keyOf(x)) && !cut.has(x.id));
+      // (what was written down by the name alone is this one's only if no other had that name before)
+      const its = [...new Set([thatOne(id, handle, is), ...(is && theOne(id, handle, tags())?.taken ? [] : [thatOne(id, handle)])])], keys = c.keysOf(fromConversation, its, text), find = () => c.state().held.find((x) => !x.over && x.host === id && (!x.is || !is || x.is === is) && keys.includes(c.keyOf(x)) && !cut.has(x.id));
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
@@ -388,7 +395,7 @@ export function openAway(c: Core, others: Others | undefined) {
       if (its.length && !e.handle) all = false;
       if (!its.length || !e.handle || (p.to !== undefined && e.handle !== p.to) || (p.after !== undefined && e.handle <= p.after)) continue;
       c.known1(chat);
-      l.push({ handle: e.handle, tags: its, is: isOf(host, chat) });
+      l.push({ handle: e.handle, tags: its, is: isOf(host, chat), ...(c.takenOver(chat, e.handle) ? { taken: true as const } : {}) });
     }
     l.sort((a, b) => (a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : a.is < b.is ? -1 : 1));
     // (those of one name go together: the next ones are asked for by the last name)

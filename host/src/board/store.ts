@@ -608,7 +608,11 @@ export function openBoard(o: BoardOptions) {
     for (const h of to) {
       // (a name that one of those it's for had as the person began to change it is still that one's)
       let c = o.agentsNamed(h, scope);
-      const same = c.length ? [] : (had?.for ?? []).filter((x) => earlier.get(x)?.has(h));
+      // (…and in a post from before those were written down, the name is still the one's that had it then)
+      const its = had?.for ? had.for.filter((x) => earlier.get(x)?.has(h)) : had?.to.includes(h) ? [o.whoseWas?.(h)].filter((x) => x !== undefined) : [], same = c.length ? [] : its;
+      // (…and where another has that name by now, a list that hasn't the first by its new name may mean either)
+      const first = c.length === 1 && !had?.for?.includes(c[0]) && !its.includes(c[0]) ? its.map((x) => o.nameOf?.(x) ?? h).find((n) => !to.includes(n)) : undefined;
+      if (first) return no(`@${h} is another agent's name now, and the one this post is for is called @${first}. Look at the names again: with @${first} in the list too, the other one can be added`);
       if (same.length === 1) c = same;
       if (c.length === 1 && l.includes(c[0])) continue;
       if (c.length !== 1) return no(c.length ? `there are ${c.length} agents called @${h} on this host: post in the group of the one you mean` : `there's no agent @${h}${scope === "host" ? "" : ` in ${called(scope)}`}`);
