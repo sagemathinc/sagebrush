@@ -4,6 +4,7 @@
 // web/shims, the Python library is fetched in chunks (lib/), and the
 // Unicode name table is left out.
 import { execFileSync } from "node:child_process";
+import { DARK_CSS } from "./latex/dark";
 import { mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync, rmSync, readdirSync, existsSync, cpSync, mkdtempSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -626,7 +627,10 @@ if (LATEX) {
   // (the editor's own page, for a place's .tex in the Agents page's pane: /tex-frame/, frame.ts; a folder's
   //  page, which each server of the site gives, a preview's too)
   mkdirSync(join(DIST, "tex-frame"), { recursive: true });
-  copyFileSync(join(here, "latex", "frame.html"), join(DIST, "tex-frame", "index.html"));
+  // (with the editor's dark colours in it, dark.ts, which its script needn't bring)
+  const framePage = readFileSync(join(here, "latex", "frame.html"), "utf8");
+  if (!framePage.includes("/* dark.ts */")) throw new Error("web/latex/frame.html: no place for dark.ts");
+  writeFileSync(join(DIST, "tex-frame", "index.html"), framePage.replace("/* dark.ts */", () => DARK_CSS));
   // (for the asset budget gate, scripts/site-asset-budget.mjs: every bundle's inputs, by output, outside dist)
   if (!OUT_DIR) mkdirSync(join(here, "..", "build"), { recursive: true });
   if (!OUT_DIR) writeFileSync(join(here, "..", "build", "latex-metafile.json"), JSON.stringify(Object.fromEntries(builds.map(([what, r]) => [what, Object.keys(r.metafile?.inputs ?? {})])), null, 0) + "\n");

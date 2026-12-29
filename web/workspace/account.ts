@@ -125,6 +125,8 @@ export interface AccountHost {
   /** The page isn't left after all, though beforeNavigate let it be ("Sign out everywhere…" stopped, or refused by the
    * server): what was put away for leaving is shown again. */
   stayed?: () => void;
+  /** The page's own Settings, where it has them (the Agents page's) */
+  settings?: (returnTo: HTMLElement) => void;
   /** Sync and storage: the page's Storage panel (its sync section first), where the page has one */
   storage?: () => void;
   /** The list of the account's browsers, where this one is among them: asked each time the menu opens */
@@ -213,14 +215,14 @@ const CSS = `
 .sbacct-out ul.sbacct-list { list-style: disc; max-height: none; padding-left: 20px; }
 .sbacct-out ul.sbacct-list li { display: list-item; padding: 1px 0; }
 .sbacct-delete input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 6px 9px; font: inherit; color: inherit; border-radius: 7px; border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--bg, var(--cell, #fff)); }
-.sbacct-dlg .sbacct-foot button.sbacct-danger { border-color: var(--err, #b3261e); background: var(--err, #b3261e); color: #fff; }
+.sbacct-dlg .sbacct-foot button.sbacct-danger { border-color: var(--err, #b3261e); background: var(--err, #b3261e); color: var(--on-accent, #fff); }
 .sbacct-said:empty { display: none; }
 .sbacct-bad { color: var(--err, #b3261e); }
 .sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }
 .sbacct-side .sbacct-in { flex: 1; justify-content: center; padding: 7px 11px; }
 .sbacct-side .sbacct-btn { width: 100%; height: auto; border-radius: 9px; padding: 6px 8px; display: flex; align-items: center; gap: 9px; justify-content: flex-start;
   background: none; color: var(--ink, var(--fg, inherit)); font: 500 13.5px/1.25 system-ui, sans-serif; text-align: left; }
-.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: light-dark(rgba(0, 0, 0, .06), rgba(255, 255, 255, .08)); }
 .sbacct-side .sbacct-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 13.5px/1 system-ui, sans-serif;
   background: var(--accent2, var(--accent, #4a6b49)); color: var(--on-accent, #fff); }
 .sbacct-side .sbacct-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -494,6 +496,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       return b;
     };
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
+    if (host.settings) item("Settings…", () => host.settings!(btn));
     if (host.storage) item("Sync and storage…", host.storage);
     const browsers = host.browsers && item("Browsers and recovery…", () => host.browsers!()?.());
     if (browsers) browsers.className = "sbacct-browsers";
