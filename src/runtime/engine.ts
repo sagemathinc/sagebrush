@@ -1658,7 +1658,7 @@ newBuiltinModule("_sbengine", (m) => {
     return Obj.sageLayer.python;
   }, "python_layer");
   m.set_plain = Obj.builtin((name: any, f: any, plain: any) => (Obj.setPlain(String(name), f, plain), null), "set_plain");
-  m.sage_cell = Obj.builtin(() => Obj.sageLayer.cell, "sage_cell");
+  m.set_sage = Obj.builtin((f: any, sage: any) => ((f.$sage = sage), null), "set_sage");
   m.set_integer = Obj.builtin((cls: any) => ((Obj.sageLayer.integer = cls), null), "set_integer");
   m.extend_type = Obj.builtin((cls: any, name: any, value: any) => {
     cls.$dict.set(String(name), value);

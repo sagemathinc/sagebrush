@@ -3,7 +3,8 @@
 
 export type Expr =
   // (alt: a reactive notebook's, src/dataflow.ts: read in a class's body, the global's name when the class hasn't bound id)
-  | { k: "Name"; line: number; id: string; alt?: string }
+  // (sage: read in code written in Sage, one of src/frontend.ts SAGE_FORMS)
+  | { k: "Name"; line: number; id: string; alt?: string; sage?: true }
   | { k: "Const"; line: number; value: Constant }
   | { k: "FString"; line: number; parts: FPart[] }
   // (sage: which operand's int is one of Sage's Integers, 1 the left, 2 the right, 3 both; sage-invert.ts)

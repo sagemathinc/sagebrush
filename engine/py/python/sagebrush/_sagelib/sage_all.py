@@ -830,6 +830,11 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
         sage: d = {'x': 2}; sage_eval('x', locals=d, cmds='x = 3'), d['x']
         (3, 3)
     """
+    return _sage_eval(source, locals, cmds, preparse)
+
+
+def _sage_eval(source, locals, cmds, preparse, cell=False):
+    """sage_eval, called by a Sage cell's code or not."""
     import builtins as _b
     if isinstance(source, (tuple, list)):
         if len(source) == 3:
@@ -846,7 +851,7 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
             return compile(code, "<sage_eval>", mode)
         if hasattr(_b, "__pyjs_compile_sage__"):
             import _sbengine
-            if not _sbengine.python_layer() or _sbengine.sage_cell():
+            if cell or not _sbengine.python_layer():
                 return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
         # (in a program or a cell in Python: its own ints stay Python's, and the expression's numbers are Sage's)
         from _sagebrush_lib.preparse import preparse as _preparse

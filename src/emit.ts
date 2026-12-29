@@ -471,7 +471,7 @@ export class Emitter {
   ex(e: A.Expr): string {
     switch (e.k) {
       case "Name":
-        return this.load(e.id, false, e.alt);
+        return e.sage ? `R.sageForm(${this.load(e.id, false, e.alt)})` : this.load(e.id, false, e.alt);
       case "Const":
         return this.constant(e.value);
       case "FString":

@@ -247,12 +247,15 @@ def session(ns, person=True):
                 # (a Python cell imported sage first: its library leaves ints as they are, a Sage cell's 12 has .factor())
                 import _sage_lang
                 _sage_lang._extend_int()
+    # (a Magma cell before has bound all of Magma's names, which aren't the person's)
+    import sys
+    magma = sys.modules.get("_magma")
     names = tuple(sage_all.__all__)
     loaded = dict(sage_all.__dict__)
     if layer is not None:  # (the functions that give the person Sage's Integers, as `from sage.all import *` does)
         layer.session(loaded)
     for name in names:
-        if person and name in ns:
+        if person and name in ns and ns[name] is not getattr(magma, name, ns):
             continue
         if hook is None:
             ns[name] = getattr(sage_all, name)

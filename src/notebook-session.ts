@@ -958,7 +958,6 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) prepare(host, `try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, "<outputs>");
-        sageLayer.cell = !!m.sage;
         ok = run(ipythonSyntax(cellSrc, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(cellSrc) ?? undefined }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
         // (after a Sage cell the library is loaded in its form for Sage mode, whose integers are Python's: said once)
         if (ok && !m.sage && !toldSage && loaded.has("sage") && !sageLayer.python && importing) {

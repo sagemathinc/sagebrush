@@ -139,7 +139,28 @@ test("a notebook: a Sage cell adds Sage's names and keeps the person's", () => {
       ["2 -3 2.718281828459045 1.5", "1/2 2^2 * 3", "2 -3 2.718281828459045 1.5"]);
   }
   assert.deepEqual(session([["python", "x = 5"], ["sage", "print(x, 1/2, gcd(4, 6), n(1/4))"], ["python", "print(x)"]]), ["", "5 1/2 2 0.250000000000000", "5"]);
+  // (Magma's names aren't the person's)
+  assert.deepEqual(session([["magma", "print 1+1;"], ["python", "n = 6"], ["sage", "print(PolynomialRing(QQ,'t').gen() + 1, ComplexField(100)(1, 2).real(), RealField(100)(1)/3, n)"]]),
+    ["2", "", "t + 1 1.0000000000000000000000000000 0.33333333333333333333333333333 6"]);
   // (a module's names only, and the person's functions of the same names)
   assert.deepEqual(session([["python", "import sage.all as a\ndef gcd(a, b): return 'mine'"], ["sage", "print(gcd(4, 6), lcm(4, 6)/5)"], ["python", "print(gcd(4, 6), lcm(4, 6)/5, a.gcd(4, 6)/4)"]]),
     ["", "mine 12/5", "mine 12/5 1/2"]);
+});
+
+test("a notebook: a function answers by the language it is written in, whichever cell calls it", () => {
+  const define = (n: string) => `def ${n}(): return pow(10, -1)**2 == pow(10, -2), parent(1) is int, factorial(3)/4, sqrt(4).parent() is SR
+${n}l = lambda: pow(2, -1)/4
+class ${n.toUpperCase()}:
+    def m(self): return pow(2, -1)/4
+def ${n}c(): return list(map(pow, [10, 2], [-1, -1])), sorted([10, 5], key=lambda k: pow(k, -1)**2 == 1/100), [str(t) for t in map(parent, [1])]
+def ${n}h(n):
+    for i in range(n):
+        if pow(10, -1)**2 != pow(10, -2): return "differ"
+    return "equal"`;
+  const show = (n: string) => `print(${n}(), ${n}l(), ${n.toUpperCase()}().m(), ${n}c(), ${n}h(3000))`;
+  const python = `(False, True, 1.5, True) 0.125 0.125 ([0.1, 0.5], [10, 5], ["<class 'int'>"]) differ`, sage = "(True, False, 3/2, False) 1/8 1/8 ([1/10, 1/2], [5, 10], ['Integer Ring']) equal";
+  assert.deepEqual(session([["python", "from sage.all import *\n" + define("p") + "\n" + show("p")], ["sage", define("s") + "\n" + show("s") + "\n" + show("p")], ["python", show("s") + "\n" + show("p")], ["sage", show("p") + "\n" + show("s")]]),
+    [python, sage + "\n" + python, sage + "\n" + python, python + "\n" + sage]);
+  // (one of Sage's Integers among the three decides a power modulo m)
+  assert.deepEqual(session([["python", "from sage.all import *\nprint(pow(2, gcd(3, 6), -5), pow(2, 3, ZZ(-5)), pow(2, ZZ(-1), 5), pow(2, 3, -5), parent(pow(2, ZZ(3), 5)))"]]), ["3 3 3 -2 Integer Ring"]);
 });

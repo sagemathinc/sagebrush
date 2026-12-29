@@ -107,6 +107,11 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" | 
 // Sage's preparser: src/sagepre.ts
 export { preparse as preparseSage } from "./sagepre";
 
+// The functions that answer Python's ints otherwise than Sage's Integers.  A Sage cell's whole numbers are plain ints at
+// run time, so there these names give the functions' forms for Sage's (src/runtime/object.ts sageForm): by the language
+// the code is written in, whichever cell calls it.
+const SAGE_FORMS = new Set(["pow", "sqrt", "parent", "factorial", "sage_eval"]);
+
 // what a value pattern or mapping key may be (the grammar has made sure of
 // the rest: a signed number, a complex literal)
 const LITERALISH = new Set(["Constant", "Attribute", "UnaryOp", "BinOp"]);
@@ -912,7 +917,7 @@ class Convert {
     switch (e._type) {
       case "Name":
         if (this.optimize > 0 && e.id === "__debug__" && e.ctx._type === "Load") return { k: "Const", line, value: { t: "bool", v: false } };
-        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }) };
+        return { k: "Name", line, id: this.m(e.id), ...(e.alt === undefined ? {} : { alt: e.alt }), ...(this.sage && SAGE_FORMS.has(e.id) && e.ctx._type === "Load" ? { sage: true as const } : {}) };
       case "Constant":
         return { k: "Const", line, value: this.constant(e.value) };
       case "JoinedStr":

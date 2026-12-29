@@ -1731,9 +1731,11 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
 // sites and operators ask for $plain; a person's code has the usual ones.
 /** The names of the methods that have a $plain (setPlain): a site of any other name is the usual one's */
 const plainNames = new Set<string>();
-/** The class whose instances the library reads as ints (mulPlain), what runs after each module of the library, and whether
- *  a notebook's cell that runs now is Sage's, whose whole numbers are Sage's (src/notebook-session.ts) */
-export const sageLayer: { integer: any; after: any; python: boolean; cell: boolean } = { integer: null, after: null, python: false, cell: false };
+/** The class whose instances the library reads as ints (mulPlain), and what runs after each module of the library */
+export const sageLayer: { integer: any; after: any; python: boolean } = { integer: null, after: null, python: false };
+/** A name's value read in code written in Sage: a function that tells Python's ints from Sage's has its form for that code
+ *  in $sage (lib/_sage_integers.py; src/frontend.ts SAGE_FORMS) */
+export const sageForm = (v: any): any => (typeof v === "function" && v.$sage !== undefined ? v.$sage : v);
 export function setPlain(name: string, f: any, plain: any): void {
   f.$plain = plain;
   plainNames.add(name);

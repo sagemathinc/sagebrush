@@ -338,8 +338,8 @@ def _int(r):
 
 
 def _plain(x):
-    """Whether x is an int of Python's, not one of Sage's.  (In a notebook's Sage cell a plain int is an Integer.)"""
-    return type(x) in (int, bool) and (_sbengine is None or not _sbengine.sage_cell())
+    """Whether x is an int of Python's, not one of Sage's."""
+    return type(x) in (int, bool)
 
 
 def _symbolic(r):
@@ -583,6 +583,9 @@ def install(module):
         if _sbengine is not None:
             _sbengine.set_integer(Integer)
             _sbengine.set_plain("__invert__", _inverse, int.__invert__)
+            if _sbengine.python_layer():  # (a string that a Sage cell evaluates is read as the cell is)
+                own, evaluated = g["sage_eval"], g["_sage_eval"]
+                _sbengine.set_sage(own, _functools.wraps(own)(lambda source, locals=None, cmds="", preparse=True: evaluated(source, locals, cmds, preparse, True)))
         Rational.__array_interface__ = property(_array_interface)
     for cls, text in METHODS.get(module.__name__, {}).items():
         C, made = g.get(cls), {}
@@ -690,6 +693,18 @@ def _reader(f, name):
     return w
 
 
+def _in_sage(f):
+    """What a function that tells Python's ints from Sage's is in code written in Sage, a notebook's Sage cell, whose
+    whole numbers are plain ints here: each is an Integer there.  The code's own language counts, not that of the cell
+    that calls it (src/frontend.ts SAGE_FORMS)."""
+    @_functools.wraps(f)
+    def s(*args, **kwds):
+        r = f(*args, **kwds)
+        return _integer(r) if type(r) is int else _numbers(r) if type(r) is list else r
+    s.__module__ = _HOME
+    return s
+
+
 def _exported(f, name, places):
     if places == "+":
         return _reader(f, name)
@@ -708,10 +723,11 @@ def _exported(f, name, places):
 
         @_functools.wraps(python)
         def w(base, exp, mod=None):
-            if _sbengine is not None and type(base) is int and not _plain(base):
-                return f(base, exp, mod)  # (a Sage cell's)
-            r = python(base, exp, mod)
-            return _integer(r) if mod is not None and Integer in (type(base), type(exp), type(mod)) else r
+            if mod is None or Integer not in (type(base), type(exp), type(mod)):
+                return python(base, exp, mod)
+            if isinstance(base, int) and isinstance(exp, int) and isinstance(mod, int):
+                return _integer(Integer(base).__pow__(exp, mod))
+            return _integer(python(base, exp, mod))
         w.__wrapped__ = f  # (_sage_shim finds the user's function by it)
     elif places == "&":
         @_functools.wraps(f)
@@ -820,6 +836,8 @@ def functions(names):
                 w = made[id(f)] = _exported(f, name, table[name])
                 w.__module__ = _HOME  # (where pickle finds it)
                 w._sagebrush_integers = table[name]
+                if _sbengine is not None and table[name] in ("%", "&", "~", ",*"):
+                    _sbengine.set_sage(w, f if name == "parent" else _in_sage(f))
             if name == "moebius":
                 own, each = f.range, _converter("*")
                 w.range = _functools.wraps(own)(lambda *args, **kwds: each(own(*args, **kwds)))

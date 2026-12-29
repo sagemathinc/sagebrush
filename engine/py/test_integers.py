@@ -242,8 +242,8 @@ for kind, text in PLAIN.items():
 check("Python's pow(3, n, 7) is an Integer where Python asks n",
       type(builtins.pow(3, ZZ(2), 7)) is (Integer if sys.version_info >= (3, 14) else int))
 check("pow is Python's, and with a modulus an Integer if one of its arguments is", [
-    (type(r), r) for r in (S.pow(*a) for a in ((3, ZZ(2), 7), (3, 2, ZZ(7)), (3, -2, ZZ(7)), (3, 2, 7), (3, -2, 7), (3, ZZ(2)), (2, -1), (2, 3, -5), (2, ZZ(-1))))]
-      == [(Integer, 2), (Integer, 2), (Integer, 4), (int, 2), (int, 4), (int, 9), (float, 0.5), (int, -2), (float, 0.5)])
+    (type(r), r) for r in (S.pow(*a) for a in ((3, ZZ(2), 7), (3, 2, ZZ(7)), (3, -2, ZZ(7)), (3, 2, 7), (3, -2, 7), (3, ZZ(2)), (2, -1), (2, 3, -5), (2, ZZ(-1)), (2, ZZ(3), -5), (2, 3, ZZ(-5)), (2, -1, ZZ(5)), (-2, ZZ(3), 5), (2, ZZ(3), True)))]
+      == [(Integer, 2), (Integer, 2), (Integer, 4), (int, 2), (int, 4), (int, 9), (float, 0.5), (int, -2), (float, 0.5), (Integer, 3), (Integer, 3), (Integer, 3), (Integer, 2), (Integer, 0)])
 check("a power of an Integer modulo 0 and modulo a negative number", [S.pow(ZZ(2), 3, m) for m in (0, -5, 5)] == [8, 3, 3] and S.pow(ZZ(4), -1, 0) == S.QQ((1, 4)))
 
 # ---------------------------------------------------------------- iterators: backwards as forwards, copied, pickled
