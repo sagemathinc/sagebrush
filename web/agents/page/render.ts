@@ -254,6 +254,8 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
 
 /** One turn drawn again though nothing in it changed: what the person opened of it did. */
 export function drawTurnAnew(id: string) { const r = rendered.get(id); if (r) r.key = ""; renderThread(); }
+/** The chat's entries drawn again though nothing in them changed: something they're drawn by did (prices that came). */
+export const drawAnew = () => { for (const r of rendered.values()) r.key = ""; renderThread(); };
 
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)

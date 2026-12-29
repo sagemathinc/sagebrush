@@ -10,7 +10,7 @@
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { readState, writeState, type StateFormat } from "../../state-file.ts";
-import { catalogue, factsFrom, levelsOf, oneModel, usualLevel, type Facts } from "./facts.ts";
+import { catalogue, factsFrom, freshFacts, levelsOf, oneModel, usualLevel, type Facts } from "./facts.ts";
 import { BATCH_ONLY, isBatchId, keyInfoOf, OPENROUTER, type KeyInfo } from "./words.ts";
 
 export type ModelEntry = {
@@ -52,7 +52,7 @@ export const SWITCH_OF: Record<string, "run" | "readChats" | "ghReads" | "readMa
 
 export const MODEL_ID_RE = /^[A-Za-z0-9._:\/@-]{1,128}$/;
 export const OPEN_MODEL_ID_RE = /^om[0-9a-f]{8}$/;
-const MAX_MODELS = 50, DAY = 86_400_000;
+const MAX_MODELS = 50;
 const where = (m: Pick<ModelEntry, "provider" | "base">) => (m.provider === "openrouter" ? "OpenRouter" : (() => { try { return new URL(m.base).host; } catch { return "an endpoint"; } })());
 /** (openrouter/free: OpenRouter's own router, which picks among the free ones) */
 export const isFree = (m: Pick<ModelEntry, "model">) => /:free$/.test(m.model) || m.model === "openrouter/free";
@@ -176,12 +176,13 @@ export class ModelStore {
     const at = this.asking ? this.askedAt : this.ones.get(model)?.at;
     return at === undefined ? 0 : Math.max(0, at + ms - Date.now());
   }
-  /** What the catalogue says of the OpenRouter models here, asked if one of them hasn't been told of within a day; asked
+  /** What the catalogue says of the OpenRouter models here, asked if one of them hasn't been told of within a day (nor its
+   *  price at all: facts of an older version); asked
    *  once for whoever waits. After a failure it isn't asked again for ten minutes, so an unreachable catalogue doesn't
    *  hold up every turn; a name asked for by itself that fails holds up no other model. Done once `model` is told of
    *  (none: all). Never throws. */
   refreshFacts(model?: string): Promise<void> {
-    const old = (m: ModelEntry) => m.provider === "openrouter" && !(m.facts && Math.abs(Date.now() - m.facts.at) < DAY) && !this.ones.has(m.model) && !recent(this.oneFailed.get(m.model));
+    const old = (m: ModelEntry) => m.provider === "openrouter" && !(m.facts && (m.facts.unlisted || m.facts.price !== undefined) && freshFacts(m.facts)) && !this.ones.has(m.model) && !recent(this.oneFailed.get(m.model));
     if (!this.asking && this.all.some(old) && !recent(this.failedAt)) {
       this.askedAt = Date.now();
       this.asking = this.askList().finally(() => { this.asking = null; });

@@ -16,12 +16,13 @@ const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
 mem.set("sagebrush-signed-in", ""); mem.set("sagebrush-signed-in-asked", String(Date.now()));
 globalThis.__sbRetryMs = 1;
-const { openModels, catalogue, setKey, seesOf } = await import("./open-model.ts");
+const { openModels, catalogue, knownCatalogue, setKey, seesOf } = await import("./open-model.ts");
 const { capsOf } = await import("./core-backends.ts");
 const { normalizeSaved } = await import("./label.ts");
 const { setPythonWorker, runPython } = await import("./py-tools.ts");
 const { fileTools } = await import("./file-tools.ts");
 const { forgetHeld, newestPictures, withoutPictures, REQUEST_MAX, CALL_MAX } = await import("./pictures.ts");
+const { estimate } = await import("../../workspace/agent-chat/prices.ts");
 const { piOpenAI, runAgentPi, startsExchange, trimSession } = await import("./pi-harness.ts");
 const { apply } = await import("../../workspace/agent-chat/events.ts");
 const reader = await import("../../workspace/message-pictures.ts");
@@ -82,12 +83,12 @@ function browserLoc(files = {}) {
 }
 
 // ---- the stand-in server: what it's asked, kept; it calls the tools a message names (CALL {…}), a step each, then answers
-const asked = []; let lists = 0, hung = 0, hold = null, status = 200, mute = false, onStep = null, onPython = null;
+const asked = []; let lists = 0, hung = 0, listGate = null, charge = true, hold = null, status = 200, mute = false, onStep = null, onPython = null;
 const row = (id, inputs, more = {}) => ({ id, name: id, context_length: 1e6, supported_parameters: ["tools"], pricing: { prompt: "0.000001", completion: "0.000002", ...more }, architecture: { input_modalities: inputs, output_modalities: ["text"] } });
 const ROWS = [row("s/eye", ["text", "image"], { image: "0.002" }), row("s/blind", ["text"]), { ...row("s/none"), architecture: undefined }, row("s/swap:free", ["image", "text"]), row("s/swap", ["text"])];
 const srv = createServer((q, res) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => {
   if (q.url === "/v1/hang/models" && !hung++) return;
-  if (q.url.endsWith("/models")) { lists++; if (lists < 0) { res.writeHead(500); return res.end(); } res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ data: ROWS })); }
+  if (q.url.endsWith("/models")) { lists++; if (listGate) await listGate; if (lists < 0) { res.writeHead(500); return res.end(); } res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ data: ROWS })); }
   if (!q.url.endsWith("/chat/completions")) { res.writeHead(404); return res.end(); }
   const j = JSON.parse(b); asked.push(j);
   if (hold) await hold;
@@ -96,7 +97,7 @@ const srv = createServer((q, res) => { let b = ""; q.on("data", (c) => (b += c))
   const calls = JSON.parse(/CALLS (\[.*?\])END/s.exec(typeof j.messages[at].content === "string" ? j.messages[at].content : j.messages[at].content[0].text)?.[1] ?? "[]"), c = calls[done];
   onStep?.(done);
   res.writeHead(200, { "content-type": "text/event-stream" });
-  const send = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage: { prompt_tokens: 1500, completion_tokens: 5, cost: 0.0123 } } : {}) })}\n\n`);
+  const send = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage: { prompt_tokens: 1500, completion_tokens: 5, cost: charge ? 0.0123 : undefined } } : {}) })}\n\n`);
   // (a step of several calls: a list of them; ASTEXT {…}: that call, written as text)
   const many = c && (Array.isArray(c[0]) ? c : [c]), text = /ASTEXT (\{.*?\})TXEND/s.exec(j.messages.slice(at).map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((x) => x.text ?? "").join("\n"))).join("\n"));
   if (c && !mute) send({ role: "assistant", content: null, tool_calls: many.map((x, i) => ({ index: i, id: `c${asked.length}_${i}`, type: "function", function: { name: x[0], arguments: JSON.stringify(x[1]) } })) }), send({}, "tool_calls");
@@ -376,10 +377,13 @@ for (const [id, sees] of [["s/eye", true], ["s/blind", false]]) {
   ok(picsOf(b.sent[0]).length === 0 && b.turn.outcome === "completed" && !/image_url/.test(JSON.stringify(b.sent)), "…and back to one that doesn't: none");
 }
 {
+  mem.set("sb-open-model-openrouter", BASE + "/old"); // Start with a cold catalogue even if another chat already looked up prices.
   // (as chats of before have it: the catalogue's words on pictures not kept)
   const old = or("s/eye"); delete old.caps.sees;
+  old.price = { in: 1, out: 2, at: new Date().toISOString().slice(0, 10) };
   const c = chat(old, browserLoc(attached(195))), l0 = lists, r = await c.ask(`SAY ${shot(195)}`);
   ok(picsOf(r.sent[0]).join() === "195" && lists === l0 + 1 && c.t.openModel.caps.sees === true, "a model chosen before this was kept: looked up, and kept", [picsOf(r.sent[0]), lists - l0]);
+  ok(c.t.openModel.price?.perPicture === 0.002, "the same list adds the picture rate to a token price kept earlier today");
   await c.ask("SAY more"); ok(lists === l0 + 1, "…once");
   const o2 = { ...or("s/blind"), model: "s/unlisted", name: "unlisted" }; delete o2.caps.sees;
   const u = await chat(o2, browserLoc(attached(196))).ask(`SAY ${shot(196)}`);
@@ -396,6 +400,44 @@ for (const [id, sees] of [["s/eye", true], ["s/blind", false]]) {
   mem.set("sb-open-model-openrouter", BASE);
   ok(one.turn.outcome === "completed" && /It isn't known/.test(one.said) && hung === 2 && picsOf(two.sent[0]).at(-1) === 198 && ms < 4000, "a catalogue that never answers: the next turn doesn't wait for that request, it asks again", [hung, ms, one.said, two.said]);
 }
+// ---- a chat kept before thinking, pictures and prices were known
+{
+  const old = () => ({ ...or("s/eye"), caps: { json: "none", stop: true, reasoning: { effort: "none" } } });
+  mem.set("sb-open-model-openrouter", BASE + "/first");
+  const c = chat(old(), browserLoc(attached(198))), l0 = lists;
+  charge = false;
+  const r = await c.ask(`SAY ${shot(198)} ${calls(["run_python", { code: "show(199)" }])}`);
+  charge = true;
+  const m = r.turn.models?.[0];
+  ok(lists === l0 + 1 && c.t.openModel.caps.sees && !c.t.openModel.caps.guess && c.t.openModel.price?.in === 1, "one list for thinking, pictures and prices on the first message", lists - l0);
+  // (two requests at $0.00151 in tokens each, the attachment twice and the plot once at $0.002)
+  ok(r.sent.map(picsOf).join(";") === "198;198,199" && m?.pictures === 3 && m.est_usd === 0.00902 && estimate(m) === 0.00902 && m.cost_usd === undefined, "the estimate counts the pictures each request actually sends, including a plot", [r.sent.map(picsOf), m]);
+  charge = false;
+  const two = await chat(or("s/eye"), browserLoc(attached(193, 194))).ask(`SAY ${shot(193)} ${shot(194)}`), both = two.turn.models?.[0];
+  charge = true;
+  // (1,500 tokens in and 5 out at $1 and $2 a million, two pictures at $0.002)
+  ok(two.sent.length === 1 && picsOf(two.sent[0]).length === 2 && both?.pictures === 2 && both.est_usd === 0.00551 && both.cost_usd === undefined, "two attached pictures in one request: each at the list's price, beside the tokens", both);
+  const paid = await c.ask("SAY again"), exact = paid.turn.models?.[0];
+  ok(picsOf(paid.sent[0]).length && exact?.pictures && exact.cost_usd === 0.0123 && exact.est_usd === undefined, "a reported charge already includes pictures", exact);
+
+  mem.set("sb-open-model-openrouter", BASE + "/slow");
+  let release;
+  listGate = new Promise((r) => (release = r));
+  const safety = setTimeout(release, 13000);
+  const count = lists, from = asked.length, start = performance.now();
+  const stopped = chat(old()), h = stopped.start("SAY stop");
+  while (lists === count && performance.now() - start < 2000) await new Promise((r) => setTimeout(r, 5));
+  const other = chat(old()), waiting = other.ask("SAY go on");
+  h.interrupt(); await h.done;
+  ok(lists === count + 1 && asked.length === from && stopped.result(from).turn.outcome === "interrupted" && performance.now() - start < 3000, "Stop during the shared read ends the turn at once, before any message goes");
+  const slow = await waiting, ms = performance.now() - start;
+  clearTimeout(safety); listGate = null; release();
+  ok(ms >= 7900 && ms < 12500 && lists === count + 1 && slow.turn.outcome === "completed" && asked.length === from + 1, "a slow list holds the other message for just one eight-second wait", [ms, lists - count, slow.turn.outcome]);
+  const late = await knownCatalogue();
+  ok(lists === count + 2 && late.some((x) => x.id === "s/eye") && stopped.t.openModel.caps.guess && other.t.openModel.caps.guess, "a timed-out list is fetched again without changing either chat's capabilities later");
+  mem.set("sb-open-model-openrouter", BASE);
+}
+
 // ---- a person's own endpoint
 {
   const own = { provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true }, l0 = lists;
