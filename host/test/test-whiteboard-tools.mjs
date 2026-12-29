@@ -413,6 +413,13 @@ async function random(seed) {
   sure(!opens && d.keep?.me === seed && all(d).every(({ n }) => n.id !== "a" || n.mystery === 1), `it opens, with what this doesn't know`, opens || d.keep);
   return { copies: trash().length, fine };
 }
+// ================= notes of very many lines: every tool answers soon (nothing else of the host runs meanwhile)
+for (const [what, line] of [["a paragraph", "2026-12-29 12:00:01 cost $5 ok\n"], ["a quote", "> cost $5 ok\n"]]) {
+  put({ ...PLAN, nodes: [...PLAN.nodes, { id: "log", text: line.repeat(60_000) }, { id: "o", kind: "shape", shape: "circle", text: "round", w: 90, h: 90 }] });
+  const took = [], call = async (name, a) => { const t = performance.now(), r = await wb(name, a, "long " + what); took.push(`${name} ${Math.round(performance.now() - t)} ms`); return r; };
+  const rs = [await call("read"), await call("read", { id: "log" }), await call("add", { kind: "note", text: "short $x$" }), await call("change", { id: "o", x: 900, y: 900 }), await call("add", { kind: "note", text: line.repeat(60_000) }), await call("delete", { ids: ["n2"] })];
+  ok(rs.every((r) => !r.isError) && /more than 10,000 lines, so its formulas weren't checked/.test(rs[4].text) && !/weren't checked/.test(rs[2].text) && took.every((t) => Number(/ (\d+) ms/.exec(t)[1]) < 8000), `${what} of 60,000 lines: ${took.join(", ")}`, rs.map((r) => r.text.slice(-200)));
+}
 const only = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: Number(process.env.SEEDS ?? 60) }, (_, i) => i + 1);
 let copies = 0, good = 0; for (const s of only) { const r = await random(s); copies += r.copies; good += r.fine; }
 ok(good === only.length, `${only.length} random whiteboards: no word of the person's lost, nothing changed by a step refused, each opens`, good);

@@ -5,7 +5,7 @@
 // with the item it's in by id. Of a step of the whiteboard tools, only what the step brought is told.
 import { formatError, isBoard } from "./doc";
 import { checkText, isObj } from "./check-text";
-import { besideMath, markdownProblems, mathSpans } from "../agents/om/nb-check";
+import { besideMath, LINES_MAX, markdownProblems, mathSpans, tooLong } from "../agents/om/nb-check";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 export type BoardLook = {
@@ -60,7 +60,7 @@ function whereAt(d: any, path: string): { page: number; item: string | null; edg
 const itemAt = (d: any, path: string): string => { const { item } = whereAt(d, path); return item === null ? "" : ` (item ${JSON.stringify(item.slice(0, 60))})`; };
 /** A problem's name, the same before and after a step that leaves it: whose it is (its page and its item, by id), the field
  *  and what's wrong, without the numbers of places, which move when an item is added or deleted before them. */
-const keyOf = (d: any, path: string, message: string): string => { const w = whereAt(d, path); return JSON.stringify([w.page, w.item, w.edge, path.replace(/\d+/g, ""), message.replace(/\(also [^()]*\)/g, (m) => m.replace(/\d+/g, ""))]); };
+const keyOf = (d: any, path: string, message: string): string => { const w = whereAt(d, path); return JSON.stringify([w.page, w.item, w.edge, path.replace(/\d+/g, ""), message.replace(/ \(did you mean .*\?\)$/, "").replace(/\(also [^()]*\)/g, (m) => m.replace(/\d+/g, ""))]); };
 
 /** JSON's "\n" where a command's "\\n…" was meant: a line break in a formula, then the rest of its name. */
 const LOST_N = /\n(abla|eq|eg|otin|exists|mid|subseteq|u)(?![A-Za-z])/;
@@ -74,24 +74,31 @@ const lostN = (text: string): string | null => {
 
 /** `text`: what's wrong is in a text's own words (a formula's), not in the board's form. */
 type Found = { path: string; message: string; line: string; warning: boolean; text?: true };
+const UNREAD = `than ${LINES_MAX.toLocaleString("en-US")} lines, so its formulas weren't checked.`;
 /** `skip`: whether a text's formulas aren't looked at (one the change left as it was). */
-function found(text: string, katex: Katex | null, skip?: (d: any, t: { path: string; text: string }) => boolean): { doc: any; refused: string | null; list: Found[] } {
+function found(text: string, katex: Katex | null, skip?: (d: any, t: { path: string; text: string }) => boolean): { doc: any; refused: string | null; list: Found[]; unread: string[] } {
   // (a round item with a formula: its size isn't known here, so whether its text is cut isn't said)
-  const { problems, doc } = checkText(text, { cuts: (n) => ![n.title, n.text].some((t) => typeof t === "string" && mathSpans(t).length > 0) });
+  // (nor of any with a text too long to be read as Markdown on the board: the page is laid out for it)
+  let long: boolean | undefined;
+  const { problems, doc } = checkText(text, { cuts: (n, d) => !(long ??= texts(d).some((t) => tooLong(t.text))) && ![n.title, n.text].some((t) => typeof t === "string" && mathSpans(t).length > 0) });
   // (no document: not JSON, or not an object)
-  if (doc === null) return { doc, refused: problems[0]?.message ?? "not a board", list: [] };
+  if (doc === null) return { doc, refused: problems[0]?.message ?? "not a board", list: [], unread: [] };
   const refused = formatError(doc) ?? (isBoard(doc) ? null : "not a board: a document needs nodes (or pages of them)");
-  if (refused) return { doc, refused, list: [] };
+  if (refused) return { doc, refused, list: [], unread: [] };
   const list: Found[] = problems.map((p) => ({ path: p.path, message: p.message, line: `${p.path || "the board"}${itemAt(doc, p.path)}: ${p.message}`, warning: p.level === "warning" }));
+  const unread: string[] = [];
   for (const t of texts(doc)) {
     if (skip?.(doc, t)) continue;
-    const of = markdownProblems(t.text, katex), n = lostN(t.text);
+    const over = tooLong(t.text), of = markdownProblems(t.text, katex), n = over ? null : lostN(t.text);
+    if (over) unread.push(t.path);
     if (n) of.push(`a line break in a formula before "${n}" (a lost \\n: \\n${n}?)`);
     for (const m of of) list.push({ path: t.path, message: m, line: `${t.path}${itemAt(doc, t.path)}: ${m}`, warning: false, text: true });
   }
-  return { doc, refused: null, list };
+  return { doc, refused: null, list, unread };
 }
 
+/** That the formulas of a text or more weren't checked, the first by name ("": all were). */
+const unreadSaid = (l: string[], name: (path: string) => string) => (l.length ? `\n${name(l[0]!)} has more ${UNREAD}${l.length > 1 ? ` So have ${l.length - 1} more.` : ""}` : "");
 /** Problems as an answer lists them, the errors first. */
 function listed(l: Found[], line: (f: Found) => string): string {
   const lines = [...l.filter((f) => !f.warning), ...l.filter((f) => f.warning)].slice(0, LISTED).map(line).map((x) => `\n- ${x.length > LONG ? x.slice(0, LONG - 1) + "…" : x}`);
@@ -100,10 +107,10 @@ function listed(l: Found[], line: (f: Found) => string): string {
 /** A board's whole text looked at, as write and edit have it (a new board, or one that didn't open put right). */
 export function lookAtBoard(text: string, katex: Katex | null): BoardLook {
   // (a byte order mark at its start is no part of the JSON: the page reads a file past it)
-  const { refused, list } = found(text.replace(/^\ufeff/, ""), katex);
-  if (refused || !list.length) return { refused, told: "" };
+  const { doc, refused, list, unread } = found(text.replace(/^\ufeff/, ""), katex), also = unreadSaid(unread, (p) => `${p}${itemAt(doc, p)}`);
+  if (refused || !list.length) return { refused, told: refused ? "" : also };
   const lost = list.some((f) => /a lost \\/.test(f.line)) ? "\nIn a board's JSON a formula's backslash is written twice: \"$\\\\frac{a}{b}$\"." : "";
-  return { refused: null, told: `\nProblems in this board, to put right:${listed(list, (f) => f.line)}${lost}` };
+  return { refused: null, told: `\nProblems in this board, to put right:${listed(list, (f) => f.line)}${lost}${also}` };
 }
 
 /** What a whiteboard tool's step brought that's wrong, named as whiteboard_read names items ("": nothing). `text` and `was`:
@@ -117,15 +124,15 @@ export function lookAtStep(text: string, was: string, katex: Katex | null, own?:
   const list = (s: string) => { let d: any; try { d = JSON.parse(s); } catch { return new Set<string>(); } return new Set(texts(d).map((t) => keyed(d, t).k)); };
   const before = list(was), after = list(text), same = (d: any, t: { path: string; text: string }) => { const { w, k } = keyed(d, t); return !isOwn(w) && before.has(k) && after.has(k); };
   const now = found(text, katex, same), old = found(was, katex, same);
-  if (now.refused || !now.list.length) return "";
+  if (now.refused) return "";
   const had = new Map<string, number>();
   for (const f of old.list) { const k = keyOf(old.doc, f.path, f.message); had.set(k, (had.get(k) ?? 0) + 1); }
   const fresh = now.list.filter((f) => { const k = keyOf(now.doc, f.path, f.message), n = had.get(k) ?? 0; if (n) had.set(k, n - 1); return !n || (f.text === true && isOwn(whereAt(now.doc, f.path))); });
   const many = Array.isArray(now.doc.pages) && now.doc.pages.length > 1;
-  const line = (f: Found) => {
-    const w = whereAt(now.doc, f.path), field = /([A-Za-z_$][\w$]*)(?:\[\d+\])*$/.exec(f.path)?.[1] ?? "";
+  const at = (path: string) => {
+    const w = whereAt(now.doc, path), field = /([A-Za-z_$][\w$]*)(?:\[\d+\])*$/.exec(path)?.[1] ?? "";
     const it = w.item !== null ? `[${w.item}]` : w.edge ? `[${ends(w)}]` : w.page >= 0 ? "" : "the whiteboard", on = many && w.page >= 0 ? `page ${w.page + 1}` : "";
-    return `${[it, on].filter(Boolean).join(" on ")}${field && !/^(nodes|children|edges|pages)$/.test(field) ? `, ${field}` : ""}: ${f.message}`;
+    return `${[it, on].filter(Boolean).join(" on ")}${field && !/^(nodes|children|edges|pages)$/.test(field) ? `, ${field}` : ""}`;
   };
-  return fresh.length ? `\nProblems now, to put right:${listed(fresh, line)}` : "";
+  return (fresh.length ? `\nProblems now, to put right:${listed(fresh, (f) => `${at(f.path)}: ${f.message}`)}` : "") + unreadSaid(now.unread, at);
 }

@@ -212,5 +212,35 @@ const B = "lite:/s.board.json";
   console.log(`5,000 items with a formula each: whole ${Math.round(ms)} ms, a step ${Math.round(ms2)} ms`);
   ok(!l.refused && l.told === "" && ms < 10000 && /^\nProblems now, to put right:\n- \[n7\], text: math error[^\n]*$/.test(step) && ms2 < 5000, "5,000 items looked at", { ...l, ms, step, ms2 });
 }
+// ---- a note of very many lines: its formulas aren't looked for (Marked's patterns give up there in Bun, and the look took minutes), and that is said
+{
+  const { lookAtBoard, lookAtStep } = await import("../../board/agent-check.ts"), { markdownLines } = await import("./nb-check.ts");
+  for (const [what, line] of [["a paragraph", "2026-12-29 12:00:01 cost $5 ok\n"], ["a quote", "> cost $5 ok\n"]]) {
+    // (a circle of a given size with it: whether its text is cut is found by laying out the page, the note too)
+    const small = board([{ id: "o", kind: "shape", shape: "circle", text: "round", x: 0, y: 0, w: 90, h: 90 }, { id: "f", text: "$\\frac{a}$", x: 0, y: 200 }]), was = JSON.parse(small);
+    was.nodes.push({ id: "log", text: line.repeat(60_000), x: 300, y: 0 });
+    const long = JSON.stringify(was);
+    let t0 = performance.now();
+    const l = lookAtBoard(long, katexLib), ms = performance.now() - t0;
+    t0 = performance.now();
+    const step = lookAtStep(long, small, katexLib, { page: 0, id: "log" }), ms2 = performance.now() - t0;
+    ok(!l.refused && /\(item "f"\): math error/.test(l.told) && /\nnodes\[2\]\.text \(item "log"\) has more than 10,000 lines, so its formulas weren't checked\.$/.test(l.told) && ms < 5000, `${what} of 60,000 lines: said that its formulas weren't checked, the other items' were`, { ...l, ms });
+    ok(step === "\n[log], text has more than 10,000 lines, so its formulas weren't checked." && ms2 < 5000, "…and at a step", { step, ms2 });
+    t0 = performance.now();
+    const nb = markdownLines([{ index: 0, code: line.repeat(60_000) }, { index: 1, code: "$x$" }], katexLib), ms3 = performance.now() - t0;
+    ok(nb.lines.join("|") === "cell 1 (Markdown): ok; its formulas NOT checked (more than 10,000 lines)|cell 2 (Markdown): ok" && ms3 < 5000, "…and a notebook's cell", { nb, ms3 });
+  }
+  ok(/math error/.test(lookAtBoard(board([{ id: "l", text: "a $5\n".repeat(9990) + "\n$\\frac{a}$" }]), katexLib).told), "a note of nearly 10,000 lines is looked at whole");
+}
+// ---- very many arrows to no item: the nearest name is looked for a few times, not at each
+{
+  const { lookAtBoard, lookAtStep } = await import("../../board/agent-check.ts");
+  const nodes = Array.from({ length: 5000 }, (_, i) => ({ id: "item" + i, text: "t", x: i * 300, y: 0 })), edges = Array.from({ length: 20_000 }, (_, i) => ({ from: "item1", to: "itm" + i }));
+  const t = JSON.stringify({ ...JSON.parse(board(nodes)), edges }), t0 = performance.now(), l = lookAtBoard(t, katexLib), ms = performance.now() - t0;
+  ok(/did you mean "item0"/.test(l.told) && /and 19994 more/.test(l.told) && ms < 5000, "20,000 arrows to no item", { told: l.told.slice(0, 200), ms });
+  // (a problem of before isn't told as new because its nearest name is now said, or no longer)
+  const some = (n) => JSON.stringify({ ...JSON.parse(board(nodes.slice(0, 40))), edges: edges.slice(25 - n, 25) });
+  ok(lookAtStep(some(19), some(25), katexLib) === "", "fewer wrong arrows than before: nothing new", lookAtStep(some(19), some(25), katexLib));
+}
 console.log(`${checks - fails}/${checks} checks`);
 process.exit(fails ? 1 : 0);

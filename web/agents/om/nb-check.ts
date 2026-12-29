@@ -9,6 +9,16 @@ import { mathIn } from "../../markdown-scan";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 
+/** The most lines of a text whose formulas are looked for: past some tens of thousands, Marked's patterns for a paragraph, a
+ *  quote or a table give up in Bun and Safari, and every line is then tried against all after it, for minutes. */
+export const LINES_MAX = 10_000;
+/** Whether a text has more lines than that: its formulas aren't checked, and who asked is told. */
+export function tooLong(text: string): boolean {
+  let n = 0;
+  for (const _ of text.matchAll(/\r\n?|\n/g)) if (++n >= LINES_MAX) return true;
+  return false;
+}
+
 /** A Markdown text with its code (fenced blocks, inline spans) blanked out, its other characters where they were. */
 function withoutCode(md: string): string {
   // (a fence's block to its closing line, or to the end of the text where it isn't closed: (?![\s\S]), as "$" here is
@@ -68,7 +78,7 @@ function bare(tex: string): string[] {
 const CTRL: Record<string, string> = { "\f": "a form feed (a lost \\f: \\frac?)", "\b": "a backspace (a lost \\b: \\beta, \\binom?)", "\r": "a carriage return (a lost \\r: \\right, \\rho?)", "\v": "a vertical tab (a lost \\v: \\vec?)" };
 const near = (s: string, at: number) => JSON.stringify(s.slice(Math.max(0, at - 12), at + 12));
 
-/** What's wrong in one Markdown cell's text (none: it's fine). */
+/** What's wrong in one Markdown cell's text (none: it's fine; of a text that is `tooLong`, not its formulas). */
 export function markdownProblems(md: string, katex: Katex | null): string[] {
   const p: string[] = [];
   // (Windows line ends are line ends, never a lost \r)
@@ -79,7 +89,7 @@ export function markdownProblems(md: string, katex: Katex | null): string[] {
   const prose = withoutCode(md);
   { const m = /\t(?=[A-Za-z])/.exec(prose); if (m) p.push(`a tab before a letter (a lost \\t: \\theta, \\text, \\times?) near ${near(md, m.index)}`); }
   for (const m of prose.matchAll(/\\n([A-Za-z]*)/g)) if (!N_MACROS.test("n" + m[1])) { p.push(`a literal "\\n" (a newline written as backslash-n?) near ${near(md, m.index!)}`); break; }
-  for (const s of [...mathSpans(md), ...unclosed(md)]) {
+  for (const s of tooLong(md) ? [] : [...mathSpans(md), ...unclosed(md)]) {
     if (katex) {
       try { katex.renderToString(s.tex, { displayMode: s.display, throwOnError: true, strict: "ignore" }); }
       catch (e) { p.push(`math error in ${JSON.stringify(s.tex.length > 60 ? s.tex.slice(0, 57) + "…" : s.tex)}: ${String((e as Error)?.message ?? e).replace(/^KaTeX parse error:\s*/, "").slice(0, 160)}`); }
@@ -101,7 +111,7 @@ export function markdownLines(cells: { index: number; code: string }[], katex: K
     if (p.length) bad++;
     // (a cell's first problems, the rest counted: one cell's line never so long that none of it is shown)
     const shown = p.slice(0, PER_CELL).join("; ") + (p.length > PER_CELL ? `; and ${p.length - PER_CELL} more` : "");
-    return `cell ${c.index + 1} (Markdown): ${p.length ? shown : "ok"}`;
+    return `cell ${c.index + 1} (Markdown): ${p.length ? shown : "ok"}${tooLong(c.code) ? `; its formulas NOT checked (more than ${LINES_MAX.toLocaleString("en-US")} lines)` : ""}`;
   });
   return { lines, bad };
 }

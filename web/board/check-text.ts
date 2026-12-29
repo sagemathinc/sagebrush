@@ -44,8 +44,9 @@ export function tooDeep(v: unknown, max: number): boolean {
 
 /** The problems of a board's text, without running it. `cuts`: of which round items it is said that their text is
  *  cut (all by default; a formula's size is known only with `math`). */
-export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any) => boolean } & Reader = {}): { problems: Problem[]; doc: any } {
+export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any, d: any) => boolean } & Reader = {}): { problems: Problem[]; doc: any } {
   const problems: Problem[] = [];
+  let missing = 0;
   const err = (path: string, message: string) => problems.push({ level: "error", path, message });
   const warn = (path: string, message: string) => problems.push({ level: "warning", path, message });
   let d: any;
@@ -106,7 +107,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
         if (n.id != null) {
           const id = String(n.id);
           // (a stadium or circle of a given size: one the board sizes fits its text)
-          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null) && (!o.cuts || o.cuts(n))) rounds.set(id, p);
+          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null) && (!o.cuts || o.cuts(n, d))) rounds.set(id, p);
           if (ids.has(id)) err(step(p, "id"), `the id ${show(id)} is on this page twice (also ${ids.get(id)}): an edge or a step names one item`);
           else ids.set(id, p);
         }
@@ -170,12 +171,13 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
     const ids = idsOf.get(index)!;
     const t = page.uses != null ? templates.get(String(page.uses)) : undefined;
     const tids = t !== undefined && t !== index ? idsOf.get(t) : undefined;
+    // (the nearest name for the first few alone: it is looked for among all the items)
     const ref = (v: unknown, at: string, what: string) => {
       if (typeof v !== "string" && typeof v !== "number") return;
       const id = String(v);
       if (ids.has(id)) return;
       const onTemplate = tids?.has(id) ? `: it is an item of the template page, which an edge or a step of this page can't name` : "";
-      err(at, `${what}: no item on ${pages.length > 1 ? "this page" : "the board"} has the id ${show(id)}${onTemplate || near(id, [...ids.keys()])}`);
+      err(at, `${what}: no item on ${pages.length > 1 ? "this page" : "the board"} has the id ${show(id)}${onTemplate || (++missing > 20 ? "" : near(id, [...ids.keys()]))}`);
     };
     if (Array.isArray(page.edges)) page.edges.forEach((e: any, i: number) => { if (isObj(e)) { ref(e.from, step(step(step(path, "edges"), i), "from"), "an edge's start"); ref(e.to, step(step(step(path, "edges"), i), "to"), "an edge's end"); } });
     if (Array.isArray(page.steps)) page.steps.forEach((s: any, i: number) => {
