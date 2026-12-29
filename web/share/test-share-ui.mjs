@@ -86,7 +86,7 @@ try {
   await until("document.querySelectorAll('#nb .cell').length >= 1");
   ok((await ev("[...document.querySelectorAll('#files li')].map((l) => l.firstChild.textContent).join(',')")) === "Untitled.ipynb,data/points.csv" || (await ev("document.querySelectorAll('#files li').length")) === 2, "the page lists the files");
   ok((await ev("document.querySelector('#nb .cell .out').textContent")).includes("x,y;1,2;3,4"), "the shared outputs are shown");
-  ok(await ev("!!document.querySelector('#nb .cell .stale, #nb .cell.stale')"), "marked stale: computed elsewhere");
+  ok(await ev("!document.querySelector('#nb .cell .stale, #nb .cell.stale') && !/stale/.test(document.querySelector('#nb').innerText)"), "and not marked stale: they were saved with the code beside them");
   ok(/Nothing has run yet/.test(await ev("document.querySelector('#status').textContent")), "the page says nothing has run");
   await sleep(1500);
   if (!REMOTE) ok(dev.log.files.length === 1, "only the notebook was fetched from the files domain: " + JSON.stringify(dev.log.files));
