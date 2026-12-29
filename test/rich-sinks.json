@@ -24,6 +24,10 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
+  "web/index.html :: execute :: const had = cell.out.childNodes.length > 0, begun = cell.begun, asked = kernel?.refusals; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/index.html :: execute :: return { content: [{ type: \"text\", text: cell.md.textContent.slice(0, 2000) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
@@ -40,7 +44,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: applyEdits :: return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : \"\"])) }; #0": {
+  "web/notebook/notebook.js :: applyEdits :: return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : \"\"])), ...(notRun.length ? { notRun, ...(reason ? { reason } : {}) } : {}) }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
