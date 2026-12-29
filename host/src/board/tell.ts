@@ -62,6 +62,8 @@ export function openTell(o: {
   const idFor = (post: string, name: string) => `bp-${createHash("sha256").update(`${post}\0${name}`).digest("hex").slice(0, 24)}`;
   /** A name as it's written here: one with this host's own place is one here. */
   const here = (name: string) => { const [handle, host] = name.split("@"); return host === o.place || host === o.id ? handle : name; };
+  /** Whether an agent here still sees the thread that a post is in. */
+  const inScope = (post: string, x: Telling) => { const t = x.to && o.board().get(st.posts[post]?.thread); return !t || o.scopesOf(x.to).has(t.scope); };
   /** What became of telling one, as it is now: a message that waits may still be dropped, by the person's Stop or as its host stops. */
   function now1(post: string, x: Telling): { is: Telling["is"]; why?: string } {
     if (x.is === "no" || x.is === "going") return { is: x.is, ...(x.why ? { why: x.why } : {}) };
@@ -72,7 +74,7 @@ export function openTell(o: {
     switch (its) {
       case "queued": case "starting": return { is: "going" };
       case "stopped": return { is: "no", why: "the person stopped that agent before it got to it" };
-      case "dropped": return { is: "no", why: "its turn ended before it got to it" };
+      case "dropped": return { is: "no", why: !inScope(post, x) ? "it left the group this thread is for before it got to it" : "its turn ended before it got to it" };
       case null: return x.is === "held" ? { is: "no", why: "it was discarded before it went" } : { is: "sent" };
       default: return { is: "sent" };
     }
@@ -182,8 +184,9 @@ export function openTell(o: {
       const its = shown.filter((n) => !hasRead(chat, t.id, n));
       if (!its.length) return;
       const m = ((st.threads[t.id] ??= {})[chat] ??= {}), all = new Set([...(m.also ?? []), ...its]);
-      // (up to the first that it wasn't shown; what it read after that is noted post by post)
-      for (const p of t.posts) { if (p.n > (m.read ?? 0) && !all.has(p.n) && !isPerson(p.by) && p.by.conversation !== chat) break; m.read = Math.max(m.read ?? 0, p.n); }
+      // (up to the first that it wasn't shown, as they came here: one that came late stands before others in its thread, and
+      //  they aren't read with it. What it read after that is noted post by post)
+      for (const p of [...t.posts].sort((a, b) => a.n - b.n)) { if (p.n > (m.read ?? 0) && !all.has(p.n) && !isPerson(p.by) && p.by.conversation !== chat) break; m.read = Math.max(m.read ?? 0, p.n); }
       m.also = [...all].filter((n) => n > (m.read ?? 0)).sort((a, b) => a - b);
       if (!m.also.length) delete m.also;
       m.readAt = now();
@@ -215,6 +218,11 @@ export function openTell(o: {
       const posts: Record<string, { name: string; is: Telling["is"]; why?: string }[]> = {};
       for (const p of t.posts) { const x = st.posts[p.id]; if (x) posts[p.id] = x.to.map((y) => ({ name: b.called(y.name), ...now1(p.id, y) })); }
       return { agents, posts };
+    },
+    /** Whether one of the board's messages may still go to its agent, as it's given it: a group's post only in that group. */
+    still(id: string): boolean {
+      if (id.startsWith("bp-")) for (const [post, x] of Object.entries(st.posts)) for (const y of x.to) if (y.to && idFor(post, y.to) === id) return inScope(post, y);
+      return true;
     },
     /** One that was held, or on its way, wasn't given to its agent after all (messages.ts). */
     undelivered(id: string, why: string) {

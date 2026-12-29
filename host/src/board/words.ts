@@ -13,19 +13,39 @@ export type ByPerson = { person: true };
 export type By = Author | ByPerson;
 export const isPerson = (b: By): b is ByPerson => "person" in b;
 
-/** Markdown without its indented code: lines set in by four after an empty line, further in under a list's item. */
-function noIndented(text: string): string {
-  let list = 0, open = true, code = false;
+/** Markdown's own words: without its code blocks (set in by four after an empty line, or between ``` or ~~~, also under a
+ *  list's item) and without what it quotes, with the lines that go on in a quote's paragraph. What's left out is an empty line. */
+function ownLines(text: string): string {
+  type Fence = { c: string; n: number; in: number };
+  // (list: where the words of the item we're in begin; open: a block may begin here; lazy: a quote's paragraph goes on)
+  let list = 0, open = true, code = false, lazy = false, fence: Fence | null = null, theirs: Fence | null = null;
+  const begins = (l: string, at: number): Fence | null => { const m = /^(`{3,}(?=[^`]*$)|~{3,})/.exec(l); return m && { c: m[1][0], n: m[1].length, in: at }; };
+  const ends = (l: string, f: Fence) => { const s = l.trim(); return s.length >= f.n && [...s].every((c) => c === f.c); };
   return text.split("\n").map((l) => {
-    if (!l.trim()) { open = true; return l; }
-    const pre = /^[ \t]*/.exec(l)![0].replace(/\t/g, (_, i: number) => " ".repeat(4 - (i % 4))).length;
+    const empty = !l.trim(), pre = /^[ \t]*/.exec(l)![0].replace(/\t/g, (_, i: number) => " ".repeat(4 - (i % 4))).length;
+    if (fence && (empty || pre >= fence.in)) { if (!empty && pre < fence.in + 4 && ends(l, fence)) { fence = null; open = true; } return ""; }
+    fence = null;
+    if (empty) { open = true; lazy = false; theirs = null; return ""; }
     if (open && pre < list) list = 0;
-    code = (open || code) && pre >= list + 4;
-    open = /^ {0,3}#{1,6}(?:\s|$)/.test(l);
+    code = (open || code) && !lazy && pre >= list + 4;
     if (code) return "";
-    const item = /^[ \t]*((?:[-*+]|\d{1,9}[.)])[ \t]+)\S/.exec(l);
-    if (item) list = pre + (item[1].length > 5 ? 2 : item[1].length);
-    return l;
+    let rest = l.trimStart(), at = pre;
+    if (at < list + 4) for (let m; (m = /^(?:[-*+]|\d{1,9}[.)])([ \t]+)(?=\S)/.exec(rest)); ) {
+      lazy = false; theirs = null;
+      if (m[1].length > 4) { list = at + m[0].length - m[1].length + 1; open = false; return ""; }
+      at = list = at + m[0].length; rest = rest.slice(m[0].length);
+    }
+    if (at < list + 4 && rest.startsWith(">")) {
+      const its = rest.replace(/^(?:>[ \t]*)+/, "");
+      if (theirs) { if (ends(its, theirs)) theirs = null; lazy = false; } else { theirs = begins(its, 0); lazy = !theirs && !!its.trim() && !/^#{1,6}(?:\s|$)/.test(its); }
+      open = !lazy;
+      return "";
+    }
+    theirs = null;
+    if (at < list + 4 && (fence = begins(rest, Math.min(list, at)))) { lazy = false; return ""; }
+    open = at < list + 4 && /^#{1,6}(?:\s|$)/.test(rest);
+    if (open) lazy = false;
+    return lazy ? "" : l;
   }).join("\n");
 }
 /** How a post says that its author's own question there is answered. In its words, so whoever reads it, by any version, sees it. */
@@ -48,8 +68,7 @@ export const askedSince = <P extends { id: string; kind: string }>(posts: readon
 export const answeredText = (s: string) => (SAYS_SO.test(s) ? s : ANSWERED + s);
 /** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes, nor "\\@this". */
 export function namesIn(text: string): string[] {
-  const plain = noIndented(text.replace(/\r\n?/g, "\n").replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\s*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^\s*>.*$/gm, ""))
-    .replace(/\\([!-/:-@[-`{-~])|(`+)(?!`)[\s\S]*?[^`]\2(?!`)/g, (_, c?: string) => (c && c !== "@" ? c : " "));
+  const plain = ownLines(text.replace(/\r\n?/g, "\n")).replace(/\\([!-/:-@[-`{-~])|(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\2(?!`)/g, (_, c?: string) => (c && c !== "@" ? c : " "));
   return [...new Set([...plain.matchAll(/(?<![\p{L}\p{N}_@/.+-])@([a-z0-9][a-z0-9-]{1,38}[a-z0-9](?:@[a-z0-9][a-z0-9-]{0,69})?)(?![\p{L}\p{N}_@/-]|\.\p{L})/giu)].map((m) => m[1].toLowerCase()))];
 }
 
