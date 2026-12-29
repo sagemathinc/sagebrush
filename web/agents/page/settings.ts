@@ -2,14 +2,18 @@
 // Choices take effect immediately and stay in this browser.
 import { row, settingsDialog, tick, note, type Section } from "../om/settings";
 import { setTheme, theme, onTheme, type Theme } from "../../workspace/theme";
-import { HOSTS_KEY } from "../../workspace/hostlink/sign-out";
+import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { DICTATION_COPY, dictationOn, onDictationChange, setDictation } from "../dictation";
 import { onTermLook, setTermLook, termLook, type TermLook } from "./host-term";
-import { dictation } from "./state";
+import { hostRecords } from "../../workspace/hostlink/hosts";
+import { findBox } from "./settings-box";
+import { allSettings } from "./settings-list";
+import { dictation, hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 const CSS = `
+dialog.om-set-dlg .om-set-sec h3 { overflow-wrap: anywhere; }
 .set-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13.5px; }
 dialog.om-set-dlg .set-seg label { position: relative; display: block; padding: 5px 13px; }
 .set-seg label + label { border-left: 1px solid var(--line); }
@@ -42,10 +46,18 @@ export function openSettings(returnTo: () => HTMLElement | null) {
   // (turned off while it listens: it stops, and what was heard is in the draft, as by its own Turn off)
   const voice = (on: boolean) => { if (!on) dictation.finish(); setDictation(on); };
   if (dictation?.available) sections.push({ title: "Voice", body: [tick("set-voice", "Dictate with the microphone by Send", dictationOn(), voice), note(DICTATION_COPY.ask)] });
-  // (each host's own, in Activity: page/activity.ts)
-  const act = document.getElementById("activity-btn");
-  if (act && !act.hidden && hasHosts()) sections.push({ title: "Wake-ups", body: [row("How often your agents may start by themselves, on each host", Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Activity…", onclick: () => { d.close(); act.click(); } }))] });
+  // (each host's own, in its window: host-page.ts)
+  const away = (go: () => void) => { d.addEventListener("close", go, { once: true }); d.close(); };
+  if (hostAgents && !hostsHidden()) for (const h of hostRecords()) sections.push({ title: h.name, body: [row("Wakes a day, sign-ins, version, what its agents may do", Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Open…", title: `The settings of ${h.name}`, onclick: () => away(() => hostAgents!.panel(h.id, "details")) }))] });
   const d: HTMLDialogElement = settingsDialog(sections, returnTo, "Settings");
+  const to = findBox(d, () => {
+    const mic = d.querySelector<HTMLElement>(".set-voice");
+    return allSettings([
+      { name: "Appearance", where: "Settings", also: "dark light mode theme color colour colors night system look", go: () => to(look) },
+      ...(terminal ? [{ name: "Terminal colours", where: "Settings", also: "dark light theme colors shell console", go: () => to(terminal) }] : []),
+      ...(mic ? [{ name: "Voice", where: "Settings", also: "dictation dictate microphone mic speak speech talk", go: () => to(mic) }] : []),
+    ]).map((x) => (x.where === "Settings" ? x : { ...x, go: () => away(x.go) }));
+  });
   // (changed in another tab meanwhile)
   const off = onTheme(() => { for (const i of look.querySelectorAll("input")) i.checked = i.value === theme(); });
   const mic = d.querySelector<HTMLInputElement>(".set-voice");
@@ -56,6 +68,9 @@ export function openSettings(returnTo: () => HTMLElement | null) {
     d.addEventListener("close", () => onTermLook.delete(refresh));
   }
   d.addEventListener("close", off);
+  // (signed out: the names of an account's computers go)
+  const gone = () => d.close();
+  addEventListener(HOSTS_FORGOTTEN, gone); d.addEventListener("close", () => removeEventListener(HOSTS_FORGOTTEN, gone));
   d.querySelector<HTMLElement>("input:checked")?.focus();
 }
 

@@ -1,7 +1,7 @@
 // ci: web-runner order=184 runner=bun chrome
 // How often a host's agents may be woken, in its own window (page/host-wakes.ts), in headless Chromium against the
 // assembled host: under Details with its value and one plain sentence; a number set, refused, given back; 1,000 more for a
-// day; all wake-ups paused; each as the host then has it. What another browser changes is shown, but never over a number
+// day; all wake-ups paused; each as the host then has it; found from Settings by plain words. What another browser changes is shown, but never over a number
 // being typed; an answer from before a change says nothing; what the host refuses is said; one too old for it says so.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-wakes.mjs
 //   SHOTS=<folder>: pictures of it, wide and on a phone
@@ -88,6 +88,30 @@ try {
   await enter("Escape", 27); await seen(`${box}.value === "800"`);
   await P.ev(`(${W}.querySelector("input[type=checkbox]").click(), true)`);
   ok(await seen(`!${W}.querySelector("input[type=checkbox]").checked && !${W}.querySelector("input[type=checkbox]").disabled`) && (await verb("sensor.list")).paused === false, "HK-pause: all wake-ups paused, and on again");
+
+  // ---- found from Settings, by plain words
+  await P.ev(`(${D}.close(), true)`);
+  const S = `document.querySelector("dialog.om-set-dlg[open]")`, find = `${S}.querySelector(".set-find input")`, found = () => P.ev(`[...${S}.querySelectorAll(".set-found button")].map((b) => b.innerText.replace(/\\s+/g, " "))`);
+  const settings = async (q) => { await P.ev(`(document.querySelector("#side-settings").click(), true)`); await P.until(`!!${S}`); await P.ev(`(${find}.focus(), true)`); if (q) await P.send("Input.insertText", { text: q }); };
+  await settings("");
+  ok(await P.ev(`[...${S}.querySelectorAll(".om-set-sec")].some((s) => /^lab box/.test(s.innerText.trim()) && !!s.querySelector("button"))`), "HK-settings: Settings has a line for the computer", await P.ev(`${S}.innerText`));
+  await P.send("Input.insertText", { text: "how often may my agents wake" });
+  ok((await found())[0] === "Wakes a day lab box, Details", "HK-find: a question in plain words finds the wakes a day, and says where they stand", await found());
+  await shot("wide-find");
+  await enter();
+  ok(await seen(`${D}?.querySelector(".hp-details").open && document.activeElement === ${box} && ${box}.value === "800"`) && await P.ev(`!${S}`), "HK-goes: Enter goes there, the caret in the number", await P.ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await P.ev(`(${D}.close(), true)`);
+  await settings("dark");
+  ok((await found())[0] === "Appearance Settings", "HK-find-own: one of the window's own too", await found());
+  await enter();
+  ok(await P.ev(`${S}.querySelector(".set-found").hidden && document.activeElement.name === "set-Appearance"`), "HK-own: shown in its place, the keyboard on it");
+  await P.ev(`(${find}.focus(), true)`); await P.send("Input.insertText", { text: "zebra" });
+  ok(/No setting has these words/.test(await P.ev(`${S}.innerText`)) && !(await found()).length, "HK-none: words no setting has: said");
+  await enter("Escape", 27);
+  ok(await P.ev(`!!${S} && ${find}.value === "" && !${S}.classList.contains("finding")`), "HK-find-escape: the first Escape leaves the search, not the window");
+  for (const [w, h, where] of [[390, 844, "phone"]]) { await size(w, h, true); await P.send("Input.insertText", { text: "wakes" }); ok(await P.ev(`${S}.scrollWidth <= ${S}.clientWidth && ${S}.getBoundingClientRect().bottom <= innerHeight`), `HK-find-fits: ${where}`); await shot(`${where}-find`); await size(1280, 900); }
+  await P.ev(`(${S}.close(), true)`);
+  await open(); await seen(`${box}?.value === "800"`);
 
   // ---- an answer from before a change
   let go; at["sensor.list"] = async (real) => { const r = await real(); await new Promise((f) => (go = f)); return r; };
