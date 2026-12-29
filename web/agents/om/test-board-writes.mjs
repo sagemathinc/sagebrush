@@ -208,7 +208,7 @@ const B = "lite:/s.board.json";
 // ---- a file opened as a board in the browser: a number it can't hold is named
 {
   const { boardFromText } = await import("../../board/mermaid.ts"), said = (x) => { let n = ""; boardFromText(board(two, { extra: 0 }).replace(`"extra":0`, `"extra":${x}`), "s", (m) => { n = m; }); return n; };
-  ok(/number 9007199254740993 can't be kept exactly in this browser, where it is 9007199254740992\./.test(said("9007199254740993")) && /1e400/.test(said("[1,1e400]")) && said("[1.50,-0,1E2,0.1]") === "", "opened as a board: the first number that is another one here is named, another spelling isn't", said("9007199254740993"));
+  ok(/number 9007199254740993 can't be kept exactly in this browser, where it is 9007199254740992\./.test(said("9007199254740993")) && /number 1e400 is too large for this browser and isn't kept here\./.test(said("[1,1e400]")) && !/Infinity/.test(said("[-1e400]")) && said("[1.50,-0,1E2,0.1]") === "", "opened as a board: the first number that is another one here is named, another spelling isn't", said("9007199254740993"));
 }
 // ---- quick on a large board
 {

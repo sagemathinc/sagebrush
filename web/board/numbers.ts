@@ -35,5 +35,7 @@ export function roundedNumber(text: string): string | null {
 /** What to say of a board's text as it's brought into this browser: the first number that is another one here; "" if none is. */
 export function roundedSaid(text: string): string {
   const n = roundedNumber(text);
-  return n === null ? "" : `its number ${n.slice(0, 60)} can't be kept exactly in this browser, where it is ${Number(n)}. The file it came from isn't changed`;
+  if (n === null) return "";
+  const v = Number(n), what = Number.isFinite(v) ? `can't be kept exactly in this browser, where it is ${v}` : "is too large for this browser and isn't kept here";
+  return `its number ${n.slice(0, 60)} ${what}. The file it came from isn't changed`;
 }
