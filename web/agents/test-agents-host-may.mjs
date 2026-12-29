@@ -375,10 +375,12 @@ try {
   await go(`${origin}/agents/?speed=20&chat=${A}`); await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   const before = H.chats.list().length;
   await click("#new"); await until(`!!document.querySelector(".new-menu")`); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /On lab box/.test(b.textContent)).click(), true)`);
+  // (it's offered the open model of the chat before it, the one used last there)
+  const agent = async (v) => { await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return true; })()`); await sleep(200); await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000); };
+  await agent("claude");
   ok("HM-new", await seen(`document.querySelector("#threads .thread.on")?.textContent.includes("New chat")`) && (await sheet())?.[1] === "What it may do… | Bypass permissions" && H.chats.list().length === before, "a new chat, not on the host yet: the same choice", await ev(text("#threads")));
   await pick("default"); await shut();
   // (another agent for it, before it's made: held back there too; and back again, as it was)
-  const agent = async (v) => { await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return true; })()`); await sleep(200); await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000); };
   // (by way of one that has no modes)
   await agent("open"); const lo = await ev(text("#who"));
   ok("HM-new-open", /Open model/.test(lo), "an open model for it, which has no modes", lo);
