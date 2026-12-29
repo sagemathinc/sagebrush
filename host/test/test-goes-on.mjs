@@ -88,6 +88,40 @@ await part("wake-ups paused before sign-in", async () => {
     H.stop();
   }
 });
+await part("a sign-in that fails again, then a pause and a command", async () => {
+  for (const times of [1, 2, 3]) for (const restart of [false, true]) {
+    const boot = () => start(`twice-out-${times}-${restart}`, { waits: [300] }), task = `count red tulips ${times} ${restart}`;
+    let H = boot();
+    const c = await cut(H, "tulips", task);
+    writeFileSync(process.env.STUB_OUT, ""); await ended(H, c, 2);
+    for (let i = 1; i < times; i++) { H.chats.signedIn("claude"); await ended(H, c, 2 + i); }
+    rmSync(process.env.STUB_OUT);
+    H.watches.setPaused(true);
+    const before = told().length, k = ends(H, c).length;
+    person(H, c, "/compact"); await ended(H, c, k + 1); await sleep(400);
+    const alone = told().slice(before), plan = !!H.chats.goesOnAt(c);
+    if (restart) { H.stop(); H = boot(); await sleep(200); }
+    const still = told().length === before + 1;
+    H.watches.setPaused(false); await until(() => told().length > before + 1 && !H.chats.isRunning(c), 8000); await sleep(400);
+    const then = told().slice(before + 1);
+    ok(alone.join() === "/compact" && plan && still && then.length === 1 && then[0].includes(task) && ends(H, c).at(-1).outcome === "completed", `the command runs alone, and the work goes on once after the pause: ${times} failed sign-in${times > 1 ? "s" : ""}${restart ? ", restarted" : ""}`, [alone, plan, still, then, ends(H, c)]);
+    H.stop();
+  }
+});
+await part("an unanswered request after a turn that can't be tried again", async () => {
+  for (const how of ["credit", "limit"]) for (const restart of [false, true]) {
+    const boot = () => start(`carried-${how}-${restart}`, { waits: [80] }), one = `count the herons ${how} ${restart}`, two = `count the egrets ${how} ${restart}`;
+    let H = boot();
+    const c = agent(H, "marsh", "codex"); down(); person(H, c, one); await ended(H, c, 2); up();
+    person(H, c, `do:${how} ${two}`); await ended(H, c, 3);
+    const end = ends(H, c)[2], before = told().length;
+    if (restart) { H.stop(); H = boot(); }
+    person(H, c, "count the ducks"); await ended(H, c, 4);
+    const input = told()[before] ?? "";
+    ok(end.kind === how && !end.again && [one, two, "count the ducks"].every((x) => input.split(x).length === 2), `the next message has it and the one after it, each once: ${how}${restart ? ", restarted" : ""}`, [end, input]);
+    H.stop();
+  }
+});
 await part("a sign-in after a day", async () => {
   const boot = () => start("day", { waits: [500] });
   let H = boot();
