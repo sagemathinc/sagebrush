@@ -927,12 +927,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   hooks.paneShown.push((a) => {
     const id = paneOf().id, host = hostAgents?.computer(id);
     if (chat !== id || host !== computer) {
+      // (another chat gone to, not the one the page was loaded with: its files in sight, not where the list was before)
+      const gone = chat !== "" && chat !== id;
       chat = id; computer = host;
       // A saved order belongs to the person, including after a reload or a draft's first send.
       const place = host && !sideOrder().some((k) => k.startsWith("host:") || k.startsWith("files:")) ? MACHINE + host : "";
       if (first !== place) {
         first = place;
-        if (first) box.scrollTop = 0;
+        if (first) { if (gone) tree?.toTop(); else box.scrollTop = 0; }
         tree?.redraw();
       }
     }

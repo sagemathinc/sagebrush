@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { rig, sleep, until } from "./two-hosts-kit.mjs";
 
 await rig("agents-files-places", async (K) => {
-  const { ok, P, H1, H2, seen } = K, js = JSON.stringify;
+  const { ok, P, H1, H2, origin, seen } = K, js = JSON.stringify;
   const home = dirname(H1.dir ?? dirname(process.env.STUB_LOG) + "/x");
   mkdirSync(join(home, "sub")); writeFileSync(join(home, "sub", "note.txt"), "a note\n");
   await K.pair(H1); await K.pair(H2);
@@ -159,4 +159,21 @@ await rig("agents-files-places", async (K) => {
     return row?.height > 0 && row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
   })()`;
   ok(end.away.length === 1 && end.away[0] === 0 && Math.abs(end.tall - tall) < 3 && endLine === "below This browser" && await seen(`${FILES} === "big-server,This browser,lite" && ${dropped}`, 5000), "FP-far: a host with 360 files shown, dragged to the end of the list: it's put there", [tall, end, endLine, await files(), await P.ev(Y)]);
+
+  // ---- the page loaded again with the files of one computer scrolled down, then a chat on the other: its files in sight
+  const IN_SIGHT = `(() => { const v = ${SC}.getBoundingClientRect(); return [...new Set([...document.querySelectorAll("#side-files-body .ft-row[data-place]")].filter((e) => { const b = e.getBoundingClientRect(); return b.height > 0 && b.top < v.bottom - 2 && b.bottom > v.top + 2; }).map((e) => e.dataset.place))].join(); })()`;
+  const M = (key) => key.replace("host:", "machine:"), top = () => P.ev(`${SC}.scrollTop`);
+  await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` }); await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
+  await P.ev(`(localStorage.removeItem("sb-side-order"), ["sb-files-open-v1", "sb-files-seen-v1"].forEach((x) => localStorage.removeItem(x)), sessionStorage.removeItem("sb-files-at-v1"), true)`);
+  await P.navigate(`${origin}/agents/?chat=${chat}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(chat)}`, 20_000);
+  // (a long list draws only what's near the view: the first place says whose are first)
+  await P.until(`${FILES}.startsWith("lite") && ${SC}.scrollHeight > 700 * 20`, 30_000); await sleep(500);
+  await P.ev(`(${SC}.scrollTop = 1100, true)`); await sleep(300);
+  await P.navigate(`${origin}/agents/?chat=${chat}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(chat)} && ${SC}.scrollTop > 0`, 20_000);
+  await P.until(`${SC}.scrollHeight > 700 * 20`, 30_000); await sleep(500);
+  const again = [await top(), await P.ev(IN_SIGHT)];
+  ok(Math.abs(again[0] - 1100) < 30 && again[1] === M(L), "FP-reload: the page loaded again: Files where it was scrolled to", again);
+  await show(other); await sleep(2000);
+  const went = [await files(), await top(), await P.ev(IN_SIGHT)];
+  ok(went[0].startsWith("big-server") && went[1] === 0 && went[2] === M(G), "FP-reload-other: …then a chat on the other computer: that one's files are what's in sight", went);
 });
