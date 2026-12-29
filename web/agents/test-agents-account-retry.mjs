@@ -17,7 +17,7 @@ const NONE = "() => {}", stubs = {
   "page/afresh": { asks: NONE }, "page/dom": { CLOSE_MENUS: `"x"`, hushToasts: NONE }, "page/render": { copyText: NONE }, "page/drafts": { flushDrafts: NONE },
   "page/global": { hasGlobal: NONE, reopenGlobal: NONE, shutGlobal: NONE }, "page/kept-files": { flush: NONE }, "page/questions": { keepAnswers: "() => []" },
   "page/unsent": { unsentSaid: NONE, wordsFor: NONE }, "page/host-live": { hasHostLinks: "() => !!globalThis.linked", letGoOfHosts: "() => { globalThis.linked = false; }", onNotAdmitted: "new Set()", ourHosts: NONE },
-  "page/state": { draftOf: "null", editor: "{}", workspace: "null" }, "page/session": { session: "{}", state: "{ threads: [] }" }, "page/ui-flag": { uiNext: "() => !globalThis.oldPage" },
+  "page/state": { draftOf: "null", editor: "{}", workspace: "null" }, "page/session": { session: "{}", state: "{ threads: [] }" },
   "hostlink/hosts": { hostRecords: "() => []" },
 };
 async function script(faults = []) {
@@ -56,12 +56,12 @@ class Browser {
   open = []; auto = null; log = [];
   constructor(code) { this.code = code; this.store.set("sb-hosts-owner", "A"); }
   timer(f, ms, tab) { const id = ++this.n; this.timers.set(id, { at: this.now + Math.max(0, ms || 0), f, tab }); return id; }
-  async tab({ oldPage = false } = {}) {
+  async tab() {
     const w = this, target = new EventTarget(), slot = new Element(), tab = { slot, asked: [] }, now = () => w.now, session = new Map();
     const storage = (m, tell) => { const set = (k, v) => { const was = m.get(k) ?? null; if (was === v) return; if (v === null) m.delete(k); else m.set(k, v); tell?.(k, v); }; return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => set(k, String(v)), removeItem: (k) => set(k, null) }; };
     const heard = (key, newValue) => { for (const t of w.tabs) if (t !== tab) w.timer(() => t.say("storage", { key, newValue }), 0); };
     const g = {
-      oldPage, slot, setTimeout: (f, ms, ...a) => w.timer(() => f(...a), ms, tab), clearTimeout: (id) => void w.timers.delete(id), BroadcastChannel: undefined, MutationObserver: undefined,
+      slot, setTimeout: (f, ms, ...a) => w.timer(() => f(...a), ms, tab), clearTimeout: (id) => void w.timers.delete(id), BroadcastChannel: undefined, MutationObserver: undefined,
       Date: class extends Date { constructor(...a) { a.length ? super(...a) : super(w.now); } static now = now; }, performance: { now },
       localStorage: storage(w.store, heard), sessionStorage: storage(session), navigator: { onLine: true }, confirm: () => true,
       location: { pathname: "/agents", search: "", hash: "", href: "https://site.test/agents", origin: "https://site.test", reload() { tab.loads = (tab.loads ?? 0) + 1; }, assign() {} },
@@ -184,10 +184,10 @@ async function* cases(code) {
     w.auto = "A1"; await w.go(120_000); const n = t.asked.length; await w.go(600_000);
     yield [t.asked.length === n && shows(t) === "A1" && t.slot.children[0] === drawn, "…and no more once there is one", state(w, t)];
   }
-  for (const oldPage of [false, true]) {
-    const w = new Browser(code); w.auto = "503"; const t = await w.tab({ oldPage }); w.auto = "A1"; await w.go(4900);
+  {
+    const w = new Browser(code); w.auto = "503"; const t = await w.tab(); w.auto = "A1"; await w.go(4900);
     const early = shows(t); await w.go(200); const n = t.asked.length; await w.go(600_000);
-    yield [early === null && shows(t) === "A1" && t.asked.length === n, `no answer as ${oldPage ? "the old page" : "a page"} starts: its account is there after five seconds, and no more is asked`, state(w, t)];
+    yield [early === null && shows(t) === "A1" && t.asked.length === n, `no answer as a page starts: its account is there after five seconds, and no more is asked`, state(w, t)];
   }
   {
     const w = new Browser(code); w.auto = "503"; const t = await w.tab(); w.auto = "A1"; await w.go(1000); t.say("online"); await w.go(1);
@@ -279,7 +279,7 @@ for (const [what, random, fault] of process.argv[3] === "plain" ? [] : [
   ["the page doesn't hear that no answer counts", false, { in: PAGE, was: "addEventListener(ACCOUNT_READ,", now: `addEventListener("nothing",` }],
   ["more than one time to ask again", false, { in: PAGE, was: "if (againT !== undefined) return;", now: "" }],
   ["it's never asked later than after five seconds", false, { in: PAGE, was: "wait = Math.min(2 * wait, EVERY_MS);", now: "" }],
-  ["the network back: no more than as the page is looked at", false, { in: PAGE, was: "if (againT !== undefined) retry(); else if (uiNext())", now: "if (uiNext())" }],
+  ["the network back: no more than as the page is looked at", false, { in: PAGE, was: "if (againT !== undefined) retry(); else void ask(SOON_MS);", now: "void ask(SOON_MS);" }],
   ["the account's place is drawn anew each time", false, { in: PAGE, was: "if (side.shows() === null && !side.named())", now: "if (side.shows() !== undefined)" }],
   ["connections opened in that moment stay", false, { in: PAGE, was: "(now === hid && !(now && (hasHostLinks() || opened)))", now: "now === hid" }],
 ]) {

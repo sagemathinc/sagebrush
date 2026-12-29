@@ -22,7 +22,6 @@ import { renderHeader } from "./header";
 import { ran } from "./left";
 import { renderComposer } from "./render";
 import { linuxClaude, linuxElsewhere, setLinuxElsewhere } from "./state";
-import { uiNext } from "./ui-flag";
 
 export const ELSEWHERE = "Linux is open in another tab of this browser.";
 const SILENT = "The other tab doesn't answer. Close it, or go to it, then press Use it here again.";
@@ -37,7 +36,7 @@ const lockOf = (of: string) => `sagebrush-linux-tab:${of}`;
 type Ask = { ask: string; of: string; what: "who" | "give" | "stop"; chats?: string[] };
 /** (working, chats: the agents at work, by name, and their chats; stopped: those that were, though Linux stays) */
 type Said = { to: string; working?: string[]; chats?: string[]; got?: true; gave?: boolean; stopped?: string[] };
-const chan = typeof BroadcastChannel === "undefined" || !uiNext() ? null : new BroadcastChannel(CHANNEL);
+const chan = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
 let letGo: (() => void) | null = null, mine = "";
 /** Whether this tab has it. */
@@ -81,7 +80,6 @@ let goesOn: () => void = () => {};
 export const onFree = (f: () => void) => { goesOn = f; };
 let watching: ReturnType<typeof setInterval> | undefined;
 function set(on: boolean) {
-  if (!uiNext()) return;
   if (on) watch();
   if (linuxElsewhere === on) return;
   setLinuxElsewhere(on);
@@ -95,7 +93,7 @@ function watch() {
 }
 /** Whether another tab has it, as it is now. */
 export async function look() {
-  if (letGo || !uiNext()) return;
+  if (letGo) return;
   // (no locks: no other tab is known)
   if (!navigator.locks) return set(false);
   const name = lockOf(whose());

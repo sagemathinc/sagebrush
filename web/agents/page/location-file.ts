@@ -1,4 +1,4 @@
-// The Agents page's next UI (?ui=next, ui-flag.ts): a file of a Files location (a Cloud volume, a paired machine, and
+// The Agents page: a file of a Files location (a Cloud volume, a paired machine, and
 // what of this browser's the workspace views don't show: web/workspace/locations.ts) opened from the Files tree beside
 // the chat (or in Home), as a tab of the pane, in its own view (page landing N4, the prototype's place views): a notebook
 // in the notebook component with its toolbar (../place-notebook.ts), a .tex in the LaTeX editor's frame, a board in the
@@ -25,7 +25,7 @@ import { blockLang } from "../code-color";
 import { mountPlaceNotebook } from "../place-notebook";
 import { hostPlace } from "./host-kernel";
 import type { NotebookHost } from "../notebook-artifact";
-import { esc, toast, toastKept } from "./dom";
+import { toast, toastKept } from "./dom";
 import { hooks } from "./hooks";
 import { closedOf, closeTab, goesOn, type Host, hostKey, kernelChanged, ranOrStopped, renderArtifacts, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { copyText, md, typeset } from "./render";
@@ -39,7 +39,6 @@ import { filesLocked } from "../../workspace/signed-in";
 import { hereName, whyClosed } from "./my-files";
 import { hosts, openArtifact, setHeadKey, setOpenArtifact, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabArt, type TabHow, pinTab, threadOfKey } from "./tabs";
-import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import type { Earlier } from "../../timetravel/text-history";
 import { fileHistory, historySource } from "./text-history";
@@ -61,7 +60,7 @@ declare const __SB_LATEX__: boolean | undefined;
 // (the 3D view, likewise)
 declare const __SB_SPACE__: boolean | undefined;
 
-/** The next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as Files
+/** ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as Files
  *  locations), so the Files tree beside the chat shows them. */
 export function bootCloudFromAddress(ws: Workspace) {
   if (!new URLSearchParams(location.search).has(CLOUD_KIND)) return;
@@ -488,12 +487,6 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   }
   let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
-  // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
-  if (!uiNext()) {
-    h.el.innerHTML = `<div class="file-path">${esc(path)}</div><div class="file-body"><p class="muted" style="padding:12px">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`;
-    h.copy = () => "";
-    return;
-  }
   let name = path.split("/").pop() || path;
   let says: Host["bar"] = null, notice: Host["bar"] = null; // (`notice`: there while the view has nothing to say, `says`)
   const drawBar = () => { if (hosts.get(h.key) !== h) return; h.bar = says ?? notice; if (shownHost() === h) renderBar(h); };
@@ -564,7 +557,6 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     unsavedDocs.set(waiting, key);
     guardLeave();
     setBar(before ? { kind: "refused", text: say, actions: !forgotten ? [] : [{ label: "Copy", run: () => void copyText(() => before.text, "Copied your text") }, { label: "Download a copy", run: () => saveDownload(h.download!()) }] } : null);
-    h.copy = () => before?.text ?? "";
     h.flush = undefined;
     h.unsaved = waiting;
     h.leave = async () => !waiting();
@@ -588,7 +580,7 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const ext = extOf(path), other = loc.kind !== "browser";
   const address = placeAddress(loc, path) ?? `${loc.label}: ${path}`;
   const use = (f: { text: () => string; flush: () => Promise<void>; release: Host["release"]; dispose: () => Promise<void>; download: Host["download"]; leave?: Host["leave"]; unsaved?: Host["unsaved"] }) => {
-    h.copy = f.text; h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
+    h.flush = f.flush; h.release = f.release; h.dispose = f.dispose; h.download = f.download;
     h.leave = f.leave; h.unsaved = f.unsaved;
   };
   // (a notebook: the notebook component with its toolbar, run on its host, or in this browser, its file the doc's)
@@ -981,7 +973,6 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
   show(false);
   paintState();
-  h.copy = () => doc.text();
   h.flush = async () => { await bd?.settle(); clearTimeout(timer); return doc.save(); };
   // (its text kept in this browser tab isn't enough to load the page afresh over: another tab of the pane may be the one
   //  shown then, and nothing would say it's waiting)
@@ -1047,6 +1038,4 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   h.download = () => (notKept ? { name: copyName(path), text: doc.fileText(), type: "text/plain;charset=utf-8" } : null);
 }
 
-// (registered in both UIs: in the classic one a location's artifact is a note where it opens, never the workspace file at
-//  the same path)
 hooks.paneHosts.push({ claims: (a) => !!a.location && !!a.path, mount });

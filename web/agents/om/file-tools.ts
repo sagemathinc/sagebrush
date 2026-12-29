@@ -1,4 +1,4 @@
-// The in-tab agent's file tools (the next UI's open models): the person's files by ADDRESS, on the Files section's
+// The in-tab agent's file tools (the page's open models): the person's files by ADDRESS, on the Files section's
 // registered locations (web/workspace/locations.ts), through one resolver (web/workspace/address.ts): browser:/… is
 // this browser's, cloud:/My files/… a Cloud volume's (a machine's file is lite:~/…). No second file path beside the registry:
 // what the Files section shows is what the agent reaches, with the same writes.

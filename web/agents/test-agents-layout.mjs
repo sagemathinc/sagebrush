@@ -9,11 +9,13 @@
 // test-agents-artifacts.mjs's (A10 there: opening a notebook leaves the pane width as it was).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-layout.mjs
 // Each case prints its id first ("ok   L2-side-179: ..."), so a run's FAIL set is the ids of its FAIL lines.
+import { plainBox } from "./plain-box.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,23 +55,25 @@ try {
       cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: a.responseCode, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(a.body).toString("base64") } }));
     }
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
   await send("Page.enable");
+  await plainBox(send);
 
   /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
   // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
   //  running when it looks gives a slower one)
-  const fresh = async (width, { stored = null, query = "", speed = 20, ui = null } = {}) => {
+  const fresh = async (width, { stored = null, query = "", speed = 20, files = false } = {}) => {
     await size(width);
-    // (the old page's layout, but where a case names the new one)
-    const url = `${origin}/agents/?speed=${speed}${/[?&](ui|new-page)\b/.test(query) ? query.replace("&new-page", "") : query + "&ui=old"}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(() => { localStorage.clear(); ${ui ? `localStorage.setItem("sb-ui", ${JSON.stringify(ui)});` : ""} ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
+    const url = `${origin}/agents/?speed=${speed}${/[?&](chat|home|new)\b/.test(query) ? query : query + "&chat"}`;
+    // (cleared from a page of the site that has no database open)
+    await send("Page.navigate", { url: `${origin}/agents/connect/` });
+    await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    if (!files) await clearDatabases(send, origin); // (`files`: what the page before saved is read here)
+    await ev(`(() => { localStorage.clear(); sessionStorage.clear(); ${stored == null ? "" : `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(stored)});`} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -79,7 +83,7 @@ try {
     const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
     const mounted = `document.getElementById('sep-side').hasAttribute('aria-valuenow')`;
     for (const t = Date.now(); ; await sleep(50)) {
-      if ((await ev(loaded).catch(() => false)) && (exceptions.length > 0 || (await ev(mounted).catch(() => false)))) break;
+      if ((await ev(loaded).catch(notYet)) && (exceptions.length > 0 || (await ev(mounted).catch(notYet)))) break;
       if (Date.now() - t > 20000) throw new Error("timeout: the page's load with the layout's mount (or a page exception) at " + url);
     }
     await sleep(300);
@@ -124,7 +128,7 @@ try {
   //  Agents folded and a long Files list open, the headings were drawn into each other; "the distance should be the same
   //  with files opened or closed"): at a desktop and a phone width, a long list in Files
   for (const width of [1600, 390]) {
-    await fresh(width, { query: "&ui=next" });
+    await fresh(width, { query: "&home" });
     if (width < 700) await ev(`(document.body.classList.add('nav-open'), true)`);
     await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-files'; d.style.height = '4000px'; d.style.flex = 'none'; document.getElementById('side-files-body').append(d); return true; })()`);
     const set = (id, open) => ev(`(() => { const s = document.getElementById('${id}'); if (s.classList.contains('open') !== ${open}) s.querySelector('.sec-h').click(); return s.classList.contains('open'); })()`);
@@ -144,8 +148,8 @@ try {
 
   // ---- the chat list over a narrow window: closed, nothing in it takes the keyboard or is read out (a touch screen's
   //  always shown ⋯ neither); opened, all of it does; closed with the keyboard in it, that's on the button that opens it
-  for (const [ui, width] of [["next&chat", 390], ["next&chat", 640], ["classic", 390]]) {
-    await fresh(width, { query: `&ui=${ui}` });
+  for (const width of [390, 640]) {
+    await fresh(width);
     // (each button and field in the list that takes the focus)
     const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
     const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
@@ -157,8 +161,8 @@ try {
     await ev(`(document.querySelector("#sidetoggle").focus(), document.querySelector("#sidetoggle").click(), true)`);
     await sleep(400);
     const on = await ev(`document.activeElement.id`), again = await takes();
-    ok(`S-shut-${ui.slice(0, 7)}-${width}`, shut.length === 0 && shutRead === 0 && again.length === 0, `at ${width} px the closed chat list takes no keyboard and isn't read out`, { shut, shutRead, again });
-    ok(`S-open-${ui.slice(0, 7)}-${width}`, open.length > 4 && openRead >= 2 && x === 0 && on === "menu", "…opened, all of it is there; closed again from in it, the focus is on the button that opens it", { open, openRead, x, on });
+    ok(`S-shut-${width}`, shut.length === 0 && shutRead === 0 && again.length === 0, `at ${width} px the closed chat list takes no keyboard and isn't read out`, { shut, shutRead, again });
+    ok(`S-open-${width}`, open.length > 4 && openRead >= 2 && x === 0 && on === "menu", "…opened, all of it is there; closed again from in it, the focus is on the button that opens it", { open, openRead, x, on });
   }
 
   // ---- closed by Ctrl+B, by a narrower window, while it slides, or by a file that covers the page: the keyboard is never
@@ -168,7 +172,7 @@ try {
     const on = () => ev(`(() => { const e = document.activeElement; return e.closest("nav.side") ? "in the list: " + (e.id || e.className) : e.id || e.tagName; })()`), openNow = () => ev(`document.body.classList.contains("nav-open")`);
     // (the page has the person's focus, as a window in front does)
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await fresh(390, { query: "&ui=next&chat" });
+    await fresh(390, { query: "&chat" });
     await ev(`(document.querySelector("#menu").focus(), true)`);
     await key("b", 66, 2); await sleep(250);
     const o1 = [await openNow(), await on()];
@@ -179,12 +183,12 @@ try {
     await key("Tab", 9, 8);
     const mid = await on(); await sleep(400);
     ok("S-key-sliding", !/^in the list/.test(mid) && !/^in the list/.test(await on()), "Shift+Tab as it slides out: not into it", { mid, after: await on() });
-    await fresh(901, { query: "&ui=next&chat" });
+    await fresh(901, { query: "&chat" });
     await ev(`(document.querySelector("#new").focus(), true)`);
     await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
     ok("S-key-resize", (await on()) === "menu", "a window made narrower, the list gone: the keyboard on the button that opens it", await on());
     // (a file that covers the page, opened from the list: the pane of one opened before, put away and shown again)
-    await fresh(1400, { query: "&ui=next&chat" });
+    await fresh(1400, { query: "&chat" });
     await openPane();
     await ev(`(document.body.classList.remove("has-artifact"), true)`);
     await size(390); await sleep(300);
@@ -200,7 +204,7 @@ try {
   //  border, so a press on the chat's right edge reaches the chat's scroller, and a drag there scrolls it
   {
     // (a chat shown, not Home, which the next UI opens on (N1, page/home.ts): ?chat, the current chat)
-    await fresh(1600, { query: "&ui=next&chat" });
+    await fresh(1600, { query: "&chat" });
     // (the pane shown as the page shows it, its body class: the scripted agent's artifact path isn't what's tested here)
     await ev(`(document.body.classList.add('has-artifact'), true)`);
     await sleep(200);
@@ -238,7 +242,7 @@ try {
   // ---- the account at the sidebar's foot (William, Dec 19): hidden where the site has no accounts (this test server
   //  answers 404); "Sign in" when signed out; the initial, its menu opening upward inside the window, when signed in
   {
-    const account = async (answer, query = "&ui=next") => {
+    const account = async (answer, query = "") => {
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
       fetchAnswer = answer;
       fetchAsked = 0;
@@ -258,7 +262,7 @@ try {
     // (the page left signed in: its menu, opened, is above the button and inside the window)
     await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
     fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1" }) };
-    await fresh(1600, { query: "&ui=next" });
+    await fresh(1600, { query: "&home" });
     await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
     fetchAnswer = null;
     await send("Fetch.disable");
@@ -326,7 +330,7 @@ try {
       await until(`!window.leaving && document.readyState === 'complete'`);
       await send("Fetch.disable");
       fetchAnswer = null;
-      await fresh(1600, { query: "&ui=next" });
+      await fresh(1600, { query: "&home", files: true });
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
       await until(`!!${mine(".code-view")}[0]`);
@@ -339,7 +343,7 @@ try {
     for (const place of ["chat", "home"]) {
       await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }, { urlPattern: "*/api/sync/v1/e2e/chain*" }, { urlPattern: "*/auth/logout-everywhere*" }] });
       fetchAnswer = { responseCode: 200, body: JSON.stringify({ name: "Ada Lovelace", email: "ada@example.org", account_id: "a1", sign_out_everywhere: true, delete_account: true }) };
-      await fresh(1600, { query: "&ui=next" + (place === "home" ? "&home" : "&new") });
+      await fresh(1600, { query: place === "home" ? "&home" : "&new", files: true });
       await until(`!!document.querySelector('#acctslot .sbacct-btn')`, 5000);
       fetchAnswer = null; // (no key chain, and the sign-out refused: 404 for both)
       const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === 'browser' && r.dataset.path === '/sign-in.txt') ?? null`;
@@ -366,33 +370,6 @@ try {
     }
   }
 
-  // ---- which page (page/ui-flag.ts): the new one by default; ?ui=old the one before it, exactly as it was, remembered in
-  //  this browser; ?ui=next the new one again (test-agents-ui-switch.mjs has the rest of it)
-  {
-    // (the old page: the separators as before (24 px, centred on the border), the heading not in a box of its own,
-    //  no account at the foot even when the site says signed out)
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
-    fetchAnswer = { responseCode: 401, body: "" };
-    fetchAsked = 0;
-    await fresh(1600);
-    await sleep(300);
-    const c = await ev(`(() => { const s = document.getElementById('sep-side').getBoundingClientRect(), n = document.querySelector('nav.side').getBoundingClientRect(); return { next: document.body.classList.contains('ui-next'), sepW: s.width, sepMid: s.left + s.width / 2 - n.right, row: getComputedStyle(document.querySelector('#side-agents .sec-hrow')).display, acct: document.getElementById('acctslot').hidden && !document.getElementById('acctslot').childElementCount }; })()`);
-    fetchAnswer = null;
-    await send("Fetch.disable");
-    ok("U-old-as-it-was", !c.next && near(c.sepW, 24) && Math.abs(c.sepMid) < 1.5 && c.row === "contents" && c.acct, "the old page: the separators as before, the headings unboxed, no account at the foot (its slot hidden and empty, though signed out)", c);
-    // (remembered without it)
-    const at = async (q) => { await send("Page.navigate", { url: `${origin}/agents/?speed=20${q}` }); await sleep(800); await until(`document.readyState === 'complete'`); return ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`); };
-    const kept = await at("");
-    ok("U-old-remembered", !kept.next && kept.stored === "classic", "?ui=old asks for the old page, and it stays without it", kept);
-    // (?ui=next: the new one again, the choice forgotten; and so without it)
-    const back = await at("&ui=next"), still = await at("");
-    ok("U-next-again", back.next && back.stored === null && still.next, "?ui=next goes back to the new page, for good", [back, still]);
-    // (nobody asked for anything: the new page)
-    await fresh(1600, { query: "&new-page" });
-    const d = await ev(`({ next: document.body.classList.contains('ui-next'), stored: localStorage.getItem('sb-ui') })`);
-    ok("U-new-default", d.next && d.stored === null, "by default the new page", d);
-  }
-
   // ---- the chat keeps 420 px; the pane keeps 320 (1600 px, a code artifact open)
   await fresh(1600);
   await openPane();
@@ -402,20 +379,13 @@ try {
     ok("L2-chat-419", near(m.chat, 420), "a pane drag that would leave the chat 419 px leaves it 420", m);
   }
   {
-    // (O-2: the chat at its 420 px minimum: the header's name, help link and Connect button on one line, the name cut
+    // (O-2: the chat at its 420 px minimum: the header's name and buttons on one line, the name cut
     //  rather than pushing the buttons out of the header)
-    const h = await ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), top = r('.top'), who = r('#who'), how = r('#howto'), con = r('#connect');
-      return { chat: r('main').width, whoTop: who.top, howTop: how.top, conTop: con.top, whoRight: who.right, howLeft: how.left, conRight: con.right, topRight: top.right, topH: top.height, conH: con.height }; })()`);
+    const h = await ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), top = r('.top'), who = r('#who'), arts = r('#arts-top');
+      return { chat: r('main').width, whoTop: who.top, artsTop: arts.top, whoRight: who.right, artsLeft: arts.left, artsRight: arts.right, topRight: top.right, topH: top.height, artsH: arts.height }; })()`);
     const al = await ev(`(() => { const t = document.querySelector('.top'), cs = getComputedStyle(t), g = document.querySelector('.top .top-actions').getBoundingClientRect(), r = t.getBoundingClientRect(); return { gap: (r.right - parseFloat(cs.paddingRight)) - g.right }; })()`);
     ok("L2-header-actions-right", Math.abs(al.gap) < 1.5, "with the chat at 420 px the header's actions keep to its right edge (#1793)", al);
-    // (and room to spare on that line: another browser's or system's font draws the same words a few px wider; CI's
-    //  google-chrome left 6 px less than local chromium (18 against 24), and before the narrow header's spacing the line
-    //  had 7 px locally and wrapped in the merge queue)
-    const sp = await ev(`(() => { const t = document.querySelector('.top'), who = document.querySelector('#who').getBoundingClientRect(), g = document.querySelector('.top .top-actions'), kids = [...g.children].filter((b) => !b.hidden).map((b) => b.getBoundingClientRect());
-      const need = kids.reduce((s, k) => s + k.width, 0) + parseFloat(getComputedStyle(g).columnGap) * (kids.length - 1);
-      return { spare: (t.getBoundingClientRect().right - parseFloat(getComputedStyle(t).paddingRight)) - need - parseFloat(getComputedStyle(t).columnGap) - who.right, need, kids: kids.length }; })()`);
-    ok("L2-header-spare", sp.kids === 2 && sp.spare >= 12, "with the chat at 420 px and both actions shown, the header's line has at least 12 px to spare (for wider fonts)", sp);
-    ok("L2-header-one-line", near(h.chat, 420) && Math.abs(h.conTop - h.howTop) < 2 && Math.abs(h.conTop - h.whoTop) < 6 && h.topH < 2 * h.conH && h.whoRight <= h.howLeft + 1 && h.conRight <= h.topRight + 1, "with the chat at 420 px the header is one line: the name gives way, the buttons stay in the header", h);
+    ok("L2-header-one-line", near(h.chat, 420) && Math.abs(h.artsTop - h.whoTop) < 6 && h.topH < 3 * h.artsH && h.whoRight <= h.artsLeft + 1 && h.artsRight <= h.topRight + 1, "with the chat at 420 px the header is one line: the name gives way, the buttons stay in the header", h);
     // (board's B-O2-1: "on your computer" either whole or visually hidden, never cut to a letter; the name itself whole,
     //  its own characters measured, not the space after it)
     const l = await ev(`(() => { const who = document.querySelector('#who'), sm = who.querySelector('small'), w = who.getBoundingClientRect(), s = sm.getBoundingClientRect(), cs = getComputedStyle(sm);
@@ -423,22 +393,21 @@ try {
       return { name: name.textContent.trim(), nameRight: nr.right, whoRight: w.right, smallRight: s.right, smallW: s.width, clip: cs.clipPath, display: cs.display, visibility: cs.visibility, smallText: sm.textContent }; })()`);
     const whole = l.smallW > 1 && l.smallRight <= l.whoRight + 0.5, hidden = l.smallW <= 1 && l.clip !== "none" && l.display !== "none" && l.visibility === "visible";
     const cv = await ev(`(() => { const w = document.querySelector('#who'), a = getComputedStyle(w, '::after'), r = w.getBoundingClientRect(), top = document.querySelector('.top').getBoundingClientRect();
-      return { content: a.content, pos: a.position, right: a.right, pad: getComputedStyle(w).paddingRight, whoRight: r.right, howLeft: document.querySelector('#howto').getBoundingClientRect().left, topRight: top.right }; })()`);
-    ok("M-chevron-narrow", cv.content === '""' && cv.pos === "absolute" && parseFloat(cv.right) + 5 < parseFloat(cv.pad) && cv.whoRight <= cv.howLeft + 1 && cv.whoRight <= cv.topRight, "with the chat at 420 px the status's chevron is still drawn, in the status's own right padding, before the next button", cv);
+      return { content: a.content, pos: a.position, right: a.right, pad: getComputedStyle(w).paddingRight, whoRight: r.right, nextLeft: document.querySelector('#arts-top').getBoundingClientRect().left, topRight: top.right }; })()`);
+    ok("M-chevron-narrow", cv.content === '""' && cv.pos === "absolute" && parseFloat(cv.right) + 5 < parseFloat(cv.pad) && cv.whoRight <= cv.nextLeft + 1 && cv.whoRight <= cv.topRight, "with the chat at 420 px the status's chevron is still drawn, in the status's own right padding, before the next button", cv);
     ok("L2-header-label", (whole || hidden) && l.nameRight <= l.whoRight + 0.5 && l.smallText.trim() !== "", "with the chat at 420 px the agent's name is whole, and the where-it-runs label is either whole or visually hidden (still read by screen readers), never cut", l);
   }
   {
-    // (#1793: all four of the header's actions shown (Use your own Claude, Review changes, Delegate, Connected) with the
+    // (#1793: all four of the header's actions shown (Review changes, Delegate, Connected, Artifacts) with the
     //  chat at its 420 px minimum: they wrap within the header, and none is drawn past the chat over the pane's tabs)
     const h4 = await ev(`(() => {
-      document.querySelector('#howto').hidden = false;
       document.querySelector('#review').hidden = false;
       const con = document.querySelector('#connect'); con.hidden = false; con.textContent = 'Connected';
       let sw = document.querySelector('#delegate-switch');
       if (!sw) { sw = Object.assign(document.createElement('button'), { id: 'delegate-switch', className: 'link', type: 'button' }); con.before(sw); }
       sw.hidden = false; sw.textContent = 'Tasks: on';
       const r = (e) => e.getBoundingClientRect(), main = r(document.querySelector('main')), pane = r(document.querySelector('#artifacts'));
-      const btns = ['#howto', '#review', '#delegate-switch', '#connect'].map((s) => { const b = r(document.querySelector(s)); return { s, left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; });
+      const btns = ['#review', '#delegate-switch', '#connect', '#arts-top'].map((s) => { const b = r(document.querySelector(s)); return { s, left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; });
       return { mainRight: main.right, paneLeft: pane.left, btns };
     })()`);
     const apart = (a, b) => a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
@@ -628,32 +597,27 @@ try {
     ok("C-copy-turn", /^\*\*Claude:\*\*/.test(t) && !t.includes("plot a Fourier series\n\n**Claude") && t.length > 20, "a turn's Copy: the agent's turn only", t.slice(0, 300));
     ok("C-copy-quiet", exceptions.length === 0, "no page errors", exceptions);
   }
-  // (Files…, at the foot of the chat list: big, visible in the chat view, and it opens the notebook page with its file
-  //  browser shown, even where this browser had hidden it)
+  // (William, Dec 14: the sidebar has two sections, Agents and Files, rather than a Files… button to another page)
   await fresh(1600);
   {
-    const b = await ev(`(() => { const b = document.getElementById('files-big'), r = b?.getBoundingClientRect(), nav = document.querySelector('nav.side').getBoundingClientRect(); return b && { text: b.textContent.trim(), w: r.width, h: r.height, fromBottom: nav.bottom - r.bottom, inNav: !!b.closest('nav.side'), shown: r.width > 0 && getComputedStyle(b).visibility === 'visible', font: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-    // (William, Dec 14: the sidebar has two sections, Agents and Files, rather than a Files… button to another page)
     const secs = await ev(`[...document.querySelectorAll('nav.side .side-sec .sec-h')].map((h) => h.textContent)`);
-    ok("L2-files-section", JSON.stringify(secs) === JSON.stringify(["Agents", "Files"]) && b && !b.shown, "the sidebar's two sections, Agents and Files (no Files… button)", { secs, b });
-    await ev(`localStorage.setItem("sagebrush-files-sidebar", "0")`);
-    await ev(`document.getElementById('files-big').click()`);
-    await until(`location.pathname === "/" && document.readyState === "complete"`);
-    await until(`!document.getElementById('wssidebar').hidden`, 30000).catch(() => {});
-    const side = await ev(`({ path: location.pathname, shown: !document.getElementById('wssidebar').hidden, pref: localStorage.getItem("sagebrush-files-sidebar") })`);
-    ok("L2-files-button-opens", side.path === "/" && side.shown && side.pref === "1", "Files… opens the notebook page with its file browser shown (though it had been hidden)", side);
+    ok("L2-files-section", JSON.stringify(secs) === JSON.stringify(["Agents", "Files"]), "the sidebar's two sections, Agents and Files", secs);
   }
   // ---- while a turn runs, the composer's primary action queues: Shift+Enter and the primary button never interrupt the
   //  agent; only Send now (and Stop) do. The scripted agent slowed down, so its turn is still running meanwhile
   {
     await fresh(1600);
-    await send("Page.navigate", { url: `${origin}/agents/?speed=0.05` });
+    await send("Page.navigate", { url: `${origin}/agents/?speed=0.05&chat` });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
+    // (its agent known: what's sent before that waits for it)
+    await until(`/^Message .+…$/.test(document.querySelector('#editor textarea')?.placeholder ?? document.querySelector('#editor [data-ph]')?.dataset.ph ?? '')`);
     await sleep(300);
     const type = async (text) => {
-      if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
-        const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-        for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      // (the box is drawn anew as a message goes: clicked once it's there)
+      for (let i = 0; i < 100 && !(await ev(`!!document.querySelector('#editor textarea')`)); i++) {
+        const at = await ev(`(() => { const r = document.querySelector('#editor .mb-block')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`);
+        if (at) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+        await sleep(50);
       }
       await until(`!!document.querySelector('#editor textarea')`);
       await ev(`document.querySelector('#editor textarea').focus()`);
@@ -678,7 +642,7 @@ try {
     await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), true`);
     await shiftEnter();
     await until(`!document.querySelector('#stop').hidden`, 10000);
-    await until(`getComputedStyle(document.querySelector('.composer .hint')).visibility === 'hidden'`, 3000).catch(() => {});
+    await until(`getComputedStyle(document.querySelector('.composer .hint')).visibility === 'hidden'`, 3000).catch(notYet);
     ok("K1-sent", (await keysOf()).hint === "hidden", "after a send clears the prompt, the keys row goes again (#1806)", await keysOf());
     const run0 = await state();
     // (William, Dec 15: "make 'send now' the default, not 'queue'": with an agent that can't be steered, the primary
@@ -696,37 +660,27 @@ try {
     ok("Q4-queue-again", run2.running && run2.interrupted === 0 && run2.queued === "2 queued", "Queue again: the turn goes on, 2 queued", run2);
     await type("stop and do this instead");
     await shiftEnter();
-    const stopped = await until(`[...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted')`, 10000).then(() => true, () => false);
+    const stopped = await until(`[...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted')`, 10000).then(() => true, notYet);
     ok("Q5-send-now", stopped, "Shift+Enter (the primary, Send now) interrupts the turn and sends", await state());
   }
-  // ---- Files <-> Agents (#1808): nothing moves. The same edge, header row, top bar height and wordmark in both modes,
-  //      switched by the switch itself, there and back; no banner above the Agents page
+  // ---- the notebook page's files and this page (#1808): the side panel is as wide on both, its toggle in one place
   {
     const FW = "sagebrush-files-width";
     const filesShown = `!!document.querySelector('#wssidebar:not([hidden]) .sbfiles .fh .sb-mode') && !!document.querySelector('header .title')`;
     const agentsShown = `document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`;
     const r = (s) => `(() => { const b = document.querySelector(${JSON.stringify(s)})?.getBoundingClientRect(); return b ? [b.left, b.top, b.width, b.height].map(Math.round) : null; })()`;
-    const filesRects = async () => ({ edge: (await ev(r("#wssidebar")))?.[2], sw: await ev(r("#wssidebar .sb-mode")), toggle: await ev(r(".sb-files-toggle")), label: await ev(r(".sbfiles .fh > b")), top: (await ev(r("header")))?.[3], word: (await ev(r("header .title")))?.[0] });
-    const agentsRects = async () => ({ edge: (await ev(r("nav.side")))?.[2], sw: await ev(r("nav.side .sb-mode")), toggle: await ev(r("#sidetoggle")), label: await ev(r("nav.side .brand-name")), top: (await ev(r(".top")))?.[3], word: (await ev(r(".top .wordmark")))?.[0], sideTop: (await ev(r("nav.side")))?.[1], banner: await ev(`!!document.querySelector('#banner, .banner')`) });
-    const same = (f, a) => f.edge === a.edge && JSON.stringify(f.sw) === JSON.stringify(a.sw) && JSON.stringify(f.toggle) === JSON.stringify(a.toggle) && Math.abs(f.label[0] - a.label[0]) <= 1 && Math.abs((f.label[1] + f.label[3] / 2) - (a.label[1] + a.label[3] / 2)) <= 1 && f.top === a.top && f.word === a.word;
     await fresh(1400);
     await ev(`(localStorage.setItem("sagebrush-files-sidebar", "1"), true)`);
     await send("Page.navigate", { url: `${origin}/` });
     await until(filesShown, 60000);
     await sleep(500);
-    const f0 = await filesRects();
+    const files = { edge: (await ev(r("#wssidebar")))?.[2], toggle: await ev(r(".sb-files-toggle")) };
     await ev(`(document.querySelector('#wssidebar .sb-mode [data-mode="agents"]').click(), true)`);
     await until(`location.pathname === '/agents/'`, 20000);
     await until(agentsShown, 30000);
     await sleep(500);
-    const a = await agentsRects();
-    ok("M-files-to-agents", same(f0, a) && a.edge === 272 && a.sideTop === 0 && !a.banner, "Files -> Agents by the switch: the panel's edge (272 px), the switch, the toggle, the panel's name, the top bar's height and the wordmark stay where they were; no banner", { f0, a });
-    await ev(`(document.querySelector('nav.side .sb-mode [data-mode="files"]').click(), true)`);
-    await until(`location.pathname === '/'`, 20000);
-    await until(filesShown, 60000);
-    await sleep(500);
-    const f1 = await filesRects();
-    ok("M-agents-to-files", JSON.stringify(f1) === JSON.stringify(f0), "and Agents -> Files puts the files back exactly as they were", { f0, f1 });
+    const a = { edge: (await ev(r("nav.side")))?.[2], toggle: await ev(r("#sidetoggle")), top: (await ev(r("nav.side")))?.[1], banner: await ev(`!!document.querySelector('#banner, .banner')`) };
+    ok("M-files-to-agents", files.edge === 272 && a.edge === 272 && JSON.stringify(files.toggle) === JSON.stringify(a.toggle) && a.top === 0 && !a.banner, "from the notebook page by its switch: the panel's edge (272 px) and its toggle stay where they were; no banner", { files, a });
 
     // (one width for both: a drag of the chat list's edge is the files' width; the files' width is the chat list's)
     await fresh(1400);
@@ -750,7 +704,7 @@ try {
     ok("M-width-migrated", mig.side === 330 && mig.files === "330", "a chat list width kept before (330 px) stays, and the files take it", mig);
     // (and only once: with the files' width gone again, this page's older width never comes back)
     await ev(`(localStorage.removeItem(${JSON.stringify(FW)}), true)`);
-    await send("Page.navigate", { url: `${origin}/agents/?speed=20` });
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
     await until(agentsShown, 30000);
     await sleep(300);
     const once = { side: (await ev(r("nav.side")))?.[2], files: await ev(`localStorage.getItem(${JSON.stringify(FW)})`) };
@@ -780,16 +734,20 @@ try {
     // (the status's popover: what the banner said; the status opens it, Escape and a click elsewhere close it)
     await fresh(1400);
     const pop = () => ev(`(() => { const w = document.querySelector('#who'), i = document.querySelector('#who-info'); return { shown: !i.hidden && i.getBoundingClientRect().height > 0, expanded: w.getAttribute('aria-expanded'), text: i.textContent, focus: document.activeElement === w, below: i.getBoundingClientRect().top >= document.querySelector('.top').getBoundingClientRect().bottom }; })()`);
+    // (once the page knows that nobody answers but the preview: until then it says only where the chats are)
+    await until(`/^This chat is /.test(document.querySelector('#who-info').textContent)`, 15000);
     const p0 = await pop();
     await ev(`(document.querySelector('#who').click(), true)`);
     const p1 = await pop();
-    ok("M-popover-open", !p0.shown && p0.expanded === "false" && p1.shown && p1.expanded === "true" && p1.below && /scripted/.test(p1.text) && p1.text.endsWith("Chats are kept in this browser only."), "the status opens its popover, under the top bar: the scripted preview, and where the chats are kept", { p0, p1 });
+    ok("M-popover-open", !p0.shown && p0.expanded === "false" && p1.shown && p1.expanded === "true" && p1.below && /^This chat is a scripted demo\. Chats are kept in this browser only\.Connect /.test(p1.text), "the status opens its popover, under the top bar: the scripted preview, where the chats are kept, and the ways to an agent", { p0, p1 });
     // (the chevron: always there, pointing down at rest and up while open, and still there when the status's children
     //  are replaced, as whoText replaces them)
     const chev = () => ev(`(() => { const a = getComputedStyle(document.querySelector('#who'), '::after'); return { content: a.content, w: a.width, border: a.borderRightWidth, transform: a.transform }; })()`);
+    await sleep(300); // (it turns)
     const cOpen = await chev();
     ok("M-chevron", p1.shown && cOpen.content === '""' && cOpen.w === "5px" && parseFloat(cOpen.border) > 0, "the status shows a small chevron (a pseudo-element, no text)", cOpen);
     await key("Escape");
+    await sleep(300);
     const cRest = await chev();
     await ev(`(document.querySelector('#who').replaceChildren(document.createTextNode('Claude on laptop')), true)`);
     const cNew = await chev();
@@ -833,7 +791,7 @@ try {
     await ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.x + 30, r.y + 20]; })()`).then(async ([x, y]) => { for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); });
     await send("Input.insertText", { text: "a note to delete" });
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 2, windowsVirtualKeyCode: 13 });
-    await until(`[...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent))`, 5000).catch(() => {});
+    await until(`[...document.querySelectorAll('.user')].some((u) => /a note to delete/.test(u.textContent))`, 5000).catch(notYet);
     const before = await ev(`document.querySelectorAll('#threads .thread').length`);
     exceptions = [];
     await ev(`(window.confirm = () => true, document.querySelector('#threads .thread-more').click(), true)`);
@@ -852,11 +810,11 @@ try {
   //      the new one, never a second empty chat beside it (#16907's narrow, round 2)
   {
     await fresh(1400, { query: "&new" });
-    await until(`!!document.querySelector('#editor .mb')`, 20000).catch(() => {});
+    await until(`!!document.querySelector('#editor .mb')`, 20000).catch(notYet);
     await sleep(500);
-    const first = await ev(`({ threads: document.querySelectorAll('#threads .thread').length, stored: (JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? '{}').threads ?? []).length, plain: location.search.includes('new') === false })`);
+    const first = await ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((s) => ({ threads: document.querySelectorAll('#threads .thread').length, stored: s.threads.length, plain: location.search.includes('new') === false }))`);
     await send("Page.reload");
-    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000).catch(() => {});
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000).catch(notYet);
     await sleep(500);
     const again = await ev(`document.querySelectorAll('#threads .thread').length`);
     ok("N-new-first", first.threads === 1 && first.stored <= 1 && first.plain && again === 1 && exceptions.length === 0, "?new on a first visit: one chat (shown, stored, and after a reload), the address made plain", { first, again, exceptions });
@@ -886,7 +844,7 @@ try {
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
       await sleep(80);
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1 });
-      await until(`!!document.querySelector('.tmenu')`, 2000).catch(() => {});
+      await until(`!!document.querySelector('.tmenu')`, 2000).catch(notYet);
       const real = await ev(`({ menu: !!document.querySelector('.tmenu'), rename: [...document.querySelectorAll('.tmenu button')].some((b) => b.textContent === 'Rename'), running: !document.querySelector('#stop').hidden, grew: (document.querySelector('#log')?.innerText ?? '').length - ${before} })`);
       ok("M-more-real-click", real.menu && real.rename && real.running && real.grew > 0, "a real press and release on ⋯ while the reply streams (and advances): the menu opens, with Rename", real);
       await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
@@ -905,7 +863,7 @@ try {
     const named = await ev(`({ input: !!document.querySelector('#threads input.trename'), titles: [...document.querySelectorAll('#threads .thread')].map((b) => b.textContent.trim()) })`);
     ok("R-rename-enter", !named.input && named.titles.includes("Fourier chat"), "…and Enter commits the whole name", named);
     // (and the turn Escape left alone ends as it would have: done, never Interrupted)
-    await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
+    await until(`document.querySelector('#stop').hidden`, 30000).catch(notYet);
     const end = await ev(`({ running: !document.querySelector('#stop').hidden, interrupted: [...document.querySelectorAll('.status')].some((x) => x.textContent === 'Interrupted') })`);
     ok("E-escape-menu-end", !end.running && !end.interrupted, "…and that turn ends as it would have, never Interrupted", end);
     // (Rename from a menu whose row has been drawn again since it opened, #18026: a second reply, the menu opened while it
@@ -921,11 +879,11 @@ try {
     await ev(`(window.__menuRow = document.querySelector('#threads .thread'), document.querySelector('#threads .thread-more').click(), true)`);
     await until(`!!document.querySelector('.tmenu')`, 3000);
     const opened = await ev(`!document.querySelector('#stop').hidden && window.__menuRow.isConnected`);
-    await until(`document.querySelector('#stop').hidden`, 30000).catch(() => {});
-    await until(`!window.__menuRow.isConnected`, 3000).catch(() => {});
+    await until(`document.querySelector('#stop').hidden`, 30000).catch(notYet);
+    await until(`!window.__menuRow.isConnected`, 3000).catch(notYet);
     const detached = opened && (await ev(`!window.__menuRow.isConnected && !!document.querySelector('.tmenu')`));
     await ev(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Rename')?.click(), true)`);
-    await until(`!!document.querySelector('#threads input.trename')`, 3000).catch(() => {});
+    await until(`!!document.querySelector('#threads input.trename')`, 3000).catch(notYet);
     const re = await ev(`({ input: !!document.querySelector('#threads input.trename'), value: document.querySelector('#threads input.trename')?.value ?? null })`);
     ok("R-rename-detached-row", detached && re.input && re.value === "Fourier chat", "Rename from a menu whose row was drawn again since it opened: the chat's name, in place to edit", { detached, ...re });
     await ev(`(() => { const i = document.querySelector('#threads input.trename'); i?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
@@ -938,7 +896,7 @@ try {
       await size(960);
       await sleep(300);
       await ev(`(document.querySelector('#artifacts #close')?.click(), true)`);
-      await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(() => {});
+      await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(notYet);
       const at = await ev(`(() => { const r = document.querySelector('#threads .thread-more').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       const w0 = await ev(`Math.round(document.querySelector('nav.side').getBoundingClientRect().width)`);
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
@@ -946,19 +904,19 @@ try {
       await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
       await sleep(80);
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "left", clickCount: 1 });
-      await until(`!!document.querySelector('.tmenu')`, 2000).catch(() => {});
-      await until(`document.body.classList.contains('has-artifact')`, 2000).catch(() => {});
+      await until(`!!document.querySelector('.tmenu')`, 2000).catch(notYet);
+      await until(`document.body.classList.contains('has-artifact')`, 2000).catch(notYet);
       const mid = await ev(`({ menu: !!document.querySelector('.tmenu'), items: [...document.querySelectorAll('.tmenu button')].map((b) => b.textContent), pane: document.body.classList.contains('has-artifact') })`);
       ok("M-more-pane-opening", mid.menu && mid.items.includes("Rename") && mid.pane, "⋯ pressed as an artifact opens (960 px, the pane narrows the list): the menu opens, and the artifact on the release", { w0, ...mid });
       await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
       // (a press that never gets its release holds nothing (Codex on #18098): a right-click on ⋯ whose menu is
       //  dismissed with Escape, then an artifact opened: the pane opens)
-      const closePane = async () => { await ev(`(document.querySelector('#artifacts #close')?.click(), true)`); await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(() => {}); };
+      const closePane = async () => { await ev(`(document.querySelector('#artifacts #close')?.click(), true)`); await until(`!document.body.classList.contains('has-artifact')`, 3000).catch(notYet); };
       await closePane();
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "right", clickCount: 1 });
       for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
       await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
-      const right = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, () => false);
+      const right = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, notYet);
       ok("M-more-right-click", right, "a right-click on ⋯ never released (its menu dismissed), then an artifact opened: the pane opens");
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at[0], y: at[1], button: "right", clickCount: 1 });
       // (the left button held on ⋯ and let go in another tab: the window's blur ends the hold; an artifact opened then: the pane opens)
@@ -966,7 +924,7 @@ try {
       await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at[0], y: at[1], button: "left", clickCount: 1 });
       await ev(`(window.dispatchEvent(new Event('blur')), true)`);
       await ev(`(document.querySelector('#log .artifact-card').click(), true)`);
-      const away = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, () => false);
+      const away = await until(`document.body.classList.contains('has-artifact')`, 2000).then(() => true, notYet);
       ok("M-more-left-away", away, "⋯ held and the window left (blur) before the release, then an artifact opened: the pane opens");
       await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 5, button: "left", clickCount: 1 });
       await ev(`(document.querySelector('.tmenu')?.remove(), true)`);

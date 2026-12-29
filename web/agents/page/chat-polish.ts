@@ -1,7 +1,6 @@
-// The Agents page (web/agents/page.ts): the next UI's chat polish (page landing N6a), the prototype's, under ?ui=next
-// only: a copy button on code blocks (copy-code.ts); Retry, and Retry with another model, on a failed or interrupted
+// The Agents page (web/agents/page.ts): the page's chat polish (page landing N6a), the prototype's: a copy button on code blocks (copy-code.ts); Retry, and Retry with another model, on a failed or interrupted
 // turn; a chat's Clone… and Clear context… (chat-clone.ts, chat-clear.ts; "/clear" in the composer); and which Escape
-// may stop a running turn. In the classic UI nothing here runs, and the page is as it was.
+// may stop a running turn.
 import { installOf, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
 import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat-clone";
@@ -22,11 +21,11 @@ import { addMarker } from "./sidebar";
 import { chatMemory, setChatMemory } from "./global";
 import { copyPlaces } from "./may-use";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
-import { DEMO, uiNext } from "./ui-flag";
+import { DEMO } from "./demo";
 
-/** Once, as the page starts (the next UI): the copy button over code blocks, and long ones folded. */
+/** Once, as the page starts: the copy button over code blocks, and long ones folded. */
 export function mountChatPolish() {
-  if (uiNext()) mountCopyCode((s) => toast(s, 4000));
+  mountCopyCode((s) => toast(s, 4000));
   mountFoldCode();
 }
 
@@ -56,7 +55,6 @@ const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits
  *  where that agent is an open model in this page. `again`: the person tries a turn again that waits still: what they wrote behind
  *  it goes on waiting, behind the new one. */
 export function retryableOf(t: Thread, turn: Turn, again = false): { other: boolean; words?: string } | null {
-  if (!uiNext()) return null;
   const onHost = !!hostAgents?.has(t.id);
   // (an agent's program that couldn't be installed on its host, or isn't signed in there: the host has the message, and
   //  runs it once it is)
@@ -89,7 +87,7 @@ function clearableAgent(t: Thread): string | null {
   return pageAgent?.label(t.id) ?? (LINUX_PROTO ? linuxOf(t.id)?.short ?? null : null);
 }
 /** Whether a chat's ⋯ offers Clear context…: its agent is in this page and has answered in it. */
-export const clearable = (t: Thread) => uiNext() && !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
+export const clearable = (t: Thread) => !!clearableAgent(t) && t.entries.some((e) => e.kind === "turn");
 
 export async function clearContext(t: Thread) {
   if (hostAgents?.has(t.id)) return hostAgents.clear(t.id);
@@ -185,7 +183,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
 
 /** Whatever Escape closes first: a dialog, a menu, a popover, the find bar, a paste's choices. */
 const OPEN = "dialog[open], .cl-dlg, .tmenu, #who-info:not([hidden]), #send-menu:not([hidden]), .sp-bar:not([hidden]), .sb-find:not([hidden]), .sb-cs:not([hidden]), [role=dialog], [role=menu], [role=listbox]";
-/** Whether this Escape may stop the chat's running turn (the next UI): pressed in the composer, with nothing open
+/** Whether this Escape may stop the chat's running turn: pressed in the composer, with nothing open
  *  (William, Dec 17: a turn "Interrupted" he never stopped; Escape closes menus, dialogs and panels, and must never
  *  stop a long-running agent by the way). The Stop button always stops. */
 export function escapeStops(e: KeyboardEvent): boolean {

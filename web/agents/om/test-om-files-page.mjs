@@ -6,8 +6,7 @@
 // name in the chat's folder, its address in the draft; a file the agent opens shown beside the chat. N2: the message
 // ends with a note of the files open beside the chat; notebook_check runs the code cells (this browser's Python); a
 // "draw a spiral" turn runs real Python (numpy, matplotlib) in the chat's working folder, browser:/Agents/<chat>/, the
-// picture it saved kept there (a PNG), its row "Ran Python" with its code. The classic UI offers no file to an open
-// model (it has none).
+// picture it saved kept there (a PNG), its row "Ran Python" with its code.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-files-page.mjs
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -373,11 +372,6 @@ try {
   await say("Now this one instead"); release();
   await until(`document.querySelector('#stop').hidden`);
   const steered = asked.at(-1).text; ok("F-note-steer", /Now this one instead\n\n\[Sagebrush: [\s\S]*shown \(you're looking at this\): browser:\/revised\.md/.test(steered), "a message sent into the running turn, another file shown since: its note names that one", steered.slice(-500));
-
-  // ---- the classic UI: images only, as before
-  await open("&ui=classic", null);
-  await ev(`(document.getElementById('attach-add').click(), true)`);
-  ok("F-classic", (await ev(`[...document.querySelectorAll('input[type=file]')].at(-1).accept`)) === "image/*", "the classic UI's + takes images only");
 
   ok("F-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

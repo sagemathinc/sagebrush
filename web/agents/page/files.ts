@@ -2,7 +2,6 @@
 // UI) the Files tree in the sidebar.
 import { tabOwner } from "../../workspace/hostlink/sign-out";
 import { followChoice, paneTab, pickTab, tabKey, trashing } from "./pane-tab";
-import { BlockEditor } from "../../board/blocks";
 import { fileHistory, historySource } from "./text-history";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -46,8 +45,7 @@ import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { joinTexts } from "../../workspace/merge-both";
-import { headOf, placesIn, tailOf } from "../../workspace/text-place";
-import { uiNext } from "./ui-flag";
+import { placesIn } from "../../workspace/text-place";
 import { accountEmail, deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -63,8 +61,8 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // appears once the file and its revision are read, so no write goes without a base and no late read replaces an
 // edit; writes are tracked, so flush waits for them. A change made elsewhere meanwhile (another tab, another of the
 // person's browsers, an agent) is put together with what was typed here, by lines, and the typing goes on; the same
-// lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there. (The
-// classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text, or keeps it in a copy, or offers it as a file, then destroys it.
+// lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there.
+// dispose saves the editor's latest text, or keeps it in a copy, or offers it as a file, then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ...: the file, as it was made. */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<Entry> {
   for (let i = 1; ; i++) {
@@ -204,7 +202,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         const code = (e as { code?: string }).code;
         // (what an input method is composing is the browser's: nothing is put in the text till it's done, then written)
         if (composing) return;
-        if (uiNext() && (code === "conflict" || code === "missing")) try {
+        if (code === "conflict" || code === "missing") try {
           await together(raw, now);
           if (guard === "open") say(value() === savedText ? said() : "Saving…");
           return;
@@ -228,7 +226,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   // Keep the identity fixed even while a last write to the previous history is still queued.
   const startHistory = (id: string | undefined, asked: number) => {
     void tt?.close();
-    if (!uiNext() || !saved.parentElement) return;
+    if (!saved.parentElement) return;
     tt = fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, () => path, () => id), {
       name: () => path.split("/").pop()!, text: () => (rev < 0 ? null : value()), may: () => id === fid && open && !stopped && guard === "open" && rev >= 0,
       revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
@@ -271,7 +269,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     if (c instanceof Uint8Array) try { return new TextDecoder("utf-8", { fatal: true }).decode(c); } catch {}
     return null;
   };
-  // (the next UI: changed elsewhere (another tab, an agent) while it's shown, and nothing typed here that the file hasn't:
+  // (changed elsewhere (another tab, an agent) while it's shown, and nothing typed here that the file hasn't:
   //  shown as it is now. With something typed, it stays as it is, and its write says so)
   let draw: ((t: string) => void) | null = null; // (the editor given another text; none: it can't be)
   let looking: Promise<void> | null = null, again = false, behind = false; // (behind: it was written while there was something typed here: looked at once there isn't, also where that was undone)
@@ -319,7 +317,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
-  const unwatch = uiNext() ? workspace!.watch(look) : () => {};
+  const unwatch = workspace!.watch(look);
   // (the file as it is now: the agent may have written it again since this artifact)
   const asked = Date.now();
   void Promise.all([workspace!.read(path), latexMod]).then(
@@ -331,8 +329,8 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       fid = r.entry.kind === "file" ? r.entry.fid : undefined;
       text = savedText = content;
       say("Saved");
-      if (a.kind === "markdown" && uiNext()) {
-        // (the next UI: as in every other place, read, and written in after ✎ Edit, as the person last left it)
+      if (a.kind === "markdown") {
+        // (as in every other place, read, and written in after ✎ Edit, as the person last left it)
         const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
         let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
         const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: shown.get }); typeset(view); };
@@ -370,18 +368,6 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         draw = (t) => { if (ed) ed.follow(t); else show(); };
         destroyEditor = () => { ed?.destroy(); shown.end(); };
         show();
-      } else if (a.kind === "markdown") {
-        let shown = text;
-        const ed = new BlockEditor(text, { render: md, typeset: (el) => typeset(el), onChange: changed });
-        ed.el.classList.add("doc");
-        box.append(ed.el);
-        latest = () => ed.value;
-        // (the caret and what is being written stay at their words. The editor leaves out the blank lines around the text)
-        draw = (t) => {
-          const v = ed.value, was = headOf(shown) + v + (tailOf(v) ? "" : tailOf(shown)), p = placesIn(was, t), k = headOf(shown).length;
-          ed.follow(t, { at: (x) => p.at(x + k), near: (x) => p.near(x + k), range: (s, e) => p.range(s + k, e + k) });
-          shown = t;
-        };
       } else if (m?.mountEditor) {
         const host = document.createElement("div");
         host.className = "tex-host";
@@ -615,9 +601,9 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string, t: "may
   w.postMessage({ t, id }, location.origin);
 });
 
-// ---- the next UI's Files tree (?ui=next, page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
+// ---- the page's Files tree (page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
 //      registered Files location (locations.ts: This browser, a Cloud volume, a machine), each seen through
-//      place-io.ts's placeIOOf; the classic UI keeps the file browser (browser.ts). A file opens beside the chat: This
+//      place-io.ts's placeIOOf. A file opens beside the chat: This
 //      browser's as the Files section opens it (`openEntry`: a notebook as a notebook, Markdown, code, a .tex in the
 //      LaTeX editor, the rest on its own page), another place's as the pane's location file (`openLocation`).
 // (`tab`: the tree's single click (a preview tab) or double click (kept), page/tabs.ts)

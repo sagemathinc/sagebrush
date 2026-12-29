@@ -2,8 +2,8 @@
 // The next UI's chat polish (page landing N6a, page/chat-polish.ts): smart paste in the composer, a code block in the
 // person's message boxed with the copy button over it, Retry on an interrupted turn, the chat's ⋯ menu (by right-click
 // and keys too) with Clone… and Clear context… (and "/clear"), and Escape, which stops a running turn only from the
-// composer with nothing open (William, Dec 17: a turn "Interrupted" he never stopped). The classic UI (the default)
-// shows none of it, as before. Also the chats' titles and which chats are listed (agent-chat/title.ts, page/sidebar.ts),
+// composer with nothing open (William, Dec 17: a turn "Interrupted" he never stopped).
+// Also the chats' titles and which chats are listed (agent-chat/title.ts, page/sidebar.ts),
 // and a turn's finished tool calls as one line of steps (agent-chat/view.ts). The scripted agent answers; an open
 // model's chat is one kept in the chats' store, its model a stand-in for OpenRouter on this computer, which keeps what
 // each request held.
@@ -219,7 +219,7 @@ try {
   // ==== the next UI
   // ---- smart paste: a block of Python pasted offers Markdown, Code block and Python, Python first; Enter fences it
   await fresh();
-  ok("CP-next", await ev(`document.body.classList.contains('ui-next') && !!document.querySelector('.copy-code')`), "the next UI, with its copy button mounted (hidden)");
+  ok("CP-next", await ev(`!!document.querySelector('.copy-code')`), "the copy button is mounted (hidden)");
   await field();
   const py = "import numpy as np\ndef f(x):\n    return np.sin(x) ** 2\nprint(f(1.0))";
   await paste(py);
@@ -889,40 +889,20 @@ try {
     ok("TS-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
 
-  // ==== the classic UI: none of it
-  await fresh({ query: "&ui=classic", speed: 0.1 });
-  await field();
-  await paste("import os\nprint(os.getcwd())\n");
-  await sleep(200);
-  const classic = await ev(`({ next: document.body.classList.contains('ui-next'), bar: !!document.querySelector('.sp-bar:not([hidden])'), copy: !!document.querySelector('.copy-code') })`);
-  ok("CL-classic-none", !classic.next && !classic.bar && !classic.copy, "classic: no paste bar, no copy button", classic);
-  await ev(`(() => { const ta = document.querySelector('#editor textarea'); ta.value = 'plot a Fourier series'; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-  await key("Enter", 8, "Enter", 13);
-  await until(`!document.querySelector('#stop').hidden`, 10000);
-  await click("#threads .thread-more");
-  await until(`!!document.querySelector('.tmenu')`, 3000);
-  const cm = await menuItems();
-  await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
-  await click("#stop");
-  await until(`document.querySelector('#stop').hidden`, 10000);
-  await sleep(300);
-  ok("CL-classic-menu", cm.join() === "Rename,Pin,Delete" && (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "classic: the menu as before; no Retry", cm);
   // ---- an answer's picture from another site: a button, which loads it
   {
     const at = `http://127.0.0.1:${stub.address().port}`, srcs = [`${at}/cors.png`, `${at}/corp.png`];
     const turn = { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: srcs.map((s) => `Here: ![a dot](${s})`).join("\n\n") }] };
     const shown = `[...document.querySelectorAll('#log img')].map((i) => i.naturalWidth === 1 ? new URL(i.src).pathname + ' ' + i.alt : 'broken').join()`, buttons = `document.querySelectorAll('#log button.remote-picture').length`;
-    for (const ui of ["next&chat", "classic"]) {
-      const name = ui.split("&")[0];
-      await fresh({ query: `&ui=${ui}`, threads: { current: "p", threads: [{ id: "p", title: "P", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), turn] }] } });
+    {
+      await fresh({ query: "&chat", threads: { current: "p", threads: [{ id: "p", title: "P", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), turn] }] } });
       const there = await maybe(`${buttons} === 2`, 10000);
       await sleep(300);
       const before = pictures.splice(0).length;
       for (let i = 0; there && i < 2; i++) await click("#log button.remote-picture");
-      ok(`RP-${name}`, there && before === 0 && await maybe(`${shown} === "/cors.png a dot,/corp.png a dot"`, 5000), "pictures of another site in an answer: nothing is asked for before a button is clicked, then the picture shows, whichever way its site allows it", [there, before, pictures, await ev(shown)]);
-      if (name === "classic") continue; // (no open model answers there; both draw a turn again by the same code)
+      ok("RP-next", there && before === 0 && await maybe(`${shown} === "/cors.png a dot,/corp.png a dot"`, 5000), "pictures of another site in an answer: nothing is asked for before a button is clicked, then the picture shows, whichever way its site allows it", [there, before, pictures, await ev(shown)]);
       // (the second of two of one address, clicked while the answer is being written, and not loaded yet when more comes)
-      await fresh({ query: `&ui=${ui}`, threads: kept });
+      await fresh({ query: "&chat", threads: kept });
       await say("PICTURES", `${buttons} === 2`);
       pictures.length = 0;
       await click(`(document.querySelectorAll('#log button.remote-picture')[1])`);
@@ -933,15 +913,11 @@ try {
       pictures.length = 0;
     }
   }
-  await fresh({ query: "&ui=classic", threads: { current: "e", threads: [{ id: "e", title: "E", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), { ...ended("T1", "u1", "error"), error: { code: "no_provider", message: "No provider" } }] }] } });
-  await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(notYet);
-  ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
-  ok("CL-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   // ---- a message's own lines (two spaces at a line's end are Markdown's line break: one, not two)
-  for (const ui of ["next&chat", "classic"]) {
-    const name = ui.split("&")[0], text = "one\ntwo  \nthree $a\n+b$ x\n\n- four\n  fourth\n- filler\n\nseven<br>\neight\n\nnine\nten\n===\n\n| a |\n|---|\n| b |";
+  {
+    const text = "one\ntwo  \nthree $a\n+b$ x\n\n- four\n  fourth\n- filler\n\nseven<br>\neight\n\nnine\nten\n===\n\n| a |\n|---|\n| b |";
     const pairs = [["one", "two"], ["two", "three"], ["four", "fourth"], ["seven", "eight"], ["nine", "ten"]];
-    await fresh({ query: `&ui=${ui}`, threads: { current: "l", threads: [{ id: "l", title: "L", applied_seq: 3, artifacts: [], entries: [said("u1", text), { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: "five\nsix" }] }] }] } });
+    await fresh({ query: "&chat", threads: { current: "l", threads: [{ id: "l", title: "L", applied_seq: 3, artifacts: [], entries: [said("u1", text), { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: "five\nsix" }] }] }] } });
     // (how many lines lie between the words of each pair, by their places on the page)
     const lines = (box, of) => ev(`(() => { const box = document.querySelector(${JSON.stringify(box)}); if (!box) return null; const at = (w) => { const t = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); while (t.nextNode()) { const i = t.currentNode.data.search(new RegExp("\\\\b" + w + "\\\\b")); if (i < 0) continue; const r = document.createRange(); r.setStart(t.currentNode, i); r.setEnd(t.currentNode, i + w.length); return [r.getBoundingClientRect().y, parseFloat(getComputedStyle(t.currentNode.parentElement).lineHeight) || 24]; } return [NaN, 1]; }; return ${JSON.stringify(of)}.map(([a, b]) => { const x = at(a), y = at(b); return Math.round((y[0] - x[0]) / y[1]); }).join(); })()`);
     await maybe(`/five/.test(document.querySelector('#log').innerText) && !!document.querySelector('#log .user .bubble .katex')`, 10000);
@@ -951,7 +927,7 @@ try {
     await ev(`(document.activeElement.blur(), true)`);
     await maybe(`!!document.querySelector('#editor .mb-block p')`, 5000);
     const box = await lines("#editor", pairs);
-    ok(`LB-${name}`, sent === "1,1,1,1,1" && box === "1,1,1,1,1" && answer === "0", "a message's lines are where the person broke them, in the chat and in the box; an answer's Markdown is as it was", { sent, box, answer });
+    ok("LB-next", sent === "1,1,1,1,1" && box === "1,1,1,1,1" && answer === "0", "a message's lines are where the person broke them, in the chat and in the box; an answer's Markdown is as it was", { sent, box, answer });
   }
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

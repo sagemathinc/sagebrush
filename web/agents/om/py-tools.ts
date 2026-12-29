@@ -1,4 +1,4 @@
-// run_python and search for the open models (the next UI's chats in this browser), ported from the prototype's
+// run_python and search for the open models (the page's chats in this browser), ported from the prototype's
 // spike-local/tools.ts onto the production locations:
 //   - run_python runs Python on Sagebrush's own engine in this browser (sagebrush-worker.js, as a notebook runs it), in a
 //     Web Worker of its own made at the first run, Sage's functions in its namespace (one quiet run in Sage mode), the

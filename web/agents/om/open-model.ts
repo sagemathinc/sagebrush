@@ -1,4 +1,4 @@
-// Open models as a chat's agent in the Agents page (the next UI, ?ui=next): a chat in this browser may be answered by
+// Open models as a chat's agent in the Agents page (the Agents page): a chat in this browser may be answered by
 // any model on OpenRouter, or by any OpenAI-compatible endpoint of the person's own (its URL, a model id, an optional
 // key). The chat then runs Pi's agent loop (pi-harness.ts, @earendil-works/pi-agent-core: native tool calls,
 // streamed) in this tab. Its turns are the chat's turns: the answer streamed, its tokens and cost, OpenRouter's web

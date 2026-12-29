@@ -283,7 +283,7 @@ export async function bootAsker(hash: string): Promise<Asker | null> {
   return { get over() { return keys.current === null; }, stop };
 }
 
-/** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
+/** My files for the signed-in account (my-files.ts), on the Agents page: the account's own volume, this
  *  browser's workspace as its copy, and what the person is asked about its keys (`ui`). Started here, in the Cloud chunk, so
  *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
 export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; chats?: MyFilesHost["chats"]; device?: string; leave?: MyFilesHost["leave"]; open?: MyFilesHost["open"] }): { mf: MyFiles; ui: KeysUI } {

@@ -1,7 +1,7 @@
 // A notebook's chrome beside the chat, as the Agents prototype's notebook of a place has it (its notebook on a host): the
 // notebook page's toolbar (web/notebook-bar.ts: Run all / Stop, Run stale and Auto (reactive), the function search, the
 // language, File and ⋯), under it a line saying where it runs, the kernel's state (its details open from it) and whether
-// it's saved, then a bar for a warning. Every notebook the Agents page shows beside a chat has it in the next UI: this
+// it's saved, then a bar for a warning. Every notebook the Agents page shows beside a chat has it: this
 // browser's own (notebook-artifact.ts) and another place's (place-notebook.ts), each running in this browser.
 // What each item does is the notebook page's, as far as it means something here: File has the downloads, Copy address
 // and a copy beside it; ⋯ has the search, a text cell, Restart, Figures, the Console, the Terminal on this browser's

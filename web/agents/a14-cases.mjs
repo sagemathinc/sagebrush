@@ -250,6 +250,24 @@ export async function browser({ args = [], plain = false } = {}) {
   }
 }
 
+/** Text in the composer, typed at its end (the plain box's textarea comes on a click into its block; the Markdown
+ *  editor, where the page has it, takes the box over). */
+export async function draft(P, text) {
+  const box = `(document.querySelector('#editor textarea') ?? document.querySelector('#editor [contenteditable="true"]'))`;
+  // (found in one step: the page may give the composer its textarea by itself between a look and a click (its boot
+  //  focuses the composer, so the block it would click is gone); then there is nothing to click)
+  for (const end = Date.now() + WAIT_MS; Date.now() < end; ) {
+    const at = await P.ev(`(() => { if (${box}) return "typing"; const b = document.querySelector('#editor .mb-block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    if (at === "typing") break;
+    if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+    await P.until(`!!${box}`, 2000).catch(() => {});
+  }
+  // (never there: what the page shows instead, and what a click in its place meets)
+  if (!(await P.ev(`!!${box}`))) throw new Error("the message box didn't open for a click in it: " + JSON.stringify(await P.ev(`(() => { const e = document.querySelector('#editor'), r = e?.querySelector('.mb-block')?.getBoundingClientRect(), name = (x) => x && x.tagName + '#' + x.id + '.' + x.className, at = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { box: e?.outerHTML.slice(0, 900), rect: r && [r.x, r.y, r.width, r.height], page: [innerWidth, innerHeight], hit: [name(at), name(at?.parentElement)], open: [...document.querySelectorAll('dialog[open], :popover-open')].map((d) => name(d) + ': ' + d.textContent.slice(0, 200)), body: document.body.className, active: name(document.activeElement), visible: document.visibilityState, focused: document.hasFocus() }; })()`)));
+  await P.ev(`(() => { const b = ${box}; b.focus(); if (b.isContentEditable) { const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd(); } })()`);
+  await P.send("Input.insertText", { text });
+}
 async function attach(B, targetId, { clock = false, retry = false } = {}) {
   const { sessionId } = await B.send("Target.attachToTarget", { targetId, flatten: true });
   const P = { B, targetId, sessionId, loads: 0, leaves: null, came: new Map(), console: [], errors: [] };
@@ -331,24 +349,7 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     await P.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: vk, ...(key === "Enter" ? { text: "\r" } : {}), ...extra });
     await P.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: vk, ...extra });
   };
-  /** Text in the composer, typed at its end (the plain box's textarea comes on a click into its block; the Markdown
-   *  editor, where the page has it, takes the box over). */
-  P.draft = async (text) => {
-    const box = `(document.querySelector('#editor textarea') ?? document.querySelector('#editor [contenteditable="true"]'))`;
-    // (found in one step: the page may give the composer its textarea by itself between a look and a click (its boot
-    //  focuses the composer, so the block it would click is gone); then there is nothing to click)
-    for (const end = Date.now() + WAIT_MS; Date.now() < end; ) {
-      const at = await P.ev(`(() => { if (${box}) return "typing"; const b = document.querySelector('#editor .mb-block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-      if (at === "typing") break;
-      if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
-      await P.until(`!!${box}`, 2000).catch(() => {});
-    }
-    // (never there: what the page shows instead, and what a click in its place meets)
-    if (!(await P.ev(`!!${box}`))) throw new Error("the message box didn't open for a click in it: " + JSON.stringify(await P.ev(`(() => { const e = document.querySelector('#editor'), r = e?.querySelector('.mb-block')?.getBoundingClientRect(), name = (x) => x && x.tagName + '#' + x.id + '.' + x.className, at = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return { box: e?.outerHTML.slice(0, 900), rect: r && [r.x, r.y, r.width, r.height], page: [innerWidth, innerHeight], hit: [name(at), name(at?.parentElement)], open: [...document.querySelectorAll('dialog[open], :popover-open')].map((d) => name(d) + ': ' + d.textContent.slice(0, 200)), body: document.body.className, active: name(document.activeElement), visible: document.visibilityState, focused: document.hasFocus() }; })()`)));
-    await P.ev(`(() => { const b = ${box}; b.focus(); if (b.isContentEditable) { const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd(); } })()`);
-    await P.send("Input.insertText", { text });
-  };
+  P.draft = (text) => draft(P, text);
   P.composer = () => P.ev(`(document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor').textContent).trim()`);
   /** The fixed clock set to t before the page's first load: on a plain document of the site (not the app), so the app
    * loads once, on that clock. */
@@ -407,12 +408,18 @@ async function allowDialog(P, how, remember, write) {
   await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
   return set;
 }
+/** The first message of a new chat, typed and sent with the button (Enter is a new line on a touch screen). */
+export async function first(P) {
+  await P.until(`!!document.querySelector('#empty')?.offsetParent && !!document.querySelector('#editor')?.offsetParent`);
+  await draft(P, "Please fix the failing tests in src/stats.py");
+  await P.until(`!document.querySelector('#send').disabled`);
+  await P.ev(`document.querySelector('#send').click()`);
+}
 /** A chat with a real agent turn in it (the no-demo marker set): a new chat, its first message, the agent's turn. */
 async function chat(P, A) {
   const m0 = A.messages().length;
   await P.ev(`document.querySelector('#new').click()`);
-  await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-  await P.ev(`document.querySelector('[data-try]').click()`);
+  await first(P);
   const t = Date.now();
   while (A.messages().length === m0 && Date.now() - t < 10000) await sleep(50);
   const conv = A.messages().at(-1)?.conversation;
@@ -421,6 +428,8 @@ async function chat(P, A) {
   await sleep(500); // (the chats are saved 300 ms after a change)
   return conv;
 }
+/** The ids of a chat's turns, as the page's store has them. */
+const turnsOf = (P, id) => P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((r) => r.threads.find((t) => t.id === ${JSON.stringify(id)}).entries.filter((e) => e.kind === "turn").map((e) => e.turn_id))`);
 /** The record, as this page holds it now: its facts (never the secret). */
 const recordFacts = (P) => P.ev(`(() => { const raw = sessionStorage.getItem(${JSON.stringify(KEY)}); if (raw === null) return null; const r = JSON.parse(raw); return { keys: Object.keys(r).sort().join(), leftAt: r.leftAt ?? null, expires: r.grant?.expires, folders: r.grant?.folders, write: r.grant?.write, workspace: r.workspace, page: r.page, agent: r.agent }; })()`);
 
@@ -591,7 +600,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const after = await Q.ev(`document.querySelector('.sbag-dlg .other-tab')?.textContent ?? null`);
     ok(gone && after === null, "A14-3d: with the first tab closed, the new tab stops saying so by itself, and its Connect asks only for the link", { gone, after });
     const l2 = await look();
-    ok(/scripted demo/.test(l2.who), "A14-3d: and then, in that new chat, it is the scripted demo again, as before the other tab (#1688)", l2);
+    ok(!!l2.who && !/another tab/.test(l2.who), "A14-3d: and then, in that new chat, its header says nothing of another tab (#1688)", l2);
   });
 
   // A14-3e ("Use Claude here", #1550; SEC move-connection r1 option A): a second tab takes over a connection that is
@@ -681,7 +690,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await pair(P, A, site, "3600000", true);
     await chat(P, A);
     const Q = await B.tab({ retry: true });
-    await Q.navigate(`${site}/agents/`);
+    await Q.navigate(`${site}/agents/?chat`); // (a chat, where its box is)
     await Q.until(`document.querySelector('#conn-act').textContent === 'Use Claude here'`, 15000);
     await Q.draft("a draft kept");
     // (this tab can't reach the agent: its socket refused, as a blocked local connection is)
@@ -720,8 +729,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await pair(P, A, site, "3600000", true);
     A.hold = true;
     await P.ev(`document.querySelector('#new').click()`);
-    await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-    await P.ev(`document.querySelector('[data-try]').click()`);
+    await first(P);
     await P.until(`!document.querySelector('#stop').hidden`, 10000);
     const users = await P.users();
     const Q = await B.tab({ retry: true });
@@ -762,8 +770,7 @@ export async function runA14({ site, ok, want = () => true }) {
     A.hold = true;
     const start = async () => {
       await P.ev(`document.querySelector('#new').click()`);
-      await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-      await P.ev(`document.querySelector('[data-try]').click()`);
+      await first(P);
       await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
     };
     await start();
@@ -808,14 +815,14 @@ export async function runA14({ site, ok, want = () => true }) {
     // (another message queued; the turn ends with the question open, and the queued one's turn starts at once: the
     //  question was about the first turn, so it goes)
     const turnEvent = (conversation, turn_id, event) => A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id, event } }));
-    const first = A.messages().at(-1).conversation;
-    A.turns = await P.ev(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => { try { return Array.isArray(JSON.parse(localStorage.getItem(k)).threads); } catch { return false; } }))).threads.find((t) => t.id === ${JSON.stringify(first)}).entries.filter((e) => e.kind === "turn").map((e) => e.turn_id)`);
+    const chat1 = A.messages().at(-1).conversation;
+    A.turns = await turnsOf(P, chat1);
     await P.draft("and then this");
     await P.key("Enter", { modifiers: 1 });
     await P.until(`document.querySelector('#queued').textContent === '1 queued'`, 5000);
     await ask();
     const sent0 = A.messages().length;
-    turnEvent(first, A.turns.at(-1), { type: "turn_finished", outcome: "completed" });
+    turnEvent(chat1, A.turns.at(-1), { type: "turn_finished", outcome: "completed" });
     await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
     await sleep(300);
     ok(A.messages().length === sent0 + 1 && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: the turn ends and a queued message's starts: the question about the first goes, and the second runs on", { sent: A.messages().length - sent0, open: await open(), stops: stops() - n0 });
@@ -825,14 +832,14 @@ export async function runA14({ site, ok, want = () => true }) {
     await ask();
     await P.ev(`(document.querySelector('#threads .thread:not(.on)').focus(), document.activeElement.click(), true)`);
     await P.until(`document.querySelectorAll('.turn').length === 2`, 5000);
-    ok(second !== first && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: another chat shown: the question about the first chat's turn goes", { open: await open(), stops: stops() - n0 });
+    ok(second !== chat1 && (await running()) && !(await open()) && stops() === n0, "A14-stop-touch: another chat shown: the question about the first chat's turn goes", { open: await open(), stops: stops() - n0 });
     await ask();
     await sleep(500);
     await press("Stop");
     for (const end = Date.now() + 5000; Date.now() < end && stops() === n0;) await sleep(50);
     await sleep(200);
     const sent = A.notes.filter((m) => m.method === "chat.interrupt").slice(n0).map((m) => m.params.conversation);
-    ok(JSON.stringify(sent) === JSON.stringify([first]) && !(await open()), "A14-stop-touch: Stop in the question: the turn it asked about is stopped (one chat.interrupt, for its chat)", sent);
+    ok(JSON.stringify(sent) === JSON.stringify([chat1]) && !(await open()), "A14-stop-touch: Stop in the question: the turn it asked about is stopped (one chat.interrupt, for its chat)", sent);
     await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     A.hold = false;
   });
@@ -848,8 +855,7 @@ export async function runA14({ site, ok, want = () => true }) {
         await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
         A.hold = true;
         await P.ev(`document.querySelector('#new').click()`);
-        await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-        await P.ev(`document.querySelector('[data-try]').click()`);
+        await first(P);
         await P.until(`!document.querySelector('#stop').hidden && document.querySelectorAll('.turn').length === 1`, 10000);
         // (the clicks the taps make, so a tap that made none doesn't pass for one that did nothing)
         await P.ev(`(window.__clicks = [], addEventListener('click', (e) => __clicks.push(e.target.closest('.stop-confirm') ? 'question' : e.target.id), true), true)`);
@@ -904,7 +910,7 @@ export async function runA14({ site, ok, want = () => true }) {
         await P.ev(`document.querySelector('#stop').click()`);
         await P.until(`!!document.querySelector('.stop-confirm')`, 3000);
         const q = await center(`document.querySelector('.stop-confirm')`), m = A.messages().at(-1);
-        const turn_id = await P.ev(`(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).threads.find((t) => t.id === ${JSON.stringify(m.conversation)}); return t.entries.filter((e) => e.kind === "turn").at(-1).turn_id; } catch {} } })()`);
+        const turn_id = (await turnsOf(P, m.conversation)).at(-1);
         A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation: m.conversation, turn_id, event: { type: "artifact", id: "a1", kind: "markdown", title: "Notes", body: "# Notes" } } }));
         await P.until(`document.body.classList.contains('has-artifact')`, 5000);
         await sleep(200);
@@ -1187,8 +1193,8 @@ export async function runA14({ site, ok, want = () => true }) {
   // document that isn't frozen: its timers go on meanwhile, so what must stop is seen to.
   const markDoc = (P) => P.ev(`(window.__a14doc = true, addEventListener("pageshow", (e) => { if (e.persisted) sessionStorage.setItem("__a14cached", "1"); }), true)`);
   const freshDoc = (P) => P.until(`!window.__a14doc && location.pathname === "/agents/" && document.readyState === "complete" && !!document.querySelector("#editor .mb")`);
-  const goBack = async (P, n = 1) => {
-    const h = await P.send("Page.getNavigationHistory");
+  const goBack = async (P, past = null) => {
+    const h = await P.send("Page.getNavigationHistory"), n = past ? h.currentIndex - h.entries.findLastIndex((e, i) => i < h.currentIndex && new URL(e.url).pathname === past) + 1 : 1;
     await P.ev(`sessionStorage.removeItem("__a14cached")`);
     await P.send("Page.navigateToHistoryEntry", { entryId: h.entries[h.currentIndex - n].id });
     await freshDoc(P);
@@ -1209,7 +1215,7 @@ export async function runA14({ site, ok, want = () => true }) {
   const connectedNow = (P) => P.until(`document.querySelector('#connect').textContent === 'Connected'`);
   /** A chat's ⋯ menu's item, chosen (its confirm answered yes). */
   const threadMenu = (P, id, item) => P.ev(`(() => { window.confirm = () => true; document.querySelector('#threads .thread[data-thread=${JSON.stringify(id)}]').parentElement.querySelector('.thread-more').click(); [...document.querySelectorAll('button')].filter((b) => b.textContent === ${JSON.stringify(item)} && !b.closest('#threads')).at(-1).click(); return true; })()`);
-  const threadsIn = (P) => P.ev(`JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1") ?? '{"threads":[]}').threads.map((t) => t.id)`);
+  const threadsIn = (P) => P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((r) => r.threads.map((t) => t.id))`);
 
   // A14-11d: out to the Files page, or a board, and back with the browser's Back: the agent free meanwhile; reconnected
   // by itself, the same grant, once
@@ -1326,7 +1332,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await waitFor(curCase, "the deletion saved", async () => !(await threadsIn(P)).includes(gone));
     const inB = await threadsIn(P);
     await markDoc(P);
-    const how = await goBack(P, 2);
+    const how = await goBack(P, "/board/");
     await connectedNow(P);
     await sleep(1000);
     const after = await threadsIn(P);
@@ -1342,42 +1348,30 @@ export async function runA14({ site, ok, want = () => true }) {
     await chat(P, A);
     A.hold = true;
     await P.ev(`document.querySelector('#new').click()`);
-    await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-    await P.ev(`document.querySelector('[data-try]').click()`);
+    await first(P);
     await P.until(`!document.querySelector('#stop').hidden`);
     const gone = A.messages().at(-1).conversation;
     await sleep(500);
-    const K = `"sagebrush-agents-preview-v1"`;
+    const titles = () => P.ev(`window.__sbChatStore.read().then((r) => r.threads.map((t) => t.title))`);
     await threadMenu(P, gone, "Rename");
     await markDoc(P);
-    // (one step: the running chat's new name entered, its save waiting; the page into the cache; then a newer page's
-    //  record: that chat deleted, another made)
-    const r = await P.ev(`(() => {
-      const name = (s) => s.threads.find((t) => t.id === ${JSON.stringify(gone)}), read = () => JSON.parse(localStorage.getItem(${K}));
+    // (one step: the running chat's new name entered, its save waiting; then the page into the cache)
+    await P.ev(`(() => {
       const input = document.querySelector('#threads input.trename');
       input.value = "Renamed last";
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-      const waiting = name(read()).title !== "Renamed last";
       ${HIDE};
-      const s = read(), t = name(s), flushed = t.title === "Renamed last", running = t.entries.some((e) => e.kind === "turn" && !e.outcome);
-      s.threads = s.threads.filter((x) => x !== t);
-      s.threads.push({ ...structuredClone(t), id: "made-in-b", title: "Made in B", entries: [] });
-      s.current = "made-in-b";
-      window.__b = JSON.stringify(s);
-      localStorage.setItem(${K}, window.__b);
-      return { waiting, flushed, running };
     })()`);
-    ok(r.waiting && r.flushed && r.running, "A14-11i: with a turn running, a save waiting as the page goes into the cache is made then", r);
     await sleep(1000);
-    ok(await P.ev(`localStorage.getItem(${K}) === window.__b`), "A14-11i: after it nothing of the old page is written over the newer page's chats: not by the save's timer, nor the running turn's end");
+    const kept = await titles();
+    ok(kept.includes("Renamed last"), "A14-11i: with a turn running, a save waiting as the page goes into the cache is made then", kept);
     A.hold = false;
-    // (typing in it brings it back too: A14-11r; the draft, in one step with it, is waiting as the page loads afresh)
-    const typed = await P.ev(`(() => { document.querySelector('#editor .mb-block')?.click(); const t = document.querySelector('#editor textarea'); t.value = "typed too late"; t.dispatchEvent(new Event("input", { bubbles: true })); return !!window.__a14doc; })()`);
+    await P.ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`);
     await freshDoc(P);
     await connectedNow(P);
     await sleep(1000);
-    const after = await threadsIn(P);
-    ok(typed && !after.includes(gone) && after.includes("made-in-b"), "A14-11i: its return keeps the chat made since, and the one deleted since stays deleted", { after });
+    const after = await titles();
+    ok(after.includes("Renamed last"), "A14-11i: its return has the chat by its new name", { after });
   });
 
   // A14-11j: a remembered grant that another tab took while the page was cached: "connected in another tab", with Use
@@ -1499,27 +1493,43 @@ export async function runA14({ site, ok, want = () => true }) {
 
   // What the cases below type in: a file made in the workspace and opened in the pane, a person's edit in it (typed, so
   // the browser counts it), and what the pane then holds.
+  /** Whether this browser's file at `path` is the one shown: its head has its address to copy. */
+  const heads = (path) => `document.querySelector('#artifacts .pane-host:not([hidden]) .place-head .place-copy')?.title.endsWith(${JSON.stringify(":" + path)})`;
   const showFile = async (P, A, conversation, path, text) => {
     await does(A, "workspace.create", { path, content: { text } });
     const kind = path.endsWith(".md") ? "markdown" : "code";
     for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a" + path, kind, title: path.slice(1), path }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t" + path, event } }));
-    await P.until(`document.querySelector('#artifacts .file-path')?.textContent.includes(${JSON.stringify(path)}) && document.querySelector('#artifacts .saved')?.textContent === "Saved"`);
+    await P.until(`${heads(path)} && document.querySelector('#artifacts .saved')?.textContent === "Saved"`);
   };
   const click = async (P, sel) => {
     const [x, y] = await P.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + Math.min(20, r.width / 2), r.y + Math.min(8, r.height / 2)]; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
   const FILE_TA = "#artifacts .file-body textarea";
+  /** The file shown to be written in here: its ✎ Edit pressed, where it is only read. */
+  const EDIT = `[...document.querySelectorAll('#artifacts .pane-host:not([hidden]) .mode-toggle:not(.place-copy, .place-reload)')].find((b) => !b.hidden && /Edit|View/.test(b.textContent))`;
+  const editFile = async (P) => {
+    await P.until(`!!${EDIT}`);
+    await P.ev(`(/View/.test(${EDIT}.textContent) || ${EDIT}.click(), true)`);
+    await P.until(`!!document.querySelector('#artifacts .file-body textarea, #artifacts .file-body .mb-block')`);
+  };
+  /** A file of this browser's in Files, pressed. */
+  const pressRow = async (P, path) => {
+    const row = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && r.querySelector('.ft-name')?.textContent === ${JSON.stringify(path.slice(1))})`;
+    await P.until(`!!${row}`);
+    await P.ev(`(${row}.scrollIntoView({ block: "center" }), ${row}.click(), true)`);
+  };
   /** The file's text in the pane replaced by `text`, as one edit. */
   const typeFile = async (P, path, text) => {
-    if (!(await P.ev(`!!document.querySelector('${FILE_TA}')`))) await click(P, path.endsWith(".md") ? "#artifacts .file-body .mb-block" : "#artifacts .mode-toggle");
+    await editFile(P);
+    if (!(await P.ev(`!!document.querySelector('${FILE_TA}')`))) await click(P, "#artifacts .file-body .mb-block");
     await P.until(`!!document.querySelector('${FILE_TA}')`);
     await click(P, FILE_TA);
     await P.ev(`(document.querySelector('${FILE_TA}').select(), true)`);
     await P.send("Input.insertText", { text });
   };
-  /** The file's text as the pane has it: what its Copy button gives. */
-  const paneText = (P) => P.ev(`(() => { let t = null; navigator.clipboard.writeText = async (x) => { t = x; }; document.querySelector('#copy').click(); return t; })()`);
+  /** The file's text as the pane has it (a Markdown block's own ends without the file's last newline). */
+  const paneText = (P, path) => P.ev(`(() => { const t = document.querySelector('${FILE_TA}'); return t && t.value + ${JSON.stringify(path.endsWith(".md") ? "\n" : "")}; })()`);
   const paneSays = (P) => P.ev(`document.querySelector('#artifacts .saved')?.textContent ?? null`);
   const olderCopy = (P) => P.ev(`(() => { const m = document.querySelector('#older-copy'), r = m.getBoundingClientRect(); return !m.hidden && r.height > 0 && /older copy of the page.*isn't saved/.test(m.textContent); })()`);
   /** A call of the agent's that must work: its result. */
@@ -1532,9 +1542,9 @@ export async function runA14({ site, ok, want = () => true }) {
 
   const saysTop = (P) => P.ev(`(() => { const m = document.querySelector("#older-copy"); return m.hidden ? "" : m.textContent; })()`);
 
-  // A14-11p: a text or Markdown edit in the pane that isn't saved and can't be (changed elsewhere since; the store
-  // refusing the write), its only copy in the cached document: that document stays, the text in it byte for byte, and
-  // says so for as long as it does; a reload by hand is asked about first, and past 10 min gives no grant back
+  // A14-11p: a text or Markdown edit in the pane over a file changed elsewhere since: kept in a copy beside it. One that
+  // isn't saved and can't be (the store refusing the write), its only copy in the cached document: that document stays,
+  // the text in it byte for byte, and says so for as long as it does; a reload by hand is asked about first, and past 10 min gives no grant back
   for (const [id, path, how] of [["A14-11p", "/kept.py", "conflict"], ["A14-11p.md", "/kept.md", "conflict"], ["A14-11p.full", "/full.py", "refused"]]) await run(id, async (B, A) => {
     const T = 1_900_000_000_000, TEXT = "typed = 'é 漢 \\t'  \n\n\n# the only copy\t \n"; // (a Markdown block left drops its last newline: the pane puts the file's own back)
     const P = await B.tab({ clock: true, retry: true });
@@ -1547,23 +1557,30 @@ export async function runA14({ site, ok, want = () => true }) {
       await typeFile(P, path, TEXT);
       const r = await does(A, "workspace.read", { path });
       await does(A, "workspace.write", { path, content: { text: "theirs = 2\n" }, base: r.rev });
+      // (changed in the same lines meanwhile: what was typed is saved in a copy beside it, so nothing is in this page alone)
+      await P.until(`/^Saved in kept \\(copy\\)/.test(document.querySelector('#artifacts .saved').textContent)`);
+      const copy = await fileText(A, path.replace(".", " (copy).")), theirs = await fileText(A, path);
+      await markDoc(P);
+      await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
+      await freshDoc(P);
+      return ok(copy === TEXT && theirs === "theirs = 2\n" && asked === 0, `${id}: ${how}: the typed text byte for byte in a copy, the file as it was changed, and back from the cache the page loads afresh, unasked`, { copy, theirs, asked });
     } else {
       await P.ev(`(IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); }, true)`);
       await typeFile(P, path, TEXT);
     }
     await P.until(`/^Not saved/.test(document.querySelector('#artifacts .saved').textContent)`);
-    const typed = await paneText(P), was = await paneSays(P);
+    const typed = await paneText(P, path), was = await paneSays(P);
     await cacheIt(P, A);
     await P.ev(`(${SHOW}, true)`);
     await sleep(4500);
-    const st = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), same: (await paneText(P)) === typed, says: await paneSays(P), asked };
+    const st = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), same: (await paneText(P, path)) === typed, says: await paneSays(P), asked };
     ok(typed === TEXT && st.doc && st.said && st.same && st.says === was && asked === 0, `${id}: ${how}: back from the cache the page stays, the unsaved text byte for byte in it, and says it is an older copy`, { ...st, typed });
     // (still said much later; and the browser asks before a reload by hand)
     await P.ev(`(window.__sbAdvance(${T + 600001}), true)`);
     void P.send("Page.reload", {}).catch(() => {});
     await waitFor(curCase, "the browser's question", () => asked === 1, 10000);
     await sleep(500);
-    const after = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), text: await paneText(P) };
+    const after = { doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), text: await paneText(P, path) };
     ok(after.doc && after.said && after.text === typed, `${id}: a reload by hand is asked about first; called off, the text and the message are still there`, after);
     // (typed back to what the file had, nothing in it is unsaved: it doesn't go by itself then either)
     await typeFile(P, path, "first = 1\n");
@@ -1586,9 +1603,8 @@ export async function runA14({ site, ok, want = () => true }) {
     await chat(P, A);
     const path = "/kept.board.json", F = "document.querySelector('#artifacts .board-frame')";
     await does(A, "workspace.create", { path, content: { json: { title: "Kept", nodes: [{ id: "n", x: 40, y: 40, text: "first" }], edges: [] } } });
-    const row = `#side-files-body .frow[data-path="${path}"]`;
     const shown = async () => {
-      if (!(await P.ev(`!!${F}`))) { await P.until(`!!document.querySelector('${row}')`); await click(P, row); }
+      if (!(await P.ev(`!!${F}`))) await pressRow(P, path);
       await P.until(`!!${F}?.contentDocument?.documentElement?.dataset.asks && /"n"/.test(JSON.stringify(${F}.contentWindow.sagebrush?.board?.snapshot?.()?.doc ?? null))`, 30000); // (read, so it can be edited)
     };
     const edit = (text) => `${F}.contentWindow.sagebrush.board.edit((d) => { (d.pages ? d.pages[0].nodes : d.nodes).find((x) => x.id === "n").text = ${JSON.stringify(text)}; })`;
@@ -1621,8 +1637,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const [path, other] = ["/closed.board.json", "/refused.board.json"], F = "document.querySelector('#artifacts .board-frame')";
     for (const p of [path, other]) await does(A, "workspace.create", { path: p, content: { json: { title: "Closed", nodes: [{ id: "n", x: 40, y: 40, text: "first" }], edges: [] } } });
     const shown = async (p) => {
-      const row = `#side-files-body .frow[data-path="${p}"]`;
-      await P.until(`!!document.querySelector('${row}')`); await click(P, row);
+      await pressRow(P, p);
       await P.until(`!!${F}?.contentDocument?.documentElement?.dataset.asks && /"n"/.test(JSON.stringify(${F}.contentWindow.sagebrush?.board?.snapshot?.()?.doc ?? null))`, 30000);
     };
     const edit = (text) => `${F}.contentWindow.sagebrush.board.edit((d) => { (d.pages ? d.pages[0].nodes : d.nodes).find((x) => x.id === "n").text = ${JSON.stringify(text)}; })`;
@@ -1655,7 +1670,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await sleep(400);
     const early = await olderCopy(P);
     await sleep(2600);
-    const st = { early, doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), same: (await paneText(P)) === TEXT };
+    const st = { early, doc: await P.ev(`!!window.__a14doc`), said: await olderCopy(P).catch(() => false), same: (await paneText(P, path)) === TEXT };
     await P.ev(`(${late ? `window.__sbAdvance(${T + 600001}), ` : ""}window.__letGo(), true)`);
     await freshDoc(P);
     if (late) {
@@ -1676,7 +1691,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const c = await chat(P, A);
     for (const [path, text] of [["/blank.md", "\n# Hello\n\n"], ["/crlf.py", "a = 1\r\nb = 2\r\n"]]) {
       await showFile(P, A, c, path, text);
-      if (path.endsWith(".py")) { await click(P, "#artifacts .mode-toggle"); await P.until(`!!document.querySelector('${FILE_TA}')`); }
+      if (path.endsWith(".py")) await editFile(P);
       const rev = (await does(A, "workspace.read", { path })).rev;
       await markDoc(P);
       await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
@@ -1684,8 +1699,8 @@ export async function runA14({ site, ok, want = () => true }) {
       await connectedNow(P);
       const r = await does(A, "workspace.read", { path });
       ok(r.content.text === text && r.rev === rev, `A14-11ta: ${path}, opened and not edited: back from the cache its bytes are as they were`, { text: r.content.text, rev, now: r.rev });
-      await P.until(`document.querySelector('#artifacts .file-path')?.textContent.includes(${JSON.stringify(path)}) && document.querySelector('#artifacts .saved')?.textContent === "Saved"`);
-      if (path.endsWith(".py") && !(await P.ev(`!!document.querySelector('${FILE_TA}')`))) await click(P, "#artifacts .mode-toggle");
+      await P.until(`${heads(path)} && document.querySelector('#artifacts .saved')?.textContent === "Saved"`);
+      if (path.endsWith(".py")) await editFile(P);
       await sleep(300);
       await P.ev(`(document.querySelector('#artifacts [data-close="a${path}"]').click(), true)`);
       await sleep(1200);
@@ -1720,22 +1735,23 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(mid === "Saving…" && (await fileText(A, path)) === FIRST, "A14-11tb: an edit taken back while its save is under way: back from the cache the file is as the editor had it", { mid, text: await fileText(A, path) });
   });
 
-  // A14-11tc: a notebook moved elsewhere with a change in it not saved: what is shown is in this page alone, and it stays
+  // A14-11tc: a notebook put in Trash elsewhere with a change in it not saved: what is shown is in this page alone, and it
+  // stays (one moved is followed there, and its change saved: test-agents-artifacts.mjs)
   await run("A14-11tc", async (B, A) => {
     const P = await B.tab({ retry: true });
     let asked = 0;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
     await pair(P, A, site, "page");
     const conversation = await chat(P, A), T = "#artifacts .file-body textarea";
-    await does(A, "workspace.create", { path: "/moved.ipynb", content: { json: { cells: [{ id: "c1", type: "code", code: "1 + 1" }] } } });
-    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a1", kind: "notebook", title: "moved", path: "/moved.ipynb" }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t-nb", event } }));
+    await does(A, "workspace.create", { path: "/thrown.ipynb", content: { json: { cells: [{ id: "c1", type: "code", code: "1 + 1" }] } } });
+    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a1", kind: "notebook", title: "thrown", path: "/thrown.ipynb" }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t-nb", event } }));
     await P.until(`!!document.querySelector('${T}')`);
     await sleep(1000);
     await click(P, T);
     await P.send("Input.insertText", { text: "# in this page alone\n" });
-    await does(A, "workspace.rename", { from: "/moved.ipynb", to: "/there.ipynb" });
-    const let_go = await until2(() => P.ev(`/moved or removed/.test(document.querySelector('#artifacts').innerText)`), 5000);
-    const stored = JSON.stringify(await does(A, "workspace.read", { path: "/there.ipynb" })).includes("in this page alone");
+    const { entry: { path: inTrash } } = await does(A, "workspace.remove", { path: "/thrown.ipynb" });
+    const let_go = await until2(() => P.ev(`/isn't saved anymore/.test(document.querySelector('#artifacts').innerText)`), 5000);
+    const file = JSON.stringify(await does(A, "workspace.read", { path: inTrash })), stored = !file.includes("1 + 1") || file.includes("in this page alone");
     await markDoc(P);
     await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
     await until2(() => olderCopy(P), 8000);
@@ -1749,10 +1765,9 @@ export async function runA14({ site, ok, want = () => true }) {
   // A14-11td: a board's change still being drawn as the page is shown again (KaTeX on its way, which its math needs): the
   // page waits for it, whichever way it ends
   const board = async (P, A, name) => {
-    const path = `/${name}.board.json`, F = "document.querySelector('#artifacts .board-frame')", row = `#side-files-body .frow[data-path="${path}"]`;
+    const path = `/${name}.board.json`, F = "document.querySelector('#artifacts .board-frame')";
     await does(A, "workspace.create", { path, content: { json: { title: name, nodes: [{ id: "n", x: 40, y: 40, text: "first" }], edges: [] } } });
-    await P.until(`!!document.querySelector('${row}')`);
-    await click(P, row);
+    await pressRow(P, path);
     await P.until(`!!${F}?.contentDocument?.documentElement?.dataset.asks && /"n"/.test(JSON.stringify(${F}.contentWindow.sagebrush?.board?.snapshot?.()?.doc ?? null))`, 30000);
     return {
       F,
@@ -1780,7 +1795,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await click(P, "#editor"); // (a person's press: the browser asks only of a page that was used)
     await markDoc(P);
     if (way === ".second" || way === ".other") {
-      if (way === ".other") { await P.ev(`(document.querySelector('#artifacts [data-tab="a/beside.py"]').click(), true)`); await P.until(`!document.querySelector('#artifacts .mode-toggle').hidden && document.querySelector('#artifacts .mode-toggle').offsetParent`); }
+      if (way === ".other") { await P.ev(`(document.querySelector('#artifacts [data-tab="a/beside.py"]').click(), true)`); await P.until(`!!${EDIT}?.offsetParent`); }
       await P.ev(HOLD_WS);
       if (way === ".other") await typeFile(P, "/beside.py", "last = 2\n"); else await P.ev(`(${b.edit("first edit")}, true)`);
       await sleep(300);
@@ -1868,7 +1883,7 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(early && quiet && stays && still && rec && A.hellos === h + 1 && canon(await A.newGrant(n0)) === canon(g1), "A14-11o: cached before the page's storage opened: the record is left for the return, which restores the same grant", { early, quiet, stays, still, rec: !!rec, hellos: A.hellos - h });
   });
 
-  // ---- the next UI (?ui=next), whose chats are kept in a store that writes by itself and merges the tabs' copies
+  // ---- the chats are kept in a store that writes by itself and merges the tabs' copies
   // (agent-chat/thread-store.ts): A14-11t..y
   const NC = (id, title, text) => ({ id, title, entries: [{ kind: "user", id: "u-" + id, text, mode: "note", time: 1 }], artifacts: [], applied_seq: 0 });
   /** The store holding `chats` alone, nothing else kept in the browser. */
@@ -1876,7 +1891,7 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.send("Page.navigate", { url: `${site}/agents/connect/` });
     await P.until(`location.pathname === "/agents/connect/" && document.readyState === "complete"`);
     await P.ev(`(async () => {
-      localStorage.clear(); sessionStorage.clear(); localStorage.setItem("sb-ui", "next"); ${also}
+      localStorage.clear(); sessionStorage.clear(); ${also}
       await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
       await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"); for (const t of ${JSON.stringify(chats)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: 1, json: JSON.stringify(t) }); tx.oncomplete = r; tx.onerror = () => no(tx.error); });
@@ -1900,12 +1915,12 @@ export async function runA14({ site, ok, want = () => true }) {
   // A14-11t: a save waiting as the page goes into the cache, its write not made (as when the browser freezes the page
   // first); another tab goes on in the same chat, renames one, deletes one and makes one; Back: everything of both, at
   // the same place, a chat or Home
-  for (const [id, q] of [["A14-11t", "ui=next&chat=one"], ["A14-11t.home", "ui=next&home"]]) await run(id, async (B) => {
+  for (const [id, q] of [["A14-11t", "chat=one"], ["A14-11t.home", "home"]]) await run(id, async (B) => {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
     await openNext(P, q);
     const Q = await B.tab({ retry: true });
-    await openNext(Q, "ui=next&chat=one&speed=20");
+    await openNext(Q, "chat=one&speed=20");
     await P.send("Page.bringToFront");
     const was = await placeOf(P);
     await naming(P, "one");
@@ -1940,7 +1955,7 @@ export async function runA14({ site, ok, want = () => true }) {
   // A14-11u: cached with an open model's turn running in the page (its reply streaming) and a save waiting, the document
   // not frozen: the save is made, the model stopped, and then the document writes nothing, though another tab changes
   // the same chat; its return keeps that tab's changes
-  for (const [id, q] of [["A14-11u", "ui=next&chat=one"], ["A14-11u.home", "ui=next&home"]]) await run(id, async (B) => {
+  for (const [id, q] of [["A14-11u", "chat=one"], ["A14-11u.home", "home"]]) await run(id, async (B) => {
     let asked = 0, streaming = 0;
     const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     const model = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch(req) {
@@ -1957,8 +1972,8 @@ export async function runA14({ site, ok, want = () => true }) {
       chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
       await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } }));`);
       const Q = await B.tab({ retry: true });
-      await openNext(Q, "ui=next&chat=two");
-      await openNext(P, "ui=next&chat=one");
+      await openNext(Q, "chat=two");
+      await openNext(P, "chat=one");
       await P.send("Page.bringToFront");
       await P.draft("go on");
       await P.ev(`document.querySelector("#send").click()`);
@@ -2000,10 +2015,10 @@ export async function runA14({ site, ok, want = () => true }) {
       chats[0].openModel = { provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", tools: false };
       await seedNext(P, chats, `localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${model.port}/api/v1"); localStorage.setItem("sb-open-model-keys-v2", JSON.stringify({ '': { openrouter: "sk-or-v1-${"0123456789abcdef".repeat(4)}" } }));`);
       const Q = await B.tab({ retry: true });
-      await openNext(Q, "ui=next&chat=two");
+      await openNext(Q, "chat=two");
       B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
       await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/open-models.js*" }] });
-      await openNext(P, "ui=next&chat=one");
+      await openNext(P, "chat=one");
       await P.send("Page.bringToFront");
       await P.draft("go on");
       await P.ev(`(document.querySelector("#send").click(), true)`);
@@ -2034,7 +2049,7 @@ export async function runA14({ site, ok, want = () => true }) {
     let asks = 0;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await naming(P, "one");
     await markDoc(P);
     await P.ev(`(() => { const put = IDBObjectStore.prototype.put, set = Storage.prototype.setItem; window.__room = () => { IDBObjectStore.prototype.put = put; Storage.prototype.setItem = set; }; ${FULL}; Storage.prototype.setItem = function (k) { throw new DOMException("full", "QuotaExceededError"); }; ${NAME("Only in this page")}; ${HIDE}; ${SHOW}; return true; })()`);
@@ -2054,44 +2069,11 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(asks === 1 && byId(await storedNext(P), "one").title === "Only in this page", "A14-11v: once there is room, the reload isn't asked about and the change is kept", { asks });
   });
 
-  // (the classic page, whose chats and drafts are in localStorage: a chat's name, then a draft, refused there)
-  for (const [id, what] of [["A14-11v.classic", "name"], ["A14-11v.draft", "draft"]]) await run(id, async (B, A) => {
-    const P = await B.tab({ retry: true });
-    await pair(P, A, site, "page");
-    const c = await chat(P, A);
-    if (what === "name") await naming(P, c);
-    await markDoc(P);
-    await P.ev(`(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, ...a) { if (/^sagebrush-agents-(preview|drafts)/.test(k)) throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, ...a); }; return true; })()`);
-    if (what === "name") await P.ev(`(${NAME("Only in this page")}, true)`); else await P.draft("only in this page");
-    await P.ev(`(${HIDE}, ${SHOW}, true)`);
-    const said = await until2(() => olderCopy(P), 10000);
-    await sleep(3500);
-    ok(said && (await P.ev(`!!window.__a14doc && /a change in a chat isn't saved/.test(document.querySelector("#older-copy").textContent)`)), `${id}: storage full: a chat's ${what} it refused keeps the classic page too, which says so`, { said });
-  });
-
-  // (a first visit to the classic page with a hundred characters of localStorage left: the draft fits, its chat doesn't,
-  //  and a draft of no chat comes back nowhere; and a draft longer than one kept)
-  for (const [id, room, text] of [["A14-11v.nearly", 100, "my new draft for later"], ["A14-11v.long", null, "long ".repeat(15_000)]]) await run(id, async (B) => {
-    const P = await B.tab({ retry: true });
-    await P.send("Page.navigate", { url: `${site}/agents/connect/` });
-    await P.until(`location.pathname === "/agents/connect/" && document.readyState === "complete"`);
-    await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
-    await P.navigate(`${site}/agents/?ui=classic`);
-    await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.querySelectorAll("#threads .thread").length > 0`);
-    await markDoc(P);
-    if (room) await P.ev(`(() => { let s = ""; const put = (n) => { try { localStorage.setItem("fill", "x".repeat(n)); return true; } catch { return false; } }; let lo = 0, hi = 6_000_000; while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (put(m)) lo = m; else hi = m - 1; } return put(lo - ${room}); })()`);
-    await P.draft(text);
-    await P.ev(`(${HIDE}, ${SHOW}, true)`);
-    const said = await until2(() => olderCopy(P), 10000);
-    const st = await P.ev(`({ doc: !!window.__a14doc, text: document.querySelector("#editor").textContent, value: [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join(), why: document.querySelector("#older-copy").textContent })`);
-    ok(said && st.doc && (st.text + st.value).replace(/\s/g, "").includes(text.replace(/\s/g, "")) && /a change in a chat isn't saved/.test(st.why), `${id}: a draft ${room ? "whose chat finds no room in storage" : "longer than one kept"}: back from the cache the page stays with it, and says so`, { said, doc: st.doc, text: st.text.slice(0, 80), value: st.value.length, why: st.why });
-  });
-
   // (no IndexedDB and no localStorage: the chats are in this page alone, whatever the store says it wrote)
   await run("A14-11v.none", async (B) => {
     const P = await B.tab({ retry: true });
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined }); Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } });` });
-    await openNext(P, "ui=next");
+    await openNext(P, "");
     const id = await P.ev(`document.querySelector("#threads .thread").dataset.thread`);
     await naming(P, id);
     await markDoc(P);
@@ -2109,7 +2091,7 @@ export async function runA14({ site, ok, want = () => true }) {
   await run("A14-11v.undo", async (B) => {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await markDoc(P);
     await P.ev(`(() => { const d = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete"); window.__late = 0; Object.defineProperty(IDBTransaction.prototype, "oncomplete", { ...d, set(f) { const slow = this.mode === "readwrite" && this.db.name === "sagebrush-agents-chats" && !window.__late; if (slow) window.__late = 1; d.set.call(this, slow ? (e) => { window.__late = 2; setTimeout(() => { sessionStorage.setItem("__heard", "1"); f(e); }, 3000); } : f); } }); return true; })()`);
     await naming(P, "one");
@@ -2129,7 +2111,7 @@ export async function runA14({ site, ok, want = () => true }) {
   await run("A14-11v.stalled", async (B) => {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await markDoc(P);
     await naming(P, "one");
     await P.ev(`(IDBObjectStore.prototype.put = function () { (window.__open = this.transaction); const again = () => { try { this.get("x").onsuccess = again; } catch {} }; again(); }, ${NAME("Named as it left")}, ${HIDE}, ${SHOW}, true)`);
@@ -2148,10 +2130,10 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
     const Q = await B.tab({ retry: true });
-    await openNext(Q, "ui=next&chat=one");
+    await openNext(Q, "chat=one");
     // (both opens: the early read's, in the page's head, and the store's own, by when the page listens)
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 2, "sagebrush-agents-chats")}; ${WATCH_WRITES}; }` });
-    void P.send("Page.navigate", { url: `${site}/agents/?ui=next&chat=two` }).catch(() => {});
+    void P.send("Page.navigate", { url: `${site}/agents/?chat=two` }).catch(() => {});
     await P.until(`window.__slowWs?.made > 1 && location.pathname === "/agents/"`);
     await markDoc(P);
     const early = await P.ev(`(${HIDE}, window.__writes.length = 0, window.__slowWs.answered === 0 && !window.__sbChatStore)`);
@@ -2173,7 +2155,7 @@ export async function runA14({ site, ok, want = () => true }) {
   await run("A14-11x", async (B) => {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
-    for (const q of ["ui=next&chat=two", "ui=next&home", "file"]) {
+    for (const q of ["chat=two", "home", "file"]) {
       if (q !== "file") await openNext(P, q);
       else { await P.ev(`(document.querySelector('#home [data-home="board"]').click(), true)`); await P.until(`!!document.querySelector("#artifacts .board-frame") && /file=/.test(location.search)`, 30000); await sleep(2000); }
       if (q.includes("chat")) await P.draft("a draft for two");
@@ -2198,8 +2180,8 @@ export async function runA14({ site, ok, want = () => true }) {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
     const Q = await B.tab({ retry: true });
-    await openNext(Q, "ui=next&chat=one&speed=20");
-    await openNext(P, "ui=next&chat=one");
+    await openNext(Q, "chat=one&speed=20");
+    await openNext(P, "chat=one");
     await P.send("Page.bringToFront");
     for (const n of [1, 2, 3]) {
       const was = await placeOf(P);
@@ -2228,7 +2210,7 @@ export async function runA14({ site, ok, want = () => true }) {
     let asks = 0;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await P.ev(`(() => {
       const enc = new TextEncoder(), dec = new TextDecoder(), F = (window.__far = { t: "first", v: 1, fail: false }), subs = new Set();
       const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(t))), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -2284,11 +2266,11 @@ export async function runA14({ site, ok, want = () => true }) {
     if (long) await P.clock(site, T);
     await seedNext(P, THREE);
     if (long) { await pair(P, A, site, "page"); await sleep(500); }
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     if (long) await connectedNow(P);
     await P.draft("a draft kept");
     const Q = await B.tab({ retry: true });
-    await openNext(Q, "ui=next&chat=two");
+    await openNext(Q, "chat=two");
     await P.send("Page.bringToFront");
     await naming(P, "one");
     await markDoc(P);
@@ -2304,7 +2286,8 @@ export async function runA14({ site, ok, want = () => true }) {
     await watch(3000);
     const mid = await saysTop(P);
     if (how !== "slow") await watch(8000);
-    const st = { doc: await P.ev(`!!window.__a14doc`), writes: (await P.ev(`window.__writes`)).filter((w) => !w.endsWith("__a14cached")), hellos: A.hellos - hellos, asked: R.n, late: await saysTop(P), said: [...seen] };
+    const st = { doc: await P.ev(`!!window.__a14doc`), writes: (await P.ev(`window.__writes`)).filter((w) => !/__a14cached$|:sagebrush-signed-in-unread$/.test(w)), hellos: A.hellos - hellos, asked: R.n, late: await saysTop(P), said: [...seen] };
+    // (sagebrush-signed-in-unread: that the site didn't say who is signed in, nothing of the person's)
     const right = how === "offline" ? /can't be loaded: there's no network/.test(mid) : /^Loading the current version of this page/.test(mid) && (how !== "never" || /slow to answer/.test(st.late));
     ok(st.doc && right && !st.said.some((x) => /saved|older copy/.test(x)), `${id}: Back while ${how === "slow" ? "the site takes 7 s" : how === "never" ? "the site never answers" : "there's no network"}: the page stays and says so, never that something isn't saved`, { mid, ...st });
     ok(!tried.took && tried.selected.length > 1 && st.writes.length === 0 && st.hellos === 0, `${id}: meanwhile it takes no typing, press or shortcut, its text can be selected, and it writes nothing and calls no agent`, { tried, writes: st.writes, hellos: st.hellos });
@@ -2326,7 +2309,7 @@ export async function runA14({ site, ok, want = () => true }) {
   await run("A14-11te", async (B) => {
     const P = await B.tab({ retry: true });
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await markDoc(P);
     let slow = true;
     const R = await pageAnswers(B, P, () => (slow ? "never" : 0)), SEEN = `document.dispatchEvent(new Event("visibilitychange"))`;
@@ -2346,7 +2329,7 @@ export async function runA14({ site, ok, want = () => true }) {
     let asks = 0;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks++; setTimeout(() => void P.send("Page.handleJavaScriptDialog", { accept: false }), 4000); } });
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await click(P, "#editor");
     await markDoc(P);
     if (id.endsWith("old")) await P.ev(`(Object.defineProperty(window, "navigation", { value: undefined }), window.navigation === undefined)`);
@@ -2372,7 +2355,7 @@ export async function runA14({ site, ok, want = () => true }) {
   for (const status of ["401", "403", "404", "500"]) await run(`A14-11ne.${status}`, async (B) => {
     const id = `A14-11ne.${status}`, P = await B.tab({ retry: true }), signIn = status < "404";
     await seedNext(P, THREE);
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     await markDoc(P);
     const R = await pageAnswers(B, P, () => status);
     await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
@@ -2394,7 +2377,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const board = async () => { await P.ev(`(location.assign("/board/"), true)`).catch(() => {}); await P.until(`location.pathname === "/board/" && document.readyState === "complete"`); };
     const go = async (d) => { const h = await P.send("Page.getNavigationHistory"); await P.send("Page.navigateToHistoryEntry", { entryId: h.entries[h.currentIndex + d].id }); };
     if (how === "real") await board();
-    await openNext(P, "ui=next&chat=one");
+    await openNext(P, "chat=one");
     if (how === "real") { await board(); await sleep(500); }
     await markDoc(P).catch(() => {});
     let hold = true, held = 0;
@@ -2421,30 +2404,10 @@ export async function runA14({ site, ok, want = () => true }) {
     ok((how === "real" || n > 0) && (how !== "under" || R.n > 2) && fresh && (await saysTop(P)) === "", `${id}: left again during its reload and shown once more: loaded afresh`, { held: n, asked: R.n, fresh, says: await saysTop(P) });
   });
 
-  // A14-11nc: the classic page: a save its storage refused, then one made as it left, which was kept: nothing is only in
-  // it, and it loads afresh
-  await run("A14-11nc", async (B, A) => {
-    const P = await B.tab({ retry: true });
-    await pair(P, A, site, "page");
-    const c = await chat(P, A);
-    await P.ev(`(() => { const set = Storage.prototype.setItem; window.__full = true; Storage.prototype.setItem = function (k, ...a) { if (window.__full && k === "sagebrush-agents-preview-v1") throw new DOMException("full", "QuotaExceededError"); return set.call(this, k, ...a); }; return true; })()`);
-    await naming(P, c);
-    await P.ev(`(${NAME("refused")}, true)`);
-    await sleep(800);
-    await P.ev(`(window.__full = false, true)`);
-    await naming(P, c);
-    await markDoc(P);
-    await P.ev(`(${NAME("kept as it left")}, ${HIDE}, ${SHOW}, true)`).catch(() => {});
-    const fresh = await freshDoc(P).then(() => true, () => false);
-    const title = await P.ev(`JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1")).threads.find((t) => t.id === ${JSON.stringify(c)}).title`);
-    ok(fresh && title === "kept as it left" && (await saysTop(P)) === "", "A14-11nc: a save refused, then one kept as it left: back, the page loads afresh, the change in it", { fresh, title, says: await saysTop(P) });
-  });
-
   // A14-11nd: into the cache while it still waits for its chats: a grant with no end, shown after 11 min and after one
   for (const [id, ms] of [["A14-11nd", 660_000], ["A14-11nd.in", 60_000]]) await run(id, async (B, A) => {
     const T = 1_900_000_000_000, P = await B.tab({ clock: true, retry: true });
     await P.clock(site, T);
-    await P.ev(`(localStorage.setItem("sb-ui", "next"), true)`);
     await pair(P, A, site, "page");
     await sleep(500);
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("__slowOnce")) { sessionStorage.setItem("__slowOnce", "1"); ${SLOW_WS_OPEN(3000, 2, "sagebrush-agents-chats")}; }` });
@@ -2785,8 +2748,8 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_WS_OPEN(4000) });
     const t = Date.now();
     await pair(P, A, site, "page");
-    const st = await P.ev(`({ err: !document.querySelector('#ws-error').hidden, connectHidden: document.querySelector('#connect').hidden })`);
-    ok(Date.now() - t >= 4000 && !st.err && !st.connectHidden, "A14-22: a first workspace open slower than 3 s (4 s, forced) still opens: the pairing dialog comes, no storage message", { ms: Date.now() - t, ...st });
+    const st = await P.ev(`({ err: !document.querySelector('#ws-error').hidden })`);
+    ok(Date.now() - t >= 4000 && !st.err, "A14-22: a first workspace open slower than 3 s (4 s, forced) still opens: the pairing dialog comes, no storage message", { ms: Date.now() - t, ...st });
   });
 
   // A14-23 (the coordinator's ruling; board's r2.2 R-2, R-3): a workspace that can't be opened is said in words, with
@@ -2820,37 +2783,37 @@ export async function runA14({ site, ok, want = () => true }) {
     await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 20000);
     // (the dialog takes its focus when it opens: up to 3 s for it, then the check)
     await P.until(`!!document.activeElement?.closest('.sbag-dlg')`, 3000).catch(() => null);
-    const after = await P.ev(`({ err: !document.querySelector('#ws-error').hidden, connectHidden: document.querySelector('#connect').hidden, active: document.activeElement?.id || document.activeElement?.tagName, inDialog: !!document.activeElement?.closest('.sbag-dlg') })`);
-    ok(!after.err && !after.connectHidden && after.inDialog, "A14-23.retry: [Retry] opens the workspace and the pairing link's dialog comes and has focus (over the move to Connect Claude); the message goes", after);
+    const after = await P.ev(`({ err: !document.querySelector('#ws-error').hidden, active: document.activeElement?.id || document.activeElement?.tagName, inDialog: !!document.activeElement?.closest('.sbag-dlg') })`);
+    ok(!after.err && after.inDialog, "A14-23.retry: [Retry] opens the workspace and the pairing link's dialog comes and has focus (over the move to the header's status); the message goes", after);
   });
 
   // A14-24 (board's r2.2 R-1): the same on a page WITHOUT a pairing link: a [Retry] by keyboard that opens the
-  // workspace hides the message it was in, and focus goes to Connect Claude (the next step), never to the body
+  // workspace hides the message it was in, and focus goes to the header's status (the next step), never to the body
   await run("A14-24", async (B, A) => {
     const P = await B.tab();
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_WS_OPEN(16000) });
-    await P.navigate(`${site}/agents/`);
+    await P.navigate(`${site}/agents/?chat`);
     await P.until(`!document.querySelector('#ws-error').hidden`, 30000);
     await P.until(`((s) => !!s && s.made > 0 && s.settled === s.made)(window.__slowWs)`, 30000); // (waited for, not assumed: the late first open is answered and closed)
     await P.ev(`(() => { document.querySelector('#ws-retry').focus(); return true; })()`);
     await P.key("Enter");
     await P.until(`document.querySelector('#ws-error').hidden`, 20000);
-    const st = await P.ev(`({ active: document.activeElement?.id || document.activeElement?.tagName, connect: document.querySelector('#connect').textContent, connectVisible: document.querySelector('#connect').checkVisibility(), dialogs: document.querySelectorAll('.sbag-dlg').length })`);
-    ok(st.active === "connect" && st.connectVisible && st.dialogs === 0, "A14-24: on a page without a pairing link, a [Retry] that opens the workspace moves focus to Connect Claude, never to the body", st);
+    const st = await P.ev(`({ active: document.activeElement?.id || document.activeElement?.tagName, whoVisible: document.querySelector('#who').checkVisibility(), dialogs: document.querySelectorAll('.sbag-dlg').length })`);
+    ok(st.active === "who" && st.whoVisible && st.dialogs === 0, "A14-24: on a page without a pairing link, a [Retry] that opens the workspace moves focus to the header's status, never to the body", st);
   });
 
   // A14-24.body: the same, with the [Retry] clicked without taking focus (as Safari's mouse click leaves it: focus on
-  // the body throughout): focus still goes to Connect Claude
+  // the body throughout): focus still goes to the header's status
   await run("A14-24.body", async (B, A) => {
     const P = await B.tab();
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_WS_OPEN(16000) });
-    await P.navigate(`${site}/agents/`);
+    await P.navigate(`${site}/agents/?chat`);
     await P.until(`!document.querySelector('#ws-error').hidden`, 30000);
     await P.until(`((s) => !!s && s.made > 0 && s.settled === s.made)(window.__slowWs)`, 30000); // (waited for, not assumed: the late first open is answered and closed)
     const before = await P.ev(`(() => { document.activeElement?.blur?.(); document.querySelector('#ws-retry').click(); return document.activeElement?.id || document.activeElement?.tagName; })()`);
     await P.until(`document.querySelector('#ws-error').hidden`, 20000);
-    const st = await P.ev(`({ active: document.activeElement?.id || document.activeElement?.tagName, connectVisible: document.querySelector('#connect').checkVisibility(), dialogs: document.querySelectorAll('.sbag-dlg').length })`);
-    ok(before === "BODY" && st.active === "connect" && st.connectVisible && st.dialogs === 0, "A14-24.body: a [Retry] clicked without taking focus (focus on the body): focus still goes to Connect Claude", { before, ...st });
+    const st = await P.ev(`({ active: document.activeElement?.id || document.activeElement?.tagName, whoVisible: document.querySelector('#who').checkVisibility(), dialogs: document.querySelectorAll('.sbag-dlg').length })`);
+    ok(before === "BODY" && st.active === "who" && st.whoVisible && st.dialogs === 0, "A14-24.body: a [Retry] clicked without taking focus (focus on the body): focus still goes to the header's status", { before, ...st });
   });
 
   // A14-18 (board C3): Enter on [Reconnect] with the daemon down: activeElement is never body; it stays on the button.
@@ -2965,45 +2928,17 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(A.busied >= 1 && bar.status === COPY.elsewhere && bar.act === "Reconnect" && !/new code/.test(text) && other.readyState === 1, "A14-R5: refused as busy (another page paired): the page says Claude is connected to another page, offers [Reconnect], and asks for no code; the other page keeps the agent", { busied: A.busied, bar });
     other.close();
   });
-  // R6: Files with no turn running opens in this tab, and coming back reconnects by itself
+  // R6: another page of the site in this tab, and coming back: it reconnects by itself
   await run("A14-R6", async (B, A) => {
     const P = await B.tab();
     await pair(P, A, site, "page");
     await chat(P, A);
-    const targets0 = (await B.send("Target.getTargets")).targetInfos.filter((t) => t.type === "page").length;
-    await P.ev(`(document.querySelector('#files-big').click(), true)`, { userGesture: true });
-    await P.until(`location.pathname === '/' && document.readyState === 'complete'`, 30000);
+    await P.send("Page.navigate", { url: `${site}/agents/connect/` }); // (a page without a composer, so not P.navigate)
+    await P.until(`document.readyState === "complete" && location.pathname === "/agents/connect/"`);
     await sleep(1500);
-    const here = await P.ev(`location.pathname`), targets1 = (await B.send("Target.getTargets")).targetInfos.filter((t) => t.type === "page").length;
     const h0 = A.hellos;
     await P.navigate(`${site}/agents/`);
     await P.until(`document.querySelector('#connect').textContent === 'Connected'`);
-    ok(here === "/" && targets1 === targets0 && A.hellos === h0 + 1, "A14-R6: Files with no turn running opens in this tab, and the way back reconnects by itself", { here, targets0, targets1, hellos: A.hellos - h0 });
-  });
-  // R7: Files while a turn runs opens a tab of its own; Agents there goes back to this tab (that tab closes), never a
-  // second Agents page beside it; this page stays connected throughout
-  await run("A14-R7", async (B, A) => {
-    const P = await B.tab();
-    await pair(P, A, site, "page");
-    await chat(P, A);
-    A.hold = true;
-    await P.ev(`document.querySelector('#new').click()`);
-    await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
-    await P.ev(`document.querySelector('[data-try]').click()`);
-    await P.until(`!document.querySelector('#stop').hidden`);
-    const before = new Set((await B.send("Target.getTargets")).targetInfos.map((t) => t.targetId));
-    const h0 = A.hellos, u0 = A.upgrades;
-    await P.ev(`(document.querySelector('#files-big').click(), true)`, { userGesture: true });
-    let info = null;
-    for (let t = Date.now(); !info && Date.now() - t < 10000; await sleep(100)) info = (await B.send("Target.getTargets")).targetInfos.find((t) => t.type === "page" && !before.has(t.targetId)) ?? null;
-    if (!info) throw new Error("no Files tab opened");
-    const Q = await B.attach(info.targetId);
-    await Q.until(`location.pathname === '/' && document.readyState === 'complete'`, 30000);
-    await Q.until(`!!document.querySelector('.sb-mode [data-mode="agents"]')`, 90000).catch(async (e) => { throw new Error(e.message + " the Files tab: " + JSON.stringify(await Q.ev(`(async () => ({ href: location.href.split('#')[0], side: document.getElementById('wssidebar')?.hidden, pref: localStorage.getItem('sagebrush-files-sidebar'), modes: document.querySelectorAll('.sb-mode').length, status: document.getElementById('status')?.textContent?.slice(0, 200), ws: !!window.sagebrush?.workspace, body: document.body.innerText.slice(0, 300), locks: await navigator.locks.query().then((q) => JSON.stringify(q).slice(0, 400)) }))()`))); });
-    const name = await Q.ev(`window.name`);
-    await Q.ev(`(document.querySelector('.sb-mode [data-mode="agents"]').click(), true)`, { userGesture: true }).catch(() => null);
-    let gone = false;
-    for (let t = Date.now(); !gone && Date.now() - t < 10000; await sleep(100)) gone = !(await B.send("Target.getTargets")).targetInfos.some((t) => t.targetId === info.targetId);
-    ok(name === "sb-files-from-agents" && gone && A.hellos === h0 && A.upgrades === u0 && (await P.connected()) && (await P.ev(`location.pathname`)) === "/agents/", "A14-R7: Files while a turn runs opens its own tab; Agents there closes that tab, back to this one, with no second Agents page (no new connection), this page connected throughout", { name, gone, hellos: A.hellos - h0, upgrades: A.upgrades - u0 });
+    ok(A.hellos === h0 + 1, "A14-R6: away to another page of the site in this tab, the way back reconnects by itself", { hellos: A.hellos - h0 });
   });
 }

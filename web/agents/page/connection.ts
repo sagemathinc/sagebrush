@@ -23,7 +23,7 @@ import { hooks } from "./hooks";
 import { agentChosen } from "./linux-frame";
 import { followLinuxMay, linuxAsked, linuxOver } from "./linux-may";
 import { linuxInvitation, linuxWords } from "./by-invitation";
-import { DEMO, uiNext } from "./ui-flag";
+import { DEMO } from "./demo";
 import { taking, useLinuxHere } from "./linux-tab";
 import { LINUX_PROTO, linuxMoves, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setPairing } from "./state";
 
@@ -51,8 +51,8 @@ export function ranHere(t: Thread): string | null {
 }
 /** The agent in this browser that chat `t` waits for, by its short name: it can't be used here now (page/linux-may.ts), and
  *  nothing is sent. (Also from a click on Sign out on, before they go. A new chat too, where another account has signed in:
- *  nothing begins till the page is loaded again.) Null for any other chat. (The next UI) */
-export const goneHere = (t: Thread): string | null => (!uiNext() || live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : LINUX_PROTO ? (linuxOpen() ? null : linuxOf(t.id)?.short ?? null) : ranHere(t) ?? (linuxOver() && !t.entries.length ? "Claude" : null));
+ *  nothing begins till the page is loaded again.) Null for any other chat. */
+export const goneHere = (t: Thread): string | null => (live() || marked(t) || hostAgents?.remote(t) || pageAgent?.has(t.id) ? null : LINUX_PROTO ? (linuxOpen() ? null : linuxOf(t.id)?.short ?? null) : ranHere(t) ?? (linuxOver() && !t.entries.length ? "Claude" : null));
 export const inert = (t: Thread) => !hostAgents?.remote(t) && !live() && !mayDemo(t);
 
 type ConnBar = { kind: keyof typeof CONN; text?: string; alert: boolean; action: "reconnect" | "connect" | "here" | null };

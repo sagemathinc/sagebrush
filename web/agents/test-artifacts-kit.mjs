@@ -14,6 +14,7 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { first } from "./a14-cases.mjs";
 
 export const here = new URL(".", import.meta.url).pathname;
 // (the build's own answer: the LaTeX editor is on by default (web/build.ts), so whether this web/dist has it, not the
@@ -286,19 +287,24 @@ export const putRecord = (rec) => ev(`${IDB}.put(${JSON.stringify(rec)})`);
 export const refOf = (path, salt = "") => ev(`${IDB}.byCell(${JSON.stringify(tagOf(path + salt) + "0")})`);
 
 export const PANE = "#artifacts .pane-host:not([hidden])";
-// (the pane's head: its tabs, Open, Copy, full screen, Close)
+/** How the file shown is: a notebook says so in its toolbar's line, any other file in its head. */
+export const SAVED = `(document.querySelector('${PANE} .hnb-saved') ?? document.querySelector('${PANE} .saved'))`;
+/** Whether the file at `path`, this browser's, is the one shown: its head has its address to copy. */
+export const heads = (path) => `document.querySelector('${PANE} .place-head .place-copy')?.title.endsWith(${JSON.stringify(":" + path)})`;
+// (the pane's head: its tabs, \u21f1 or full screen, Close)
 export const HEAD = "#artifacts .pane-head";
 // (a code or text file opens in View, in colour: ✎ Edit makes it the textarea it is edited in, as the person clicks it,
 //  #1618)
 export async function editHere() {
-  await until(`!!document.querySelector('${PANE} .file-path .mode-toggle:not([hidden])')`, 30000);
-  await ev(`(() => { const b = document.querySelector('${PANE} .file-path .mode-toggle'); if (b.textContent !== 'View') b.click(); return true; })()`);
-  await until(`!!document.querySelector('${PANE} textarea.code-edit')`);
+  const b = `[...document.querySelectorAll('${PANE} .mode-toggle:not(.place-copy, .place-reload)')].find((b) => !b.hidden && /Edit|View/.test(b.textContent))`;
+  await until(`!!${b}`, 30000);
+  await ev(`(/View/.test(${b}.textContent) || ${b}.click(), true)`);
+  await until(`!!document.querySelector('${PANE} .file-body textarea')`);
 }
 export const cellJs = (i) => `document.querySelectorAll('${PANE} .nb-root .cell')[${i}]`;
 export const shown = () => ev(`[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].map((t) => t.value)`);
 export const outs = () => ev(`[...document.querySelectorAll('#artifacts .nb-root .cell .out')].map((o) => o.textContent).join('|')`);
-export const savedText = () => ev(`document.querySelector('${PANE} .saved')?.textContent ?? ''`);
+export const savedText = () => ev(`${SAVED}?.textContent ?? ''`);
 export const barText = () => ev(`(() => { const b = document.querySelector('#artifacts .pane-bar'); return b && !b.hidden ? b.className + ': ' + b.textContent : ''; })()`);
 export async function typeInto(i, text) {
   await ev(`(() => { const t = ${cellJs(i)}.querySelector('textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
@@ -362,14 +368,12 @@ export const workerCount = () => workers.filter((u) => u.includes("sagebrush-wor
 export const loaded = (name) => requested.some((u) => new URL(u).pathname.endsWith("/" + name));
 
 /** Open the page with a pairing link, connect, and allow everything (the person's grant dialog); `run: false`: with
- * May run code unticked, so a notebook the agent creates isn't run by itself (workspace/agent-made.ts). `ui`: the page's
- * look, always in its address: an address with ?ui= decides over what the browser keeps (web/agents/page/ui-flag.ts), so
- * a section that only stored "next" would be in the classic one wherever another part of the suite asks for that. */
-export async function pair({ ui = "classic", run = true, remember = null, how = null } = {}) {
+ * May run code unticked, so a notebook the agent creates isn't run by itself (workspace/agent-made.ts). */
+export async function pair({ run = true, remember = null, how = null } = {}) {
   const before = loads;
   stamp("pair: navigate");
   if (!firstLoadLogged) timing.clear();
-  await send("Page.navigate", { url: `${site}/agents/?ui=${ui}&pair=123-456&port=${daemon.port}` });
+  await send("Page.navigate", { url: `${site}/agents/?pair=123-456&port=${daemon.port}` });
   // (the page loaded before its Connect is looked for: a load that never comes fails here, with the page's state)
   const t1 = Date.now();
   while (loads === before && Date.now() - t1 < 20000) await sleep(50);
@@ -405,7 +409,7 @@ export async function failedConnect() {
   const net = await import("node:net");
   const closed = await new Promise((r) => { const sv = net.createServer(); sv.listen(0, "127.0.0.1", () => { const p = sv.address().port; sv.close(() => r(p)); }); });
   const before = loads;
-  await send("Page.navigate", { url: `${site}/agents/?ui=classic&pair=123-456&port=${closed}` });
+  await send("Page.navigate", { url: `${site}/agents/?pair=123-456&port=${closed}` });
   const t1 = Date.now();
   while (loads === before && Date.now() - t1 < 20000) await sleep(50);
   await until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect' && b.offsetParent)`, 20000);
@@ -424,10 +428,8 @@ export async function freshPage() {
 /** The conversation: the page's current thread, as its first message says it. */
 export async function converse() {
   notes.length = 0;
-  // (a new chat, whose first message is one of the suggestions)
   await ev(`document.querySelector('#new').click()`);
-  await until(`!!document.querySelector('[data-try]')?.offsetParent`);
-  await ev(`document.querySelector('[data-try]').click()`);
+  await first({ ev, send, until });
   const t = Date.now();
   while (!notes.some((m) => m.method === "chat.message") && Date.now() - t < 5000) await sleep(50);
   S.conv = notes.find((m) => m.method === "chat.message")?.params.conversation ?? S.conv;
@@ -440,7 +442,7 @@ export async function converse() {
 export async function openNotebook(path, o = {}) {
   await artifactTurn(path, o);
   // (this notebook's host, shown: its path heads it)
-  await until(`document.querySelector('${PANE} .file-path')?.textContent.startsWith(${JSON.stringify(path + " ")}) && document.querySelectorAll('${PANE} .nb-root .cell').length > 0 && !!document.querySelector('${PANE} .saved')?.textContent`, 30000);
+  await until(`${heads(path)} && document.querySelectorAll('${PANE} .nb-root .cell').length > 0 && !document.querySelector('${PANE} .nb-opening') && !!${SAVED}?.textContent`, 30000);
 }
 
 /** The suite: its sections, then its end: what the page said if one threw, and everything closed. last: more of it, once

@@ -7,7 +7,7 @@
 // reached, and started again it's shown again by itself; the host's own folder is never shown. A permission taken
 // away is said, never "deleted"; text typed while the host is away survives a reload of the page and is saved when it's
 // back; paired again on another port, an open tab follows the new link; a Trash item is restored from the tree. In
-// the classic UI, no host node (checked with the host still paired); the next UI shows it with or without the preview.
+// (the node is there with or without the preview switch.)
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
 import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
@@ -1116,14 +1116,11 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
   ok("HF-restore-key", await restoredAs("old2 (restored).txt", "older") && readFileSync(join(home, "proj", "old2.txt"), "utf8") === "newer", "…Enter on another's Restore does too");
 
-  // ---- the classic UI, with the host still paired: no host node; the next UI without the preview switch: the node
-  await go(`${origin}/agents/?speed=20&ui=classic`);
-  await sleep(1500);
+  // ---- the node is there without the preview switch too
   const stillPaired = `JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").some((r) => r.id === ${JSON.stringify(H.transport.keys.id)})`;
-  ok("HF-classic", (await ev(stillPaired)) && (await ev(`[...document.querySelectorAll('#side-files-body *')].filter((x) => /^machine:/.test(x.dataset.place ?? x.dataset.location ?? "")).length`)) === 0, "the classic UI, with a host paired: no host node in its Files");
-  await ev(`(localStorage.setItem("sb-ui", "next"), localStorage.removeItem("sb-hosts-preview"), true)`);
+  await ev(`(localStorage.removeItem("sb-hosts-preview"), true)`);
   await go(`${origin}/agents/?speed=20`);
-  ok("HF-no-switch", (await ev(stillPaired)) && await seen(`!!${row("proj/")}`, 15000), "the next UI without the hosts preview, with a host paired: its node is there (a paired host is shown; the switch only offers the way to add a first one)");
+  ok("HF-no-switch", (await ev(stillPaired)) && await seen(`!!${row("proj/")}`, 15000), "without the hosts preview, with a host paired: its node is there (a paired host is shown; the switch only offers the way to add a first one)");
 
   // ---- on a page just loaded: a new file named from a folder's menu, the caret in its field at once
   await ev(`(() => { const x = ${row("proj/")}, b = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);

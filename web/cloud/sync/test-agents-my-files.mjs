@@ -21,7 +21,6 @@
 //   - My files' own code not loaded (or not yet) in a browser that is its copy, then Sign out: asked, for what waits isn't
 //     known; loaded a moment later, waited for, and what was made meanwhile goes up;
 //   - a page left open across another account's time here: what is typed there isn't saved, it says so, and the text stays;
-//   - the classic page open while the account signs out in another tab: it lets go of the files too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-agents-my-files.mjs
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -340,21 +339,6 @@ try {
     await quiet(b.until(`${W}.stat("/no-cloud-code.txt").then((e) => !!e)`, 30000));
     ok((await get(b, "/no-cloud-code.txt")) === "made while My files couldn't load", "a: …and what was made meanwhile is on the other device");
     delete pages["/sagebrush-cloud.js"];
-  }
-
-  // ---- the classic page open while the account signs out in another tab
-  {
-    const c = await devices[0].tab(), me = await a.ev(`localStorage.getItem("sagebrush-signed-in")`);
-    await c.send("Page.navigate", { url: origins[0].origin + "/agents/?ui=classic&chat&speed=20" });
-    await c.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
-    const was = { classic: await c.ev(`document.body.classList.contains("ui-classic")`), account: await c.ev(`!!document.querySelector("#acctslot .sbacct-btn")`), file: await get(c, "/before.txt") };
-    await a.ev(`(localStorage.setItem("sagebrush-signed-in", ""), true)`);
-    const SAYS = `(() => { const e = document.querySelector("#ws-error"); return e && !e.hidden ? document.querySelector("#ws-error-text").textContent : ""; })()`;
-    await quiet(c.until(`!window.__pageFiles?.w && ${SAYS} !== ""`, 20000));
-    const now = await c.ev(`({ open: !!window.__pageFiles?.w && !window.__pageFiles.w.closed, says: ${SAYS} })`);
-    ok(was.classic && !was.account && was.file === "here before My files" && !now.open && /sign in as that account/.test(now.says), "a: the classic page open while the account signs out in another tab: it lets go of the files, and says why", { was, now });
-    await a.ev(`(localStorage.setItem("sagebrush-signed-in", ${J(me)}), true)`);
-    await c.send("Page.close").catch(() => {});
   }
 
   // (✎ Edit or View, there once the file is read; the head's Copy address and Reload, there before, are drawn as it is)

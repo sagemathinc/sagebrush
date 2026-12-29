@@ -20,7 +20,7 @@ import { inserting } from "../../workspace/agent-chat/insert";
 // the person types in that box, never by itself. A stored draft goes only when it's sent or cleared, or with its chat:
 // none makes way for another.
 const DRAFTS = DRAFTS_KEY;
-// (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
+// (the chats are in a store of their own, but where it can't be opened)
 // Two tabs that write in the same moment: page/kept-together.ts.
 // (a text said not to be kept may be since; and this page's words put back are an open page's)
 follow([DRAFTS, HOST_EARLY], () => { if (readEarly().some((e) => e.page === page)) hold(); if (unkept.size || draftsPending.size) sayWhich(); });
@@ -54,15 +54,15 @@ const when = new Map<string, number>();
  *  the box was emptied (sent, taken out); never put in it a second time. */
 const taken = new Map<string, Early[]>();
 const same = (a: Early, b: Early) => a.chat === b.chat && a.page === b.page && a.text === b.text;
-/** the chats that couldn't be stored (the classic UI's), to which no draft would come back */
+/** the chats that couldn't be stored (kept without the database), to which no draft would come back */
 const homeless = new Set<string>();
 /** What this chat's box would have after a reload. */
 export const afterReload = (id: string, d = readDrafts(), l = readEarly()): string =>
   off() || homeless.has(id) ? "" : below(d[id] ?? "", l.filter((e) => e.chat === id && ours(e)).sort((a, b) => a.at - b.at).map((e) => e.text));
 /** Whether a text is in it, as it is here. */
 const comesBack = (id: string, t: string, d = readDrafts(), l = readEarly()): boolean => `\n\n${afterReload(id, d, l)}\n\n`.includes(`\n\n${t}\n\n`);
-/** Whether a draft is in this document alone: not written, or longer than one kept, or no room for it, or (in the classic
- *  UI) of a chat that couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts
+/** Whether a draft is in this document alone: not written, or longer than one kept, or no room for it, or of a
+ *  chat that couldn't be stored, to which nothing would bring it back; or typed before it's known whose the hosts
  *  are, and refused by a full storage. */
 export const draftsUnkept = () => { const d = readDrafts(), l = readEarly(); return [...draftsPending].some(([id, t]) => !!t.trim() && !deleted(id) && !comesBack(id, t, d, l)) || (!!early.trim() && (off() || !l.some((e) => e.page === page && e.text === early))) || [...unlisted].some(unlistedWords) || !!shownOnly?.(); };
 /** Whether the words of a chat that isn't here are on the screen to be copied, and nowhere else. */
@@ -159,7 +159,7 @@ function writeDrafts() {
   // (the chats as stored (another tab's newer ones too), and this tab's)
   let stored: Set<string> | null = null;
   let record: { threads: Thread[] } | null = null;
-  // (the next UI: the store keeps every chat this tab has (a first visit's too, once anything happens in it), so a
+  // (the store keeps every chat this tab has (a first visit's too, once anything happens in it), so a
   //  draft's chat is one it knows; the old key isn't written)
   if (chatStore) {
     stored = new Set([...chatStore.storedIds(), ...state.threads.map((t) => t.id)]);
@@ -171,8 +171,8 @@ function writeDrafts() {
     const v = JSON.parse(localStorage.getItem(STORE) ?? "null");
     if (v && Array.isArray(v.threads)) record = v;
     stored = new Set(record ? record.threads.map((t) => t?.id) : []);
-    // (the classic page: the next UI's chats are kept in its own store, not in the old key; its index lists them, so
-    //  their drafts stay for when the next UI is on again)
+    // (without the database, for now: its chats aren't in the old key; its index lists them, so their drafts stay for
+    //  when it opens again)
     try {
       const ix = JSON.parse(localStorage.getItem(INDEX_KEY) ?? "null");
       if (ix && Array.isArray(ix.threads)) for (const t of ix.threads) if (t && typeof t.id === "string") stored.add(t.id);

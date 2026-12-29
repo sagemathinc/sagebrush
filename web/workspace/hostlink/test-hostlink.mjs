@@ -191,28 +191,7 @@ const rejects = async (p) => { try { await p; return false; } catch { return tru
   ok(["wss%3A%2F%2Fr.example%2Frelay%3Fx%3D1", "wss%3A%2F%2Fr.example%2Frelay%23x", "wss%3A%2F%2Fu%3Ap%40r.example%2Frelay"].every((r) => readPairing(url.replace("wss%3A%2F%2Frelay.example", r)).refused), "a link's relay with a query, a fragment or credentials: refused");
 }
 
-// ---- the script that says which Agents page this is before any module runs (web/agents/chats-early.js, first-paint.js by
-//      it) has its own copy of what readPairing takes: the two agree, whatever the page, the relay and the port
 {
-  const src = readFileSync(new URL("../../agents/chats-early.js", import.meta.url), "utf8");
-  const early = (href) => {
-    const window = {};
-    // (a browser that kept the page before this one: only a link that can pair says yes. It stops at its first mark)
-    try { new Function("window", "location", "localStorage", "performance", src)(window, new URL(href), { getItem: () => "classic" }, { mark() { throw new Error("decided"); } }); } catch (e) { if (e.message !== "decided") throw e; }
-    return window.__sbNext;
-  };
-  const PAGES = ["https://sagebrush.example", "http://127.0.0.1:8000", "http://localhost", "http://site.localhost:8787", "https://site.localhost", "http://[::1]:8000", "http://[::1]", "https://[::1]", "https://[2001:db8::1]", "http://[::ffff:127.0.0.1]:8000"];
-  const HOSTS = ["relay.example", "127.0.0.1", "127.0.0.2", "localhost", "localhost.", "other.localhost", "10.0.0.1", "[::1]", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]", "[::ffff:7f01:203]", "[::ffff:10.0.0.1]", "[::ffff:192.168.0.1]", "[2001:db8::1]", "[::2]", "[::1", "a:b@[::1]"];
-  const RELAYS = [undefined, "", "relay.example", "wss://", ...["wss", "ws", "https", "http", "WS"].flatMap((s) => [...HOSTS, ...PAGES.map((p) => new URL(p).host)].flatMap((h) => ["", "/relay", "/a/../b", "/r?x=1"].map((path) => `${s}://${h}${path}`).concat(/:\d+$/.test(h) ? [] : [`${s}://${h}:41970/relay/`, `${s}://${h}:443`, `${s}://${h}:80`])))];
-  const wrong = [];
-  let n = 0, can = 0;
-  for (const page of PAGES) for (const relay of RELAYS) for (const port of [undefined, "41999", "0"]) {
-    const href = `${page}/agents/#${new URLSearchParams(Object.entries({ pair: "A".repeat(26), host: "b".repeat(26), key: "K".repeat(43), relay, port }).filter(([, v]) => v !== undefined))}`;
-    const reads = "pairing" in readPairing(href, new URL(href));
-    n++; can += reads;
-    if (early(href) !== reads) wrong.push([page, relay, port, reads]);
-  }
-  ok(wrong.length === 0 && can > 500 && n - can > 500, `chats-early.js and readPairing agree on ${n} links, ${can} that can pair`, [wrong.length, ...wrong.slice(0, 8)]);
   const p = (relay) => readPairing(`https://sagebrush.example/agents/#${new URLSearchParams({ host: "b".repeat(26), key: "K".repeat(43), relay, port: "41999" })}`, new URL("https://sagebrush.example"));
   ok(/isn't a secure/.test(p("http://[::1]:41970").refused) && p("ws://[::1]:41970").pairing?.port === 41999, "a relay named http: is no relay, by an IPv6 address either", p("http://[::1]:41970"));
 }

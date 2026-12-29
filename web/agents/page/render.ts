@@ -26,7 +26,6 @@ import * as pictures from "./pictures";
 import type { Shown } from "./pictures";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, pageAgent, setOpenArtifact, workspace } from "./state";
 import { revealEntry } from "./search-turns";
-import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
 import { retryTurn, retryableOf } from "./chat-polish";
 
@@ -54,10 +53,10 @@ export const mathNow = () => enough();
  *  asked already for a chat it draws) */
 const askFonts = () => document.getElementById("sb-katex") ?? document.head.append(...["", "Main-Regular", "Math-Italic", "Size1-Regular", "Size2-Regular"].map((f) => Object.assign(document.createElement("link"), f ? { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: new URL(`../katex/fonts/KaTeX_${f}.woff2`, import.meta.url).href } : { id: "sb-katex", rel: "stylesheet", href: new URL("../katex/katex.min.css", import.meta.url).href })));
 let mathHere: MathModule | null = null;
-/** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
+/** Math under el, typeset. `thread`: a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
-  if (thread && uiNext()) {
+  if (thread) {
     typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
     return;
   }
@@ -86,12 +85,12 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
 export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message: one the page goes to */ links?: boolean; picture?: (src: string) => Shown | null } = {}): string {
-  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", verbatim: addressEnd, ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 /** …and a person's message, its lines as they wrote them. */
 export const mdMine = (src: string) => md(src, { lines: true });
 /** …one that's sent: with the pictures they attached, too, and links to messages. */
-const said = (src: string) => md(src, { lines: true, links: uiNext(), ...(mdWanted() ? { picture: pictures.shown } : {}) });
+const said = (src: string) => md(src, { lines: true, links: true, ...(mdWanted() ? { picture: pictures.shown } : {}) });
 
 /** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
 const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
@@ -100,13 +99,13 @@ const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).so
 if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
 
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
-export const chatMd = (src: string): string => md(src, { links: uiNext() });
+export const chatMd = (src: string): string => md(src, { links: true });
 
-// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
+// (a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
 //  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
 //  nothing would open. As the chat list's rows, page/sidebar.ts)
 let pressedLine: Element | null = null, turnHeld = false;
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now]") : null; };
   const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
@@ -120,7 +119,7 @@ function replaceTurn(was: HTMLElement, node: HTMLElement) {
   const at = document.activeElement, now = !!at?.matches("[data-now]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
   was.replaceWith(node);
   if (now) node.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true });
-  if (k === undefined || !uiNext()) return;
+  if (k === undefined) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
 }
@@ -131,7 +130,7 @@ export function renderAll() {
   renderThread();
   renderArtifacts();
   renderComposer();
-  // (the prototype, and a page with its own agents (the next UI): each chat its own agent, so the header says the shown
+  // (the prototype, and a page with its own agents: each chat its own agent, so the header says the shown
   //  chat's. With the page's own agents: redrawn when the chat shown or its agent changes, not on each streamed piece
   //  of an answer, as a redraw replaces the popover's buttons and the settings line, and a click pressed on one while a
   //  redraw comes would be lost; what else changes the header draws it itself)
@@ -154,7 +153,7 @@ export const drawnPart = () => renderedPart;
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
-// (the next UI: a long chat opens with its last messages only, so it's there at once; those before them are drawn while
+// (a long chat opens with its last messages only, so it's there at once; those before them are drawn while
 //  the page has nothing else to do, a few at a time, what's being read staying where it is. Never a gap: what's drawn is
 //  always everything from some message on. `left`: the entries before that, in order)
 const TAIL = 40;
@@ -195,7 +194,7 @@ function fillSoon() {
   });
 }
 const nearTop = () => { const log = $("#log"); return log.scrollTop < 2 * log.clientHeight; };
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   hooks.start.push(() => $("#log").addEventListener("scroll", () => {
     // (not one of the page's own, as more is drawn above)
     if (Math.abs($("#log").scrollTop - put) < 1) return;
@@ -226,9 +225,8 @@ function inlineOf(thread: Thread): Map<string, UserEntry> {
 function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, UserEntry>, after: Element): HTMLElement {
   const eid = idOf(entry);
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
-  // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
-  //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
+  // (the Working line's live figures redraw the turn too)
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([entry.parts, entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...([!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -275,7 +273,6 @@ export function renderThread() {
   // (an addition's: a part of the chat, so nothing over it speaks of the whole)
   $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
-  $("#all-arts-chat").hidden = !thread.artifacts.length;
   const nearEnd = !instead && inEnd(log), sameChat = keptOf === thread.id && !instead, top = log.scrollTop, bottom = top + log.clientHeight;
   if (!sameChat) keepRoom(log, 0);
   keptOf = instead ? "" : thread.id;
@@ -294,7 +291,7 @@ export function renderThread() {
   const all = (shown ?? thread.entries).filter((e) => e.kind !== "user" || !inline.has(e.id));
   // (the first one drawn: as it was, or the chat's last few; a chat a little longer than that is drawn whole)
   let from = 0;
-  if (uiNext() && !shown && !instead) {
+  if (!shown && !instead) {
     from = Math.max(0, all.length - TAIL);
     const was = all.findIndex((e) => rendered.has(idOf(e)));
     if (was >= 0) from = Math.min(from, was);
@@ -307,15 +304,15 @@ export function renderThread() {
   }
   let gone = false;
   for (const [k, r] of rendered) if (!seen.has(k)) (r.node.remove(), rendered.delete(k), (gone = true));
-  // (the next UI: a message that went may have held the chat's definitions)
-  if (gone && uiNext()) typeset(log, thread);
+  // (a message that went may have held the chat's definitions)
+  if (gone) typeset(log, thread);
   // (nor is one of the chat's not shown now, in the Turns view, drawn: whether its definitions changed is asked anyway)
-  else if (shown && uiNext()) typeset(document.createElement("i"), thread);
+  else if (shown) typeset(document.createElement("i"), thread);
   // (short ones: enough of them for the chat to be read a while)
   if (left.length) { const log = $("#log"); while (left.length && log.scrollHeight < 3 * log.clientHeight) { const n = left.length - TAIL; drawMore((k) => k > n); } }
   // (what was drawn is less high than what was there: the words stay where they are, over the room it had, which what
   //  comes next takes. Not where most of what was in view is gone)
-  if (sameChat && uiNext()) {
+  if (sameChat) {
     const room = Math.ceil(bottom - (log.scrollHeight - kept));
     keepRoom(log, room > 0 && room < log.clientHeight / 2 ? room : 0);
     if (kept && !nearEnd && log.scrollTop < top) log.scrollTop = top;
@@ -488,7 +485,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other),
     ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });

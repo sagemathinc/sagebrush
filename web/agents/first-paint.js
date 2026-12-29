@@ -1,4 +1,4 @@
-// The Agents page's first paint (the next UI), before its bundle has arrived: a classic script, put inside index.html by
+// The Agents page's first paint, before its bundle has arrived: a classic script, put inside index.html by
 // web/build.ts (its hash in the page's policy, web/csp.ts). It lays the page out as this browser has it (the side panel's
 // width, what's folded, Home, a chat or the board) and draws the page as it was last shown, from the small record
 // page/first-paint.ts keeps in localStorage; then that module takes over, and nothing moves. Without a record, or at
@@ -22,9 +22,8 @@
   const json = (k) => { try { const s = get(k), v = s && s.length <= 4e6 ? JSON.parse(s) : null; return v && typeof v === "object" ? v : null; } catch { return null; } };
   const num = (v, lo, hi) => (typeof v === "number" && v >= lo && v <= hi ? v : null), pos = (k) => { const v = Number(get(k)); return Number.isFinite(v) && v > 0 ? v : null; };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), $ = (s) => document.querySelector(s);
-  // (the new page, or the old one: chats-early.js, put into the page before this one, has decided it as page/ui-flag.ts does)
-  const raw = get(KEY), next = window.__sbNext === true;
-  const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
+  const raw = get(KEY);
+  const F = (window.__sbFirst = { list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
   // ---- a script that didn't come, or broke before it took over: said, with a way on (gone again if the page starts all
   //      the same)
@@ -45,7 +44,6 @@
     setTimeout(go, 8000);
     fetch(s.src, { cache: "reload" }).then(go, go);
   }
-  if (!next) { F.draw = () => {}; return; }
 
   // ---- the layout, from the same places the page reads it
   const S = (() => { try { const v = raw && raw.length <= MAX ? JSON.parse(raw) : null; return v && typeof v === "object" && v.v === 1 ? v : {}; } catch { return {}; } })();
@@ -56,7 +54,6 @@
   F.chat = chat || (asked && !home ? asked : "");
   // (`here`: the record is of this chat, a host's too, of which it has only the layout; `same`: and it's this browser's)
   const here = !!F.chat && S.chat === F.chat, same = here && titles.has(F.chat);
-  cl.add("ui-next");
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
     cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");

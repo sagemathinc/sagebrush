@@ -186,14 +186,22 @@ try {
     S.start(); S.other.delete("sw.js");
   });
 
-  // ---- the installed app opened with files: at / by the manifest it was installed with, at /notebook by today's
-  for (const [path, page] of [["/", UP], ["/notebook", NOTEBOOK]]) await visitor(async (P) => {
+  // ---- the installed app opened with files: at / by the manifest, at /notebook by one from between
+  for (const [path, page, off] of [["/", UP], ["/notebook", NOTEBOOK], ["/", UP, true]]) await visitor(async (P, { keptBy }) => {
+    if (off) {
+      await lands(P, "/", UP);
+      const at = await P.ev(`fetch(document.querySelector('link[rel="manifest"]').href).then((r) => r.json()).then((m) => m.file_handlers.map((h) => new URL(h.action, location.origin).pathname))`);
+      ok(at.length > 0 && at.every((p) => p === "/"), "the manifest opens a file at /, which is kept from the first visit", at);
+      await keptBy(PAGE, VERSION);
+      S.stop();
+    }
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const files = ${J([["example.py", "print('launched')\n"], ["mine.ipynb", J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "code", source: "print('in it')", metadata: {}, outputs: [], execution_count: null }] })]])}.map(([n, t]) => ({ kind: "file", name: n, getFile: async () => new File([t], n) }));
       Object.defineProperty(window, "launchQueue", { value: { setConsumer(f) { window.__launched = Promise.resolve(f({ files })); } }, configurable: true }); })()` });
     const has = (t) => `[...document.querySelectorAll(".cell textarea, #artifacts textarea")].some((e) => e.value.includes(${J(t)}))`;
     const at = await lands(P, path, `${page} && ${has("print('in it')")}`);
-    ok(at.path === path && (await P.ev(has("print('in it')"))), `the installed app opened with files at ${path}: the last is shown`, { at, said: await P.ev(`document.querySelector("#toast, #status")?.textContent`) });
+    ok(at.path === path && (await P.ev(has("print('in it')"))), `the installed app opened with files at ${path}${off ? " without a network, the notebook page never opened" : ""}: the last is shown`, { at, said: await P.ev(`document.querySelector("#toast, #status")?.textContent`) });
     if (path === "/") ok(await P.ev(`window.__pageFiles.w.list("/").then((l) => ["/example.py", "/mine.ipynb"].every((n) => l.some((e) => e.path === n)))`), "…and each is among the files");
+    if (off) S.start();
   });
 
   // ---- the notebook page opened while a newer worker is on its way, which the one in charge knows nothing of

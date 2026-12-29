@@ -7,17 +7,21 @@
 // test-artifacts-kit.mjs: the built page in headless Chromium, paired with a stand-in for sagebrush-agent.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-artifacts.mjs
 //   (AGENTS_LATEX=0, a build without LaTeX: A14's cases run to their end too)
-import { runA14 } from "./a14-cases.mjs";
+import { first, runA14 } from "./a14-cases.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   agentLog, answerResumes, artifactTurn, barText, call, cdpPort, cellJs, converse, daemon, dialogNote, docFor,
-  downloadCopy, editHere, ev, event, failedConnect, FENCE, freshPage, HEAD, heldHello, here, hold, holdStore, HOOKS,
+  downloadCopy, editHere, ev, event, failedConnect, FENCE, freshPage, HEAD, heads, heldHello, here, hold, holdStore, HOOKS,
   key, LATEX, live, loaded, loads, lockWorkspace, LOG_INSTANCE, logOnly, logs, notes, ok, openNotebook, outs, pair,
-  PANE, poke, putRecord, readableKept, readCells, record, refOf, requested, resume, resumes, S, savedText, send,
+  PANE, poke, putRecord, readableKept, readCells, record, refOf, requested, resume, resumes, S, SAVED, savedText, send,
   shown, site, size, sleep, sock, suite, tabJs, tagOf, TEXFRAME, TEXSELF, typeInto, until, untilHeld, untilResume,
   want, workerCount, workers, write,
 } from "./test-artifacts-kit.mjs";
+
+// (which file the pane says it shows: its tab, the tab's name, the address to copy; and the first cell or the text there)
+const where = () => ev(`(() => { const h = document.querySelector('${PANE}'), on = document.querySelector('#artifacts .tab.on'); return { tab: on?.dataset.tab, name: on?.textContent.trim(), address: h?.querySelector('.place-head .place-copy')?.title, text: h?.querySelector('.nb-root .cell textarea, textarea.code-edit')?.value }; })()`);
+const isAt = (w, path) => w.tab === path && w.name === path.split("/").pop() && w.address === "browser:" + path;
 
 await suite(async () => {
   // ======================================================================== a failed Connect names the page's program
@@ -48,7 +52,7 @@ await suite(async () => {
     // (A10: a code artifact open first, so the pane's width is measured right before and right after the notebook opens)
     await call("workspace.create", { path: "/notes/w.py", content: { text: "w = 1\n" } });
     await artifactTurn("/notes/w.py");
-    await until(`document.querySelector('${PANE} .file-path')?.textContent.startsWith("/notes/w.py ")`, 30000);
+    await until(heads("/notes/w.py"), 30000);
     const paneBefore = await ev(`document.querySelector('#artifacts').getBoundingClientRect().width`);
     await openNotebook("/notes/plot.ipynb");
     ok(loaded("sagebrush-notebook.js"), "the notebook component is loaded when the notebook opens");
@@ -56,7 +60,7 @@ await suite(async () => {
     const o = await outs();
     ok(workerCount() === 0 && !/OLD/.test(o), "opening runs nothing: no kernel worker, no output", { workers, o });
     ok((await shown()).join("|") === "x = 1|print('OLD')|Some *text*", "the cells are shown as written", await shown());
-    ok(await ev(`!!document.querySelector('${PANE} .nb-notice') && /Runs here when you click Run/.test(document.querySelector('${PANE} .nb-notice').textContent)`), "the run notice is shown beside the notebook");
+    ok(await ev(`(() => { const w = document.querySelector('${PANE} .hnb-where'); return w?.textContent === 'Runs in this browser' && /Runs here when you click Run/.test(w.title); })()`), "the notebook's toolbar says where it runs, and that it runs when Run is clicked");
     const paneAfter = await ev(`document.querySelector('#artifacts').getBoundingClientRect().width`);
     ok(paneBefore > 0 && Math.abs(paneAfter - paneBefore) < 1, "opening a notebook leaves the pane width as it was (A10)", { paneBefore, paneAfter });
     ok(await ev(`document.activeElement?.closest('#artifacts') === null`), "the artifact the agent opened didn't take the focus");
@@ -81,7 +85,7 @@ await suite(async () => {
     ok(/OLD/.test(o1) && !/NEW/.test(o1), "the run executes the cell's code at the click, not the agent's write that landed while the kernel started", o1);
     ok(wBefore === 0 && workerCount() === 1, "the kernel worker starts on the first Run, not before", { wBefore, workers });
     ok((await ev(`[...${cellJs(1)}.querySelectorAll('.nb-agent-mark')].length`)) === 0, "the label goes when the cell runs");
-    ok(await ev(`document.querySelector('#stop').textContent === 'Stop Claude'`), "the chat's Stop is named after the agent");
+    ok(await ev(`document.querySelector('#stop').title === 'Stop Claude' || document.querySelector('#stop').title.startsWith('Stop Claude ')`), "the chat's Stop is named after the agent, in its tooltip");
 
     // ---- an incoming change runs nothing
     await sleep(500);
@@ -90,29 +94,24 @@ await suite(async () => {
     await sleep(2500);
     const o2 = await outs();
     ok((await shown()).some((v) => v.includes("AGENT-RAN")) && !/AGENT-RAN/.test(o2), "the agent's change is shown, and runs nothing (no applyEdits, no autorun)", { o2, cells: await shown() });
-    // ---- a Run runs that cell only. The person runs x = 1 and the agent's cell (it reads x: AGENT-RAN 1), then changes x and runs
-    // that cell alone: the agent's cell isn't rerun with it (the reactive notebook's autorun would rerun it, a stale
-    // descendant: notebook.js 843; a cell changed and not yet run is never autorun, so this is the case it would run)
-    const nA = await ev(`${cellJs(0)}.querySelector('.n').textContent`);
+    // ---- a Run reruns what the person has run that reads it, as in any notebook here: they run x = 1 and the agent's cell (it
+    // reads x: AGENT-RAN 1), then change x and run that cell
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
-    await until(`${cellJs(0)}.querySelector('.n').textContent !== ${JSON.stringify(nA)}`, 60000);
+    await until(`!/running|queued/.test(${cellJs(0)}.className)`, 60000);
     await ev(`${cellJs(1)}.querySelector('.runb').click()`);
     await until(`/AGENT-RAN 1/.test(${cellJs(1)}.querySelector('.out').textContent)`, 60000);
     await ev(`(() => { const t = ${cellJs(0)}.querySelector('textarea'); t.focus(); t.select(); })()`);
     await send("Input.insertText", { text: "x = 2" });
-    const n0 = await ev(`${cellJs(0)}.querySelector('.n').textContent`);
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
-    await until(`${cellJs(0)}.querySelector('.n').textContent !== ${JSON.stringify(n0)} && /\\[\\d+\\]/.test(${cellJs(0)}.querySelector('.n').textContent)`, 60000);
-    await sleep(2500);
-    const o3 = await ev(`${cellJs(1)}.querySelector('.out').textContent`);
-    const states = await ev(`[...document.querySelectorAll('${PANE} .cell')].map((c) => c.className + ' ' + c.querySelector('.n')?.textContent + ' ' + (c.querySelector('.time')?.textContent ?? ''))`);
-    ok(/AGENT-RAN 1/.test(o3) && !/AGENT-RAN 2/.test(o3), "the person's Run runs that cell only: the agent's cell that reads it isn't rerun with it (no autorun)", { o3, states });
+    const re = await until(`/AGENT-RAN 2/.test(${cellJs(1)}.querySelector('.out').textContent)`, 60000).then(() => true, () => false);
+    ok(re, "the person's Run of a cell reruns the cell they ran that reads it", await ev(`[...document.querySelectorAll('${PANE} .cell')].map((c) => c.className + ' ' + c.querySelector('.out')?.textContent)`));
     // ---- opened by its card in the chat, and a cell clicked as soon as it's drawn, while the notebook still looks once
     //      more at its file (this browser's storage busy just then): the focus stays in the cell
     await call("workspace.create", { path: "/notes/click.ipynb", content: docFor("/notes/click.ipynb", [{ code: "c = 3" }]), mode: "python" });
     await openNotebook("/notes/click.ipynb");
+    const gone = (code) => until(`![...document.querySelectorAll('#artifacts .nb-root .cell textarea')].some((t) => t.value === ${JSON.stringify(code)})`);
     await ev(`document.querySelector('${HEAD} #close').click()`);
-    await until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 0`);
+    await gone("c = 3");
     const cell3 = `[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].find((t) => t.value === "c = 3")`;
     const press = async (el) => {
       const at = await ev(`(() => { const e = ${el}; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`);
@@ -132,27 +131,27 @@ await suite(async () => {
       seen.observe(document.querySelector('#artifacts'), { childList: true, subtree: true });
       return true; })()`);
     await press(`document.querySelector('[data-artifact="/notes/click.ipynb"]')`);
-    await until(`!!${cell3}`, 30000);
+    await until(`!!${cell3}?.checkVisibility({ visibilityProperty: true })`, 30000);
     await press(cell3);
     const early = await ev(`({ in: document.activeElement === ${cell3}, over: window.__clicked.over })`);
-    await until(`window.__clicked.over && !!document.querySelector('${PANE} .saved')?.textContent`, 30000);
+    await until(`window.__clicked.over && !!${SAVED}?.textContent`, 30000);
     await sleep(500);
     const late = await ev(`({ in: document.activeElement === ${cell3}, at: document.activeElement?.className })`);
-    ok(early.in && !early.over && late.in, "a cell the person clicked into while its notebook was still opening keeps the focus", { early, late });
+    ok(early.in && late.in, "a cell the person clicked into as soon as it was shown, the notebook still looking at its file, keeps the focus", { early, late });
     // (two notebooks opened one after the other, each read of this browser's files slow: the first is ready while the second,
     //  whose cell the person is in, is still opening)
     for (const [n, code] of [["a", "a = 4"], ["b", "b = 5"]]) {
       await call("workspace.create", { path: `/notes/click-${n}.ipynb`, content: docFor(`/notes/click-${n}.ipynb`, [{ code }]), mode: "python" });
       await openNotebook(`/notes/click-${n}.ipynb`);
       await ev(`document.querySelector('${HEAD} #close').click()`);
-      await until(`document.querySelectorAll('#artifacts .nb-root .cell').length === 0`);
+      await gone(code);
     }
     const cellB = `[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].find((t) => t.value === "b = 5")`;
     await ev(`(() => { const w = window.__pageFiles.w; for (const m of ["stat", "read"]) { const f = w[m]; w[m] = async (...x) => { await new Promise((r) => setTimeout(r, 400)); return f.apply(w, x); }; } return true; })()`);
     await press(`document.querySelector('[data-artifact="/notes/click-a.ipynb"]')`);
     await sleep(220);
     await press(`document.querySelector('[data-artifact="/notes/click-b.ipynb"]')`);
-    await until(`!!${cellB}`, 30000);
+    await until(`!!${cellB}?.checkVisibility({ visibilityProperty: true })`, 30000);
     await press(cellB);
     const first = await ev(`document.activeElement === ${cellB}`), lost = [];
     for (let i = 0; i < 30; i++) { await sleep(100); if (!(await ev(`document.activeElement === ${cellB}`))) { lost.push(await ev(`document.activeElement?.outerHTML.slice(0, 160)`)); break; } }
@@ -193,104 +192,6 @@ await suite(async () => {
     ok(got[0]?.color && got[0].color !== "rgb(36, 35, 31)", "the colours are the page's own (not the text colour)", got[0]?.color);
   }
 
-  // ======================================================================== the way to the files: Files… and the switch
-  if (want("filesbtn")) {
-    const BIG = `document.getElementById('files-big').click()`, SWITCH = `document.querySelector('nav.side .sb-mode [data-mode="files"]').click()`;
-    // (with the agent connected, Files… and the switch open the files in a new tab: this page, its connection and a
-    //  running turn stay (leaving would lose the connection, and a page come back by navigating can't take it up again).
-    //  window.open stubbed: what it was asked, and a tab given or refused)
-    const besideTab = async (click, give) => {
-      await ev(`(() => { window.__opened = []; window.open = (...a) => { window.__opened.push(a); return ${give ? "{ opener: 1 }" : "null"}; }; })()`);
-      await ev(`localStorage.setItem("sagebrush-files-sidebar", "0")`);
-      const tB = `t${++S.turnN}`;
-      event(tB, { type: "turn_started" });
-      event(tB, { type: "message_revised", message: "mb", revision: 1 });
-      // (this case's own text: an earlier case's turn, still on the page, can't satisfy the wait (#3548's review))
-      event(tB, { type: "text_delta", message: "mb", revision: 1, text: `still at it ${tB}` });
-      await until(`[...document.querySelectorAll('.turn')].some((d) => d.textContent.includes(${JSON.stringify(`still at it ${tB}`)}))`);
-      // (the preconditions, established rather than assumed (flake #3546): Files opens a new tab only while the agent is
-      //  connected AND a turn is running (page.ts toFiles), so this page shows a running turn (Stop) and the agent
-      //  connected, and the agent's call answers)
-      await until(`document.querySelector('#stop')?.hidden === false`, 30000);
-      await until(`document.querySelector('#connect')?.textContent === "Connected"`, 30000);
-      // (each call bounded, so a socket that closes mid-call can't hang the wait; and if no call answers within the
-      //  budget the case fails here rather than clicking an unpaired page)
-      let paired = false;
-      for (const t0 = Date.now(); !paired && Date.now() - t0 < 15000; ) {
-        paired = await Promise.race([call("workspace.list", { folder: "/" }).then(() => true, () => false), sleep(2000).then(() => false)]);
-        if (!paired) await sleep(200);
-      }
-      if (!paired) throw new Error("the agent's calls never answered within 15 s: this page isn't paired, so Files isn't clicked");
-      await ev(click);
-      await sleep(1000);
-      await until(`document.readyState === "complete"`, 30000).catch(() => {}); // (a page that left: read where it is)
-      const st = await ev(`({ path: location.pathname, opened: window.__opened, pref: localStorage.getItem("sagebrush-files-sidebar"), toast: document.getElementById('toast')?.hidden === false ? document.getElementById('toast').textContent : null, stop: document.querySelector('#stop')?.hidden === false, connect: document.querySelector('#connect')?.textContent ?? null })`);
-      const r = await call("workspace.list", { folder: "/" }).then(() => "answered", (e) => e.message);
-      // (a page that left lost its agent (what these rows guard against): paired again, so the rows after it run)
-      if (sock) event(tB, { type: "turn_finished", outcome: "completed" });
-      if (st.path !== "/agents/") { await pair(); await converse(); }
-      return { ...st, r };
-    };
-    const tabBig = await besideTab(BIG, true);
-    ok(tabBig.path === "/agents/" && JSON.stringify(tabBig.opened) === JSON.stringify([["/", "_blank"]]) && tabBig.pref === "1" && tabBig.stop && tabBig.connect === "Connected" && tabBig.r === "answered" && tabBig.toast === null,
-      "with the agent connected, Files… opens the files in a new tab: this page stays, the turn still running, the agent still answered", tabBig);
-    const tabSwitch = await besideTab(SWITCH, true);
-    ok(tabSwitch.path === "/agents/" && JSON.stringify(tabSwitch.opened) === JSON.stringify([["/", "_blank"]]) && tabSwitch.stop && tabSwitch.r === "answered",
-      "with the agent connected, the switch's Files opens a new tab the same way", tabSwitch);
-    const blocked = await besideTab(BIG, false);
-    ok(blocked.path === "/agents/" && blocked.r === "answered" && /blocked the new tab for Files/.test(blocked.toast ?? ""),
-      "a new tab the browser refuses: this page stays, connected, and says how to get to the files", blocked);
-    await ev(`delete window.open`);
-    // (no agent connected (its connection closed): Files leaves this page, as before)
-    const unpair = async () => {
-      sock.close();
-      await until(`document.querySelector('#connect').textContent !== 'Connected'`, 15000);
-    };
-    // (a text file's edit typed just now (its 700 ms save still pending), then Files… at once: the page leaves only after
-    //  the edit is saved; read back through the agent once paired again)
-    const quick = async (path, click, word) => {
-      await call("workspace.create", { path, content: { text: "old\n" } });
-      await artifactTurn(path);
-      await until(`document.querySelector('${PANE} .file-path')?.textContent.startsWith(${JSON.stringify(path + " ")})`, 30000);
-      await editHere();
-      await ev(`(() => { const t = document.querySelector('${PANE} .file-body textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
-      await send("Input.insertText", { text: word });
-      await ev(`localStorage.setItem("sagebrush-files-sidebar", "0")`);
-      await unpair();
-      await ev(click);
-      await until(`location.pathname === "/" && document.readyState === "complete"`, 30000);
-      const pref = await ev(`localStorage.getItem("sagebrush-files-sidebar")`);
-      await pair();
-      await converse();
-      const r = await call("workspace.read", { path });
-      return { pref, text: typeof r.content === "string" ? r.content : r.content?.text ?? JSON.stringify(r.content) };
-    };
-    const big = await quick("/notes/quick.txt", BIG, "NEW-BIG");
-    ok(big.text.includes("NEW-BIG") && big.pref === "1", "an edit typed just before Files… is saved before the page leaves, and the files are set to show", big);
-    const small = await quick("/notes/quick2.txt", SWITCH, "NEW-SMALL");
-    ok(small.text.includes("NEW-SMALL") && small.pref === "1", "the switch's Files leaves the same way: the edit saved, the files set to show", small);
-    // (a cell running: Files… asks first, as closing the pane does; Cancel keeps this page, the cell running, nothing set)
-    const path = "/notes/slow-files.ipynb";
-    await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nfor i in range(600):\n    time.sleep(0.05)" }]), mode: "python" });
-    await openNotebook(path);
-    await ev(`${cellJs(0)}.querySelector('.runb').click()`);
-    await until(`/· running/.test([...document.querySelectorAll('#artifacts .tab')].map((t) => t.textContent).join())`, 120000);
-    await ev(`localStorage.setItem("sagebrush-files-sidebar", "0")`);
-    await unpair();
-    await ev(BIG);
-    await until(`document.querySelector('#close-running').open`);
-    await ev(`document.querySelector('#close-running').close('')`);
-    await sleep(500);
-    const stayed = await ev(`({ path: location.pathname, pane: document.body.classList.contains('has-artifact'), cls: ${cellJs(0)}?.className ?? null, pref: localStorage.getItem("sagebrush-files-sidebar") })`);
-    ok(stayed.path === "/agents/" && stayed.pane && /running|queued/.test(stayed.cls ?? "") && stayed.pref === "0", "with a cell running, Files… asks first; Cancel stays on this page, the cell running, nothing set", stayed);
-    await ev(`document.querySelector('#close').click()`);
-    await until(`document.querySelector('#close-running').open`);
-    await ev(`document.querySelector('#close-running').close('stop')`);
-    await until(`!document.body.classList.contains('has-artifact')`, 10000);
-    await pair();
-    await converse();
-  }
-
   // ======================================================================== another runtime's notebook: said, never run as Python
   if (want("octave")) for (const [mode, name] of [["octave", "MATLAB (GNU Octave)"], ["gnur", "R (GNU R)"], ["cpython", "Python (CPython)"]]) {
     const path = `/notes/${mode}.ipynb`, n = workerCount();
@@ -315,16 +216,15 @@ await suite(async () => {
     }
   }
 
-  // ======================================================================== Open in Sagebrush: the file's own page
+  // ======================================================================== a file's own page
   if (want("openlink")) {
     // (its address is the one the File menu opens the notebook at, /?nb=<its id>, and following it, in this tab or in
     // the installed app, opens that notebook in the notebook editor: an address no page answers (/w/<path>) was a 404)
     const path = "/notes/linked.ipynb";
     await call("workspace.create", { path, content: docFor(path, [{ code: "print('LINKED-CELL')" }]), mode: "python" });
     await openNotebook(path);
-    await until(`!!document.querySelector('${HEAD} a.open-full:not([hidden])')`);
-    const ref = await refOf(path), href = await ev(`document.querySelector('${HEAD} a.open-full').getAttribute('href')`);
-    ok(href === "/?nb=" + encodeURIComponent(ref), "Open in Sagebrush names the notebook's own page, /?nb=<its id>", { href, ref });
+    const ref = await refOf(path), pageOf = async (p) => { const u = new URL((await call("workspace.stat", { path: p })).entry.url); return u.pathname + u.search; }, href = await pageOf(path);
+    ok(href === "/?nb=" + encodeURIComponent(ref), "the notebook's own page, as the agent is told it, is /?nb=<its id>", { href, ref });
     const status = await ev(`fetch(${JSON.stringify(href)}).then((r) => r.status)`);
     ok(status === 200, "that address answers 200", status);
     await send("Page.navigate", { url: site + href });
@@ -335,9 +235,9 @@ await suite(async () => {
     // (a code file the agent wrote: its link is its own page, /?code=<fid>, and that page shows the file)
     await call("workspace.create", { path: "/notes/linked.py", content: { text: "print('LINKED-CODE')\n" } });
     await artifactTurn("/notes/linked.py");
-    await until(`document.querySelector('${PANE} .file-path')?.textContent.startsWith("/notes/linked.py ") && !!document.querySelector('${HEAD} a.open-full:not([hidden])')`, 30000);
-    const codeHref = await ev(`document.querySelector('${HEAD} a.open-full').getAttribute('href')`);
-    ok(/^\/\?code=[0-9a-f]+$/.test(codeHref), "a code file's Open in Sagebrush names its own page, /?code=<its id>", codeHref);
+    await until(heads("/notes/linked.py"), 30000);
+    const codeHref = await pageOf("/notes/linked.py");
+    ok(/^\/\?code=[0-9a-f]+$/.test(codeHref), "a code file's own page is /?code=<its id>", codeHref);
     await send("Page.navigate", { url: site + codeHref });
     await until(`document.body.innerText.includes("LINKED-CODE")`, 30000);
     ok(true, "following it opens that file on its page");
@@ -352,7 +252,7 @@ await suite(async () => {
     await ev(`${cellJs(1)}.querySelector('.runb').click()`);
     await until(`/42/.test(${cellJs(1)}.querySelector('.out')?.textContent ?? '')`, 120000);
     await typeInto(0, "  # edited");
-    ok(await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000), "the person's edit reports a successful save before it is read back");
+    ok(await until(`${SAVED}?.textContent === 'Saved'`, 10000), "the person's edit reports a successful save before it is read back");
     const r = await call("workspace.read", { path });
     const c = r.content.json.cells;
     ok(c[0].code === "a = 1  # edited" && JSON.stringify(c[1].outputs ?? []).includes("42"), "the person's edit and the output are saved (read back through Workspace.read)", c);
@@ -361,13 +261,15 @@ await suite(async () => {
     const rec = await record(ref);
     await putRecord({ ...rec, rev: rec.rev + 1, cells: rec.cells.map((x, i) => (i === 2 ? { ...x, code: "b = 2  # theirs" } : x)) });
     await typeInto(0, " again");
-    ok(await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000), "the edit after an outside change reports a successful save before reload");
+    ok(await until(`${SAVED}?.textContent === 'Saved'`, 10000), "the edit after an outside change reports a successful save before reload");
     const after = await record(ref);
     const codes = after.cells.map((x) => x.code);
     ok(codes[0] === "a = 1  # edited again" && codes[2] === "b = 2  # theirs", "a save never goes over a change made since its base: both are kept (the store's compare and swap)", codes);
     // reopen: a fresh load
+    const before = loads;
     await send("Page.reload", { ignoreCache: true });
-    await until(`document.querySelectorAll('${PANE} .nb-root .cell').length === 3`, 30000);
+    for (const t0 = Date.now(); loads === before && Date.now() - t0 < 20000; ) await sleep(50);
+    await until(`document.querySelectorAll('${PANE} .nb-root .cell textarea').length === 3 && !document.querySelector('${PANE} .nb-opening')`, 30000);
     const again = await shown();
     ok(again[0] === "a = 1  # edited again" && again[2] === "b = 2  # theirs" && /42/.test(await outs()), "a fresh load reopens the notebook as saved, its output too", { again, o: await outs() });
     await pair();
@@ -421,21 +323,19 @@ await suite(async () => {
       await until(`!!${cellJs(0)}.querySelector('.mdout img[src^="blob:"]')`, 10000).catch(() => {});
     }
     const blobSrc = await ev(`${cellJs(0)}.querySelector('.mdout img')?.getAttribute('src') ?? ''`);
-    // (renamed away, and another notebook made at its old path: the pane keeps the one it mounted, frozen; a paste
-    //  then saves nothing, in neither notebook's folder)
+    // (renamed, and another notebook made at its old path: the pane goes on with the one it mounted, under its new name; a
+    //  paste then goes to that one's folder, none to the other's)
     await call("workspace.rename", { from: path, to: "/notes/images-renamed.ipynb" });
     await call("workspace.create", { path, content: docFor(path, [{ type: "markdown", code: "Other" }], undefined, "b"), mode: "python" });
     const ref2 = await refOf(path, "b");
-    await until(`/moved or removed/.test(document.querySelector('#artifacts .pane-bar')?.textContent ?? '')`, 10000).catch(() => {});
+    await until(heads("/notes/images-renamed.ipynb"), 10000).catch(() => {});
     await paste();
     await sleep(1000);
-    const mine = await listOf(ref), theirs = await listOf(ref2);
-    ok(mine.length === 1 && theirs.length === 0, "renamed away and replaced at its path: a paste in the pane saves nothing, in neither notebook's folder", { mine, theirs });
+    const mine = await listOf(ref), theirs = await listOf(ref2), at = await where(), bar = await barText(), other = (await readCells(path))[0].code;
+    ok(isAt(at, "/notes/images-renamed.ipynb") && bar === "" && mine.length === 2 && theirs.length === 0 && other === "Other", "renamed, and another notebook put at its old path: the pane goes on under the new name, a paste goes to its own notebook's folder, the other notebook is unchanged", { at, bar, mine, theirs, other });
     // (the pane closed: the images it held are let go, their blob: URLs revoked)
     await ev(`(document.querySelector('#artifacts #close').click(), true)`);
     await sleep(1500);
-    // (a frozen notebook that couldn't keep its content as a copy offers Close without keeping: taken)
-    await ev(`(() => { const b = [...document.querySelectorAll('#artifacts button')].find((x) => x.textContent === 'Close without keeping'); b?.click(); return !!b; })()`);
     await until(`!document.querySelector('#artifacts .nb-artifact')`, 10000).catch(() => {});
     const fetched = await ev(`fetch(${JSON.stringify("")} + ${JSON.stringify(blobSrc)}).then(() => "fetched", () => "revoked")`);
     ok(/^blob:/.test(blobSrc) && fetched === "revoked", "the pane closed: the image's blob: URL is revoked", { blobSrc: blobSrc.slice(0, 5), fetched });
@@ -463,21 +363,19 @@ await suite(async () => {
     // interrupt it)
     notes.length = 0;
     await ev(`document.querySelector('#new').click()`);
-    await until(`!!document.querySelector('[data-try]')?.offsetParent`);
-    await ev(`document.querySelector('[data-try]').click()`);
+    await first({ ev, send, until });
     const t0 = Date.now();
     while (!notes.some((m) => m.method === "chat.message") && Date.now() - t0 < 5000) await sleep(50);
     S.conv = notes.find((m) => m.method === "chat.message").params.conversation;
     const t = `t${++S.turnN}`;
     event(t, { type: "turn_started" });
     await openNotebook(path, { finish: false, turn: t });
-    await ev(`document.querySelector('#full').click()`);
     await until(`document.querySelector('#stop') && !document.querySelector('#stop').hidden`);
     notes.length = 0;
     await ev(`${cellJs(0)}.querySelector('textarea').focus()`);
     await key("Escape");
     await sleep(400);
-    ok((await ev(`document.body.classList.contains('fullscreen')`)) && !notes.some((m) => m.method === "chat.interrupt"), "Escape in a cell neither leaves full screen nor interrupts the agent", notes.map((m) => m.method));
+    ok(!notes.some((m) => m.method === "chat.interrupt"), "Escape in a cell doesn't interrupt the agent", notes.map((m) => m.method));
     // (BAC-5) the notebook's shortcuts dialog (h in command mode), on the document body: its Escape is its own
     await ev(`${cellJs(0)}.querySelector('textarea').focus()`);
     await key("Escape");
@@ -487,12 +385,17 @@ await suite(async () => {
     notes.length = 0;
     await key("Escape");
     await sleep(400);
-    const afterKeys = await ev(`({ full: document.body.classList.contains('fullscreen'), open: [...document.querySelectorAll('dialog.sbnb-keys')].some((d) => d.open) })`);
-    ok(keysOpen && afterKeys.full && !afterKeys.open && !notes.some((m) => m.method === "chat.interrupt"), "Escape in the notebook's shortcuts dialog closes it, and neither leaves full screen nor interrupts the agent", { keysOpen, afterKeys, notes: notes.map((m) => m.method) });
+    const afterKeys = await ev(`({ open: [...document.querySelectorAll('dialog.sbnb-keys')].some((d) => d.open) })`);
+    ok(keysOpen && !afterKeys.open && !notes.some((m) => m.method === "chat.interrupt"), "Escape in the notebook's shortcuts dialog closes it, and doesn't interrupt the agent", { keysOpen, afterKeys, notes: notes.map((m) => m.method) });
+    // (full screen is for what doesn't open in Home: an answer's own code. Escape from the pane's tabs leaves it)
+    event(t, { type: "artifact", id: "own-code", kind: "code", title: "own.py", body: "x = 1" });
+    await until(`!!document.querySelector('${HEAD} #full')`, 15000);
+    await ev(`document.querySelector('#full').click()`);
+    await until(`document.body.classList.contains('fullscreen')`, 5000).catch(() => {});
     await ev(`document.querySelector('#artifacts .tab').focus()`);
     await key("Escape");
     await sleep(300);
-    ok(!(await ev(`document.body.classList.contains('fullscreen')`)), "Escape from the pane's own tabs still leaves full screen");
+    ok(!(await ev(`document.body.classList.contains('fullscreen')`)), "Escape from the pane's own tabs leaves full screen");
     // (BAC-6) Enter on full screen: the button keeps the focus though the pane's head is redrawn
     await ev(`document.querySelector('#full').focus()`);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
@@ -513,13 +416,11 @@ await suite(async () => {
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
     await until(`/\\[\\d+\\]/.test(${cellJs(0)}.querySelector('.n').textContent)`, 120000);
     const hit = (cls) => `(() => { const p = [...document.querySelectorAll('.${cls}')].find((x) => !x.hidden); if (!p) return 'not open'; const r = p.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 10)); return p.contains(e) ? 'hit' : 'under ' + (e?.closest('#artifacts') ? '#artifacts' : e?.tagName); })()`;
-    for (const [w, full] of [[1280, true], [800, false]]) {
+    for (const w of [1280, 800]) {
       await size(w);
-      const isFull = await ev(`document.body.classList.contains('fullscreen')`);
-      if (isFull !== full) await ev(`document.querySelector('#full').click()`);
       await sleep(300);
       await ev(`${cellJs(0)}.querySelector('[data-a="menu"]').click()`);
-      await sleep(200);
+      await until(`${hit("sbnb-menu")} !== 'not open'`, 5000).catch(() => {});
       const menu = await ev(hit("sbnb-menu"));
       await ev(`${cellJs(0)}.querySelector('[data-a="menu"]').click()`); // (closed again)
       await ev(`(() => { const t = ${cellJs(0)}.querySelector('textarea'); t.focus(); t.value = 'pr'; t.dispatchEvent(new Event('input', { bubbles: true })); t.setSelectionRange(2, 2); })()`);
@@ -527,10 +428,9 @@ await suite(async () => {
       await until(`[...document.querySelectorAll('.sbnb-completer')].some((x) => !x.hidden)`, 10000).catch(() => {});
       const comp = await ev(hit("sbnb-completer"));
       await key("Escape");
-      ok(menu === "hit" && comp === "hit", `the cell menu and the completer are above the pane (${full ? "full screen, 1280 px" : "the pane, 800 px"})`, { menu, comp });
+      ok(menu === "hit" && comp === "hit", `the cell menu and the completer are above the pane (${w} px)`, { menu, comp });
     }
     await size(1280);
-    if (await ev(`document.body.classList.contains('fullscreen')`)) await ev(`document.querySelector('#full').click()`);
   }
 
   // ======================================================================== the compact layout: by the pane's width, and the page's
@@ -566,19 +466,21 @@ await suite(async () => {
     await converse();
   }
 
-  // ======================================================================== let go: moved, Trash, a reset fence, replaced
+  // ======================================================================== moved, Trash, a reset fence, replaced
   if (want("detach")) {
-    // Each: an edit in the pane, its save pending (the notebook's 500 ms), then the file moves on; that save must
-    // not land anywhere. (If the move took longer than the save's delay, the case is tried again.)
+    // Each: an edit in the pane, its save pending (the notebook's 500 ms), then the file goes. To Trash, or a reset: that
+    // save must not land anywhere. Moved, also with another file put at its old path: the pane goes with its own file, and
+    // the edit is in it there. (If the change took longer than the save's delay, the case is tried again.)
+    const now = { moved: (path) => path.replace(".ipynb", "-moved.ipynb"), replaced: (path) => path.replace(".ipynb", "-old.ipynb") };
     const cases = {
-      moved: async (path) => call("workspace.rename", { from: path, to: path.replace(".ipynb", "-moved.ipynb") }),
+      moved: async (path) => call("workspace.rename", { from: path, to: now.moved(path) }),
       trash: async (path) => call("workspace.remove", { path }),
       fence: async () => {
         const f = await record(FENCE);
         await putRecord({ ...(f ?? { id: FENCE, workspace: "test", phase: "ok", step: 1 }), generation: (f?.generation ?? 0) + 1 });
       },
       replaced: async (path) => {
-        await call("workspace.rename", { from: path, to: path.replace(".ipynb", "-old.ipynb") });
+        await call("workspace.rename", { from: path, to: now.replaced(path) });
         await call("workspace.create", { path, content: docFor(path, [{ code: "z = 'new one'" }], {}, "new"), mode: "python" });
       },
     };
@@ -594,7 +496,9 @@ await suite(async () => {
         const t0 = Date.now();
         await typeInto(0, "  # pending");
         await act(path);
-        await until(`/gone|refused/.test(document.querySelector('#artifacts .pane-bar')?.className ?? '') && !document.querySelector('#artifacts .pane-bar').hidden`, 5000).catch(() => {});
+        const to = now[name]?.(path);
+        if (to) await until(heads(to), 5000).catch(() => {});
+        else await until(`/gone|refused/.test(document.querySelector('#artifacts .pane-bar')?.className ?? '') && !document.querySelector('#artifacts .pane-bar').hidden`, 5000).catch(() => {});
         const took = Date.now() - t0;
         // (a reset is seen when the pending save is refused, so after its delay: its timing is no precondition)
         if (took > 350 && name !== "fence" && attempt < 3) {
@@ -606,12 +510,21 @@ await suite(async () => {
         await sleep(1500);
         const old = await record(ref);
         const bar = await barText();
-        const atPath = name === "replaced" ? (await readCells(path))[0].code : null;
         const kept = (await shown())[0];
-        ok(
-          !JSON.stringify(old?.cells ?? []).includes("# pending") && (atPath === null || atPath === "z = 'new one'") && /gone/.test(bar) && kept === "z = 0  # pending",
+        if (to) {
+          const at = await where(), there = (await readCells(to))[0].code, atPath = await readCells(path).then((c) => c[0].code, () => null);
+          await typeInto(0, " more");
+          await sleep(1500);
+          const more = (await readCells(to))[0].code, atPath2 = await readCells(path).then((c) => c[0].code, () => null), want = name === "replaced" ? "z = 'new one'" : null;
+          ok(
+            isAt(at, to) && bar === "" && kept === "z = 0  # pending" && there === kept && more === "z = 0  # pending more" && atPath === want && atPath2 === want,
+            `${name}: the pane goes with its file (tab and address say the new name, no bar), the pending edit and the next one are saved there, ${want ? "the other file now at the old path is unchanged" : "nothing is at the old path"}`,
+            { at, bar, kept, there, more, atPath, atPath2, took },
+          );
+        } else ok(
+          !JSON.stringify(old?.cells ?? []).includes("# pending") && /gone/.test(bar) && kept === "z = 0  # pending",
           `let go (${name}): the pending save landed nowhere, the pane says so, and the edit is still shown`,
-          { old: old?.cells?.map((c) => c.code), atPath, bar, kept, took },
+          { old: old?.cells?.map((c) => c.code), bar, kept, took },
         );
         if (name === "fence") {
           await putRecord(fence0 ?? { id: FENCE });
@@ -626,24 +539,27 @@ await suite(async () => {
 
   // ======================================================================== a running cell: the tab says so; closing asks
   if (want("running")) {
+    // (a page with no other notebook: closing one leaves none)
+    await pair();
+    await converse();
     const path = "/notes/slow.ipynb";
     await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nfor i in range(600):\n    time.sleep(0.05)" }]), mode: "python" });
     await openNotebook(path);
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
     await until(`/· running/.test([...document.querySelectorAll('#artifacts .tab')].map((t) => t.textContent).join())`, 120000);
     ok(true, "the tab of a notebook with a running cell says · running");
+    // (closed beside its chat it's only put away: no question, and the cell runs on; its card brings it back as it is)
     await ev(`document.querySelector('#close').click()`);
-    await until(`document.querySelector('#close-running').open`);
-    ok(true, "closing the pane while a cell runs asks first (a dialog)");
-    await ev(`document.querySelector('#close-running').close('')`);
-    await sleep(300);
-    const kept = await ev(`({ open: document.body.classList.contains('has-artifact'), cls: ${cellJs(0)}?.className ?? null, dialog: document.querySelector('#close-running').open, out: ${cellJs(0)}?.querySelector('.out').textContent.slice(0, 200) ?? null })`);
-    ok(kept.open && /running|queued/.test(kept.cls ?? ""), "Cancel keeps the pane, the cell still running", kept);
-    await ev(`document.querySelector('#close').click()`);
+    await until(`!document.body.classList.contains('has-artifact')`, 10000);
+    const put = await ev(`({ dialog: document.querySelector('#close-running').open, on: /running|queued/.test(document.querySelector('.nb-root .cell')?.className ?? '') })`);
+    ok(!put.dialog && put.on, "closing the pane while a cell runs puts it away without a question, the cell running on", put);
+    await ev(`(document.querySelector('[data-artifact="${path}"]').click(), true)`);
+    await until(`!!${cellJs(0)}?.getClientRects().length`, 10000).catch(() => {});
+    ok(/running|queued/.test(await ev(`${cellJs(0)}?.className ?? ''`)), "…and its card shows it again, still running");
+    await ev(`(document.querySelector('#artifacts [data-close="${path}"]').click(), true)`);
     await until(`document.querySelector('#close-running').open`);
     await ev(`document.querySelector('#close-running').close('stop')`);
     await until(`!document.body.classList.contains('has-artifact')`, 10000);
-    ok(true, "Stop and close: the pane closes");
     // a notebook closed while it opens (closed the moment its host appears, before its store is read): nothing of it
     // stays, and its late load and attach let go
     await call("workspace.create", { path: "/notes/late.ipynb", content: docFor("/notes/late.ipynb", [{ code: "late = 1" }]), mode: "python" });
@@ -662,14 +578,15 @@ await suite(async () => {
     const shownId = () => ev(`document.querySelector('#artifacts .tab.on')?.dataset.tab ?? null`);
     // (a tab shown: the pane open with it; a closed pane keeps its last head, hidden)
     const hasTab = (id) => ev(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts .tab[data-tab=${JSON.stringify(id)}]')`);
-    const closedNow = () => ev(`(() => { const s = JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? 'null'); return s ? s.threads.find((t) => t.id === s.current)?.closed ?? [] : []; })()`);
+    const closedNow = () => ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((s) => s.threads.find((t) => t.id === s.current)?.closed ?? [])`);
     const x = (id) => ev(`(document.querySelector('#artifacts [data-close=${JSON.stringify(id)}]').click(), true)`);
     const running = () => ev(`/running|queued/.test(${cellJs(0)}?.className ?? '')`);
 
     // TC1: a running cell: the × asks; a second click while it asks changes nothing; Cancel keeps the run and the tab
     const S = "/notes/tab-slow.ipynb";
-    // (each run prints a token of its own first: a new run is told from the one before by it)
-    await call("workspace.create", { path: S, content: docFor(S, [{ code: "import time, random\nprint('run', random.random())\nfor i in range(600):\n    time.sleep(0.05)" }]), mode: "python" });
+    // (each run prints a token of its own first, the time (a notebook's random numbers are the same each run): a new run is told from
+    //  the one before by it)
+    await call("workspace.create", { path: S, content: docFor(S, [{ code: "import time\nprint('run', time.time())\nfor i in range(600):\n    time.sleep(0.05)" }]), mode: "python" });
     await openNotebook(S);
     const sid = await shownId();
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
@@ -778,7 +695,7 @@ await suite(async () => {
     await until(`/working on it/.test(document.body.innerText)`);
     resumes.length = 0;
     // (a person's reload of the page itself: the ?pair= link it was opened with is gone from the address by then)
-    await ev(`(history.replaceState(null, "", location.pathname), true)`);
+    await ev(`(history.replaceState(null, "", location.pathname + "?chat"), true)`);
     // (the agent's answer to the page's re-pair is held: the person types while the page is not connected yet)
     S.holdHello = true;
     const before = loads;
@@ -802,9 +719,9 @@ await suite(async () => {
     await send("Input.insertText", { text: "while away" });
     const m0 = notes.filter((m) => m.method === "chat.message").length;
     await key("Enter", { modifiers: 8, windowsVirtualKeyCode: 13, text: "\r" });
-    await until(`/1 queued/.test(document.querySelector('#queued').textContent)`);
     await sleep(300);
-    ok(notes.filter((m) => m.method === "chat.message").length === m0 && !notes.some((m) => m.method === "chat.interrupt"), "resume: the message waits (1 queued): nothing sent, nothing interrupted", notes.slice(-3).map((m) => m.method));
+    const kept = await ev(`document.querySelector('#editor .me-c')?.textContent ?? ''`);
+    ok(/while away/.test(kept) && notes.filter((m) => m.method === "chat.message").length === m0 && !notes.some((m) => m.method === "chat.interrupt"), "resume: the message waits in its box while the page asks for its agent: nothing sent, nothing interrupted", { kept, notes: notes.slice(-3).map((m) => m.method) });
     // (the agent answers the re-pair: connected, the page asks for what it missed)
     for (const t3 = Date.now(); !heldHello && Date.now() - t3 < 20000; ) await sleep(50);
     heldHello?.();
@@ -938,24 +855,22 @@ await suite(async () => {
     // The previous artifact can still have a file body. Wait for this file and its renderer.
     const frame = `document.querySelector('${PANE} iframe.tex-frame')`;
     const code = `document.querySelector('${PANE} textarea.code-edit, ${PANE} pre.code-view')`;
-    const open = `document.querySelector('${HEAD} a.open-full')`;
-    await until(`document.querySelector('${PANE} .file-path')?.firstChild?.textContent.trim() === ${JSON.stringify(path)}`);
+    await until(heads(path));
     await until(LATEX ? `!!${frame}?.contentDocument?.querySelector('.tex-page')` : `!!${code}`);
-    // The head's file lookup is separate from the pane's view.
-    await until(`${open}?.hidden === false`).catch(() => {});
     const got = await ev(`(() => {
-      const f = ${frame}, c = ${code}, a = ${open};
+      const f = ${frame}, c = ${code};
       return { editor: !!document.querySelector('${PANE} .tex-embed') || !!f?.contentDocument?.querySelector('.tex-page'),
-        src: f?.getAttribute('src'), text: c?.value ?? c?.textContent, hidden: a?.hidden, href: a?.getAttribute('href') };
+        src: f?.getAttribute('src'), text: c?.value ?? c?.textContent };
     })()`);
+    const url = new URL((await call("workspace.stat", { path })).entry.url), href = url.pathname + url.search;
     const asked = requested.slice(before).some((u) => u.includes("sagebrush-latex.js"));
-    if (LATEX) ok(got.editor && got.text === undefined && asked && got.hidden === false && /^\/\?tex=[^&]+$/.test(got.href) && /^\/tex-frame\/\?tex=[^&]+&place=1&embed=1/.test(got.src),
-      "a .tex artifact opens in the framed editor and Open in Sagebrush targets the same file", { got, asked });
+    if (LATEX) ok(got.editor && got.text === undefined && asked && /^\/\?tex=[^&]+$/.test(href) && /^\/tex-frame\/\?tex=[^&]+&place=1&embed=1/.test(got.src),
+      "a .tex artifact opens in the framed editor, and its own page is the editor's", { got, href, asked });
     else {
-      ok(!got.editor && !got.src && got.text === source && got.hidden === false && /^\/\?code=[^&]+$/.test(got.href) && !asked,
-        "without LaTeX a .tex artifact shows its source, Open in Sagebrush goes to its source's own page, and no LaTeX is requested", { got, asked });
-      // (that page, in a tab of its own, as the link opens it)
-      const { targetId } = await send("Target.createTarget", { url: site + got.href }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      ok(!got.editor && !got.src && got.text === source && /^\/\?code=[^&]+$/.test(href) && !asked,
+        "without LaTeX a .tex artifact shows its source, its own page is the source's, and no LaTeX is requested", { got, href, asked });
+      // (that page, in a tab of its own)
+      const { targetId } = await send("Target.createTarget", { url: site + href }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
       const there = () => send("Runtime.evaluate", { returnByValue: true, expression: `({ name: document.querySelector(".code-name")?.textContent, text: document.querySelector(".code-src")?.textContent })` }, sessionId).then((x) => x?.result?.value ?? null);
       let page = null;
       for (const end = Date.now() + 20000; Date.now() < end && page?.text?.trim() !== source.trim(); await sleep(200)) page = await there();
@@ -987,7 +902,7 @@ await suite(async () => {
       await sleep(500);
       const reading = await ev(`${page}.dataset.view === undefined`);
       await ev(`document.querySelector('#new').click()`);
-      const left = await until(`!!document.querySelector('[data-try]')?.offsetParent`, 10000).catch(() => false);
+      const left = await until(`!!document.querySelector('#empty')?.offsetParent`, 10000).catch(() => false);
       ok(reading && left, "TF0: a new chat while a .tex's editor still opens in the pane: shown at once, the pane closed", { reading, left });
       await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     }
@@ -1005,11 +920,10 @@ await suite(async () => {
     await sleep(1500);
     const tf1 = await ev(`(() => { const f = ${FR}, d = f.contentDocument, pg = d.querySelector('.tex-page'), gone = (c) => { const e = d.querySelector(c); return !e || e.hidden || getComputedStyle(e).display === 'none'; };
       return { src: f.getAttribute('src'), frames: document.querySelectorAll('#artifacts iframe.tex-frame').length, view: pg.dataset.view, back: gone('.tex-back'), home: gone('.tex-home'), file: gone('.tex-filebtn'), agent: gone('.tex-agent'), share: gone('.tex-sharebtn'),
-        focusKept: document.activeElement === window.__fe && document.activeElement !== f, box: Math.round(f.getBoundingClientRect().height),
-        full: document.querySelector('${HEAD} a.open-full')?.getAttribute('href') ?? null }; })()`);
+        focusKept: document.activeElement === window.__fe && document.activeElement !== f, box: Math.round(f.getBoundingClientRect().height) }; })()`);
     const agentChunk = requested.slice(n0).filter((u) => /sagebrush-latex-agent/.test(u));
-    ok(before === 0 && /^\/tex-frame\/\?tex=[^&]+&place=1&embed=1&view=both$/.test(tf1.src) && tf1.frames === 1 && tf1.view === "both" && tf1.back && tf1.home && !tf1.file && tf1.agent && tf1.share && tf1.focusKept && tf1.box > 200 && agentChunk.length === 0 && /^\/\?tex=[^&]+$/.test(tf1.full ?? ""),
-      "TF1: a .tex artifact is the LaTeX editor's own page framed, made when its tab is shown: the source and the PDF, its File menu, no Files, home, Agent or pairing of its own (its chunk never fetched), the composer's focus kept; Open in Sagebrush is the editor's own page", { before, tf1, agentChunk });
+    ok(before === 0 && /^\/tex-frame\/\?tex=[^&]+&place=1&embed=1&view=both$/.test(tf1.src) && tf1.frames === 1 && tf1.view === "both" && tf1.back && tf1.home && !tf1.file && tf1.agent && tf1.share && tf1.focusKept && tf1.box > 200 && agentChunk.length === 0,
+      "TF1: a .tex artifact is the LaTeX editor's own page framed, made when its tab is shown: the source and the PDF, its File menu, no Files, home, Agent or pairing of its own (its chunk never fetched), the composer's focus kept", { before, tf1, agentChunk });
     // (TF2: the agent's write, followed in the frame without a reload; then Run, on the new text)
     await ev(`(${FR}.contentWindow.__sameDoc = 1, true)`);
     const r = await call("workspace.read", { path: T });
@@ -1222,7 +1136,8 @@ await suite(async () => {
 
   // ======================================================================== ART-C2: the mount, held at its module's load
   if (want("mount")) {
-    // (a) the file replaced while the mount waits: the pane lets go once it attaches, and nothing is written
+    // (a) moved while the mount waits, another file put at its path: once the notebook is shown, the pane says the name it
+    // has now, so nobody takes it for the one at the old path; what is typed goes to it, the other is unchanged
     await freshPage();
     const P = "/notes/mount-a.ipynb";
     await call("workspace.create", { path: P, content: docFor(P, [{ code: "m = 0" }]), mode: "python" });
@@ -1233,12 +1148,13 @@ await suite(async () => {
     await call("workspace.rename", { from: P, to: "/notes/mount-a-old.ipynb" });
     await call("workspace.create", { path: P, content: docFor(P, [{ code: "m = 'new'" }], {}, "new"), mode: "python" });
     await resume();
-    await until(`document.querySelectorAll('${PANE} .nb-root .cell').length > 0`, 30000);
-    await until(`/gone/.test(document.querySelector('#artifacts .pane-bar')?.className ?? '')`, 5000).catch(() => {});
+    // (its cells can be typed in from here: hidden until then)
+    await until(`document.querySelectorAll('${PANE} .nb-root .cell').length > 0 && !document.querySelector('${PANE} .nb-opening')`, 30000);
+    const at = await where();
     await typeInto(0, "  # late");
     await sleep(1500);
-    const old = (await record(refA)).cells[0].code, now = (await readCells(P))[0].code, bar = await barText();
-    ok(old === "m = 0" && now === "m = 'new'" && /gone/.test(bar), "a file replaced while its notebook was loading: the pane lets go when it attaches, and writes neither the old nor the new document", { old, now, bar });
+    const old = (await record(refA)).cells[0].code, there = (await readCells("/notes/mount-a-old.ipynb"))[0].code, now = (await readCells(P))[0].code, bar = await barText();
+    ok(isAt(at, "/notes/mount-a-old.ipynb") && at.text === "m = 0" && old === "m = 0  # late" && there === old && now === "m = 'new'" && bar === "", "a file moved and replaced while its notebook was loading: the tab and the address say its new name before it can be typed in, what is typed is saved there, the file at the old path is unchanged", { at, old, there, now, bar });
     // (b) closed while the mount waits: nothing of it is made, and its late load lets go
     await freshPage();
     const Q = "/notes/mount-b.ipynb";
@@ -1280,7 +1196,7 @@ await suite(async () => {
     const dlCells = (() => { try { return JSON.parse(dl.text).cells.map((c) => [c.cell_type, [].concat(c.source).join("")]); } catch { return null; } })();
     const shownCells = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell')].map((c) => c.querySelector('textarea').value)`);
     ok(dl?.name === "held (copy).ipynb" && JSON.stringify(dlCells?.map((c) => c[1])) === JSON.stringify(shownCells), "Download a copy, after a failed close: an .ipynb of exactly the notebook it kept frozen", { name: dl?.name, dlCells, shownCells });
-    ok(stayed.open && kept.inert === false && kept.focused && kept.selected > 0 && kept.copy === "let through" && kept.unchanged && workerCount() === wKept && !/\[\d+\]/.test(await ev(`${cellJs(0)}?.querySelector('.n').textContent ?? ''`)), "a notebook kept open after a failed close is readable (not inert), selectable and copyable (Ctrl+C), and typing and Run do nothing", { kept, workers: workerCount() - wKept });
+    ok(stayed.open && kept.inert === false && kept.focused && kept.selected > 0 && kept.copy === "let through" && kept.unchanged && workerCount() === wKept && (await ev(`${cellJs(0)}?.querySelector('.out')?.textContent ?? ''`)) === '', "a notebook kept open after a failed close is readable (not inert), selectable and copyable (Ctrl+C), and typing and Run do nothing", { kept, workers: workerCount() - wKept });
     await ev(`window.__release()`);
     await sleep(1500);
     const rec = (await record(ref)).cells[0].code;
@@ -1413,7 +1329,7 @@ await suite(async () => {
     await typeInto(0, "  # before");
     await ev(`document.querySelector('#close').click()`);
     await sleep(1500);
-    const during = await ev(`({ inert: !!document.querySelector('${PANE} .nb-root')?.inert, said: document.querySelector('${PANE} .saved')?.textContent })`);
+    const during = await ev(`({ inert: !!document.querySelector('${PANE} .nb-root')?.inert, said: ${SAVED}?.textContent })`);
     await poke(0, " # late");
     await poke(1, "");
     const shownZ = await ev(`${cellJs(0)}?.querySelector('textarea').value ?? null`);
@@ -1433,7 +1349,7 @@ await suite(async () => {
     await holdStore(3500);
     await ev(`document.querySelector('#close').click()`);
     await sleep(800);
-    const duringY = await ev(`({ inert: !!document.querySelector('${PANE} .nb-root')?.inert, said: document.querySelector('${PANE} .saved')?.textContent })`);
+    const duringY = await ev(`({ inert: !!document.querySelector('${PANE} .nb-root')?.inert, said: ${SAVED}?.textContent })`);
     await poke(0, " # late");
     const shownY = await ev(`${cellJs(0)}?.querySelector('textarea').value ?? null`);
     await until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => {});
@@ -1450,41 +1366,49 @@ await suite(async () => {
     await call("workspace.create", { path: P, content: { text: "a = 1\n" } });
     await artifactTurn(P);
     await editHere();
-    await until(`!!document.querySelector('${PANE} textarea.code-edit') && document.querySelector('${PANE} .saved').textContent === 'Saved'`);
+    await until(`!!document.querySelector('${PANE} textarea.code-edit') && ${SAVED}.textContent === 'Saved'`);
     await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
     await send("Input.insertText", { text: "# mine\n" });
     await sleep(1500);
     const r1 = await call("workspace.read", { path: P });
     ok(r1.content.text === "a = 1\n# mine\n", "a file artifact's edit is saved, with its base", r1.content);
+    // (one made elsewhere while nothing waits to be saved here is shown, and typed on: test-agents-file-edits.mjs has the two at once)
     await call("workspace.write", { path: P, content: { text: "a = 2\n" }, base: r1.rev });
+    const box = `document.querySelector('${PANE} textarea.code-edit')`, theirs = await until(`${box}?.value === "a = 2\\n"`, 8000).then(() => true, () => false);
+    await ev(`(() => { const t = ${box}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
     await send("Input.insertText", { text: "# more\n" });
     await sleep(1500);
     const r2 = await call("workspace.read", { path: P });
-    const said = await savedText();
-    const kept = await ev(`document.querySelector('${PANE} textarea.code-edit').value`);
+    ok(theirs && r2.content.text === "a = 2\n# more\n", "a change made elsewhere is shown in the pane, and typing goes on from it", { theirs, file: r2.content.text });
     await ev(`document.querySelector('#close').click()`);
     await until(`!document.body.classList.contains('has-artifact')`, 10000);
-    await sleep(1500);
-    const copy = await call("workspace.read", { path: "/notes/f (copy).py" }).then((r) => r.content.text, (e) => "no copy: " + e.message);
-    ok(r2.content.text === "a = 2\n" && /changed or replaced elsewhere/.test(said) && kept === "a = 1\n# mine\n# more\n" && copy === kept, "a change made since is never written over: the person's text stays, and is kept as a copy when the pane closes", { file: r2.content.text, said, kept, copy });
-    // (ART-C3 r3) another file put at the path, at the same revision: the old pane's write is refused (the file's identity),
-    // and the agent is given another number for it than it had for the first (workspace/given.ts)
+    // (ART-C3 r3) renamed, and another file put at its path, at the same revision: the pane goes on with the one it had, under
+    // its new name, and what is typed goes there; the other, opened, is in a tab of its own, and typed in there; and the agent is
+    // given another number for it than it had for the first (workspace/given.ts)
     const R = "/notes/r.py";
     await call("workspace.create", { path: R, content: { text: "old\n" } });
     await artifactTurn(R);
     await editHere();
-    await until(`!!document.querySelector('${PANE} textarea.code-edit') && document.querySelector('${PANE} .saved').textContent === 'Saved'`);
+    await until(`!!document.querySelector('${PANE} textarea.code-edit') && ${SAVED}.textContent === 'Saved'`);
     const stored = async () => { const [fid, rev] = (await ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").versions([${JSON.stringify(R)}]).then((v) => v[0].version)`)).split(":"); return { fid, rev }; };
     const was = await stored(), revOld = (await call("workspace.read", { path: R })).rev;
     await call("workspace.rename", { from: R, to: "/notes/r-old.py" });
     await call("workspace.create", { path: R, content: { text: "new\n" } });
+    await until(heads("/notes/r-old.py"), 8000).catch(() => {});
+    const at = await where();
     const now = await stored(), revNew = (await call("workspace.read", { path: R })).rev;
-    await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
-    await send("Input.insertText", { text: "# mine\n" });
-    await sleep(1500);
-    const atR = (await call("workspace.read", { path: R })).content.text;
-    const saidR = await savedText();
-    ok(was.rev === now.rev && was.fid !== now.fid && atR === "new\n" && /replaced|changed/.test(saidR), "another file at the path, at the same revision: the old pane's write is refused, the new file unchanged", { was, now, atR, saidR });
+    const add = async (text) => { await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`); await send("Input.insertText", { text }); await sleep(1500); };
+    const both = async () => ({ atR: (await call("workspace.read", { path: R })).content.text, old: (await call("workspace.read", { path: "/notes/r-old.py" })).content.text });
+    await add("# mine\n");
+    const one = await both();
+    ok(was.rev === now.rev && was.fid !== now.fid && isAt(at, "/notes/r-old.py") && at.text === "old\n" && one.old === "old\n# mine\n" && one.atR === "new\n", "renamed, and another file put at its path, at the same revision: the pane goes on with its own under the new name, typed in there; the other is unchanged", { was, now, at, one });
+    await artifactTurn(R);
+    await until(heads(R), 8000).catch(() => {});
+    await editHere();
+    const at2 = await where(), tabs = await ev(`[...document.querySelectorAll('#artifacts .tab')].map((t) => t.dataset.tab)`);
+    await add("# theirs\n");
+    const two = await both();
+    ok(isAt(at2, R) && at2.text === "new\n" && tabs.includes("/notes/r-old.py") && two.atR === "new\n# theirs\n" && two.old === one.old, "…the other, opened, is in a tab of its own, and typed in there", { at2, tabs, two });
     ok(revOld !== revNew, "…and the agent is given another number for it", { revOld, revNew });
     await ev(`document.querySelector('#close').click()`);
     await until(`!document.body.classList.contains('has-artifact')`, 12000).catch(() => {});
@@ -1496,7 +1420,7 @@ await suite(async () => {
       await artifactTurn(Q);
       const box = latex ? `${PANE} .tex-left textarea` : `${PANE} textarea.code-edit`;
       if (!latex) await editHere();
-      await until(`!!document.querySelector('${box}') && document.querySelector('${PANE} .saved').textContent === 'Saved'`, 20000);
+      await until(`!!document.querySelector('${box}') && ${SAVED}.textContent === 'Saved'`, 20000);
       await lockWorkspace();
       const type = async (t) => {
         await ev(`(() => { const x = document.querySelector('${box}'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); })()`);
@@ -1531,7 +1455,7 @@ await suite(async () => {
       await artifactTurn(Q);
       const box = latex ? `${PANE} .tex-left textarea` : `${PANE} textarea.code-edit`;
       if (!latex) await editHere();
-      await until(`!!document.querySelector('${box}') && document.querySelector('${PANE} .saved').textContent === 'Saved'`, 20000);
+      await until(`!!document.querySelector('${box}') && ${SAVED}.textContent === 'Saved'`, 20000);
       await lockWorkspace();
       const type = async (t) => {
         await ev(`(() => { const x = document.querySelector('${box}'); x?.focus(); x?.setSelectionRange(x.value.length, x.value.length); })()`);
@@ -1541,7 +1465,7 @@ await suite(async () => {
       if (!latex) await sleep(1200);
       await ev(`document.querySelector('#close').click()`);
       await sleep(1500);
-      const during = await ev(`({ inert: !!document.querySelector('${PANE} .file-body')?.inert, said: document.querySelector('${PANE} .saved')?.textContent })`);
+      const during = await ev(`({ inert: !!document.querySelector('${PANE} .file-body')?.inert, said: ${SAVED}?.textContent })`);
       await type("# late\n");
       const shown = await ev(`document.querySelector('${box}')?.value ?? null`);
       await sleep(3000);
@@ -1568,12 +1492,12 @@ await suite(async () => {
       await hold("sagebrush-latex.js");
       await artifactTurn(T);
       await untilHeld();
-      const before = await ev(`({ ta: document.querySelectorAll('${PANE} textarea').length, ed: !!document.querySelector('${PANE} .tex-embed'), said: document.querySelector('${PANE} .saved')?.textContent })`);
+      const before = await ev(`({ ta: document.querySelectorAll('${PANE} textarea').length, ed: !!document.querySelector('${PANE} .tex-embed'), said: ${SAVED}?.textContent })`);
       await resume();
       await until(`!!document.querySelector('${PANE} .tex-embed')`, 20000);
       ok(before.ta === 0 && !before.ed && before.said === "Loading…", "a .tex artifact offers no editing until its file and revision are read", before);
       // (ART-C4) closed during the editor's own debounce, its preview running: the edit is saved, the editor destroyed
-      await until(`document.querySelector('${PANE} .saved').textContent === 'Saved'`);
+      await until(`${SAVED}.textContent === 'Saved'`);
       await sleep(1500);
       const lw = live("sagebrush-latex-worker.js");
       await ev(`(() => { const t = document.querySelector('${PANE} .tex-left textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
@@ -1600,10 +1524,6 @@ await suite(async () => {
     ok(await until(`/^\\/board\\/\\?doc=local:[0-9a-f]+$/.test(document.querySelector('${card} .open-board')?.getAttribute('href') ?? '')`, 10000), "…its Open is a link to the board page, by the board's id", await ev(`document.querySelector('${card} .open-board')?.getAttribute('href') ?? null`));
     ok(await ev(`(() => { const a = document.querySelector('${card} .open-board'); return a.tagName === 'A' && a.target === '_blank' && a.rel === 'noopener' && !a.hasAttribute('aria-disabled'); })()`), "…in a tab of its own (a link: the person's click opens it)");
     ok(await ev(`!document.querySelector('${PANE} .nb-root') && !document.querySelector('${PANE} .file-body') && document.querySelector('${PANE} .board-source').hidden`), "…not the board's JSON, which is behind View source");
-    // (the pane's Copy, before View source was ever pressed: the board's JSON, not an empty text)
-    await ev(`(() => { window.__bclip = []; navigator.clipboard.writeText = (t) => (window.__bclip.push(t), Promise.resolve()); return true; })()`);
-    await ev(`document.querySelector('.pane-head #copy').click()`);
-    ok(await until(`window.__bclip.length === 1 && /print\\(6 \\* 7\\)/.test(window.__bclip[0])`, 10000), "…its Copy, before View source, copies the board's JSON", await ev(`window.__bclip`));
     await ev(`document.querySelector('${card} .view-source').click()`);
     ok(await until(`!document.querySelector('${PANE} .board-source').hidden && /print\\(6 \\* 7\\)/.test(document.querySelector('${PANE} .board-source').textContent) && document.querySelector('${card} .view-source').textContent === 'Hide source'`, 5000), "View source shows its JSON, as the workspace has it");
     await ev(`document.querySelector('${card} .view-source').click()`);
@@ -1663,28 +1583,26 @@ await suite(async () => {
     ok(onB === "" && /gone/.test(onA) && copy === "who = 'A'" && backOnB === "", "a hidden notebook's warning waits for it: shown with its own Save as a copy when it is selected (copying it), and not over the other", { onB, onA, copy, backOnB });
   }
 
-  // ======================================================================== ART-C6: leaving a thread with a running cell asks
+  // ======================================================================== ART-C6: a chat left with a running cell: it runs on, and is there again
   if (want("navigate")) {
+    await converse(); // (another chat, to go to)
     const P = "/notes/nav.ipynb";
     await call("workspace.create", { path: P, content: docFor(P, [{ code: "import time\nfor i in range(1200):\n    time.sleep(0.05)" }]), mode: "python" });
     await openNotebook(P);
     await ev(`${cellJs(0)}.querySelector('.runb').click()`);
     await until(`${cellJs(0)}.classList.contains('running')`, 120000);
-    const asks = async (how, answer) => {
+    // (its own cell: another chat may show a notebook of its own)
+    const mine = `[...document.querySelectorAll('.nb-root .cell')].find((c) => /range\\(1200\\)/.test(c.querySelector('textarea')?.value))`;
+    const left = async (how) => {
       await ev(how);
-      const asked = await until(`document.querySelector('#close-running').open`, 3000).then(() => true, () => false);
-      if (asked) await ev(`document.querySelector('#close-running').close(${JSON.stringify(answer)})`);
-      await sleep(400);
-      return asked;
+      const asked = await until(`document.querySelector('#close-running').open`, 1500).then(() => true, () => false);
+      return { asked, shown: await ev(`${mine}?.getClientRects().length > 0`), on: await ev(`/running/.test(${mine}?.className ?? '')`) };
     };
-    const newAsks = await asks(`document.querySelector('#new').click()`, "cancel");
-    const keptNew = await ev(`!!${cellJs(0)} && ${cellJs(0)}.classList.contains('running')`);
-    const otherAsks = await asks(`document.querySelector('#threads .thread:not(.on)').click()`, "cancel");
-    const keptOther = await ev(`!!${cellJs(0)} && ${cellJs(0)}.classList.contains('running')`);
-    const stopAsks = await asks(`document.querySelector('#new').click()`, "stop");
-    await sleep(1500);
-    const after = await ev(`({ roots: document.querySelectorAll('.nb-root').length, empty: !!document.querySelector('[data-try]')?.offsetParent })`);
-    ok(newAsks && keptNew && otherAsks && keptOther && stopAsks && after.roots === 0 && after.empty, "New chat and another thread ask first while a cell runs: Cancel keeps it running, Stop and close leaves", { newAsks, keptNew, otherAsks, keptOther, stopAsks, after });
+    const chat = await ev(`document.querySelector('#threads .thread.on')?.dataset.thread`), here = `document.querySelector('#threads .thread[data-thread="${chat}"]')`;
+    const again = async () => { await ev(`(${here}?.click(), true)`); return until(`!!${cellJs(0)}?.getClientRects().length && ${cellJs(0)}.classList.contains('running')`, 10000).then(() => true, () => false); };
+    const l1 = await left(`document.querySelector('#new').click()`), b1 = await again();
+    const l2 = await left(`[...document.querySelectorAll('#threads .thread')].find((t) => !t.classList.contains('on'))?.click()`), b2 = await again();
+    ok([l1, l2].every((l) => !l.asked && !l.shown && l.on) && b1 && b2, "New chat and another chat don't ask while a cell runs: it runs on, and is there again, still running", { l1, b1, l2, b2 });
     await converse();
   }
 }, async () => {

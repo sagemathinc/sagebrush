@@ -6,7 +6,7 @@
 // into a folder, and across places (into a stand-in machine registered in the page's own registry); a drag onto a
 // folder (moved; copied with Ctrl), and the tree's drag type from anywhere but this tree or another tab of this site
 // (that one drag's mark, each item checked) doing nothing; Copy address (the canonical browser:/… address); hidden files hidden until shown;
-// a large folder drawn by the rows in view; Upload. The classic UI (?ui=classic) keeps its file browser, no tree.
+// a large folder drawn by the rows in view; Upload.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-files-tree.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -101,7 +101,7 @@ try {
   await fresh("&ui=next");
   await until(`!!${placeRow()}`, 20000);
   ok("FT-place", await ev(`${placeRow()}.getAttribute('aria-expanded') === 'true' && /This browser/.test(${placeRow()}.textContent)`), "This browser is a place of the tree, open the first time it's seen");
-  ok("FT-no-classic", await ev(`!document.querySelector('#side-files-body .sbfiles')`), "the next UI's Files is the tree, not the classic file browser");
+  ok("FT-no-classic", await ev(`!document.querySelector('#side-files-body .sbfiles')`), "Files is the tree, not the notebook page's file browser");
 
   // ---- a place's heading: its dot beside its name, its buttons on the same line, and nothing below moves as they show
   {
@@ -607,12 +607,6 @@ try {
   await ev(`(document.querySelector("#brand").click(), true)`);
   ok("FT-rename-home", await until(`!!document.querySelector('#artifacts .tab-wrap.on [data-tab="/homelier.md"]') && [...document.querySelectorAll('#artifacts h1')].some((h) => h.textContent.trim() === "Homely")`, 10000).catch(() => false), "open in Home and renamed while a chat is shown: Home shows it still", await ev(`[location.href, [...document.querySelectorAll('#artifacts [data-tab]')].map((t) => t.dataset.tab)]`));
   ok("FT-back-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
-
-  // ---- the classic UI: its file browser, as before; no tree
-  await fresh("&ui=classic");
-  await until(`!!document.querySelector('#side-files-body .sbfiles')`, 20000);
-  ok("FT-classic", (await ev(`document.querySelectorAll('#side-files-body .ft-row').length`)) === 0, "the classic UI: the file browser, no tree");
-  ok("FT-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

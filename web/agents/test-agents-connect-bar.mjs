@@ -1,9 +1,9 @@
 // ci: web-runner order=167 runner=bun chrome
 // Connecting an agent on the Agents page and the bar that says what it may do, in headless Chromium on the built page
-// (SAGEBRUSH_AGENTS=1), old and new: the Connect dialog has the one way there is (the link an agent gives), and from the
+// (SAGEBRUSH_AGENTS=1): the Connect dialog has the one way there is (the link an agent gives), and from the
 // page's load to Revoke and a reload it asks the site nothing of the remotes' service (/api/remote). Once allowed, what
 // the agent may do is a small icon in the message box's row, whose menu opens above it, by mouse and by keyboard, and at
-// a phone's width. The classic page shows every example message in a new chat. And in Safari, where Connect only says why
+// a phone's width. And in Safari, where Connect only says why
 // it can't, closing that puts the focus back on the button by Send.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-connect-bar.mjs
 import { spawn } from "node:child_process";
@@ -12,7 +12,7 @@ import { check } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { SAFARI } from "../workspace/agent-ui.ts";
 import { BAR_CLEAR } from "../workspace/agent-bar-check.mjs";
-import { browser, fakeAgent, pair } from "./a14-cases.mjs";
+import { browser, fakeAgent, first, pair } from "./a14-cases.mjs";
 
 const SAFARI_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15";
 const { ok, done } = check("agents-connect-bar");
@@ -21,7 +21,7 @@ const port = await startServe(() => (dist = spawn("python3", [join(import.meta.d
 const site = `http://127.0.0.1:${port}`;
 const B = await browser();
 try {
-  for (const ui of ["classic", "next"]) {
+  {
     const P = await B.tab(), asked = [], sockets = [];
     B.handlers.add((m) => {
       if (m.sessionId !== P.sessionId) return;
@@ -30,10 +30,10 @@ try {
     });
     await P.send("Network.enable");
     const seen = async (expr, ms = 5000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
-    const say = (what) => `${ui}: ${what}`;
+    const say = (what) => what;
 
     // ---- the Connect dialog: one way, an agent's link
-    await P.navigate(`${site}/agents/?ui=${ui}&chat`);
+    await P.navigate(`${site}/agents/?chat`);
     // (pressed until it opens: the button is the page's once its workspace is open)
     await P.until(`[...document.querySelectorAll(".sbag-dlg h2")].some((h) => h.textContent === "Connect an agent") || (document.querySelector("#connect").click(), false)`);
     // (whatever the dialog asks for as it opens is asked by then)
@@ -79,10 +79,7 @@ try {
 
       // ---- a chat with it
       await P.ev(`(document.querySelector("#new").click(), true)`);
-      // (every one, by checkVisibility with visibility and opacity: a hidden one would still take the click below)
-      const tries = `[...document.querySelectorAll("[data-try]")].map((x) => x.checkVisibility({ visibilityProperty: true, opacityProperty: true }))`;
-      if (ui === "classic") ok(await seen(`((b) => b.length > 0 && b.every(Boolean))(${tries})`), say("a new chat shows its example messages, every one"), await P.ev(tries));
-      await P.ev(`(document.querySelector("[data-try]").click(), true)`);
+      await first(P);
       await P.until(`document.querySelectorAll(".turn").length > 0 && document.querySelector("#stop").hidden`);
       await P.ev(`new Promise((r) => setTimeout(r, 500))`); // (the chats are saved 300 ms after a change)
 
