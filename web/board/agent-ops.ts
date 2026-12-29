@@ -28,8 +28,19 @@ export function parseBoard(text: string): Json {
   let d: any;
   try { d = JSON.parse(text); } catch { no("it isn't a whiteboard as it is now (its JSON doesn't parse)"); }
   if (!isBoard(d)) no("it isn't a whiteboard as it is now");
-  // (a number with more digits than a number here holds: written back it would be another)
-  for (const [t] of text.replace(/"(?:[^"\\]|\\.)*"/g, '""').matchAll(/-?\d[\d.eE+-]{15,}/g)) {
+  // JSON.parse already checked the syntax. Walk past strings (including escaped quotes) without
+  // putting a long note or picture on the regular expression engine's stack.
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') {
+      while (++i < text.length && text[i] !== '"') if (text[i] === "\\") i++;
+      continue;
+    }
+    if (text[i] !== "-" && (text[i] < "0" || text[i] > "9")) continue;
+    const start = i;
+    while (i + 1 < text.length && /[\d.eE+-]/.test(text[i + 1])) i++;
+    if (i - start < 15) continue;
+    // (a number with more digits than a number here holds: written back it would be another)
+    const t = text.slice(start, i + 1);
     const digits = (x: string) => x.replace(/[eE].*$/, "").replace(/[-.]/g, "").replace(/^0+|0+$/g, "");
     if (digits(t) !== digits(String(Number(t))) && digits(t).length > 17) no(`it has a number that can't be kept exactly (${t.slice(0, 40)}), so it isn't changed here`);
   }
@@ -88,16 +99,33 @@ function pageAt(d: Json, v: unknown): number | undefined {
 }
 type Found = { at?: At; arrow?: Json; id: string; page: number };
 function find(d: Json, id: unknown, page?: unknown): Found {
-  const want = String(id ?? "").trim().replace(/^\[(.*)\]$/, "$1").replace(/\s*->\s*/, "->"), only = pageAt(d, page), out: Found[] = [];
-  if (!want) no("give id, as whiteboard_read shows it");
+  return findAll(d, [id], page)[0];
+}
+/** One pass for all the ids in a request. As for a single item, a node takes precedence over an arrow. */
+function findAll(d: Json, ids: unknown[], page?: unknown): Found[] {
+  const wants = ids.map((id) => String(id ?? "").trim().replace(/^\[(.*)\]$/, "$1").replace(/\s*->\s*/, "->")), only = pageAt(d, page);
+  const hits = new Map<string, Found[]>(wants.map((id) => [id, []]));
   pagesOf(d).forEach((p, i) => {
     if (only !== undefined && i !== only) return;
-    for (const at of items(p, i)) if (String(at.n.id) === want) out.push({ at, id: want, page: i });
+    for (const at of items(p, i)) {
+      const id = String(at.n.id);
+      hits.get(id)?.push({ at, id, page: i });
+    }
   });
-  if (!out.length) pagesOf(d).forEach((p, i) => { if (only === undefined || i === only) for (const a of arrows(p)) if (a.id === want) out.push({ arrow: a.e, id: want, page: i }); });
-  if (out.length > 1) no(`[${want}] is on pages ${out.map((x) => x.page + 1).join(" and ")}: give page too`);
-  if (!out.length) no(`there's no item [${want}] (someone may have deleted it). The items there now: ${some(pagesOf(d).flatMap((p, i) => (only === undefined || i === only ? [...items(p, i)].map((x) => `[${x.n.id}]`) : [])), 40) || "none"}`);
-  return out[0];
+  if (wants.some((id) => !hits.get(id)!.length)) pagesOf(d).forEach((p, i) => {
+    if (only !== undefined && i !== only) return;
+    for (const { e, id } of arrows(p)) {
+      const out = hits.get(id);
+      if (out && !out[0]?.at) out.push({ arrow: e, id, page: i });
+    }
+  });
+  return wants.map((want) => {
+    const out = hits.get(want)!;
+    if (!want) no("give id, as whiteboard_read shows it");
+    if (out.length > 1) no(`[${want}] is on pages ${out.map((x) => x.page + 1).join(" and ")}: give page too`);
+    if (!out.length) no(`there's no item [${want}] (someone may have deleted it). The items there now: ${some(pagesOf(d).flatMap((p, i) => (only === undefined || i === only ? [...items(p, i)].map((x) => `[${x.n.id}]`) : [])), 40) || "none"}`);
+    return out[0];
+  });
 }
 /** `id` where a place in a frame may be; "" and "none": the page itself. */
 function frameOf(d: Json, v: unknown, page?: unknown): At | null | undefined {
@@ -299,29 +327,44 @@ export function deleteFrom(d: Json, a: Args, seen: Seen): Done {
   const all = a.with_contents === true || a.with_contents === "true", said: string[] = [], lines: string[] = [];
   let tour = 0;
   // (all found and allowed before any goes)
-  const found = [...new Set(ids.map(String))].map((id) => find(d, id, a.page)), gone = new Map<number, Set<string>>();
-  for (const f of found) {
-    const inside = f.at?.n.kind === "group" ? [...items({}, f.page, f.at.n.children ?? [])] : [];
-    if (inside.length && !all) no(`frame [${f.id}] has ${s(inside.length, "item")} in it (${some(inside.map((x) => `[${x.n.id}]`))}): give with_contents true to delete them too, or move them out first (whiteboard_change, in "")`);
-    const nodes = f.arrow ? [] : [f.at!.n, ...inside.map((x) => x.n)], out = new Set(nodes.map((n) => String(n.id)));
-    // (each text that goes: the items', and their arrows')
-    const texts: [Json, unknown][] = [...nodes.map((n): [Json, unknown] => [n, n.id]), ...arrows(pagesOf(d)[f.page]).filter((l) => l.id === f.id && f.arrow || out.has(String(l.e.from)) || out.has(String(l.e.to))).map((l): [Json, unknown] => [l.e, l.id])];
-    for (const [n, id] of texts) for (const k of TEXTS) if (has(n, k) && !seen.has(key(id, k, n[k])) && !seen.has(key(id, k, n[k], "cut "))) {
+  const found = findAll(d, [...new Set(ids.map(String))], a.page), gone = new Map<number, Set<string>>();
+  const removed = new Set<Json>(), lists = new Set<Json[]>(), pages = pagesOf(d);
+  function requireSeen(n: Json, id: unknown) {
+    for (const k of TEXTS) if (has(n, k) && !seen.has(key(id, k, n[k])) && !seen.has(key(id, k, n[k], "cut "))) {
       seen.add(key(id, k, n[k], "cut "));
       no(`you haven't read [${id}] as it is now (someone may have changed it). Its ${k} is:\n${n[k].slice(0, ITEM_MAX)}${n[k].length > ITEM_MAX ? "…" : ""}\nIf it should still go, delete it again`);
     }
-    if (nodes.length) gone.set(f.page, new Set([...(gone.get(f.page) ?? []), ...out]));
-    said.push(f.arrow ? `arrow [${f.id}]` : `${named(f.at!.n)}${inside.length ? ` and the ${s(inside.length, "item")} in it` : ""}`);
   }
   for (const f of found) {
-    const p = pagesOf(d)[f.page];
-    if (f.arrow) p.edges = p.edges.filter((e: Json) => e !== f.arrow);
-    // (its list, in case the frame it was in went first)
-    else { const i = f.at!.list.indexOf(f.at!.n); if (i >= 0) f.at!.list.splice(i, 1); }
+    if (f.arrow) {
+      requireSeen(f.arrow, f.id);
+      removed.add(f.arrow); lists.add(pages[f.page].edges);
+      said.push(`arrow [${f.id}]`);
+      continue;
+    }
+    const inside = f.at?.n.kind === "group" ? [...items({}, f.page, f.at.n.children ?? [])] : [];
+    if (inside.length && !all) no(`frame [${f.id}] has ${s(inside.length, "item")} in it (${some(inside.map((x) => `[${x.n.id}]`))}): give with_contents true to delete them too, or move them out first (whiteboard_change, in "")`);
+    const g = gone.get(f.page) ?? new Set<string>();
+    gone.set(f.page, g);
+    for (const { n } of [f.at!, ...inside]) { requireSeen(n, n.id); g.add(String(n.id)); }
+    removed.add(f.at!.n); lists.add(f.at!.list);
+    said.push(`${named(f.at!.n)}${inside.length ? ` and the ${s(inside.length, "item")} in it` : ""}`);
+  }
+  // Check the arrows that go with the nodes while all still have their original ids.
+  for (const [i, g] of gone) for (const { e, id } of arrows(pages[i])) {
+    if (removed.has(e) || !(g.has(String(e.from)) || g.has(String(e.to)))) continue;
+    requireSeen(e, id);
+    removed.add(e); lists.add(pages[i].edges);
+    lines.push(`${e.from}->${e.to}`);
+  }
+  // Compact each affected list once, preserving the order of the survivors.
+  for (const list of lists) {
+    let keep = 0;
+    for (const n of list) if (!removed.has(n)) list[keep++] = n;
+    list.length = keep;
   }
   for (const [i, g] of gone) {
-    const p = pagesOf(d)[i];
-    if (Array.isArray(p.edges)) p.edges = p.edges.filter((e: Json) => { const cut = !!e && (g.has(String(e.from)) || g.has(String(e.to))); if (cut) lines.push(`${e.from}->${e.to}`); return !cut; });
+    const p = pages[i];
     // (the tour's steps, as the editor's own Delete leaves them)
     if (Array.isArray(p.steps)) p.steps = p.steps.map((t: Json) => (Array.isArray(t?.focus) && t.focus.some((x: unknown) => g.has(String(x))) ? (tour++, { ...t, focus: t.focus.filter((x: unknown) => !g.has(String(x))) }) : t)).filter((t: Json) => !(typeof t?.focus === "string" && g.has(t.focus) && ++tour));
     check(d, i);

@@ -6,6 +6,7 @@
 // and the board always opens.   bun web/agents/om/test-om-whiteboard.mjs   (SEEDS=n, SEED=one)
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, missedNotice } from "./file-tools.ts";
 import * as whiteboards from "./whiteboard-tools.ts";
+import { deleteFrom, parseBoard } from "../../board/agent-ops.ts";
 import { cleanDoc, layout, pageView } from "../../board/doc.ts";
 import { takeIn } from "../../board/take.ts";
 import { RESULT_MAX } from "./harness.ts";
@@ -75,6 +76,23 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(c.isError && /on pages 1 and 2: give page/.test(c.text), "an id on two pages: asked which", c.text);
   c = await T("change", { id: "b", text: "wasp" });
   ok(!c.isError && get().pages[1].nodes[1].text === "wasp", "an id on one page is found there", c.text);
+}
+// ---- large boards
+{
+  const text = 'a "quote" ' + "9".repeat(10 * 1024 * 1024) + "\\", source = JSON.stringify({ nodes: [{ id: "n", text }] });
+  let kept = false, refused = false;
+  try { kept = parseBoard(source).nodes[0].text === text; } catch {}
+  try { parseBoard(source.slice(0, -1) + ',"extra":123456789012345678901}'); } catch (e) { refused = /exactly \(123456789012345678901\)/.test(e.message); }
+  ok(kept && refused, "a 10 MiB string stays intact and a number just after it is still checked", { kept, refused });
+}
+{
+  // Count visits, independent of the speed of the machine.
+  let visits = 0;
+  const nodes = Array.from({ length: 5000 }, (_, i) => ({ get id() { visits++; return String(i); }, x: i, y: 0 }));
+  const ids = Array.from({ length: 2500 }, (_, i) => String(2 * i)), d = { nodes, edges: [{ from: "0", to: "1" }, { from: "1", to: "3" }] };
+  deleteFrom(d, { ids }, new Set());
+  ok(d.nodes.length === 2500 && d.nodes.every((n, i) => n.id === String(2 * i + 1)) && d.edges.length === 1 && d.edges[0].from === "1" &&
+    visits < 20 * 5000, "deleting 2500 of 5000 items looks up their ids in a few passes", { visits });
 }
 // ---- add, change, move, delete
 {
