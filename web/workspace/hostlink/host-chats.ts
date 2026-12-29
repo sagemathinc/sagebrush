@@ -578,6 +578,8 @@ export class HostChats {
     // (shown at once; its own event from the host then says where it goes)
     if (this.show(p)) this.on.change?.(conversation);
     p.going = true;
+    // (one in doubt says so, and isn't offered to be sent again meanwhile)
+    if (p.doubt) this.on.change?.(conversation);
     p.place = place; p.n = place.n;
     // (…but looks anew at who is before it)
     if (again) place.after = this.order.earlier(place);
@@ -604,6 +606,7 @@ export class HostChats {
       : late ? { error: { code: 0, message: TURN_OVER } }
       : await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(p.context ? { context: p.context } : {}), ...inZone() });
     p.going = false;
+    if (p.doubt) this.on.change?.(conversation);
     // (too late there, on a busy host say, isn't its no: it goes again as one without an answer does, its first time too)
     const tooLate = r.error?.code === LATE && this.sent.get(id) === p && p.at !== undefined && (p.late = (p.late ?? 0) + 1) < LATE_MAX;
     if (tooLate) p.doubt = true;
@@ -811,6 +814,8 @@ export class HostChats {
     if (this.over(p)) { p.refused = true; void this.catchUp(conversation); return { unsure: TURN_OVER, id, refused: true }; }
     return this.send(conversation, p.text, { id, steer: p.steer, turn: p.turn });
   }
+  /** Whether one in doubt is on its way again. */
+  goesAgain(id: string): boolean { const p = this.sent.get(id); return !!p?.doubt && !!p.going; }
   /** The person takes back a message in doubt: its words are theirs at once (on.back), and the host is told. */
   async takeBack(conversation: string, id: string): Promise<{ was: Told; text: string } | null> {
     const p = this.sent.get(id);

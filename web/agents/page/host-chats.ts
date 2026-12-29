@@ -256,11 +256,12 @@ export async function openHostChats(id: string) {
   }
   /** A message without an answer: taken back (its words in the box again), or sent again. */
   function doubtOf(e: UserEntry) {
-    const L = l!, conv = shown!, name = record!.name;
+    const L = l!, conv = shown!, name = record!.name, going = L.chats.goesAgain(e.id);
     return {
       host: name,
       back: () => void L.chats.takeBack(conv, e.id).then((r) => { if (r) toast(toldWords(name, r.was), 6000); }),
-      ...(L.client ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
+      going,
+      ...(L.client && !going ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
     };
   }
 
