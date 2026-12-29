@@ -828,6 +828,8 @@ export function notebookChrome(o: {
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));
+      // (changed elsewhere, in another tab say: its language may be another too)
+      comp.on("remote", () => showMode(comp.mode));
       showReactive = reactiveControls({ nb: comp, readOnly: () => !!o.art.hidden, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
       showReactive();
       syncFigures();

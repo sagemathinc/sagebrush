@@ -161,6 +161,21 @@ try {
   const w2 = await whose();
   ok("NP-agent-after", w2.every(([c, i], k) => c.endsWith(`agent ${k + 1}`) && / · .*Claude/.test(i)), "…also when it's opened again", w2);
   await press(P, button("Close TimeTravel"));
+  // ---- its language changed in another tab: the toolbar says so here too, and in both directions
+  await settled();
+  const R = await B.tab();
+  await R.navigate(`${site}/agents/?ui=next&speed=20&setup=0`);
+  await until(R, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block")`);
+  await (await open(R, "More.ipynb"))();
+  await R.ev(`(window.confirm = () => true, true)`);
+  const choose = (T, m) => T.ev(`(() => { const s = ${lang}; s.value = ${JS(m)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`), says = (T) => T.ev(`${lang}.value`);
+  const langs = [await says(P), await says(R)];
+  await choose(R, "sage");
+  await until(P, `${lang}.value === "sage"`, 8000); langs.push(await says(P));
+  await P.send("Page.bringToFront"); await choose(P, "python");
+  await until(R, `${lang}.value === "python"`, 8000); langs.push(await says(R));
+  ok("NP-language-tabs", JS(langs) === '["python","python","sage","python"]', "the language changed in another tab: this one's toolbar says the new one", langs);
+  await R.close?.();
   ok("NP-errors", !P.errors.length, "no error in the page", P.errors);
 } finally { await B.close(); server?.kill(); }
 console.log(failures ? `notebook-past: ${failures} of ${n} FAILED` : `notebook-past: all ${n} passed`);
