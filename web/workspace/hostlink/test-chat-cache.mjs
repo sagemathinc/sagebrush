@@ -3,6 +3,7 @@
 // written back by a change under way; and a database that fails, or doesn't answer, holds up nobody who reads.
 //   bun web/workspace/hostlink/test-chat-cache.mjs
 import { chatCache, idbChatRows, READ_WAIT_MS } from "./chat-cache.ts";
+import { mergeOpen, openFiles } from "./open-files.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -33,6 +34,16 @@ const timed = async (p, ms = 5 * READ_WAIT_MS) => { const t = performance.now(),
   C.dropHost("h1");
   await sleep(20);
   ok(R.names() === "h2/a", "a host's chats are let go, one just being kept too; another host's stay", R.names());
+}
+{ // the files open beside a chat, from two tabs that each write their whole copy
+  const f = (...n) => n.map((id) => ({ id, path: "/" + id, title: id })), of = (artifacts, closed) => ({ artifacts, ...(closed ? { closed } : {}) });
+  const say = (r) => r && `${r.artifacts.map((a) => a.id)}|${r.closed}`;
+  const base = openFiles(of(f("a", "b"), ["b"]));
+  ok(say(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b", "c"), ["b"]), base)) === "a,b,c|b", "a file another tab opened is taken over");
+  ok(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b"), ["b"]), base) === null && mergeOpen(of(f("a"), []), of(f("a", "b"), ["b"]), { ...base, closed: new Set() }) === null, "nothing new there, and one let go here: written as it is");
+  ok(say(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b"), ["a", "b"]), base)) === "a,b|b,a" && say(mergeOpen(of(f("a", "b"), ["b"]), of(f("a", "b"), []), base)) === "a,b|", "closed there, or opened again there: so here");
+  ok(mergeOpen(of(f("a", "b"), ["a", "b"]), of(f("a", "b"), ["b"]), base) === null && mergeOpen(of(f("a", "b"), []), of(f("a", "b"), ["b"]), base) === null, "closed here, or opened again here: so there");
+  ok(mergeOpen(of(f("a", "b"), ["b"]), of([...f("a", "b"), { id: "z", path: "/a", title: "a" }], ["b"]), base) === null, "the same file by another name of the card: not twice");
 }
 { // let go while each kept chat is looked through for a file's name
   const R = rows(), C = chatCache(R);

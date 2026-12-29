@@ -217,6 +217,35 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
       ok(remove ? "PT-heard-delete" : "PT-heard-rename", await seen(`JSON.stringify(${tabs}) === '${JSON.stringify(want)}'`, 4000),
         "the other tab hears of a " + (remove ? "deletion" : "rename") + " without forgetting the third file on reload", await ev(tabs));
     }
+    // Both tabs have the chat. Each saves its own copy whole: a file opened, and one closed, in the
+    // first tab stay so when the other saves after it.
+    {
+      const id = await K.chat(H);
+      await K.send("Page.bringToFront");
+      await K.say("Two tabs");
+      await until('document.querySelector("#log").innerText.includes("stub reply")');
+      await open("one.py"); await open("two.py"); await K.sleep(1600);
+      await other.send("Page.navigate", { url: `${K.origin}/agents/?chat=${id}&speed=23` });
+      if (!await visible(`document.querySelector("#threads .thread.on")?.dataset.thread === "${id}" && document.querySelectorAll("#artifacts .tab").length === 2`)) throw Error("two tabs");
+      await K.sleep(1600);
+      await K.send("Page.bringToFront");
+      await open("three.py");
+      await press(`document.querySelector('#artifacts .tab[data-tab$="/one.py"]').closest(".tab-wrap").querySelector(".tab-x")`);
+      await until(`document.querySelectorAll("#artifacts .tab").length === 2`);
+      await K.sleep(1600);
+      // (the other tab, which still has the first two alone, shows one and then the other: it saves the chat, last)
+      await other.send("Page.bringToFront");
+      for (const name of ["one.py", "two.py"]) { await there(`document.querySelector('#artifacts .tab[data-tab$="/${name}"]').click()`); if (!await visible(`${tab}?.endsWith("/${name}")`)) throw Error("shown there: " + name); }
+      await K.sleep(2500);
+      const tabs = '[...document.querySelectorAll("#artifacts .tab")].map(b => b.dataset.tab.split("/").pop()).sort().join()';
+      await K.send("Page.bringToFront");
+      await load(id);
+      ok("PT-both-save", await seen(`${tabs} === "three.py,two.py"`, 4000), "what one tab opened and closed stays so when the other saves the chat after it", await ev(tabs));
+      await there("window.beforeReload = true");
+      await other.send("Page.bringToFront");
+      await other.send("Page.reload");
+      ok("PT-both-other", await visible(`!window.beforeReload && ${tabs} === "three.py,two.py"`), "and the other tab has it so on its own reload", await there(tabs));
+    }
   } finally {
     await other.send("Page.close").catch(() => {});
     other.close();
