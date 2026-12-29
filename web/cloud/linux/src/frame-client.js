@@ -735,7 +735,7 @@ let linux = null, xt = null, pty = null, watch = null;
 // (the page gives this frame the keyboard: it's the terminal's)
 addEventListener("focus", () => { if (document.activeElement === document.body || !document.activeElement) xt?.focus(); });
 /** On a touch screen, the keys its keyboard lacks (as web/term/xterm-view.ts has them). */
-const KEYS = [["Esc", "Escape", "\x1b"], ["Tab", "Tab", "\t"], ["^C", "Control+C", "\x03"], ["`", "Backtick", "`"], ["←", "Left arrow", "\x1b[D"], ["↑", "Up arrow", "\x1b[A"], ["↓", "Down arrow", "\x1b[B"], ["→", "Right arrow", "\x1b[C"]];
+const KEYS = [["Enter", "Enter", "\r"], ["Esc", "Escape", "\x1b"], ["Tab", "Tab", "\t"], ["^C", "Control+C", "\x03"], ["`", "Backtick", "`"], ["←", "Left arrow", "\x1b[D"], ["↑", "Up arrow", "\x1b[A"], ["↓", "Down arrow", "\x1b[B"], ["→", "Right arrow", "\x1b[C"]];
 function extraKeys() {
   if ($("keys") || !matchMedia("(pointer: coarse)").matches) return;
   const row = Object.assign(document.createElement("div"), { id: "keys" });
@@ -743,12 +743,45 @@ function extraKeys() {
   for (const [label, title, data] of KEYS) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, title });
     b.setAttribute("aria-label", title);
-    // (never the focus from the terminal, so the phone's keyboard stays up)
-    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    // (never the focus from the terminal, so the phone's keyboard stays up. Not at pointerdown: WebKit then gives a tap no click)
+    b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => { void pty?.write(data); xt?.focus(); });
     row.append(b);
   }
   $("term").after(row);
+  pasteBar();
+}
+/** Pasting on a touch screen, where a long press on the terminal offers no Paste (xterm.js issue 3727): a real text field, where it
+ *  does. Above the terminal, so that the phone's keyboard never covers it. What is pasted (a sign-in code) goes to the terminal
+ *  only, at once: not kept here, not logged, not told to the page. */
+let closePaste = () => {};
+function pasteBar() {
+  const make = (tag, props) => Object.assign(document.createElement(tag), props);
+  const bar = make("div", { id: "paste" });
+  const open = make("button", { type: "button", textContent: "Paste" }), send = make("button", { type: "button", textContent: "Send" }), cancel = make("button", { type: "button", textContent: "Cancel", className: "plain" });
+  const field = make("textarea", { rows: 1, placeholder: "Hold here to paste", autocomplete: "off", autocapitalize: "none", spellcheck: false });
+  field.setAttribute("autocorrect", "off"); field.setAttribute("aria-label", "Text for the terminal");
+  const show = (on) => { field.value = ""; open.hidden = on; field.hidden = send.hidden = cancel.hidden = !on; };
+  closePaste = () => show(false);
+  // (as a paste: a program that asks for it is told that this is one. No control characters but tab and new line, so nothing in it
+  //  can pass for keys; and no new line at its end: a command is run by the person's own Enter)
+  const give = (text) => {
+    if (!xt || !pty) return false;
+    text = text.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\n+$/, "");
+    if (!text) return false;
+    closePaste();
+    xt.paste(text); xt.focus();
+    return true;
+  };
+  open.addEventListener("click", () => { show(true); field.focus(); });
+  cancel.addEventListener("click", () => { closePaste(); xt?.focus(); });
+  send.addEventListener("click", () => { if (!give(field.value)) field.focus(); });
+  field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); give(field.value); } else if (e.key === "Escape") cancel.click(); });
+  // (pasted into the empty field: on its way with no Send. Where there is no terminal to take it, it stays in the field)
+  field.addEventListener("paste", (e) => { if (!field.value && give(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault(); });
+  closePaste();
+  bar.append(open, field, send, cancel);
+  $("term").before(bar);
 }
 // What was written goes to the disk at once: looked for twice a second in Linux itself, whoever wrote it, with no program started
 // while there is nothing. Left to the kernel, it's written a second or more later, and a file being appended to (an agent's
@@ -941,6 +974,7 @@ async function endMachine() {
   if (machine !== vm) return;
   machine = linux = pty = null;
   $("term").replaceChildren();
+  closePaste();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
   signing = broken = null;
   // (nothing is there any more that would go with the page)
