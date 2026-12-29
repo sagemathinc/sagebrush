@@ -1,4 +1,5 @@
-// ci: web-sync.5 order=10 runner=bun env=SYNC_REQUIRE_CLAIM=1 chrome
+// ci: web-sync.5 order=10 runner=bun env=SYNC_REQUIRE_CLAIM=1 env=PART=1/2 limit=1500 chrome
+// ci: web-sync.5 order=10 runner=bun env=SYNC_REQUIRE_CLAIM=1 env=PART=2/2 limit=1500 chrome
 // The sync client's cases (sync-client-cases.js: design/sync-client.md §3, C1, L2, L3, L4) in headless Chromium against
 // core's reference server (web/sync-protocol/reference-server.ts), in this process: the sender lock, the account
 // socket, hello/welcome/index/pull_index, ops and acks, lost acks, refusals (the rebuild asked for, never done here),
@@ -9,6 +10,8 @@
 // through a front with the same /__ctl.  This file reads only core: nothing under web/{site,files,share,sync,lti}.
 // The 2 cases that need the cloud's plan limits (storageFull, tooLarge) are skipped by name, each saying so.
 //   SYNC_REQUIRE_CLAIM=1 CHROME=google-chrome bun web/workspace/test-sync-client-ref.mjs
+// PART=K/N runs every Nth case from the Kth (CI's two halves, at once: whole it takes 28 minutes); ONLY=a,b those named.
+// Each case's line ends with how many have ended, "(N of M cases)": what scripts/web-tests.mjs reads of a run cut off.
 import { execFileSync, spawn } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdtempSync, rmSync, writeFileSync, copyFileSync, readFileSync, realpathSync } from "node:fs";
@@ -49,7 +52,14 @@ const CTL_ACCOUNTS = Array.from({ length: 30 }, (_, i) => `d0d0d0d0-${String(i).
 const CLOUD_ONLY = ["storageFull", "tooLarge"];
 // (the cases that download a blob through the redirect to /__files/: a full run must show such downloads)
 const DOWNLOADS = ["downloadBasic", "downloadChecks", "downloadStale", "downloadBudget", "downloadStale2"];
-const ONLY = process.env.ONLY ?? "";
+let ONLY = process.env.ONLY ?? "";
+const PART = process.env.PART ? /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(process.env.PART)?.slice(1).map(Number) : null;
+if (PART === undefined || (PART && (PART[0] > PART[1] || ONLY))) {
+  console.error(`FAIL: PART=${process.env.PART}: want K/N with 1 <= K <= N, and no ONLY beside it`);
+  process.exit(1);
+}
+// (said first, so a run that ends before its cases are known is seen as cut)
+if (process.env.CASES === undefined) console.log("  (0 of ? cases)");
 const selected = (name) => !ONLY || ONLY.split(",").includes(name);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1644,7 +1654,7 @@ try {
     const kb = await bounded(Bun.build({ entrypoints: [kitEntry], outdir: site, naming: "sealkit.js", target: "browser", format: "esm" }), "the sealed cases' kit", 120_000);
     if (!kb.success) throw new Error("the sealed cases' kit: " + kb.logs.map(String).join("\n"));
     copyFileSync(join(here, "sync-client-cases.js"), join(site, "cases.js"));
-    writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>sync client test</title><script>window.ACCOUNTS = ${J(ACCOUNTS)}; window.FULL = ${J(FULL)}; window.SMALL = ${J(SMALL)}; window.REQUIRE_CLAIM = true; window.__budgets = ${J(MAIN_BUDGETS)};</script><script type="module">import { run } from "./cases.js"; window.run = run; window.ready = true;</script>`);
+    writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>sync client test</title><script>window.ACCOUNTS = ${J(ACCOUNTS)}; window.FULL = ${J(FULL)}; window.SMALL = ${J(SMALL)}; window.REQUIRE_CLAIM = true; window.__budgets = ${J(MAIN_BUDGETS)};</script><script type="module">import { run, caseNames } from "./cases.js"; window.run = run; window.caseNames = caseNames; window.ready = true;</script>`);
     // (the control pages: their own accounts, never the main run's, and their own budgets; P7 has none, so it's legacy)
     writeFileSync(join(site, "ctl.html"), `<!doctype html><meta charset="utf-8"><title>sync client test: controls</title><script>const p = new URLSearchParams(location.search).get("p"); window.ACCOUNTS = ${J(CTL_ACCOUNTS)}.slice(3 * Math.max(0, ${J(CONTROL_PAGES.map((c) => c.page))}.indexOf(p))); window.FULL = null; window.SMALL = null; window.REQUIRE_CLAIM = true; if (p !== "P7") window.__budgets = ${J(CONTROL_BUDGETS)};</script><script type="module">import { run, runControls } from "./cases.js"; window.run = run; window.runControls = runControls; window.ready = true;</script>`);
   }
@@ -1783,16 +1793,33 @@ try {
     const diagnosticOnly = fails.length > 0;
     if (diagnosticOnly) console.log(`  DIAGNOSTIC ONLY: ${fails.length} control(s) failed before the main run; its table below can never count toward G1`);
     await transition("/");
+    const all = await ev("window.caseNames()");
+    if (PART) {
+      ONLY = all.filter((_, i) => i % PART[1] === PART[0] - 1).join(",");
+      if (!ONLY) throw new Error(`PART=${PART.join("/")}: no case of ${all.length}`);
+    }
+    // (each case said as it ends: a run cut off has said how far it came)
+    const total = (ONLY ? ONLY.split(",") : all).filter((n) => !CLOUD_ONLY.includes(n)).length;
+    let told = 0;
+    const tellCases = (rep, last = false) => {
+      for (const c of (rep?.cases ?? []).slice(told)) {
+        if (!last && c.cleanupEndMs === undefined) break;
+        told++;
+        console.log(`  case${diagnosticOnly ? " (DIAGNOSTIC ONLY)" : ""} ${c.name}: ${c.outcome ?? "running"}, ${c.endMs !== undefined ? ((c.endMs - c.startMs) / 1000).toFixed(1) + " s" : "unended"}${c.over ? `, over its bound by ${c.over} s (report-only)` : ""}, checks from ${c.checks}${c.cleanup && !c.cleanup.ok ? `, cleanup FAILED at ${c.cleanup.step}` : ""} (${c.endMs !== undefined ? told : told - 1} of ${total} cases)`);
+      }
+    };
+    console.log(`  (0 of ${total} cases)`);
     for (const name of CLOUD_ONLY) if (selected(name)) console.log(`skipped (cloud-only, the reference server has no quotas): ${name}`);
     if (process.env.SYNC_ROUNDS) await ev(`window.__rounds = ${Number(process.env.SYNC_ROUNDS)}`);
     let modeChecked = false;
     const main = await runInPage(`window.run(${J(ONLY)}, ${J(CLOUD_ONLY.join(","))})`, PILOT_MAIN_S, (rep) => {
+      tellCases(rep);
       if (modeChecked || !rep.mode) return;
       modeChecked = true;
       const no = requireDiagnostic(rep);
       if (no) throw new Error(no);
     });
-    for (const c of main.report?.cases ?? []) console.log(`  case${diagnosticOnly ? " (DIAGNOSTIC ONLY)" : ""} ${c.name}: ${c.outcome ?? "running"}, ${c.endMs !== undefined ? ((c.endMs - c.startMs) / 1000).toFixed(1) + " s" : "unended"}${c.over ? `, over its bound by ${c.over} s (report-only)` : ""}, checks from ${c.checks}${c.cleanup && !c.cleanup.ok ? `, cleanup FAILED at ${c.cleanup.step}` : ""}`);
+    tellCases(main.report, true);
     if (!main.done) throw new Error(`the run didn't end within ${PILOT_MAIN_S} s: ${receipt(main)}`);
     { const no = requireDiagnostic(main.report); if (no) throw new Error(no); }
     if (main.report.stopped) fails.push(`fail-stop: ${J(main.report.stopped).slice(0, 2000)}`);

@@ -207,13 +207,13 @@ async function letGoOf(how) {
       ${gone ? `await ${W}.remove("/mine.ipynb");` : ""} return true; })()`);
     if (gone) {
       await a.until(`document.querySelector("#artifacts").innerText.includes("isn't saved anymore")`, 10000);
-      if (how === "nowhere to keep it" || how === "a close that couldn't keep it before") await a.ev(`(window.make = ${W}.create, ${W}.create = () => Promise.reject(new Error("no room")), true)`);
+      if (how === "nowhere to keep it" || how === "a close that couldn't keep it before") await a.ev(`(window.make = [${W}.create, ${W}.createCopyOf], ${W}.create = ${W}.createCopyOf = () => Promise.reject(new Error("no room")), true)`);
     }
     // (closed, and it couldn't be kept: it stays, its bar says so; then there is room again)
     if (how === "a close that couldn't keep it before") {
       await a.ev(`(document.querySelector("#artifacts .tab-x").click(), true)`);
       await a.until(`document.querySelector("#artifacts").innerText.includes("Close without keeping")`, 15000);
-      await a.ev(`(${W}.create = window.make, true)`);
+      await a.ev(`([${W}.create, ${W}.createCopyOf] = window.make, true)`);
     }
     const before = await a.ev(TEXTS);
     ok(!JSON.stringify(before).includes("KEEP THESE"), `${at}: not in any file before`, before);

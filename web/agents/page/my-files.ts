@@ -46,7 +46,14 @@ export const myFilesView = (): MyFilesView | null => view;
 /** The account's sync waits for the code that carries notebooks (workspace/page-sync.ts), or no longer: said in My files' line. */
 let late = false;
 export function notebooksLate(on: boolean) { if (late === on) return; late = on; seen(); for (const f of [...subs]) f(); }
-const seen = () => { view = told && late ? { ...told, line: `${told.line} · notebooks aren't syncing yet: trying again` } : told; };
+const seen = () => {
+  let line = told?.line ?? "";
+  // (in Cloud, but nobody could open it once this browser is cleared: "saved" would be taken for safe)
+  const unsafe = told?.state === "saved" && ui?.unsafe();
+  if (unsafe) line = line.replace(/^saved/, `not safe yet: ${unsafe} your recovery code`);
+  if (late) line += " · notebooks aren't syncing yet: trying again";
+  view = told && { ...told, line };
+};
 /** The signed-in account's address, as Files says whose My files these are. */
 export const accountEmail = () => email;
 /** What Files calls this browser's files now. */
@@ -159,6 +166,6 @@ function maybeStart() {
     mf.onCopied = copied;
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { told = v.state === "unavailable" ? null : v; seen(); tell(); });
-    ui.onChange(tell);
+    ui.onChange(() => { seen(); tell(); });
   }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
 }

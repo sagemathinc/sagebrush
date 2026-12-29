@@ -312,8 +312,10 @@ try {
   const clickRow = (name, shift = false) => ev(`(() => { const r = [...document.querySelectorAll('#sharelist .sharerow')].find((r) => r.querySelector('.name').title === ${JSON.stringify(name)}); r.querySelector('input').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: ${shift} })); })()`);
   if (part("1")) {
     await openDialog();
+    const saidBefore = await ev("document.querySelector('#sharewho').textContent.trim()");
     const link = await shareNow("Defaults");
     ok(/\/s\/[a-z2-7]{12}$/.test(link), "shared with the defaults: " + link);
+    ok(saidBefore.startsWith("Once published, anyone with the link can view, run and copy it, and Sagebrush can read it."), `who can read it, said before the first Publish: ${saidBefore}`);
     const m = await lastManifest();
     ok(JSON.stringify(m.files) === JSON.stringify(["Untitled.ipynb", "a.csv", "helper.py", "table.csv"]), `the manifest is exactly the checked files: ${JSON.stringify(m.files)}`);
     const seen = await viewerFiles(link);
