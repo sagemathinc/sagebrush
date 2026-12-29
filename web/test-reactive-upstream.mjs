@@ -290,12 +290,27 @@ try {
     const n1 = await bar(); await set(["a = 2"]); await press();
     const n2 = [await say(0), await say(1), await out(1)];
     ok(n1 === "Run 1 stale" && !n2[0][0] && n2[1][0] && n2[1][1] === "not run: cell 1, which it needs, never ran" && n2[2] === "9", `a result that needs a cell that never ran: neither runs, and it's said (${JSON.stringify([n1, n2])})`);
+    // (a cell typed since, not run, that changes the object: the result that reads it waits for it)
+    for (const [change, x] of [["a.append(3)"], ["a[0] = 5"], ["a.x.append(3)", true], ["a += [3]"]]) {
+      const first = (n) => (x ? `class L(list): pass\na = L([${n}])\na.x = []` : `a = [${n}]`);
+      await fresh("python", [first(1), "print(sum(a))"]); await run(0); await run(1); await again();
+      await set([first(2)]);
+      await ev(`(() => { const nb = sagebrush.notebook; nb.addCell(${JSON.stringify(change)}, { after: nb.cells()[0].el }, false); return 1; })()`); await sleep(400);
+      const order = await ev("sagebrush.notebook.cells().map((c) => c.ta.value)");
+      await press();
+      const m = [await say(1), await say(2), await out(2), await bar()];
+      const held = change === "a += [3]" ? !/^2$/.test(m[2]) : m[1][0] && m[1][1] === "not run: cell 2, which it needs, never ran" && m[2] === "1";
+      ok(order[1] === change && held && !m[0][0], `${change}, typed and not run, between a list and what adds it up: no sum without it (${JSON.stringify([order, m])})`);
+    }
     // (one not run since what it needs failed: that is said in its place, and is no result)
     await fresh("python", ["a = 1/0", "print(a)"]);
     await ev("Promise.resolve(sagebrush.notebook.runAll()).then(() => 1)"); await sleep(400);
     const d0 = await out(1); await again();
     const d1 = [await say(0), await say(1), await bar()];
     ok(/^Not run: /.test(d0) && d1[0][0] && !d1[1][0] && d1[2] === "Run 1 stale", `not run after an error above it: only the cell that failed is stale later (${JSON.stringify([d0, d1])})`);
+    await ev("(() => { const s = sagebrush.notebook.snapshot(); sagebrush.kernel.reactive = null; sagebrush.notebook.load(s); return 1; })()"); await sleep(800);
+    const d2 = [await out(1), await say(0), await say(1), await bar()];
+    ok(/^Not run: /.test(d2[0]) && d2[1][0] && !d2[2][0] && d2[3] === "Run 1 stale", `…also in the notebook opened again (${JSON.stringify(d2)})`);
     // (Auto off: those a Run left out say so)
     await fresh("python", ["a = 1", "b = a + 1", "print(b)"]);
     await ev("(sagebrush.notebook.setBudget?.(0), sagebrush.kernel.reactive = null, sagebrush.notebook.load(sagebrush.notebook.snapshot()), 1)"); await sleep(500); await run(0); await sleep(300);
@@ -305,7 +320,7 @@ try {
     await fresh("python", ["a = 1"]); await run(0); await again();
     const c1 = await ev("(sagebrush.notebook.setReactive(false), [sagebrush.notebook.staleNow(), document.querySelector('#runstale').click()][0])"); await sleep(400);
     const c2 = [await bar(), await ev("!!sagebrush.notebook.cells()[0].el.querySelector('.time')?.textContent.match(/ms|s$/)")];
-    ok(c1 === null && !c2[1], `made not reactive: there's nothing for Run stale (${JSON.stringify([c1, c2])})`);
+    ok(c1 === null && !c2[1] && c2[0] === null, `made not reactive: there's nothing for Run stale (${JSON.stringify([c1, c2])})`);
     await ev("(sagebrush.notebook.setReactive(true), 1)");
     // (a wave, all of whose cells are prepared at once, stopped in its first: the others never began)
     await fresh("python", ["a = 1", "b = 2", "c = 3"]);

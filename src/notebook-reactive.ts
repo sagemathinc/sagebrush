@@ -1401,6 +1401,12 @@ export class Reactive {
       const above = this.asNow.closure(ids, { children: false, inclusive: false });
       ids = [...ids, ...waiting.filter((id) => !ids.includes(id) && above.has(id))];
     }
+    // (one left as it never ran, that changes in place an object these need: known by the graph, as for a cell submitted)
+    const left = ids.length ? pending.filter((id) => leave.includes(id) && !ids.includes(id)) : [];
+    if (left.length) {
+      const g = await this.graphNow([...ids, ...pending], cells), above = g.closure(ids, { children: false, inclusive: false });
+      ids = [...ids, ...left.filter((id) => above.has(id) && g.analysis(id)?.mutations?.size)];
+    }
     if (pending.length && ids.length) ids = [...ids, ...(await this.upstream(ids, pending, cells)).pending];
     // (Run stale runs only stale cells: one brought in here isn't current, since its new code is registered below and its
     // old names go; so it runs with those that need it, or stays stale)

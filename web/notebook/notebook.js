@@ -1085,9 +1085,11 @@ export function createNotebook(root, opts = {}) {
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
+  // (…as saved, in a cell with no time of its own)
+  const SAVED_NOT_RUN = /^Not run: [^\n]*, which this cell depends on, (raised an error|has an error|was interrupted)\.\n?$/;
   /** Whether there's nothing of the cell's to be out of date: it's empty, or it never ran and has no output (that it wasn't
    *  run, said in its place, is none). (A reactive notebook's prompt is the cell's place, not a run's number.) */
-  const nothingYet = (cell) => !cell.ta.value.trim() || (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && cell.saidNotRun === cell.out.firstChild)
+  const nothingYet = (cell) => !cell.ta.value.trim() || (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent)))
     && !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\d/.test(cell.n.textContent));
   /** The stale cells, as Run stale counts and runs them (null: not a reactive notebook). */
   const staleNow = () => {
@@ -5849,7 +5851,7 @@ export function createNotebook(root, opts = {}) {
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
     setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); relabel(); if (stale) for (const c of cells()) markStale(c); },
     /** The reactive notebook (design/reactive-notebook.md): on or off, and its budget (ms; Infinity: autorun, 0: lazy). */
-    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
+    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } if (!on) emit("budget", budget); },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
     get reactiveOn() { return reactive(); },
