@@ -55,7 +55,8 @@ export type Host = {
   unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
-  /** Closing without keeping anything. */
+  /** Its view ended. Text the person hasn't answered for stays kept, for the file's next view, unless `unkept`: they said
+   *  to close without keeping it, or it's a sign-out. */
   dispose?: (unkept?: boolean) => Promise<void>;
   /** Its file is about to be renamed or moved (`to`: its path then, in the same place): everything typed written first,
    *  and no write of it left on its way; rejects, saying why, where something of it would be lost. */
@@ -214,7 +215,7 @@ function trim() {
 if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => {
   for (const [k, h] of [...hosts]) if (h.nb && (isHostChat(ownerOf(k)) || isNewHostChat(ownerOf(k)))) {
     if (!k.slice(k.indexOf("\u0000") + 1).startsWith("machine:")) { void letGo(h); continue; }
-    void h.dispose?.();
+    void h.dispose?.(true);
     hosts.delete(k);
     h.el.remove();
   }

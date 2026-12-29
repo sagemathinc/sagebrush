@@ -17,7 +17,7 @@ import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
-import { offerLeft } from "./location-file";
+import { mountOwnText, offerLeft, ownText } from "./location-file";
 import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
 import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, saveDownload, shownHost } from "./pane";
 import { md, typeset } from "./render";
@@ -50,7 +50,7 @@ export const closedHere = (a: Artifact) => !!a.path && !a.location && !workspace
 /** Whether My files may still bring files here. */
 const bringing = () => { const v = myFilesView(); return !!v && v.state !== "saved" && v.state !== "waiting"; };
 /** A file of this browser's shown before it is here (signed in again, My files' files come back one by one): shown anew once
- *  it is. */
+ *  it is (never over something typed). A view that watches its file itself (mountOwnText) needs none of this. */
 async function comesLater(path: string, h: Host) {
   const ws = workspace!, there = () => ws.stat(path).then((e) => !!e, () => false);
   if (await there()) return;
@@ -59,7 +59,7 @@ async function comesLater(path: string, h: Host) {
     if (hosts.get(h.key) !== h || workspace !== ws) return off();
     if (looking) return;
     looking = true;
-    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h) { off(); mountAnew(h); } });
+    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h && !h.unsaved?.()) { off(); mountAnew(h); } });
   });
 }
 /** Edited: a preview's tab is kept (page/tabs.ts). */
@@ -78,6 +78,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (drawn while this browser's files are still being opened, as the page starts: once they are)
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
+  if (workspace && ownText(a)) {
+    mountOwnText(threadId, a, h, (from, to) => renamedElsewhere(h, from, to));
+    keepFocus();
+    return;
+  }
   // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
   if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.path && workspace) void comesLater(a.path, h);
