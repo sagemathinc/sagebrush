@@ -58,11 +58,12 @@ _unread = [0]   # those kept for the rest of the program that runs (_Program.unr
 READING_SECONDS = 0.05
 _reading = [None, None]
 _gaps = [0]     # what the gaps in V8's pages took off that reading: a refusal for them alone has V8 collect first
+_collect = [False]  # whether the next reading is made after a collection
 _since = [0]    # the bytes reserved since that reading, all together
 _returned = [0]  # the bytes given back since that reading
 
 
-def _allowance(collect=False):
+def _allowance():
     """(bytes, unmeasured reason or None) available to a new reservation now (the memory figure's module is
     imported here, on the first reservation above SMALL_BYTES, never at Rill's start)."""
     global time
@@ -72,8 +73,9 @@ def _allowance(collect=False):
     # (0 <=: a clock that went back tells nothing of the reading's age, so a new one is taken)
     if _reading[1] is None or not 0 <= now - _reading[1] < READING_SECONDS:
         import _capacity
-        rec = None if collect else _capacity.capacity()
-        g = _capacity.guard_bytes_less_gaps(rec, collect)
+        rec = None if _collect[0] else _capacity.capacity()
+        g = _capacity.effective_guard_bytes(_capacity.less_gaps(rec, _collect[0]))
+        # (after a collection, what the gaps still take is taken)
         _gaps[0] = 0 if g is None or rec is None else int(_capacity.effective_guard_bytes(rec)) - int(g)
         _reading[:] = None if g is None else int(g), now
         _since[0] = _returned[0] = 0
@@ -115,8 +117,11 @@ class Reservation:
             if _gaps[0] and unmeasured is None and avail < need <= _reading[0] + _gaps[0] - _open[0] - _returned[0] - _unread[0]:
                 # (only the gaps are in the way, and those may be the pages of values that are gone, a list that just
                 # failed: V8 collects, and what it still can't hand out then refuses)
-                _reading[1] = None
-                avail, unmeasured = _allowance(True)
+                _reading[1], _collect[0] = None, True
+                try:
+                    avail, unmeasured = _allowance()
+                finally:
+                    _collect[0] = False
             if unmeasured is not None:
                 # A staged operation may hold several reservations at once. They share the fallback cap,
                 # just as _allowance subtracts the open balance from an observed memory figure, and what is kept for the

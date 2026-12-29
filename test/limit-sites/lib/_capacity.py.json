@@ -473,7 +473,7 @@
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b"
  },
- "lib/_capacity.py :: guard_bytes_less_gaps :: if hasattr(_sys, \"_sagebrush_heap_limit\"): #0": {
+ "lib/_capacity.py :: less_gaps :: if hasattr(_sys, \"_sagebrush_heap_limit\"): #0": {
   "class": "none",
   "owner": "python"
  },
