@@ -698,7 +698,7 @@ _FORMS = {}  # the functions' forms for code written in Sage, by name
 
 def __getattr__(name):
     """A function's form for code written in Sage: pickle finds it here, also in a session that has no such forms."""
-    if name in ("factorial", "pow", "sage_eval", "sqrt"):
+    if name in ("factorial", "sage_eval", "sqrt"):
         return _FORMS[name] if name in _FORMS else getattr(__import__("sage_all"), name)
     raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
@@ -852,7 +852,7 @@ def functions(names):
                 w.__module__ = _HOME  # (where pickle finds it)
                 w._sagebrush_integers = table[name]
                 if _sbengine is not None and table[name] in ("%", "&", "~", ",*"):
-                    s = f if name == "parent" else _in_sage(f)
+                    s = f if name in ("parent", "pow") else _in_sage(f)  # (a power is as i**2 is there: called most)
                     for own in (w, __import__("builtins").pow) if name == "pow" else (w,):  # (Python's own: after `del pow`)
                         _sbengine.set_sage(own, s)
             if name == "moebius":
