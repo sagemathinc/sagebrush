@@ -141,7 +141,8 @@ export function createOutputFrames({ srcdoc = null, url = null, cap = DEFAULT_CA
     f.setAttribute("allow", "");
     f.title = a.title;
     f.className = "sb-out-frame";
-    f.style.cssText = `border:0;width:100%;display:block;height:${a.height ?? INITIAL_PX}px`;
+    // (color-scheme: the shell's own, which has one for both themes; a frame of another than its element's is drawn on white)
+    f.style.cssText = `border:0;width:100%;display:block;color-scheme:light;height:${a.height ?? INITIAL_PX}px`;
     const ch = new MessageChannel();
     a.frame = f; a.port = ch.port1; a.ready = false;
     a.asked = false; // (admitted: the request is spent, EVICT-LAYOUT-2)

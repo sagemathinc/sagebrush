@@ -13,8 +13,12 @@
 //   on the turn (events.ts), the context note at the end of the message, keys scrubbed from a tool's answer.
 //   bun web/agents/om/test-om-python.mjs
 import { createServer } from "node:http";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
+// (the site has said that nobody is signed in: a key is kept)
+mem.set("sagebrush-signed-in", ""); mem.set("sagebrush-signed-in-asked", String(Date.now()));
 globalThis.__sbRetryMs = 1;
 const { PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, setPythonWorker } = await import("./py-tools.ts");
 const { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } = await import("./file-tools.ts");

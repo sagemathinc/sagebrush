@@ -523,7 +523,7 @@ async function serve(argv: string[]) {
       trustedProxy: c.trusted_proxy ?? undefined,
       // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
       // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
-      // ended, and its synced files are deleted 90 days later)
+      // ended, and is read-only from then on)
       sync: false,
       relay: c.relay,
       drives: c.drives && { ...c.drives, off: !c.drives.on },

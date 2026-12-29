@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { budgetProblems, collectMax, median, verdict } from "./heap-budget.mjs";
+import { budgetProblems, collectMax, median, plainVerdict, verdict } from "./heap-budget.mjs";
 
 const MIB = 2 ** 20;
-const budget = { toolchain: { node: "24.21.0" }, heap_mib: 96, runs: 3, ceiling: 70 * MIB, collect_floor: 20000 };
+const budget = { toolchain: { node: "24.21.0" }, heap_mib: 96, runs: 3, ceiling: 70 * MIB, collect_floor: 20000, plain: { ceiling: 17 * MIB } };
 
 test("collectMax rounds the used heap up to a MiB, as lib/_magma.py", () => {
   assert.equal(collectMax(65 * MIB, 96), 31 * 1024);
@@ -36,6 +36,9 @@ test("a ceiling that would leave the tests less than collect_floor is refused", 
   assert.match(budgetProblems({ ...budget, ceiling: 96 * MIB }).join(), /not below the 96 MiB heap/);
   assert.match(budgetProblems({ ...budget, runs: 0 }).join(), /runs must be a positive integer/);
   assert.match(budgetProblems({ ...budget, toolchain: {} }).join(), /toolchain.node/);
+  for (const plain of [undefined, {}, { ceiling: 0 }, { ceiling: 1.5 }, { ceiling: "17" }, { ceiling: 70 * MIB }])
+    assert.match(budgetProblems({ ...budget, plain }).join(), /plain.ceiling must be a positive integer below the ceiling of Magma mode/);
+  assert.deepEqual(budgetProblems({ ...budget, plain: { ceiling: 70 * MIB - 1 } }), []);
 });
 
 test("verdict: within, at and over the ceiling", () => {
@@ -73,4 +76,14 @@ test("verdict: every run keeps collect_floor, though the median is the verdict",
 test("verdict: a _COLLECT_MAX that disagrees with the formula fails", () => {
   const v = verdict(budget, [{ used: 68 * MIB, max: 12345 }]);
   assert.match(v.failures.join(), /reported _COLLECT_MAX 12345 for used 71303168; expected 28672/);
+});
+
+test("a plain start's verdict is the median's", () => {
+  assert.deepEqual(plainVerdict(budget, [16 * MIB, 17 * MIB, 18 * MIB]), { runs: 3, median: 17 * MIB, min: 16 * MIB, max: 18 * MIB, ceiling: 17 * MIB, failures: [] });
+  assert.deepEqual(plainVerdict(budget, [16 * MIB, 17 * MIB + 1, 18 * MIB]).failures, [`a plain start's median ${17 * MIB + 1} > ceiling ${17 * MIB} (+1), over 3 runs`]);
+});
+
+test("the committed plain ceiling is the highest measured run and 1 MiB", () => {
+  const { plain } = JSON.parse(readFileSync(new URL("../heap-budget.json", import.meta.url), "utf8"));
+  assert.equal(plain.ceiling, plain.measured.max + MIB);
 });

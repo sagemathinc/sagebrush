@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=48
+// ci: web-sync.9 order=248
 // Files listed in a browser without their contents: random runs of two browsers, and single cases (marks-model.mjs says what
 // they do and what must hold), in memory, the same every time for a seed. The real workspace in Chromium:
 // test-cloud-marks-page.mjs.
@@ -8,23 +8,37 @@
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
-import { cases, KINDS, round } from "./marks-model.mjs";
+import { cases, KINDS, moments, round } from "./marks-model.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
 const load = async (code) => ({ ...(await import("data:text/javascript," + encodeURIComponent(code))), shaOf });
 const names = "VolumeSync CloudError CoreError mockCore myFilesFiles volumeFetch tokenOf mergeBoth".split(" ");
 const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEED ?? Date.now() % 1e9);
-const run = async (M, seed, rounds, count) => {
+/** rounds in which a file is moved to a name it had, just as another comes there */
+const MOVED = [438540085, 1612003390];
+/** …and one in which a file is moved away as it is listed, and its old name is let go of, then asked for */
+const AWAY = 314102156;
+/** …and a round that is run every time */
+const LATE = 495287770;
+/** …and two more of those */
+const BETWEEN = 502349735;
+const TAKEN = 502400576;
+/** …and one in which a file is fetched just as a sync takes it off, which is cut off then, and is put back elsewhere */
+const OFF = 930002369;
+/** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
+const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
+const run = async (M, seed, rounds, count, back) => {
   for (const n of names) if (!M[n]) throw new Error("no " + n);
   for (let i = 0; i < rounds; i++) {
-    const r = await Promise.race([round(M, seed + i, count).catch((e) => ({ what: e.stack, seed: seed + i, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", seed: seed + i, log: [] }), 20000).unref())]);
+    const r = await Promise.race([round(M, seed + i, count, undefined, back).catch((e) => ({ what: e.stack, seed: seed + i, log: [] })), new Promise((ok) => setTimeout(() => ok({ what: "it never ends", seed: seed + i, log: [] }), 20000).unref())]);
     if (r) return { ...r, rounds: i + 1 };
   }
   return null;
 };
+const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -37,7 +51,8 @@ if (!process.argv.includes("--plant")) {
   console.log(`ok ${ROUNDS} rounds`);
   if (process.env.SEED) process.exit(0);
 }
-// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is. Two versions stay apart in
+// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is (true: those with many moves;
+//  "together": of those, as they are, with two versions put together), or the stories so called first. Two versions stay apart in
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
@@ -45,13 +60,13 @@ const PLANTS = [
   ["…or whose record the store refused", "if (refused)\n        throw refused.error;\n      await this.record.kept();\n      if (s.state === \"idle\")\n        this.rested = true;", "if (s.state === \"idle\")\n        this.rested = true;\n      if (refused)\n        throw refused.error;", 1],
   ["…or of one a commit without an answer was to delete", "!unanswered.has(p) && ", "", 1],
   ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
-  ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
-  ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
-  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 180007869],
+  ["a path whose entry this sync moved counts as a loss", "await this.journal.moving(left.filter((m) => agreed[m.at] === tokenOf(m)).map((m) => [m.at, tokenOf(m), null, true]));", "", 1],
+  ["…or its name here for the volume's own", "tokenOf(m), null, true]", "tokenOf(m), null]", 1],
+  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 501006038],
   ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
-  ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
-  ["…or of what it listed many at a time", "this.moved(p, null, tokenOf(mark));", "", 1],
+  ["a sync that begins again knows nothing of what it listed", "await journal.moving([[p, now, sha]]);", "", 1],
+  ["…or of what it listed many at a time", "await journal.moving(some.map(({ path, mark }) => [path, null, tokenOf(mark)]));", "", 1],
   ["what is missing where the list and the record don't belong together is taken for deleted", "if (agree || !headSnap)", "if (true)", 1],
   ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],
   ["what was fetched here is the account's only at the path it was listed at", "took.get(identOf(e))", "(changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path) ? took.get(identOf(e)) : undefined)", 1],
@@ -64,14 +79,11 @@ const PLANTS = [
   ["…or for one it took away, moved here since the sync looked", "marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop)", "marks, agreed", 1],
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
-  ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
-  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 350000254],
+  ["one deleted from Trash too goes on standing for a file listed again since", "by.get(m.mark.at)?.trashed === false)", "false)", 32100557],
   ["a commit found landed takes marks later than it for outdated", "marked.agree ? undefined : landed.since", "undefined", 1],
-  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 639],
-  ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
-  ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
+  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 1499],
+  // (a move sent without its old path is no fault any more: the journal says that it was sent, and the next push takes that)
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
-  ["a file that isn't here is to be put together with the volume's, line by line", "if (isToken(now))", "if (false)", 1],
   ["one held back for its name is taken off its old path", "pushed[c.path] === agreed[c.from] ?", "false ?", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    await this.record.kept();\n    const gone", "const gone", 1],
   ["…or is kept", "await this.record.kept();\n    const gone", "const gone", 1],
@@ -97,21 +109,52 @@ const PLANTS = [
   ["a file put back from Trash, its removal not answered, goes on standing for its old path", "!since?.has(was.mark.v)", "!since", 1],
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
+  ["a file moved to a name it had before is taken for an earlier version of the one there", "isToken(now) || await movedHere(p, now, true)", "isToken(now)", 1],
+  ["…or for just what the volume had there", "known(p).includes(now) && await movedHere(p, now)", "false", 1],
+  // (for one the volume let go of, `wasMoved` is asked twice by now: `replaced`, as it is about to go, finds it too)
+  ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
+  ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
+  ["…or by what this sync made", "ident === undefined ? ids : [ident]", "ident === undefined ? ids : []", 1, /of its own$/],
+  ["…or by what it wrote into a file that was there", "isHome(p, is, ids, now);", "", 1, /of its own$/],
+  ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1, /^b moved x to w$/],
+  ["…or, where files have no identity, by what it put there", "for (const key of this.files.which ? ids : [sha])", "for (const key of ids)", 1, /^b moved x to w and made another x, a's first sync, with w of its own, without identities$/],
+  ["…or by what a sync that was cut short had put there", "if (journal.did.size)", "if (false)", 1, /^b moved x to w and made another x, a's first sync, with w of its own, closed$/],
+  ["…or by what it put aside", "isHome(copy, sha, whose.has(p) ? [whose.get(p)[1]] : []);", "void 0;", 1],
+  ["…or by the copy it wrote", "isHome(copy, sha, ident === undefined ? [] : [ident], was);", "", 1],
+  ["…or by where a sync that was cut short had made it", 'isHome(q, "", [ident]);', "void 0;", 1],
+  ["…or, where files have no identity, by where those contents were", "if (q !== p && await this.files.sha(q) !== id)", "if (false)", 1, /with w and other of its own, without identities$/],
+  ["another file with the same contents, at that name before the sync, is taken for the volume's", "unsure.add(p);\n      journal.settle(p, [STRANGER], []);", "", 1],
+  ["…or one put there since it was listed", "return !!x && x[0] === local.get(p) && !!this.files.which &&", "return false &&", 1],
+  ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 328405103, "together"],
+  ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
+  ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && ours.has(q) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
+  ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
+  ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), (r) => r);", "await this.files.remove(path, sha, is);", 930002369],
+  ["…or one of them that the person put back goes once more", "this.taking([[path, is]]);", "", 1],
+  ["…or though another version was put at the other name there", "gone.has(p) || changed.has(p)", "gone.has(p)", 1],
+  ["the journal isn't asked for a sent file's old name", "if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p))", "if (false)", 502349735],
+  ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
+  ["…or goes where another file is put at its old name", "ours.has(q) && (q in baseFiles)", "ours.get(q) === null && (q in baseFiles)", 1],
+  ["of the names a file was moved and copied to only the last is known", "[...moved.get(from) ?? [], c.path]", "[c.path]", 1],
+  ["what a page that was closed had read for an earlier version stays", "past = true;\n  looks()", "past = false;\n  looks()", 1],
+  ["…or for one listed here without its contents", "if (id && await isFrom(p, id))", "if (false)", 1, /^then b deleted w, and a had let go of it$/],
+  ["an older version that the person put back is taken for one that the volume's follows", "wasAway.has(p) || !baseSnap || !await this.held(baseSnap.id, p)", "true", 1],
+  ["…or for good by where a sync before had it", "this.homes.clear();", "", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
 const own = await load(source);
-for (const [what, find, put, seed] of PLANTS) {
+for (const [what, find, put, seed, back] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
-  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed);
-  let bad = await cases(M);
+  const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
+  let bad = (await cases(M)) ?? (back instanceof RegExp ? await moments(M, /closed/.test(back) ? 1 : 7, { only: back, near: /closed/.test(back) ? 8 : Infinity }) : null);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
-    const r = await run({ ...M, apart: true }, at, from + span - at, {});
+    const r = await run({ ...M, apart }, at, from + span - at, {}, many);
     if (!r) break;
     at = r.seed;
-    if (await run({ ...own, apart: true }, at, 1, {})) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
+    if (await run({ ...own, apart }, at, 1, {}, many)) console.log(`   (seed ${at} goes wrong without it too: ${what})`);
     else bad = r;
   }
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);

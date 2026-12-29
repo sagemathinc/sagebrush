@@ -10,7 +10,7 @@
 //     removed, is made one and taken out by whichever browser writes next (`untidy`).
 import { ALL, type Device, GONE, highest, type Item, once, removals, seenIn, seenRecords } from "../../../host/src/global/marks";
 import { cutLine } from "../../../host/src/memory/read";
-import { bytesOf, PROJECT_ID, SEEN_ITEMS, SEEN_PARTS } from "../../../host/src/global/records";
+import { bytesOf, isSigned, PROJECT_ID, SEEN_ITEMS, SEEN_PARTS } from "../../../host/src/global/records";
 import { hashOf, type Copy } from "./copy";
 import { shown, type Thing, whyNotKept } from "./marks";
 
@@ -27,27 +27,54 @@ export function weekOf(at: number): string {
 const weekPart = (of: string): [string, number] => { const i = of.lastIndexOf("-"); return [of.slice(0, i), Number(of.slice(i + 1))]; };
 /** A number that no person's removals come to. */
 const STRANGE = 2 ** 40;
+/** As many tabs are named of those whose removals count for nothing. */
+const SINCE = 100;
 export const keyOf = (to: string) => hashOf(to).slice(0, 32);
 
 export function openHistory(copy: Copy, o: { name: string; now?: () => number }) {
   const now = o.now ?? Date.now, me = { id: hashOf(copy.me).slice(0, 16), name: cutLine(o.name, 80), key: copy.key };
   /** (this tab's, not this browser's: another one may remove something at the same moment, not having heard of this one's) */
   const by = [...crypto.getRandomValues(new Uint8Array(4))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  let wait: Item[] = [], l: Seen[] | null = null, high = 0, heard = removals([], keyOf), looked = false;
+  let wait: Item[] = [], l: Seen[] | null = null, high = 0, heard = removals([], keyOf), since = heard, looked = false;
   /** what this tab removed, and the number of it */
   const own = new Map<string, number>();
   copy.onChange(() => { l = null; looked = false; });
+  /** (who hears of a change before this does asks for the list then: it isn't the one from before) */
+  let rev = -1;
+  const list = () => { if (rev !== copy.rev) { rev = copy.rev; l = null; } return l; };
   const look = () => {
     if (looked) return;
     looked = true;
     for (const k of copy.all()) if (k.rec.kind === "seen") { const n = highest((k.rec.data as { items: Item[] }).items); if (k.person || n < STRANGE) high = Math.max(high, n); }
-    heard = removals(seenRecords(copy.all()).flatMap((r) => r.items), keyOf);
+    const recs = seenRecords(copy.all());
+    heard = removals(recs.flatMap((r) => r.items), keyOf);
+    // (what a browser that's out has removed since counts for nothing here, but may yet come back as the word of one of
+    // theirs that hadn't heard: what is opened or removed here now names it too. Only what it removed itself: what it says
+    // of another tab known here isn't believed, as that one's own removals would then be taken for known. Of a tab that is
+    // only named here, and may be anyone's, no more than what is named)
+    const left = (r: { device: Device }) => !!r.device.key && !copy.theirs(r.device.key), theirsOut = new Set<string>(), others = new Set([by]), named = new Map<string, number>();
+    for (const r of recs) for (const x of r.items) {
+      if (x.by) (left(r) ? theirsOut : others).add(x.by);
+      for (const [who, n] of Object.entries(x.h ?? {})) named.set(who, Math.max(named.get(who) ?? 0, n));
+    }
+    const its = [...copy.all()].flatMap((k) => {
+      const d = k.rec.data as { device: Device; items: Item[] };
+      return k.rec.kind === "seen" && !k.person && isSigned(k.rec.by) && k.rec.by.key === d.device.key ? d.items : [];
+    }).filter((x) => x.kind === GONE && !!x.by && !others.has(x.by) && (x.n ?? 1) < (theirsOut.has(x.by) ? STRANGE : (named.get(x.by) ?? STRANGE - 1) + 1));
+    // (one that stands for a removal by one of theirs that isn't known here isn't named: that one takes what is opened now)
+    const tabs = new Set(its.map((x) => x.by)), knows = (x: Item) => { const l = heard.known(x.to); return Object.entries(x.h ?? {}).every(([who, n]) => tabs.has(who) || theirsOut.has(who) || (l[who] ?? 0) >= n); };
+    since = removals(its.filter(knows).map((x) => ({ ...x, h: undefined })), keyOf);
   };
   /** the highest number of a removal known here: also in what a browser wrote that this one doesn't know, or no longer, as
    *  it may be known elsewhere */
   const top = () => { look(); return high; };
-  /** what is known of removals here, with this tab's own */
-  const withOwn = (to: string, h: Record<string, number>) => { const n = Math.max(own.get(ALL) ?? 0, own.get(to) ?? 0); if (n > (h[by] ?? 0)) h[by] = n; return h; };
+  /** what is known of removals here, with this tab's own, and some of those that count for nothing */
+  const withOwn = (to: string, h: Record<string, number>) => {
+    const n = Math.max(own.get(ALL) ?? 0, own.get(to) ?? 0);
+    if (n > (h[by] ?? 0)) h[by] = n;
+    for (const [who, m] of Object.entries(since.known(to, SINCE))) h[who] = Math.max(h[who] ?? 0, m);
+    return h;
+  };
   const goneIn = (recs: { items: Item[] }[], more: Item[] = []) => removals([...recs.flatMap((r) => r.items), ...more], keyOf).gone;
   /** Whether a record here has what was removed, or stands in two versions. */
   const untidy = () => { const recs = seenRecords(copy.all()), gone = goneIn(recs); return recs.some((r) => r.split || r.items.some(gone)); };
@@ -122,7 +149,7 @@ export function openHistory(copy: Copy, o: { name: string; now?: () => number })
     waits: () => wait.length > 0 || untidy(),
     flush: (): Promise<string | null> => write([], untidy()),
     /** What was opened on all their devices, the newest first: a thing once a day for each device. */
-    all: (): Seen[] => (copy.rev, l ??= seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id, out: !!x.device.key && !copy.theirs(x.device.key) }))),
+    all: (): Seen[] => (list() ?? (l = seenIn(copy.all(), now(), keyOf, { device: me, items: wait }).map((x) => ({ ...x, here: x.device.id === me.id, out: !!x.device.key && !copy.theirs(x.device.key) })))),
     /** One thing taken out, on every device; or all of it. */
     remove: (to: string) => take(keyOf(to)),
     clear: () => take(ALL),

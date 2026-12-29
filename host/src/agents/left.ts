@@ -162,25 +162,27 @@ export function runningPrograms(dir: string, log: (s: string) => void = () => {}
     return out;
   };
   return {
-    endLeft() {
-      let names: string[];
-      try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") log(`[agents] what a killed host left running couldn't be looked up: ${(e as Error).message}`); return; }
+    /** false: one that it left may still run. */
+    endLeft(): boolean {
+      let names: string[], all = true;
+      try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") log(`[agents] what a killed host left running couldn't be looked up: ${(e as Error).message}`); return (e as NodeJS.ErrnoException).code === "ENOENT"; }
       for (const n of names) {
         const m = LIST.exec(n), f = join(dir, n);
         if (!m) continue;
         if (m[2]) { if (startedAt(Number(m[1])) === null) try { rmSync(f, { force: true }); } catch {} continue; }
         let text: string, k: Kept;
         // (one that can't be read is left for the next start)
-        try { text = readFileSync(f, "utf8"); } catch (e) { log(`[agents] a list of what a host left running couldn't be read; it's kept: ${(e as Error).message}`); continue; }
-        try { k = JSON.parse(text); if (!Array.isArray(k?.runs)) throw 0; } catch { log("[agents] a list of what a host left running wasn't one; it's removed"); try { rmSync(f, { force: true }); } catch {} continue; }
+        try { text = readFileSync(f, "utf8"); } catch (e) { log(`[agents] a list of what a host left running couldn't be read; it's kept: ${(e as Error).message}`); all = false; continue; }
+        try { k = JSON.parse(text); if (!Array.isArray(k?.runs)) throw 0; } catch { log("[agents] a list of what a host left running wasn't one; it's removed"); all = false; try { rmSync(f, { force: true }); } catch {} continue; }
         // (another host running on this folder: they're its own)
         if (runsStill(k.by)) continue;
         try {
           const ended = ending((t) => left(k, t)).end();
           if (ended.length) log(`[agents] ended ${ended.length} process${ended.length === 1 ? "" : "es"} left from before the host was killed`);
-          if (ended.every(Boolean)) rmSync(f, { force: true }); else log("[agents] …but not all of them could be; tried again at the next start");
-        } catch (e) { log(`[agents] what a killed host left running couldn't be ended; tried again at the next start: ${(e as Error).message}`); }
+          if (ended.every(Boolean)) rmSync(f, { force: true }); else { all = false; log("[agents] …but not all of them could be; tried again at the next start"); }
+        } catch (e) { log(`[agents] what a killed host left running couldn't be ended; tried again at the next start: ${(e as Error).message}`); all = false; }
       }
+      return all;
     },
     onProcess(pid: number | undefined, on: boolean) {
       if (!pid) return;

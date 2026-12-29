@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, readIntr, consumeCtrlC, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
@@ -2243,23 +2243,126 @@ export function formatExceptionItems(e: any, caught = false, limit: number | nul
   return parts.flat();
 }
 
+// Sage mode: an int literal of Sage source beside NumPy's numbers (side: 1 the left operand, 2 the right one, 3 both;
+// frontend.ts) is Sage's Integer, an int64 of its own that no smaller type takes in (np.uint8 250 + 10 is 260, not 4),
+// and a NumPy integer on its right comes into ZZ (ops.ts's SAGE_NP).
+type Binary = (a: any, b: any) => any;
+const besideNumPy = (f: Binary, a: any, b: any, side: number, inplace = false): any => {
+  const p = O.SAGE_NP.read === null ? null : O.SAGE_NP.read(a, b, side, inplace);
+  return p === null ? f(a, b) : f(p[0], p[1]);
+};
+const besideNumPyT = (f: Binary, fT: (a: any, b: any, w: number) => any, a: any, b: any, w: number, side: number): any => {
+  const p = O.SAGE_NP.read === null ? null : O.SAGE_NP.read(a, b, side, false);
+  return p === null ? fT(a, b, w) : f(p[0], p[1]);
+};
+// (a function of its own for each operator, small numbers first: a loop over them costs what the plain operator's does)
+const objects = (a: any, b: any) => typeof a === "object" || typeof b === "object";
+const other = (f: Binary, a: any, b: any, side: number, inplace = false) => (objects(a, b) ? besideNumPy(f, a, b, side, inplace) : f(a, b));
+const fits = Number.isSafeInteger;
+// (an Integer by a number below 0 is the other shift, as in Sage: 3 >> -2 is 12)
+const shift = (f: Binary, back: Binary): Binary => (a, b) => (O.isPyInt(a) && O.isPyInt(b) && b < 0 ? back(a, O.neg(b)) : f(a, b));
+const shl = shift(O.lshift, O.rshift), shr = shift(O.rshift, O.lshift), ishl = shift(O.ilshift, O.rshift), ishr = shift(O.irshift, O.lshift);
+const SAGE_OPS = {
+  sadd(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return other(O.add, a, b, side);
+  },
+  ssub(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return other(O.sub, a, b, side);
+  },
+  smul(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return other(O.mul, a, b, side);
+  },
+  saddT(a: any, b: any, w: number, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.add, O.addT, a, b, w, side) : O.add(a, b);
+  },
+  ssubT(a: any, b: any, w: number, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.sub, O.subT, a, b, w, side) : O.sub(a, b);
+  },
+  smulT(a: any, b: any, w: number, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return objects(a, b) ? besideNumPyT(O.mul, O.mulT, a, b, w, side) : O.mul(a, b);
+  },
+  siadd(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a + b;
+      if (fits(r)) return r;
+    }
+    return other(O.iadd, a, b, side, true);
+  },
+  sisub(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a - b;
+      if (fits(r)) return r;
+    }
+    return other(O.isub, a, b, side, true);
+  },
+  simul(a: any, b: any, side: number): any {
+    if (typeof a === "number" && typeof b === "number" && fits(a) && fits(b)) {
+      const r = a * b + 0;
+      if (fits(r)) return r;
+    }
+    return other(O.imul, a, b, side, true);
+  },
+  sfloordiv: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.floordiv, a, b, side)),
+  sifloordiv: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.floordiv(a, b) : other(O.ifloordiv, a, b, side, true)),
+  smod: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.mod, a, b, side)),
+  simod: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.mod(a, b) : other(O.imod, a, b, side, true)),
+  slshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shl : O.lshift)(a, b) : other(shl, a, b, side)),
+  silshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shl : O.lshift)(a, b) : other(ishl, a, b, side, true)),
+  srshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shr : O.rshift)(a, b) : other(shr, a, b, side)),
+  sirshift: (a: any, b: any, side: number): any => (!objects(a, b) ? (side & 1 ? shr : O.rshift)(a, b) : other(ishr, a, b, side, true)),
+  sand: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.and, a, b, side)),
+  siand: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.and(a, b) : other(O.iand, a, b, side, true)),
+  sor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.or, a, b, side)),
+  sior: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.or(a, b) : other(O.ior, a, b, side, true)),
+  sxor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.xor(a, b) : other(O.xor, a, b, side)),
+  sixor: (a: any, b: any, side: number): any => (typeof a === "number" && typeof b === "number" ? O.xor(a, b) : other(O.ixor, a, b, side, true)),
+};
+
 // Sage mode: `/` on two ints is an exact rational (sage_all.Rational); on two bools, no Integers, Python's float.
 let sageIntDiv: any;
-function sagediv(a: any, b: any): any {
+function intdiv(a: any, b: any): any {
   if (O.isPyInt(a) && O.isPyInt(b) && !(typeof a === "boolean" && typeof b === "boolean")) {
     sageIntDiv ??= Obj.getattr(M.importModule("sage_all"), "_intdiv");
     return Obj.callObj(sageIntDiv, [a, b]);
   }
   return O.truediv(a, b);
 }
-const isagediv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? sagediv(a, b) : O.itruediv(a, b));
+const sagediv = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(intdiv, a, b, side) : intdiv(a, b));
+const iintdiv = (a: any, b: any) => (O.isPyInt(a) && O.isPyInt(b) ? intdiv(a, b) : O.itruediv(a, b));
+const isagediv = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(iintdiv, a, b, side, true) : iintdiv(a, b));
 // ...and an int to a negative int power is a Rational too: 2^-1 == 1/2.
 const negIntPow = (a: any, b: any) => O.isPyInt(a) && O.isPyInt(b) && b < 0;
-const sagepow = (a: any, b: any) => (negIntPow(a, b) ? sagediv(1, O.pow(a, O.neg(b))) : O.pow(a, b));
-const isagepow = (a: any, b: any) => (negIntPow(a, b) ? sagepow(a, b) : O.ipow(a, b));
+const intpow = (a: any, b: any) => (negIntPow(a, b) ? intdiv(1, O.pow(a, O.neg(b))) : O.pow(a, b));
+const sagepow = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(intpow, a, b, side) : intpow(a, b));
+const iintpow = (a: any, b: any) => (negIntPow(a, b) ? intpow(a, b) : O.ipow(a, b));
+const isagepow = (a: any, b: any, side = 0) => (side && objects(a, b) ? besideNumPy(iintpow, a, b, side, true) : iintpow(a, b));
 // ...and ~ of an int is its inverse, 1/n, as Sage's Integer.__invert__ (a bool
 // keeps Python's bitwise ~, as in Sage)
-const sageinvert = (a: any) => (O.isPyInt(a) && typeof a !== "boolean" ? sagediv(1, a) : O.invert(a));
+const sageinvert = (a: any) => (O.isPyInt(a) && typeof a !== "boolean" ? intdiv(1, a) : O.invert(a));
 
 // ------------------------------------------------------------------ the runtime object
 
@@ -2320,6 +2423,7 @@ export const R: any = {
   /** Set by an embedding whose program's stdin is a pipe or a file (the CLI's): input() reads its lines. */
   stdinInput: false,
   INTR,
+  POLL: readIntr,
   interrupted,
   // live progress (design-estimates-progress r4 §6): R.progress.snapshot()
   // is every call in progress, as progress/1 records; .buffer the shared slots
@@ -2333,6 +2437,7 @@ export const R: any = {
   sagepow,
   isagepow,
   sageinvert,
+  ...SAGE_OPS,
   T,
   FloatBox: Obj.FloatBox,
   PyDict: Obj.PyDict,
@@ -2383,6 +2488,8 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  sageForm: Obj.sageForm,
+  sageOwner: Obj.sageOwner,
   nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
@@ -2447,6 +2554,11 @@ export const R: any = {
   formatException,
   scripts,
 };
+
+/** The library's Sage layer's runtime object in a process that isn't in Sage mode (object.ts sageLayer). */
+export const plainRuntime: any = { ...R };
+Object.assign(plainRuntime, { siteGet: Obj.siteGetPlain, siteCall: Obj.siteCallPlain, getitem: O.getitemPlain, iter: O.iterPlain, mul: O.mulPlain, invert: O.invertPlain });
+R.plainRuntime = plainRuntime;
 
 // A small traceback module over the runtime's own traceback formatting.
 M.newBuiltinModule("traceback", (m) => {

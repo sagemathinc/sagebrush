@@ -16,34 +16,42 @@ import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
 import { nameTaken } from "./fs-write";
+import { helpSyntax } from "./help-syntax";
 import { licencesText } from "./licences";
 import { initParser, compile, execModule, R, libDir, findModuleSource, markRunByDashM, packageModuleNames, installPackageSet, coreBuildId, reservedNames, optionalPackageHint } from "./compile";
 import { prepareSet } from "./pkgcache";
-import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
-import { installMagmaCompile } from "./magma-builtin";
-import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, looksLikeMagma } from "./matlab";
-import { needsMore, completeIn, helpSyntax, ipythonSyntax } from "./interactive";
-import { matlabPromptTab } from "./matlab-complete";
+import type { Recover } from "./magma";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-syntax";
-import { getattr, unbox } from "./runtime/object";
+import { builtin, getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
-import { installKernel, runKernel, kernelWorker, Mode, FIGURE_MODES } from "./kernel";
-import { runGatewayFd } from "./gateway-fd";
-import { runNotebookServer, notebookWorker } from "./notebook";
+import type { Mode } from "./kernel";
+import { late } from "./late";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
 import { setDataRoot } from "./runtime/modules";
 import { isRFile, rillBanner, rillRefusal, rillShowsFigures, rillSource } from "./rill";
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
-import { PromptSession, type StepResult } from "./repl-step";
-import { PressGate, PRESS_GRACE } from "./prompt-press";
+import type { StepResult } from "./repl-step";
 import { hostLiveData } from "./live-data-node";
+import { PressGate, PRESS_GRACE } from "./prompt-press";
 import { readSource } from "./runtime/source-coding";
 import { setStdioEncoding } from "./runtime/stdio-encoding";
 
+// (what only some runs need, loaded when one does, before its program runs: src/late.ts)
+const kernelPart = late(() => require("./kernel") as typeof import("./kernel"));
+const gatewayPart = late(() => require("./gateway-fd") as typeof import("./gateway-fd"));
+const notebookPart = late(() => require("./notebook") as typeof import("./notebook"));
+const interactivePart = late(() => require("./interactive") as typeof import("./interactive"));
+const promptPart = late(() => require("./repl-step") as typeof import("./repl-step"));
+const magmaPart = late(() => require("./magma") as typeof import("./magma"));
+const magmaBuiltinPart = late(() => require("./magma-builtin") as typeof import("./magma-builtin"));
+const matlabPart = late(() => require("./matlab") as typeof import("./matlab"));
+const matlabTabPart = late(() => require("./matlab-complete") as typeof import("./matlab-complete"));
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
-installMagmaCompile(R);
+R.builtins.__pyjs_compile_magma__ = builtin((src: any, filename: any, mode: any) => magmaBuiltinPart().compileMagma(R, src, filename, mode), "__pyjs_compile_magma__");
+// (loaded when a program that names it is compiled: a call may be deep in a recursion, without room for a load)
+R.sourceSeen = (source: string) => { if (source.includes("__pyjs_compile_magma__")) magmaBuiltinPart(); };
 
 const VERSION = `sagebrush ${(globalThis as any).__SAGEBRUSH_VERSION__ ?? "dev"} (Python 3.14 language on a JavaScript runtime)`;
 const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
@@ -401,7 +409,8 @@ R.host = {
     return true;
   },
   // (MATLAB function files on the path: lib/_matlab_files.py)
-  ...matlabHostOps(),
+  matlab_cell: (...a: any[]) => matlabPart().matlabHostOps().matlab_cell(...a),
+  matlab_path_file: (...a: any[]) => matlabPart().matlabHostOps().matlab_path_file(...a),
 };
 
 // --sage: Sage syntax for everything typed or passed on the command line.
@@ -415,7 +424,7 @@ let sprig = false;
 // .m is both Magma's and MATLAB's: looksLikeMagma decides (src/matlab.ts)
 const mFileIsMagma = (f: string) => {
   try {
-    return looksLikeMagma(readFileSync(f, "utf8"));
+    return matlabPart().looksLikeMagma(readFileSync(f, "utf8"));
   } catch {
     return false;
   }
@@ -446,10 +455,10 @@ function hasPrivateFolder(file: string): boolean {
 /** MATLAB source as Python, or null after reporting a syntax error. */
 function matlabSource(src: string, file: string, asFile = false): string | null {
   try {
-    return matlabToPython(src, file, { file: asFile, privateFolder: hasPrivateFolder(file) });
+    return matlabPart().matlabToPython(src, file, { file: asFile, privateFolder: hasPrivateFolder(file) });
   } catch (e) {
-    if (!(e instanceof MatlabSyntaxError)) throw e;
-    process.stderr.write(matlabSyntaxMessage(e, src, file));
+    if (!(e instanceof matlabPart().MatlabSyntaxError)) throw e;
+    process.stderr.write(matlabPart().matlabSyntaxMessage(e, src, file));
     process.exitCode = 1;
     return null;
   }
@@ -462,10 +471,10 @@ function matlabSource(src: string, file: string, asFile = false): string | null 
  */
 function magmaSource(src: string, file: string, recover: Recover = "file"): string | null {
   try {
-    return magmaToPython(src, file, { recover });
+    return magmaPart().magmaToPython(src, file, { recover });
   } catch (e) {
-    if (!(e instanceof MagmaSyntaxError)) throw e;
-    process.stdout.write(magmaSyntaxMessage(e, src, file));
+    if (!(e instanceof magmaPart().MagmaSyntaxError)) throw e;
+    process.stdout.write(magmaPart().magmaSyntaxMessage(e, src, file));
     process.exitCode = 1;
     return null;
   }
@@ -510,7 +519,7 @@ function completer(main: any, mode: string) {
 /** Tab at the terminal prompt: in MATLAB, inside a literal, a tab (src/matlab-complete.ts matlabPromptTab); else the
  * session's completions (src/interactive.ts completeIn) */
 function promptComplete(mode: string, main: any, line: string): [string[], string] {
-  return (mode === "matlab" && matlabPromptTab(line)) || completeIn(mode, main, line, moduleNames);
+  return (mode === "matlab" && matlabTabPart().matlabPromptTab(line)) || interactivePart().completeIn(mode, main, line, moduleNames);
 }
 
 function historyFile(): string | null {
@@ -555,7 +564,7 @@ function repl(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<num
   if (!quiet) process.stdout.write(promptBanner(mode));
   // (the session's step, shared with the Terminal's prompt: src/repl-step.ts; the language's library and
   // get_ipython() loaded before the first prompt rather than at the first input)
-  const session = new PromptSession(main, mode, sage, {
+  const session = new (promptPart().PromptSession)(main, mode, sage, {
     guarded,
     out: (t) => process.stdout.write(t),
     err: (t) => process.stderr.write(t),
@@ -899,7 +908,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
  * run it, complete a line, close), each answered in order. Resolves to the prompt's exit status. */
 function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promise<number> {
   if (!quiet) process.stdout.write(promptBanner(mode));
-  const session = new PromptSession(main, mode, sage, {
+  const session = new (promptPart().PromptSession)(main, mode, sage, {
     // (a KeyboardInterrupt at the prompt is reported and the prompt goes on, as CPython's: its status isn't the
     // session's, and it doesn't end the process when the prompt does)
     guarded: (fn) => {
@@ -1025,7 +1034,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     return;
   }
   if (argv[0] === "--install-jupyter-kernel" || argv[0] === "--uninstall-jupyter-kernel") {
-    process.exitCode = installKernel(argv.slice(1), argv[0] === "--uninstall-jupyter-kernel");
+    process.exitCode = kernelPart().installKernel(argv.slice(1), argv[0] === "--uninstall-jupyter-kernel");
     return;
   }
   // (sagebrush notebook run FILE.ipynb: src/notebook-run.ts; as `board`'s commands: `run` is the command unless a
@@ -1036,14 +1045,14 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   }
   if (argv[0] === "notebook" || argv[0] === "--notebook") {
     if (!(await serverLimits(lim))) return;
-    await runNotebookServer(argv.slice(1));
+    await notebookPart().runNotebookServer(argv.slice(1));
     return;
   }
   // sagebrush --gateway-fd N [--dir DIR]: the local gateway for one page over fd N (the agent host's kernel stream;
   // src/gateway-fd.ts)
   if (argv[0] === "--gateway-fd") {
     if (!(await serverLimits(lim))) return;
-    process.exitCode = await runGatewayFd(argv.slice(1));
+    process.exitCode = await gatewayPart().runGatewayFd(argv.slice(1));
     process.exit();
   }
   if (argv[0] === "--jupyter-kernel") {
@@ -1058,17 +1067,18 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     // (how its figures are shown, unless a notebook's code says: --figures, or SAGEBRUSH_FIGURES; else "auto")
     const k = argv.indexOf("--figures");
     const figures = k >= 0 ? argv[k + 1] : process.env.SAGEBRUSH_FIGURES || null;
-    if (figures !== null && !FIGURE_MODES.includes(figures)) {
-      process.stderr.write(`--figures (or SAGEBRUSH_FIGURES) takes ${FIGURE_MODES.join(", ")}, not ${JSON.stringify(figures)}\n`);
+    if (figures !== null && !kernelPart().FIGURE_MODES.includes(figures)) {
+      process.stderr.write(`--figures (or SAGEBRUSH_FIGURES) takes ${kernelPart().FIGURE_MODES.join(", ")}, not ${JSON.stringify(figures)}\n`);
       process.exitCode = 2;
       return;
     }
     if (!(await serverLimits(lim))) return;
-    await runKernel(argv[1], (i >= 0 ? argv[i + 1] : "sage") as Mode, j >= 0 ? argv[j + 1] : process.env.SAGEBRUSH_PKGSET || null, figures);
+    await kernelPart().runKernel(argv[1], (i >= 0 ? argv[i + 1] : "sage") as Mode, j >= 0 ? argv[j + 1] : process.env.SAGEBRUSH_PKGSET || null, figures);
     return;
   }
   // sagebrush --search QUERY [--json]: search the documentation (lib/_pyjs_docsearch.py)
-  if (argv[0] === "--search" || argv[0] === "search") argv.splice(0, 1, "-m", "_pyjs_docsearch");
+  const search = argv[0] === "--search" || argv[0] === "search";
+  if (search) argv.splice(0, 1, "-m", "_pyjs_docsearch");
   let emit = false, inspect = false, quiet = false;
   let pkgset: string | null = process.env.SAGEBRUSH_PKGSET || null;
   let cmd: string | null = null, mod: string | null = null, file: string | null = null;
@@ -1227,10 +1237,15 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   const sys = R.importModule("sys");
   sys.argv.length = 0;
   sys.argv.push(cmd !== null ? "-c" : mod !== null ? "-m" : file ?? "", ...argv);
+  // (Python's rule, the program's folder first, is plain Python's only. The other languages and --search run on the
+  // library's Python files, which a program there never named: they come first, so that a fractions.py beside a Magma
+  // program isn't what the library imports, and the folder's modules can still be imported after them)
+  const plain = !search && !sage && !sprig && !(file !== null && file.endsWith(".sage")) && !isMagma(file) && !isMatlab(file) && !isRill(file);
+  if (!plain) sys.path.push(libDir());
   const scriptAt = sys.path.length;
-  if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
-  else sys.path.push(process.cwd());
-  sys.path.push(libDir());
+  R.loader.plain = plain;
+  if (!search) sys.path.push((R.loader.folder = file !== null && file !== "-" ? dirname(resolve(file)) : process.cwd()));
+  if (plain) sys.path.push(libDir());
   if (pkgset !== null) {
     try {
       const [S, index, read] = await prepareSet(pkgset, coreBuildId(), reservedNames());
@@ -1249,11 +1264,11 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   // (as CPython's startup, the standard warnings module, imported before the program's directory is on
   // sys.path: a warnings.py beside the program doesn't replace it)
   if (sys._sagebrush_warnoptions.length !== 0) {
-    const [dir] = sys.path.splice(scriptAt, 1);
+    const dir = search ? [] : sys.path.splice(scriptAt, 1);
     try {
       code = guarded(() => void R.importModule("warnings"));
     } finally {
-      sys.path.splice(scriptAt, 0, dir);
+      sys.path.splice(scriptAt, 0, ...dir);
     }
   }
   // (the __main__ of a -c program or of one on stdin, made first: with --sage, its `from sage_all import *` may
@@ -1446,8 +1461,8 @@ if (sessionHostDir) {
 } else if (isMainThread) main();
 else if (workerData?.sagebrushCli) cliWorker(workerData.sagebrushCli.argv, workerData.sagebrushCli.limits);
 else if (workerData?.sagebrushPrompt) promptWorker(workerData.sagebrushPrompt.argv, workerData.sagebrushPrompt.limits);
-else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);
-else if (workerData?.sagebrushNotebook) notebookWorker(workerData.sagebrushNotebook);
+else if (workerData?.sagebrushKernel) kernelPart().kernelWorker(workerData.sagebrushKernel);
+else if (workerData?.sagebrushNotebook) notebookPart().notebookWorker(workerData.sagebrushNotebook);
 // (`board run`'s interpreter, src/board-run.ts)
 else if (workerData?.sagebrushBoardRun) import("./board-run").then((m) => m.boardRunWorker(workerData.sagebrushBoardRun));
 // (live data's fetch, for a run waiting on it: src/live-data-node.ts)

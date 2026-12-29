@@ -34,8 +34,10 @@ async function run(seed, parting) {
   // (by both of the others: whom one of them still trusts is trusted)
   const part = async (p, q, yes) => { if (P[q].copy.key === P[p].copy.key) return; const o = [0, 1, 2].find((i) => i !== q && P[i].copy.key !== P[p].copy.key); await P[o].copy.vouch(P[q].copy.key, yes); wrote(o); await meet(o, 0);
     await meet(p, 0); const lists = () => JSON.stringify([H[p].all().map((x) => [x.to, x.at, x.device.id]), M[p].all().map((x) => [x.to, x.title, x.lines, x.at]), [...O[p].all()]]), had = lists();
+    // (where taking one out ends its own no to the third, that one counts again, and the lists are others)
+    const third = () => P[p].copy.theirs(P[o].copy.key), was = third();
     await P[p].copy.vouch(P[q].copy.key, yes); wrote(p);
-    if (!yes) { if (lists() !== had) wrong.push("the lists aren't as they were, once one is taken out"); await H[p].flush(); if (lists() !== had) wrong.push("the lists aren't as they were, once one is taken out and it's written"); }
+    if (!yes && third() === was) { if (lists() !== had) wrong.push("the lists aren't as they were, once one is taken out"); await H[p].flush(); if (lists() !== had) wrong.push("the lists aren't as they were, once one is taken out and it's written"); }
   };
   const steps = 40 + d(40);
   const last = [], first = (p, x, t, how) => { const top = H[p].all()[0]; if (top?.to !== at(x) || top.at < t) wrong.push(`the last thing opened isn't first, as of then${how}`); };

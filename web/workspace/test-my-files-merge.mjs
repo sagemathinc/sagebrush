@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=55 runner=bun
+// ci: web-sync.9 order=255 runner=bun
 // A file of My files changed in two browsers since both had it alike (merge-both.ts, cloud-volume.ts's `merge`):
 //   - rows: what is put together, for text and notebooks, and what is left as two files;
 //   - lines drawn from a few texts, so that many are alike: against every one of the shortest ways to see each side's change,
@@ -394,6 +394,7 @@ for (const typed of [false, true]) {
   ok(t.state === "idle" && !t.conflicts.length && r.state === "idle" && !r.conflicts.length && b.files.size === 2, "…said once, and at rest", [t, r]);
 }
 // ---- …and one cut short as it met Cloud's files for the first time: nothing is noted then of what it put together
+//      (`closed`: the page closed too, what is noted from its first file on, or from that one, lost)
 const firstCut = async (then, { closed = false, gone = false } = {}) => {
   const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
   let broken = false, lost = false;
@@ -402,7 +403,7 @@ const firstCut = async (then, { closed = false, gone = false } = {}) => {
     const own = {
       async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
       sha: is, async read(p) { return files.get(p); },
-      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost = closed && broken; return true; },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost ||= broken && (closed === true || closed === p); return true; },
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
       async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
     };
@@ -434,7 +435,7 @@ const firstCut = async (then, { closed = false, gone = false } = {}) => {
   ok(r === `n.ipynb: p:1+1: / q:2:; t.txt: mine; ${Z}`, "…both edited here before the next one: edits of what was put together, so no copy", r);
   r = await firstCut((_a, b) => { b.put("t.txt", "mine\n"); b.put("n.ipynb", book([cell("p", "1+1"), cell("q", "2")])); }, { closed: true });
   ok(r === `copy: mine; copy: p:1+1: / q:2:; n.ipynb: p:1: / q:2:two; t.txt: new; ${Z}`, "…closed before it was known to be written, and both edited: Cloud's, and the person's beside it", r);
-  r = await firstCut((_a, b) => b.put("t.txt", "old\n"), { closed: true });
+  r = await firstCut((_a, b) => b.put("t.txt", "old\n"), { closed: "t.txt" });
   ok(r === `copy: old; ${N}; t.txt: new; ${Z}`, "…closed there, and the text put back as it was: that is the person's, and stays", r);
   r = await firstCut(() => {}, { closed: true });
   ok(r === `${N}; t.txt: new; ${Z}`, "…closed there, and nothing edited: no copy", r);

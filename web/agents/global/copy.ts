@@ -157,13 +157,25 @@ export async function openCopy(o: CopyOptions) {
       for (const r of w.had ?? []) hold(r);
       if (w.gone) { gone = new Gone(w.gone.list); goneRev = w.gone.rev; }
       if (w.letGo) { letGo = new LetGo(w.letGo.list); letGoRev = w.letGo.rev; for (const [, ids] of w.letGo.list) drops(ids); }
-    } catch (e) {
-      drops(l.map((r) => r.id));
-      for (const g of again.gone) gone.add(...g);
-      for (const x of again.letGo) letGo.add(...x);
-      settle(); tell([], false);
-      throw e;
-    }
+    } catch (e) { notKept(l, again); throw e; }
+    settle();
+  }
+  function notKept(l: Row[], again: Again) {
+    drops(l.map((r) => r.id));
+    for (const g of again.gone) gone.add(...g);
+    for (const x of again.letGo) letGo.add(...x);
+    // (what began to count by those doesn't any more)
+    const began = counted.splice(0).filter((id) => rows.has(id));
+    for (const id of began) rows.set(id, { ...rows.get(id)!, was: undefined });
+    settle();
+    for (const id of began) hold(rows.get(id)!);
+    tell([], false);
+  }
+  /** New words on browsers are held (l: all that's held and not stored yet). What counted till now is kept as that before
+   *  they say otherwise; where it can't be, they aren't held either: else this page would go by a word that is gone as it's
+   *  opened again. What begins to count by them is kept as that before the next, or as the page is opened. */
+  async function heardOf(l: Row[], again: Again) {
+    try { await keepCounted(); } catch (e) { notKept(l, again); throw e; }
     settle();
   }
   /** Of what these are of, the versions that say nothing any more go from this browser, for all its tabs (one that couldn't
@@ -286,7 +298,7 @@ export async function openCopy(o: CopyOptions) {
     // (first what they say of other browsers: whose word the rest is hangs on that)
     const l = [...list.entries()], vouches = ([, x]: [number, unknown]) => (x as { kind?: unknown } | null)?.kind === "browser", first = l.filter(vouches);
     for (const [at, x] of first) await one(at, x);
-    if (first.length) { settle(); await keepCounted(); }
+    if (first.length) await heardOf(add, again);
     for (const [at, x] of l) if (!vouches([at, x])) await one(at, x);
     for (const [at, x] of went) await one(at, x, true);
     if (over) throw new Error("signed out");
@@ -319,7 +331,7 @@ export async function openCopy(o: CopyOptions) {
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
     if (checked) return [];
-    if (rows1.length) { const again: Again = { gone: [], letGo: [] }; for (const r of rows1) holdNew(r, again); if (rows1.some((r) => r.rec.kind === "browser")) { settle(); await keepCounted(); } await store(rows1, again); }
+    if (rows1.length) { const again: Again = { gone: [], letGo: [] }; for (const r of rows1) holdNew(r, again); if (rows1.some((r) => r.rec.kind === "browser")) await heardOf(rows1, again); await store(rows1, again); }
     const made = out.map((r) => ("why" in r ? r : all.get(r.id)!));
     if (rows1.length) tell([...rows1.map((r) => r.id), ...(await tidy(rows1))]);
     return made;
@@ -361,6 +373,14 @@ export async function openCopy(o: CopyOptions) {
   /** Every reader of what is in memory asks first. */
   const read = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { gate.askNow(); return f(...a); };
   const first = setTimeout(() => { void turn(takeOver).catch(() => {}); void clear().catch(() => {}); }, 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
+  /** Inside a turn: what counts of one is said again with something of it worked out by the page itself, in its place: so
+   *  what the person did with it anywhere, before or after, counts over that. */
+  const workedOut = async (of: string, change: object): Promise<void> => {
+    const one = latestOf((about.get(of) ?? []).filter((k) => k.person));
+    if (!one) return;
+    const [r] = await makeAll([instead(one, { ...madeBy(one), ...change })]);
+    if ("why" in r) throw new Error(r.why);
+  };
   return {
     clear, /** whether it went from here, with its thread */ went: read((id: string) => gone.has(id)), /** whether that thread went: what stays of it says only that it ended */ over: read((thread: string) => gone.over(thread)),
     me, key: key.key, code: codeOf(key.key),
@@ -372,7 +392,7 @@ export async function openCopy(o: CopyOptions) {
     tick,
     /** where a note, a thread or a post ("thread post") stands among all: records.ts, placesOf */
     place: read((id: string) => { if (places?.rev !== rev) places = { rev, is: placesOf(all.values()) }; return places.is.get(id); }),
-    turn, make, makeAll,
+    turn, make, makeAll, workedOut,
     /** Records from a host (its id), and how long it has had each. */
     add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
     age: read((r: { id: string }) => { setBack(); const x = rows.get(r.id); return x ? Math.max(0, tick() - (x.since ?? x.got)) : 0; }),
@@ -384,6 +404,8 @@ export async function openCopy(o: CopyOptions) {
     /** what's marked on kept records (that a host has them) */
     mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
     heard,
+    /** Those go from this browser, for all its tabs. */
+    leaveOut: (is: (r: Row) => boolean) => turn(async () => { const ids = [...rows.values()].filter(is).map((r) => r.id); if (!ids.length) return; await o.db.replaced(ids); drops(ids); tell([], false); o.tell?.(ids); }),
     theirs,
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers: read((): { key: string; code: string; count: number; last: number }[] => {

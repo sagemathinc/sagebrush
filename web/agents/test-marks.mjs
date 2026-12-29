@@ -71,6 +71,21 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   ok(M.all().filter((x) => x.to === TO).length === 1 && N.all().filter((x) => x.to === TO).length === 1, "set in both at once, it's one");
   await M.remove(TO); await settle(A, L); await settle(B, L2);
   ok(!M.has(TO) && !N.has(TO), "…and taken off once, it's off in both");
+  // (a cell's, bookmarked while its notebook couldn't be read, taken off in one while the other, apart, finds out that it
+  //  keeps ids: off in both, whichever came last and however much else was written)
+  for (const last of ["found out", "taken off"]) {
+    const cell = (of) => `cell:c1 lite:~/${of} ${last}.ipynb`, there = (X, to) => X.all().find((x) => x.to === to);
+    for (const of of ["off", "kept"]) await M.set({ kind: "cell", to: cell(of), title: "nb", lines: "a = 1", nth: 0, unsure: true });
+    await settle(A, L); await settle(B, L2);
+    const both = N.has(cell("off")) && there(N, cell("kept"))?.unsure === true, take = async () => { await M.remove(cell("off")); };
+    if (last === "found out") await take();
+    for (let i = 0; i < 3; i++) await N.set({ kind: "file", to: `lite:~/other ${last} ${i}.md`, title: "other" });
+    for (const of of ["off", "kept"]) await N.sure(cell(of), true);
+    const known = there(N, cell("kept"));
+    if (last === "taken off") await take();
+    await settle(B, L2); await settle(A, L); await settle(B, L2);
+    ok(both && known.unsure === undefined && known.nth === undefined && known.lines === "a = 1" && [M, N].every((X) => !X.has(cell("off")) && there(X, cell("kept"))?.unsure === undefined && there(X, cell("kept")).nth === undefined), `a cell's taken off in one browser while another finds out about its notebook (${last} last): off in both, and one that wasn't is known in both`, [known, M.all().filter((x) => x.kind === "cell"), N.all().filter((x) => x.kind === "cell")]);
+  }
   A.copy.stop(); B.copy.stop(); await H.stop();
 }
 
@@ -215,5 +230,66 @@ for (const other of [false, true]) {
   const said = [M[0], M[2], N].map(list), want = other ? "a,c,d,e" : "a,c";
   ok(was === "a,b,c,d,e" && said.every((x) => x === want), `a browser is taken out with all it added: ${other ? "two it let in, one of which another browser let in too, stay" : "two that only it let in, and that let in one another, go with it"}`, [was, said]);
   for (const x of [...l, F]) x.copy.stop();
+}
+// ---- a browser's word that another one is out, and this one's storage fails as it comes, or is said here: it isn't taken half.
+//      Once it's there, what the one that's out writes counts for nothing, also when the page is opened again
+for (const how of ["said here", "said in another browser"]) for (const what of ["mark", "put"]) {
+  const l = [await browser(), await browser(), await browser()], [A, B, C] = l, M = l.map((b) => openMarks(b.copy)), it = (n) => ({ kind: "file", to: `lite:~/${n}.md`, title: n }), recs = (x) => [...x.copy.all()].map((k) => k.rec);
+  for (const x of l) for (const y of l) if (x !== y) await x.copy.vouch(y.copy.key, true);
+  const was1 = A.db[what], full = async () => { throw new Error("full"); };
+  // (what it wrote couldn't be marked as it came: that's done before the word)
+  if (what === "mark") A.db.mark = full;
+  await M[1].set(it("b1")); await A.copy.add([...recs(C), ...recs(B)], "elsewhere");
+  if (how !== "said here") await C.copy.vouch(B.copy.key, false);
+  const word = () => (how === "said here" ? A.copy.vouch(B.copy.key, false) : A.copy.add(recs(C), "elsewhere")).then(() => "", (e) => e.message);
+  A.db[what] = full; const no = await word(), half = A.copy.theirs(B.copy.key); A.db[what] = was1; const yes = await word();
+  await M[1].set(it("b2")); await A.copy.add(recs(B), "elsewhere"); A.copy.stop(); const Z = await browser({ db: A.db, key: A.key }), N = openMarks(Z.copy);
+  const was = Z.copy.theirs(B.copy.key); await word().catch(() => {}); if (was) await Z.copy.vouch(B.copy.key, false);
+  ok(no === "full" && half && !yes && !was && N.all().map((m) => m.title).join() === "b1", `a browser is out, ${how}, and the storage (${what}) fails at that moment: not taken half, and once it's there it's kept`, [no, half, yes, was, N.all().map((m) => m.title)]);
+  for (const x of [...l, Z]) x.copy.stop();
+}
+// ---- …and the word that one is theirs: where it can't be stored, nothing of that browser's is here; where only the marks on
+//      what it had written can't be, the word holds, and all of it stays as the page is opened again
+for (const what of ["put", "mark"]) {
+  const [A, B] = [await browser(), await browser()], M = openMarks(A.copy), titles = (m) => m.all().map((x) => x.title).join();
+  await openMarks(B.copy).set({ kind: "file", to: "lite:~/b1.md", title: "b1" }); await A.copy.add([...B.copy.all()].map((k) => k.rec), "elsewhere");
+  const was = A.db[what]; A.db[what] = async () => { throw new Error("full"); }; const no = await A.copy.vouch(B.copy.key, true).then(() => "", (e) => e.message), here = titles(M); A.db[what] = was; A.copy.stop();
+  const Z = await browser({ db: A.db, key: A.key }), then = titles(openMarks(Z.copy)); await Z.copy.vouch(B.copy.key, true); await Z.copy.vouch(B.copy.key, false); const last = titles(openMarks(Z.copy));
+  ok((what === "put" ? no === "full" && !here && !then : !no && here === "b1" && then === "b1") && last === "b1", `a browser is let in, and ${what === "put" ? "that word can't be stored: nothing of its counts, now or later" : "what it had written can't be marked at that moment: it counts, now and later"}`, [no, here, then, last]);
+  for (const x of [A, B, Z]) x.copy.stop();
+}
+// ---- what came to count only as another browser said so is kept as that before any other word comes
+{
+  const l = [await browser(), await browser(), await browser()], [A, B, C] = l, M = openMarks(B.copy), recs = (x) => [...x.copy.all()].map((k) => k.rec);
+  await A.copy.vouch(C.copy.key, true); await M.set({ kind: "file", to: "lite:~/b1.md", title: "b1" }); await A.copy.add(recs(B), "elsewhere");
+  await C.copy.vouch(B.copy.key, true); await A.copy.add(recs(C), "elsewhere"); await C.copy.vouch(B.copy.key, false);
+  // (the word is stored, and nothing after it)
+  const { put } = A.db; let n = 0; A.db.put = (...x) => { if (n++) throw new Error("full"); return put(...x); }; await A.copy.add(recs(C), "elsewhere").catch(() => {}); A.db.put = put; A.copy.stop();
+  const Z = await browser({ db: A.db, key: A.key });
+  ok(!Z.copy.theirs(B.copy.key) && openMarks(Z.copy).all().map((m) => m.title).join() === "b1", "let in by another browser, and taken out: what it had added stays, also in a page that was closed at once", [Z.copy.theirs(B.copy.key), openMarks(Z.copy).all()]);
+  for (const x of [...l, Z]) x.copy.stop();
+}
+// ---- the words themselves: "with all" goes with a no only; a yes after it ends it; and whom one that is out for itself let in stays
+{
+  const l = [await browser(), await browser(), await browser(), await browser()], [A, B, C, D] = l, M = l.map((b) => openMarks(b.copy)), recs = (x) => [...x.copy.all()].map((k) => k.rec), list = () => M[0].all().map((m) => m.title).sort().join();
+  const all = async () => { for (let k = 0; k < 2; k++) for (const x of l) for (const y of l) if (x !== y) await y.copy.add(recs(x), "elsewhere"); };
+  for (const [x, y] of [[A, B], [A, C], [B, D], [C, D]]) { await x.copy.vouch(y.copy.key, true); await y.copy.vouch(x.copy.key, true); }
+  await all(); for (const [i, n] of ["a", "b", "c", "d"].entries()) await M[i].set({ kind: "file", to: `lite:~/${n}.md`, title: n }); await all();
+  const bad = await A.copy.make("browser", B.copy.key, { mine: true, all: true }, "person").then(() => "", (e) => e.message), said = [list()];
+  await A.copy.vouch(C.copy.key, false); said.push(list()); await A.copy.vouch(B.copy.key, false, true); said.push(list());
+  await A.copy.vouch(B.copy.key, true); await all(); await M[1].set({ kind: "file", to: "lite:~/new.md", title: "new" }); await all(); said.push(list()); await A.copy.vouch(B.copy.key, false); said.push(list());
+  // (what it had added before that is back or not, by which of two equal words wins)
+  ok(bad && said.map((x, i) => (i > 2 ? x.replace(",b", "") : x)).join(" ") === "a,b,c,d a,b,c,d a,c,d a,c,d,new a,c,d,new", "taken out with all it added: whom another one that is out let in too stays; let in again and taken out without it, what it added since stays", [bad, said]);
+  for (const x of l) x.copy.stop();
+}
+// ---- a project whose newest name is said again for a browser that is out, while another one that hadn't heard takes it away: it's away
+{
+  const l = [await browser(), await browser(), await browser()], [A, B, C] = l, P = l.map((b) => openProjects(b.copy)), give = async (x, y) => void (await y.copy.add([...x.copy.all()].map((k) => k.rec), "elsewhere"));
+  for (const x of l) for (const y of l) if (x !== y) await x.copy.vouch(y.copy.key, true);
+  const p = await P[1].create("Relay"); await P[1].rename(p.id, "Docs"); await give(B, A); await give(B, C);
+  await P[2].remove(p.id); await A.copy.vouch(B.copy.key, false); await give(A, C); await give(C, A); await give(A, C);
+  const said = [P[0], P[2]].map((x) => [...x.all().values()].filter((q) => !q.gone).map((q) => q.name).join());
+  ok(said.join("|") === "|", "a project of a browser that is taken out, removed in another one meanwhile: it stays removed", said);
+  for (const x of l) x.copy.stop();
 }
 done();

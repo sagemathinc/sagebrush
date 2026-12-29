@@ -2,7 +2,7 @@
 // What a turn costs through the API (prices.ts): turns worked out by hand from the providers' price pages, and what
 // Claude Code itself said the same tokens cost; long prompts, unknown models, and what is kept with a turn's record.
 //   bun web/workspace/agent-chat/test-prices.mjs
-import { costOf, estimate, priced, priceOf, PRICE_PAGES, PRICES, PRICES_VERSION, turnCost } from "./prices.ts";
+import { atOpenPrice, chargedOf, costOf, estimate, isCharged, keepOpenPrices, OPEN_PRICES_KEY, openPriceOf, priced, priceOf, PRICE_PAGES, PRICES, PRICES_VERSION, turnCost, missingSearchPrice, openPriceIn } from "./prices.ts";
 import { newThread } from "./events.ts";
 import { modelsOf } from "./usage.ts";
 import { PROMPT_TIERS } from "./meters.mjs";
@@ -32,10 +32,37 @@ is(estimate({ model: "claude-opus-5-6", input_tokens: 150_000, output_tokens: 1_
 // ---- no price known: said, never guessed
 is([undefined, "", "gpt-stub", "claude-opus-9", "constructor", "z-ai/glm"].map((m) => estimate({ model: m, ...T })), Array(6).fill(undefined), "a model that isn't in the table has no cost");
 is(estimate({ model: "gpt-5.5-pro", input_tokens: 10, cache_read_tokens: 10, output_tokens: 1 }), undefined, "…nor has a kind of token its page has no price for");
-is(estimate({ model: "claude-opus-5-6", from: "openrouter", ...T }), undefined, "…nor an open model's, whatever it's called: its provider says that");
+is(estimate({ model: "claude-opus-5-6", from: "openrouter", ...T }), undefined, "…nor an open model's, whatever it's called, with no list of its provider's kept");
 is([priceOf("claude-haiku-4-5-20251001"), priceOf("claude-opus-5-6[1m]"), priceOf("gpt-5.4-2026-03-05")], [PRICES["claude-haiku-4-5"], PRICES["claude-opus-5-6"], PRICES["gpt-5.4"]], "a dated id, or one with its context size, is its model");
 is(turnCost([{ model: "claude-opus-5-6", ...T }, { model: "a", input_tokens: 1 }, { model: "a", input_tokens: 2 }, { input_tokens: 1 }]), { usd: 0.0165, unknown: ["a", ""] }, "a turn's cost: what's known, and which models it isn't of");
 is(turnCost([]), { unknown: [] }, "…of nothing: none");
+
+// ---- open models: OpenRouter's own word for what it charged, else an estimate by its list
+is([{ cost: 0.0012 }, { cost: 0 }, { cost: 0.0012, is_byok: false, cost_details: { upstream_inference_cost: 0.0011 } }, { cost: 0.0012, cost_details: { upstream_inference_cost: 0.0011 } }, { cost: 0.0012, cost_details: { upstream_inference_cost: null } }].map(chargedOf), [0.0012, 0, 0.0012, 0.0012, 0.0012], "what OpenRouter charged: its cost, whether it says whose key it was or not");
+is([{ cost: 0.05, is_byok: true, cost_details: { upstream_inference_cost: 1 } }, { cost: 0, cost_details: { upstream_inference_cost: 1 } }].map(chargedOf), [1.05, 1], "…on a provider's key of the person's own: that provider's part too");
+is([undefined, {}, { cost: null }, { cost: "0.1" }, { cost: -1 }, { cost: NaN }].map(chargedOf), Array(6).fill(undefined), "…nothing said: nothing, never 0");
+{
+  const store = new Map(), was = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k), key: () => null, length: 0 };
+  const GLM = { model: "z-ai/glm", from: "openrouter", input_tokens: 1e6, cache_read_tokens: 1e6, output_tokens: 1e5 };
+  keepOpenPrices([["z-ai/glm", { in: 0.1, out: 0.4, read: 0.01, at: "2026-12-26" }], ["a/gone", { in: 1, out: 2, at: "2026-12-26" }]], "2026-12-26");
+  is(estimate(GLM), 0.15, "with OpenRouter's list kept: a turn of before is estimated by it, the cache at its own price");
+  is(atOpenPrice({ ...GLM, searches: 2 }, { in: 0.1, out: 0.4, at: "2026-12-26" }), 0.254, "…at the input's where it has none, a web search what Exa's costs");
+  is(openPriceIn({ pricing: { prompt: "0.000004", completion: "0.00002", input_cache_read: "", web_search: "0.01", image: "0.002" } }, "2026-12-29"), { in: 4, out: 20, perPicture: 0.002, at: "2026-12-29" }, "a row of the list: the model's own search rate isn't taken, as it's never used");
+  is([{ prompt: "-1", completion: "-1" }, { prompt: "0.1" }, undefined].map((pricing) => openPriceIn({ pricing }, "2026-12-29")), [undefined, undefined, undefined], "…none where the list has no fixed price");
+  is([estimate({ ...GLM, from: "own" }), estimate({ ...GLM, from: "browser" })], [undefined, undefined], "…only what ran there");
+  is(priced({ models: [GLM] }).models[0], { ...GLM, est_usd: 0.15, prices: "2026-12-26" }, "…kept with the turn, with the list's day");
+  is(priced({ models: [{ ...GLM, est_usd: 9, prices: "2026-01-01" }] }).models[0].est_usd, 9, "…an estimate that came with the turn stays as it was made");
+  is(priced({ models: [{ ...GLM, cost_usd: 0.2, est_usd: 9, prices: "2026-01-01" }] }).models[0], { ...GLM, cost_usd: 0.2 }, "…and none beside what was really charged");
+  keepOpenPrices([["z-ai/glm", { in: 0.2, out: 0.8, at: "2027-01-01" }]], "2027-01-01");
+  is([openPriceOf("z-ai/glm").in, openPriceOf("a/gone").in, openPriceOf("constructor")], [0.2, 1, undefined], "a newer list: its prices, and those of a model that's gone from it");
+  is(openPriceOf("a/gone").at, "2026-12-26", "a model absent from the new list keeps its price date");
+  { const m = priced({ models: [{ ...GLM, searches: 2 }] }).models[0]; is([m.est_usd, missingSearchPrice(m)], [0.494, false], "searches of a model whose row has no search rate: Exa's all the same, no lower bound"); }
+  is(missingSearchPrice({ model: "a/new", from: "openrouter", searches: 2 }), true, "…of a model with no price at all: not in the cost, and said");
+  store.set(OPEN_PRICES_KEY, "{bad"); is(openPriceOf("z-ai/glm"), undefined, "a list that can't be read: none");
+  if (was) globalThis.localStorage = was; else delete globalThis.localStorage;
+}
+is([["openrouter", ""], ["own", ""], ["", "key"], ["", "extra"], ["", "plan"], ["", ""], ["browser", ""]].map(([s, p]) => isCharged(s, p)), [true, true, true, true, false, false, false], "what's charged by the token: open models, a key, extra usage; not a subscription's, nor what's not known");
 
 // ---- which one counts, and what's kept
 is(costOf({ model: "claude-opus-5-6", ...T, cost_usd: 1, est_usd: 2 }), 1, "what the program said goes first");

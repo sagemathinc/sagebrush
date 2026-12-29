@@ -12,7 +12,7 @@ import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { insertAccount, issueSession, SESSION } from "../auth/store";
 import { handleHostDrive, hostDriveScheduled, purgeHostDrives, READABLE, type HostDriveEnv } from "../../hostdrive/server.ts";
-import { bindPurge, disableAccount, handleShare, scheduled } from "../../share/server.ts";
+import { bindPurge, disableAccount, enableAccount, handleShare, scheduled } from "../../share/server.ts";
 import { drivesProblem } from "../cli";
 import { startHostDrives } from "../host-drives";
 import { Drive } from "../../../../host/src/drive/drive.ts";
@@ -174,7 +174,7 @@ const c1 = await creds(made.grant);
   s.d1.db.query("UPDATE accounts SET disabled = 1 WHERE account_id = ?").run(ann.id); const shut = (await asHost(r1.grant)).status; s.d1.db.query("UPDATE accounts SET disabled = NULL WHERE account_id = ?").run(ann.id);
   s.d1.db.query("UPDATE host_drives SET restore_until = ? WHERE volume = ?").run(Math.floor(Date.now() / 1000) - 1, made.volume);
   const late = (await asHost(r1.grant)).status, r2 = await again(), r3 = await again();
-  ok(saves === 5 && shut === 401 && late === 401 && (await asHost(r2.grant)).status === 401 && (await asHost(r3.grant)).ok, "it ends by itself, with the next one, and with its account; reading isn't counted as a save", [saves, shut, late]);
+  ok(saves === 5 && shut === 503 && late === 401 && (await asHost(r2.grant)).status === 401 && (await asHost(r3.grant)).ok, "it ends by itself, with the next one, and with its account; reading isn't counted as a save", [saves, shut, late]);
   const rc3 = await creds(r3.grant);
   // (turned off: at once, for what was minted before too)
   const c2 = await creds(g2.grant);
@@ -252,6 +252,41 @@ const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, vol
   const [long, short, last] = [await lasts(50_000), await lasts(600), await lasts(30)];
   ok(long > 3000 && long <= 3600 && short > 500 && short <= 600 && last === 401, "access to read lasts no longer than the grant it's given for", [long, short, last]);
   await post("hosts/delete", { host: H }, cat.signIn());
+}
+{
+  // (an account blocked, and the block undone: its host gets nothing meanwhile, and then goes on by itself; and one that is
+  //  deleted while it is blocked: the host is told that it's over)
+  const H = "m".repeat(26), folder = join(dir, "blocked"), c = cat.signIn(), old = await makes(H, c), g = await makes(H, c), other = await makes("t".repeat(26), annC), log: string[] = [];
+  const back = (await (await post("hosts/restore", { host: H }, c)).json()) as { grant: string }, says = () => Promise.all([g, old, back, { grant: "hd_" + "x".repeat(43) }, { grant: "hr_" + "x".repeat(43) }, other].map(async (x) => (await asHost(x.grant)).status)).then((l) => l.join());
+  mkdirSync(folder); writeFileSync(join(folder, "before.txt"), "before\n");
+  const E = new Drive({ dir: join(dir, "host-blocked"), host: H, home: dir, log: (l) => log.push(l), times: { quiet: 200, gap: 100, start: 200, retry: 300, retryMost: 600 } });
+  E.on({ folder, site: origin, volume: g.volume, grant: g.grant, git: false, skip: [], rate: 0 });
+  ok(await until(() => E.status().saved?.files === 1), "(a host saves its folder)", E.status());
+  const real = (portableEnv as unknown as HostDriveEnv).DRIVE_STORE!, asked: string[] = [];
+  const token = async (store: (r: Request) => Promise<Response>) => (await handleHostDrive(new Request(origin + "/api/drive/v1/token", { method: "POST", headers: { authorization: `Bearer ${g.grant}` }, body: "{}" }), { ...portableEnv, DRIVE_STORE: { fetch: store } } as never, { waitUntil() {} } as never))!;
+  ok((await says()) === "200,401,200,401,401,200", "before: its host's grant and one to read the copy work; an older one, and any that was never given, don't", await says());
+  // (blocked just while access is being minted: it isn't given)
+  const during = await token(async (r) => { const a = await real.fetch(r); if (r.url.endsWith("/v1/tokens")) await disableAccount(portableEnv as never, cat.id); return a; });
+  // (a limit that would be told to the store, and written here, at the next access)
+  s.d1.db.query("UPDATE host_drives SET budget = 1, last_used = 5 WHERE volume = ?").run(g.volume);
+  const row = JSON.stringify(rowOf(g.volume)), none = await token(async (r) => { asked.push(r.url); return real.fetch(r); }), text = await none.text();
+  ok(during.status === 503 && none.status === 503 && !/accessKey|secret/i.test(text + await during.text()) && asked.length === 0, "blocked: no access for its host, not what was being made for it either, and the store isn't asked for any", [during.status, none.status, asked]);
+  log.length = 0;
+  writeFileSync(join(folder, "during.txt"), "during\n");
+  ok(await until(() => log.some((l) => /not saved: .*503; again in/.test(l))) && E.status().saved?.files === 1 && E.status().why !== "ended", "blocked: the host asks, saves nothing, and will ask again", [E.status(), log]);
+  ok(JSON.stringify(rowOf(g.volume)) === row, "blocked: nothing about its copy is changed by asking");
+  ok((await says()) === "503,401,401,401,401,200", "blocked: only its host's own grant is told to ask again; one to read the copy is over, and another account's host goes on", await says());
+  await enableAccount(portableEnv as never, cat.id);
+  ok(await until(() => E.status().saved?.files === 2), "the block undone: the host saves again by itself, with what was written meanwhile", [E.status(), log]);
+  ok((await says()) === "200,401,401,401,401,200", "…and what was given to read the copy stays over", await says());
+  await disableAccount(portableEnv as never, cat.id);
+  await purgeHostDrives(portableEnv as never, cat.id);
+  ok((await asHost(g.grant)).status === 401, "an account deleted while it is blocked: its host has no grant any more");
+  writeFileSync(join(folder, "after.txt"), "after\n");
+  ok(await until(() => E.status().why === "ended"), "…and says that its access has ended", E.status());
+  E.close();
+  await post("hosts/delete", { host: "t".repeat(26) }, annC);
+  s.d1.db.query("UPDATE accounts SET disabled = NULL WHERE account_id = ?").run(cat.id);
 }
 {
   const H = "h".repeat(26);
@@ -462,8 +497,9 @@ ok((await (await reader(annC)).read("notes.txt")) === "from the host\n", "after 
   s.d1.db.query("DELETE FROM host_drives WHERE volume = 'v_going0'").run();
   ok((await post("hosts", { host: "e".repeat(26) }, annC)).status === 200, "one of them gone: a new one may be made");
   s.d1.db.query("DELETE FROM host_drives WHERE volume LIKE 'v_going%'").run();
+  const last = await makes(HOST, annC);
   s.d1.db.query("UPDATE accounts SET disabled = 1 WHERE account_id = ?").run(ann.id);
-  ok((await asHost(g.grant)).status === 401, "a disabled account's host: refused");
+  ok((await asHost(last.grant)).status === 503 && (await asHost(g.grant)).status === 401, "a disabled account's host: given nothing for now, and with an older grant nothing for good");
 }
 D.close();
 await stop(s);

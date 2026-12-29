@@ -24,11 +24,12 @@ import { renderSidebar } from "./sidebar";
 import { mdWanted } from "./md-composer";
 import * as pictures from "./pictures";
 import type { Shown } from "./pictures";
-import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, editor, hostAgents, linuxClaude, pageAgent, setOpenArtifact, workspace } from "./state";
 import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
-import { retryTurn, retryableOf } from "./chat-polish";
+import { stoppedHere } from "./stopped";
+import { otherKey, refusedNow, retryTurn, retryableOf } from "./chat-polish";
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -107,17 +108,19 @@ export const chatMd = (src: string): string => md(src, { links: uiNext() });
 //  nothing would open. As the chat list's rows, page/sidebar.ts)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary") : null; };
+  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now]") : null; };
   const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
   addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
   for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
   addEventListener("blur", up); // (the window's)
 }
-/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now. */
+/** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
+ *  what the last line says, on that. */
 function replaceTurn(was: HTMLElement, node: HTMLElement) {
-  const at = document.activeElement, k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
+  const at = document.activeElement, now = !!at?.matches("[data-now]") && was.contains(at), k = at?.matches("summary") && was.contains(at) ? (at.parentElement as HTMLElement).dataset.k : undefined;
   was.replaceWith(node);
+  if (now) node.querySelector<HTMLElement>("[data-now]")?.focus({ preventScroll: true });
   if (k === undefined || !uiNext()) return;
   const det = [...node.querySelectorAll<HTMLElement>("details[data-k]")].find((d) => d.dataset.k === k);
   (det?.parentElement?.closest("details:not([open])") ?? det)?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
@@ -220,13 +223,14 @@ function inlineOf(thread: Thread): Map<string, UserEntry> {
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steers.add(p.id);
   return new Map(steers.size ? thread.entries.flatMap((x) => (x.kind === "user" && steers.has(x.id) ? [[x.id, x] as const] : [])) : []);
 }
+const doubtKey = (d: Unsent["doubt"]) => (d?.going ? 3 : d?.again ? 2 : 1);
 /** An entry's node, drawn if it isn't as it is now, and put just after `after`. */
 function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, UserEntry>, after: Element): HTMLElement {
   const eid = idOf(entry);
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -250,6 +254,22 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   return r.node;
 }
 
+/** One turn drawn again though nothing in it changed: what the person opened of it did. */
+/** Whether the turn's model was refused its key, and is the chat's still: another key is offered under it. */
+const ofItsKey = (thread: Thread, turn: Turn) => turn.error?.code === "key_refused" && (hostAgents?.has(thread.id) ? !!hostAgents.newKey(thread.id, turn) : refusedNow(thread.id, turn));
+export function drawTurnAnew(id: string) { const r = rendered.get(id); if (r) r.key = ""; renderThread(); }
+/** The chat's entries drawn again though nothing in them changed: something they're drawn by did (prices that came). */
+export const drawAnew = () => { for (const r of rendered.values()) r.key = ""; renderThread(); };
+
+/** A chat with nothing in it here says why, if its messages aren't here yet. */
+export function sayUnread() {
+  // (its messages just came: they're drawn in a moment, and nothing speaks of an empty chat till then)
+  if (drawnThread().entries.length) $("#empty").hidden = true;
+  const why = uiNext() && !drawnThread().entries.length ? hostAgents?.unread(current().id) ?? null : null, p = $("#empty-why"), words = why?.words ?? "";
+  $("#empty").classList.toggle("unread", !!why);
+  p.classList.toggle("soon", !!why?.soon);
+  if (p.textContent !== words) p.textContent = words;
+}
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)
   if (chatHeld()) return;
@@ -267,11 +287,14 @@ export function renderThread() {
     renderedThread = thread.id;
   }
   $("#empty").hidden = thread.entries.length > 0;
+  sayUnread();
   // (an addition's: a part of the chat, so nothing over it speaks of the whole)
   $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
   $("#all-arts-chat").hidden = !thread.artifacts.length;
-  const nearEnd = !instead && inEnd(log);
+  const nearEnd = !instead && inEnd(log), sameChat = keptOf === thread.id && !instead, top = log.scrollTop, bottom = top + log.clientHeight;
+  if (!sameChat) keepRoom(log, 0);
+  keptOf = instead ? "" : thread.id;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
   const inline = inlineOf(thread);
@@ -279,6 +302,10 @@ export function renderThread() {
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
   const end = thread.entries.at(-1);
+  // On completion the files and thinking get their own rows. Follow a last reply that came with
+  // the finish, but never scroll just to make room for those rows.
+  // (an error or "Interrupted", with its Retry, is something new: followed to, as ever)
+  const finishing = sameChat && nearEnd && end?.kind === "turn" && end.outcome === "completed" ? rendered.get(idOf(end))?.node : null;
   later = end && shown?.length && !shown.includes(end) ? (end.kind === "turn" ? end.turn_id : end.id) : "";
   const all = (shown ?? thread.entries).filter((e) => e.kind !== "user" || !inline.has(e.id));
   // (the first one drawn: as it was, or the chat's last few; a chat a little longer than that is drawn whole)
@@ -302,7 +329,19 @@ export function renderThread() {
   else if (shown && uiNext()) typeset(document.createElement("i"), thread);
   // (short ones: enough of them for the chat to be read a while)
   if (left.length) { const log = $("#log"); while (left.length && log.scrollHeight < 3 * log.clientHeight) { const n = left.length - TAIL; drawMore((k) => k > n); } }
-  if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
+  // (what was drawn is less high than what was there: the words stay where they are, over the room it had, which what
+  //  comes next takes. Not where most of what was in view is gone)
+  if (sameChat && uiNext()) {
+    const room = Math.ceil(bottom - (log.scrollHeight - kept));
+    keepRoom(log, room > 0 && room < log.clientHeight / 2 ? room : 0);
+    if (kept && !nearEnd && log.scrollTop < top) log.scrollTop = top;
+  }
+  if (finishing?.classList.contains("going") && prev && sameReply(finishing, prev)) {
+    // A reloaded chat can still be held at the bottom while images and formulas settle.
+    // Its resize observer mustn't undo the decision to stay here.
+    letGo();
+    endTop = { chat: "", top: 0, high: 0 };
+  } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
   const now = furthest(thread);
   toEnd(endOf === thread.id && now !== endAt);
@@ -319,17 +358,27 @@ function pressedOf() {
   const id = [...rendered].find(([, r]) => r.node.contains(row))?.[0];
   if (id === undefined) return null;
   const after = [...rendered].filter(([, r]) => button.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_FOLLOWING).map(([k]) => k);
-  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button.textContent };
+  return { button, ids: [id, ...after], at: [...row.children].indexOf(button), words: button === row ? null : button.textContent };
 }
 /** The focus after that button is gone with what it did: the same button of that message, if it still waits, else of the
- *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. */
+ *  next one that does (never a turn's question, whose buttons look the same); with none, the message box. Never
+ *  one that takes a message away, for another one that was pressed (Send again goes while its computer is away, and Take back
+ *  stays): then it waits on that message's row, for the next button there. */
 function focusNext({ ids, at, words }: { ids: string[]; at: number; words: string | null }) {
   // (that key, held down still, would send a draft in the message box)
   untilLetGo();
   const row = ids.map((x) => rendered.get(x)?.node.querySelector(".user .att-actions")).find((x) => x?.children.length);
   // (by its words first: another button may have come before it)
-  if (row) (([...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0]) as HTMLElement).focus();
-  else editor.focus();
+  if (!row) return editor.focus();
+  const b = [...row.children].find((b) => b.textContent === words) ?? row.children[at] ?? row.children[0];
+  if (b.textContent === words || !/^(Take back|Remove)$/.test(b.textContent ?? "")) return (b as HTMLElement).focus();
+  (row as HTMLElement).tabIndex = -1;
+  (row as HTMLElement).focus();
+}
+
+function sameReply(before: HTMLElement, after: HTMLElement) {
+  const a = before.querySelectorAll(":scope > .msg"), b = after.querySelectorAll(":scope > .msg");
+  return a.length === b.length && a[a.length - 1]?.textContent === b[b.length - 1]?.textContent;
 }
 
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
@@ -338,7 +387,9 @@ let endOf = "", endAt = "";
 let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
-  const log = $("#log"), b = $("#to-end"), away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
+  const log = $("#log"), b = $("#to-end");
+  if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
+  const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
@@ -367,9 +418,26 @@ export function mountToEnd() {
   };
 }
 
+/** What may be left under a chat that is at its very end: the browser gives both heights as whole pixels, so with a part of a
+ *  pixel in each the end is up to one away by its numbers. */
+const ROUNDED = 1.01;
 /** how tall the chat was as it was last drawn: what is under it may have grown since */
 let tall = 0;
-const inEnd = (log: HTMLElement) => log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall) < 80;
+/** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
+ *  by however little: what they read stays where it is. */
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return atVery(log, under) || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
+/** how far it was scrolled as it was last at its end, and in which chat */
+let endTop = { chat: "", top: 0, high: 0 };
+const noteEnd = (log: HTMLElement) => { endTop = { chat: renderedThread, top: log.scrollTop, high: log.scrollHeight }; };
+/** Nothing is under it but what the rounding leaves. A pixel that is there because the person scrolled up counts (the chat is as
+ *  tall as it was at its end, or taller, and further up than then); one there because the chat got shorter doesn't. */
+const atVery = (log: HTMLElement, under: number) => under <= 0.5 || (under <= ROUNDED && !(endTop.chat === renderedThread && log.scrollHeight >= endTop.high && log.scrollTop < endTop.top - 0.5));
+/** The room kept under the chat (its --kept), and for which chat. */
+let kept = 0, keptOf = "";
+function keepRoom(log: HTMLElement, px: number) { if (kept !== px) { kept = px; log.style.setProperty("--kept", `${px}px`); } }
+/** A card can arrive between frames. Fit the chat as the card appears, before the next frame's
+ *  readers see the new card with the old scroll position. The same rule applies while pressing. */
+export let fitLog: () => void = () => {};
 /** Whatever changes the room the chat has, a longer message being written or a card that asks: its end stays in view. */
 export function keepEnd() {
   if (typeof ResizeObserver === "undefined") return;
@@ -390,17 +458,23 @@ export function keepEnd() {
       owed = null;
     });
   }, true);
-  new ResizeObserver(() => {
+  fitLog = () => {
     const end = tall > 0 && inEnd(log);
     tall = log.clientHeight;
     if (!end || !tall) return;
     if (down) owed = { chat: current().id, top: log.scrollTop };
     else follow();
-  }).observe(log);
+  };
+  new ResizeObserver(fitLog).observe(log);
 }
 /** The end stays in view. The person didn't go there, so where they read in this chat stays known (read-place.ts): one
  *  just shown is at its end only till it's put where it was left. */
-function follow() { const log = $("#log"); log.scrollTop = log.scrollHeight; }
+function follow() {
+  const log = $("#log");
+  log.scrollTop = log.scrollHeight;
+  // (known at once, not only once the scroll is told: what comes meanwhile, a pixel of a row or a card, doesn't leave it)
+  if (log.clientHeight) noteEnd(log);
+}
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
@@ -409,6 +483,10 @@ export function scrollToEnd(force: boolean) {
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */
 function unsentOf(e: UserEntry): Unsent {
+  if (e.mode === "note" && e.receipt_reason === "stopped" && !e.answers && !e.theirs) {
+    const id = current().id;
+    return hostAgents?.mayResend(id) ? { resend: () => { if (current().id === id) void hostAgents?.resend(id, e.text); } } : {};
+  }
   if (e.doubt) return { doubt: hostAgents?.doubt(current().id, e.id) };
   if (e.mode !== "queued") return {};
   const kept = hostAgents?.waiting(current().id, e);
@@ -421,6 +499,8 @@ function userNode(e: UserEntry): HTMLElement {
   return e.marker ? viewUserNode(e, said) : withCopy(viewUserNode(e, said, unsentOf(e)), () => userMarkdown(e));
 }
 
+/** what the person can do under a chat's last turn that didn't end well */
+const endedOf = (thread: Thread, turn: Turn) => (hostAgents?.has(thread.id) ? hostAgents.ended(thread.id, turn) : thread.entries.findLast((e) => e.kind === "turn") === turn ? stoppedHere(thread) : null);
 function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
@@ -430,12 +510,18 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
       const a = thread !== current() ? thread.artifacts.find((x) => x.id === id) : undefined, now = current();
       if (a && !now.artifacts.some((x) => x.id === id)) now.artifacts.push({ ...a, turn_id: "" });
       setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
-    // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
+    // An imported answer can show only its own attachments, never other paths the agent wrote.
     md: chatMd, said,
+    mdWithFiles: (src, attached) => hostAgents?.has(thread.id)
+      ? md(src, { links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
+      : chatMd(src),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
+    ended: (t: Turn) => endedOf(thread, t),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
-    ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
+    ...(uiNext() && ofItsKey(thread, turn) ? { newKey: (t: Turn) => { if (hostAgents?.has(thread.id)) hostAgents.newKey(thread.id, t)?.(); else if (refusedNow(thread.id, t)) void otherKey(thread); } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)

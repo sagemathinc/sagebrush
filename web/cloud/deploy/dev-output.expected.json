@@ -127,6 +127,10 @@
     "type": "text",
     "value": "1"
    },
+   "SYNC_LAPSED_DELETES": {
+    "type": "text",
+    "value": "0"
+   },
    "CLOUD_CLI": {
     "type": "text",
     "value": "1"
@@ -191,7 +195,7 @@
    },
    "SYNC_TEST_ACCOUNTS": {
     "type": "text",
-    "value": "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"
+    "value": "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8,9f8f907d-dcb3-42c2-bee3-540c8eaa0304,c6720ca2-ab5a-4424-addd-735c07ca05d2,53ce7890-725b-465b-b046-9c809f48c5bb,aff4d612-47bc-4a96-912d-635f885b3d8c,8d6684b7-5180-4b3e-bcc4-4caf9fdde7f6,c82d1759-9c8e-4e2a-a145-9546445643b4"
    },
    "SYNC_URL_KEY": {
     "type": "secret"

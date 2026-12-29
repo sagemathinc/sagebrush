@@ -14,6 +14,7 @@
 //   await nb.attach(store);      // or nb.load(doc) and nb.on("change", (doc) => ...)
 //
 // See web/notebook/README.md.
+import { codeMark } from "../../src/code-mark.ts";
 import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
@@ -1070,9 +1071,16 @@ export function createNotebook(root, opts = {}) {
   // An output is stale when this interpreter did not produce it: after a
   // restart, or loaded from storage, or from another tab (opts.staleOnLoad).
   // It stays visible, dimmed, until the cell runs again.
+  // With opts.staleWhenChanged (a page that shows what somebody published) only a change of the code makes it stale:
+  // an output saved with the code beside it, or left by an interpreter that is gone, is that code's (`asSaved`).
+  // (whether its output is of the code in it: by the code it ran, or by the mark (src/code-mark.ts) that the store kept of
+  //  the code an output is from, for one that was changed after and saved so: `ranMarks`)
+  const asRan = (cell) => (cell.ranMark ? codeMark(cell.ta.value) === cell.ranMark : cell.ta.value === cell.ranText);
+  const CHANGED_TITLE = "The code was changed since: run the cell to update it";
   const stoppedText = (ms) => `stopped after ${secs(ms)}; the interpreter restarted`;
   const STOPPED_TITLE = "It did not stop when interrupted, so the interpreter was restarted: run the cells you need again";
-  function markStale(cell) {
+  function markStale(cell, asSaved = false) {
+    if (asSaved && opts.staleWhenChanged && cell.stoppedAfter == null && (asRan(cell) || cell.changedFrom)) return;
     const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
     if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
     cell.el.classList.add("stale");
@@ -1086,7 +1094,7 @@ export function createNotebook(root, opts = {}) {
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
-  const freshen = (cell) => { cell.excluded = false; cell.el.classList.remove("stale"); cell.time.title = ""; };
+  const freshen = (cell) => { cell.excluded = false; cell.changedFrom = null; cell.el.classList.remove("stale"); cell.time.title = ""; };
   function clearTiming(cell) {
     cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
     cell.time.textContent = cell.time.title = "";
@@ -1147,7 +1155,7 @@ export function createNotebook(root, opts = {}) {
         k.parked?.clear();
         k.lastCellRun?.clear();
         k.reactive?.restarted();
-        if (k === kernel) for (const c of cells()) markStale(c);
+        if (k === kernel) for (const c of cells()) markStale(c, true);
       });
       // (a mode's library being fetched before its first run, web/lib-lazy.ts:
       // said where the user is looking, on the cells waiting for it)
@@ -2061,7 +2069,7 @@ export function createNotebook(root, opts = {}) {
     const ran = underRun(cell);
     cell.el.classList.remove("queued", "running");
     runOver(cell);
-    cell.kept = null;
+    cell.kept = cell.wasOf = null;
     // (its result: saved soon, also while others still run, though not once for each of many quick ones, nor later than
     //  what is typed waits for)
     if (ran && cell.el.isConnected && !loading && !(timer > 0)) arm(underWayHere() ? RESULTS_WAIT : 500);
@@ -2329,7 +2337,7 @@ export function createNotebook(root, opts = {}) {
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
-    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
+    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed, markBefore = cell.ranMark;
     if (!viaWave && !grouped && !keep && !stillPlanned) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
@@ -2338,6 +2346,7 @@ export function createNotebook(root, opts = {}) {
     const registered = scoped && runK.reactive?.registration(cell.id);
     const source = registered?.code === code ? registered.source : code;
     cell.ranText = cell.timed = source;
+    cell.ranMark = null;
     // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
@@ -2363,6 +2372,8 @@ export function createNotebook(root, opts = {}) {
       releaseInteract(cell);
       cell.el.classList.remove("running");
     }
+    // (the code the result it still has is from, till this run ends: another one meanwhile doesn't change that)
+    cell.wasOf ??= markBefore || (ranBefore == null ? null : codeMark(ranBefore));
     cell.el.classList.add("queued");
     runBegan(cell);
     setPrompt(cell, "[*]");
@@ -2555,6 +2566,7 @@ export function createNotebook(root, opts = {}) {
         if ((grouped || stillPlanned) && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
           cell.ranText = ranBefore;
+          cell.ranMark = markBefore;
           cell.timed = timedBefore;
           // (GNU R: a cell above it ran again, so its output may be out of date: stale, as done says of the cells below)
           if (runMode === "gnur" && cell.el.isConnected) {
@@ -3035,7 +3047,18 @@ export function createNotebook(root, opts = {}) {
     // (outside the reactive notebook: a cell with an output whose code was changed since, by a run or as loaded;
     // its output is the old code's, as the notebook page shows)
     if (!reactive()) {
-      cell.el.classList.toggle("edited", cell.type === "code" && !!cell.out.firstChild && cell.ranText != null && cell.ta.value != cell.ranText);
+      const edited = cell.el.classList.toggle("edited", cell.type === "code" && !!cell.out.firstChild && cell.ranText != null && !asRan(cell));
+      // (stale by its change alone, and not once the code is as it was)
+      if (opts.staleWhenChanged && edited && !cell.el.classList.contains("stale")) {
+        cell.changedFrom = [cell.time.textContent, cell.time.title];
+        markStale(cell);
+        cell.time.title = CHANGED_TITLE;
+      } else if (!edited && cell.changedFrom) {
+        const [text, title] = cell.changedFrom;
+        freshen(cell);
+        cell.time.textContent = text;
+        cell.time.title = title;
+      }
       return;
     }
     const r = kernel?.reactive;
@@ -3059,7 +3082,11 @@ export function createNotebook(root, opts = {}) {
     schedule(); // (the person's, while a cell runs too)
   }
 
+  // A browser that sizes a textarea from its content already follows wrapping, font and width changes.
+  // Reading offsetParent and scrollHeight here would force it to lay out every new cell during the load.
+  const autoHeight = globalThis.CSS?.supports?.("field-sizing", "content");
   function autosize(ta) {
+    if (autoHeight && ta.parentElement?.classList.contains("ed")) return;
     if (sizing) { sizing.push(ta); return; }
     if (!ta.offsetParent) return; // hidden: measured when it shows (the ResizeObserver below)
     ta.style.height = "auto";
@@ -3074,8 +3101,17 @@ export function createNotebook(root, opts = {}) {
       const all = new Set(sizing); sizing = null;
       const shown = [...all].filter((ta) => ta.offsetParent);
       for (const ta of shown) ta.style.height = "auto";
-      const heights = shown.map((ta) => ta.scrollHeight);
-      shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+      if (shown.length) {
+        const fit = () => {
+          const heights = shown.map((ta) => ta.scrollHeight);
+          shown.forEach((ta, i) => { ta.style.height = heights[i] + "px"; });
+        };
+        const width = cellsEl.clientWidth;
+        fit();
+        // Restoring the heights can bring back a scrollbar. Measure the
+        // wrapped lines at that narrower width without collapsing them again.
+        if (cellsEl.clientWidth < width) fit();
+      }
     }
   }
   // Wrapped lines change with the width (phone rotation) and the font (web
@@ -3084,7 +3120,9 @@ export function createNotebook(root, opts = {}) {
   const resizeAll = () => {
     cancelAnimationFrame(resizing);
     resizing = requestAnimationFrame(() => {
-      const size = () => cellsEl.querySelectorAll(".ed textarea, .mb-edit textarea").forEach(autosize);
+      const editors = cellsEl.querySelectorAll(autoHeight ? ".mb-edit textarea" : ".ed textarea, .mb-edit textarea");
+      if (!editors.length) return;
+      const size = () => editors.forEach(autosize);
       // (together only where nothing is scrolled, as when it's just been opened: all of them low for a moment, the
       // place being read could be lost)
       let top = true;
@@ -3093,7 +3131,9 @@ export function createNotebook(root, opts = {}) {
     });
   };
   addEventListener("resize", resizeAll);
-  document.fonts?.ready.then(resizeAll);
+  // Reading fonts.ready here can force a layout before the first cell exists. The first resize
+  // covers fonts already loaded. Measure again if the browser finishes loading fonts later.
+  document.fonts?.addEventListener("loadingdone", resizeAll, { once: true });
   // ...and when the notebook itself changes width, or shows after being hidden
   let lastWidth = -1;
   const sizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(([e]) => {
@@ -3250,7 +3290,7 @@ export function createNotebook(root, opts = {}) {
   const fitNote = (cell) => { cell.metadata = fitSource(cell.metadata, cell.ta.value); };
   // (a cell's text as saved: the editor ends every line in LF; a raw cell's is kept as it was given while it isn't edited)
   const textOf = (cell) => (cell.type === "raw" && cell.given?.replace(/\r\n?/g, "\n") === cell.ta.value ? cell.given : cell.ta.value);
-  function addCell(code = "", where = null, focus = false, type = "code", id = null) {
+  function addCell(code = "", where = null, focus = false, type = "code", id = null, labelNow = true) {
     const el = h("div", "cell");
     el.tabIndex = -1;
     el.setAttribute("role", "group");
@@ -3261,6 +3301,9 @@ export function createNotebook(root, opts = {}) {
     const q = (s) => el.querySelector(s);
     const cell = { id: id ?? cellId(), el, type: "code", ta: q("textarea"), hl: q(".ed pre"), out: q(".out"), md: q(".mdout"), time: q(".time"), n: q(".n"), runb: q(".runb"), typeSel: q('[data-a="type"]'), menuBtn: q('[data-a="menu"]'), attachments: null, metadata: null, blocks: null, blocksText: null };
     el.cell = cell;
+    // (the page's own button for a cell, at the end of its toolbar: a bookmark, web/agents/page/bookmark-files.ts)
+    const more = opts.cellButton?.(cell);
+    if (more) q(".head").append(more);
     cell.md.addEventListener("dblclick", (e) => { if (!locked()) editMd(cell, { x: e.clientX, y: e.clientY }); });
     setText(cell, code);
     cell.ta.readOnly = locked();
@@ -3292,9 +3335,8 @@ export function createNotebook(root, opts = {}) {
     else if (where?.after) where.after.after(el);
     else if (where?.first) cellsEl.prepend(el);
     else cellsEl.appendChild(el);
-    setType(cell, type);
+    setType(cell, type, labelNow);
     autosize(cell.ta);
-    paint(cell);
     if (focus) focusInput(cell, "start");
     return cell;
   }
@@ -3330,6 +3372,7 @@ export function createNotebook(root, opts = {}) {
   function edit(cell, where) {
     if (!cell) return;
     if (cell.el.classList.contains("rendered")) return select(cell); // rendered Markdown: Enter edits it
+    opts.editing?.(cell.el); // (a page that folds code away shows it first: what isn't shown takes no caret)
     if (ensureBlocks(cell)) { cell.blocks.focus(where === "start" ? "start" : "end"); cell.el.scrollIntoView({ block: "nearest" }); return; }
     cell.ta.focus({ preventScroll: true });
     if (where === "start") cell.ta.setSelectionRange(0, 0);
@@ -3376,7 +3419,7 @@ export function createNotebook(root, opts = {}) {
     const v = cell.ta.value, s0 = cell.ta.selectionStart, s1 = cell.ta.selectionEnd;
     const parts = (s1 > s0 ? [v.slice(0, s0), v.slice(s0, s1), v.slice(s1)] : [v.slice(0, s0), v.slice(s0)]).map((p) => p.replace(/^\n/, "").replace(/\n$/, ""));
     setText(cell, parts[0]);
-    autosize(cell.ta); paint(cell);
+    autosize(cell.ta); paint(cell); markEdited(cell);
     let last = cell, lastNew = null;
     for (const p of parts.slice(1)) lastNew = last = addCell(p, { after: last.el }, false, cell.type);
     edit(parts.length === 3 ? nextCell(cell) : lastNew, "start");
@@ -3915,7 +3958,7 @@ export function createNotebook(root, opts = {}) {
     cell.ta.dispatchEvent(new Event("input"));
     if (cell.el.classList.contains("rendered")) void renderMd(cell);
   }
-  function setType(cell, type) {
+  function setType(cell, type, labelNow = true) {
     // raw cells (nbformat's): text kept as it is, never run
     cell.type = type === "markdown" || type === "raw" ? type : "code";
     cell.el.classList.toggle("markdown", cell.type === "markdown");
@@ -3931,7 +3974,7 @@ export function createNotebook(root, opts = {}) {
     else closeBlocks(cell);
     showManual(cell);
     paint(cell);
-    relabel();
+    if (labelNow) relabel();
   }
   // Highlight fenced Python/Sage (MATLAB, Magma, R) code in Markdown as in code cells.
   const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
@@ -4344,8 +4387,36 @@ export function createNotebook(root, opts = {}) {
     }
     return out;
   };
-  const outputKey = (outs = [], numbered = reactive()) => sortedJSON(numbered ? outs.map((o) =>
-    o.output_type === "execute_result" ? { ...o, execution_count: null } : o) : outs);
+  // Compare what a notebook shows, without changing the outputs saved to disk.
+  // Jupyter may split a text into lines and one stream into several messages.
+  // JSON arrays (including +json displays) and traceback lines are data.
+  function outputKey(outs = [], numbered = reactive(), svg) {
+    const outputs = [];
+    for (const { id, transient, ...o } of outs) {
+      if (numbered) {
+        if (o.output_type === "execute_result") o.execution_count = null;
+        else delete o.execution_count;
+      }
+      if (o.data) {
+        o.metadata ??= {};
+        o.data = Object.fromEntries(Object.entries(o.data).map(([mime, value]) => {
+          const v = Array.isArray(value) && !isJsonMime(mime) ? joinText(value) : value;
+          return [mime, svg && mime === "image/svg+xml" && typeof v === "string" ? svg(v) : v];
+        }));
+      }
+      if (!o.data && o.metadata && !Object.keys(o.metadata).length) delete o.metadata;
+      if (Array.isArray(o.text)) o.text = joinText(o.text);
+      if (o.output_type === "stream" && !o.metadata) {
+        const last = outputs.at(-1);
+        if (last?.output_type === "stream" && !last.metadata && last.name === o.name) {
+          last.text += o.text;
+          continue;
+        }
+      }
+      outputs.push(o);
+    }
+    return sortedJSON(outputs);
+  }
   // (the numbers JSON doesn't keep marked in the attachments and the metadata (src/exact-json.ts), so that they are
   //  compared and merged exactly, and an attachment's never as a change of the metadata, where its notes are)
   const cellKey = (c) => ({ code: c.code ?? "", attachments: markedAttachments(c), outputs: outputKey(c.outputs ?? []), type: cellType(c), metadata: JSON.stringify(exactMetadata(c.metadata)), ms: c.ms ?? null });
@@ -4562,9 +4633,9 @@ export function createNotebook(root, opts = {}) {
     }
     return doc;
   }
-  function storeSnapshot() {
+  function storeSnapshot(storedCounts = !!store?.loadRecord) {
     const doc = snapshot();
-    return reactive() && store?.loadRecord ? useCounts(doc, shown.synced?.cells) : doc;
+    return reactive() && storedCounts ? useCounts(doc, shown.synced?.cells) : doc;
   }
   // (`timed`: for a save made by the timer. A cell under way is in it with the result it had before; in any other, as on
   //  leaving the page, one that has started is there with what it has so far)
@@ -5006,14 +5077,18 @@ export function createNotebook(root, opts = {}) {
     } else {
       loadOutputs(cell.out, c.outputs);
       cell.ranText = cell.timed = cell.ta.value;
+      cell.ranMark = ranMarks?.get(cell.id) ?? null;
       if (c.n != null) setPrompt(cell, `[${c.n}]`);
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
+      if (cell.ranMark) markEdited(cell);
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
-      if (opts.staleOnLoad && (!kernel?.ran?.has(cell.id) || kernel?.reactive?.stale?.has(cell.id))) markStale(cell);
+      if (opts.staleOnLoad && (!kernel?.ran?.has(cell.id) || kernel?.reactive?.stale?.has(cell.id))) markStale(cell, true);
     }
   }
   // Show a document, replacing what is there.
+  let ranMarks = null; // (a Map: the cells of the document shown whose output is of other code, each with that code's mark)
   function load(doc, source) {
+    ranMarks = source?.ranMarks ?? null;
     // (another document, or this one again: the images held for the last one let go, read again as shown)
     fileFolder = images?.folder?.() ?? null;
     imageUrls?.clear(fileFolder);
@@ -5041,7 +5116,11 @@ export function createNotebook(root, opts = {}) {
     // (a stored cell without an id shown with one, the same on every device and load (nbformat.js cellIdFor), never one
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
-    sizedOnce(() => { for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c); });
+    // Number the whole document once, before taking the snapshot. Renumbering every prefix visits n(n+1)/2 cells.
+    sizedOnce(() => {
+      for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id, false), c);
+      relabel();
+    });
     // (an R cell whose last run failed, as its metadata says (setFailed), is shown marked failed again)
     for (const c of cells()) if (c.type === "code" && sbOf(c).failed === true) c.el.classList.add("error");
     const snap = snapshot();
@@ -5158,7 +5237,12 @@ export function createNotebook(root, opts = {}) {
       // (`ranAs`: an interpreter taken back from an earlier page: a cell is as it ran only if it would be sent as the same
       // code, in the same language)
       const ran = kernel.ran ?? new Set(), as = kernel.ranAs, r = engine();
-      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran });
+      // Until analysis knows the dependencies, even matching results may read a changed cell.
+      const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : [];
+      for (const c of pending) c.el.classList.add("stale");
+      r.load({ fresh: as ? { has: (id) => ran.has(id) && (as(id, mode, r.effective(id)) || (ran.delete(id), false)) } : ran }).then(() => {
+        for (const c of pending) if (kernel?.ran === ran && ran.has(c.id) && !r.stale.has(c.id) && !r.errors.has(c.id)) c.el.classList.remove("stale");
+      });
     }
     seedTimes();
     emit("budget", budget); // (after: a listener may ask for the engine)
@@ -5213,6 +5297,7 @@ export function createNotebook(root, opts = {}) {
     // store without it (a page's local store before the journal, the embed's memory store: no sync), which keeps the
     // older rule: theirs, and this one in a copy)
     const merge = keepLocal ? store?.mergeText : undefined;
+    const replacedOutputs = [];
     shown.remoteSeen++;
     loading = true;
     const base = keepLocal ? shown.synced?.cells ?? null : null;
@@ -5373,7 +5458,9 @@ export function createNotebook(root, opts = {}) {
             setHostOutputs(c, remoteMark); // (theirs, with their mark, set before they are drawn)
             c.excluded = false;
             loadOutputs(c.out, rc.outputs);
+            replacedOutputs.push(c.id);
             c.ranText = rc.code ?? "";
+            c.ranMark = null;
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
             setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
@@ -5450,7 +5537,7 @@ export function createNotebook(root, opts = {}) {
     // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
     if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync(!!opts.holdRemote?.());
     seedTimes(); // (cells new from there)
-    emit("remote", doc);
+    emit("remote", doc, replacedOutputs);
     return !dirty;
   }
   // Replace the cells with a document's (TimeTravel's revert): matched by id
@@ -5627,15 +5714,8 @@ export function createNotebook(root, opts = {}) {
       }
       return new XMLSerializer().serializeToString(doc);
     };
-    // (a text as a file may have it, a list of its lines, joined)
-    const joined = (o) => {
-      const r = { ...o };
-      if (Array.isArray(o.text)) r.text = joinText(o.text);
-      if (o.data) r.data = Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, Array.isArray(v) && !isJsonMime(k) ? joinText(v) : v]));
-      return r;
-    };
-    // (without execution counts: a loaded result has the file's, one computed here none)
-    const whole = (c) => outputKey(saveOutputs(c.out).map(joined).map((o) => (typeof o.data?.["image/svg+xml"] === "string" ? { ...o, data: { ...o.data, "image/svg+xml": ids(o.data["image/svg+xml"]) } } : o)), true);
+    // A loaded result has the file's count, one computed here none.
+    const whole = (c) => outputKey(saveOutputs(c.out), true, ids);
     const before = new Map(cells().filter((c) => c.type === "code").map((c) => [c.id, [outputText(c.out), whole(c), outputText(c.out, HTML_TEXT_MAX, false), outputText(c.out, Infinity, false)]]));
     const ready = new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
@@ -5754,6 +5834,7 @@ export function createNotebook(root, opts = {}) {
     /** `doc` with its file images embedded as Jupyter's {mime: base64}, from the bytes loaded (imagesReady first), and
      * the names of any that couldn't be (image-store.ts embedAttachmentsWith): for an export that leaves this browser. */
     embedImages: (doc) => embedAttachmentsWith(doc, fileFolder, (p) => imageUrls?.bytes(p) ?? null),
+    resultKey: (c) => outputKey(c.out ? cellOutputs(c) : c.outputs ?? [], true),
     get kernel() { return kernel; },
     get mode() { return mode; },
     get meta() { return meta; },
@@ -5960,6 +6041,8 @@ export function createNotebook(root, opts = {}) {
     /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
      * with, when it names a notebook left. */
     get docKey() { return shown; },
+    /** The cells of the document shown as its store has them, as far as is known here: id, type and text; null: not known. */
+    get savedCells() { return shown.synced?.doc?.cells.map(({ id, type, code }) => ({ id, ...(type ? { type } : {}), code })) ?? null; },
     // A run can start after flush() and before this version reaches TimeTravel.
     get pendingAutosaveId() { return store?.onHistoryCommit && shown.inflight ? shown.autosaveId : undefined; },
     /** Why the saves of the document `key` (docKey, taken while it was shown) aren't made, said as saved() says it, or
@@ -6061,6 +6144,7 @@ export function createNotebook(root, opts = {}) {
       runWatch.disconnect();
       sizeObserver?.disconnect();
       removeEventListener("resize", resizeAll);
+      document.fonts?.removeEventListener("loadingdone", resizeAll);
       removeEventListener("visibilitychange", onHidden);
       removeEventListener("beforeunload", onBeforeUnload);
       guarded = false;

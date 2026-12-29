@@ -4,9 +4,9 @@ slower ways of lib/_magma.py's coercions, memberships and map images (_more ther
 
 import _magma as _m
 from _magma import (MRange, MReal, MSeq, MSet, MTuple, MagmaError, Parent, RealField_, _DEEP, _Fraction, _IntegerRing,
-                    _MCoeffPoly, _MFFPoly, _MFinField, _MFunRat, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt,
+                    _MFFPoly, _MFinField, _MFunRat, _MFunRatElt, _MPairUniverse, _MPolyRingZQ, _MResElt,
                     _MResRing, _NFElt, _NFField, _NOCOERCE, _QQ, _RANGE_DIGITS, _RationalField, _UNDEF,
-                    _UNIVERSE_FAIL, _ZZ, _check_map_codomain, _coerce, _coerce_struct, _collect_refusal, _desc,
+                    _UNIVERSE_FAIL, _ZZ, _coerce, _coerce_struct, _collect_refusal, _desc,
                     _elt_into, _elt_type, _eq_kind, _ext_type, _ff_norm, _ff_sets, _ffwrap, _fixed_universe,
                     _image_universe, _in, _int, _is_ff, _m_num, _member_of, _num, _provenance, _qelt, _ring_into, _sa,
                     _scalar, _seq, _smat, _sp, _type_of, _udesc, _universe, _usig)
@@ -54,7 +54,7 @@ def token(x):
         return ("Res", x.R.m)
     if _is_ff(x):
         return ("FF", x.parent())
-    if isinstance(x, (_MFFPoly, _MCoeffPoly)):
+    if isinstance(x, (_MFFPoly, _m._MCoeffPoly)):
         return None
     if isinstance(x, _m._FFLIN):
         return ("Lin",)  # (a matrix or a vector over a finite field: lib/_magma_matalg.py knows what it meets)
@@ -62,7 +62,8 @@ def token(x):
         return ("R", x.prec)
     d = _desc(x)
     if d is not None and d[0] == "NF":
-        return d + (_m._cyc_elt(x),)
+        # (the field's own element, 2, its order's fraction field's, 1, or its order's, 0: each has its own coordinates)
+        return d + (_m._cyc_elt(x), 0 if isinstance(x, _m._MOrderElt) else 1 if isinstance(x, _m._MOrderFraction) else 2)
     return d if d is not None and d[0] in ("Z", "Q", "ZX", "QX", "NF", "Str", "Bool") else None
 
 
@@ -82,6 +83,8 @@ def _wider(t, u):
         return 0
     if a == b == "R":
         return 1 if t[1] <= u[1] else -1  # (reals meet at the lower precision)
+    if a == b == "NF" and t[1] == u[1]:
+        return 1 if t[3] > u[3] else -1
     if a == b == "NF" and t[2] and u[2]:
         return None  # (two cyclotomic fields meet in a third)
     if a == b == "FF" and _ffwrap(t[1]).p == _ffwrap(u[1]).p:
@@ -139,6 +142,9 @@ def _scalars(items, toks):
             raise NoUniverse(k)
         if r < 0:
             w, t = items[k], u
+    if t and t[0] == "NF" and not t[3] and _Q in toks:
+        # (an order's element and a rational meet in its field of fractions)
+        w, t = w.parent()._fractions._magma_coerce(w), t[:3] + (1,)
     if t is _Q and all(u is _Z or u is _Q or u is False for u in toks):
         return [_qelt(x) if u is _Z else x for x, u in zip(items, toks)]
     out = []
@@ -245,7 +251,7 @@ def _stands(x):
     universe since it was made), or all of them when they are collections, whose first can be empty."""
     if isinstance(x, MRange):
         return [x.a] if len(x) else []
-    if isinstance(x, MSeq) and not len(x):
+    if not len(x):
         y = _kept(x)
         return [] if y is None else [y]
     ys = x.items if isinstance(x, MSet) else x
@@ -254,12 +260,49 @@ def _stands(x):
 
 
 def _kept(x):
-    """An element of the universe an empty sequence has (from its declaration, or kept when it was emptied), or None."""
+    """An element of the universe an empty sequence or set has (from its declaration, or kept when it was emptied), or
+    None."""
     u = _m._fixed_universe(x)
-    if u is None:
-        return _m._stands_for(x)
-    y = 0 if u is _ZZ else _coerce_struct(0, u)
-    return _m._stands_for(x) if y is _NOCOERCE else y
+    y = None if u is None else 0 if u is _ZZ else _coerce_struct(0, u)
+    if u is not None and y is not _NOCOERCE:
+        return y
+    return getattr(x, "_wit", None) if isinstance(x, MSet) else _m._stands_for(x)
+
+
+def _typical(items):
+    """An element that says as much of the universe of items, which are of one already, as all of them do: the rows
+    [], [1] are of one universe, and only the second says which."""
+    xs = [x for x in items if x is not _UNDEF]
+    if not isinstance(xs[0], (MTuple, MSeq, MRange, MSet)):
+        return xs[0]
+    if isinstance(xs[0], MTuple):
+        return MTuple(_typical(c) for c in zip(*xs))
+    ys = [y for x in xs for y in _stands(x) if y is not _UNDEF]
+    if not ys:
+        return xs[0]
+    return MSet([_typical(ys)], xs[0].kind) if isinstance(xs[0], MSet) else MSeq([_typical(ys)])
+
+
+def _tells(x):
+    """Whether the value x says all of its universe by its first elements."""
+    while isinstance(x, (MSeq, MRange, MSet)):
+        if not len(x):
+            return False
+        x = x.a if isinstance(x, MRange) else next((y for y in (x.items if isinstance(x, MSet) else x) if y is not _UNDEF), None)
+    return all(_tells(y) for y in x) if isinstance(x, MTuple) else x is not None
+
+
+def telling(s, y, x):
+    """y, or where it doesn't say all of its universe a value like the elements of s that says as much as they do.
+    (y where x, which is to be made like it, has no elements to be made.)"""
+    if _tells(y) or not _tells(x):
+        return y
+    ys = s.items if isinstance(s, MSet) else s
+    # (the last one first, without a pass over ys: of many empty sets with {1}, {2}, ... put after them)
+    z = ys[-1] if len(ys) else None
+    if z is None or z is _UNDEF or not _tells(z):
+        z = next((z for z in ys if z is not _UNDEF and _tells(z)), None)
+    return z if z is not None else _typical([y, *ys])
 
 
 def _nested(items):
@@ -281,16 +324,20 @@ def _nested(items):
         raise NoUniverse(owner[e.k])
     if one is flat:
         return items
-    w = next(y for y in one if y is not _UNDEF)
+    w = _typical(one)
     out, made, memo = [], 0, {}
     for x in items:
         if x is _UNDEF or not len(x):
-            y = _kept(x) if isinstance(x, MSeq) else None
+            y = None if x is _UNDEF else _kept(x)
             if y is not None:
-                old = [y, w]
-                ys = unify(old)
-                if ys is not old and ys[0] is not y:
-                    x = MSeq([], None, ys[0])
+                old = [w, y]
+                ys = unify(old)[::-1]
+                if ys[0] is not y:
+                    if isinstance(x, MSet):
+                        x = MSet((), x.kind)
+                        x._wit = ys[0]
+                    else:
+                        x = MSeq([], None, ys[0])
                     x._inf = _m._infer_from(ys[:1])
             out.append(x)
             continue
@@ -299,12 +346,12 @@ def _nested(items):
             made += x.size() if isinstance(x, MRange) else len(x)
             if made > _m._COLLECT_MAX:
                 raise _m._collect_refusal()
-            old = list(x) + [w]
+            old = [w, *x]  # (w first: of polynomials the first one's ring is taken)
             ys = _part(old)
             if ys is old:
                 t = x
             else:
-                ys.pop()
+                ys = ys[1:]
                 t = MSet(ys, x.kind) if isinstance(x, MSet) else MSeq(ys)
                 if isinstance(x, MSet) and x.kind == "multi" and len(t.items) != len(x.items):
                     raise MagmaError("a multiset whose different elements coincide in the universe is not supported yet")
@@ -365,7 +412,7 @@ def unify(items):
         return _m._matalg().ff_unify(items, NoUniverse)
     if None in known and any(isinstance(x, _m._MVector) for x in items):
         return _vectors(items)
-    if None in known and any(isinstance(x, _MCoeffPoly) for x in items):
+    if None in known and any(isinstance(x, _m._MCoeffPoly) for x in items):
         return items if one_parent(items) else _coeff_polys(items)
     if None in known and any(isinstance(x, _m.MMap) for x in items):
         first = next(x for x in items if x is not _UNDEF)
@@ -426,12 +473,12 @@ def into_universe(items, universe, fail):
             if y is _NOCOERCE:
                 raise fail(k)
         return out
-    if isinstance(universe, _smat.MatrixSpace_):
+    if isinstance(universe, (_smat.MatrixSpace_, _m._MModSpace)):
         # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014; a matrix is made
         # one over the space's ring, whose units and quotients are other ones: 2 over the integers and the rationals)
         spent, out = [0], []
         for k, x in enumerate(items):
-            y = x if x is _UNDEF else part_into(universe, x, spent)
+            y = x if x is _UNDEF else _m._matalg().into_space(universe, x) if isinstance(universe, _m._MModSpace) else part_into(universe, x, spent)
             if y is _NOCOERCE:
                 raise fail(k)
             out.append(x if y is None else y)
@@ -522,7 +569,7 @@ def psig(x):
         return (t, u) if len(x) and x.universe is None and (u is _ZZ or u is _QQ) else None
     if isinstance(x, (_sp.Polynomial, _NFElt)) or _is_ff(x):
         return (t, id(x.parent()))
-    if t is _MCoeffPoly:
+    if t is _m._MCoeffPoly:
         return (t, id(x.R))
     if isinstance(x, _m._MFFMat):
         return (t, id(x.F), x.nrows(), x.ncols(), x.mod)
@@ -582,7 +629,6 @@ def seq_image(f, s):
     if isinstance(s, MSeq) and any(x is _UNDEF for x in s):
         raise MagmaError("Undefined sequence element", "map application", True, at)
     images = [f._element_image(x) for x in s]
-    _check_map_codomain(f.cod, "map application")
     if images:
         return _seq(images, _image_universe(f.cod, False))
     # (no images: over the codomain itself, a set or sequence too)
@@ -1152,12 +1198,25 @@ def number_places(x, w, seen=None):
         # An indexed set isn't taken into an enumerated one's ring: {@6@} in {{GF(5)|1}} is false, {6} in {{@GF(5)|1@}} true.
         alike = isinstance(x, MSet) and (x.kind, w.kind) in _MEET if isinstance(w, MSet) else isinstance(x, (MSeq, MRange))
         inner, own = (ring_witness(w, seen), ring_witness(x, seen)) if alike else (None, None)
-        if inner is None or not _m._takes_numbers(inner) and not isinstance(own, _smat.Matrix) and not has_residue(own, seen):
+        if isinstance(getattr(w, "universe", None), _m._MCoeffPolyRing) and alike:
+            inner = coeff_poly_into(w.universe, 0)
+        if inner is None or not _m._takes_numbers(inner) and not isinstance(own, _smat.Matrix) and not has_residue(own, seen) and not (
+                _m._MCoeffPoly and (_m._coeff_poly_in(inner) or _m._coeff_poly_in(own))):
             return x
         if isinstance(x, MSet):
             return mapped_set(x, lambda c: number_places(c, inner, seen))
         placed = [c if c is _UNDEF else number_places(c, inner, seen) for c in x]
         return MSeq(placed) if any(p is not c for p, c in zip(placed, x)) else x
+    if _m._MCoeffPoly and isinstance(x, _m._MCoeffPoly) and (_num(w) or isinstance(w, _sp.Polynomial) or isinstance(w, _NFElt) and w.parent() is x.R.base):
+        y = coeff_poly_out(x, w)
+        if y is _NOCOERCE:
+            raise Elsewhere
+        return y
+    if _m._MCoeffPoly and isinstance(w, _m._MCoeffPoly) and not isinstance(x, (MTuple, MSeq, MRange, MSet)):
+        y = coeff_poly_into(w.R, x)
+        if y is _NOCOERCE:
+            raise NoUniverse(0)
+        return y
     if residue_beside(x, w):
         return residue_like(x, w)
     if _num(w):
@@ -1310,23 +1369,57 @@ def part_into(R, x, spent=None):
     return _coerce_struct(x, R)
 
 
+class Undecided(MagmaError):
+    """An element of another field that Magma puts into a cyclotomic field, where Sagebrush doesn't know which one it is."""
+
+
+def _coefficients_into(K, cs):
+    """The coefficients cs, elements of another number field, in the number field K, as K!c: rational ones, those of a
+    cyclotomic field in K; None where one isn't in K."""
+    out = []
+    for c in cs:
+        c = _m._rational(c)
+        if not _num(c) and isinstance(K, _m._MCycField):
+            F = Parent(c)
+            if _m._cyc_elt(c):
+                y = _m._cyc_embed(c, K)
+                if y is None:
+                    raise Undecided("an element of this cyclotomic field in another one is not supported yet")
+                c = y
+            elif not F._quadratic or K._cyclotomic_order % _discriminant(F):
+                return None  # (Q(sqrt(d)) is in the field of the n-th roots of unity when its discriminant divides n)
+            else:
+                raise Undecided("a quadratic field's element in a cyclotomic field is not supported yet")
+        out.append(c)
+    return out
+
+
+def _discriminant(F):
+    """The absolute value of the discriminant of the quadratic field F."""
+    return abs(int(F.discriminant()))
+
+
 def coeff_poly_into(R, x):
     """x in the ring R of polynomials over a number field or a polynomial ring: its own elements, its coefficients',
-    and the polynomials over a number field, the integers or the rationals by their coefficients."""
-    if isinstance(x, _MCoeffPoly):
-        if x.R is R:
-            return x
-        cs = x.cs if x.R.base is R.base else None
-    elif isinstance(x, _sp.Polynomial) and isinstance(R.base, _NFField):
+    and the polynomials over a number field, the integers or the rationals by their coefficients.  Undecided where it goes
+    into a cyclotomic field's in a way not known here."""
+    if isinstance(x, _m._MCoeffPoly) and x.R is R:
+        return x
+    field = isinstance(R.base, _NFField)
+    if isinstance(x, _m._MCoeffPoly) and (x.R.base is R.base or field and isinstance(x.R.base, _NFField)):
+        cs = x.cs if x.R.base is R.base else _coefficients_into(R.base, x.cs)
+    elif field and isinstance(x, _sp.Polynomial):
         cs = list(x)
-    elif isinstance(x, (bool, str)):
+    elif field and isinstance(x, _NFElt) and Parent(x) is not R.base:
+        cs = _coefficients_into(R.base, [x])
+    elif isinstance(x, (bool, str)) or field and (isinstance(x, (MReal, _MResElt, _MFFPoly)) or _is_ff(x)):
         return _NOCOERCE
     elif _num(x) or isinstance(x, (_NFElt, _sp.Polynomial, _MFFPoly)) and Parent(x) is R.base:
         cs = [x]
     else:
-        cs = None
-    if cs is None:
         raise MagmaError("putting this among polynomials of another ring is not supported yet")
+    if cs is None:
+        return _NOCOERCE
     try:
         return R._magma_coerce(MSeq(cs))
     except MagmaError as e:
@@ -1335,11 +1428,108 @@ def coeff_poly_into(R, x):
         return _NOCOERCE
 
 
+def coeff_lift(R, x):
+    """x as an element of a collection of polynomials in R, for Append and the like: a sequence is one's coefficients."""
+    if isinstance(x, (MSeq, MRange)):
+        try:
+            return R._magma_coerce(x)
+        except MagmaError as e:
+            if _m._refuses(e):
+                raise
+            return _NOCOERCE
+    return _NOCOERCE if isinstance(x, (MSet, MTuple, _smat.Matrix)) else coeff_poly_into(R, x)
+
+
+def none_equal(x, s, e):
+    """x in s, a sequence or a set, where x couldn't be put in s's universe for the error e: False when x is Undecided
+    but equals no element of s whichever of the possible ones it is; else e."""
+    if isinstance(e, Undecided) and all(v is _UNDEF or _alike(x, v) is False for v in s):
+        return False
+    raise e
+
+
+def _alike(x, v):
+    """False when x equals v in no way of putting their number fields into one; True when they are the same; else None."""
+    if isinstance(x, (MTuple, MSeq, MRange)) and isinstance(v, (MTuple, MSeq, MRange)):
+        if len(x) != len(v):
+            return False
+        rs = [None if _UNDEF in (a, b) else _alike(a, b) for a, b in zip(x, v)]
+        return False if False in rs else None if None in rs else True
+    if isinstance(x, (MTuple, MSeq, MRange, MSet)) or isinstance(v, (MTuple, MSeq, MRange, MSet)):
+        return None
+    cs = [list(y.cs) if isinstance(y, _m._MCoeffPoly) else list(y) if isinstance(y, _sp.Polynomial) else [y] if y else [] for y in (x, v)]
+    if not all(_num(c) or isinstance(c, _NFElt) for c in cs[0] + cs[1]):
+        return True if _m._cmpeq(x, v) else False if type(x) is type(v) else None
+    if len(cs[0]) != len(cs[1]):
+        return False
+    rs = [_alike_numbers(_m._rational(a), _m._rational(b)) for a, b in zip(*cs)]
+    return False if False in rs else None if None in rs else True
+
+
+def _alike_numbers(a, b):
+    """_alike for two numbers or number field elements, a rational one given as a number."""
+    if _num(a) or _num(b):
+        return _num(a) and _num(b) and a == b
+    if Parent(a) is Parent(b):
+        return a == b
+    if Parent(b)._quadratic:
+        a, b = b, a
+    if not Parent(a)._quadratic or not _m._cyc_elt(b):
+        return None
+    # (a is p + q*g for the field's generator g, whose square is rational: b is one of the two when (b - p)^2 = (q*g)^2)
+    F, p = Parent(a), list(a._c)[0]
+    if F._f[1]:
+        return None
+    square = _m._rational((a - F(p)) ** 2)
+    return None if _m._rational((b - Parent(b)(p)) ** 2) == square else False
+
+
+def coeff_poly_out(x, w):
+    """x, a polynomial over a number field or a polynomial ring, as the element that it equals of w's parent, a ring of
+    numbers, its own coefficients' field or a ring of polynomials over the rationals or the integers; else _NOCOERCE."""
+    if not isinstance(x.R.base, _NFField):
+        return x
+    cs = list(x.cs) if isinstance(w, _NFElt) else [_m._rational(c) for c in x.cs]
+    if isinstance(w, _NFElt):
+        return _NOCOERCE if len(cs) > 1 else cs[0] if cs else Parent(w)(0)
+    if not all(_num(c) for c in cs):
+        return _NOCOERCE
+    if not isinstance(w, _sp.Polynomial):
+        return _NOCOERCE if len(cs) > 1 else cs[0] if cs else 0
+    try:
+        return _coerce(Parent(w), MSeq(cs))
+    except MagmaError:
+        return _NOCOERCE  # (1/2 among polynomials over the integers)
+
+
+def coeff_cat(a, b, pos):
+    """a cat b, two sequences with polynomials over a number field or a polynomial ring in one of them."""
+    ws = [coeff_poly_into(s.universe, 0) for s in (a, b) if isinstance(getattr(s, "universe", None), _m._MCoeffPolyRing)]
+    ws += [_kept(s) for s in (a, b) if not len(s) and _kept(s) is not None]
+    try:
+        out = unify([*ws, *a, *b])
+    except NoUniverse:
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    c = out[0]
+    t = MSeq(filled(out[len(ws):]), c.R if isinstance(c, _m._MCoeffPoly) else None, c)  # (an empty row knows the ring too)
+    _m._settle(t)
+    return t
+
+
 def _coeff_polys(items):
-    """The items, polynomials over a number field or a polynomial ring among them, in the ring of the first of those."""
-    c = next(x for x in items if isinstance(x, _MCoeffPoly))
+    """The items, polynomials over a number field or a polynomial ring among them, in the ring of the first of those.
+    Polynomials over two number fields have no universe where the fields' elements have none (Magma 2.18-5), though
+    each goes into the other's declared ring by its coefficients."""
+    c = next(x for x in items if isinstance(x, _m._MCoeffPoly))
     out = []
     for k, x in enumerate(items):
+        F = x.R.base if isinstance(x, _m._MCoeffPoly) else Parent(x) if isinstance(x, _NFElt) else None
+        if F is not c.R.base and isinstance(F, _NFField) and isinstance(c.R.base, _NFField):
+            try:
+                unify([_coerce(c.R.base, 0), _coerce(F, 0)])
+            except NoUniverse:
+                raise NoUniverse(k)
+            raise MagmaError("a collection of polynomials over these two fields is not supported yet")
         y = x if x is _UNDEF else coeff_poly_into(c.R, x)
         if y is _NOCOERCE:
             raise NoUniverse(k)
@@ -1352,7 +1542,7 @@ def element_like(c, x, spent):
     if isinstance(c, _smat.Matrix) and (c.base_ring() is _sa.ZZ or c.base_ring() is _sa.QQ):
         if type(x) is int and not x and (isinstance(c, _m._MModMat) or not c.is_square()):
             return c * 0  # (0 alone of the numbers goes into a module of matrices)
-        R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
+        R = (_m.Parent(c) if isinstance(c, _m._MModMat)
              else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
         return part_into(R, x, spent)
     if isinstance(c, _m._MFFMat) and c.is_algebra() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
@@ -1374,7 +1564,7 @@ def modules_equal(a, b, op, pos):
     p, q = shape(a), shape(b)
     if p is None or q is None:
         raise _m._bad_types(op, (a, b), pos)
-    if p == q:
+    if p == q and getattr(a, "_magma_ring", None) == getattr(b, "_magma_ring", None):
         return True
     names = tuple("ModMatFld" if x[0] is _sa.QQ else "ModMatRng" for x in (p, q))
     raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)
@@ -1415,3 +1605,110 @@ def same_slots(x, y):
         return x.prec == y.prec
     d, e = _m._desc(x), _m._desc(y)
     return d is None or e is None or d == e
+
+
+def number_apart(x, s):
+    """Whether x is in no collection with the universe of s, a sequence or set, since a real or complex number of x has no
+    place in it, as Magma 2.18-5 has it: 1.0 is in {1} and not in {1/1}, a complex 1 in neither."""
+    return _no_place(x, lambda: _slot([s]))
+
+
+def _slot(ss):
+    """The elements of the collections ss, or the declared universe of one."""
+    for s in ss:
+        u = _ZZ if isinstance(s, MRange) else getattr(s, "universe", None)
+        inf = getattr(s, "_inf", None)
+        if u is not None and not isinstance(u, (MSeq, MSet)):
+            yield u
+        elif inf is _ZZ or inf is _QQ:
+            yield inf  # (the ring its numbers were found to be of when it was made)
+        else:
+            vs = s.items if isinstance(s, MSet) else s
+            kinds = set(map(type, vs))
+            if kinds and kinds <= {int, _Fraction}:
+                yield _QQ if _Fraction in kinds else _ZZ  # (numbers alone: their ring is enough)
+            else:
+                yield from (v for v in vs if v is not _UNDEF)
+
+
+def _no_place(x, slot):
+    """number_apart for the part x of an element, slot() the parts of the collection's elements at its place."""
+    if isinstance(x, (MReal, _m._MComplex)):
+        # (elements not made of one ring yet, [x, 0, 1.0]: all of them count, in any order, and with a real or complex one
+        # there x has a place.  A polynomial says nothing without a declared ring: 1.0 may have been among them and be
+        # gone, taken out or dropped for an equal 1, and their ring is over the reals still)
+        no = False
+        for y in slot():
+            if isinstance(y, (MReal, _m._MComplex, RealField_, _m._MComplexField, _sp.Polynomial)):
+                return False
+            no = no or _not_among(x, y)
+        return no
+    if isinstance(x, MTuple):
+        def part(i):
+            # (or the rings of the tuples' places)
+            ys = lambda: (y.rings if isinstance(y, _MPairUniverse) else y for y in slot() if isinstance(y, (MTuple, _MPairUniverse)))
+            return lambda: (y[i] for y in ys() if len(y) == len(x))
+        return any(_no_place(v, part(i)) for i, v in enumerate(x) if isinstance(v, (MReal, _m._MComplex, MTuple, MSeq, MSet)))
+    if isinstance(x, (MSeq, MSet)):
+        kind = (MSeq, MRange) if isinstance(x, MSeq) else MSet
+        v = next((v for v in (x.items if isinstance(x, MSet) else x) if _holds_real(v)), None)
+        return v is not None and _no_place(v, lambda: _slot(y for y in slot() if isinstance(y, kind)))
+    return False
+
+
+def number_place(x, s):
+    """x to be looked for in s, or _NOCOERCE when a number of x has no place there (number_apart).  Among real numbers and
+    polynomials that aren't made of one ring yet, [x, 0, 1.0], a complex number is the real one it equals, or in none."""
+    if number_apart(x, s):
+        return _NOCOERCE
+    if getattr(s, "universe", None) is None and _holds(x, _m._MComplex):
+        kinds = _part_types(s)
+        if any(issubclass(t, _sp.Polynomial) for t in kinds) and any(issubclass(t, MReal) for t in kinds) \
+                and not any(issubclass(t, _m._MComplex) for t in kinds):
+            return _as_real(x)
+    return x
+
+
+def _part_types(*xs):
+    """The types of xs and of all that they hold, however deep."""
+    out, left = set(map(type, xs)), list(xs)
+    while left:
+        x = left.pop()
+        if isinstance(x, (MTuple, MSeq, MSet)):
+            vs = x.items if isinstance(x, MSet) else x
+            kinds = set(map(type, vs))
+            out |= kinds
+            if any(issubclass(t, (MTuple, MSeq, MSet)) for t in kinds):
+                left += (v for v in vs if isinstance(v, (MTuple, MSeq, MSet)))
+    return out
+
+
+def _as_real(x):
+    """x with its complex numbers as real ones, or _NOCOERCE when one isn't real."""
+    if isinstance(x, _m._MComplex):
+        return _m.Real(x) if _m.Imaginary(x).m == 0 else _NOCOERCE
+    if not isinstance(x, (MTuple, MSeq, MSet)):
+        return x
+    many = isinstance(x, MSet) and x.kind == "multi"
+    ys = [_as_real(v) for v in (x.items if isinstance(x, MSet) else x) for _ in range(x.keys[x._item_key(v)][1] if many else 1)]
+    if any(y is _NOCOERCE for y in ys):
+        return _NOCOERCE
+    return MTuple(ys) if isinstance(x, MTuple) else _m._seq(ys) if isinstance(x, MSeq) else MSet(ys, x.kind)
+
+
+def _holds_real(v):
+    """Whether v is or holds a real or complex number."""
+    return isinstance(v, (MReal, _m._MComplex)) or isinstance(v, (MTuple, MSeq, MSet)) and _holds(v, MReal, _m._MComplex)
+
+
+def _holds(v, *kinds):
+    return any(issubclass(t, kinds) for t in _part_types(v))
+
+
+def _not_among(x, y):
+    """Whether the real or complex number x is never among elements like y, an element or a ring."""
+    # (among polynomials as among their coefficients)
+    if isinstance(y, _MPolyRingZQ):
+        y = y.base_ring()
+        y = _QQ if y is _sa.QQ else _ZZ if y is _sa.ZZ else y
+    return y is _QQ or isinstance(y, _Fraction) or not isinstance(x, MReal) and (y is _ZZ or type(y) is int)
