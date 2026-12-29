@@ -4822,7 +4822,7 @@ def _complex_compare(z, o, op):
     def parts(x):
         if _parents._is_a(x, _parents._NUMBER_FIELD):
             from _sage_nf_more import _algebraic
-            x = _algebraic(x)
+            x = _algebraic(x, True)
         if _parents._is_a(x, _parents._ALGEBRAIC):
             return tuple(_to_real(R, v) for v in x._rounded(lambda q: _to_real(R, q), prec))
         if isinstance(x, ComplexNumberMP):
@@ -6053,13 +6053,13 @@ def _is_algebraic(x):
 
 
 def _embedded_value(x):
-    """An irrational element of a number field with an embedding as an element of QQbar; None for anything else."""
+    """An irrational element of a number field with an embedding as an element of QQbar, to be rounded; None for anything else."""
     if type(x).__name__ != "NumberFieldElement":
         return None
     import _sage_nf
     if not isinstance(x, _sage_nf.NumberFieldElement) or x._is_rational() or not _sage_nf._nf_embedded(x._K):
         return None
-    return _sage_nf._more()._algebraic(x)
+    return _sage_nf._more()._algebraic(x, True)
 
 
 def N(x, prec=None, digits=None):

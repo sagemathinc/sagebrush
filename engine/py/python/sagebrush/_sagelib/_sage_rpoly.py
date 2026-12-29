@@ -288,12 +288,19 @@ def _exact_value(cs, K, b):
     """(u, v) in K with u + v*I the value at the inexact number b of the polynomial with the
     coefficients cs in K; None where value_at does not compute it so."""
     x = []
+    from _sage_real import _rr_big_mp
     for p in (b.real(), b.imag()) if _info(b.parent())[1] else (b,):
         if p.is_infinity() or p.is_NaN():
             return None
-        s, m, e = (int(k) for k in _field(False, False, _info(p.parent())[2])(p).sign_mantissa_exponent())
+        if isinstance(p, float) and _rr_big_mp(p) is None:
+            # (a double: m/2^-e)
+            m, e = p.as_integer_ratio()
+            e = 1 - e.bit_length()
+        else:
+            s, m, e = (int(k) for k in _field(False, False, _info(p.parent())[2])(p).sign_mantissa_exponent())
+            m *= s
         k = (m & -m).bit_length() - 1 if m else -e
-        x.append((s * m >> k, e + k))
+        x.append((m >> k, e + k))
     e = min(e for _, e in x)
     if (len(cs) - 1) * max(max(m.bit_length() + abs(k) for m, k in x), -e) > _EXACT_VALUE_BITS:
         return None
@@ -303,14 +310,15 @@ def _exact_value(cs, K, b):
     # (each coordinate by itself: b is a number of QQ or QQ(I))
     out = [], []
     for k in range(K._n):
-        a = [_F(c._c[k]) for c in cs]
+        a = [c._c[k] if type(c._c[k]) is _F else _F(c._c[k]) for c in cs]
         d = 1
         for c in a:
             d = d * c.denominator // _gcd(d, c.denominator)
         r = s = 0
         w = 1
         for c in reversed(a):
-            r, s = r * x - s * y + int(c * d) * w, r * y + s * x
+            c = c.numerator * (d // c.denominator) * w
+            r, s = (r * x - s * y + c, r * y + s * x) if y else (r * x + c, s * x)
             w *= q
         w = d * w // q if a else 1
         out[0].append(_F(r, w))
@@ -322,18 +330,87 @@ def _rounded_sum(u, v, F):
     """u + v*I in F, rounded once, for elements u and v of an embedded number field."""
     if not v:
         return image(u, F)
-    if u._K._real_embedding():
+    K = u._K
+    if K._real_embedding():
         return F(image(u, F).real(), image(v, F).real())
-    # (a complex embedding mixes the parts: Re(u) - Im(v) and Im(u) + Re(v) at a growing precision, until
-    # both ends of the interval of the error are rounded to the same number)
+    # (a complex embedding mixes the parts: Re(u) - Im(v) and Im(u) + Re(v))
     d, _, p = _info(F)
     A, W = _field(d, False, p), p + 64
+    if u._is_rational() and v._is_rational():
+        return F(_nearest(_F(u._c[0]), A), _nearest(_F(v._c[0]), A))
+    from _sage_nf import _more
+    if K._n == 2:
+        # (each part is a rational number and a rational multiple of one square root)
+        from _sage_qqbar import _surd_near
+        (a, b, D), (r, s, _) = _more()._quadratic_parts(u), _more()._quadratic_parts(v)
+        return F(*(_nearest(_surd_near(_F(x), _F(y), -D, p), A) for x, y in ((a, -s), (r, b))))
+    w = _cyclotomic_sum(u, v)
+    if w is not None:
+        # (each part by itself: CC(w) would go through doubles)
+        rnd = lambda q: _nearest(q, A)
+        return F(*map(rnd, _more()._algebraic(w, True)._rounded(rnd, p)))
+    # (at a growing precision, until both ends of the interval of the error are rounded to the same number)
+    exact = [None, None]
     while True:
         a, b = image(u, _field(False, True, W)), image(v, _field(False, True, W))
-        r = [_nearest_sum(x, y, W, A, u, v) for x, y in ((a.real(), -b.imag()), (a.imag(), b.real()))]
+        r = [_nearest_sum(x, y, W, A, u, v) if q is None else _nearest(q, A)
+             for x, y, q in ((a.real(), -b.imag(), exact[0]), (a.imag(), b.real(), exact[1]))]
         if None not in r:
             return F(*r)
+        if W == p + 64:
+            # (0 or a middle of two numbers is rational, and no precision tells it from the numbers beside it)
+            from _sage_nf import QuadraticField
+            i = _more()._embedded_image(QuadraticField(-1).gen(), K)
+            if i is not None:
+                # (u + v*I is an element of K)
+                w = u + v * i
+                exact = [_rational_real_part(w), _rational_real_part(-i * w)]
+            else:
+                # (most often a part is rational because Re(u) is and Im(v) = 0, or Re(v) is and Im(u) = 0)
+                exact = [_rational_real_part(x) if _more()._algebraic(y, True)._is_real() else None for x, y in ((u, v), (v, u))]
         W *= 2
+
+
+def _rational_real_part(x):
+    """The real part of the element x of an embedded number field where that is a rational number, else None.
+
+    Where Re(x) = m is rational, the conjugate 2m - x is a root of x's polynomial, and so is 2m - z for each root z:
+    m is the mean of the roots.  And x - m is i times a real number just when its square is real and it isn't.
+
+    EXAMPLES::
+
+        sage: from _sage_rpoly import _rational_real_part
+        sage: K.<a> = NumberField(polygen(QQ)^4 + 10*polygen(QQ)^2 + 1, embedding=CC(0, 3.1))
+        sage: [_rational_real_part(x) for x in (a, a + 1/3, a^2, a^2 + a, K(5))]
+        [0, 1/3, None, None, 5]
+    """
+    if x._is_rational():
+        return _F(x._c[0])
+    from _sage_nf import _more
+    m = _F(x.trace()) / x._K._n
+    y = x - _sa().QQ(m)
+    if _more()._algebraic(y, True)._is_real() or not _more()._algebraic(y * y, True)._is_real():
+        return None
+    return m
+
+
+def _cyclotomic_sum(u, v):
+    """u + v*I for elements u and v of a cyclotomic field, in the least cyclotomic field with it and I;
+    None for another field."""
+    from _sage_nf import CyclotomicField, _cyclo_order, _more
+    n = _cyclo_order(u._K)
+    if n is None:
+        return None
+    m = 4 * n // _gcd(4, n)
+    # (I is the power m/4 of the root of unity)
+    terms = [(k * (m // n) + s, _F(a)) for s, x in ((0, u), (m // 4, v)) for k, a in enumerate(x._c) if a]
+    L = u._K if m == n else CyclotomicField(m)
+    return L._element_class(L, _more()._cyclo_fold([(k % m, a) for k, a in terms], m))
+
+
+def _nearest(q, A):
+    """The rational number q in the real field A (past the doubles an infinity of RDF)."""
+    return A(_sa().QQ(q))
 
 
 def _nearest_sum(x, y, W, A, u, v):
@@ -341,14 +418,9 @@ def _nearest_sum(x, y, W, A, u, v):
     is a part of u + v*I; one closer to 0 or to the middle of two numbers of A than a number of its
     degree and size can be is equal to it (the product of the conjugates of a nonzero algebraic
     integer is at least 1)."""
-    def to(q):
-        try:
-            return A(_sa().QQ(q))
-        except OverflowError:
-            return A("inf" if q > 0 else "-inf")
     x, y = (_F(_fractions(c)[0]) for c in (x, y))
     err = (abs(x) + abs(y)) / (1 << W - 1)
-    lo, hi = to(x + y - err), to(x + y + err)
+    lo, hi = _nearest(x + y - err, A), _nearest(x + y + err, A)
     if lo == hi:
         return hi
     K = u._K
@@ -359,12 +431,12 @@ def _nearest_sum(x, y, W, A, u, v):
     # (den*x + den*y is an algebraic integer, its conjugates are below 2^top)
     den = 2 * lcm(cs) * lcm(f) ** (n - 1)
     top = den.bit_length() + max(map(size, cs)) + (n - 1) * (max(map(size, f)) + 1) + (4 * n).bit_length()
-    degree = 2 * n if getattr(K, "_cyclotomic_order", None) else 2 * n * (n - 1)
+    degree = 2 * n * (n - 1)
     m = _F(0) if abs(x + y) <= err else (_fractions(lo)[0] + _fractions(hi)[0]) / 2
     k = m.denominator.bit_length()
     if W < (degree - 1) * (top + k + 2) + k + den.bit_length() + size(abs(x) + abs(y)) + 2:
         return None
-    return to(m)
+    return _nearest(m, A)
 
 
 def _foreign_class(B):

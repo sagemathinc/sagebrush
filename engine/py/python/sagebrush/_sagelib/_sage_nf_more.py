@@ -47,7 +47,7 @@ def _value_beside(a, b):
         if not _nf_real(a._K):
             import _sage_ffmat
             F = _sage_ffmat._complexified(F)
-    return F(_algebraic(a))
+    return F(_algebraic(a, True))
 
 
 def _zero_remainder(b):
@@ -62,10 +62,10 @@ def _is_complex_number(b):
     return type(b) is complex or type(b) is not float and _sage_ffmat._complexified(b.parent()) is b.parent()
 
 
-def _algebraic(x):
-    """The element x of an embedded field as an element of QQbar."""
+def _algebraic(x, to_round=False):
+    """The element x of an embedded field as an element of QQbar (with to_round: only to be rounded)."""
     import _sage_qqbar
-    return _sage_qqbar._convert(x)
+    return _sage_qqbar._from_nf_element(x, True) if to_round else _sage_qqbar._convert(x)
 
 
 def _embedded_image(x, K):
@@ -750,7 +750,7 @@ class RationalValueMethods:
         """f of the element's rational value; TypeError for an irrational one."""
         if not self._is_rational() or _is_magma(self):
             if isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
-                z = _algebraic(self)
+                z = _algebraic(self, True)
                 if f is complex or f is float and z._is_real():
                     return f(z)
             raise TypeError("%s not '%s'" % (what, type(self).__name__))

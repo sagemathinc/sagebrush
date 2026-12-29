@@ -391,9 +391,45 @@ def _cpow_eval(f, z, bits):
     return re, im
 
 
+def _surd_near(a, b, D, p):
+    """A rational number that every rounding to p bits (to nearest, down, up or to zero) maps where it maps
+    a + b sqrt(D), for rational a and b and an integer D > 0; a + b sqrt(D) itself where that is rational.
+
+    With N the integer below 2^k (a + b sqrt(D)), of more than p + 1 bits, the irrational number lies strictly
+    between N/2^k and (N + 1)/2^k.  No number of p bits and no middle of two of them lies there, so that any
+    number between the two is rounded as it is: the one in the middle is taken.  The size of a difference is
+    known from (a^2 - b^2 D)/(a - b sqrt(D)), so that k is right at once where the terms cancel.
+
+    EXAMPLES::
+
+        sage: from _sage_qqbar import _surd_near
+        sage: [RealField(20, rnd=r)(_surd_near(QQ(0), QQ(-1), 2, 20)) for r in ('RNDN', 'RNDD', 'RNDU', 'RNDZ')]
+        [-1.4142, -1.4143, -1.4142, -1.4142]
+        sage: RR(_surd_near(QQ(99), QQ(-70), 2, 53)), RR(99 - 70*AA(2).sqrt()), _surd_near(QQ(1), QQ(1/2), 9, 53)
+        (0.00505063388334907, 0.00505063388334907, 5/2)
+    """
+    r = math.isqrt(D)
+    if not b or r * r == D:
+        return a + b * r
+    d = a.denominator * b.denominator
+    m, n = a.numerator * b.denominator, b.numerator * a.denominator
+    n, minus = n * n * D, n < 0
+    # (a + b sqrt(D) = (m +- sqrt(n))/d)
+    low = abs(m) + math.isqrt(n)
+    if m and (m < 0) != minus:
+        # (its size is |m^2 - n|/(|m| + sqrt(n)))
+        k = (low + 1).bit_length() - abs(m * m - n).bit_length() + 1
+    else:
+        k = 1 - low.bit_length()
+    # (2^-k <= |m +- sqrt(n)|)
+    k = max(k + d.bit_length() + p + 2, 0)
+    r = math.isqrt(n << 2 * k)
+    return _F(2 * (((m << k) + (-r - 1 if minus else r)) // d) + 1, 2 << k)
+
+
 class _Gen:
     """A root of g pinned by one of its disjoint certified disks z."""
-    __slots__ = ("g", "z", "digits", "civ", "real", "_cache", "combined", "phase")
+    __slots__ = ("g", "z", "digits", "civ", "real", "_cache", "combined", "phase", "_place")
 
     def __init__(self, g, z, digits=40, phase=None):
         self.g = g
@@ -405,6 +441,7 @@ class _Gen:
         self.digits = digits
         self.real = z[1] == 0
         self._cache = {}
+        self._place = 0
         self.civ = self._display()
 
     def _disk(self, digits):
@@ -422,6 +459,18 @@ class _Gen:
 
     def _approx(self, digits):
         return self._disk(digits)[:2]
+
+    def _quadratic_place(self):
+        """1 or -1: whether this root of the quadratic polynomial g is the larger (the upper) one of the two."""
+        digits = self.digits
+        while not self._place:
+            # (the two roots lie on both sides of -g1/(2 g2))
+            re, im, err = self._disk(digits)
+            t = im or re + _F(self.g[1], 2 * self.g[2])
+            if abs(t) > err:
+                self._place = 1 if t > 0 else -1
+            digits *= 2
+        return self._place
 
     def _display(self):
         g = self.g
@@ -889,8 +938,8 @@ class AlgebraicNumber:
             return True
         # exactly (equal to its conjugate): an imaginary part that rounds to
         # 0 at a fixed precision (I / 10^100) is not 0
-        if self._c == [0, 1]:
-            return False  # the generator itself, isolated off the real axis
+        if self._c == [0, 1] or len(self._gen.g) == 3 and len(self._c) == 2:
+            return False  # the generator itself, isolated off the real axis, or a + b times one of degree 2
         _, im, err = self._ball(20)
         if abs(im) > err:
             return False  # (certified: the exact test takes seconds in Q(zeta_101))
@@ -1047,6 +1096,13 @@ class AlgebraicNumber:
             # its ValueError, the hardening review's HARD-883-1)
             if d > _ROUND_MAX_DIGITS:
                 raise ArithmeticError("the approximation did not converge within %d digits" % _ROUND_MAX_DIGITS)
+            if len(self._gen.g) == 3 and len(self._c) == 2:
+                # (a + b sqrt(D): no search)
+                g0, g1, g2 = self._gen.g
+                D = g1 * g1 - 4 * g0 * g2
+                a, b = self._c
+                a, b = a - b * g1 / (2 * g2), b * self._gen._quadratic_place() / (2 * abs(g2))
+                return (_surd_near(a, b, D, p), _F(0)) if D > 0 else (a, _surd_near(_F(0), b, -D, p))
             re, im, err = self._ball(d)
             ok = True
             for i, v in ((0, re), (1, im)):
@@ -2865,9 +2921,9 @@ def _cos_pi(q):
     return (z + ~z) / 2
 
 
-def _from_nf_element(x):
+def _from_nf_element(x, to_round=False):
     """The element x of a number field by the field's embedding (QuadraticField(D), CyclotomicField(n));
-    TypeError without one.
+    TypeError without one.  With to_round the number is only to be rounded (_rounded), not printed.
 
     EXAMPLES::
 
@@ -2884,7 +2940,16 @@ def _from_nf_element(x):
     if not _sage_nf._nf_embedded(K):
         raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
     if K._n == 2:
-        return _from_expr(_sa().SR(x))
+        # (p + q sqrt(D), made as a symbolic expression is converted, once for the field)
+        w = K.__dict__.get("_root_number")
+        if w is None:
+            w = K._root_number = _from_expr(_sa().SR(K.gen()))
+        if not (to_round or w._gen.real):
+            # (off the real axis the root of x itself, not the field's, gives the "?" digits of later results)
+            return _from_expr(_sa().SR(x))
+        a, b = K._to_user(x._c)
+        c, d = w._c
+        return AlgebraicNumber(w._gen, [a + b * c, b * d], None, w._gauss)
     if n is None:
         return _embed_nf(K._to_user(x._c), K._chosen_root())
     z = K.__dict__.get("_zeta")

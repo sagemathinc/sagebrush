@@ -1,0 +1,243 @@
+(1, 0, -2, 1) 619 values, wrong: 0 approximations: 1
+(1, 0, -2, -1) 620 values, wrong: 0 approximations: 1
+(2, 0, -1, 1) 620 values, wrong: 0 approximations: 1
+(2, 0, -1, -1) 621 values, wrong: 0 approximations: 1
+(1, -1, -1, 1) 620 values, wrong: 0 approximations: 1
+(1, -1, -1, -1) 624 values, wrong: 0 approximations: 1
+(3, -2, -7, 1) 620 values, wrong: 0 approximations: 1
+(-1, 0, 2, -1) 621 values, wrong: 0 approximations: 1
+(1, 0, -1000000000000000000000000000057, 1) 619 values, wrong: 0 approximations: 1
+(1, 0, 1, 1) 90 values, wrong: 0 approximations: 0
+(1, 0, 1, -1) 88 values, wrong: 0 approximations: 0
+(1, 0, 4, 1) 90 values, wrong: 0 approximations: 0
+(4, 0, 1, 1) 89 values, wrong: 0 approximations: 0
+(1, 0, 3, 1) 90 values, wrong: 0 approximations: 3
+(1, 1, 1, -1) 89 values, wrong: 0 approximations: 3
+(3, 2, 5, 1) 87 values, wrong: 0 approximations: 3
+(3, 2, 5, -1) 90 values, wrong: 0 approximations: 3
+(1, -2, 2, 1) 94 values, wrong: 0 approximations: 0
+(1, 0, 163, 1) 94 values, wrong: 0 approximations: 3
+Q(i) 53 0.000000000000000 right rounds: 0
+Q(i) 53 0.0 right rounds: 0
+Q(i) 53 0.000000000000000 right rounds: 0
+Q(i) 53 0.333333333333333*I right rounds: 0
+Q(i) 53 0.3333333333333333*I right rounds: 0
+Q(i) 53 0.333333333333333*I right rounds: 0
+Q(i) 53 1.00000000000000 right rounds: 0
+Q(i) 53 1.0 right rounds: 0
+Q(i) 53 1.00000000000000 right rounds: 0
+Q(i) 53 1.00000000000000*I right rounds: 0
+Q(i) 53 1.0000000000000004*I right rounds: 0
+Q(i) 53 1.00000000000000*I right rounds: 0
+Q(i) 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+Q(i) 53 1.0 - 1.0*I right rounds: 0
+Q(i) 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+Q(i) 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+Q(i) 53 1e-323*I right rounds: 0
+Q(i) 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+Q(i) 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+Q(i) 53 1.0000000000000002 + 1.0*I right rounds: 0
+Q(i) 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+Q(i) 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+Q(i) 53 -infinity + +infinity*I right rounds: 0
+Q(i) 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+-i 53 0.000000000000000 right rounds: 0
+-i 53 0.0 right rounds: 0
+-i 53 0.000000000000000 right rounds: 0
+-i 53 0.333333333333333*I right rounds: 0
+-i 53 0.3333333333333333*I right rounds: 0
+-i 53 0.333333333333333*I right rounds: 0
+-i 53 1.00000000000000 right rounds: 0
+-i 53 1.0 right rounds: 0
+-i 53 1.00000000000000 right rounds: 0
+-i 53 1.00000000000000*I right rounds: 0
+-i 53 1.0000000000000004*I right rounds: 0
+-i 53 1.00000000000000*I right rounds: 0
+-i 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+-i 53 1.0 - 1.0*I right rounds: 0
+-i 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+-i 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+-i 53 1e-323*I right rounds: 0
+-i 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+-i 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+-i 53 1.0000000000000002 + 1.0*I right rounds: 0
+-i 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+-i 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+-i 53 -infinity + +infinity*I right rounds: 0
+-i 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+zeta4 53 0.000000000000000 right rounds: 0
+zeta4 53 0.0 right rounds: 0
+zeta4 53 0.000000000000000 right rounds: 0
+zeta4 53 0.333333333333333*I right rounds: 0
+zeta4 53 0.3333333333333333*I right rounds: 0
+zeta4 53 0.333333333333333*I right rounds: 0
+zeta4 53 1.00000000000000 right rounds: 0
+zeta4 53 1.0 right rounds: 0
+zeta4 53 1.00000000000000 right rounds: 0
+zeta4 53 1.00000000000000*I right rounds: 0
+zeta4 53 1.0000000000000004*I right rounds: 0
+zeta4 53 1.00000000000000*I right rounds: 0
+zeta4 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+zeta4 53 1.0 - 1.0*I right rounds: 0
+zeta4 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+zeta4 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+zeta4 53 1e-323*I right rounds: 0
+zeta4 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+zeta4 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+zeta4 53 1.0000000000000002 + 1.0*I right rounds: 0
+zeta4 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+zeta4 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+zeta4 53 -infinity + +infinity*I right rounds: 0
+zeta4 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+zeta20 53 0.000000000000000 right rounds: 0
+zeta20 53 0.0 right rounds: 0
+zeta20 53 0.000000000000000 right rounds: 0
+zeta20 53 0.333333333333333*I right rounds: 0
+zeta20 53 0.3333333333333333*I right rounds: 0
+zeta20 53 0.333333333333333*I right rounds: 0
+zeta20 53 1.00000000000000 right rounds: 0
+zeta20 53 1.0 right rounds: 0
+zeta20 53 1.00000000000000 right rounds: 0
+zeta20 53 1.00000000000000*I right rounds: 0
+zeta20 53 1.0000000000000004*I right rounds: 0
+zeta20 53 1.00000000000000*I right rounds: 0
+zeta20 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+zeta20 53 1.0 - 1.0*I right rounds: 0
+zeta20 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+zeta20 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+zeta20 53 1e-323*I right rounds: 0
+zeta20 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+zeta20 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+zeta20 53 1.0000000000000002 + 1.0*I right rounds: 0
+zeta20 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+zeta20 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+zeta20 53 -infinity + +infinity*I right rounds: 0
+zeta20 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+zeta36 53 0.000000000000000 right rounds: 0
+zeta36 53 0.333333333333333*I right rounds: 0
+zeta36 53 1.00000000000000 right rounds: 0
+zeta36 53 1.00000000000000*I right rounds: 0
+zeta36 53 1.00000000000000 - 1.00000000000000*I right rounds: 0
+zeta36 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 0
+zeta36 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+zeta36 53 -1.00000000000000e400 + 1.00000000000000e400*I right rounds: 0
+i+sqrt2 53 0.000000000000000 right rounds: 2
+i+sqrt2 53 0.0 right rounds: 2
+i+sqrt2 53 0.000000000000000 right rounds: 2
+i+sqrt2 53 0.333333333333333*I right rounds: 2
+i+sqrt2 53 0.3333333333333333*I right rounds: 2
+i+sqrt2 53 0.333333333333333*I right rounds: 2
+i+sqrt2 53 1.00000000000000 right rounds: 2
+i+sqrt2 53 1.0 right rounds: 2
+i+sqrt2 53 1.00000000000000 right rounds: 2
+i+sqrt2 53 1.00000000000000*I right rounds: 2
+i+sqrt2 53 1.0000000000000004*I right rounds: 2
+i+sqrt2 53 1.00000000000000*I right rounds: 2
+i+sqrt2 53 1.00000000000000 - 1.00000000000000*I right rounds: 2
+i+sqrt2 53 1.0 - 1.0*I right rounds: 2
+i+sqrt2 53 1.00000000000000 - 1.00000000000000*I right rounds: 2
+i+sqrt2 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 2
+i+sqrt2 53 1e-323*I right rounds: 2
+i+sqrt2 53 2.47032822920623e-324 + 7.41098468761870e-324*I right rounds: 2
+i+sqrt2 53 1.00000000000000 + 1.00000000000000*I right rounds: 2
+i+sqrt2 53 1.0000000000000002 + 1.0*I right rounds: 2
+i+sqrt2 53 1.00000000000000 + 1.00000000000000*I right rounds: 2
+zeta20^60 53 1.00000000000000 right rounds: 0
+zeta100^5 53 1.00000000000000 right rounds: 0
+zeta100^20 53 1.00000000000000 right rounds: 0
+sqrt(-3) 53 10.8464101615138*I right rounds: 0
+sqrt(-3) 53 -2.0*I right rounds: 0
+sqrt(-3) cancels 53 -1.39806582636934e-46 right rounds: 0
+sqrt(-3) 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+sqrt(-3) 53 1.0 - 2.0*I right rounds: 0
+sqrt(-3) cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+sqrt(-3) 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+sqrt(-3) 53 1.0000000000000004 - 2.0*I right rounds: 0
+sqrt(-3) cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+sqrt(-3) 53 -1.00000000000000 + 10.8464101615138*I right rounds: 0
+sqrt(-3) 53 -1.0 - 2.0*I right rounds: 0
+sqrt(-3) cancels 53 -1.39806582636934e-46 - 1.73205080756888*I right rounds: 0
+sqrt(-3) 53 2.47032822920623e-324 + 10.8464101615138*I right rounds: 0
+sqrt(-3) 53 -2.0*I right rounds: 0
+sqrt(-3) cancels 53 -1.39806582636934e-46 + 4.27873400435685e-324*I right rounds: 0
+sqrt(-3) 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+sqrt(-3) 53 1.0000000000000002 - 2.0*I right rounds: 0
+sqrt(-3) cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta3 53 10.8464101615138*I right rounds: 0
+zeta3 53 -2.0*I right rounds: 0
+zeta3 cancels 53 -1.39806582636934e-46 right rounds: 0
+zeta3 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta3 53 1.0 - 2.0*I right rounds: 0
+zeta3 cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta3 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta3 53 1.0000000000000004 - 2.0*I right rounds: 0
+zeta3 cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta3 53 -1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta3 53 -1.0 - 2.0*I right rounds: 0
+zeta3 cancels 53 -1.39806582636934e-46 - 1.73205080756888*I right rounds: 0
+zeta3 53 2.47032822920623e-324 + 10.8464101615138*I right rounds: 0
+zeta3 53 -2.0*I right rounds: 0
+zeta3 cancels 53 -1.39806582636934e-46 + 4.27873400435685e-324*I right rounds: 0
+zeta3 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta3 53 1.0000000000000002 - 2.0*I right rounds: 0
+zeta3 cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta6 53 10.8464101615138*I right rounds: 0
+zeta6 53 -2.0*I right rounds: 0
+zeta6 cancels 53 -1.39806582636934e-46 right rounds: 0
+zeta6 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta6 53 1.0 - 2.0*I right rounds: 0
+zeta6 cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta6 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta6 53 1.0000000000000004 - 2.0*I right rounds: 0
+zeta6 cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta6 53 -1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta6 53 -1.0 - 2.0*I right rounds: 0
+zeta6 cancels 53 -1.39806582636934e-46 - 1.73205080756888*I right rounds: 0
+zeta6 53 2.47032822920623e-324 + 10.8464101615138*I right rounds: 0
+zeta6 53 -2.0*I right rounds: 0
+zeta6 cancels 53 -1.39806582636934e-46 + 4.27873400435685e-324*I right rounds: 0
+zeta6 53 1.00000000000000 + 10.8464101615138*I right rounds: 0
+zeta6 53 1.0000000000000002 - 2.0*I right rounds: 0
+zeta6 cancels 53 -1.39806582636934e-46 + 1.73205080756888*I right rounds: 0
+zeta5 53 2.82916401571515*I right rounds: 0
+zeta5 53 1.00000000000000 + 2.82916401571515*I right rounds: 0
+zeta5 53 1.00000000000000 + 2.82916401571515*I right rounds: 0
+zeta5 53 -1.00000000000000 + 2.82916401571515*I right rounds: 0
+zeta5 53 2.47032822920623e-324 + 2.82916401571515*I right rounds: 0
+zeta5 53 1.00000000000000 + 2.82916401571515*I right rounds: 0
+zeta7 53 3.43413237051226*I right rounds: 0
+zeta7 53 1.00000000000000 + 3.43413237051226*I right rounds: 0
+zeta7 53 1.00000000000000 + 3.43413237051226*I right rounds: 0
+zeta7 53 -1.00000000000000 + 3.43413237051226*I right rounds: 0
+zeta7 53 2.47032822920623e-324 + 3.43413237051226*I right rounds: 0
+zeta7 53 1.00000000000000 + 3.43413237051226*I right rounds: 0
+zeta15 53 3.55410965907940*I right rounds: 0
+zeta15 53 1.00000000000000 + 3.55410965907940*I right rounds: 0
+zeta15 53 1.00000000000000 + 3.55410965907940*I right rounds: 0
+zeta15 53 -1.00000000000000 + 3.55410965907940*I right rounds: 0
+zeta15 53 2.47032822920623e-324 + 3.55410965907940*I right rounds: 0
+zeta15 53 1.00000000000000 + 3.55410965907940*I right rounds: 0
+zeta10 53 3.60262148770979*I right rounds: 0
+zeta10 53 1.00000000000000 + 3.60262148770979*I right rounds: 0
+zeta10 53 1.00000000000000 + 3.60262148770979*I right rounds: 0
+zeta10 53 -1.00000000000000 + 3.60262148770979*I right rounds: 0
+zeta10 53 2.47032822920623e-324 + 3.60262148770979*I right rounds: 0
+zeta10 53 1.00000000000000 + 3.60262148770979*I right rounds: 0
+sqrt(-2), sqrt(-3) 53 -0.717438935214301*I right rounds: 2
+cubic 53 1.00000000000000*I right rounds: 0
+octic 53 8.73205080756888*I right rounds: 2
+sqrt(-2), sqrt(-3) 53 1.00000000000000 - 0.717438935214301*I right rounds: 3
+cubic 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+octic 53 1.00000000000000 + 8.73205080756888*I right rounds: 3
+sqrt(-2), sqrt(-3) 53 1.00000000000000 - 0.717438935214301*I right rounds: 3
+cubic 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+octic 53 1.00000000000000 + 8.73205080756888*I right rounds: 3
+sqrt(-2), sqrt(-3) 53 -1.00000000000000 - 0.717438935214301*I right rounds: 3
+cubic 53 -1.00000000000000 + 1.00000000000000*I right rounds: 0
+octic 53 -1.00000000000000 + 8.73205080756888*I right rounds: 3
+sqrt(-2), sqrt(-3) 53 2.47032822920623e-324 - 0.717438935214301*I right rounds: 2
+cubic 53 2.47032822920623e-324 + 1.00000000000000*I right rounds: 0
+octic 53 2.47032822920623e-324 + 8.73205080756888*I right rounds: 2
+sqrt(-2), sqrt(-3) 53 1.00000000000000 - 0.717438935214301*I right rounds: 3
+cubic 53 1.00000000000000 + 1.00000000000000*I right rounds: 0
+octic 53 1.00000000000000 + 8.73205080756888*I right rounds: 3
