@@ -27,6 +27,7 @@
     "web/agents/board/view.ts",
     "web/agents/activity/view.ts",
     "web/agents/memory/view.ts",
+    "web/agents/settings/view.ts",
     "web/agents/usage/view.ts",
     "web/agents/bookmarks/view.ts",
     "web/agents/global/index.ts",
