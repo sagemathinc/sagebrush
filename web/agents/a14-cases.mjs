@@ -2794,6 +2794,25 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(st.active === "new" && st.dialogs === 0, "A14-24: on a page without a pairing link, a [Retry] that opens the workspace moves focus to New chat, never to the body", st);
   });
 
+  // …where New chat isn't on the screen (a phone, whose list is closed; the Agents section folded): Home's New agent; in an
+  // open chat: the choice of its agent
+  for (const [id, to, at, first] of [["A14-24.phone", "home:chat", "", { width: 390, height: 844 }], ["A14-24.folded", "home:chat", "", null], ["A14-24.chat", "who", "?new", null]]) {
+    await run(id, async (B, A) => {
+      const P = await B.tab();
+      if (first) await P.send("Emulation.setDeviceMetricsOverride", { ...first, deviceScaleFactor: 2, mobile: true });
+      if (id === "A14-24.folded") { await P.navigate(`${site}/agents/`); await P.until(`!!document.querySelector("#new")?.checkVisibility()`); await P.ev(`(document.querySelector("#side-agents .sec-h").click(), true)`); await P.until(`!document.querySelector("#new").checkVisibility()`); }
+      await P.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_WS_OPEN(16000) });
+      await P.navigate(`${site}/agents/${at}`);
+      await P.until(`!document.querySelector('#ws-error').hidden`, 30000);
+      await P.until(`((s) => !!s && s.made > 0 && s.settled === s.made)(window.__slowWs)`, 30000);
+      await P.ev(`(() => { document.querySelector('#ws-retry').focus(); return true; })()`);
+      await P.key("Enter");
+      await P.until(`document.querySelector('#ws-error').hidden && document.querySelector('#ws-retry').textContent === "Retry"`, 20000);
+      const st = await P.ev(`(() => { const e = document.activeElement; return { active: e.dataset.home ? "home:" + e.dataset.home : e.id || e.tagName, seen: e.checkVisibility({ visibilityProperty: true }) }; })()`);
+      ok(st.active === to && st.seen, `${id}: a [Retry] that opens the workspace moves focus to what's on the screen (${to})`, st);
+    });
+  }
+
   // A14-24.body: the same, with the [Retry] clicked without taking focus (as Safari's mouse click leaves it: focus on
   // the body throughout): focus still goes to New chat
   await run("A14-24.body", async (B, A) => {
