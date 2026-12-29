@@ -29,6 +29,12 @@ for (const [name, what] of [["pages", "the examples of MathWorks' pages"], ["edg
   ["pipe", "a program: the pressure drop in a pipe"], ["dose", "a program: a dose per body weight"], ["energy", "a program: an energy bill"]])
   test(what, () => assert.equal(run(["--matlab", join(UNITS, `matlab_${name}.m`)]), readFileSync(join(UNITS, `matlab_${name}.out`), "utf8")));
 
+test("plain numbers are drawn, compared and transposed as before symbolic values were there, also once units were used", () => {
+  const program = readFileSync(join(UNITS, "matlab_plain.m"), "utf8"), out = readFileSync(join(UNITS, "matlab_plain.out"), "utf8");
+  assert.equal(run(["--matlab"], program), out);
+  assert.equal(run(["--matlab"], "u = symunit; 5*u.m; x = sym(1); double(x);\n" + program), out);
+});
+
 test("metres and seconds: a sum that stays, and an error that names both where one number is asked for", () => {
   assert.equal(matlab("u = symunit; d = 2*u.m + 3*u.s\ntry, separateUnits(d), catch e, disp(e.message), end\n"),
     "d =\n2*[m] + 3*[s]\nseparateUnits: the terms have different dimensions, [m] (length) and [s] (time).");
