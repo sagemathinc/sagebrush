@@ -493,7 +493,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       const leave: Pick<Picked, "model" | "allowCollection" | "allowBy"> = { model: m.id, ...(allow ? { allowCollection: true } : {}) };
       // (always: no room to keep that, and it's for this chat)
       if (allow && !toHost && !(allow === "model" && allowAlways(m.id))) allowTraining(leave, true);
-      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(!toHost ? {} : lent ? { _keyOf: lent } : key.value() ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
+      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, ...(m.price ? { price: m.price } : {}), tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(!toHost ? {} : lent ? { _keyOf: lent } : key.value() ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
     }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {

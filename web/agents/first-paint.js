@@ -230,6 +230,8 @@
     if (same && typeof S.ph === "string") ta.placeholder = S.ph.slice(0, 200);
     ed.append(ta);
     if (here && S.w === innerWidth) for (const [n, h] of [[ed, S.boxH], [$(".composer-wrap"), S.wrapH]]) { const v = num(h, 0, 2000); if (v) n.style.minHeight = `${v}px`; }
+    // (another chat's sizes are kept: a host's chat gets the room of its line all the same, page/first-paint.ts letUnder)
+    if (F.next && host(at)) document.body.classList.add("line-room");
     fit();
     ed.scrollTop = ed.scrollHeight;
     $(".composer").classList.toggle("has-text", !!ta.value.trim());

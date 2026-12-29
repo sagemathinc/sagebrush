@@ -208,6 +208,8 @@ export const newFromFiles = (starting = false): void => {
 };
 // (the chat list's toggle, in its header and, while it is hidden, at the left of the top bar: hidden is remembered, as the
 //  files' are on the other pages; where the window is narrow the list is an overlay, opened and closed as before)
+/** The chat list and the account's menu in sight, wherever they are hidden or beside the window. */
+export let sideInSight = () => {};
 export function mountSideToggle() {
   const SIDE_KEY = "sagebrush-agents-side-hidden", mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const hidden = () => document.body.classList.contains("side-hidden");
@@ -232,6 +234,7 @@ export function mountSideToggle() {
     if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
   if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);
+  sideInSight = () => { show(false); nav.inert = false; };
   try { if (localStorage.getItem(SIDE_KEY) === "1") document.body.classList.add("side-hidden"); } catch {}
   const shut = () => { if (is.contains("nav-open")) is.remove("nav-open"); else set(true); };
   $("#sidetoggle").onclick = shut;

@@ -4,6 +4,7 @@
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
 //   sagebrush-host agent export CHAT [FILE]   an agent of this host as a file (agentfile/cli.ts)
 //   sagebrush-host agent import FILE          an agent's file, taken in here (agentfile/cli.ts)
+//   sagebrush-host agent from-cocalc CHAT     such a file, from a CoCalc chat, in its project (agentfile/from-cocalc.ts)
 //   sagebrush-host version                    its version
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
@@ -24,6 +25,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host browsers remove CODE... [--dir D]
   sagebrush-host agent export CHAT [FILE] [--for-other [--context]] [--dir D]
   sagebrush-host agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again] [--dir D]
+  sagebrush-host agent from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]
   sagebrush-host uninstall [--dir D] [--name N]
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]

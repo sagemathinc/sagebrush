@@ -159,8 +159,8 @@ export type HostAgents = {
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** the host's own window, at what was pressed */
+  panel(host: string, view?: import("./host-page").HostAt): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
   /** whether its host can do that for it (HostChats.can) */
