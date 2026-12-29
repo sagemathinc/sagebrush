@@ -640,8 +640,7 @@ $("#ws-retry").onclick = async () => {
   }
 };
 $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
-// (the help box's command for this site: the release's line, with --origin where the agent doesn't trust this page's
-//  origin by default, as on a DEV or preview site (#1604))
+// Outside production, ask for a link back to this site (#1604).
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
 $("#all-arts-chat").onclick = () => artifactBrowser();
