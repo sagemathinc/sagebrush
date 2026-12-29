@@ -19,13 +19,14 @@
 import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
+import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
-import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, type PyFolder } from "./py-tools";
+import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, withEyes, type PyFolder } from "./py-tools";
 import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
@@ -36,8 +37,8 @@ import { authorOf, plainName, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
-import { batchOnly, labelOf, normalizeSaved, whereOf, type OMThread, type OpenModel } from "./label";
-export { isBatch, isFree, labelOf, normalizeSaved, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
+import { batchOnly, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
+export { isBatch, isFree, labelOf, normalizeSaved, seesOf, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
@@ -208,6 +209,8 @@ export type OMDeps = {
   files?: FileToolsDeps;
   /** which places a chat may use now, as the file tools ask it (page/may-use.ts); none: as they do by themselves */
   places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
+  /** what reads a message's pictures (pictures.ts) */
+  pictures: MessageReader;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
   /** asks the site who is signed in here: done once it has answered, or can't be reached */
@@ -261,12 +264,35 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
 
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
-export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
+export function piSpecOf(m: OpenModel, by: Sender, sees = seesOf(m) === true): PiSpec {
   if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), chat: m.chatName, context: m.context, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), chat: m.chatName, context: m.context, sees, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
+}
+/** Models chosen before it was kept whether they take pictures (or by an id typed): asked of the catalogue once, and kept with
+ *  the chat. One it can't be asked of now, or that isn't in it, stays unknown. */
+const LOOK_MS = 8000, notListed = new Set<string>();
+/** `p`, but no longer than `signal`. */
+const soon = <T>(p: Promise<T>, signal: AbortSignal): Promise<T> => new Promise((ok, no) => { const off = () => no(signal.reason); if (signal.aborted) off(); signal.addEventListener("abort", off, { once: true }); p.then(ok, no).finally(() => signal.removeEventListener("abort", off)); });
+async function lookSees(m: OpenModel, signal: AbortSignal): Promise<boolean> {
+  if (m.provider !== "openrouter" || seesOf(m) !== null || notListed.has(m.model)) return false;
+  const all = await soon(knownCatalogue(), AbortSignal.any([signal, AbortSignal.timeout(LOOK_MS)])).catch(() => null);
+  const x = all?.find((c) => c.id === m.model);
+  if (all && !x) notListed.add(m.model);
+  if (!x) return false;
+  m.caps = { ...(m.caps ?? DEFAULT_CAPS), sees: x.caps.sees };
+  return true;
+}
+/** What the person is told in the turn of pictures its model can't see. */
+export function blindLine(m: OpenModel, names: string[]): string {
+  const one = names.length === 1, n = `${names.slice(0, 8).map((x) => `\`${x.replace(/`/g, "'")}\``).join(", ")}${names.length > 8 ? ", …" : ""}`;
+  const told = `it was told only that ${one ? "a picture is" : "pictures are"} there (${n})`;
+  if (seesOf(m)) return `_${m.name} was asked before it was said to see pictures, so ${told}. Ask again once this turn is over._`;
+  if (seesOf(m) === null) return `_It isn't known whether ${m.name} sees pictures, so ${told}._`;
+  if (m.provider === "endpoint") return `_${m.name} isn't set to see pictures, so ${told}. If it sees them, tick "It sees pictures" in its settings (the line under the composer) and ask again._`;
+  return `_${m.name} can't see pictures: ${told}. To have ${one ? "it" : "them"} looked at, change to a model that sees pictures and ask again._`;
 }
 /** The model's own transcript kept with a chat, when it's of this model since the last "Context cleared" and not empty
  *  (a trimmed-away one: the chat's plain history is given instead, so the model is never left with nothing), and it holds
@@ -296,6 +322,11 @@ export function earlierOf(t: Thread): string {
 /** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
  *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
 const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
+/** The key of the message now being answered. */
+function nowOf(es: Thread["entries"]): string {
+  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome);
+  return messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
+}
 /** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
 export function historyOf(t: Thread): Msg[] {
   const es = sinceClear(t.entries);
@@ -303,7 +334,7 @@ export function historyOf(t: Thread): Msg[] {
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
   // (nor when it's sent again (Retry), its first turn failed and finished; nor a message still queued, not sent yet)
   //  (the page's own turn, not one of the paired agent's still running beside it)
-  const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome), now = messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
+  const now = nowOf(es);
   const out: Msg[] = [];
   for (const e of es.slice(0, lastTurn + 1)) {
     if (e.kind === "user") { if (e.mode !== "note" && e.mode !== "queued" && !e.marker && messageKey(e.id) !== now && e.text.trim()) out.push({ role: "user", content: e.text }); continue; }
@@ -335,6 +366,29 @@ export function historyOf(t: Thread): Msg[] {
   return msgs;
 }
 
+/** What a turn's message, and what was added while it ran, showed: each picture's path and its file's sha256 then (pictures.ts). */
+type Shown = Turn & { omPictures?: string[] };
+/** …of one message; undefined: not known (another agent's turn, or one of before this was kept). */
+function shownOf(t: Thread, e: UserEntry): string[] | undefined {
+  const turn = t.entries.findLast((x): x is Shown => x.kind === "turn" && !!(x as Shown).omPictures && (messageKey(x.answers ?? "") === messageKey(e.id) || x.parts.some((p) => p.kind === "steer" && p.id === e.id)));
+  return turn && idsOf(e.text, turn.omPictures!);
+}
+const isAsked = (e: Thread["entries"][number]): e is UserEntry => e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && !e.marker;
+/** The messages of the RECENT exchanges before the one being answered whose pictures a model taking over is given, the
+ *  newest first: whole, whatever historyOf cuts from their words, and what was added while a turn ran too. */
+function earlierPictures(t: Thread): Earlier[] {
+  const es = sinceClear(t.entries), now = nowOf(es);
+  const at = now ? es.findIndex((e) => e.kind === "user" && messageKey(e.id) === now) : -1, out: Earlier[] = [];
+  let old = 1;
+  for (const e of es.slice(0, at < 0 ? es.length : at).reverse()) {
+    if (old > RECENT) break;
+    if (!isAsked(e)) continue;
+    if (e.text.trim()) out.push({ text: e.text, old, shown: shownOf(t, e) });
+    if (e.mode !== "steer") old++;
+  }
+  return out;
+}
+
 /** The words a person reads for a request's web searches: a "Searched the web" row, its pages and cost. */
 const webRowId = () => `w${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -346,6 +400,7 @@ export const STOP_MS = 5000;
 const WHO_MS = 25_000;
 /** Open models' chats in this page: their agents, turns and settings. */
 export function openModels(d: OMDeps) {
+  readsWith(d.pictures);
   const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
   // (the revisions each chat's model read, kept across its turns in this page: a change is made only on one of them)
   const seenBy = new Map<string, Set<string>>();
@@ -360,11 +415,9 @@ export function openModels(d: OMDeps) {
   }
 
   /** What a model kept from before models were let think can do, asked of the catalogue once: whether that changed anything. */
-  let listed: Promise<CatModel[]> | null = null;
   async function factsOf(m: OpenModel): Promise<boolean> {
     if (!m.caps?.guess || m.provider !== "openrouter") return false;
-    const asked = (listed ??= catalogue(openRouterBase(), AbortSignal.timeout(8000)));
-    const row = await asked.then((c) => c.find((x) => x.id === m.model), () => { if (listed === asked) listed = null; return undefined; });
+    const row = await soon(knownCatalogue(), AbortSignal.timeout(LOOK_MS)).then((c) => c.find((x) => x.id === m.model), () => undefined);
     if (!row || !m.caps?.guess) return false;
     m.caps = row.caps; d.save();
     return true;
@@ -459,18 +512,63 @@ export function openModels(d: OMDeps) {
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const known = answeredIn(t), kept = ownTranscript(t.omSession, key, clears, known);
+      const known = answeredIn(t), stored = ownTranscript(t.omSession, key, clears, known);
       // (one kept from before what a model thought was left out)
-      const own = kept && withoutThought(kept);
+      const kept = stored && withoutThought(stored);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
       // (never one in a folder from before the last clear, taken with a message queued before it)
       const noteOf = (files: OpenItem[] | undefined) => (withTools && files ? contextNote(files.filter((o) => !leftOut(t, o.address))) : "");
       let noted = noteOf(opened);
-      const asked = noted ? `${prompt}\n\n${noted}` : prompt;
+      // (the pictures a message shows: sent to a model that sees them; another is told they're there, and so is the person)
+      // (as it is when the turn begins, for all its requests: ticked while it runs, from the next message on; unticked, nothing
+      //  more is shown from there on. `sees`, kept with the transcript, is thus whether all there was to see was sent)
+      let sees = false;
+      const eyes = () => (sees &&= seesOf(m) === true);
+      const readOwn: ReadFile = async (path) => {
+        const loc = (d.files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE);
+        if (!loc) throw new Error("this browser's files aren't open");
+        const f = await loc.read(path);
+        if (f.bytes.length > PAGE_READ_MAX) throw new Error("too large");
+        return f;
+      };
+      // (kept with the turn: what they are now, for a model that takes over, or is said to see only later)
+      const showed = (ids: string[]) => { const at = d.thread(chat)?.entries.find((e): e is Shown => e.kind === "turn" && e.turn_id === me); if (at) { at.omPictures = [...new Set([...(at.omPictures ?? []), ...ids])]; d.save(); } };
+      const seen = async (msg: string, before: Earlier[] = [], has?: Set<string>): Promise<{ pictures: Pic[]; words: string }> => {
+        if (!eyes()) {
+          const names = picturesNamed(msg);
+          if (names.length) { say(blindLine(m, names)); showed(await orStop(idsIn(msg, readOwn))); }
+          return { pictures: [], words: names.length ? `${msg}${blindNote(names)}` : msg };
+        }
+        const { pics, left, ids, changed } = await orStop(picturesIn(msg, before, readOwn, has));
+        if (picturesNamed(msg).length || ids.length) showed(ids);
+        if (left.length) say(leftLine(m.name, left));
+        return { pictures: pics, words: `${msg}${leftNote(left)}${changedNote(changed)}` };
+      };
+      let own: AgentMessage[] | undefined, mine: Awaited<ReturnType<typeof seen>>;
+      try {
+        // (its own transcript has them, unless it couldn't see then)
+        const saw = !!t.omSession?.saw, before = kept && saw ? [] : earlierPictures(t);
+        // (asked only where a picture may come of it)
+        if ((withTools || [prompt, ...before.map((x) => x.text)].some((x) => picturesNamed(x).length)) && await orStop(lookSees(m, ac.signal))) d.save();
+        sees = seesOf(m) === true;
+        own = kept && await orStop(recalled(eyes() && !saw ? unblinded(kept) : kept, startsExchange, readOwn, withTools ? (p) => fileTools({ ...d.files, ...d.places?.(chat) }).picture(p, ac.signal) : undefined));
+        mine = await seen(prompt, before, own && idsHeld(own));
+      } catch (e) { return finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) }); }
+      const asked = noted ? `${mine.words}\n\n${noted}` : mine.words;
       // (…and what they add while it runs: a note again once another file is shown, or others are open)
-      const added = () => steers.splice(0).map((s) => { const n = noteOf(s.opened); if (!n || n === noted) return s.text; noted = n; return `${s.text}\n\n${n}`; });
+      const added = async (): Promise<Added[]> => {
+        const out: Added[] = [];
+        for (const s of steers.splice(0)) {
+          const n = noteOf(s.opened), more = n && n !== noted ? `\n\n${n}` : "";
+          if (more) noted = n;
+          const x = await seen(s.text).catch(() => ({ pictures: [], words: s.text }));
+          out.push({ text: `${x.words}${more}`, pictures: x.pictures });
+        }
+        return out;
+      };
+      const together = (a: Added[]) => [a.map((x) => x.text).join("\n\n"), a.flatMap((x) => x.pictures ?? [])] as const;
       let text = asked;
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
@@ -503,7 +601,7 @@ export function openModels(d: OMDeps) {
       try {
         spec = local
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
-          : piSpecOf(m, by);
+          : piSpecOf(m, by, sees);
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
@@ -561,13 +659,14 @@ export function openModels(d: OMDeps) {
         ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
         // (notebook_check's code cells: run on a copy, in this browser's Python)
         runCells: d.files.runCells ?? runCells,
+        get sees() { return eyes(); }, seesPlots: true,
       } : null;
       const ft = files ? fileTools(files) : null;
       // (Python's working folder: the chat's own in this browser; its files given to the run, what it saved kept by the
       //  file tools' rules (who it's by, never over a version it wasn't given))
       const browserLoc = () => (files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE) ?? null;
       const pyFolder: PyFolder = {
-        path: folder, address: folderAddr,
+        path: folder, address: folderAddr, sees: eyes,
         async files() {
           const loc = browserLoc();
           if (!loc) return [];
@@ -632,14 +731,15 @@ export function openModels(d: OMDeps) {
       const fails = new Map<string, { n: number; err: string; what: string }>();
       const callWords = (tool: string, a: Record<string, unknown>) => `${tool}${typeof a.path === "string" ? ` ${a.path.slice(0, 200)}` : typeof a.query === "string" ? ` "${String(a.query).slice(0, 40)}"` : ""}`;
       let callNo = 0;
-      const run = async (msg: string, session: AgentMessage[] | undefined) => {
+      const run = async (msg: string, session: AgentMessage[] | undefined, pictures: Pic[] = []) => {
         runs++;
         const r = await runAgentPi(spec, tools, msg, {
+          pictures,
           maxSteps: stepCap(m), maxTokens: roomOf(m), temperature: temperatureOf(m), signal: ac.signal,
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
@@ -678,8 +778,8 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const whole = withoutThought(r.session), messages = trimSession(whole);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])] }; d.save();
+          const whole = withoutPictures(withoutThought(r.session)), messages = trimSession(whole);
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
         }
       };
       used = () => {
@@ -695,9 +795,9 @@ export function openModels(d: OMDeps) {
           if (whoseNow() !== by()) return finish("error", { code: "account", message: CHANGED });
           allowTraining(m, go); d.save();
         }
-        let r = await run(text, own);
+        let r = await run(text, own, mine.pictures);
         // (the person's words that came after the model's last step: answered too, in this turn)
-        while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
+        while (r.stop === "final" && steers.length && !ac.signal.aborted) { const [msg, pics] = together(await added()); r = await run(msg, r.session, [...pics]); }
         keep(r);
         if (r.stop === "aborted" || ac.signal.aborted) { if (repeatStop) say(`_Stopped: the agent kept repeating ${repeatStop}._`); return finish("interrupted"); }
         // (a ":free" model rate-limited past a short wait: its paid version offered (William, Dec 20), one click: the chat
@@ -713,12 +813,13 @@ export function openModels(d: OMDeps) {
             const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
             if (go && !ac.signal.aborted) {
               m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools;
+              sees = seesOf(m) === true;
               d.save();
               try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
               const grown = r.session.length > (own?.length ?? 0);
-              r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own);
-              while (r.stop === "final" && steers.length && !ac.signal.aborted) r = await run(added().join("\n\n"), r.session);
+              r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own, grown ? [] : mine.pictures);
+              while (r.stop === "final" && steers.length && !ac.signal.aborted) { const [msg, pics] = together(await added()); r = await run(msg, r.session, [...pics]); }
               keep(r);
               if (r.stop === "aborted" || ac.signal.aborted) return finish("interrupted");
             }
@@ -792,7 +893,8 @@ export function openModels(d: OMDeps) {
     const steps = sel("om-steps", "Steps", stepOpts, cur, (v) => (m.maxSteps = Number(v)));
     const chg = Object.assign(document.createElement("button"), { type: "button", className: "om-change", textContent: "Change…", title: "Choose another open model for this chat" });
     const sections: Section[] = [
-      { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg)] },
+      { title: "Model", cls: "om-set-model", body: [row(Object.assign(document.createElement("span"), { className: "om-set-val", textContent: labelOf(m) }), chg),
+        ...(m.provider === "endpoint" ? [tick("om-sees", "It sees pictures", !!m.sees, (v) => { m.sees = v; kept(); }), note("On: the pictures in your messages, and the plots it makes, are sent to it.")] : seesOf(m) === null ? [] : [note(seesOf(m) ? "It sees pictures: those in your messages, and the plots it makes." : "It can't see pictures.")])] },
       ...(think ? [{ title: "Thinking", cls: "om-set-think", body: [row(think), note("How much it thinks before each step. More is better for mathematics, slower, and costs more: it's paid as output.")] }] : []),
       { title: "Temperature", body: [row(temp), note("0 gives the steadiest answers; higher ones vary more. A model that thinks does so best at its own.")] },
       { title: "Max steps", body: [row(steps), note("The most model steps in one turn before it must answer. Unlimited: until it answers, you press Stop, or your key's limit is reached.")] },
@@ -837,6 +939,8 @@ export function openModels(d: OMDeps) {
     label: (chat: string) => { const m = of(chat); return m ? labelOf(m) : null; },
     turn,
     drawOptions,
+    /** Whether the chat's model takes pictures, looked up for one chosen before that was kept: before a message with one is sent. */
+    async looksUp(chat: string): Promise<void> { const m = of(chat); if (m && await lookSees(m, AbortSignal.timeout(LOOK_MS))) d.save(); },
     /** The chat back to no open model: its model forgotten (its key stays, for another chat). */
     clear(t: OMThread) { delete t.openModel; delete t.omSession; d.save(); },
     /** set (or change) a chat's model; settings it had stay: its temperature, thinking and steps, web search on the same
@@ -883,7 +987,7 @@ export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot
 /** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */
-export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number;
+export type CatModel = { id: string; name: string; context: number; inPerM: number; outPerM: number; /** $ a picture costs beside its tokens, where the catalogue says */ perPicture?: number; caps: Caps; tools: boolean; open: boolean; hf?: string; created?: number;
   /** the catalogue's own row, trimmed to what the picker's "Best for agents" order (model-rank.ts) reads */
   raw?: RawModel };
 /** A catalogue row as model-rank.ts reads it: only those fields, strings and lists bounded. */
@@ -900,6 +1004,14 @@ const rawOf = (m: any): RawModel => {
     architecture: { output_modalities: strs(m.architecture?.output_modalities) },
   };
 };
+/** The catalogue as last read in this page (an hour at most), its base with it; one that doesn't answer in LOOK_MS is
+ *  let go, and asked again next time. */
+let known: { base: string; at: number; list: Promise<CatModel[]> } | null = null;
+const HOUR = 3_600_000;
+export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
+  if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base, AbortSignal.timeout(LOOK_MS)) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
+  return known.list;
+}
 export async function catalogue(base = openRouterBase(), signal?: AbortSignal): Promise<CatModel[]> {
   const r = await fetch(`${base}/models`, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
   if (!r.ok) throw new Error(`OpenRouter's models: HTTP ${r.status}`);
@@ -908,6 +1020,7 @@ export async function catalogue(base = openRouterBase(), signal?: AbortSignal): 
   return (Array.isArray(data) ? data : []).filter((m: any) => m && typeof m.id === "string" && !batchOnly(m)).slice(0, 2000).map((m: any) => ({
     id: String(m.id).slice(0, 128), name: String(m.name ?? m.id).slice(0, 120), context: Number(m.context_length) || 0,
     inPerM: Number(m.pricing?.prompt ?? 0) * 1e6, outPerM: Number(m.pricing?.completion ?? 0) * 1e6,
+    ...(Number(m.pricing?.image) > 0 ? { perPicture: Number(m.pricing.image) } : {}),
     caps: capsOf(m), tools: (m.supported_parameters ?? []).includes("tools"), open: !!m.is_open_weight, ...(typeof m.hugging_face_id === "string" && m.hugging_face_id ? { hf: m.hugging_face_id } : {}),
     ...(Number.isFinite(Number(m.created)) && Number(m.created) > 0 ? { created: Number(m.created) } : {}),
     raw: rawOf(m),
