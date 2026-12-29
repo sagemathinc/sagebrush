@@ -153,8 +153,15 @@ try {
   await paste(3000, 1500, "#c00000");
   await until(`!!document.getElementById('om-blind')`);
   ok("P-before", /words-9b can't see pictures: it will be told only that one is there\. Change the model…/.test(await blind()), "a picture pasted for a model that can't see: said by the message box before it's sent", await blind());
+  // (read again a moment after the last key, not at each; at Send at once)
+  await field(); await ev(`document.getElementById('om-blind').remove()`);
+  const during = [];
+  for (const k of "abcdef") { await send("Input.insertText", { text: k }); await sleep(40); during.push(await blind()); }
+  await until(`!!document.getElementById('om-blind')`, 3000).catch(() => {});
+  ok("P-pause", during.join("") === "" && /can't see pictures/.test(await blind()), "typed on, a picture in the message: looked at once the keys pause, not at each", [during, await blind()]);
+  await send("Input.insertText", { text: " last" });
   const b1 = await go();
-  ok("P-blind", b1.length === 1 && !/image_url/.test(JSON.stringify(b1)) && /can't see pictures: it was told only that a picture is there/.test(await log()) && (await blind()) === "", "sent all the same: no picture goes, the turn says so", [b1.length, (await log()).slice(-500)]);
+  ok("P-blind", b1.length === 1 && /last/.test(words(b1[0].messages.at(-1))) && !/image_url/.test(JSON.stringify(b1)) && /can't see pictures: it was told only that a picture is there/.test(await log()) && (await blind()) === "", "sent all the same: no picture goes, the turn says so", [b1.length, (await log()).slice(-500)]);
   await typed("ASK and this one? ");
   await paste(3000, 1500, "#0000c0");
   await until(`!!document.getElementById('om-blind')`);

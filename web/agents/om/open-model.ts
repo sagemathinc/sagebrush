@@ -20,8 +20,7 @@ import type { RawModel } from "./model-rank";
 import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
-import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, picturesIn, picturesNamed, RECENT, recalled, unblinded, withoutPictures, type Earlier, type Pic, type ReadFile } from "./pictures";
-import { leftNote } from "../../workspace/message-pictures";
+import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
@@ -210,6 +209,8 @@ export type OMDeps = {
   files?: FileToolsDeps;
   /** which places a chat may use now, as the file tools ask it (page/may-use.ts); none: as they do by themselves */
   places?(chat: string): Pick<FileToolsDeps, "locations" | "closed" | "may">;
+  /** what reads a message's pictures (pictures.ts) */
+  pictures: MessageReader;
   /** the files open beside a chat now (its context note: the shown one marked); none: no note */
   context?(chat: string): OpenItem[];
   /** asks the site who is signed in here: done once it has answered, or can't be reached */
@@ -398,6 +399,7 @@ export const STOP_MS = 5000;
 const WHO_MS = 25_000;
 /** Open models' chats in this page: their agents, turns and settings. */
 export function openModels(d: OMDeps) {
+  readsWith(d.pictures);
   const of = (chat: string): OpenModel | null => { const m = d.thread(chat)?.openModel ?? null; if (m && normalizeSaved(m)) d.save(); return m; };
   // (the revisions each chat's model read, kept across its turns in this page: a change is made only on one of them)
   const seenBy = new Map<string, Set<string>>();
@@ -990,11 +992,12 @@ const rawOf = (m: any): RawModel => {
     architecture: { output_modalities: strs(m.architecture?.output_modalities) },
   };
 };
-/** The catalogue as last read in this page (an hour at most), its base with it. */
+/** The catalogue as last read in this page (an hour at most), its base with it; one that doesn't answer in LOOK_MS is
+ *  let go, and asked again next time. */
 let known: { base: string; at: number; list: Promise<CatModel[]> } | null = null;
 const HOUR = 3_600_000;
 export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
-  if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
+  if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base, AbortSignal.timeout(LOOK_MS)) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
   return known.list;
 }
 export async function catalogue(base = openRouterBase(), signal?: AbortSignal): Promise<CatModel[]> {

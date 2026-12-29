@@ -23,6 +23,7 @@ const { setPythonWorker, runPython } = await import("./py-tools.ts");
 const { fileTools } = await import("./file-tools.ts");
 const { forgetHeld, newestPictures, REQUEST_MAX, CALL_MAX } = await import("./pictures.ts");
 const { apply } = await import("../../workspace/agent-chat/events.ts");
+const reader = await import("../../workspace/message-pictures.ts");
 const { pictureSize } = await import("../../workspace/model-picture.ts");
 
 let fails = 0, checks = 0;
@@ -79,10 +80,11 @@ function browserLoc(files = {}) {
 }
 
 // ---- the stand-in server: what it's asked, kept; it calls the tools a message names (CALL {…}), a step each, then answers
-const asked = []; let lists = 0, hold = null, status = 200, onStep = null;
+const asked = []; let lists = 0, hung = 0, hold = null, status = 200, onStep = null;
 const row = (id, inputs, more = {}) => ({ id, name: id, context_length: 1e6, supported_parameters: ["tools"], pricing: { prompt: "0.000001", completion: "0.000002", ...more }, architecture: { input_modalities: inputs, output_modalities: ["text"] } });
 const ROWS = [row("s/eye", ["text", "image"], { image: "0.002" }), row("s/blind", ["text"]), { ...row("s/none"), architecture: undefined }, row("s/swap:free", ["image", "text"]), row("s/swap", ["text"])];
 const srv = createServer((q, res) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => {
+  if (q.url === "/v1/hang/models" && !hung++) return;
   if (q.url.endsWith("/models")) { lists++; if (lists < 0) { res.writeHead(500); return res.end(); } res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ data: ROWS })); }
   if (!q.url.endsWith("/chat/completions")) { res.writeHead(404); return res.end(); }
   const j = JSON.parse(b); asked.push(j);
@@ -108,7 +110,7 @@ let n = 0;
 function chat(model, L = browserLoc()) {
   const t = { id: `chat${++n}`, title: "T", applied_seq: 0, artifacts: [], closed: [], entries: [], openModel: model };
   const c = { t, L, seq: 0, om: null, saves: 0,
-    page() { c.om = openModels({ thread: () => c.t, save() { c.saves++; }, files: { locations: () => [L], person: () => "Pat" }, context: () => [] }); },
+    page() { c.om = openModels({ thread: () => c.t, save() { c.saves++; }, files: { locations: () => [L], person: () => "Pat" }, pictures: reader, context: () => [] }); },
     /** a new page: the chat as it was kept, nothing else */
     reload() { c.t = JSON.parse(JSON.stringify(c.t)); forgetHeld(); c.page(); },
     start(text) { const id = `u${++n}`; c.t.entries.push({ kind: "user", id, text, mode: "sent", time: 1 }); const turn = `t${n}`; return c.om.turn(text, (d) => {
@@ -297,6 +299,13 @@ for (const id of ["s/blind", "s/none"]) {
   ok(/It isn't known/.test(f.said) && f.turn.outcome === "completed" && o3.caps.sees === undefined, "…the catalogue can't be reached: the turn still runs, and it's asked again another time", f.said);
 }
 
+{
+  // (a catalogue that never answers: the turn goes on after a while, and the next one asks anew)
+  const o4 = or("s/eye"); delete o4.caps.sees; mem.set("sb-open-model-openrouter", `${BASE}/hang`);
+  const c = chat(o4, browserLoc(attached(198))), one = await c.ask(`SAY ${shot(198)}`), t0 = Date.now(), two = await c.ask(`SAY ${shot(198)}`), ms = Date.now() - t0;
+  mem.set("sb-open-model-openrouter", BASE);
+  ok(one.turn.outcome === "completed" && /It isn't known/.test(one.said) && hung === 2 && picsOf(two.sent[0]).at(-1) === 198 && ms < 4000, "a catalogue that never answers: the next turn doesn't wait for that request, it asks again", [hung, ms, one.said, two.said]);
+}
 // ---- a person's own endpoint
 {
   const own = { provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true }, l0 = lists;
@@ -415,7 +424,7 @@ for (const [what, second] of [["with a picture of its own", `SAY second ${shot(8
   c.L.files.set("/was.png", png(999)); c.reload();
   const r = await c.ask("SAY and now?");
   ok(picsOf(r.sent[0]).join() === "761,762,764,764" && /It was browser:\/was\.png/.test(wordsOf(r.sent[0])), "after a reload: attached, read and saved ones again; one whose file changed in words", [picsOf(r.sent[0])]);
-  c.reload(); const may = c.om; c.om = openModels({ thread: () => c.t, save() {}, files: { locations: () => [c.L], person: () => "Pat" }, places: () => ({ may: (_l, p) => (p === "/pic.png" ? "off" : "write") }), context: () => [] });
+  c.reload(); const may = c.om; c.om = openModels({ thread: () => c.t, save() {}, files: { locations: () => [c.L], person: () => "Pat" }, pictures: reader, places: () => ({ may: (_l, p) => (p === "/pic.png" ? "off" : "write") }), context: () => [] });
   ok(picsOf((await c.ask("SAY and now?")).sent[0]).join() === "761,764,764", "…one this chat may no longer read: not read again"); c.om = may;
   const slow = c.L.versions; c.L.versions = () => new Promise(() => {}); c.reload();
   const t0 = Date.now(), s = await c.ask("SAY slow"); c.L.versions = slow;

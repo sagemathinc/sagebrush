@@ -19,7 +19,7 @@ import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
-import { attachmentsNamed } from "../../workspace/message-pictures";
+import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -82,7 +82,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -212,8 +212,16 @@ function drawForChat(t: { id: string }) {
 }
 
 const lookedUp = new Set<string>();
+let blindSoon: ReturnType<typeof setTimeout> | undefined;
+/** …as it's typed: a moment after the last key (a long message takes a while to read), at once while it shows none. */
+function blindTyped() {
+  if (!editor?.value.includes("/Attachments/")) return drawBlind();
+  clearTimeout(blindSoon);
+  blindSoon = setTimeout(drawBlind, 200);
+}
 /** Above the model's settings line, while the message being written shows a picture its model can't see: said before it's sent. */
 function drawBlind() {
+  clearTimeout(blindSoon);
   const m = modelOf(current().id), sees = m && seesOf(m), text = m && sees !== true ? editor?.value ?? "" : "";
   const shows = !!text && attachmentsNamed(text).some((x) => x.sure), blind = shows && sees === false;
   // (one chosen before it was kept whether it does: asked of the catalogue once a chat, and drawn then (its save))
@@ -237,7 +245,7 @@ function drawBlind() {
   p.replaceChildren(words, b);
 }
 if (uiNext()) {
-  hooks.draftChange.push(drawBlind); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
+  hooks.draftChange.push(blindTyped); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
   setPageAgent({
     has: (chat) => !!modelOf(chat),
     name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },

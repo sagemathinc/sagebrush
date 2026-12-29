@@ -17,7 +17,9 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { SVG_MAX_BYTES } from "../../image-size";
 import { fromBase64, imageType } from "../../workspace/image-store";
-import { attachmentsNamed, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX, readNamed, type MessagePictures } from "../../workspace/message-pictures";
+import { PICTURES_DATA_MAX, PICTURES_MAX } from "../../workspace/message-picture-limits";
+import type * as Message from "../../workspace/message-pictures";
+import type { MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture, PICTURE_DATA_MAX, PICTURE_SIDE } from "../../workspace/model-picture";
 
 /** A picture in Pi's transcript (its image block), which it is (`id`), and its file's address, if it has one (`plot`: which of
@@ -45,6 +47,13 @@ function hold(id: string, p: { mimeType: string; data: string }) {
 export const forgetHeld = () => { held.clear(); size = 0; };
 
 // ---- the person's
+/** What reads a message's pictures (workspace/message-pictures.ts): the page's own, handed to openModels, as it brings the
+ *  Markdown reader, which the page has already and this chunk shouldn't have again. None: a message's pictures stay words. */
+export type MessageReader = Pick<typeof Message, "attachmentsNamed" | "messagePictures" | "readNamed" | "leftNote">;
+let reader: MessageReader | null = null;
+export const readsWith = (r?: MessageReader) => { reader = r ?? null; };
+const attachmentsNamed = (text: string) => reader?.attachmentsNamed(text) ?? [];
+export const leftNote = (left: MessagePictures["left"]) => reader?.leftNote(left) ?? "";
 /** Reads a file of this browser's: its bytes, and their sha256. */
 export type ReadFile = (path: string) => Promise<{ bytes: Uint8Array; sha256: string }>;
 const idOf = (path: string, sha: string) => `${path} ${sha}`;
@@ -61,7 +70,7 @@ export async function picturesIn(now: string, before: Earlier[], read: ReadFile,
   for (const m of [{ text: now, old: 0, shown: undefined }, ...before] as Earlier[]) {
     if (pics.length >= REQUEST_MAX) break;
     const its: Pic[] = [], other = new Set<string>(), sha = new Map<string, string>(), had = (p: string) => pics.some((x) => x.at === `browser:${p}`);
-    const got = await messagePictures(m.text, async (p) => {
+    const got = await reader?.messagePictures(m.text, async (p) => {
       const same = (id: string) => { if (m.shown && !m.shown.includes(id)) { if (m.shown.some((x) => x.startsWith(`${p} `))) changed.add(`browser:${p}`); else other.add(p); throw new Error("changed"); } };
       const f = await read(p).catch((e) => { same(""); throw e; }), id = idOf(p, f.sha256);
       if (!m.old) ids.push(id);
@@ -85,7 +94,7 @@ export async function picturesIn(now: string, before: Earlier[], read: ReadFile,
 /** What the pictures a message names are now, for a model that isn't given them (by id; one that can't be read: left out). */
 export async function idsIn(text: string, read: ReadFile): Promise<string[]> {
   const out: string[] = [];
-  for (const x of attachmentsNamed(text).filter((x) => x.sure).slice(0, PICTURES_MAX)) await readNamed(x, read).then((f) => out.push(idOf(f.name, f.got.sha256)), () => {});
+  for (const x of attachmentsNamed(text).filter((x) => x.sure).slice(0, PICTURES_MAX)) await reader!.readNamed(x, read).then((f) => out.push(idOf(f.name, f.got.sha256)), () => {});
   return out;
 }
 /** Those of `ids` that `text` names. */

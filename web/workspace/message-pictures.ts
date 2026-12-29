@@ -9,6 +9,7 @@ import type { Token } from "marked";
 import { newLexer } from "../markdown-lexer";
 import { masked } from "../markdown-scan";
 import { ATTR, decodeEntities, TAG } from "../safe-markup";
+import { PICTURES_DATA_MAX, PICTURES_MAX } from "./message-picture-limits";
 import { IMAGE_NAME, imageType } from "./image-store";
 import { PICTURE_DATA_MAX, type ModelPicture } from "./model-picture";
 
@@ -17,9 +18,7 @@ export type Picture = { name: string; mimeType: "image/png" | "image/jpeg"; data
 /** A message's pictures: those read, and those that aren't sent, each with why (the end of a sentence). */
 export type MessagePictures = { pictures: Picture[]; left: { name: string; why: string }[] };
 
-// (the port's limits, the frame's the same: frame-client.js)
-export const PICTURES_MAX = 8;
-export const PICTURES_DATA_MAX = 8 << 20;
+export { PICTURES_DATA_MAX, PICTURES_MAX };
 /** An attachment's path: a chat's (notebook's, board's) folder and a name, neither hidden, with no control or invisible
  *  characters (it is said to the agent). */
 export const PICTURE_NAME = /^\/Attachments\/[A-Za-z0-9_-]{1,64}\/(?!\.)[^/\\\p{C}\p{Zl}\p{Zp}]{1,200}$/u;
