@@ -873,6 +873,52 @@ try {
       const l = await taken(), t = await toastText();
       ok("SF-menu-open", !l.length && /^1 of the 4 selected isn't there any more/.test(t), "…and for one gone while the menu is open", { l, t });
     });
+    await far("SF-menu-replaced", many("/qswap", 20), {}, async () => {
+      await range("/qswap", 3, 6);
+      await rightClick(row(f("/qswap", 4), M));
+      await ev(`(${m}.put("${f("/qswap", 5)}", "another"), ${m}.tell(), true)`); await sleep(500);
+      await pick("Cut"); await sleep(300);
+      const t = await toastText(), cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok("SF-menu-replaced", !cut && /^1 of the 4 selected isn't there any more/.test(t), "…and for another file at one's path since the menu opened", { t, cut });
+    });
+    // (what's selected is the files, as they were then: another at one's path isn't it; one that's only written to is)
+    for (const [id, noIds, change, takes] of [
+      ["SF-replaced", false, (p) => `${m}.put("${p}", "another")`, false],
+      ["SF-written", false, (p) => `(${m}.files.get("${p}").b = new TextEncoder().encode("more"), ${m}.files.get("${p}").v += 1000)`, true],
+      ["SF-replaced-kind", true, (p) => `(${m}.files.delete("${p}"), ${m}.dirs.add("${p}"))`, false],
+      ["SF-written-no-ids", true, (p) => `${m}.put("${p}", "more")`, true],
+    ]) await far(id, many(`/q${id}`, 12), { noIds }, async () => {
+      const d = `/q${id}`;
+      await range(d, 3, 6);
+      await ev(`(${change(f(d, 5))}, ${m}.tell(), true)`); await sleep(700);
+      const still = (await marked()).split(",").length;
+      await press(...DEL); await sleep(600);
+      const l = await taken(), t = await toastText();
+      ok(id, takes ? still === 4 && l.length === 4 : still === 3 && !l.length && /^1 of the 4 selected isn't there any more/.test(t), takes ? `a selected file that's written to stays selected${noIds ? ", where the place gives files no ids too" : ""}` : `${noIds ? "a folder" : "another file"} at the path of one selected: said, and Delete takes nothing`, { still, l, t });
+    });
+    for (const [id, keys] of [["SF-replaced-cut", CUT], ["SF-replaced-copy", COPY]]) await far(id, many(`/q${id}`, 6), {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 2, 3);
+      await ev(`(${m}.put("${f(d, 3)}", "another"), ${m}.tell(), true)`); await sleep(700);
+      await press(...keys); await sleep(300);
+      const t = await toastText();
+      ok(id, /^1 of the 2 selected isn't there any more/.test(t), "…the same for " + (keys === CUT ? "Cut" : "Copy"), t);
+    });
+    await far("SF-press-once", many("/qheld", 20), {}, async () => {
+      await range("/qheld", 3, 6);
+      await ev(`(${m}.files.delete("${f("/qheld", 5)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qheld", 5), M)}`); await sleep(200);
+      for (let i = 0; i < 4; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", key: "x", code: "KeyX", windowsVirtualKeyCode: 88, modifiers: 2, autoRepeat: i > 0 }); await sleep(80); }
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "x", code: "KeyX", windowsVirtualKeyCode: 88, modifiers: 2 });
+      const t = await toastText(), cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok("SF-press-once", !cut && /^1 of the 4 selected isn't there any more/.test(t), "Cut held down is one press: said, and nothing cut", { t, cut });
+    });
+    await far("SF-focus-keeps", many("/qfocus", 20), {}, async () => {
+      await range("/qfocus", 3, 6);
+      await focused(row(f("/qfocus", 9), M)); await sleep(200);
+      const still = (await marked()).split(",").length;
+      await press(...DEL); await sleep(400);
+      ok("SF-focus-keeps", still === 4 && !(await taken()).length, "the focus put on another row with several selected: they stay selected, and Delete takes nothing", { still, l: await taken() });
+    });
     await far("SF-one-gone", many("/qone", 6), {}, async () => {
       await mouse(row("/qone", M)); await rowSoon(f("/qone", 2), M); await mouse(row(f("/qone", 2), M)); await ev(`(${m}.calls.length = 0, true)`);
       await ev(`(${m}.files.delete("${f("/qone", 2)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qone", 2), M)}`); await sleep(200);
@@ -882,12 +928,15 @@ try {
       await mouse(row(f("/qone", 4), M)); await press(...DEL); await soon(`${m}.calls.length === 1`, 3000); await press(...DEL); await soon(`${m}.calls.length === 2`, 3000);
       ok("SF-one-next", (await taken()).join() === [f("/qone", 4), f("/qone", 5)].join(), "Delete, and Delete again: the next one", await taken());
     });
-    await far("SF-folder-shut", many("/qshut", 6), {}, async () => {
+    for (const [id, its, want] of [["SF-folder-shut", true, "/qshut"], ["SF-folder-shut-other", false, ""]]) await far(id, many("/qshut", 6), {}, async () => {
       await mouse(row("/qshut", M)); await rowSoon(f("/qshut", 1), M);
-      await mouse(row("/qshut", M), 2); await mouse(row("/qshut", M), 2); await mouse(row(f("/qshut", 1), M), 2); await ev(`(${m}.calls.length = 0, true)`);
-      await ev(`(${row("/qshut", M)}.focus(), true)`); await press("ArrowLeft", { vk: 37 }); await soon(`!${row(f("/qshut", 1), M)}`);
-      await press(...DEL); await sleep(500);
-      ok("SF-folder-shut", !/there any more/.test(await toastText()), "a folder shut over what's selected in it: that's there still", [await toastText(), await taken()]);
+      await mouse(row(f("/qshut", 1), M)); await mouse(row(f("/qshut", 2), M), 2);
+      if (its) await mouse(row("/qshut", M), 2); else await focused(row("/qshut", M));
+      await ev(`(${m}.calls.length = 0, true)`);
+      await press("ArrowLeft", { vk: 37 }); await soon(`!${row(f("/qshut", 1), M)}`);
+      const shown = await marked(); await press(...DEL); await sleep(500);
+      const l = (await taken()).join(), t = await toastText();
+      ok(id, shown === want && l === want && !/there any more/.test(t), its ? "a folder selected with files in it, then shut: Delete takes the folder, which is what's shown selected" : "…the folder itself not selected: Delete takes nothing", { shown, l, t });
     });
     await far("SF-away-part", many("/qaway", 1200), {}, async () => {
       await range("/qaway", 10, 1100);

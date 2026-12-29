@@ -719,7 +719,7 @@ export function createFiles(hooks: TreeHooks) {
     if (r.taken || !(id !== undefined && r.id !== undefined ? id !== r.id : r.away || r.listed || indexOfKey(r.now) >= 0)) return;
     r.taken = true;
     const own = (key: string) => (within(key, r.was) ? r.own + key.slice(r.was.length) : key);
-    const sel = [...selected].map(own);
+    const sel = [...selected].map((key) => { const to = own(key); if (to !== key) moveNoted(key, to); return to; });
     selected.clear(); for (const key of sel) selected.add(key);
     if (focusKey) focusKey = own(focusKey);
     if (anchorKey) anchorKey = own(anchorKey);
@@ -739,8 +739,19 @@ export function createFiles(hooks: TreeHooks) {
     while (by && to !== by.now) { to = to.slice(0, to.lastIndexOf("/")); if (indexOfKey(to) >= 0) return { key: to, shut: true }; }
     return { key: null };
   }
+  /** What each selected row was when it was selected: another thing at its path since isn't what's selected. (By its id
+   *  where its place gives one, the same however it's written to; else by its kind) */
+  const was = new Map<string, { id?: string; kind: string }>();
+  const another = (a: { id?: string; kind: string } | undefined, r: Row | null) => !!a && !!r && !r.pending && (a.kind !== r.kind || (a.id !== undefined && r.entry?.id !== undefined && a.id !== r.entry.id));
+  /** Before the rows change: what's selected now, as its row shows it. */
+  function noteSelected() {
+    for (const key of [...was.keys()]) if (!selected.has(key)) was.delete(key);
+    for (const key of selected) { const r = rowOf(key), a = was.get(key); if (r && !r.pending && (!a || (a.id === undefined && a.kind === r.kind))) was.set(key, { id: r.entry?.id, kind: r.kind }); }
+  }
+  const moveNoted = (from: string, to: string) => { const a = was.get(from); was.delete(from); if (a) was.set(to, a); };
   /** how many of what's selected aren't listed any more, since it was selected: said at the next press (`take`) */
   let lost: { n: number; picks: number } | null = null;
+  const lose = () => { lost = { n: (lost?.picks === picks ? lost.n : 0) + 1, picks }; };
   /** Whether `key`'s file, and each folder it's in, is in the lists read (it's in a folder that's shut, say). */
   function listed(key: string): boolean {
     const at = key.indexOf("\u0000"), place = key.slice(0, at);
@@ -754,19 +765,21 @@ export function createFiles(hooks: TreeHooks) {
    *  no longer in them (what's selected is what's shown selected). */
   function followRows() {
     for (const r of renames) setApart(r);
-    const f = focusKey ? nameNow(focusKey) : { key: null };
+    const f = focusKey ? nameNow(focusKey) : { key: null }, some = selected.size > 0;
     // (a file in a folder that's shut now: the focus is on the folder, and only that is selected, so what's shown is what
     //  a key acts on; never a folder selected for a file in it beside others)
-    if (f.shut) { const some = selected.size > 0; selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
+    if (f.shut) { selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
     else {
       // (some no longer listed as their place is offline: none of them stays selected, never a part of what was; said)
       let away = "";
-      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) continue; selected.delete(key); if (to.key && !to.shut) selected.add(to.key); else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lost = { n: (lost?.picks === picks ? lost.n : 0) + 1, picks }; } }
+      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(); } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lose(); } }
       if (away && selected.size) { selected.clear(); offKey = f.key; hooks.toast(`Nothing is selected any more: ${away} is offline`, { ms: 4000 }); }
     }
     focusKey = f.key;
     if (anchorKey) anchorKey = nameNow(anchorKey).key ?? anchorKey;
     if (offKey) offKey = nameNow(offKey).key ?? offKey;
+    // (nothing that was selected is in sight: no action means the row that has the keyboard, never selected)
+    if (some && !selected.size && f.key) offKey = f.key;
     for (let i = renames.length; i--; ) if (renames[i].listed) renames.splice(i, 1);
   }
   /** Renamed by `f`, then listed by `list`. The keyboard and the selection go to its new name, unless the person has gone
@@ -899,6 +912,7 @@ export function createFiles(hooks: TreeHooks) {
     if (root.querySelector(TYPING) && editing) { pending = false; return; }
     syncHosts();
     const were = rows, had = indexOfKey(focusKey), held = !!focusKey;
+    noteSelected();
     rows = buildRows();
     keyIndex = null;
     followRows();
@@ -1876,7 +1890,8 @@ export function createFiles(hooks: TreeHooks) {
   /** What a press takes: `rs`, all of it; or nothing, said, when a part of what was selected isn't there any more. The next
    *  press is about what's still selected. */
   function take(rs: Row[]): Row[] {
-    const gone = rs.filter((r) => indexOfKey(r.key) < 0 && !listed(r.key)).length, n = gone || (lost?.picks === picks ? lost.n : 0), of = gone ? rs.length : selected.size + n;
+    // (another thing at its path since a menu was opened: not what was selected)
+    const gone = rs.filter((r) => (indexOfKey(r.key) < 0 ? !listed(r.key) : another({ id: r.entry?.id, kind: r.kind }, rowOf(r.key)))).length, n = gone || (lost?.picks === picks ? lost.n : 0), of = gone ? rs.length : selected.size + n;
     lost = null;
     if (!n) return rs;
     hooks.toast(`${of === 1 ? "What was selected isn't" : `${n.toLocaleString("en")} of the ${of.toLocaleString("en")} selected ${n === 1 ? "isn't" : "aren't"}`} there any more. Nothing was done${of > n ? `: ${of - n === 1 ? "the other one is" : `the other ${(of - n).toLocaleString("en")} are`} still selected` : ""}.`, { ms: 6000 });
@@ -2023,12 +2038,12 @@ export function createFiles(hooks: TreeHooks) {
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); void rename(r); }
       else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(take(selection(r))); } // (held down: once, as the next row has the focus by then)
-      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); setClip(false, take(selection(r))); }
-      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); setClip(true, take(selection(r))); }
+      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) setClip(false, take(selection(r))); }
+      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); if (!e.repeat) setClip(true, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); if (!e.repeat) void paste(r); }
       else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && r.kind !== "slot" && r.kind !== "note") { e.preventDefault(); if (!elOf(r.key)) scrollToIndex(i); const b = (elOf(r.key) ?? root!).getBoundingClientRect(); menu(r, b.left + 20, b.bottom); }
     });
-    root.addEventListener("focusin", (e) => { const key = (e.target as HTMLElement).dataset?.key; if (!key) return; if (key !== focusKey && !placing) { if (!pressed && !selected.has(key) && rowOf(key)?.kind !== "note") return focusRow(key, false, false); picks++; } focusKey = key; }); // (gone to by other means than a press, as a screen reader does: selected, as with the arrows)
+    root.addEventListener("focusin", (e) => { const key = (e.target as HTMLElement).dataset?.key; if (!key) return; if (key !== focusKey && !placing) { if (!pressed && selected.size < 2 && !selected.has(key) && rowOf(key)?.kind !== "note") return focusRow(key, false, false); picks++; } focusKey = key; }); // (gone to by other means than a press, as a screen reader does: selected, as with the arrows; several selected stay so)
     // ---- drag and drop: rows dragged onto a folder or a place are moved there (within a place, renamed; across
     //      places, copied, then the originals trashed), or copied with Ctrl or Alt held; files and folders from the
     //      desktop are uploaded there. The folder a drop goes into is highlighted, and the toast says what was done.
