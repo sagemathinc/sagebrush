@@ -850,6 +850,35 @@ try {
     await tap(btn("Enter", K));
     ok("HT-paste-run", await has(/^pasted-1$/m) && (await ev(text)).split("echo pas''ted-1").length === 2, "…once, and the row's Enter runs it", await ev(text));
     ok("HT-paste-kept", await ev(`!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("ted-1") && !document.querySelector('#editor').textContent.includes("ted-1")`), "…and it's nowhere else on the page");
+    // (the host not reached: what's in the field stays there, short or long, and goes once it's sent again to the same shell)
+    const put = (t) => ev(`(${F}.value = ${t}, true)`), field = () => ev(`${F}?.value.length`);
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    await tap(btn("Paste", K));
+    const kept2 = [];
+    for (const t of [`"echo st''ays"`, `"x".repeat(65537)`]) { await put(t); await tap(btn("Send", D)); kept2.push(await field(), await ev(said)); }
+    ok("HT-paste-away", kept2[0] === 12 && kept2[2] === 65537 && !kept2.some((x) => /Not typed|what you typed/.test(x)), "the host not reached: what Paste's field has stays in it with Send", kept2);
+    await put(`"echo st''ays"`);
+    link.down = false;
+    const back = await seen(`${said} === ""`, 25000) && await field() === 12;
+    await tap(btn("Send", D)); await tap(btn("Enter", K));
+    ok("HT-paste-back", back && await has(/^stays$/m) && await ev(`!${F}`), "…and goes to that same shell with Send, once it's reached", [back, await ev(said), await ev(text)]);
+    // (started again: another shell. What was in the field, or came from the clipboard, for the old one isn't for it)
+    for (const [id, begin, end] of [["HT-paste-anew", async () => { await tap(btn("Paste", K)); await put(`"rm -rf important"`); await ev(`(window.field = ${F}, true)`); }, () => ev(`window.field.value === ""`)],
+      ["HT-press-anew", async () => { await ev(`(navigator.clipboard.readText = () => new Promise((r) => { window.say = r; }), true)`); await tap(btn("Paste", K)); }, () => ev(`(window.say("rm -rf important"), true)`)]]) {
+      await line("echo be''fore"); await has(/^before$/m);
+      await begin();
+      cut();
+      await seen(`/reconnecting/.test(${said})`);
+      H.stop(); H = startHost(opts("lab box", ".host-a"));
+      link.down = false;
+      const told = await seen(`${said}.includes("this is another shell than it was for")`, 25000), prompt = await has(/^\$\s*$/);
+      const over = await end();
+      await sleep(500);
+      ok(id, told && prompt && over && await ev(`!${F}`) && !/important/.test(await ev(text)), "the shell replaced by another one: what Paste had for the old one doesn't reach it, and it says so", [told, prompt, over, await ev(said), await ev(text)]);
+      await press(btn("Type again", D));
+    }
+    await clip(null);
     await tap(btn("Paste", K));
     await ev(`(window.field = ${F}, window.field.value = "secret", document.querySelector('.ht-hide').click(), true)`);
     ok("HT-paste-hidden", await ev(`!document.querySelector('.term-paste') && window.field.value === ""`), "the terminal hidden: the field is emptied and gone");

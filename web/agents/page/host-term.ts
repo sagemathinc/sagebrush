@@ -237,14 +237,20 @@ class Session {
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
     const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus(), {
       above: this.box,
-      // (what can't go now stays in the field)
-      paste: (t) => { if (!this.term || this.over || this.ending || this.held || this.unsure) return false; this.term.paste(t); return true; },
+      // (what can't go now stays in the field: also while the shell isn't reached, for it may be another one by then)
+      paste: (t) => {
+        if (!this.term || this.over || this.ending || this.held || this.unsure) return false;
+        const away = !this.client || !this.run || this.opening || this.cutOff;
+        if (away || this.full(new TextEncoder().encode(t).length)) { toast(away ? `Not pasted: ${this.record.name} isn't connected now. The text is in the field.` : "Not pasted: too much is waiting to go already. The text is in the field.", 4000); return false; }
+        this.term.paste(t);
+        return true;
+      },
     });
-    if (keys) { this.box.after(keys); this.closePaste = () => keys.closePaste?.(); }
+    if (keys) { this.box.after(keys); this.closePaste = () => !!keys.closePaste?.(); }
     this.linkChanged();
   }
-  /** the field for pasting (term/xterm-view.ts), emptied and closed */
-  closePaste = () => {};
+  /** the field for pasting (term/xterm-view.ts), emptied and closed; true: there was something for this shell */
+  closePaste = () => false;
   private focused() { return document.hasFocus() && !!this.term?.textarea && document.activeElement === this.term.textarea; }
   private size() { const t = this.term!; return { cols: Math.max(10, Math.min(500, t.cols)), rows: Math.max(3, Math.min(200, t.rows)) }; }
   /** Tell the host its size here; `use`: the person is in it now, so it's this page's. */
@@ -371,7 +377,7 @@ class Session {
   }
   /** Another run of it than this page had: nothing of the last one's screen or typing carries over. */
   private begin(run: string) {
-    if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for"); }
+    if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for", this.closePaste()); }
     this.run = run; this.have = this.acked = this.replayTo = 0; this.unsure = this.endLost = this.skipped = false; this.me = undefined;
   }
   /** What's waiting to go is let go, and said if there was any (`rest`: also some that isn't in the queue any more). What was
@@ -431,6 +437,8 @@ class Session {
   }
 
   // ---- what's typed
+  /** Would so many bytes more be too much to wait? */
+  private full(n: number) { return this.queue.length + n > WAIT_MAX && (this.queue.length > 0 || !this.client); }
   type(d: Uint8Array) {
     if (this.over || !d.length) return;
     const own = !byItself(d);
@@ -445,7 +453,7 @@ class Session {
     if (this.unsure) { if (own) this.refuse("the terminal isn't open yet"); return; }
     // (typed here: this is the page in use now. That the terminal lost the focus, told to a program that asked, isn't typing)
     if (this.run && this.client && !this.yours) { if (d.length === 3 && d[0] === 27 && d[1] === 91 && d[2] === 79) return; if (!this.asked) this.sized(true); }
-    if (this.queue.length + d.length > WAIT_MAX && (this.queue.length || !this.client)) { if (own) this.refuse("too much is waiting to go already"); return; }
+    if (this.full(d.length)) { if (own) this.refuse("too much is waiting to go already"); return; }
     const q = new Uint8Array(this.queue.length + d.length);
     q.set(this.queue); q.set(d, this.queue.length);
     this.queue = q;

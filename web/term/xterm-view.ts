@@ -74,7 +74,8 @@ export interface PasteTo {
   /** several lines pasted here don't run by themselves (else they wait in the field for Send) */
   lines?: boolean;
 }
-export type KeysRow = HTMLElement & { closePaste?: () => void };
+/** `closePaste`: the field gone, and a clipboard still awaited let go; true: there was something in it, or awaited */
+export type KeysRow = HTMLElement & { closePaste?: () => boolean };
 
 /**
  * The extra-keys row (Enter, Esc, Tab, ^C, `, arrows) on a touch screen or the phone layout, else null.  `send` gets a
@@ -113,7 +114,8 @@ const PASTE_BUTTON_CSS = "flex: none; min-width: 44px; height: 44px; padding: 0 
  * terminal.  Where the browser refuses, can't, or has no text there, an ordinary text field opens, where a long press does
  * offer it; so it does with several lines a terminal would run, which go with Send.  No control characters but tab and
  * new line go, so nothing in the text passes for keys, and no new line at its end: the person's own Enter runs it.  The
- * text is kept nowhere: the field is made as it opens, and emptied and taken away as it closes.
+ * text is kept nowhere: the field is made as it opens, and emptied and taken away as it closes.  What the terminal doesn't
+ * take stays in the field.
  */
 function pasteField(row: KeysRow, refocus: () => void, to: PasteTo): void {
   const button = (textContent: string, cssText: string) => {
@@ -126,10 +128,10 @@ function pasteField(row: KeysRow, refocus: () => void, to: PasteTo): void {
   open.dataset.key = "Paste";
   open.setAttribute("aria-expanded", "false");
   row.prepend(open);
-  let close: (() => void) | null = null;
+  let close: (() => boolean) | null = null;
   // (the press whose clipboard is awaited: one that comes after the terminal went from sight, or after another press, is let go)
   let asked = 0, waits = false;
-  row.closePaste = () => { asked++; waits = false; close?.(); };
+  row.closePaste = () => { const had = waits; asked++; waits = false; return !!close?.() || had; };
   const clean = (t: string) => t.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\n+$/, "");
   const runs = (text: string) => !to.lines && text.includes("\n");
   const give = (text: string) => {
@@ -145,13 +147,17 @@ function pasteField(row: KeysRow, refocus: () => void, to: PasteTo): void {
     // (pressed again while the browser hasn't answered: the field)
     if (!waits) {
       waits = true;
+      // (the person going on meanwhile: a key or text anywhere, also where they were, or another of the row's keys)
+      let wrote = false;
+      const over = new AbortController();
+      for (const t of ["keydown", "beforeinput", "input", "paste", "compositionstart", "click"]) addEventListener(t, (e) => { if (e.isTrusted && (t !== "click" || row.contains(e.target as Node))) wrote = true; }, { capture: true, signal: over.signal });
       try { text = clean((await navigator.clipboard.readText()) ?? ""); } catch {}
+      over.abort();
       if (mine !== asked) return;
       waits = false;
-      // (the person has gone on to write elsewhere, which on an iPhone also puts Safari's Paste away: nothing, and the
-      //  keyboard stays there)
+      // (they write elsewhere by now, which on an iPhone also puts Safari's Paste away: nothing, and the keyboard stays there)
       const now = document.activeElement;
-      if (now !== from && now && now !== document.body) return;
+      if (wrote || (now !== from && now && now !== document.body && !to.above.contains(now))) return;
     }
     waits = false;
     if (runs(text) || !give(text)) show(text);
@@ -164,7 +170,7 @@ function pasteField(row: KeysRow, refocus: () => void, to: PasteTo): void {
     field.setAttribute("autocorrect", "off");
     field.setAttribute("aria-label", "Text for the terminal");
     const send = button("Send", PASTE_BUTTON_CSS), cancel = button("Cancel", PASTE_BUTTON_CSS);
-    close = () => { close = null; field.value = ""; bar.remove(); open.setAttribute("aria-expanded", "false"); };
+    close = () => { const had = !!field.value; close = null; field.value = ""; bar.remove(); open.setAttribute("aria-expanded", "false"); return had; };
     const label = () => { const n = to.lines ? 1 : clean(field.value).split("\n").length; send.textContent = n > 1 ? `Send ${n} lines` : "Send"; };
     send.addEventListener("click", () => { if (!give(clean(field.value))) field.focus(); });
     cancel.addEventListener("click", () => { close?.(); refocus(); });

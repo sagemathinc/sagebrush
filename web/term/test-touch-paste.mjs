@@ -102,7 +102,7 @@ try {
   // ---- the keys
   const want = { Enter: "\r", Esc: "\x1b", Tab: "\t", "^C": "\x03", "←": "\x1b[D", "↑": "\x1b[A", "↓": "\x1b[B", "→": "\x1b[C" };
   const keys = {};
-  for (const k of Object.keys(want)) { await tap(p, B(k)); keys[k] = await got(p); }
+  for (const k of Object.keys(want)) { await tap(p, B(k)); await until(p, "window.got.length > 0", 2000); keys[k] = await got(p); }
   ok(JSON.stringify(keys) === JSON.stringify(Object.fromEntries(Object.entries(want).map(([k, v]) => [k, [v]]))), "each key, tapped, arrives once", keys);
   ok(await p.ev(TERM), "...and the terminal keeps the keyboard");
   // (WebKit on Linux clicks either way)
@@ -161,6 +161,19 @@ try {
     ok(!g.length && await p.ev(`!${F} && document.activeElement.id === "src"`), `${what} that comes once the person writes elsewhere: nothing pasted, no field, and the keyboard stays there`, g);
     await p.ev("window.term.focus(), 1");
   }
+  // (the editor they were in all along; and the terminal itself, by the keyboard or by the row's keys)
+  const SRC = `document.getElementById("src")`;
+  for (const [what, js] of [["an answer", `() => new Promise((r) => { window.say = () => r("too late"); })`], ["a refusal", `() => new Promise((_, no) => { window.say = () => no(new DOMException("no", "NotAllowedError")); })`]]) {
+    await answers(js); await p.ev(`(${SRC}.value = "", ${SRC}.focus(), 1)`); await tap(p, B("Paste")); await p.type("note"); await p.ev("window.say(), 1"); await sleep(100); g = await got(p);
+    ok(!g.length && await p.ev(`!${F} && document.activeElement === ${SRC} && ${SRC}.value === "note"`), `${what} that comes once the person wrote on where they were: nothing pasted, no field, and the keyboard stays there`, g);
+    await p.ev(`(${SRC}.value = "", window.term.focus(), 1)`); await got(p);
+    await tap(p, B("Paste")); await p.type("l"); await tap(p, B("Tab")); await p.ev("window.say(), 1"); await sleep(100); g = await got(p);
+    ok(g.join("|") === "l|\t" && await p.ev(`!${F} && ${TERM}`), `...or on in the terminal: only what they typed`, g);
+    await tap(p, B("Paste")); await tap(p, B("Esc")); await p.ev("window.say(), 1"); await sleep(100); g = await got(p);
+    ok(g.join("|") === "\x1b" && await p.ev(`!${F} && ${TERM}`), `...or tapped another of the row's keys: only that`, g);
+  }
+  await answers(slow); await p.ev(`(${SRC}.focus(), 1)`); await tap(p, B("Paste")); await p.ev(`(window.term.focus(), window.say("to it"), 1)`); await sleep(100); g = await got(p);
+  ok(g.join("|") === "to it", "...the terminal having taken the keyboard by itself: pasted as ever", g);
   await answers(slow); await tap(p, B("Paste")); await p.ev(`(document.activeElement.blur(), window.say("mine"), 1)`); await sleep(100); g = await got(p);
   ok(g.join("|") === "mine" && await p.ev(`!${F} && ${TERM}`), "...and once nothing has the keyboard: pasted as ever", g);
   await says("again"); await tap(p, B("Paste")); g = await got(p);
@@ -185,8 +198,10 @@ try {
   ok(g.join("|") === "typed", "typed there, Enter sends it and doesn't run it", g);
   await p.ev("window.takes = false, 1"); await pasteIn(p, "later"); g = await got(p);
   ok(!g.length && await p.ev(`${F}.value === "later"`), "a terminal that can't take it: it stays in the field", g);
-  await p.ev(`(window.field = ${F}, window.row.closePaste(), 1)`);
-  ok(await p.ev(`!${F} && window.field.value === ""`), "the terminal ends: the field is emptied and gone");
+  await tap(p, B("Send"));
+  ok(!(await got(p)).length && await p.ev(`${F}.value === "later" && document.activeElement === ${F}`), "...also with Send, the keyboard in it");
+  await p.ev(`(window.field = ${F}, window.had = [window.row.closePaste(), window.row.closePaste()], 1)`);
+  ok(await p.ev(`!${F} && window.field.value === "" && window.had.join() === "true,false"`), "the terminal ends: the field is emptied and gone, and the caller told that there was something in it", await p.ev("window.had"));
   await p.ev("window.takes = true, 1"); await tap(p, B("Paste"));
   ok(await p.ev(`${F}.value === ""`), "...and empty when it's opened again");
   ok(await p.ev(`!localStorage.length && !sessionStorage.length`), "nothing of it is stored");

@@ -386,9 +386,17 @@ export class TerminalPanel {
       above: this.body = el("div", "sb-term-body"),
       // (as a paste into the screen itself, below: several lines are one line being edited, till Enter)
       lines: true,
-      paste: (text) => { left = false; if (this.ended) return false; this.act(this.editor.insert(text, "pasted")); return true; },
+      paste: (text) => {
+        if (this.ended) return false;
+        // (as the keys of a paste: an Esc before it is over, and a completion too)
+        left = this.esc = false;
+        this.opts.tab?.reset();
+        const a = this.editor.insert(text, "pasted");
+        this.act(a);
+        return a.t !== "refused";
+      },
     });
-    if (row) { root.appendChild(row); this.closePaste = () => row.closePaste?.(); }
+    if (row) { root.appendChild(row); this.closePaste = () => void row.closePaste?.(); }
     root.appendChild(this.body);
     // (the note under the screen: polite; the screen's input names it: TP-6)
     this.note = root.appendChild(el("div", "sb-term-note"));
@@ -417,6 +425,10 @@ export class TerminalPanel {
   private zw: (cp: number) => boolean = () => false;
   /** the field for pasting (term/xterm-view.ts), emptied and closed */
   private closePaste = () => {};
+  /** The keyboard back to the screen by itself (a command's end, a new screen): not while the person writes in that field. */
+  private takeFocus() {
+    if (this.shown && !document.activeElement?.closest(".term-paste")) this.term.focus();
+  }
   private themeWatch: MutationObserver;
   private dark = matchMedia("(prefers-color-scheme: dark)");
 
@@ -500,7 +512,7 @@ export class TerminalPanel {
     old.dispose();
     this.body.replaceChildren();
     this.makeTerm();
-    if (this.shown) this.term.focus();
+    this.takeFocus();
     return DIM("Earlier output was cleared to save memory in this tab.") + "\r\n";
   }
 
@@ -1126,7 +1138,7 @@ export class TerminalPanel {
     this.status.textContent = status;
     this.prompt();
     await this.writer.idle();
-    if (this.shown) this.term.focus();
+    this.takeFocus();
   }
 
   /**
