@@ -1337,7 +1337,14 @@
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
   .link-msg { right: 52px; }
   /* (at the end of an answer's first line, so those that are bookmarked are found going down the edge) */
-  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: 28px; } body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: 80px; }
+  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: var(--mark-space, 28px); }
+  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: calc(var(--mark-space, 28px) + 52px); }
+  @media (pointer: coarse) {
+    body.ui-next .copy-msg { min-width: 36px; min-height: 36px; box-sizing: border-box; --mark-space: 40px; }
+    body.ui-next .user > .mark-msg { margin-left: 4px; }
+    body.ui-next .turn:has(> .copy-msg) > .who { min-height: 36px; padding-right: 96px; }
+    body.ui-next .turn:has(> .link-msg) > .who { padding-right: 172px; }
+  }
   /* the bookmark icon (page/bookmark-button.ts), the same everywhere; on what is bookmarked it stays, filled */
   .mark-b { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
   .mark-b[hidden], body.no-marks .mark-b { display: none; } .mark-chat.mark-none { visibility: hidden; }
@@ -1458,7 +1465,7 @@
     body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; }
     body.ui-next #threads .thost .tnew-host { width: 40px; height: 38px; }
     body.ui-next :is(#side-board, #side-memory, #side-marks, #side-settings, #side-help):not([hidden]) { min-height: 40px; }
-    .mark-b:not(.mark-msg) { width: 36px; height: 36px; } .mark-msg.copy-msg { width: 32px; height: 30px; }
+    .mark-b:not(.mark-msg) { width: 36px; height: 36px; }
     .ft-row:not(.ft-status, .ft-note) { min-height: 36px; } .ft-row .ft-act.ft-more { min-width: 38px; min-height: 36px; } .ft-row .ft-caret { width: 20px; }
   }
   @media (pointer: coarse) {
