@@ -23,7 +23,7 @@ import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { fitter, tooLong, type Opening } from "./fit";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
-import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditHeld, creditOf, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -153,7 +153,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (OpenRouter's credit is there, held by requests that still run: waited for, and said meanwhile. Another endpoint's 402 is
       //  its own error, in its own words. By OpenRouter's words only where it names no limit: a request over the whole of the
       //  account's credit may say "in-flight" too, and no wait helps that)
-      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !src && !theirs && /in.?flight/i.test(msg)))) {
+      if (isOR && creditHeld(r.status, src, msg, theirs)) {
         const ra = Number(r.headers.get("retry-after")), asked = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, least = (BUSY_WAITS[busy] ?? Infinity) * retryMs();
         // (as long as OpenRouter says; after the first, never less than these: "in a moment" each time would use them all up at once)
         const wait = busy ? Math.max(asked, least) : asked || least;

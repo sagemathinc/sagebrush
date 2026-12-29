@@ -171,6 +171,18 @@ try {
     await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`!document.querySelector('.om-keyinfo') && document.activeElement?.classList.contains('om-line')`);
   }
 
+  // ---- settings changed while two answers about the key are on their way: neither brings back what was
+  {
+    await ev(`(document.querySelector('.om-set-x')?.click(), true)`); await soon(`!document.querySelector('.om-keyinfo')`);
+    let free1, free2; gate = new Promise((r) => (free1 = r)); await say("CREDIT", `${over} && /credit limit is used up/.test(${last}.innerText)`);
+    gate = new Promise((r) => (free2 = r)); left = 0.5; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await soon(`!!document.querySelector('.om-temp')`);
+    await ev(`(() => { const s = document.querySelector('.om-temp'); s.value = '0.7'; s.dispatchEvent(new Event('change')); document.querySelector('.om-set-x').click(); return true; })()`);
+    const before = await line(); gate = null; free1(); await sleep(300); free2();
+    const came = await soon(`/\\$1\\.50 left/.test(document.querySelector('#agent-opts .om-line').textContent)`); await sleep(300);
+    ok("CP-late-settings", came && /temp 0\.7/.test(before) && /temp 0\.7/.test(await line()), "the temperature chosen meanwhile stays on the line as they come", [before, await line()]);
+  }
+
   // ---- the credit ends in the middle of a reply
   left = 1.25; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
   ok("CP-middle", await soon(`/Your OpenRouter account is low on credits\\./.test(${last}.innerText)`, 3000) && /half of an answer/.test(await turn()) && await ev(`[...${last}.querySelectorAll("a.credit-link")].map((a) => a.href).join()`) === "https://openrouter.ai/settings/credits", "in the middle of a reply: what had come stays, whose credit it is, and the page that helps", await turn());

@@ -962,8 +962,9 @@ export function openModels(d: OMDeps) {
     if (m.caps?.guess) void factsOf(m).then((got) => { if (got && lineOf(box, chat) && of(chat) === m) drawOptions(box, chat, change); });
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
-    const again = () => { if (key) askCredit(key, (i) => { if (lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); }); };
-    again(); creditLine = again;
+    // (and only by the last drawing of it: one before had the settings of then)
+    const again = () => { if (key) askCredit(key, (i) => { if (creditLine === again && lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); }); };
+    creditLine = again; again();
   }
   /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
    *  privacy routing (per chat's model, off by default each); every change kept at once and the line redrawn. */
