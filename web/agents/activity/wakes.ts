@@ -1,7 +1,7 @@
 // What woke a computer's agents in the last 24 hours, for its picture in Activity (wakes-view.ts) and for the agent the
 // person asks to look through it: each wake by chat, quarter of an hour and cause, as the computer counted them
 // (host/src/watches/budget.ts `times`). A computer too old to say when has only what its watches, scripts and schedules
-// counted themselves: no commands that ended, and of each only its last time. That is said wherever it's shown.
+// counted themselves: no commands or messages, and of each only its last time. That is said wherever it's shown.
 import type { WakeTimes } from "../../../host/src/watches/budget";
 import { cut, plural } from "../window/window";
 import { ended, type Host, type Item, waitOf, wakeWords, whatOf } from "./data";

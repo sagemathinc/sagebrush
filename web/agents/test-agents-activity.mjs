@@ -626,6 +626,7 @@ try {
     }
     await wide(); has24(wakes); await activityAgain(); await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 2`);
     // (one more than there's room for: behind the fold)
+    await press(`lanes ${ID}`);
     has24({ ...wakes, chats: { ...wakes.chats, ...Object.fromEntries(Object.entries(many).slice(0, 19)) } }); await activityAgain();
     ok("A-day-21", await has(one, /1 more agent, 1 wake/) && await ev(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 20 && document.querySelector(${JSON.stringify(key("lanes " + ID))}).getAttribute("aria-expanded") === "false"`), "twenty-one agents: twenty, and one behind the fold", await text(one));
     // (a chat that nothing but commands woke, renamed)
