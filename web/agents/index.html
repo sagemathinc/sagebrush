@@ -719,7 +719,9 @@
      and tapped there; and nothing moves as another cell is chosen, nor while the notebook can only be read, its computer away.
      Also for a phone on its side) */
   @media (pointer: coarse) { @container sbnb-pane (max-width: 900px) {
-    .nb-artifact .sbnb .cell { padding-top: 21px; }
+    .nb-artifact .sbnb .cell { padding-top: 21px; padding-bottom: 8px; }
+    /* (in the room above the next cell, clear of this one's code) */
+    .nb-artifact .sbnb .cell .adder { bottom: -16px; gap: 6px; }
     .nb-artifact .sbnb .cell .head { box-sizing: border-box; height: 28px; top: -8px; padding: 1px; }
     .nb-artifact .sbnb .cell .head :is(button, select) { box-sizing: border-box; height: 24px; }
     /* (its arrow drawn here: Safari's own chooser cuts its word off at this height) */
