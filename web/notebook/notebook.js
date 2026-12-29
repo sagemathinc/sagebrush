@@ -569,6 +569,7 @@ export function createNotebook(root, opts = {}) {
       stays.set(fig, old);
       old.sbBundle = fig.sbBundle;
       old.sbFull = fig.sbFull;
+      old.sbMd = fig.sbMd;
       const svg = fig.querySelector("svg");
       svg.style.display = "none";
       old.querySelector(":scope > svg").replaceWith(svg);

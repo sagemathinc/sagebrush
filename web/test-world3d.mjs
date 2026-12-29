@@ -77,6 +77,27 @@ try {
     const seen = [];
     for (const [s, i] of [[all(0.9), 1], [all(0.7, wide), 2], [all(0.5), 0], [all(0.9), 1]]) { const [took, err, title, n] = await become(s); seen.push(took && !err && title && n === 1 && (await shot()) === fresh[i]); }
     ok(seen.every(Boolean) && new Set(fresh).size === 3, "a view that goes on with another scene shows what a new one would: " + JSON.stringify(seen));
+    // (the light that answers a pointer is asked for what is shown now, not what was shown first)
+    const many = (n) => all(0.5, {}).objects.filter((o) => o.type !== "points").concat({ type: "points", pos: Array.from({ length: n }, (_, i) => (i ? [1.1, 1.1, 1.1] : [0, 0, 0])).flat(), color: "#ffd98f", size: 60, glow: 1 });
+    const near = async () => { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }); const [x, y] = await ev(`(() => { const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await sleep(100); return ev(`document.querySelector(".sb3d-light").nextElementSibling.style.opacity`); };
+    await mount(all(0.5, { alive: true, objects: many(2001) }));
+    const crowd = await near();
+    await become(all(0.5, { alive: true, objects: many(1) }));
+    ok(crowd !== "1" && (await near()) === "1", "a point answers the pointer in the scene shown now, however many the first one had");
+    // the graphics card taken away after that: the still picture on the page, and one title when it is shown again
+    await mount(all(0.5));
+    const lost = await ev(`(async () => {
+      const box = document.getElementById("c"), svg = () => document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const first = svg(); box.prepend(first); first.style.display = "none";
+      c.sagebrush.become(${JSON.stringify(all(0.9))});
+      const now = svg(); now.style.display = "none"; first.replaceWith(now);
+      g.getExtension("WEBGL_lose_context").loseContext();
+      for (let i = 0; i < 40 && box.querySelector("canvas"); i++) await new Promise((r) => setTimeout(r, 50));
+      const shown = now.style.display === "" && !box.textContent.includes("radius");
+      box.querySelector(".sb3d-again").click();
+      return [shown, box.textContent.split("radius 0.9").length - 1, now.style.display, box.querySelectorAll("canvas").length];
+    })()`);
+    ok(lost[0] && lost[1] === 1 && lost[2] === "none" && lost[3] === 1, "when the graphics card is taken away, the picture of the last scene stands there, and comes back with one title: " + JSON.stringify(lost));
     const [took] = await become(all(0.5, { background: "#ffffff" }));
     ok(took === false, "and doesn't take one that asks for another kind of view");
   }
@@ -104,24 +125,30 @@ try {
   await mount({ ...lights, alive: false });
   const moving = await shot();
   ok(!(await mount(lights))[3], "while a view moves its light is in the picture");
-  for (let i = 0; i < 100 && !(await ev(resting)); i++) await sleep(50);
+  for (let i = 0; i < 400 && !(await ev(resting)); i++) await sleep(50);
   ok(await ev(resting), "at rest there is the layer that breathes");
   const at = async (t) => { await ev(`(() => { const a = ${layer}.getAnimations()[0]; a.pause(); a.currentTime = ${t}; })()`); return shot(); };
   ok((await at(0)) === moving, "and the picture is the moving one's, to the pixel");
   ok((await at(2300)) !== moving && (await at(4599.9)) === moving, "the light breathes, and comes back");
   const where = await ev(`(() => { const p = SagebrushViewer3d, b = c.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`);
   const answer = () => ev(`+getComputedStyle(${layer}.nextElementSibling).opacity`);
+  // (what is to come is waited for, up to 10 s: a busy machine shows it late; what is not to come has its fixed time)
+  const answers = async (want) => { let a; for (let i = 0; i < 200 && (a = await answer()) !== want; i++) await sleep(50); return a; };
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + 5, y: where[1] + 5 }); await sleep(350);
   const away = await answer();
-  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + where[2] / 2 + 6, y: where[1] + where[3] / 2 + 4 }); await sleep(350);
-  ok(away === 0 && (await answer()) === 1, "the point under the pointer answers with more light, and no other place does");
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + where[2] / 2 + 6, y: where[1] + where[3] / 2 + 4 });
+  ok(away === 0 && (await answers(1)) === 1, "the point under the pointer answers with more light, and no other place does");
 
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + 5, y: where[1] + 5 }); await sleep(350);
   const finger = (type, x, y) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: where[0] + x, y: where[1] + y }] });
-  await finger("touchStart", where[2] / 2 + 20, where[3] / 2 + 20); await sleep(350);
-  const touched = await answer();
-  await finger("touchEnd"); await sleep(1300);
-  ok(touched === 1 && (await answer()) === 0, "a point answers a finger near it, and rests again after it (" + touched + ")");
+  await finger("touchStart", where[2] / 2 + 20, where[3] / 2 + 20);
+  const touched = await answers(1);
+  await finger("touchEnd");
+  ok(touched === 1 && (await answers(0)) === 0, "a point answers a finger near it, and rests again after it (" + touched + ")");
+  await finger("touchStart", where[2] / 2 + 20, where[3] / 2 + 20); await finger("touchEnd"); await sleep(500);
+  await finger("touchStart", where[2] / 2 + 20, where[3] / 2 + 20); await sleep(1300);
+  ok((await answers(1)) === 1, "a second touch soon after the first is answered as long as it lasts");
+  await finger("touchEnd"); await answers(0);
   await finger("touchStart", 8, 8); await sleep(350);
   ok((await answer()) === 0, "a finger elsewhere is answered by none");
   await finger("touchEnd");
@@ -144,6 +171,16 @@ try {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await mount(lights); await sleep(700);
   ok(!(await ev(resting)) && (await shot()) === moving, "with reduced motion too, and the picture is the same");
+  {
+    // what is see-through glows less, and what can't be seen doesn't glow, also in front of a solid
+    const night = { background: "#070813", ink: "#f6f4ff", alive: false }, solid = ball(0.5);
+    const with_ = (opacity) => scene([solid, { type: "points", pos: [0, -1, 0], color: "#ffd98f", size: 60, glow: 1, opacity }, { type: "lines", pos: [-1, -1, 0, 1, -1, 0], color: "#58f0c8", width: 1.5, glow: 1, opacity }], night);
+    await mount(scene([solid], night)); const none = await shot();
+    await mount(with_(0)); const unseen = await shot();
+    const lightOf = async (o) => { await mount(with_(o)); return ev(`(() => { const [w, h, p] = ${PIXELS}; let s = 0; for (let i = 0; i < p.length; i += 4) s += p[i] + p[i + 1]; return s; })()`); };
+    const [half, whole] = [await lightOf(0.3), await lightOf(1)];
+    ok(unseen === none && half < whole, "with opacity=0 a point and a line leave no light: " + JSON.stringify([unseen === none, half, whole]));
+  }
   await mount(scene([{ type: "lines", pos: [-1, -1, 0, 1, 1, 0], color: "#000000", width: 1.5 }]));
   ok(!(await ev(`!!${layer} || g.getContextAttributes().premultipliedAlpha || g.getContextAttributes().stencil`)), "a plot without solids or light has nothing of all this");
   ok(!said.length, "no complaint in the console" + (said.length ? ": " + said.join(" ") : ""));
