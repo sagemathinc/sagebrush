@@ -967,6 +967,30 @@ try {
       const l = await taken();
       ok("SF-late-delete", on === [4, 5].map((i) => f("/qlate", i)).join() && l.join() === [1, 4, 5].map((i) => f("/qlate", i)).join(), "a Delete whose place answers late, two others selected meanwhile: they stay selected, and the next Delete takes both", { on, l });
     });
+    /** the place's first answer about `p` waits till its `go()`, its later ones don't */
+    const firstSlowly = (p) => ev(`(${m}.go = null, ${m}.stillHook = (x) => x === ${JSON.stringify(p)} && !${m}.go ? new Promise((r) => (${m}.go = r)) : null, true)`);
+    await far("SF-delete-overlap", many("/qover", 6), {}, async () => {
+      await range("/qover", 1, 1); await firstSlowly(f("/qover", 1));
+      await press(...DEL); await soon(`!!${m}.go`);
+      await mouse(row(f("/qover", 4), M), 2); await another(f("/qover", 1));
+      await press(...DEL); await sleep(500); const l1 = await taken();
+      await ev(`(${m}.go(), true)`); await sleep(500);
+      const l = await taken();
+      ok("SF-delete-overlap", !l1.length && !l.length, "a Delete of two while the Delete of one of them is still asked about, that one another file by now: neither goes", { l1, l, t: await toastText() });
+    });
+    for (const [id, early] of [["SF-late-anew", false], ["SF-late-anew-gone", true]]) await far(id, many(`/q${id}`, 8), {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 1, 1); await firstSlowly(f(d, 1));
+      await press(...DEL); await soon(`!!${m}.go`);
+      await another(f(d, 1), true); await mouse(row(f(d, 4), M)); await mouse(row(f(d, 1), M), 2);
+      const on = await marked();
+      if (early) await another(f(d, 1), true);
+      await ev(`(${m}.go(), true)`); await sleep(500);
+      if (!early) await another(f(d, 1), true);
+      await press(...DEL); await sleep(600);
+      const l = await taken(), t = await toastText();
+      ok(id, on === [1, 4].map((i) => f(d, i)).join() && !l.length && /^1 of the 2 selected isn't there any more/.test(t), `the new file at a path a Delete still asks about is selected with another, and is then replaced too (${early ? "before" : "after"} the answer): the next Delete says so, and takes neither`, { on, l, t });
+    });
     await far("SF-late-copy", many("/qcopy", 8), {}, async () => {
       await range("/qcopy", 1, 1); await slowly(f("/qcopy", 1));
       await press(...COPY); await sleep(200); await another(f("/qcopy", 1), true);

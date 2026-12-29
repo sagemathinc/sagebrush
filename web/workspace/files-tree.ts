@@ -741,12 +741,13 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** What each selected row was when it was selected: another thing at its path since isn't what's selected. (By its id
    *  where its place gives one, the same however it's written to; else by its kind) */
-  const was = new Map<string, { id?: string; kind: string }>();
-  const another = (a: { id?: string; kind: string } | undefined, r: Row | null) => !!a && !!r && !r.pending && (a.kind !== r.kind || (a.id !== undefined && r.entry?.id !== undefined && a.id !== r.entry.id));
+  type Noted = { id?: string; kind: string };
+  const was = new Map<string, Noted>();
+  const another = (a: Noted | undefined, r: Row | null) => !!a && !!r && !r.pending && (a.kind !== r.kind || (a.id !== undefined && r.entry?.id !== undefined && a.id !== r.entry.id));
   /** Before the rows change: what's selected now, as its row shows it. */
   function noteSelected() {
     for (const key of [...was.keys()]) if (!selected.has(key)) was.delete(key);
-    for (const key of selected) { const r = rowOf(key), a = was.get(key); if (r && !r.pending && (!a || (a.id === undefined && a.kind === r.kind))) was.set(key, { id: r.entry?.id, kind: r.kind }); }
+    for (const key of selected) { const r = rowOf(key), a = was.get(key); if (!r || r.pending) continue; if (!a) was.set(key, { id: r.entry?.id, kind: r.kind }); else if (a.id === undefined && a.kind === r.kind) a.id = r.entry?.id; }
   }
   const moveNoted = (from: string, to: string) => {
     const a = was.get(from), by = renames.find((r) => r.done && within(to, r.now));
@@ -763,9 +764,10 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** Nothing selected, before the person's next selection is made. */
   const chooseAnew = () => { selected.clear(); was.clear(); lost.clear(); told.clear(); };
-  /** what was selected and isn't listed any more: said at the next press (`take`); `told`: said already, listed still */
-  const lost = new Set<string>(), told = new Set<string>();
-  const lose = (key: string) => { if (!told.delete(key)) lost.add(key); };
+  /** what was selected and isn't listed any more: said at the next press (`take`); `told`: said already, listed still.
+   *  (Each with its note in `was`: the same key selected again is another selection) */
+  const lost = new Map<string, Noted | undefined>(), told = new Map<string, Noted>();
+  const lose = (key: string) => { const a = was.get(key), said = !!a && told.get(key) === a; told.delete(key); if (!said) lost.set(key, a); };
   /** Whether `key`'s file, and each folder it's in, is in the lists read (it's in a folder that's shut, say). */
   function listed(key: string): boolean {
     const at = key.indexOf("\u0000"), place = key.slice(0, at);
@@ -1483,16 +1485,21 @@ export function createFiles(hooks: TreeHooks) {
     if (waits && focusKey !== r.key) return;
     ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: (now[0].e ?? r.entry)?.id, was: r.kind });
   }
-  /** those a Delete is asking about: pressed again meanwhile, it's the same one */
+  /** those a Delete is asking about: pressed again for them alone meanwhile, it's the same one */
   const deleting = new Set<string>();
   async function trashRows(rs: Row[]) {
-    rs = topsOf(rs.filter((r) => settledItem(r) && !deleting.has(r.key)));
-    if (!rs.length || rs.some((r) => !writable(r.place))) return;
+    rs = topsOf(rs.filter(settledItem));
+    if (!rs.length || rs.some((r) => !writable(r.place)) || rs.every((r) => deleting.has(r.key))) return;
+    const asked = new Map(rs.map((r) => [r.key, was.get(r.key)]));
     for (const r of rs) deleting.add(r.key);
     const { now, not, gone } = await sure(rs, { ask: true }).finally(() => { for (const r of rs) deleting.delete(r.key); });
     if (not.size) {
       // (said now, so not again at the next press, which is about the others)
-      for (const r of gone) if (!lost.delete(r.key) && selected.has(r.key) && not.get(r) !== CHANGED) told.add(r.key);
+      for (const r of gone) {
+        const key = r.key, a = asked.get(key);
+        if (!a || not.get(r) === CHANGED) continue;
+        if (lost.get(key) === a) lost.delete(key); else if (selected.has(key) && was.get(key) === a) told.set(key, a);
+      }
       if ([...not.values()].every((why) => why === GONE)) return sayGone(not.size, rs.length, rs.every((r) => not.has(r) || selected.has(r.key)));
       return nothingDone(not);
     }
