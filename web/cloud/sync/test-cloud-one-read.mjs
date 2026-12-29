@@ -9,38 +9,16 @@
 //
 //   node web/cloud/sync/test-cloud-one-read.mjs          (SEED=<n>: that one, told; ROUNDS=<n> more from FROM=<n>)
 //   (KIND=own|obj|all: which reads; MERGE=1: texts are put together; RELOAD=1: the page is opened again, with its record only,
-//    before some syncs; GOON=1: only the end counts; CORE=mock|wasm)
+//    before some syncs; OVER=1: a name that a file is moved from, or deleted at, often gets another; GOON=1: only the end counts; CORE=mock|wasm)
 import { readFileSync } from "node:fs";
-import { buildEntry } from "./test-harness.mjs";
-const { lineOf, VolumeSync, CloudError, sha256, mockCore, wasmCore, useCoreModule } = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-reads-fail-entry.ts")));
+import { cloud, folder, memStore, M } from "./one-read-model.mjs";
+const { lineOf, VolumeSync, CloudError, sha256, mockCore, wasmCore, useCoreModule } = M;
 useCoreModule(readFileSync(new URL("../../../wasm/sagebrush-cloud-core.wasm", import.meta.url)));
 const env = (k) => process.env[k];
-let core = mockCore, RELOAD = !!env("RELOAD"), MERGE = !!env("MERGE"), KIND = env("KIND") ?? "all";
+let core = mockCore, RELOAD = !!env("RELOAD"), MERGE = !!env("MERGE"), OVER = !!env("OVER"), KIND = env("KIND") ?? "all";
 const enc = new TextEncoder(), dec = new TextDecoder();
 const ONE = env("SEED") ? Number(env("SEED")) : null;
 const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-function folder(fault) {
-  const m = new Map(), trash = [];
-  const still = async (p, x) => { const was = m.get(p), sha = was ? await sha256(was) : null; return x === undefined || (m.get(p) === was && sha === x); };
-  const blocked = (p) => [...m.keys()].some((q) => q.startsWith(p + "/") || p.startsWith(q + "/"));
-  return { m, trash,
-    async list() { fault("list"); const o = new Map(); for (const [p, b] of m) o.set(p, await sha256(b)); return o; },
-    async sha(p) { fault("sha", p); return m.has(p) ? sha256(m.get(p)) : null; },
-    async read(p) { fault("read", p); if (!m.has(p)) throw new Error("no " + p); return m.get(p); },
-    async write(p, b, x) { if (!(await still(p, x)) || blocked(p)) return false; m.set(p, new Uint8Array(b)); return true; },
-    async remove(p, x) { if (!(await still(p, x))) return false; trash.push(dec.decode(m.get(p))); m.delete(p); return true; },
-    async rename(a, b, x) { if (!(await still(a, x))) return "changed"; if (m.has(b) || blocked(b)) return "taken"; m.set(b, m.get(a)); m.delete(a); return "done"; },
-    watch() { return () => {}; },
-    now() { return Object.fromEntries([...m].sort(([a], [b]) => (a < b ? -1 : 1)).map(([p, b]) => [p, dec.decode(b)])); } };
-}
-const memStore = () => { const m = new Map(); return { get: (k) => m.get(k) ?? null, set: (k, v) => m.set(k, v) }; };
-function cloud() {
-  const objects = new Map(); let head = { generation: 0, snapshot: null, index: [] };
-  return { objects, head: async () => ({ ...head, index: [...head.index] }), push: async () => ({ push_id: "p", lease_ms: 60000 }), renew: async () => ({ lease_ms: 60000 }),
-    putObject: async (_v, _p, n, b) => { objects.set(n, new Uint8Array(b)); },
-    commit: async (_v, c) => { if (c.base_generation !== head.generation) throw new CloudError(409, "conflict", "HEAD moved", head); head = { generation: head.generation + 1, snapshot: c.snapshot, index: c.index }; return { generation: head.generation }; },
-    read: async (_v, _k, id, r) => { if (!objects.has(id)) throw new CloudError(404, "missing", id); return r ? objects.get(id).slice(r[0], r[1] + 1) : objects.get(id).slice(); } };
-}
 const C = {}; const count = (k) => { C[k] = (C[k] ?? 0) + 1; };
 async function story(seed) {
   const r = rng(seed), pick = (l) => l[Math.floor(r() * l.length)], log = [], { config, key } = await core.newVolume(), c = cloud(); let clock = 1.7e12, n = 0, F = null;
@@ -65,6 +43,10 @@ async function story(seed) {
     n++; const q = name(); if (m.has(q)) return;
     if (k === "cp") { m.set(q, m.get(p)); return say(`cp ${p} ${q} ${old}`); }
     m.set(q, m.get(p)); m.delete(p); say(`mv ${p} ${q} ${old}`);
+    if (OVER && r() < 0.6) {
+      const z = pick([...m.keys()]);
+      if (z !== q && r() < 0.5) { m.set(p, m.get(z)); m.delete(z); say(`mv ${z} ${p} ${dec.decode(m.get(p))}`); } else { const w = word(); m.set(p, enc.encode(w)); say(`new ${p} ${w}`); }
+    }
     if (k === "mvedit") { const w = word(); m.set(q, enc.encode(w)); say(`edit ${q} ${old} -> ${w}`); out(old); }
   };
   const sync = async (d) => {
@@ -124,10 +106,10 @@ else {
     }
     await all(`${c}: ${n} others`, from(at, n));
     if (env("ROUNDS")) continue;
-    for (const [what, set] of [["texts put together", () => (MERGE = true)], ["the page opened again", () => (RELOAD = true)], ["only this device's own files fail", () => (KIND = "own")]]) {
+    for (const [what, set] of [["texts put together", () => (MERGE = true)], ["the page opened again", () => (RELOAD = true)], ["others at the old names", () => (OVER = true)], ["…and the page opened again", () => (OVER = RELOAD = true)], ["only this device's own files fail", () => (KIND = "own")]]) {
       set();
       await all(`${c}: ${n / 2} more, ${what}`, from(at + 1000, n / 2));
-      [RELOAD, MERGE, KIND] = [!!env("RELOAD"), !!env("MERGE"), env("KIND") ?? "all"];
+      [RELOAD, MERGE, OVER, KIND] = [!!env("RELOAD"), !!env("MERGE"), !!env("OVER"), env("KIND") ?? "all"];
     }
   }
 }
@@ -171,10 +153,12 @@ async function unkept() {
 
 /** The status line says how many deletions wait, and for which file. */
 function words() {
-  const line = (state, trouble, deletions) => lineOf({ state, pending: 0, conflicts: [], trouble: Object.fromEntries(trouble.map((p) => [p, "HTTP 500"])), deletions });
+  const line = (state, trouble, deletions, replaced) => lineOf({ state, pending: 0, conflicts: [], trouble: Object.fromEntries(trouble.map((p) => [p, "HTTP 500"])), deletions, replaced });
   for (const [l, want] of [
-    [line("saved", ["d/a.txt"], 1), /a\.txt: .*; it stays as it is here and in Cloud, and the sync tries again\. 1 deletion waits till then: it may be the deleted file, renamed\. Everything else goes on$/],
-    [line("saved", ["a.txt", "b.txt"], 3), /2 files couldn't be synced \(a\.txt, b\.txt\); .*3 deletions wait till then: one of them may be a deleted file, renamed\. Everything else goes on$/],
+    [line("saved", ["d/a.txt"], 1), /a\.txt: .*; it stays as it is here and in Cloud, and the sync tries again\. 1 deletion waits till then: it may be the file that was there, renamed\. Everything else goes on$/],
+    [line("saved", ["a.txt", "b.txt"], 3), /2 files couldn't be synced \(a\.txt, b\.txt\); .*3 deletions wait till then: one of them may be one of the files that were there, renamed\. Everything else goes on$/],
+    [line("saved", ["a.txt"], undefined, ["d/c.txt"]), /tries again\. The new c\.txt waits till then: it may be the file that was there, renamed\. Everything else goes on$/],
+    [line("saved", ["a.txt"], 1, ["c.txt", "d.txt"]), /1 deletion and the new c\.txt, d\.txt wait till then: it may be one of the files that were there, renamed\./],
     [line("saved", ["a.txt"]), /tries again\. Everything else goes on$/],
     [line("error", ["a.txt"], 2), /here and in Cloud$/],
   ]) { if (!want.test(l)) bad++; console.log(`${want.test(l) ? "ok  " : "FAIL"} it says: ${l}`); }

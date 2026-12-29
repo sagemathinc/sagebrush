@@ -8,7 +8,7 @@
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
-import { cases, sweeps, KINDS, moments, round } from "./marks-model.mjs";
+import { cases, KINDS, moments, round } from "./marks-model.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
@@ -39,12 +39,7 @@ const run = async (M, seed, rounds, count, back) => {
   return null;
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
-// (new files come first, so that a sync knows of one that can't before it writes over another. Some of what guards the texts is
-//  met only where one comes later than that: tried in the folder's own order too)
-const ORDER = "l.sort((p, q) => turn(p) - turn(q));", late = (s) => { if (s.split(ORDER).length !== 2) throw new Error("the order isn't at one place"); return load(s.replace(ORDER, ";")); };
 if (!process.argv.includes("--plant")) {
-  const l = await late(source), wrong = (await sweeps(l, null, true)) ?? (await moments(l, 7, { only: / of its own/, seed: first }));
-  if (wrong) { console.log(`FAIL in the folder's own order: ${wrong.what}`); process.exit(1); }
   const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await run(M, STUCK, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
@@ -65,14 +60,14 @@ const PLANTS = [
   ["one file's own error stops the sync", "if (this.leaveOut(e))", "if (false)", 1],
   ["…or it is left out again and again without a pause", "this.trouble].filter(([, t]) => t.at > performance.now())", "this.trouble].filter(() => false)", 1],
   ["…or many files are, one after another", "if (++this.met > FEW)", "if (false)", 1],
-  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && !backNow.has(p) && maybe(p))", "if (false)", 1],
+  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && !backNow.has(p) && (instead.size || mayBe(p, still)))", "if (false)", 1],
+  ["…or one that went to such a name, and waits with it, goes", "instead.size || mayBe(p, still)", "mayBe(p, still)", 1],
+  ["…or is written over there by another file at it", "if (await swaps(p, is, bytes))", "if (false)", 1],
   ["…or goes here, though the new one hasn't come", 'kind !== "removed" || ours.has(p) || !coming.size || !((p in agreed) || local.has(p))', "true", 1],
   ["…or only one of an unfinished pull goes", "!((p in agreed) || local.has(p))", "!(p in agreed)", 1],
   ["…or what the volume has of it by now is forgotten", 'later(p, kind === "removed" ? GOES : LATER);', "ours.delete(p);", 1],
   ["…or another file at its old name is written over the only one here", "!isToken(now) && await onlyHere(p, bytes)", "false", 1],
-  ["…or is where that one was changed too", "return same < most / 2 && !lines(was).some((l) => has.has(l));", "return false;", 1],
-  ["…or is, before it is known that the new one can't come", "l.sort((p, q) => turn(p) - turn(q));", ";", 1],
-  ["…or what is read first of those that may be it is one that can't be read", "for (const q of await alike(p, written.slice(i + 1)))", "for (const q of [])", 1],
+  ["…or is where it comes before one that can't be read", "!late.has(p) && local.has(p) && !isToken", "false && local.has(p) && !isToken", 1],
   ["one whose contents can't be read as the files are listed stops the sync", "bad.set(rel, x);", "throw x;", 1],
   ["…or the version two changes are put together from does", "await bothOf(p, now, bytes, sha).catch(its(p))", "await bothOf(p, now, bytes, sha)", 1],
   ["…or one that isn't here is asked about again", "if (leftOut.has(p) || local.has(p) ||", "if (local.has(p) ||", 1],
@@ -135,7 +130,7 @@ const PLANTS = [
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
   ["a file moved to a name it had before is taken for an earlier version of the one there", "isToken(now) || await movedHere(p, now, true)", "isToken(now)", 1],
-  ["…or for just what the volume had there", "known(p).includes(now) && (await movedHere(p, now) || ", "known(p).includes(now) && (false || ", 1],
+  ["…or for just what the volume had there", "known(p).includes(now) && await movedHere(p, now)", "false", 1],
   // (for one the volume let go of, `wasMoved` is asked twice by now: `replaced`, as it is about to go, finds it too)
   ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
   ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
@@ -170,14 +165,16 @@ const PLANTS = [
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
 const own = await load(source);
-for (const [what, find, put, seed, back] of PLANTS) {
+// (PART=1/4 …: every fourth of them)
+const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
+for (const [i, [what, find, put, seed, back]] of PLANTS.entries()) {
+  if (i % parts !== part - 1) continue;
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
   const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
   let bad = await cases(M);
   const shut = back instanceof RegExp && /closed/.test(back), some = (m, k) => (back instanceof RegExp ? moments(m, shut ? 1 : 7, { only: back, near: shut ? 8 : Infinity, seed: 59 * k }) : null);
   bad ??= await some(M, 0);
-  if (!bad && find !== ORDER) { const l = await late(source.replace(find, () => put)); bad = (await sweeps(l, null, true)) ?? (await some(l, 0)); }
   // (some of the moments, and if none of those shows it, others)
   for (let k = 1; !bad && !shut && back instanceof RegExp && k < 12; k++) bad = await some(M, k);
   // (a round that goes wrong without the fault too says nothing about it)

@@ -1545,10 +1545,10 @@ const COMES = {
   "the new one there first, and the old name gone only while it still can't come": async ({ a, b }, no) => { await b.make("new.txt", "one"), await b.sync(), no("new.txt"), await a.vs.sync(), await b.ws.remove("/old.txt"), await b.sync(); return { "new.txt": "one" }; },
   "two can't come, and then only one of them": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.make("a.txt", "another"), await b.sync(), no("a.txt", "z.txt"), await a.vs.sync(), no("z.txt"); return { "z.txt": "one", "a.txt": "another" }; },
   "moved on while it can't come, and there it can't either": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/a.txt"), await b.sync(), no("a.txt", "z.txt"), await a.vs.sync(), await b.ws.rename("/a.txt", "/z.txt"), await b.sync(); return { "z.txt": "one" }; },
-  "another file made at its old name while it can't come": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.sync(), no("z.txt"), await a.vs.sync(), await b.make("old.txt", "quite another"), await b.sync(); return { "z.txt": "one", "old.txt": "quite another", "old (conflict, dev-a).txt": "one" }; },
-  "another file moved to its old name as it was moved": async ({ b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.ws.rename("/over.txt", "/old.txt"), await b.sync(), no("z.txt"); return { "z.txt": "one", "old.txt": "two", "old (conflict, dev-a).txt": "one", "over.txt": null }; },
-  "another file made at its old name, all in one go, and it was changed too": async ({ b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.write("z.txt", "one and more"), await b.make("old.txt", "quite another"), await b.sync(), no("z.txt"); return { "z.txt": "one and more", "old.txt": "quite another", "old (conflict, dev-a).txt": "one" }; },
-  "moved over another file, and another made at its old name": async ({ b }, no) => { await b.ws.remove("/over.txt"), await b.ws.rename("/old.txt", "/over.txt"), await b.make("old.txt", "quite another"), await b.sync(), no("over.txt"); return { "over.txt": "one", "old.txt": "quite another", "old (conflict, dev-a).txt": "one" }; },
+  "another file made at its old name while it can't come": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.sync(), no("z.txt"), await a.vs.sync(), await b.make("old.txt", "quite another"), await b.sync(); return { "z.txt": "one", "old.txt": "quite another" }; },
+  "another file moved to its old name as it was moved": async ({ b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.ws.rename("/over.txt", "/old.txt"), await b.sync(), no("z.txt"); return { "z.txt": "one", "old.txt": "two", "over.txt": null }; },
+  "another file made at its old name, all in one go, and it was changed too": async ({ b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.write("z.txt", "one and more"), await b.make("old.txt", "quite another"), await b.sync(), no("z.txt"); return { "z.txt": "one and more", "old.txt": "quite another" }; },
+  "moved over another file, and another made at its old name": async ({ b }, no) => { await b.ws.remove("/over.txt"), await b.ws.rename("/old.txt", "/over.txt"), await b.make("old.txt", "quite another"), await b.sync(), no("over.txt"); return { "over.txt": "one", "old.txt": "quite another" }; },
   "moved over another file, whose new contents can't come": async ({ b }, no) => { await b.ws.remove("/over.txt"), await b.ws.rename("/old.txt", "/over.txt"), await b.sync(), no("over.txt"); return { "over.txt": "one" }; },
 };
 for (const reopened of [false, true]) for (const [what, does] of Object.entries(COMES)) CASES[`${what}${reopened ? " (the page opened again each time)" : ""}: the file stays here under its old name till then, and so does every other that was deleted; new ones come`] = async ({ a, b, CoreError }) => {
@@ -1570,6 +1570,35 @@ for (const reopened of [false, true]) for (const [what, does] of Object.entries(
   for (const w of [a, b]) { const l = Object.fromEntries(w.ws.files().map((e) => [e.path.slice(1), dec.decode(e.bytes)])), all = Object.fromEntries(Object.entries({ "over.txt": "two", "y.txt": "beside", ...want }).filter(([, t]) => t !== null)); if (JSON.stringify(Object.entries(l).sort()) !== JSON.stringify(Object.entries(all).sort())) return `${w === a ? "a" : "b"} has ${JSON.stringify(l)}`; }
   return null;
 };
+// ---- …nor is it written over there, by what has its old name now
+for (const what of ["entry", "contents"]) for (const how of ["another made at its old name", "another moved to its old name", "another moved to its old name, it over a third"]) for (const reopened of [false, true])
+  CASES[`a file moved here whose ${what} can't be read, and ${how}${reopened ? " (the page opened again each time)" : ""}: the old text stays there till then, and an edit goes`] = async ({ a, b, browser }) => {
+    const old = "the old text, line one\nand line two";
+    await a.make("c.txt", old), await a.make("z.txt", "z z z\nzz"), await a.make("e.txt", "a line\nanother"), how.endsWith("third") && await a.make("old.txt", "a third"), await a.sync(), await b.sync();
+    if (how.endsWith("third")) await b.ws.remove("/old.txt");
+    await b.ws.rename("/c.txt", "/old.txt");
+    if (how.startsWith("another made")) await b.make("c.txt", "new"); else if (how.startsWith("another moved")) await b.ws.rename("/z.txt", "/c.txt");
+    await b.write("e.txt", "a line\nanother, longer");
+    const no = () => new DOMException("could not be read", "NotReadableError"), { stat, contents } = b.ws, { list } = b.files; let on = true;
+    b.ws.stat = async (p, ...x) => { if (on && what === "entry" && p === "/old.txt") throw no(); return stat.call(b.ws, p, ...x); };
+    b.ws.contents = async (e, ...x) => { if (on && what === "contents" && e.path === "/old.txt") throw no(); return contents.call(b.ws, e, ...x); };
+    b.files.list = async (...x) => { const e = on && what === "contents" ? b.ws.entries.get("/old.txt") : null, sha = e?.sha256; if (e?.bytes) e.sha256 = undefined; try { return await list.apply(b.files, x); } finally { if (e?.bytes) e.sha256 = sha; } };
+    const texts = (w) => Object.fromEntries(w.ws.files().map((e) => [e.path.slice(1), dec.decode(e.bytes)]).sort());
+    for (let i = 0; i < 3; i++) {
+      if (reopened) b.again();
+      const s = await b.vs.sync();
+      if (!s.trouble?.["old.txt"] || s.replaced?.join() !== "c.txt") return `at look ${i} it says ${JSON.stringify(s)}`;
+      await a.vs.sync();
+      const see = await browser("see" + i); await see.sync();
+      for (const w of [a, see]) if (texts(w)["c.txt"] !== old) return `at look ${i}, ${w.ws.name} has ${JSON.stringify(texts(w))}`;
+      if (texts(a)["e.txt"] !== "a line\nanother, longer" || (how.startsWith("another moved") && !texts(a)["z.txt"])) return `at look ${i}: ${JSON.stringify(texts(a))}`;
+    }
+    on = false;
+    for (let i = 0; i < 2; i++) await b.sync(), await a.sync();
+    const want = JSON.stringify({ "c.txt": how.startsWith("another moved") ? "z z z\nzz" : "new", "e.txt": "a line\nanother, longer", "old.txt": old, ...(how.startsWith("another moved") ? {} : { "z.txt": "z z z\nzz" }) });
+    for (const w of [a, b]) if (JSON.stringify(texts(w)) !== want) return `in the end ${w.ws.name} has ${JSON.stringify(texts(w))}`;
+    return null;
+  };
 for (const reopened of [false, true]) CASES[`one that a sync cut off had brought, moved there since, and that new one can't come${reopened ? " (the page opened again)" : ""}: it stays here till then`] = async ({ a, b, CoreError }) => {
   await a.make("keep", "k"), await a.sync(), await b.sync();
   await b.make("p.txt", "one"), await b.sync();
@@ -1852,21 +1881,14 @@ const copyOf = (x, p) => x.ws.files().map((e) => e.path.slice(1)).find((q) => q.
 const cell = (...lines) => JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, source: [lines.join("\n")], outputs: [] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
 const SWEEPS = {
   "a file of its own that the sync put aside is moved to a name whose earlier version has the same text": {
-    // (x is one that both had and a deleted: a new one would come before w makes way. `late`: x new, for a sync that brings new ones no sooner)
-    late: async ({ a, b }) => { await b.make("x", "one"), await b.make("w", "b's"), await b.sync(), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
-    before: async ({ a, b }) => { await b.make("x", "one"), await b.sync(), await a.sync(), await a.ws.remove("/x"), await b.make("w", "b's"), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
+    before: async ({ a, b }) => { await b.make("x", "one"), await b.make("w", "b's"), await b.sync(), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
     act: async ({ a }) => { const c = copyOf(a, "w"); return !!c && mv(a, c, "x"); }, texts: ["one", "two", "b's"],
   },
   // (one cell changed on two of its lines, one here and one there: put together, and what was here is kept beside it)
   "a copy that the sync wrote is moved to a name whose earlier version has the same text": {
-    late: async ({ a, b }) => {
+    before: async ({ a, b }) => {
       await a.make("x.ipynb", cell("1", "2", "3")), await a.sync(), await b.sync(), await a.write("x.ipynb", cell("1a", "2", "3"));
       await b.write("x.ipynb", cell("1", "2", "3b")), await b.make("z.ipynb", cell("1a", "2", "3")), await b.sync(), await b.write("z.ipynb", cell("other")), await b.sync();
-    },
-    before: async ({ a, b }) => {
-      // (z too is one that both had and a deleted)
-      await a.make("x.ipynb", cell("1", "2", "3")), await a.make("z.ipynb", cell("1a", "2", "3")), await a.sync(), await b.sync(), await a.write("x.ipynb", cell("1a", "2", "3")), await a.ws.remove("/z.ipynb");
-      await b.write("x.ipynb", cell("1", "2", "3b")), await b.write("z.ipynb", cell("other")), await b.sync();
     },
     act: async ({ a }) => { const c = copyOf(a, "x"); return !!c && mv(a, c, "z.ipynb"); }, texts: [cell("1a", "2", "3"), cell("other")],
   },
@@ -1902,10 +1924,8 @@ const sweep = (st, i) => async ({ a, b, client, browser }) => {
   const have = d.ws.files().map((e) => [e.path.slice(1), dec.decode(e.bytes)]), gone = st.texts.filter((t) => !have.some((x) => x[1] === t)), more = did && st.noCopy && have.some((x) => x[0].includes("(conflict"));
   return { n, did, bad: did && (gone.length || more) ? `${gone.length ? `"${gone}" is gone` : "a copy too many"}; the volume has ${have.map((x) => x.join(" = "))}` : null };
 };
-export const sweeps = async (M, all = null, late = false) => {
-  for (const [what, is] of Object.entries(SWEEPS)) {
-    if (late && !is.late) continue;
-    const st = late ? { ...is, before: is.late } : is;
+export const sweeps = async (M, all = null) => {
+  for (const [what, st] of Object.entries(SWEEPS)) {
     let did = 0;
     for (let i = 0, n = 1; i < n; i++) {
       const r = await one(M, sweep(st, i)).catch((e) => ({ n, bad: e.stack }));

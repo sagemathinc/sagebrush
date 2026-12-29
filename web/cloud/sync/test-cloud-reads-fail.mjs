@@ -144,12 +144,12 @@ async function runs(label, core) {
       if (r.s.state !== "idle" || r.s.trouble) total.errors++;
       const said = `${label}, ${name}: ${what}: `, { was, after } = r, wants = [want, ...(/\(data\/| 4(04|10)/.test(what) ? or : [])];
       // (or all but the files it names, each for an error of its own, and what is to be kept beside one: those are as they
-      //  were, here and there. What is gone there may be one it names, under its old name: it goes after that one came)
-      const left = Object.keys(r.s.trouble ?? {}), waits = left.length > 0, of = (p) => (waits && t.theirs?.[p] === null && p in after.here) || left.some((q) => p === q || p.startsWith(q.replace(/\.[^./]*$/, "") + " (conflict"));
+      //  were, here and there. What is gone there may be one it names, under its old name: it goes after that one came. And another text in place of one waits as long)
+      const left = Object.keys(r.s.trouble ?? {}), waits = left.length > 0, of = (p) => (waits && t.theirs?.[p] === null && p in after.here) || r.s.replaced?.includes(p) || left.some((q) => p === q || p.startsWith(q.replace(/\.[^./]*$/, "") + " (conflict"));
       const but = (o) => sorted(Object.fromEntries(Object.entries(o).filter(([p]) => !of(p))));
       if (left.length) total.left++;
       ok(same(after.cloud, was.cloud) || (left.length > 0 && wants.some((w) => same(but(after.cloud), but(w)))) || wants.some((w) => same(after.cloud, w)), said + "HEAD has what it had, or what it should have: " + JSON.stringify([r.s.state, after.cloud]));
-      ok(r.s.state !== "idle" || (left.length ? wants.some((w) => same(but(after.cloud), but(w)) && same(but(after.here), but(w))) && left.every((p) => after.here[p] === was.here[p]) : done(after, wants)), said + "idle only when it's done: " + JSON.stringify([r.s, after]));
+      ok(r.s.state !== "idle" || (left.length ? wants.some((w) => same(but(after.cloud), but(w)) && same(but(after.here), but(w))) && [...left, ...(r.s.replaced ?? [])].every((p) => after.here[p] === was.here[p]) : done(after, wants)), said + "idle only when it's done: " + JSON.stringify([r.s, after]));
       ok(!r.early && r.told.at(-1) === r.s.state, said + "nor is idle told before that: " + JSON.stringify([r.s.state, r.told]));
       // (each file here is as it was, or as it should be)
       ok(wants.some((w) => [...new Set([...Object.keys(was.here), ...Object.keys(after.here)])].every((p) => [was.here[p], w[p]].includes(after.here[p]))), said + "each file here as it was or should be: " + JSON.stringify(after.here));
