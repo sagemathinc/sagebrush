@@ -143,6 +143,19 @@ try {
     ok("FT-first-visit", (await box()) === "a first visit" && Object.values(await drafts()).includes("a first visit"), "typed in a browser with no chats yet: kept", { b: await box(), d: await drafts() });
   }
 
+  // ---- New project before the page's script arrives, in a browser with no host
+  {
+    await seed([], { "sb-ui": "next" });
+    const top = () => ev(`document.querySelector("#threads").getBoundingClientRect().top`);
+    let before;
+    await reload({ path: "/agents/?ui=next&chat&speed=20", meanwhile: async () => {
+      before = await top();
+      if (await ev(`!!document.querySelector("#new-project")?.checkVisibility()`)) await click("#new-project");
+    } });
+    ok("FT-project", before === await top() && await ev(`document.querySelectorAll("dialog.project-dlg[open]").length === 1`), "New project at first paint opens once and the chat list stays put");
+    await key("Escape", 27);
+  }
+
   // ---- New chat clicked, then typed
   {
     await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
@@ -192,7 +205,7 @@ try {
     const ids = async () => (await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].map((e) => e.dataset.thread)`)).sort().join();
     let answer;
     const start = async () => { who = null; whoHeld = null; await fresh(); await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); who = "acct-1"; whoHeld = new Promise((r) => (answer = r)); };
-    const asked = ["-…", "In this browser", "Add a host…"], named = ["On lab box", "In this browser", "Import an agent…", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
+    const asked = ["-…", "In this browser", "New project…", "Add a host…"], named = ["On lab box", "In this browser", "New project…", "Import an agent…", "Add a host…"], pick = `(([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent))).click(), true)`;
     for (const [id, more] of [["", null], ["-section", "#side-files .sec-h"]]) {
       await start(); const was = await ids(), text = `asked where${id}`;
       await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(text); await (more ? click(more) : key("Enter", 13, 8)); }, wait: 2500 });

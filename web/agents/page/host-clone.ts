@@ -8,6 +8,7 @@
 //   - the person's own: Clone… in the ⋯ menu of a chat on a host.
 // Shown only where the host has cloning on. Off, or a host from before it: no card, no menu item, and nothing else of
 // the page changes.
+import { calledTag } from "../project-names";
 import { AGENT_NAMES, why, type AgentKind } from "../../workspace/hostlink/host-chats";
 import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { Reply } from "../../workspace/hostlink/host-client";
@@ -73,6 +74,9 @@ const folderName = (v: unknown) => {
   return `${s}"`;
 };
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+/** A tag as the person knows it: a project by its name. */
+const isProject = (t: string) => calledTag(t) !== t, tagged = (t: string) => (isProject(t) ? `the project ${calledTag(t)}` : `the tag ${t}`), tagTick = (t: string) => (isProject(t) ? `In ${tagged(t)}` : `Tag ${t}`);
+const inWords = (l: string[]) => { const p = l.filter(isProject).map(calledTag), t = l.filter((x) => !isProject(x)); return [p.length && `in ${p.join(", ")}`, t.length && `tags ${t.join(", ")}`].filter(Boolean).join(", "); };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const left = (o: Record<string, unknown>, known: string[], under = ""): [string, string][] => Object.keys(o).filter((k) => !known.includes(k)).map((k) => [text(under + k, 200), text(JSON.stringify(o[k]), FACT_MAX + 1)]);
 /** The host's whole request; null if it hasn't what a person must see to decide. */
@@ -204,20 +208,20 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   // (none: said in words, or it would look like nothing to say)
   const does = (x: May) => (!x.mode ? "does everything without asking" : `may do: ${A?.mode(id, x.agent, x.mode) || x.mode}`);
   const its = s.open ? (tools.length ? `may use ${tools.join(", ")}` : "no tools") : does(s);
-  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder && place(s.folder), near.length ? `tags ${near.join(", ")}` : q.wider.length ? "" : "no tags"].filter(Boolean);
+  const facts = [`${AGENT_NAMES[s.agent]}${model ? `, ${model}` : ""}`, its, s.folder && place(s.folder), near.length ? inWords(near) : q.wider.length ? "" : "no tags"].filter(Boolean);
   const names = (t: string) => (q.reaches[t] ?? []).map((x) => `@${x}`);
   // (what goes beyond the agent that asks: said in full, and not ticked)
-  const wide = q.wider.map((t) => { const to = names(t); return { t, ...tick(`Also the tag ${t}`, false, `${called(q.requester)} hasn't it. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more (all in Details),` : "") + " and " : ""}any agent given it later, and read and write the memory of ${t}.`) }; });
+  const wide = q.wider.map((t) => { const to = names(t); return { t, ...tick(`Also ${tagged(t)}`, false, `${called(q.requester)} ${isProject(t) ? "isn't in it" : "hasn't it"}. The clone could write to ${to.length ? to.slice(0, 12).join(", ") + (to.length > 12 ? ` and ${to.length - 12} more (all in Details),` : "") + " and " : ""}any agent given it later, and read and write the memory of ${calledTag(t)}.`) }; });
   const free = q.freer ? tick(`It may do more than ${called(q.requester)}`, false, [`The clone: ${its}, in `, place(s.folder), `. ${called(q.requester)}: ${does(q.requester)}, in `, place(q.requester.folder), ". Without this it can't be approved."]) : null;
   const sum = q.summary ? tick(own ? "Start it with the end of this chat" : `Also give it the end of the chat ${called(s)}`, own, own ? "" : `${called(q.requester)} asked for this. It could ask the clone about it.`) : null;
-  const tags = near.map((t) => ({ t, ...tick(`Tag ${t}`, true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
+  const tags = near.map((t) => ({ t, ...tick(tagTick(t), true, names(t).length ? `writes to ${names(t).join(", ")}` : "") }));
   const sens = q.sensors?.length ? tick(`Copy its ${q.sensors.length === 1 ? "sensor" : `${q.sensors.length} sensors`}`, true, "Each asks for your approval again.") : null;
   const rows: [string, Said][] = [
-    ["Asked by", [`${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}; ${does(q.requester)}, in `, place(q.requester.folder)]],
-    ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
+    ["Asked by", [`${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, ${inWords(q.requester.tags) || "tags none"}; ${does(q.requester)}, in `, place(q.requester.folder)]],
+    ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, ${inWords(s.tags) || "tags none"}`],
     ["Agent", AGENT_NAMES[s.agent]], ["Model", s.model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : model ? `${model} (its default)` : "its default"], ["Thinking", s.effort || (runs?.effort ? `${runs.effort} (its default)` : "its default")], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder && [place(s.folder)]],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
-    ...q.wider.filter((t) => names(t).length > 12).map((t) => [`Has the tag ${t}`, names(t).join(", ")] as [string, string]),
+    ...q.wider.filter((t) => names(t).length > 12).map((t) => [isProject(t) ? tagTick(t) : `Has ${tagged(t)}`, names(t).join(", ")] as [string, string]),
     ["Its handle", q.handle ? `@${q.handle}` : "none"],
     ["Sensors", q.sensors === null ? "not asked for" : q.sensors.length ? q.sensors.map((x) => `${x.title} (${x.kind}, ${x.sha.slice(0, 12)})`).join("\n") : "it has none"],
     ["Not copied", "messages, watches, open questions"],
@@ -297,7 +301,7 @@ async function clone(chat: string) {
   if (!a.result) { note.textContent = `Its tags couldn't be read: ${said(a)}.`; return; }
   const mine = (Array.isArray((a.result as any).agents) ? (a.result as any).agents : []).find((x: any) => x?.conversation === chat);
   if (mine) {
-    tags = list(mine.tags).map((t) => ({ t, ...tick(`Tag ${t}`, true) }));
+    tags = list(mine.tags).map((t) => ({ t, ...tick(tagTick(t), true) }));
     name.closest("label")!.after(field("Name for messages", handle), ...tags.map((x) => x.row));
   }
   go.disabled = false;

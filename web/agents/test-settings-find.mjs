@@ -9,7 +9,7 @@ let fails = 0, n = 0;
 const ok = (c, m, d) => { n++; if (!c) fails++; console.log(`${c ? "ok  " : "FAIL"} ${m}${c || d === undefined ? "" : `  ${JSON.stringify(d)}`}`); };
 const src = readFileSync(new URL("./settings/list.ts", import.meta.url), "utf8");
 const list = [
-  ...[...src.matchAll(/^    at\("\w+", ("[^"]+"), ("[^"]+")/gm)].map((m) => ({ name: JSON.parse(m[1]), also: `computer host machine ${JSON.parse(m[2])}`, where: "lab box, Details" })),
+  ...[...src.matchAll(/^    at\("[\w-]+", ("[^"]+"), ("[^"]+")/gm)].map((m) => ({ name: JSON.parse(m[1]), also: `computer host machine ${JSON.parse(m[2])}`, where: "lab box, Details" })),
   ...[...src.matchAll(/l\.push\(\{ name: ("[^"]+"), where: ([^,]+(?:, this chat[^,]*)?), also: ("[^"]+")/g)].map((m) => ({ name: JSON.parse(m[1]), also: JSON.parse(m[3]), where: "This chat" })),
   ...[...src.matchAll(/\[(?:\/[^/]+\/|"[#\w-]+"), ("[^"]+"), ("[^"]+")\]/g)].map((m) => ({ name: JSON.parse(m[1]), also: JSON.parse(m[2]), where: "Your account's menu" })),
 ];

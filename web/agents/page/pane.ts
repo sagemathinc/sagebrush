@@ -319,6 +319,18 @@ async function closePaneOf(threadId: string) {
   renderArtifacts();
 }
 
+/** The pane put away where it lies over the chat (a narrow window, or a file in full screen), for something in the chat that
+ *  the person asked to see. Nothing is closed: its files stay among the tabs, with what was typed in them. The caller draws. */
+export function uncoverChat(): boolean {
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  if (fileMode || openArtifact === null || !(narrow || fullscreen)) return false;
+  // (what was just typed is written now: a phone may put the page to sleep at any moment)
+  void shownHost()?.flush?.().catch(() => {});
+  if (narrow) setOpenArtifact(null);
+  setFullscreen(false);
+  return true;
+}
+
 /** The bar of the host shown: its own state, its actions only while it is still that host (ART-C5). */
 export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");

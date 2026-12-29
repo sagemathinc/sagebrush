@@ -17,6 +17,7 @@ await rig("agents-bookmarks", async (K) => {
   const say = async (H, chat, id, text) => { H.chats.send(chat, { id, text }); await until(() => H.chats.list().find((c) => c.id === chat)?.running !== true && true); };
   await say(H1, sums, "u1", "Why do the partial sums overshoot near the jump?"); await say(H2, relay, "u2", "Run the relay tests again"); await say(H1, other, "u3", `Number seven, my key is ghp_${"a1B2c3D4e5".repeat(4)}`);
   await K.pair(H1); await K.pair(H2); await K.open();
+  const project = await K.project("Teaching");
   const marks = () => [...H1.global.all()].filter((r) => r.rec.kind === "mark");
   const go = async (id) => { await K.press(K.row(id)); await P.until(`!!document.querySelector('#log .turn .mark-msg') && document.querySelector("#threads .thread.on")?.dataset.thread === ${js(id)}`, 20_000); await sleep(200); };
   const click = async (sel) => { const p = await K.at(sel, "center"); await K.mouse("mouseMoved", { ...p }, { button: "none", buttons: 0 }); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
@@ -40,7 +41,8 @@ await rig("agents-bookmarks", async (K) => {
   await click(C);
   ok(await seen(`document.querySelector(${js(C)}).getAttribute("aria-pressed") === "true"`), "…and one in the chat's header the chat");
   ok(await until(() => marks().length === 2, 15_000), "they're on the host, as the person's records", marks().length);
-  await go(relay); await sleep(300);
+  H2.messages.setAgent(relay, { handle: "relay", tags: [project] });
+  await go(relay); await seen(`document.querySelector("#threads .thost[data-key='project:${project}']")`); await sleep(300);
   ok((await pressed(C)) === "false" && (await pressed(T)) === "false", "another chat has none");
   await click(U);
   await go(other); await click(U);
@@ -59,6 +61,9 @@ await rig("agents-bookmarks", async (K) => {
   ok(await has(/^Partial sums/, 1), "narrowed to chats", await list());
   await P.ev(`(() => { const s = document.querySelector('#marks-page select[aria-label="Kind"]'); s.value = ""; s.dispatchEvent(new Event("change")); return true; })()`);
 
+  await P.ev(`(() => { const s = document.querySelector('#marks-page select[aria-label="Project"]'); s.value = ${js(project)}; s.dispatchEvent(new Event("change")); return true; })()`);
+  ok(await has(/relay tests/, 1), "…and to a project", await list());
+  await P.ev(`(() => { const s = document.querySelector('#marks-page select[aria-label="Project"]'); s.value = ""; s.dispatchEvent(new Event("change")); return true; })()`);
 
   // ---- going there, and back
   const at = (n) => `#marks-page .k-e:nth-child(${n}) .k-go`;
