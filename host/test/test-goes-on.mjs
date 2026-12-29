@@ -56,7 +56,7 @@ await part("the tries, and what the agent is told", async () => {
   for (const x of ["filter", "full", "credit", "odd", "die", "limit"]) for (const c of [no, nx]) { const k = ends(H, c).length; person(H, c, `do:step,${x} it`); await ended(H, c, k + 1); }
   await sleep(700);
   ok([no, nx].every((c) => ends(H, c).length === 6 && ends(H, c).every((e) => !e.again) && !again(H, c).length), "any other end isn't tried again (a limit whose end nobody said, neither)", ends(H, nx));
-  const c = await cut(H, "mends", "hello there"), t = ends(H, c)[0]; ok(t.again && row(H, c).stopped?.again === t.again.at, "till then its row have when", [row(H, c), t]);
+  const c = await cut(H, "mends", "hello there"), t = ends(H, c)[0]; ok(t.again && row(H, c).stopped?.again === t.again.at, "its row shows the time until then", [row(H, c), t]);
   await ended(H, c, 2); await sleep(600);
   ok(ends(H, c).length === 2 && ends(H, c)[1].outcome === "completed" && !row(H, c).stopped && /The person had written:\n> hello there/.test(told().at(-1)), "the provider is back: it goes on, once, and that's all", ends(H, c));
   // (what was open beside the chat as they wrote goes with the words: the program that reads them may never have had it)
@@ -83,8 +83,20 @@ await part("the tries, and what the agent is told", async () => {
 });
 await part("what ends it", async () => {
   const H = start("b", { waits: [1500, 1500, 1500] }), boss = agent(H, "boss"), all = {};
+  const fast = agent(H, "fast", "codex");
+  person(H, fast, "reject before start count the violets"); await ended(H, fast, 1);
+  ok(ends(H, fast)[0]?.again, "Codex did not accept the request but a retry is planned", ends(H, fast));
+  person(H, fast, "Go on. Your last turn was cut short."); await ended(H, fast, 2);
+  const input = told().at(-1);
+  ok(input.includes("> reject before start count the violets") && input.includes("Go on. Your last turn") && !H.chats.goesOnAt(fast), "Go on now includes the task even if turn/start failed", input);
+  const wipe = agent(H, "wipe"); down();
+  H.chats.send(wipe, { id: `p${++n}`, text: "read the chart", context: { open: [{ address: "studio:~/chart.md", shown: true }] } });
+  await ended(H, wipe, 1); up();
+  const context = () => JSON.stringify(H.chats.get(wipe).waits ?? null).includes("chart.md");
+  const had = context(); await H.chats.clear(wipe);
+  ok(had && !context(), "clearing an idle chat removes pending file context");
   all.words = await cut(H, "words", "sort the shelf"); person(H, all.words, "good morning"); await ended(H, all.words, 2); let t = told().at(-1);
-  ok(/^\[From this host, not the person's words: your last turn was cut short at .* UTC: the provider was overloaded\. The message below came before you could go on with it\. Its commands may have run.*unless the person's message here says otherwise\.\]\n\ngood morning/.test(t), "the person writes first: their message goes at once, and says before it what was cut short", t);
+  ok(/^\[From this host, not the person's words: your last turn was cut short at .* UTC: the provider was overloaded\. The message below came before you could go on with it\. Its commands may have run.*unless the person's message here says otherwise\.\][\s\S]*> sort the shelf[\s\S]*\n\ngood morning/.test(t), "the person writes first: their message goes at once, and says before it what was cut short", t);
   all.other = await cut(H, "other", "sort the desk"); await send(H, boss, "other", "and mine"); await ended(H, all.other, 2); t = told().at(-1);
   ok(/your last turn was cut short/.test(t) && /Then go on with that work too\.\]/.test(t), "…another agent's too, which changes nothing of it", t);
   const k = agent(H, "counts"); down(); person(H, k, "one"); await ended(H, k, 1); await send(H, boss, "counts", "two"); await ended(H, k, 2); person(H, k, "three"); await ended(H, k, 3); up();
@@ -112,6 +124,12 @@ await part("over a restart", async () => {
   H = start("c", { waits: [1200, 1200] }); ok(H.chats.goesOnAt(c)?.at === t.again.at, "the host starts anew: it still goes on, when it was to"); await ended(H, c, 2); await sleep(1500);
   ok(again(H, c).length === 1 && ends(H, c)[1].outcome === "completed" && log(H, c).find((e) => e.params.again).t >= t.again.at, "…once", ends(H, c)); H.stop();
   H = start("c", { waits: [1200, 1200] }); await sleep(600); ok(again(H, c).length === 1 && !H.chats.goesOnAt(c), "…and another start doesn't do it again");
+  const passed = agent(H, "passed"); down();
+  H.chats.send(passed, { id: "forward", from: "sender", text: "See the attached word", word: [{ link: "message:other/m1", at: Date.now(), now: Date.now(), title: "Test", since: 0, later: [], said: { text: "Paint the bench lilac" } }] });
+  await ended(H, passed, 1); up(); H.stop();
+  H = start("c", { waits: [1200, 1200] }); await ended(H, passed, 2);
+  const given = told().at(-1);
+  ok(given.split("Paint the bench lilac").length === 2 && given.includes("See the attached word") && given.includes("not @sender's words"), "a forwarded request and its origin survive a restart and automatic retry", given);
   const boss = agent(H, "boss"), o = agent(H, "old"); down(); await send(H, boss, "old", "sort the lot"); await ended(H, o, 1); up(); H.stop(); await sleep(1900);
   H = start("c", { waits: [1200], late: 300 }); await sleep(400);
   ok(!again(H, o).length && row(H, o).stopped && !row(H, o).stopped.again, "one long overdue, the computer was off: not taken up, still shown as stopped", row(H, o));

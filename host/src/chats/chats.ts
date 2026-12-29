@@ -1415,8 +1415,7 @@ export class Chats {
     // (one its agent never had, which its sender's host brings again, isn't among them; with nothing else there's nothing to do)
     const turnId = newTurnId(), its = this.workOf(l, end.turn);
     if (!its.given.length && its.lost) { turns.lapse(); this.tidyWaits(l); this.o.onList?.(); return; }
-    const given = givenAgain(its.given.map((m) => ({ text: m.text, person: m.author === "person", from: m.author === "agent" ? `The agent @${m.from} had written (from another agent, not the person)` : m.author !== "person" ? "This host had told you" : m.question !== undefined ? `The person had answered your question ${JSON.stringify(m.question)}` : "The person had written" })));
-    const text = goOnText({ kind: end.kind!, at: end.at, says: end.says, n: end.again.n, of: this.times.waits.length, steps: its.steps, begun: its.n, given: given.text });
+    const text = goOnText({ kind: end.kind!, at: end.at, says: end.says, n: end.again.n, of: this.times.waits.length, steps: its.steps, begun: its.n, given: its.quoted.text });
     const line = { id: `again-${turnId}`, author: "host", text, again: end.turn, ...(its.answering.length ? { answering: its.answering } : {}) };
     try {
       l.append("chat.message", { ...line, turn_id: turnId }, true);
@@ -1424,7 +1423,7 @@ export class Chats {
       this.begun.set(chat, { id: line.id, turn: turnId });
       this.goesOnWith.set(turnId, end.turn);
       this.start(l, [msgOf(line.id, Date.now(), line)], line.id, turnId);
-      this.saysOut(chat, given.out);
+      this.saysOut(chat, its.quoted.out);
     } catch (e) {
       // (not taken: it's tried again, or its end is told)
       this.begun.delete(chat); this.goesOnWith.delete(turnId);
@@ -1442,9 +1441,12 @@ export class Chats {
       else if (method === "chat.message" && its.given.has(String(p.id))) { msgs.delete(String(p.id)); msgs.set(String(p.id), p); }
     }
     const given = [...msgs.values()].map((m) => {
-      return { author: String(m.author), from: String(m.from), text: this.withNote(l, String(m.text), l.waits?.context[String(m.id)]), ...(typeof m.answers === "string" && asked.has(m.answers) ? { question: asked.get(m.answers)! } : {}) };
+      const passed = m.author === "agent" && Array.isArray(m.word) && m.word.length > 0;
+      const text = passed ? msgOf(String(m.id), 0, m).text : String(m.text);
+      return { author: String(m.author), from: String(m.from), passed, text: this.withNote(l, text, l.waits?.context[String(m.id)]), ...(typeof m.answers === "string" && asked.has(m.answers) ? { question: asked.get(m.answers)! } : {}) };
     });
-    return { ...its, given, answering: [...new Set([...msgs.values()].flatMap((m) => (typeof m.answers === "string" && qs.find(m.answers) ? [m.answers] : [])))] };
+    const quoted = givenAgain(given.map((m) => ({ text: m.text, person: m.author === "person", from: m.passed ? "This host had passed on a record and an agent’s message" : m.author === "agent" ? `The agent @${m.from} had written (from another agent, not the person)` : m.author !== "person" ? "This host had told you" : m.question !== undefined ? `The person had answered your question ${JSON.stringify(m.question)}` : "The person had written" })));
+    return { ...its, given, quoted, answering: [...new Set([...msgs.values()].flatMap((m) => (typeof m.answers === "string" && qs.find(m.answers) ? [m.answers] : [])))] };
   }
   /** The person is told that messages were left out of what their agent goes on with. */
   private saysOut(chat: string, n: number) {
@@ -1460,10 +1462,10 @@ export class Chats {
   /** What a restart needs of what waits (a turn that waits for its program, or failed to begin, and what's queued; that its
    *  agent is signed in by now), and of what was steered into the running turn, and no event says (log.ts Waits), as it
    *  is now. Throws if it can't be written. */
-  private keepWaits(l: ConversationLog) {
+  private keepWaits(l: ConversationLog, started: Msg[] = []) {
     const chat = l.meta.id, u = this.ungiven.get(chat), turn = u && !u.failed ? { id: u.turn, ...u.opts } : undefined;
     const goes = this.on.get(chat), on = goes?.turn;
-    const came = [...(goes?.lost ?? goes?.its ?? []), ...(this.steered.get(chat) ?? []), ...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])].flatMap((x) => x.lost ?? [x]).filter((x) => x.context !== undefined);
+    const came = [...started, ...(goes?.lost ?? goes?.its ?? []), ...(this.steered.get(chat) ?? []), ...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])].flatMap((x) => x.lost ?? [x]).filter((x) => x.context !== undefined);
     const keep = Object.entries(l.waits?.context ?? {}).filter(([id]) => this.turnEnds.get(chat)?.needed(id));
     const next = turn || came.length || keep.length || u?.go || on ? { ...(turn ? { turn } : {}), ...(u?.go ? { go: u.turn } : {}), ...(on ? { on } : {}), context: { ...Object.fromEntries(keep), ...Object.fromEntries(came.map((x) => [x.id, x.context])) } } : null;
     if (JSON.stringify(next) !== JSON.stringify(l.waits)) l.saveWaits(next);
@@ -1512,7 +1514,13 @@ export class Chats {
         stopped = by?.by === "person";
         if (event.outcome !== "completed") {
           const kind = endKind((event.ended as Ended | undefined) ?? by, said);
-          const next = live() && !lost && !ungiven ? this.planFor(l, kind, person) : null;
+          let next = live() && !lost && !ungiven ? this.planFor(l, kind, person) : null;
+          // A message that started immediately can have file context only in memory.
+          // Save it before the plan so a restart cannot retry with a different file.
+          if (next && msgs.some((m) => m.context !== undefined)) {
+            try { this.keepWaits(l, msgs); }
+            catch { next = null; }
+          }
           event = { ...event, ...(by ? { ended: (ended = by as Ended) } : {}), kind, ...(next ? { again: next } : {}) };
         }
       }
@@ -1604,13 +1612,17 @@ export class Chats {
     if (fresh) this.freshRuns.set(chat, { ...fresh, session: randomUUID() });
     const notes = fresh || msgs.some((x) => x.command) ? [] : this.notes.get(chat) ?? [];
     const qs = this.questions.get(chat)!, tell = fresh ? "" : notes.map((x) => `\n\n---\n${x}`).join("") + dismissedNote(qs.toTell(msgs.map((x) => x.id)));
+    // A new message can arrive before the retry (including "Go on now"). A provider
+    // can reject turn/start before seeing even the first word. Carry the request too.
+    const prior = left?.kind && !fresh && !msgs.some((x) => x.command) && !this.goesOnWith.has(turnId)
+      ? this.workOf(l, left.turn) : null;
     const make = () => (made = making());
     const making = () => {
       const text = msgs.map((x) => x.text).join("\n\n");
       if (fresh) { let pre = ""; try { pre = this.o.standing?.(l.meta) ?? ""; } catch {} return pre + freshPrompt(fresh, text) + timeNote(l.meta.zone); }
       if (msgs.some((x) => x.command)) return text;
       // (first of all, if its last turn was cut off: who by. Not with a command, which goes as it is: with the turn after)
-      const cut = this.endings.get(chat)?.line(agent, person) || (left?.kind && !this.goesOnWith.has(turnId) ? leftLine({ kind: left.kind, at: left.at }, person) : "");
+      const cut = this.endings.get(chat)?.line(agent, person) || (left?.kind && prior ? leftLine({ kind: left.kind, at: left.at }, person, prior.quoted.text, prior.steps, prior.n) : "");
       this.cutSaid.set(turnId, { line: cut, person });
       const plain = msgs.map((x) => x.lost?.length ? afterUpdateText(x.lost, (y) => this.withNote(l, y.text, y.context)) : this.withNote(l, x.text, x.context)).join("\n\n");
       const tells = tell + timeNote(l.meta.zone);
@@ -1632,6 +1644,7 @@ export class Chats {
     for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
     const mine = t;
     this.running.set(chat, mine); this.its.set(chat, msgs);
+    if (prior?.quoted.out) this.saysOut(chat, prior.quoted.out);
     this.telling.set(chat, (e) => this.running.get(chat) === mine && !over && emit(e));
     this.o.onList?.();
     void mine.done.then((outcome) => {
@@ -1944,6 +1957,7 @@ export class Chats {
     const u = this.ungiven.get(chat), waited = [...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])];
     this.ungiven.delete(chat); this.queued.delete(chat); this.on.delete(chat);
     this.drop(l, waited);
+    this.tidyWaits(l);
     if (u) this.notSent(l, u);
     for (const d of [this.claude, this.codex, this.openModels]) try { d?.drop(chat); } catch {}
     this.o.onList?.();

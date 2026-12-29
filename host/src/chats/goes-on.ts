@@ -36,7 +36,8 @@ export const againOf = (x: unknown): Again | undefined => { const a = x as Again
 
 const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 /** What another turn begins with, when one that was to go on hasn't. */
-export const leftLine = (left: { kind: EndKind; at: number }, person: boolean) => `[From this host, not the person's words: your last turn was cut short at ${utc(left.at)}: ${END_ROW[left.kind]}. The message below came before you could go on with it. ${LOOK} Then go on with that work too${person ? ", unless the person's message here says otherwise" : ""}.]\n\n`;
+export const leftLine = (left: { kind: EndKind; at: number }, person: boolean, given: string, steps: readonly Step[], n: number) => `[From this host, not the person's words: your last turn was cut short at ${utc(left.at)}: ${END_ROW[left.kind]}. The message below came before you could go on with it. ${LOOK} Then go on with that work too${person ? ", unless the person's message here says otherwise" : ""}.]\n`
+  + `${steps.length ? stepLines(steps, n, "that turn") : ""}${given}\n\n[End of the earlier turn. The new message follows.]\n\n`;
 
 /** The first words of the message a turn goes on with (the page knows it by them: host-chats.ts wokenBy). */
 export const GO_ON_HEAD = "[From this host (Sagebrush): your last turn was cut short";
