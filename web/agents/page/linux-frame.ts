@@ -295,7 +295,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { progress.status(s); if (/ · signed in$/.test(s.short)) { ran = true; signedIn(s.short); } signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       // (off: no sign-in is open there any more, nor one to go on with; asked for again, it's a new one)
-      show: (on) => { if (!on) { signsIn(""); signInOpen(""); reopened = false; } show(on); },
+      show: (on) => { if (!on) { signsIn(""); signInOpen(""); } show(on); },
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
       may: () => has && (d.may?.() ?? true),
@@ -549,6 +549,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
       pinPlaces(id);
       const h = ensure(), agent = c.agent;
+      // (a sign-in this turn waits for needs no Retry after it)
+      reopened = false;
       // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
       //  interrupted, and Retry)
       emit({ type: "turn_started" });

@@ -52,7 +52,7 @@ addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.pos
   const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
   p.onmessage = ({ data: { turn: t, steer: s, leave, terminal } }) => {
     // (its terminal asked for: a sign-in that was open as the page was loaded again is open there again, if the test says so)
-    if (terminal) return void fetch("/reopen").then((r) => r.json()).then((to) => { if (to === "none") { p.postMessage({ show: { on: false } }); return void fetch("/signed").then(() => says("Claude Code is signed in", "Claude Code 1.0 · signed in", false)); } if (to === "again") { says("Sign in to Claude Code", "Claude Code: sign in", true); p.postMessage({ show: { on: false } }); return void setTimeout(() => says("Sign in to Claude Code", "Claude Code: sign in", true), 300); } if (to) { const [whose, then = whose] = [].concat(to), done = () => says(then + " is signed in", then + " 1.0 · signed in", false); if (!whose) return done(); says("Sign in to " + whose, whose + ": sign in", true); fetch("/signed").then(done); } });
+    if (terminal) return void fetch("/reopen").then((r) => r.json()).then((to) => { if (to === "none") { return void p.postMessage({ show: { on: false } }); } if (to === "again") { says("Sign in to Claude Code", "Claude Code: sign in", true); p.postMessage({ show: { on: false } }); return void setTimeout(() => says("Sign in to Claude Code", "Claude Code: sign in", true), 300); } if (to) { const [whose, then = whose] = [].concat(to), done = () => says(then + " is signed in", then + " 1.0 · signed in", false); if (!whose) return done(); says("Sign in to " + whose, whose + ": sign in", true); fetch("/signed").then(done); } });
     // (asked to leave: once the test lets it, with the test's answer)
     if (leave) return void fetch("/leave").then((r) => r.json()).then((ok) => p.postMessage({ left: { ok } }), () => {});
     // (what it was given is told to this test first: the page takes the frame away as it hears "off", its requests too)
@@ -791,6 +791,7 @@ try {
     ok("LO-phone-retry", await mark() === "1" && await ev(`!!document.querySelector(".lp-trust:not([hidden])")`), "a sign-in the frame put away and shows again (Retry): it opens again after a reload as the first did", await mark());
     await back("none");
     ok("LO-phone-none", await until(`sessionStorage.getItem("lp-sign-in-open") === null && document.getElementById("host-term").hidden`, 8000), "...no sign-in there to go on with: nothing is left that opens it another time, and the terminal goes", await mark());
+    await newChat(); await say("sign in Claude Code"); await until(`!!document.querySelector(".lp-trust:not([hidden])")`, 5000);
     let1(); await until(`/Claude Code 1\\.0/.test(document.getElementById("lp-term-btn").title)`, 5000); await sleep(200);
     ok("LO-phone-new", !(await ev(`/Press Retry under your message/.test(document.body.innerText)`)), "...and a new sign-in after that, whose turn goes on by itself, asks for no Retry");
     await back(["Claude Code", "Codex"]);
