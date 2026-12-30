@@ -796,6 +796,53 @@ def _sqrt_content(e):
         return sa.sqrt(e)
 
 
+def called(A, args, kw):
+    """A(*args, **kw): the entries at a point."""
+    import _sage_matrix
+    if A._poly is not None and (args or kw) and A._rows and A.ncols():
+        return _sage_matrix._mp()._called(A, args, kw)
+    if A._held() is not None:
+        # (a series at a point; without one, the matrix)
+        return _sage_matrix._sa().matrix([[e(*args, **kw) for e in r] for r in A._rows]) if args or kw else A.__copy__()
+    from _sage_expr import _expr
+    rows = []
+    for r in A._rows:
+        row = []
+        for e in r:
+            x = getattr(_sage_matrix._plain(e), "_value", None)
+            if isinstance(x, (_sage_matrix.Matrix, _sage_matrix._ffmat().FFMatrix)):
+                row.append(_sage_matrix._plain(e))  # (a matrix as an entry is a constant, as in Sage)
+            elif _sage_matrix._is_symbolic_function(e):
+                row.append(e(*args, **kw))
+            else:
+                ex = _expr(e)
+                if args:
+                    names = sorted(ex._names())
+                    row.append(ex.subs(**dict(zip(names, args))) if names else ex)
+                else:
+                    row.append(ex.subs(**kw))
+        rows.append(row)
+    sa = _sage_matrix._sa()
+    try:
+        return _sage_matrix.Matrix(sa.QQ, rows, A.ncols()) if all(Fraction(x) is not None for r in rows for x in r) else _sage_matrix.Matrix(sa.SR, rows, A.ncols())
+    except (TypeError, ValueError):
+        return _sage_matrix.Matrix(sa.SR, rows, A.ncols())
+
+
+def apply_map(A, phi, R):
+    """A.apply_map(phi, R)."""
+    import _sage_matrix
+    if not A.nrows() or not A.ncols():
+        # (as Sage: nothing to map, whatever R is)
+        return A.change_ring(A.base_ring())
+    out, whole = A._out, _sage_matrix._zz_entry
+    rows = [[phi(whole(out(e))) for e in r] for r in A._rows]
+    M = _sage_matrix._sa().matrix(rows) if R is None else _sage_matrix._sa().matrix(R, rows)
+    if A._subdiv is not None:
+        M.subdivide(*[list(p) for p in A._subdiv])
+    return M
+
+
 # ---- maxspin: the span of the vectors v, v A, v A^2, ... so far
 
 def _entry_bytes(x):

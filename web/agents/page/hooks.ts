@@ -49,6 +49,8 @@ export const hooks = {
   entryNode: [] as ((node: HTMLElement, thread: Thread, entry: UserEntry | Turn) => void)[],
   /** After the chat shown is drawn (renderThread), with that chat. */
   threadRender: [] as ((thread: Thread) => void)[],
+  /** more of the chat was drawn above, what's in view kept in its place */
+  drewAbove: [] as (() => void)[],
   /** After the header is drawn (renderHeader), with the chat shown. */
   headerRender: [] as ((thread: Thread) => void)[],
   /** Once, as the page starts, after the composer and its attachments are mounted: the composer's element. */

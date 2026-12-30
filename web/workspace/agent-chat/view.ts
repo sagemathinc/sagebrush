@@ -41,7 +41,7 @@ export interface TurnHooks {
   retry?(turn: Turn, other: boolean, drawn?: unknown): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
-  ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean } | null;
+  ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean; /** its context may be cleared for its agent to go on, with its last messages or not */ afresh?: { why: keyof typeof AFRESH_WHY; go(again: boolean): Promise<void> }; /** its agent can go back to before it; further: to the turn before the one it went back to already */ back?: { further: boolean; go(): Promise<void> } } | null;
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
   /** a turn's node is to be drawn anew (the person pressed what runs in it now, to see it) */
   redraw?(turn: Turn): void;
@@ -55,6 +55,15 @@ export interface TurnHooks {
 }
 
 const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
+/** Why a chat's context may be cleared for its agent to go on. */
+const AFRESH_WHY = {
+  stuck: "The provider refused this chat more than once. Something earlier in it probably sets off its filter, and will again.",
+  filter: "The provider's filter stopped this. If it does so again, something earlier in this chat may set it off.",
+  // (the line above it says all there is)
+  full: "",
+};
+/** …and whether it's given its last messages again, as the person chose: kept as the turn is drawn again. */
+const giveChoice = new WeakMap<Turn, boolean>();
 /** Who ended a turn that didn't complete, where that's known; the person's Stop is said of any, whatever else is. */
 const cutWords = (t: Turn): string => (t.outcome === "completed" ? "" : t.cut?.by === "person" ? "You stopped this turn" : t.cut && t.error?.code !== "host_stopped" ? `Cut off: ${(typeof t.cut.why === "string" && Object.hasOwn(CUT, t.cut.why) && CUT[t.cut.why]) || "it ended early"}` : "");
 
@@ -291,7 +300,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // Leave those words in place without trying to interpret their time zone.
   const stated = /\b(?:resets?|try again (?:at|on|in))\b[^\n]{0,40}\b\d{1,2}(?::[0-5]\d|\s*(?:am|pm)\b)/i.test(turn.error?.message ?? "");
   const limit = stated || (at === undefined && end?.kind !== "limit") ? "" : reset
-    ? `The limit resets on ${reset.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${reset.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+    ? `The limit resets ${at! - Date.now() > 60_000 ? againAt(at!) : `on ${reset.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${reset.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`}.`
     : "The reset time is unknown.";
   const goesOnLine = why || limit || when ? `<div class="status">${esc([why, limit, when].filter(Boolean).join(" "))}</div>` : "";
   // (its credit is used up: the page of OpenRouter's that helps, whether or not this turn can be tried again)
@@ -304,7 +313,17 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (also where the provider refuses every message: with another key it may not)
   const key = failed && !turn.retried && turn.error?.code === "key_refused" && h.newKey ? `<button type="button" class="retry" data-retry="key">Replace key…</button> ` : "";
   const ways = `${goOnLine}${rt && turn.error?.signIn && h.signIn && !rt.says ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}${key}${same}${dontLine}${other} ${help}`.trim();
-  const retryLine = goesOnLine + (same && rt?.says ? `<div class="status retry-says">${esc(rt.says)}</div>` : "") + (ways ? `<div class="retry-row">${ways}</div>` : "") + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
+  const afresh = turn.outcome && !turn.retried ? end?.afresh : undefined;
+  const goBack = turn.outcome && !turn.retried ? end?.back : undefined;
+  // (what its agent can do about its context stands in the row with the other buttons, what it does under them; where it can
+  //  go back, clearing is in a fold)
+  const back = goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
+  const clear = afresh ? `<button type="button" class="retry" data-afresh>Clear context and go on</button> ` : "";
+  const first = back || clear, row = first || ways ? `<div class="retry-row">${first}${ways}</div>` : "";
+  const cleared = afresh ? `<label><input type="checkbox"${giveChoice.get(turn) ?? afresh.why === "full" ? " checked" : ""}> Give it the last message again</label><small>The chat stays here for you. Its agent forgets it, and starts again from its instructions, its notes and its files.</small>` : "";
+  const does = !back ? cleared : `<small>Going back, the agent forgets what came after, and keeps the rest. The chat stays here for you, and files stay as they are.</small>${clear ? `<details data-k="afresh"><summary>Or clear its context</summary>${clear}${cleared}</details>` : ""}`;
+  const reason = first ? AFRESH_WHY[afresh?.why ?? "filter"] : "";
+  const retryLine = goesOnLine + (same && rt?.says ? `<div class="status retry-says">${esc(rt.says)}</div>` : "") + (first ? `<div class="turn-afresh">${reason && `<p>${reason}</p>`}${row}${does}</div>` : row) + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -319,7 +338,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
   if (h.next) parts.unshift(answersWhich(thread, turn));
-  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
+  div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${turn.above ? `<div class="status above">Earlier steps of this turn load as you scroll up.</div>` : ""}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");
   if (h.next) keepDetails(div, scope);
   if (h.next && going) keepNow(div, turn, scope, now, h);
@@ -336,6 +355,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
+  const giveAgain = div.querySelector<HTMLInputElement>(".turn-afresh input");
+  if (giveAgain) giveAgain.onchange = () => { giveChoice.set(turn, giveAgain.checked); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-back]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goBack!.go().finally(() => { b.disabled = false; }); } };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-afresh]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void afresh!.go(giveAgain!.checked).finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) resume!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other", b.dataset.drawn === undefined ? undefined : JSON.parse(b.dataset.drawn)); };
@@ -438,7 +461,7 @@ function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string[], h: 
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
-const leaves = (t: ToolCall) => !!t.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+const leaves = (t: ToolCall) => !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
@@ -556,8 +579,9 @@ export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = fa
   const meta = [stopped ? "stopped" : t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
-  const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
-  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
+  // (what isn't here is asked for as the row is opened (page/left-out.ts); the first letters of a long code are for its line)
+  const input = t.left?.in ? "" : ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
+  const body = input + (t.left ? `<p class="left-out" data-call="${esc(String(t.call))}" data-seqs="${[t.left.in, t.left.out].filter(Boolean).join()}">Loading…</p>` : t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (the classic view: open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" && !next ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }

@@ -141,7 +141,7 @@ No agent can write such a block. Each line of what anybody wrote stands after `>
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.
-- 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
+- 30 messages a minute per sender, or 2,500 a day from one agent to another (each direction counted on its own), stops it. From another host come at most 10,000 a day, or what the person sets on the host's page (`messages.limit`; a quarter of that per pair, where it is more). At 80 % of it, and when it is full, the project's coordinator and the person are told.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
 - A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. After Stop dropped the first, it's a new message.
 - What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a name or a tag.

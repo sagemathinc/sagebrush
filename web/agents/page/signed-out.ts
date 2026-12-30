@@ -1,7 +1,8 @@
 // The Agents page (web/agents/page.ts): nobody is signed in here any more, and this browser's computers are an account's.
 // Their chats are hidden then (hostlink/sign-out.ts hostsHidden: no list, title, preview, text or search of them, in any
 // tab, and none is connected), and nothing is deleted: the same account signed in again has them all back, another one's
-// sign-in deletes them, as ever. No answer from the site hides nothing.
+// sign-in deletes them, but for the drafts, typed answers and sent messages that say whose they are: they wait for that
+// account; they go after 30 days, at the next write. No answer from the site hides nothing.
 // - Noticed as a computer's connection is refused for want of a sign-in, as the page is looked at again or the network is
 //   back, while the person uses it (asked every two minutes at most: never by itself, for a question is the account's
 //   activity), and at once when another tab of this browser has noticed.
@@ -35,7 +36,7 @@ import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 /** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
- *  words themselves where they're kept (unsent.ts). Another account's are neither shown nor kept. */
+ *  words themselves where they're kept (unsent.ts). Another account's aren't shown. */
 const TEXT_KEY = "sb-signed-out-text";
 const EVERY_MS = 120_000, SOON_MS = 5000, HUSH_MS = 2000;
 const text = {

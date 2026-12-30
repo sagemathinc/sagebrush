@@ -164,6 +164,7 @@ try {
   await mouse(`${B}.b-post`);
   await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
   ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");
+  ok("G-board-once", await ev(`!document.querySelector("#board-page .b-main .whom")?.checkVisibility()`), "no second choice of recipients for a post to every host");
   for (const [q, v] of [['[aria-label="Title"]', "Quiet hours"], ["textarea", "No restarts after nine"]]) { await ev(`(document.querySelector(${JSON.stringify(`${B}.b-main ${q}`)}).focus(), true)`); await send("Input.insertText", { text: v }); }
   await ev(`([...document.querySelectorAll("#board-page .b-main button")].find((b) => b.textContent === "Post").setAttribute("data-t", "post"), true)`);
   // (the hosts don't say yet who has it)

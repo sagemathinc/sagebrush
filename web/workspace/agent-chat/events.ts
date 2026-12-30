@@ -22,10 +22,11 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "text_delta"; message: string; revision: number; text: string; attached?: string[] }
   | { type: "message_truncated"; message: string; revision: number }
   | { type: "thinking_delta"; text: string }
-  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string }
+  // (`input_left`, and `body_left` and `diff_left` of its end: so long is what a host left out of it, chat.events in short)
+  | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string; input_left?: number }
   | { type: "tool_output"; call: string; text: string }
   | {
-      type: "tool_call_finished";
+      type: "tool_call_finished"; body_left?: number; diff_left?: number;
       call: string;
       status: string;
       summary?: string;
@@ -36,7 +37,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
-  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
+  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; body_left?: number; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
   | { type: "turn_usage"; subscription?: Turn["subscription"]; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
@@ -112,7 +113,8 @@ export interface UserEntry {
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
   //  ("woken": a message of its host's own, which a watch, a sensor or a schedule there made: what started the turn after it;
   //  "notice": what its host tells the person, and its agent doesn't have)
-  marker?: "context-cleared" | "agent-switched" | "woken" | "notice";
+  //  ("context-back": its agent's context is that of an earlier turn's end from here on)
+  marker?: "context-cleared" | "context-back" | "agent-switched" | "woken" | "notice";
   /** (woken) a new session answers it, not the chat's agent */
   fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
@@ -139,6 +141,8 @@ export interface ToolCall {
   body_cut?: boolean;
   duration_ms?: number;
   diff?: { path: string; before: string; after: string };
+  /** what isn't here of what it was given and gave (a host's chat.events in short): the events that have it whole */
+  left?: { in?: number; out?: number; diff?: true };
   /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
   saved?: string[];
 }
@@ -176,6 +180,8 @@ export interface Artifact {
   seq?: number;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
+  /** its text isn't here: the number of the event that has it (HostChats.fill) */
+  left?: number;
   /** the number of the event with which its agent last opened it for the person */
   opened?: number;
   /** a file of a host's, by its whole path there, till the page has put it in its place (page/host-agents.ts) */
@@ -231,6 +237,8 @@ export interface Turn {
   // (what the agent said of this turn with turn_meta (the Turns view's subject and priority); only ever on a turn, the
   //  agent's own, never on a person's message; absent until it says so)
   meta?: TurnMeta;
+  /** (a host's chat of which only the end is here) it began before what's here: some of it is missing */
+  above?: true;
   started: number;
   finished?: number;
   // set for a turn of an agent on the person's computer (else the scripted demo's)
@@ -525,7 +533,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
     case "tool_call_started": {
       const input = toolInput(e.tool, e.name, e.input);
-      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary, e.tool), ...(input !== undefined ? { input } : {}), status: "running", output: "" });
+      put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary, e.tool), ...(input !== undefined ? { input } : {}), ...(input !== undefined && e.input_left !== undefined ? { left: { in: e.seq } } : {}), status: "running", output: "" });
       // (a call started again under the same id (an agent's retry) is a part again, as always; the next UI draws its one
       //  row, where it first came: view.ts)
       turn.parts.push({ kind: "tool", call: e.call });
@@ -545,6 +553,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      if (e.body_left !== undefined || e.diff_left !== undefined) tool.left = { ...tool.left, out: e.seq, ...(e.diff_left !== undefined ? { diff: true as const } : {}) };
       if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);
       break;
     }
@@ -558,12 +567,12 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       const existing = thread.artifacts.find((a) => a.id === e.id);
       // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
       //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}), ...(e.open === true ? { opened: e.seq } : {}) };
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}), ...(e.open === true ? { opened: e.seq } : {}), ...(e.body_left ? { left: e.seq } : {}) };
       // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
       const personOpened = !!existing && !existing.turn_id;
       // (a host's, written again: said as its host names it, so put in its place anew (page/host-agents.ts))
       if (existing && e.id.startsWith("host:")) delete existing.location;
-      if (existing) Object.assign(existing, value);
+      if (existing) { delete existing.left; Object.assign(existing, value); }
       if (personOpened && !turn.parts.some((p) => p.kind === "artifact" && p.id === e.id)) turn.parts.push({ kind: "artifact", id: e.id });
       if (!existing) {
         thread.artifacts.push(value);

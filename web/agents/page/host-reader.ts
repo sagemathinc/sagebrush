@@ -4,15 +4,15 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { merge, movedIn, type FileMark } from "../../workspace/hostlink/open-files";
-import { HOST_READER } from "../../workspace/hostlink/sign-out";
+import { HOST_READER, notOthers, withWhose } from "../../workspace/hostlink/sign-out";
 
 /** `base`: the marks as `page` last read or kept them; `mine`: as it left them; `files`: those open beside the chat, if not kept yet */
 export type LeftMarks = { host: string; chat: string; page: string; base: ReaderState; mine: ReaderState; files?: FileMark[] };
 const MAX = 50;
 const read = (): LeftMarks[] => {
-  try { const v = JSON.parse(localStorage.getItem(HOST_READER) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x?.host === "string" && typeof x.chat === "string") : []; } catch { return []; }
+  try { const v = JSON.parse(localStorage.getItem(HOST_READER) ?? "[]"); return Array.isArray(v) ? v.filter((x) => notOthers(x) && typeof x?.host === "string" && typeof x.chat === "string") : []; } catch { return []; }
 };
-const write = (l: LeftMarks[]) => { try { if (l.length) localStorage.setItem(HOST_READER, JSON.stringify(l.slice(-MAX))); else localStorage.removeItem(HOST_READER); } catch {} };
+const write = (l: LeftMarks[]) => { try { if (l.length) localStorage.setItem(HOST_READER, JSON.stringify(l.slice(-MAX).map(withWhose))); else localStorage.removeItem(HOST_READER); } catch {} };
 
 export function leaveMarks(l: LeftMarks[]) { if (l.length) write([...read(), ...l]); }
 /** A chat's marks with those left for it, which are here no more. */
