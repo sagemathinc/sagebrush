@@ -611,11 +611,12 @@ function listed(l: Live) {
   //  tab may have heard of it first. So the host is asked again before anything of one is let go, and it's in the kept
   //  list till then)
   const there = new Set(l.chats.chats.map((c) => c.id)), was = new Map((Array.isArray(had) ? had : []).filter((c) => typeof c?.id === "string").map((c) => [c.id, c]));
-  // (one that was archived isn't gone: nothing kept of it here goes, and it's in the kept list, marked)
+  // (one that was archived isn't gone: nothing kept of it here goes, and it's in the kept list, marked. Another tab may have
+  //  marked it there before this one heard: from this one it goes now)
   const off = new Set(l.chats.archived.map((c) => c.id));
-  const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c) && !(off.has(c) && was.get(c)?.archived !== undefined));
+  const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c) && !(off.has(c) && !l.known.has(c) && was.get(c)?.archived !== undefined));
   l.known = there;
-  for (const c of left) writeAnswers(c);
+  for (const c of [...left, ...off]) writeAnswers(c);
   for (const c of off) l.doubted.delete(c);
   // (a host from before archiving, put back: it can't say of one that it's archived, so what isn't in its list may be. What
   //  the person wrote for it stays, and so its place in the kept list)

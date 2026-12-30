@@ -176,6 +176,17 @@ try {
   await click(out(A)); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}"`, 15000);
   await openAsk().catch(() => {});
   ok("HA-answer", quick && await seen(`/green, I think/.test(${text("#ask-drawer")})`, 5000), "an answer typed a moment before another browser archived the chat is in its box again, back out", [quick, answer, await ev(text("#ask-drawer"))]);
+  // (another tab of this browser hears of it first, and has written it into the list they share: this is what it writes)
+  await press("#ask-drawer .ask .ask-ed"); await until(`document.querySelector("#ask-drawer .ask").contains(document.activeElement)`, 5000);
+  await ev(`(() => { const k = "sb-host-chat-lists-v1", l = JSON.parse(localStorage.getItem(k)); for (const c of l[${JSON.stringify(ID)}]) if (c.id === "${A}") c.archived = Date.now(); localStorage.setItem(k, JSON.stringify(l)); })()`);
+  await send("Input.insertText", { text: "teal" });
+  const quick2 = await ev(`!(localStorage.getItem("sb-host-answers-v1") ?? "").includes("teal")`);
+  await H.chats.archive(A);
+  await until(`!!document.querySelector(${JSON.stringify(out(A))})`); await sleep(500);
+  const answer2 = await ev(`localStorage.getItem("sb-host-answers-v1")`);
+  await click(out(A)); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}"`, 15000);
+  await openAsk().catch(() => {});
+  ok("HA-answer-tabs", quick2 && await seen(`/teal/.test(${text("#ask-drawer")})`, 5000), "…also where another tab of this browser heard of it first", [quick2, answer2, await ev(text("#ask-drawer"))]);
 
   // ---- another browser archives the chat that's shown
   await H.chats.archive(A);
