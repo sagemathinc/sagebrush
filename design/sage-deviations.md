@@ -1747,7 +1747,7 @@ isn't. $0^0$ is 1 and $0^w$ is 0 for a $w$ whose real part is positive.
 |---|---|---|
 | `1/CC(0)`, `CC(0)^-1`, `CDF(0)^RDF(-2)` | `NaN + NaN*I`, `NaN + NaN*I`, `0.0` | `+infinity + NaN*I` |
 | `CC(0)^CC(0)`, `CC(0)^(1/2)` | `NaN + NaN*I` | `1.00000000000000`, `0.000000000000000` |
-| `CDF(0)^CDF(-2)`, `CDF(oo)^CDF(0)`, `CDF(oo)^CDF(2)`, `CDF(float('nan'))^CDF(0)`, and the same with a Python float as base and an element of `QuadraticField(-1)` as exponent | `0.0`, `NaN + NaN*I`, `NaN + NaN*I`, `NaN + NaN*I` (Sage 10.9, both ways) | `+infinity + NaN*I`, `1.0`, `+infinity`, `1.0`; pinned by `sage-tests/test_nf_float_base_dev.sage` |
+| `CDF(0)^CDF(-2)`, `CDF(oo)^CDF(0)`, `CDF(oo)^CDF(2)`, `CDF(float('nan'))^CDF(0)`, and the same with a Python float as base and an element of `QuadraticField(-1)` as exponent | `0.0` (reported as sagemath/sage#43496; same in 10.9, 11.0 and 11.1.beta1), `NaN + NaN*I`, `NaN + NaN*I`, `NaN + NaN*I` (Sage 10.9, both ways) | `+infinity + NaN*I`, `1.0`, `+infinity`, `1.0`; pinned by `sage-tests/test_nf_float_base_dev.sage` |
 | `CC(1, 2)/CC(oo)`, `CC(oo).sech()` | `NaN + NaN*I` | `0.000000000000000` |
 | `CC(oo)^2`, `CC(oo).exp()` | `+infinity + NaN*I` | `+infinity` |
 | `CC(1, oo).sqrt()` | `+infinity + NaN*I` | `+infinity + +infinity*I` |
