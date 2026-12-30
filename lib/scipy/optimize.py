@@ -24,6 +24,13 @@ ridder's steps follow its scipy/optimize/Zeros.  The
 assignment solver follows Crouse (2016) with SciPy's tie order.  What is not
 ported (other methods, sparse differences) raises
 NotImplementedError, never a plausible answer.
+
+SciPy's _optimize.py has this notice at its head:
+
+    optimize.py module by Travis E. Oliphant
+
+    You may copy and use this module as you see fit with no
+    guarantee implied provided you keep this notice in all copies.
 """
 import functools
 import sys
