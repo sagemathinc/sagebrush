@@ -1,0 +1,22 @@
+{
+ "engine/algo-simplicial-simplicial/src/complex.rs :: levels :: if top >= 64 || (1u64 << top) - 1 > limit { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/complex.rs :: levels :: let limit = ctx.limits.max_faces; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/complex.rs :: levels :: let n = if by_boundary { here + above } else { direct.unwrap_or(u64::MAX) }; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/complex.rs :: levels :: return Err(Error::TooManyFaces { limit }); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ }
+}

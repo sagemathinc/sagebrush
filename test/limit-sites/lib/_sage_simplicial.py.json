@@ -1,0 +1,107 @@
+{
+ "lib/_sage_simplicial.py :: SimplicialComplex :: facets = maximal_faces #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: def __init__(self, maximal_faces=None, from_characteristic_function=None, maximality_check=True, sort_facets=None, #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: elif not isinstance(maximal_faces, (list, tuple, set, frozenset)) and hasattr(maximal_faces, \"_simplicial_\"): #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: faces = list(maximal_faces) #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: if isinstance(maximal_faces, SimplicialComplex): #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: if maximal_faces is None: #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: if maximal_faces is not None: #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: maximal_faces = [] #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: maximal_faces = _hereditary(*from_characteristic_function) #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: maximal_faces = maximal_faces._simplicial_()._facets #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: maximal_faces, order = maximal_faces._facets, maximal_faces._vertices #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: raise ValueError(\"give the maximal faces or a characteristic function, not both\") #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.__init__ :: self._set_facets(_outermost(sets) if maximality_check else list(dict.fromkeys(sets)), order) #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex._homology :: raise NotImplementedError(\"homology is computed over the integers or a field, not over %s\" % base_ring) #0": {
+  "class": "coverage",
+  "owner": "simplicial complexes",
+  "reason": "a part of the subject that is not written yet, said in words"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.bigraded_betti_numbers :: raise NotImplementedError(\"bigraded_betti_numbers(verbose=True) is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "simplicial complexes",
+  "reason": "a part of the subject that is not written yet, said in words"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.homology :: raise NotImplementedError(\"algorithm not recognized\") #0": {
+  "class": "coverage",
+  "owner": "simplicial complexes",
+  "reason": "a part of the subject that is not written yet, said in words"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.fundamental_group :: raise NotImplementedError(\"the fundamental group of a simplicial complex is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "simplicial complexes",
+  "reason": "a part of the subject that is not written yet, said in words"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.homology :: raise NotImplementedError(\"generators of homology groups are not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "simplicial complexes",
+  "reason": "a part of the subject that is not written yet, said in words"
+ },
+ "lib/_sage_simplicial.py :: SimplicialComplex.maximal_faces :: def maximal_faces(self): #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: _Catalogue.RealProjectiveSpace :: return SimplicialComplex([[_sa().Integer(order[s]) for s in f] for f in facets], maximality_check=False, immutable=True) #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "lib/_sage_simplicial.py :: _Catalogue._not_yet.refuse :: raise NotImplementedError(\"simplicial_complexes.%s is not supported yet\" % name) #0": {
+  "class": "coverage",
+  "owner": "simplicial complexes",
+  "reason": "a part of the subject that is not written yet, said in words"
+ }
+}

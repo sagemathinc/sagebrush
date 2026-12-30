@@ -2098,6 +2098,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-simplicial"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-simplicial-simplicial",
+]
+
+[[package]]
+name = "sagebrush-algos-simplicial-simplicial"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-smooth"
 version = "0.1.0"
 dependencies = [

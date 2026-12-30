@@ -1,0 +1,17 @@
+{
+ "engine/algo-simplicial-simplicial/src/ops.rs :: join :: let n = u64::try_from(n).unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/ops.rs :: product :: let limit = ctx.limits.max_faces; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/ops.rs :: product :: n = paths.and_then(|p| n.checked_add(p)).ok_or(Error::TooManyFaces { limit })?; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ }
+}

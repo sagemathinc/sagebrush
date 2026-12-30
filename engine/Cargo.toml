@@ -307,6 +307,9 @@ members = [
     "algos-shapes",
     # signal
     "algos-signal",
+    # simplicial
+    "algos-simplicial",
+    "algo-simplicial-simplicial",
     # smooth
     "algos-smooth",
     # solvers

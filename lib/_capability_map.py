@@ -33,6 +33,7 @@ SAGE_AREAS = [
     ("_sage_crystals", "crystals and tableaux", "crystal"),
     ("_sage_graph", "graphs", "edges"),
     ("_sage_sandpile", "sandpiles", "sandpile"),
+    ("_sage_simplicial", "simplicial complexes and their homology", "simplicial"),
     ("_sage_polyhedra", "polyhedra and polytopes", "polyhedron"),
     ("_sage_coding", "coding theory", "code"),
     ("_sage_manifolds", "manifolds and differential geometry", "manifold"),

@@ -1,0 +1,42 @@
+{
+ "engine/algo-simplicial-simplicial/src/modp.rs :: echelon :: if cols.len() < rank_max || m.rows != n { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: echelon :: let mut cols = ctx.vec(rank_max)?; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: echelon :: let rank_max = m.rows.min(n); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: elimination :: let mut ctx = Ctx::new(crate::Limits::default(), &mut no); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: field_arithmetic :: for n in [2u64, 3, 5, 7, 65_537, (1 << 61) - 1, u64::MAX - 58] { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: primes :: for n in [(1 << 61) - 1, u64::MAX - 58, 4_294_967_291] { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: primes :: for n in [2047, 1_373_653, 25_326_001, 3_215_031_751, 4_294_967_291 * 4_294_967_291, u64::MAX, 1 << 63] { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/modp.rs :: primes :: let mut ctx = Ctx::new(crate::Limits::default(), &mut no); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "engine/algo-simplicial-simplicial/src/smith.rs :: against_minors :: let modulus = want.iter().fold(Nat::from(u64::MAX), |m, t| m.mul(t)).mul(&Nat::from(720_720)); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: against_minors :: let mut ctx = Ctx::new(Limits::default(), &mut no); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: diagonal_blocks :: let mut ctx = Ctx::new(Limits::default(), &mut no); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: hadamard_bounds :: let mut ctx = Ctx::new(Limits::default(), &mut no); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: large_entries_and_large_factors :: let mut ctx = Ctx::new(Limits::default(), &mut no); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: minor_bits :: let mut best = u64::MAX; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: minor_bits :: u128::MAX => 156, #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/src/smith.rs :: swap_cols :: use crate::Limits; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ }
+}

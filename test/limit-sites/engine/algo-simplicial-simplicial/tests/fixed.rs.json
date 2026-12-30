@@ -1,0 +1,72 @@
+{
+ "engine/algo-simplicial-simplicial/tests/fixed.rs ::  :: use simplicial::{is_prime, Coeff, Collapse, Complex, Ctx, Error, Group, Homology, Limits, Nat, SparseMatrix}; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: (Error::MemoryLimit { limit: 9 }, \"more than 9 words of memory needed\"), #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: (Error::TooLarge, \"a count exceeds 2^32 - 1\"), #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: (Error::TooManyFaces { limit: 8 }, \"more than 8 faces\"), #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: assert_eq!(Limits::default(), Limits { max_faces: 5_000_000, max_words: 134_217_728 }); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: fn limits_account_and_messages() { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: let mut c = Ctx::new(Limits::default(), &mut count); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: limits_account_and_messages :: let mut c = Ctx::new(Limits::default(), &mut count); #1": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: product_and_the_face_limit :: assert_eq!(irr.join(&l, &mut c), Err(Error::TooManyFaces { limit: 0 })); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: product_and_the_face_limit :: assert_eq!(point.product(&point, &mut c), Err(Error::TooManyFaces { limit: 0 })); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: product_and_the_face_limit :: fn product_and_the_face_limit() { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: product_and_the_face_limit :: let mut c = Ctx::new(Limits { max_faces: 0, ..Limits::default() }, &mut never); #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: published_groups :: for p in [2, 3, u64::MAX - 58] { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algo-simplicial-simplicial/tests/fixed.rs :: with :: f(&mut Ctx::new(Limits::default(), &mut never)) #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ }
+}

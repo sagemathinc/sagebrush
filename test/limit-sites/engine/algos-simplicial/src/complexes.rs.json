@@ -1,0 +1,22 @@
+{
+ "engine/algos-simplicial/src/complexes.rs ::  :: use simplicial::{Coeff, Complex, Ctx, Error, Limits}; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-simplicial/src/complexes.rs :: grown :: Err(e @ (Error::MemoryLimit { .. } | Error::OutOfMemory)) => { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-simplicial/src/complexes.rs :: grown :: let limits = Limits { max_faces: u64::MAX, max_words: words as u64 }; #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ },
+ "engine/algos-simplicial/src/complexes.rs :: grown :: match f(&mut Ctx::new(limits, &mut stop)) { #0": {
+  "class": "none",
+  "owner": "simplicial complexes",
+  "reason": "32-bit vertex and face numbers (more than one WebAssembly array holds), memory asked of the host step by step, maximal faces, and tests; no cap of ours on a computation"
+ }
+}

@@ -2498,6 +2498,8 @@ shapes: nothing.
 
 signal: nothing.
 
+simplicial: nothing.
+
 smooth: nothing.
 
 solvers:

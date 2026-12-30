@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-simplicial-simplicial"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Finite simplicial complexes and their exact homology over Z and Z/p (clean-room)"
+
+[lib]
+name = "simplicial"
+
+[lints]
+workspace = true
