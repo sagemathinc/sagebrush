@@ -438,6 +438,30 @@ try {
     const told = await said("/Not put back/");
     ok("SF-delete-undo-same", told && (await settled(["first", null], "/kept.txt", "/u.txt")), "a delete's Undo, another file under that name in the Trash since: that one is left there, said", [await toastText(), await state("/kept.txt", "/u.txt")]);
   });
+  // (Ctrl+Z in the list, right after: what the notice's Undo does; never the browser's own, in an editor of the page)
+  await part("SF-undo-key", async () => {
+    const Z = ["z", { code: "KeyZ", vk: 90, modifiers: 2 }];
+    await make("/z.txt", "first"); await rowSoon("/z.txt");
+    await ev(`(() => { const t = Object.assign(document.createElement("textarea"), { id: "typed-beside" }); document.body.append(t); t.focus(); return true; })()`);
+    await send("Input.insertText", { text: "typed" });
+    const beside = () => ev(`document.querySelector("#typed-beside").value`), back = () => soon(`${REG}.list('/').then((es) => es.some((e) => e.path === '/z.txt'))`), gone = () => soon(`${REG}.list('/').then((es) => !es.some((e) => e.path === '/z.txt'))`);
+    await rightClick(row("/z.txt")); await pick("Delete"); const went = await gone(); await said("/moved to .* Trash/");
+    await press(...Z); const one = await back(), text1 = await beside();
+    ok("SF-undo-key-menu", went && one && text1 === "typed", "deleted by its menu, then Ctrl+Z: the file is back, and nothing typed elsewhere is undone", { went, one, text1 });
+    await rowSoon("/z.txt"); await focused(row("/z.txt")); await press(...DEL); const went2 = await gone(); await said("/moved to .* Trash/");
+    await press(...Z); const two = await back(); await said("/Put back/"); await press(...Z); await sleep(300); const text2 = await beside();
+    ok("SF-undo-key", went2 && two && text2 === "typed", "deleted with the Delete key, then Ctrl+Z: back; and once more, with nothing left to undo here: nothing happens", { went2, two, text2 });
+    await rowSoon("/z.txt"); await focused(row("/z.txt")); await press("F2", { vk: 113 }); await typeName("z2"); await said("/Renamed z\\.txt/");
+    await press(...Z); const named = await back();
+    ok("SF-undo-key-rename", named && (await beside()) === "typed", "renamed, then Ctrl+Z: it has its name again", { named });
+    // (its notice closed with ✕: over with it)
+    await rowSoon("/z.txt"); await ev(`${REG}["mk" + "dir"]('/zz').then(() => true)`); await rowSoon("/zz");
+    await ev(`(() => { const a = ${row("/z.txt")}, b = ${row("/zz")}, dt = new DataTransfer(); a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt })); for (const t of ['dragenter', 'dragover', 'drop']) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })); a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return true; })()`);
+    const moved = await said("/Moved z\\.txt to zz/"); await ev(`(document.querySelector('#toast .toast-x').click(), true)`);
+    await focused(row("/zz")); await press(...Z); await sleep(1000);
+    ok("SF-undo-key-closed", moved && (await settled([null, "first"], "/z.txt", "/zz/z.txt")), "moved, the notice closed with its ✕, then Ctrl+Z: it stays where it was moved to", [moved, await toastText(), await state("/z.txt", "/zz/z.txt")]);
+    await ev(`(document.querySelector("#typed-beside").remove(), true)`);
+  });
   await part("SF-delete-partly", async () => {
     await ev(`(${m}.put('/p1.txt', '1'), ${m}.put('/p2.txt', '2'), ${m}.trashFails = '/p2.txt', ${m}.tell(), true)`);
     await rowSoon("/p2.txt", M);
