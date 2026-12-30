@@ -13,7 +13,9 @@
 //     it; the sender's host writes the line, in its own words. What it's told is data: of a message that it didn't send there, or
 //     that is over, it says nothing. A host too old to tell is known by its answers (`old`), and the sender is told so.
 //   - An agent is known here by its conversation, or as its host names it for this one (`is`): a new name changes nothing.
-// Kept in <host>/messages/ends.json. Nothing here says that an agent did, or didn't do, its work: only what the host saw.
+// Kept in <host>/messages/ends.json (where that one was written by a host that was never released, with other fields under the same
+// version, it's read once, left as it is, and gone on with in ends-2.json). Nothing here says that an agent did, or didn't do, its work: only what the host saw.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { END_ROW, type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
 import type { AgentState } from "../chats/chats.ts";
@@ -51,6 +53,14 @@ export const ENDS_STATE: StateFormat<State> = {
     if (!d.out.every((x: any) => obj(x) && S(x.host) && N(x.at) && obj(x.end) && Array.isArray(x.end.ids)) || !d.unsure.every(S) || d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every(S))) throw new Error("bad news");
     if (!Object.values(d.owed).every((l: any) => Array.isArray(l) && l.every((x: any) => obj(x) && S(x.chat) && N(x.at)))) throw new Error("bad messages without an answer");
     return d as State;
+  },
+};
+/** The same as a host wrote it that was never released: version 1 too, with news of projects among it. */
+const ENDS_BEFORE: StateFormat<State> = {
+  name: ENDS_STATE.name, version: 1, initial: ENDS_STATE.initial,
+  check: (d: any) => {
+    if (!obj(d) || !["asked", "due", "out", "box", "had"].every((k) => Array.isArray(d[k])) || !obj(d.noted)) throw new Error("not {asked, due, out, box, had, noted, owed}");
+    return ENDS_STATE.check!({ asked: d.asked, due: d.due, out: d.out.filter((x: any) => !obj(x) || !obj(x.news)), owed: d.owed, unsure: [] });
   },
 };
 
@@ -128,11 +138,21 @@ export type EndsOptions = {
 export type Ends = ReturnType<typeof openEnds>;
 
 export function openEnds(o: EndsOptions) {
-  const now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, ...o.times }, path = join(o.dir, "ends.json");
-  let st: State = ENDS_STATE.initial(), stopped = false, writable = true;
+  const now = o.now ?? Date.now, log = o.log ?? (() => {}), T = { tick: 15_000, off: 15 * 60_000, ...o.times }, first = join(o.dir, "ends.json"), second = join(o.dir, "ends-2.json");
+  let st: State = ENDS_STATE.initial(), stopped = false, writable = true, path = existsSync(second) ? second : first;
   openFolder(o.dir, log);
   // (a file this host can't read is left as it is: this host tells what it sees from now on, and writes nothing over it)
-  try { st = readState(path, ENDS_STATE); } catch (e) { writable = false; log(`[messages] who waits for whom can't be read (${(e as Error).message}): begun afresh, the file left as it is`); }
+  try { st = readState(path, ENDS_STATE); } catch (e) {
+    try {
+      if (path === second) throw e;
+      const was = readState(first, ENDS_BEFORE);
+      // (no host may have looked at that file for a while: whether what ended well since was answered isn't known, so nothing is said of it)
+      const open = (chat: string, id: string) => { const f = o.chats.fateOf(chat, id); return !(f?.is === "ended" && !f.end.kind); }, next = { ...was, asked: was.asked.filter((x) => x.to === undefined || open(x.to, x.id)), due: was.due.filter((x) => open(x.chat, x.id)) };
+      writeState(second, ENDS_STATE, next);
+      st = next; path = second;
+      log("[messages] who waits for whom was read from an older kind of ends.json, and is kept in ends-2.json from now on");
+    } catch { writable = false; log(`[messages] who waits for whom can't be read (${(e as Error).message}): begun afresh, the file left as it is`); }
+  }
   const commit = (s: Partial<State>) => { if (stopped) throw new Error("this host is stopping"); const next = { ...st, ...s }; if (writable) writeState(path, ENDS_STATE, next); st = next; arm(); };
   const clean = (s: string) => scrubCredentials(s, o.known?.() ?? []), place = (h: string) => o.place?.(h) ?? "another host";
   /** What is said beside something that's done already must not undo it: tried now, and said in the log. */
