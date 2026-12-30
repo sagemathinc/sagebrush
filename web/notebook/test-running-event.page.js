@@ -934,7 +934,7 @@ async function leftDuringRunAll(w, make, action, missedTag = false) {
         while (!(await navigator.locks.query()).pending.some((l) => l.name === "sagebrush-workspace")) await sleep(1);
         out.waiting = !!await a.loadRecord();
       }
-      await drop.call(w, gone);
+      return drop.call(w, gone);
     };
     try { out.emptied = await w.emptyTrash(); } finally { w.dropContents = drop; }
     if (action === "after") await finish();

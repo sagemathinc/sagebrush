@@ -1154,7 +1154,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       return "more" as const;
     }, { durability: "relaxed" }), undefined, { quiet: true });
     w.tell({ ops: told });
-    if (gone.length) await w.dropContents(gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
+    if (gone.length) await w.dropContents(gone, "free").catch((err) => console.warn("sync: dropping forgotten contents:", err));
     return r;
   }
   // (placement: today's applyView over the subtree again, large lifts recorded as debts)
@@ -1198,7 +1198,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
     return "more" as const;
   }, { durability: "relaxed" }), undefined, { quiet: true });
   w.tell({ ops: told });
-  if (gone.length) await w.dropContents(gone).catch((err) => console.warn("sync: dropping forgotten contents:", err));
+  if (gone.length) await w.dropContents(gone, "free").catch((err) => console.warn("sync: dropping forgotten contents:", err));
   return r;
 }
 

@@ -11,6 +11,8 @@ export const MAX_PATH = 1024, MAX_DEPTH = 32, MAX_NAME = 255;
 export const BRANCHES = "/Branches";
 /** The folder deleted entries go to (§2.4). */
 export const TRASH = "/Trash";
+/** What is listed again with no place of its own to go back to (migrate.ts reconcile; api.ts keepWritten). */
+export const RECOVERED = "/Recovered";
 
 export class PathError extends Error {}
 

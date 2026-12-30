@@ -6939,15 +6939,22 @@ if (!LOCAL) void wsReady.then((w) => {
     kind: "notebook", ref: id(), name: docName(),
     keep: async () => {
       const s = nb.store, { name, mode } = nb.snapshot();
-      s.gone = false;
+      s.gone = s.passed = false;
       // (by the notebook's own save, which knows the revision that is typed over)
       const store = async () => { if (await s.loadRecord()) return; await nb.saveAgain(); if (!(await s.loadRecord())) throw new Error("another tab has it open, and saves it: press Keep it there"); };
       await store();
       await wsAdoptNotebook(s.id, name, mode);
       await store();
     },
+    // (a result that came while it was gone is saved now)
+    back: () => { const s = nb.store; if (s?.passed) { s.passed = false; return nb.saveAgain(); } },
     kept: async () => !!(await nb.store.loadRecord()),
-  }, (text) => { statusEl.textContent = text; }, (is) => { if (nb.store) nb.store.gone = !is; savedEl.textContent = is ? "saved in this browser" : "not saved"; });
+  }, (text) => { statusEl.textContent = text; }, (is, trashed) => {
+    const s = nb.store;
+    // (what is written in it in Trash is noted there before it's saved: emptying Trash keeps it)
+    if (s) { s.gone = !is; s.typing = trashed ? () => w.typedInTrash(s.id) : null; if (trashed && s.typedAt) void w.typedInTrash(s.id, s.typedAt).catch((e) => console.warn("workspace:", e)); }
+    savedEl.textContent = is ? "saved in this browser" : "not saved";
+  });
   nb.on("attached", () => void look());
   // (what the person writes in it after that is saved, and makes it a file again)
   nb.on("saved", () => { if (document.getElementById("sb-deleted")) void look(true); });

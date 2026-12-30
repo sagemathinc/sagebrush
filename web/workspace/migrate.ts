@@ -25,7 +25,7 @@
 //   whose entry was lost, go to `/Recovered/`; an entry whose contents are
 //   gone is marked missing, never removed.
 import { inTx, req } from "./db";
-import { TRASH, nameOf, normPath, parentOf, safeName, splitExt, within } from "./paths";
+import { RECOVERED, TRASH, nameOf, normPath, parentOf, safeName, splitExt, within } from "./paths";
 import { COPIES, isLimit, LEGACY_MAX, WorkspaceError, type BoardRecord, type Entry, type OldBytes, type PlainBoardRecord, type Workspace } from "./api";
 import { reserve, type Release } from "./reserve";
 import { rewriting } from "./sync-rewrite";
@@ -38,7 +38,8 @@ export type KeyValue = { readonly length: number; key(i: number): string | null;
 const IMPORT = "import:", RECOVERING = "recovering:";
 const LOCAL = /^sagebrush-board:local:([0-9a-f]{12})$/;
 const EDITED = "sagebrush-board:";
-export const RECOVERED = "/Recovered", EDITED_FOLDER = "/Edited examples";
+export { RECOVERED };
+export const EDITED_FOLDER = "/Edited examples";
 const BOARD_EXT = ".board.json";
 
 /** A document's signature: the SHA-256 of its JSON. */

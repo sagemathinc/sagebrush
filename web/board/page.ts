@@ -74,7 +74,7 @@ import { filesLocked, LOCKED_WHY, othersHere, OTHERS_WHY } from "../workspace/si
 import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
-import { freePath, nameOf, parentOf, splitExt, safeName } from "../workspace/paths";
+import { TRASH, freePath, nameOf, parentOf, splitExt, safeName, within as inside } from "../workspace/paths";
 import { followDeleted } from "../page/deleted-here";
 import { startMigrator } from "../workspace/migrator";
 import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showStaleNotice, showHistoryNotice } from "../workspace/notice";
@@ -967,18 +967,22 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       // (a board of this browser's kept before, not brought in: in the workspace now, under its own id)
       if (!path) {
         // (deleted for good while it is open: after the revision this page knows, so another tab's older one isn't taken for it)
-        path = await adoptBoard(w, id, d, wsRev + 1);
-        wsRev++;
-        wsAt = d;
+        path = await adoptBoard(w, id, d, wsRev + 1) ?? undefined;
+        // (another tab has made it a file again in that moment: saved over that one, as any change made elsewhere)
+        if (path) {
+          wsRev++;
+          wsAt = d;
+        }
         // (the board journal: its row made first, then its store opened, whose load stamps it with `d`, its one
         // version: that is this save)
-        if (journalOn) {
+        if (path && journalOn) {
           wsRev = (await openJournal(id)).recovered.doc.rev;
           logSave("adopted", d, epoch, wsRev);
           went();
           if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
           return;
         }
+        path ??= await w.pathOf("board", id);
       }
       if (journalOn) {
         // (the board journal: T1, then T2 (Workspace.journalWrite), over the revision this page knows, tagged as
@@ -1005,6 +1009,7 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         wsRev = out.rev;
         wsAt = d;
         logSave(out.late ? "written, entry late" : "written", d, epoch, wsRev);
+        dropPending(id, SESSION + ":"); // (from while it was in Trash, below)
         if (out.late) console.warn("workspace: a board's entry not updated after its save:", out.late);
         // (kept, without each version: said, as the notebook page says it)
         if (typeof out.saved === "string") showBusyNotice(out.saved);
@@ -1034,7 +1039,14 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         if (await adoptWrite(w, id)) { if (wsLatest.get(epoch) === d) wsLatest.delete(epoch); went(); dropPending(id, header + "\n"); }
         else await wsConflict(w, id, d, header, epoch);
       }
-      else throw e;
+      else {
+        // (the board journal, in Trash: this change is in the pending copy till it is out again, for Workspace.dropContents)
+        if (journalOn && inside((await w.pathOf("board", id)) ?? "/", TRASH)) {
+          const t = JSON.stringify(d);
+          try { if (t.length <= PENDING_MAX) localStorage.setItem(PENDING + id, header + "\n" + t); } catch (err) { console.warn("workspace:", err); }
+        }
+        throw e;
+      }
     }
   }).catch((e) => {
     // A conflict read can fail too. Keep the pending edit and let the next save try again.
@@ -1185,9 +1197,11 @@ function readPending(id: string): { header: string; session: string; n: number; 
 const sameDoc = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Every save so far in the workspace (before the page goes elsewhere). */
 const wsFlush = () => wsWriting;
-/** A board kept before only in localStorage, put in the workspace under its id. */
-function adoptBoard(w: Workspace, id: string, d: BoardDoc, rev = 1): Promise<string> {
+/** A board kept before only in localStorage, put in the workspace under its id. Where it is; null if it's there already by
+ * now, by another tab: that one stays as it is. */
+function adoptBoard(w: Workspace, id: string, d: BoardDoc, rev = 1): Promise<string | null> {
   return w.locked(async () => {
+    if (await w.pathOf("board", id)) return null;
     const top = new Set((await w.list("/")).map((e) => e.path));
     const p = freePath("/", safeTitle(d.title), ".board.json", (x) => top.has(x));
     if (!p) throw new Error("no free name for this board");
@@ -1579,7 +1593,8 @@ const host: BoardHost = {
         // (a board only a pending copy holds: brought into the workspace, under its id: CORR-12C-3)
         if (!path && pend && pend !== "unread") {
           try {
-            await adoptBoard(ws, id, pend.doc);
+            // (…by another tab meanwhile: as a board that is there)
+            if (!(await adoptBoard(ws, id, pend.doc))) return this.load();
             wsEpoch++;
             wsRev = 1;
             wsAt = pend.doc;

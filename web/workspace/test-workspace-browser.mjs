@@ -257,6 +257,28 @@ try {
   await click("#wssidebar .ffoot button:last-child");
   check(await until(`${W}.list("/Trash").then((l) => l.length === 0)`), "Empty Trash (confirmed) empties it");
   await click("#wssidebar .ffoot button");
+  // (a notebook written in while it was in Trash isn't gone, and the lines say so: of Trash emptied, and of it alone)
+  {
+    const put = (...l) => ev(`(async () => { for (const [n, nb] of ${JSON.stringify(l)}) { const e = await ${W}.create("/" + n, { content: nb ? { mode: "python", cells: [{ id: "c1", type: "code", code: "1" }] } : new TextEncoder().encode("x") }); await ${W}.remove("/" + n); if (nb === 2) await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-workspace"); q.onerror = () => no(q.error); q.onsuccess = () => { const t = q.result.transaction("meta", "readwrite"); t.objectStore("meta").put(1, "typedInTrash:" + e.ref); t.oncomplete = () => { q.result.close(); ok(); }; t.onerror = () => no(t.error); }; }); } return true; })()`); // (the mark as Workspace.typedInTrash leaves it)
+    const said = (t) => until(`document.querySelector("#wssidebar .ftoast")?.textContent.includes(${JSON.stringify(t)})`), line = () => ev(`document.querySelector("#wssidebar .ftoast")?.textContent`);
+    await put(["typed.ipynb", 2], ["plain.txt", 0]);
+    await click("#wssidebar .ffoot button");
+    await until(`!!document.querySelector(${JSON.stringify(rowSel("/Trash/typed.ipynb"))})`);
+    await click("#wssidebar .ffoot button:last-child");
+    check(await said(`1 item deleted for good. "typed.ipynb" was changed after it was deleted: it's in Recovered now`) && (await ev(`${W}.list("/Recovered").then((l) => l.map((e) => e.path).join())`)) === "/Recovered/typed.ipynb", "Trash emptied: a notebook written in there is in Recovered, and the line says so: " + (await line()));
+    await put(["alone.ipynb", 2], ["other.ipynb", 1]);
+    for (const [n, t] of [["other.ipynb", `"other.ipynb" deleted for good`], ["alone.ipynb", `"alone.ipynb" was changed after it was deleted: it's in Recovered now`]]) {
+      await until(`!!document.querySelector(${JSON.stringify(rowSel("/Trash/" + n) + " .more")})`);
+      await click(rowSel("/Trash/" + n) + " .more");
+      await menu("Delete for good…");
+      check((await said(t)) && !/alone.*for good/.test(await line()), `…and Delete for good says what became of ${n}: ` + (await line()));
+    }
+    await ev(`${W}.remove("/Recovered").then(() => true)`);
+    await until(`!!document.querySelector(${JSON.stringify(rowSel("/Trash/Recovered"))})`);
+    await click("#wssidebar .ffoot button:last-child");
+    check(await until(`${W}.list("/Trash").then((l) => l.length === 0)`) && !(await ev(`${W}.stat("/Recovered").then((e) => !!e)`)), "…deleted in Recovered, and Trash emptied: gone");
+    await click("#wssidebar .ffoot button");
+  }
   // a file kept by an older version, too large to move beside the index (capabilities 1a): Trash can't take
   // it, so Delete asks, and deletes it for good, never reading it
   await ev(`(async () => {

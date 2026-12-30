@@ -6,7 +6,7 @@
 // One that isn't the last text typed (that didn't fit) is never put in by itself: it's offered, and stays kept till that is
 // answered.
 // Only text, and a cell's kind (Markdown, code): a cell deleted or moved just before the page went is as it was, and what a run gave is not kept here.
-import { type DraftRef, draftsOf, flush, inTab, keepFile, keepInTab, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab } from "../agents/page/kept-files";
+import { type DraftRef, draftsOf, flush, inTab, keepFile, keepInTab, leaveTab, leftFor, mayBeLeft, settling, tabText, takeLeft, takeTab, typedSince } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { typedOf, typedMade } from "./typed-kept";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
@@ -44,6 +44,14 @@ export function backIn(t: Typed, now: Cell[]): { set: Cell[]; insert: { type?: s
   return set.length || insert.length ? { set, insert } : null;
 }
 
+const keyOf = (ref: string) => UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${ref}`]);
+/** Whether a text is kept of the notebook `ref`, typed at `since` or after, that its cells `now`, as stored, haven't. */
+export const keptSince = (ref: string, since: number, now: Cell[]): boolean => typedSince(keyOf(ref), "notebook", since).some((text) => {
+  let t: Typed | null = null;
+  try { t = JSON.parse(text); } catch {}
+  return Array.isArray(t?.cells) && Array.isArray(t.was) && !!backIn(t, only(now));
+});
+
 /** An earlier text, offered over the notebook: put in, or let go of. */
 export function askBar(name: string, answer: (put: boolean) => void): HTMLElement {
   const el = document.createElement("div"), say = document.createElement("span");
@@ -59,7 +67,7 @@ export function askBar(name: string, answer: (put: boolean) => void): HTMLElemen
  *  saved is for the notebook's next view, in this page or a later one. `drafts()`: the page goes and its text is kept for a notebook of its
  *  own too (typed-kept.ts): what is kept here of it, to be let go of once that notebook is stored; `again()`: that was taken back. */
 export function keepCells(nb: Nb, o: { ref: string; name: () => string; shown: () => boolean; back: () => void; /** shows askBar's */ ask: (bar: HTMLElement) => void }): { ref: string; end: (drop: boolean) => void; wait: () => void; drafts: () => DraftRef[]; again: () => void } {
-  const k = UNSAVED_PREFIX + JSON.stringify(["browser", `notebook:${o.ref}`]);
+  const k = keyOf(o.ref);
   let on = true, sent: Cell[][] = [], last: Kept | null = null, asking: HTMLElement | null = null;
   const typed = (): Kept | null => {
     if (!on) return null;

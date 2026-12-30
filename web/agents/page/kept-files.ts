@@ -338,6 +338,12 @@ async function openIds(): Promise<Set<string> | null> {
 }
 /** Whether another page kept text of file `k`: it may be one still open. */
 export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return usable().some((r) => r.place === place && r.path === path && !isMine(r)); };
+/** The texts of file `k` kept for a view of this kind that were typed at `since` or after, an open page's too; nothing is taken. */
+export function typedSince(k: string, view: "text" | "notebook", since: number): string[] {
+  flush();
+  const [place, path] = fileOf(k), tab = tabCopy(k, view);
+  return [...usable().filter((r) => r.place === place && r.path === path && (r.row.as ?? "text") === view).map((r) => r.row), ...(tab ? [tab] : [])].filter((r) => r.at === undefined || r.at >= since).map((r) => r.text);
+}
 /** The text a page closed since left of file `k`, for a view of this kind: this page's from here on (the newest; an older
  *  one waits for the next opening). */
 export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Kept | null> {
