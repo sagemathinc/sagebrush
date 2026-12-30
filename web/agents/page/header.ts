@@ -23,9 +23,11 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
+  const choose = name === "Choose an agent"; // (it stands beside the chat's name: index.html)
+  who.toggleAttribute("data-choose", choose);
   // (the same words stay as they are: a press under way on them is a click still)
   const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
-  if (!rest || late) { to(d, ...(name ? [name + " "] : []), s); return; }
+  if (!rest || late) { to(d, ...(choose ? [Object.assign(document.createElement("span"), { className: "who-choose", textContent: name })] : name ? [name + " "] : []), s); return; }
   const all = document.createElement("span"), room = document.createElement("span");
   room.className = "who-rest";
   room.textContent = rest;
@@ -154,6 +156,15 @@ export function renderHeader() {
 //  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
 export function mountWhoPopover() {
   const who = $("#who"), info = $("#who-info");
+  // (what it's called: the chat's name whole, however little of it the header has room for, and what it runs on)
+  const call = () => {
+    const words = who.cloneNode(true) as HTMLElement, chat = who.dataset.chat;
+    for (const x of words.querySelectorAll(".who-rest")) x.remove();
+    const on = words.textContent!.replace(/\s+/g, " ").trim();
+    if (chat) who.setAttribute("aria-label", on ? `${chat}, ${on}` : chat); else who.removeAttribute("aria-label");
+  };
+  new MutationObserver(call).observe(who, { childList: true, characterData: true, subtree: true, attributeFilter: ["data-chat"] });
+  call();
   // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
   //  placed again on a resize while it is open)
   const place = () => {
