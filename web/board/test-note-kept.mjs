@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "../agents/a14-cases.mjs";
-import { allKnown, bringsCode, givenUp, fieldsOf, hasTyped, pageOfTyped, putBack, readKept, readTyped, typedNote } from "./note-kept.ts";
+import { allKnown, codeBrought, givenUp, fieldsOf, hasTyped, pageOfTyped, putBack, readKept, readTyped, typedNote } from "./note-kept.ts";
 
 const { ok, done } = check("note-kept", { limitMs: 900_000 }), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), J = JSON.stringify, ONLY = process.env.ONLY ?? "";
 const part = async (name, f) => { if (name.includes(ONLY)) try { await f(); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(-300)}`); } };
@@ -44,8 +44,10 @@ await part("rule", () => {
   const code = { id: "c", code: "" };
   ok(back({ nodes: [code] }, typedNote("c", { at: 0 }, code, fieldsOf(code), { code: "1+1" })).nodes[0].code === "1+1", "code, in an empty code item");
   const cell = { id: "c", title: "T", code: "print(1)" }, of = (now) => typed(now, cell), at2 = { ...of({ title: "T2" }), page: { at: 0, id: "p1" } };
-  ok(bringsCode({ nodes: [cell] }, of({ code: "print(2)" })) && bringsCode({ nodes: [] }, of({ code: "print(2)" })) && bringsCode({ nodes: [] }, of({ title: "T2" })) && bringsCode({ pages: [{ id: "p1", nodes: [] }, { id: "p2", nodes: [cell] }] }, at2), "brings code: typed code, and an item with code that isn't on its page");
-  ok(!bringsCode({ nodes: [cell] }, of({ title: "T2" })) && !bringsCode({ nodes: [{ ...cell, code: "print(2)" }] }, of({ code: "print(2)" })) && !bringsCode({ nodes: [] }, t), "…not a title of one that's there, code the board has, or an item without code");
+  const brought = (d, x) => J(codeBrought(d, x)), P1 = J(["print(1)"]), P2 = J(["print(2)"]);
+  ok(brought({ nodes: [cell] }, of({ code: "print(2)" })) === P2 && brought({ nodes: [] }, of({ code: "print(2)" })) === P2 && brought({ nodes: [] }, of({ title: "T2" })) === P1 && brought({ pages: [{ id: "p1", nodes: [] }, { id: "p2", nodes: [cell] }] }, at2) === P1, "the code it brings: what was typed, and that of an item that isn't on its page");
+  ok([[[cell], of({ title: "T2" })], [[{ ...cell, code: "print(2)" }], of({ code: "print(2)" })], [[cell], of({ code: undefined })], [[], t]].every(([nodes, x]) => brought({ nodes }, x) === "[]"), "…none with a title of one that's there, code the board has, code taken out, or an item without code");
+  { const x = of({ code: "print(1)\nmine" }), d = { nodes: [{ ...cell, code: "print(1)\ntheirs" }] }; ok(brought(d, x) === J([back(d, x).nodes[0].code]) && /theirs/.test(brought(d, x)), "…changed elsewhere too: as it would stand in the board", brought(d, x)); }
   ok(readTyped(J([t])).length === 1 && [`{`, `{}`, `[1]`, J([{ ...t, id: "b" }]), J([{ ...t, now: { text: 5, onload: "x" } }]), J([{ ...t, page: { at: -1 } }])].every((x) => !readTyped(x).length), "what is no such text is no note");
   const newer = { ...t, caret: 7, now: { ...t.now, caption: "C" }, was: { ...t.was, caption: null } }, own = { ...newer, now: { caption: "C" }, was: { caption: null } }, odd = { kind: "ink", strokes: [1] }, r = readKept(J([newer, odd, t]));
   ok(r.notes.length === 2 && J(r.notes[0]) === J(t) && allKnown(r.notes[0]) && J(r.rest) === J([own, odd]), "a field only a newer page knows stays kept by itself, with what can't be read; the rest is a note as any other", r);
@@ -245,8 +247,8 @@ await part("fields", async () => {
   await sleep(500);
   const typed = await P.ev(`document.querySelector(".board-editing .be-code")?.value`);
   P = await HOW["a crash"](P, b);
-  ok(/open\('x'\)/.test(typed ?? "") && await seen(P, `document.querySelector(".board-editing .be-code")?.value === ${J(typed)}`) && (await node(P, "c")).code === "1+1", "code: open again as it was typed, not the board's code yet, so not run", [typed, await P.ev(OPEN)]);
-  await key(P, "Escape"); await sleep(300); await saved(P);
+  ok(/open\('x'\)/.test(typed ?? "") && await seen(P, `document.querySelector(".sbb-waits")?.textContent === ${J(typed)}`, 15_000) && (await node(P, "c")).code === "1+1" && await P.ev(OPEN) === null, "code: shown as it was typed, not the board's yet, so not run", [typed, await P.ev(OPEN)]);
+  await P.ev(`([...document.querySelectorAll('[data-sbb="say"] button')].find((x) => x.textContent === "Save").click(), 1)`); await seen(P, `!document.querySelector(".sbb-waits")`); await saved(P);
   await close(P);
   P = await B.tab(); await open(P, b); await write(P, "g"); await key(P, "End"); await type(P, " of mine"); await sleep(500);
   P = await HOW["a crash"](P, b);
@@ -285,6 +287,7 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
   const TWO = { pages: [{ id: "p1", title: "1", nodes: CODE }, { id: "p2", title: "2", nodes: [C] }] };
   for (const [what, more, nodes, act, before, after] of [
     ["on another page", TWO, [], (P) => over(P, "c", ".be-code", "print(2)"), "1", "2"],
+    ["on the page shown", {}, [...CODE, C], (P) => over(P, "c", ".be-code", "print(2)"), "1", "2"],
     ["two at once", {}, [...CODE, C, E], (P) => over(P, "c", ".be-code", "print(2)"), "1", "2"],
     ["its item deleted", {}, [...CODE, C], (P) => over(P, "c", ".be-code", "print(2)"), undefined, "2"],
     ["its item deleted, only the title typed", {}, [...CODE, C], (P) => over(P, "c", ".be-title", "Mine"), undefined, "1"],
@@ -305,6 +308,8 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
     const now = await outs(P), d = J(await P.ev(`${S}.doc`)), clean = (o, t) => !o.some((x) => ["2", "6"].includes(x.output.trim())) && (o.find((x) => x.id === "c")?.output.trim() === before) && !/print\((2|6)\)|Mine|beside it/.test(t);
     ok(clean(now, d) && await P.ev(`${RUN}.hidden`), `${name}: not in the board, and nothing ran but the board's own`, [now, d.slice(0, 300)]);
     ok(offered && /print\(2\)|Mine/.test(J(await rows())) && (what !== "two at once" || /beside it/.test(J(await rows()))), `${name}: …it is kept whole, and Save offered`, [await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`), (await rows()).map((r) => r[1].slice(0, 300))]);
+    const SHOWN = what === "two at once" ? ["print(2)", "beside it", "print(6)"] : /title/.test(what) ? ["Mine", "print(1)"] : ["print(2)"];
+    ok(J(await P.ev(`[...document.querySelectorAll(".sbb-waits > *")].map((x) => x.textContent)`)) === J(SHOWN), `${name}: …and shown, all that would go in`, await P.ev(`document.querySelector(".sbb-waits")?.innerText`));
     if (what === "on another page") {
       const Q = await B.tab(); await open(Q, { at: b.at + "#p1" }, false); await sleep(4000);
       ok(!(await P.ev(`document.hidden && !${SAVE}`)) && !(await Q.ev(`!!${SAVE}`)) && clean(await outs(Q), J(await Q.ev(`${S}.doc`))), `${name}: …by one tab of two`, await outs(Q));
@@ -313,13 +318,65 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
     await P.send("Page.reload"); await again(P);
     if (what === "on another page") { await P.ev(`(() => { const s = document.querySelector('[data-sbb="pgsel"]'); s.value = "1"; s.dispatchEvent(new Event("change")); return 1; })()`); await P.until(`${S}.items.some((i) => i.id === "c")`, 10_000); }
     ok(await seen(P, `!!${SAVE}`, 15_000) && clean(await outs(P), J(await P.ev(`${S}.doc`))), `${name}: …so too after a reload${what === "on another page" ? ", on its own page" : ""}`, await outs(P));
-    await P.ev(`(${SAVE}?.click(), 1)`);
+    if (what === "on the page shown") {
+      const press = async (at) => { const p = await P.ev(at); await P.send("Page.bringToFront"); for (const t of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type: t, ...p, button: "left", buttons: t === "mousePressed" ? 1 : 0, clickCount: 1 }); };
+      const still = async () => { await sleep(1500); await saved(P); return clean(await outs(P), J([await P.ev(`${S}.doc`), await b.file()])) && await P.ev(`!!${SAVE} && !document.querySelector(".board-editing")`) && (await rows()).length === 1; };
+      await press(`(() => { const r = window.board.el.getBoundingClientRect(); return { x: r.right - 40, y: r.top + 120 }; })()`);
+      ok(await still(), `${name}: …a press on the empty board changes nothing`, [await outs(P), await P.ev(OPEN)]);
+      await key(P, "Escape");
+      ok(await still(), `${name}: …nor does Escape`, await outs(P));
+      await P.ev(`(document.querySelector('[data-sbb="edit"]').getAttribute("aria-pressed") !== "true" && document.querySelector('[data-sbb="edit"]').click(), window.board.setCamera({ x: -120, y: -260, z: 1 }), window.board.render(), 1)`); await sleep(400);
+      await write(P, "a"); await type(P, " more"); await key(P, "Escape"); await seen(P, `/more/.test(JSON.stringify(${S}.doc.nodes))`);
+      ok(await still(), `${name}: …nor another item written in and left`, await outs(P));
+      await P.send("Page.reload"); await again(P); await seen(P, `!!${SAVE}`, 15_000);
+      ok(await still(), `${name}: …loaded a second time, the same`, await outs(P));
+      await press(`(() => { const r = (${SAVE}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    } else await P.ev(`(${SAVE}?.click(), 1)`);
     const all = await shows(P, "c", after) && (what !== "two at once" || await shows(P, "e", "6") && (await node(P, "e")).text === "beside it");
     await saved(P); await sleep(700);
     ok(all && /print\(2\)|Mine/.test(J(await b.file())) && !(await rows()).length && !(await P.ev(`!!${SAVE}`)), `${name}: …saved, it's in the board and its file, and runs`, [await outs(P), await rows(), await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`)]);
     await close(P);
   });
 }
+
+await part("code shown", async () => {
+  // (as text, whatever it holds, and in a box of its own: long code scrolls in it, and the board stays in sight)
+  await forget();
+  const evil = `<img src=x onerror="window.EVIL=1"></script><script>window.EVIL=1</script>`, long = Array.from({ length: 2000 }, (_, i) => `x${i} = ${"1 + ".repeat(i % 50 ? 1 : 80)}${i}`).join("\n");
+  const b = await make([{ id: "a", text: "words", x: 0, y: 0 }, { id: "c", code: "print(1)", x: 340, y: 0 }]);
+  let P = await typeIn(b, "c", " "); await type(P, "x"); await sleep(500);
+  void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+  const put = (l) => A.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith(${J(KEPT)}) && /"board:/.test(k)), r = JSON.parse(localStorage.getItem(k)); const t = JSON.parse(r.text)[0]; localStorage.setItem(k, JSON.stringify({ ...r, text: JSON.stringify(${J(l)}.map((code) => ({ ...t, now: { code } }))) })); })()`);
+  await put([evil]);
+  P = await B.tab(); await open(P, b, false);
+  ok(await seen(P, `document.querySelector(".sbb-waits > pre")?.textContent === ${J(evil)}`, 15_000) && (await sleep(500), await P.ev(`window.EVIL === undefined && !document.querySelector(".sbb-waits > pre").childElementCount`)), "code with tags in it stands there as text, and does nothing", await P.ev(`document.querySelector(".sbb-waits")?.innerHTML.slice(0, 200)`));
+  await close(P); await sleep(500); await put([long]);
+  P = await B.tab();
+  for (const [name, w, h] of [["wide", 1200, 800], ["on a phone", 390, 780]]) {
+    await P.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+    await open(P, b, false);
+    const there = await seen(P, `document.querySelector(".sbb-waits > pre")?.textContent.length === ${long.length}`, 15_000);
+    const m = await P.ev(`(() => { const e = document.querySelector(".sbb-waits"), t = document.querySelector('[data-sbb="tour"]').getBoundingClientRect(), s = [...document.querySelectorAll('[data-sbb="say"] button')].find((x) => x.textContent === "Save").getBoundingClientRect(); e.scrollTop = 1e9; e.scrollLeft = 1e9; const at = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2); return { box: e.clientHeight, all: e.scrollHeight, end: e.scrollTop > 1000, side: e.scrollLeft > 100, tour: t.height, left: t.left, right: innerWidth - t.right, page: document.documentElement.scrollWidth <= innerWidth, save: at?.textContent }; })()`);
+    ok(there && m.box <= 190 && m.all > 10_000 && m.end && m.side && m.tour < h * 0.4 && m.left >= 0 && m.right >= 0 && m.page && m.save === "Save", `2,000 lines, ${name}: whole, scrolled in their box, Save and the board in sight`, m);
+    if (process.env.PICTURES) { await P.ev(`(document.querySelector(".sbb-waits").scrollTo(0, 0), 1)`); const { data } = await P.send("Page.captureScreenshot", { format: "png" }); (await import("node:fs")).writeFileSync(join(process.env.PICTURES, `waits-${w}.png`), Buffer.from(data, "base64")); }
+  }
+  await close(P);
+});
+
+await part("code saved, another board", async () => {
+  // (two wait, and another board is opened as they are being saved: neither goes into that one)
+  await forget();
+  const b = await make([{ id: "a", text: "words", x: 0, y: 0 }, { id: "c", code: "print(1)", x: 340, y: 0 }, { id: "e", code: "print(5)", x: 340, y: 300 }]);
+  let P = await typeIn(b, "c", " + 2"); await sleep(500);
+  void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {});
+  await A.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith(${J(KEPT)}) && /"board:/.test(k)), r = JSON.parse(localStorage.getItem(k)), l = JSON.parse(r.text); l.push({ id: "e", page: { at: 0 }, node: { id: "e", code: "print(5)", x: 340, y: 300 }, was: { code: "print(5)" }, now: { code: "print(6)" } }); localStorage.setItem(k, JSON.stringify({ ...r, text: JSON.stringify(l) })); })()`);
+  P = await B.tab(); await open(P, b, false); await seen(P, `document.querySelectorAll(".sbb-waits > pre").length === 2`, 15_000);
+  await P.ev(`([...document.querySelectorAll('[data-sbb="say"] button')].find((x) => x.textContent === "Save").click(), window.sagebrush.board.load({ format: "sagebrush-board", version: 1, title: "Other", nodes: [{ id: "z", text: "another board", x: 0, y: 0 }], edges: [] }).then(() => 1))`);
+  await seen(P, `${S}.doc.nodes.some((n) => n.id === "z")`); await sleep(2000);
+  const d = J(await P.ev(`${S}.doc.nodes`));
+  ok(/another board/.test(d) && !/print/.test(d), "two wait to be saved, and another board is opened meanwhile: neither goes into it", d);
+  await close(P);
+});
 
 await part("elsewhere", async () => {
   await forget();
