@@ -9,6 +9,16 @@
   "owner": "scipy.stats",
   "reason": "SciPy's domain error for a fixed scale below the data's range (matched by 'Maximum likelihood')."
  },
+ "lib/_scipy_rv.py :: _checked_quad :: v, e, *_ = quad(lambda x: float(np.nan_to_num(f(np.array([x])), nan=0., posinf=0., neginf=0.)[0]), a, b, epsabs=1e-12, epsrel=1e-11, limit=100, full_output=1) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, quad's own parameter, or the way from one method to the next; no resource refusal"
+ },
+ "lib/_scipy_rv.py :: _refuse :: return NotImplementedError(\"%s of %s for these shapes isn't found to enough digits\" % (what, dist.name)) #0": {
+  "class": "coverage",
+  "owner": "scipy.stats",
+  "reason": "A value that would lose its digits is refused in words; no resource refusal"
+ },
  "lib/_scipy_rv.py :: discrete_sum :: def discrete_sum(dist, term, args, lo, hi, maxcount=1000, tolerance=1e-10, chunksize=32): #0": {
   "class": "none",
   "owner": "scipy.stats",
@@ -19,6 +29,11 @@
   "owner": "scipy.stats",
   "reason": "SciPy's expect convergence parameter (warn and return the partial sum) and numerical constants in fitting, no resource refusal"
  },
+ "lib/_scipy_rv.py :: entropy_by_quantiles :: except (NotImplementedError, ZeroDivisionError): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, quad's own parameter, or the way from one method to the next; no resource refusal"
+ },
  "lib/_scipy_rv.py :: fit.objective :: penalty = (x.size - finite.size) * math.log(np.finfo(float).max) * 100 #0": {
   "class": "none",
   "owner": "scipy.stats",
@@ -28,5 +43,10 @@
   "class": "none",
   "owner": "scipy.stats",
   "reason": "SciPy's expect convergence parameter (warn and return the partial sum) and numerical constants in fitting, no resource refusal"
+ },
+ "lib/_scipy_rv.py :: raw_moment :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A bound inside a formula, quad's own parameter, or the way from one method to the next; no resource refusal"
  }
 }
