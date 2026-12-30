@@ -12,7 +12,8 @@ import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("models");
 const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname, LOG = join(home, "stub.log");
-process.env.STUB_LOG = LOG;
+// (the stand-in's transcripts: with no folder for them each session would be gone at once)
+Object.assign(process.env, { STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "claude") });
 const codex = join(STUBS, "codex"), claude = join(STUBS, "claude"), log = () => {};
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []), logged = () => [...lines(LOG), ...lines(`${LOG}.runs`)];
 
