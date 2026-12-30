@@ -176,6 +176,8 @@ export type HostAgents = {
     open(chat: string, seq: number, hit?: { entry: string; field: import("../../workspace/agent-chat/search").Field; key: string }): Promise<{ show(): void } | string>;
     thread(): import("../../workspace/agent-chat/events").Thread | null;
     whole(): import("../chat-search-ui").WholeChat | null;
+    /** the person goes somewhere in the chat: its first messages, still on their way, aren't gone to */
+    elseNow(): void;
     /** what loads the rest of the chat shown, when not all of its words are here */
     lacking(): import("../chat-search-ui").Lacking | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;

@@ -239,9 +239,15 @@ if (typeof window !== "undefined" && uiNext()) {
   }, { passive: true }));
   // (to the chat's start: all of it is there first)
   addEventListener("keydown", (e) => {
-    if (left.length && (e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) && !(e.target as Element).closest?.("input, textarea, [contenteditable]")) drawMore(() => true);
+    if (!(e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) || (e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
+    // (a chat of which only the end is here: its first messages, without what's between)
+    if ($("#log").clientHeight && (e.target === document.body || $("#log").contains(e.target as Node)) && hooks.toStart.some((f) => f())) { e.preventDefault(); return; }
+    toTop();
   }, true);
 }
+
+/** All of what the log shows is drawn, from its first message on. */
+export const toTop = () => { if (left.length) drawMore(() => true); };
 
 /** The thread the log shows: the chat's, or what an addition draws in its place. */
 export function drawnThread(): Thread {
@@ -336,6 +342,7 @@ export function renderThread() {
   // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  apart = !!shown;
   const end = thread.entries.at(-1);
   // On completion the files and thinking get their own rows. Follow a last reply that came with
   // the finish, but never scroll just to make room for those rows.
@@ -419,6 +426,7 @@ function sameReply(before: HTMLElement, after: HTMLElement) {
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
  *  something was added or changed (`came`) since the person left it. */
 let endOf = "", endAt = "";
+let apart = false; // (a turn at a time is shown: the Turns view)
 let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
@@ -426,6 +434,9 @@ function toEnd(came = false) {
   if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
   const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
+  // (the next UI; not where a turn at a time is shown)
+  const up = $("#to-start"), off = !away || !uiNext() || apart || !!later;
+  if (up.hidden !== off) up.hidden = off;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
   if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
@@ -437,7 +448,9 @@ export function mountToEnd() {
   // (a part of a message opened or shut, a picture come: the end moved, without a scroll)
   for (const t of ["toggle", "load"]) log.addEventListener(t, () => toEnd(), true);
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
-  b.addEventListener("mousedown", (e) => e.preventDefault());
+  const up = $("#to-start");
+  for (const x of [b, up]) x.addEventListener("mousedown", (e) => e.preventDefault());
+  up.onclick = () => { if (!hooks.toStart.some((f) => f())) { toTop(); log.scrollTop = 0; } };
   b.onclick = () => {
     if (later) revealEntry(later);
     const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
