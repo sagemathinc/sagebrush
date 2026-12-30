@@ -134,7 +134,7 @@ echo "$NODE_SHA256  node.tar.xz" | sha256sum -c -
 tar -xJf node.tar.xz -C /usr/local --strip-components=1 && rm node.tar.xz
 fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/SHASUMS256.txt" bun.zip
 unzip -q -o bun.zip && install -m 0755 bun-linux-x64/bun /usr/local/bin/bun && rm -rf bun.zip bun-linux-x64
-fetch "https://dl.deno.land/release/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip" "https://dl.deno.land/release/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip.sha256sum" deno.zip
+fetch "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip" "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip.sha256sum" deno.zip
 unzip -q -o deno.zip && install -m 0755 deno /usr/local/bin/deno && rm -f deno.zip deno
 fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz.sha256" uv.tgz
 tar -xzf uv.tgz && install -m 0755 uv-x86_64-unknown-linux-gnu/uv /usr/local/bin/uv && rm -rf uv.tgz uv-x86_64-unknown-linux-gnu

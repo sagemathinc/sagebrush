@@ -180,7 +180,7 @@ for t in ${todo[@]+"${todo[@]}"}; do
       stamp bun "$BUN_VERSION" ;;
     deno)
       f=deno-$TRIPLE.zip
-      fetch "https://dl.deno.land/release/v$DENO_VERSION/$f" "https://dl.deno.land/release/v$DENO_VERSION/$f.sha256sum" "$f" "DENO_SHA256_$(echo "$TRIPLE" | tr - _)"
+      fetch "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/$f" "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/$f.sha256sum" "$f" "DENO_SHA256_$(echo "$TRIPLE" | tr - _)"
       unzip -q -o "$f" deno && install -m 0755 deno "$T/bin/deno" && rm -f "$f" deno
       stamp deno "$DENO_VERSION" ;;
     uv)
