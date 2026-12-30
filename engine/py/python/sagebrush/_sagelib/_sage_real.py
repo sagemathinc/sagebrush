@@ -6965,6 +6965,9 @@ class RealIntervalElement:
         return self._o(o) - self
 
     def __mul__(self, o):
+        if callable(getattr(o, "nrows", None)) and not (o.nrows() and o.ncols()):
+            # (a matrix without entries: its own product, _sage_entries.beside_none)
+            return NotImplemented
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         r = self._F_._mk(min(p), max(p))

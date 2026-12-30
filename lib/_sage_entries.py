@@ -455,6 +455,8 @@ def beside_none(a, o, op, left):
         [True, True, True, True, True, True]
         sage: (E(F)/2).base_ring() is F, (E(F)/1).base_ring() is F, (E(ZZ[['t']])*2).base_ring() is ZZ[['t']]
         (True, True, True)
+        sage: a = (2/3).numerator; [(E(R)*a).base_ring() is R and (a*E(R)).base_ring() is R for R in (F, ZZ[['t']], T, Q)], (E(ZZ[['t']])/a).base_ring() is T, (E(F)/a).base_ring() is F
+        ([True, True, True, True], True, True)
         sage: E(ZZ[['t']])/0
         Traceback (most recent call last):
         ...
@@ -471,6 +473,19 @@ def beside_none(a, o, op, left):
         {Power Series Ring in t over Number Field in s with defining polynomial x^2 - 5 with s = 2.236067977499790?}
         sage: {x.base_ring() for x in (E(K)*RIF(2), E(RR)*RIF(2), E(AA)*RIF(2), E(K) + E(RIF), E(RIF)*matrix(AA, 0, 1), matrix(RIF, 0, 1)*vector([1]), vector(QQ, [1])*matrix(RIF, 1, 0))}
         {Real Interval Field with 53 bits of precision}
+        sage: a = RIF(2); {x.base_ring() for R in (RR, RDF, QQ, K) for M in (E(R), matrix(R, 0, 1)) for x in (M*a, a*M, M/a)}
+        {Real Interval Field with 53 bits of precision}
+        sage: def refused(f):
+        ....:     try: return f().base_ring()
+        ....:     except (TypeError, NotImplementedError) as e: return type(e).__name__
+        sage: [{refused(f) for f in (lambda: E(R)*a, lambda: a*E(R), lambda: E(R)/a)} for R in (CC, CDF)]
+        [{'NotImplementedError'}, {'NotImplementedError'}]
+        sage: {refused(f) for R in (RR, RDF, CC, CDF) for f in (lambda: E(R) + E(RIF), lambda: E(RIF) + E(R), lambda: E(RIF)*R(2))}
+        {'TypeError'}
+        sage: E(CC)*a
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a matrix over the Complex Interval Field with 53 bits of precision is not available in sagebrush yet
         sage: (matrix(F, 0, 1)*vector(QQ['x'], [1])).base_ring()
         Traceback (most recent call last):
         ...
@@ -492,7 +507,9 @@ def beside_none(a, o, op, left):
         x = B if matrix[0] else A
         if isinstance(x, _sm._SEQUENCES) or isinstance(x, bool) or op in "+-":
             return None
-        c = sa.ZZ if type(x) is int and op != "/" else sa.QQ if isinstance(x, (int, _sm._F)) else ff._scalar_parent(x)
+        c = sa.ZZ if type(x) is int else sa.QQ if isinstance(x, _sm._F) else ff._scalar_parent(x)
+        if op == "/" and c is sa.ZZ:
+            c = sa.QQ
         R, S = (A.base_ring(), c) if matrix[0] else (c, B.base_ring())
     if R is None or S is None or not any(type(X).__name__ in _sm._APART or type(X).__name__ == "SeriesRing_" for X in (R, S)):
         return None
@@ -513,6 +530,9 @@ def beside_none(a, o, op, left):
         # (as Sage: a matrix over AA and one of series have a product, no sum, nor a product with a series)
         P = None
     elif not both and type(N).__name__ == "RealIntervalField_" and ff._num_kind(M) is not None:
+        if "Complex" in type(M).__name__:
+            # (Sage: over CIF)
+            raise NotImplementedError("a matrix over the Complex Interval Field with %d bits of precision is not available in sagebrush yet" % N.precision())
         P = N if ff._ring_class(M) == "num" and "Real" in type(M).__name__ else None
     else:
         P = _ring_of_none(M, N, not both)

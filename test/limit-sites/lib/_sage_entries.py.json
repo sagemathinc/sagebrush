@@ -14,6 +14,16 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
+ "lib/_sage_entries.py :: beside_none :: ....: except (TypeError, NotImplementedError) as e: return type(e).__name__ #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: NotImplementedError: a matrix over the Complex Interval Field with 53 bits of precision is not available in sagebrush yet #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
  "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 0 by 1 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Ambient free module of rank 1 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field' #0": {
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
@@ -28,6 +38,16 @@
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: [{'NotImplementedError'}, {'NotImplementedError'}] #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: raise NotImplementedError(\"a matrix over the Complex Interval Field with %d bits of precision is not available in sagebrush yet\" % N.precision()) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "two rings that meet only in one we do not have: an unsupported feature, not a cap"
  },
  "lib/_sage_entries.py :: beside_none :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, *(repr(x.parent() if hasattr(x, \"parent\") else X) for x, X in zip((A, B), (R, S))))) #0": {
   "class": "none",
