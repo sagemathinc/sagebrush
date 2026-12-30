@@ -18,8 +18,9 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import * as W from "./page/delete-account.ts";
-import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION } from "../workspace/account.ts";
-import { GLOBAL_DB } from "../workspace/hostlink/sign-out.ts";
+import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION, linksGoing, MAYBE_LINKS_GOING, triesGoing } from "../workspace/account.ts";
+import { GLOBAL_DB, LINK_KEYS_DB, OWNER_KEY } from "../workspace/hostlink/sign-out.ts";
+import { SIGNED_IN_KEY } from "../workspace/signed-in.ts";
 
 const { ok, done } = check("agents-delete-account"), here = import.meta.dirname, J = JSON.stringify;
 const dir = mkdtempSync(join(tmpdir(), "sb-delete-")), entry = join(dir, "entry.ts");
@@ -36,9 +37,10 @@ window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.button = (t) => [...document.querySelectorAll("button")].find((b) => b.textContent === t && b.getClientRects().length);
 window.ready = true;</script></body></html>`;
 
-let me = "acct-1", offered = true, answer = null, asked = [], drop = false, page = null;
+let me = "acct-1", offered = true, answer = null, got = [], asked = [], drop = false, page = null;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url);
+  got.push(J([r.url, [...r.headers], await r.clone().text()]));
   if (u.pathname === "/e.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
   if (u.pathname === "/api/share/me") return me ? Response.json({ account_id: me, name: "Ada", email: "ada@example.org", ...(offered ? { delete_account: true } : {}) }) : Response.json({ error: "sign in first" }, { status: 401 });
   if (u.pathname === W.DELETE_URL) {
@@ -153,6 +155,65 @@ try {
   ok(await P.ev("signOutGuard()") && !(await P.ev("T.asked.length")), "what was only opened here brings up no question");
   await records([seen("s1", [{ kind: "gone", to: "c1", at: 1 }])]); await answers(false);
   ok(!(await P.ev("signOutGuard()")) && (await P.ev("T.asked.length")) === 1, "…that something of it was removed, and no host has heard it, does");
+
+  // ---- the keys of private links go with a sign-out: said first, only where there are some, with the links to copy
+  await records([]); await answers(true);
+  const dbs = () => P.ev(`indexedDB.databases().then((l) => l.some((d) => d.name === ${J(LINK_KEYS_DB)}))`);
+  ok(await P.ev("signOutGuard()") && !(await dbs()), "no private link was made here: nothing is asked, and nothing is left behind by looking");
+  const keep = (rows) => P.ev(`(async () => {
+    const db = await new Promise((y, n) => { const q = indexedDB.open(${J(LINK_KEYS_DB)}, 1); q.onupgradeneeded = () => q.result.createObjectStore("links", { keyPath: ["account", "attempt"] }); q.onsuccess = () => y(q.result); q.onerror = () => n(q.error); });
+    await new Promise((y, n) => { const t = db.transaction("links", "readwrite"), s = t.objectStore("links"); s.clear(); for (const r of ${J(rows)}) s.put(r); t.oncomplete = y; t.onerror = () => n(t.error); });
+    db.close(); return true;
+  })()`);
+  const linkRow = (n, more = {}) => ({ account: "acct-1", attempt: "a" + n, key: "KEY" + n, title: "Link " + n, at: n, id: "id" + n, ...more });
+  const goes = async (press, name) => {
+    await P.ev(`(T.go = null, signOutGuard().then((x) => { T.go = x; }), true)`);
+    await P.until(`T.go !== null || !!document.querySelector("dialog.sbacct-out[open]")`, 10000);
+    const said = await P.ev(`document.querySelector("dialog.sbacct-out[open]")?.innerText ?? null`);
+    if (name) await shot(name);
+    for (const t of press) { await P.ev(`([...document.querySelectorAll("dialog.sbacct-out[open] button")].find((b) => b.textContent === ${J(t)})?.click(), true)`); if (said && t === "Copy the links") await P.until(`T.copied !== null || !!document.querySelector("dialog.sbacct-out textarea")`, 5000); }
+    if (press.length) await P.until(`T.go !== null`, 5000);
+    return { said, go: await P.ev(`T.go`) };
+  };
+  const clip = (body) => P.ev(`(T.copied = null, Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: ${body} } }), true)`);
+  await clip(`async (t) => { T.copied = t; }`);
+  await keep([linkRow(1, { id: undefined })]);
+  const tried = await goes(["Stay"]);
+  ok(tried.go === false && tried.said?.includes(triesGoing(1)) && !/You have|Copy the links/.test(tried.said), "a try that had no answer, which may be a link: said by itself, with nothing to copy", tried);
+  await keep([linkRow(1), linkRow(2, { id: undefined }), linkRow(3, { id: undefined })]);
+  const both = await goes(["Copy the links", "Sign out"], "sign-out-links-and-tries");
+  ok(both.go === true && both.said?.includes(linksGoing(1)) && both.said?.includes(triesGoing(2)) && (await P.ev(`T.copied`)) === `Link 1\n${site}/s/id1#k=KEY1`, "a link and two such tries: both said, and the link is what's copied", { both, copied: await P.ev(`T.copied`) });
+  await clip(`async (t) => { T.copied = t; }`);
+  await keep([linkRow(1)]);
+  const one = await goes(["Stay"]);
+  ok(one.said.includes(linksGoing(1)) && /You have 1 private link\. /.test(one.said) && !/no answer/.test(one.said) && one.go === false, "one private link: said, and Stay stays", one);
+  await keep([linkRow(1), linkRow(2), linkRow(3)]);
+  const three = await goes(["Copy the links", "Sign out"], "sign-out-links");
+  ok(three.said.includes(linksGoing(3)) && /You have 3 private links\. /.test(three.said) && three.go === true && (await P.ev(`T.copied`)) === [1, 2, 3].map((n) => `Link ${n}\n${site}/s/id${n}#k=KEY${n}`).join("\n\n"), "three: said, copied with their titles and whole addresses, and Sign out goes on", { three, copied: await P.ev(`T.copied`) });
+  await clip(`async () => { throw new Error("not allowed"); }`);
+  await P.ev(`(T.go = null, signOutGuard().then((x) => { T.go = x; }), true)`);
+  await P.until(`!!document.querySelector("dialog.sbacct-out[open]")`, 10000);
+  await P.ev(`([...document.querySelectorAll("dialog.sbacct-out[open] button")].find((b) => b.textContent === "Copy the links").click(), true)`);
+  await P.until(`!!document.querySelector("dialog.sbacct-out textarea")`, 5000).catch(() => {});
+  ok((await P.ev(`document.querySelector("dialog.sbacct-out textarea")?.value ?? ""`)).includes(`${site}/s/id2#k=KEY2`), "the clipboard refused: the links are there to copy by hand");
+  await P.ev(`([...document.querySelectorAll("dialog.sbacct-out[open] button")].find((b) => b.textContent === "Stay").click(), true)`);
+  await P.until(`T.go !== null`, 5000);
+  // (whose the keys are isn't certain, or they can't be read: said, and nothing is there to copy)
+  const unsure = async (what, before, after) => {
+    await P.ev(`(${before}, true)`);
+    const x = await goes(["Stay"]);
+    await P.ev(`(${after}, true)`);
+    ok(x.go === false && x.said?.includes(MAYBE_LINKS_GOING) && !/You have|Copy the links|Link \d/.test(x.said), what, x);
+  };
+  const OWNER = J(OWNER_KEY), IN = J(SIGNED_IN_KEY);
+  await unsure("this browser doesn't know whose it is: said, none counted or copied", `T.was = localStorage.getItem(${OWNER}), localStorage.removeItem(${OWNER})`, `localStorage.setItem(${OWNER}, T.was)`);
+  await unsure("…or another account is signed in than the one it knows", `T.was = localStorage.getItem(${IN}), localStorage.setItem(${IN}, "somebody-else")`, `localStorage.setItem(${IN}, T.was)`);
+  await unsure("…or that changes while the keys are read", `T.was = localStorage.getItem(${OWNER}), T.open = indexedDB.open, indexedDB.open = function (n, ...a) { if (n === ${J(LINK_KEYS_DB)}) localStorage.setItem(${OWNER}, "acct-2"); return T.open.call(indexedDB, n, ...a); }`, `delete indexedDB.open, localStorage.setItem(${OWNER}, T.was)`);
+  await unsure("…or the storage fails at once as it's opened: that isn't taken for none", `T.open = indexedDB.open, indexedDB.open = function (n, ...a) { if (n === ${J(LINK_KEYS_DB)}) throw new DOMException("no", "SecurityError"); return T.open.call(indexedDB, n, ...a); }`, `delete indexedDB.open`);
+  await keep([linkRow(1), linkRow(2, { account: "acct-2" })]);
+  await unsure("…or some are another account's", `0`, `0`);
+  ok(got.some((x) => x.includes("/api/share/me")) && !got.some((x) => /KEY\d/.test(x)), "no key was in a request of the page's, its address, headers or body, with all of these", got.filter((x) => /KEY\d/.test(x)));
+  await P.ev(`new Promise((y) => { const q = indexedDB.deleteDatabase(${J(LINK_KEYS_DB)}); q.onsuccess = q.onerror = () => y(true); })`);
 
   // ---- notes and board posts that are in this browser only
   answer = null; asked = []; await note(false); await answers(false); await press();

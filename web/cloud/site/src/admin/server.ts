@@ -7,7 +7,7 @@
 // shows verified emails, sign-in providers and labels, and records which accounts each page showed (admin_view_targets)
 // after the read and before the page is sent: a failed write shows nothing.  Its search is a POST from this page only,
 // so what is typed is never in a URL, and is never stored or logged.
-// Two parts change anything: the LTI tool's section, /admin/lti (./lti.ts), and blocking an account or undoing it, on
+// Three parts change anything: the LTI tool's section, /admin/lti (./lti.ts), a yes to a VAT number, /admin/vat (./vat.ts), and blocking an account or undoing it, on
 // the account's own view (./block.ts; with WorkOS sign-in only: a self-hosted site has its own command for it).  Behind
 // the same gate, their writes also need a same-origin POST, a re-authentication within 5 minutes and a single-use form
 // token, and the audit row is written before the tool (the LTI Worker's LtiAdmin entrypoint, over the LTI_ADMIN service
@@ -15,9 +15,12 @@
 import { activityBody, activityDetail, activityRoute, type ActivityView } from "./activity.ts";
 import { localMode, sessionOf, sha256Hex, workosMode, type Ctx, type D1, type ShareEnv } from "../../../share/server.ts";
 import { EMAIL_SQL, ORDER, SQL, type Sort } from "./queries.ts";
+import { stuck } from "../../../mail/outbox.ts";
 import { inDomain } from "../relay-token.ts";
+import { paidNow, siteSetting } from "../../../share/paid.ts";
 import * as html from "./render.ts";
 import { handleLti, LTI_PATH, type LtiAdminService, type LtiGate } from "./lti.ts";
+import { handleVat, VAT_PATH } from "./vat.ts";
 import { blockSection, handleBlock, type BlockOp } from "./block.ts";
 
 /** Where the page lives on the site Worker (William's Q1: sagebrush.space/admin; this one constant). */
@@ -173,8 +176,10 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
   const searching = url.pathname === SEARCH_PATH;
   // (the LTI tool's section, /admin/lti: its own methods and write checks, lti.ts, once the gate below admits)
   const lti = url.pathname === LTI_PATH || url.pathname.startsWith(LTI_PATH + "/");
+  // (VAT numbers that wait for a yes, /admin/vat: likewise, vat.ts)
+  const vat = url.pathname === VAT_PATH || url.pathname.startsWith(VAT_PATH + "/");
   const posts = searching || act !== null;
-  if (!lti && (posts ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD")) return respond(405, html.refusal(405, posts ? "method" : "read-only"), { allow: posts ? "POST" : "GET, HEAD" });
+  if (!lti && !vat && (posts ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD")) return respond(405, html.refusal(405, posts ? "method" : "read-only"), { allow: posts ? "POST" : "GET, HEAD" });
   if (searching && !sameOrigin(req, url)) return refuse(403, "the search is only from this page");
   const form = searching ? await searchForm(req) : null;
   if (form === "large") return refuse(413, "too large");
@@ -192,6 +197,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
   }
   const gate: LtiGate = { db, who, now, sameOrigin: sameOrigin(req, url), respond, refuse, page: (title, body) => html.page(title, body, null) };
   if (lti) return handleLti(req, url, env, gate);
+  if (vat) return handleVat(req, url, env, gate, hashOf);
   if (act) return handleBlock(req, env, ctx, gate, act.op, act.id, await hashOf(act.id), isAdmin(env, act.id));
   const v: View | number = searching ? (form ? { view: "search", q: form.q, page: form.page } : 400) : route(url);
   if (typeof v === "number") return refuse(v, v === 400 ? "bad request" : "not found");
@@ -229,7 +235,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       const o3 = await all<Record<string, unknown>>(db.prepare(SQL.O3));
       const o4 = await all<Record<string, unknown>>(db.prepare(SQL.O4).bind(t - 30 * DAY));
       title = "Overview";
-      body = html.overview(o1 ?? {}, o2 ?? {}, o3, o4);
+      body = html.overview(o1 ?? {}, o2 ?? {}, o3, o4, await stuck(db, t));
     } else if (v.view === "accounts") {
       // (one row past the page: whether there is a next)
       const rows = await people(db.prepare(SQL.A1.replace("<ORDER>", ORDER[v.sort])).bind(t, PAGE + 1, v.page * PAGE));
@@ -259,9 +265,10 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
         }
       }
       const ids = await all<Record<string, unknown>>(db.prepare(EMAIL_SQL.IDS).bind(v.id));
+      const paid = workosMode(env) ? await paidNow(db, v.id, t, siteSetting(env).sites) : null;
       title = "Account";
       shownTargets = [target!];
-      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note, workosMode(env) ? await blockSection(gate, r, isAdmin(env, v.id), req.method === "HEAD") : "");
+      body = html.account(r, ids, labelsOf(v.id, ids.map((i) => String(i.email ?? ""))), sync ?? null, usage, purges, syncReqs, note, workosMode(env) ? await blockSection(gate, r, isAdmin(env, v.id), req.method === "HEAD") : "", paid);
     } else if (v.view === "search") {
       // (one row past the page: whether there is a next)
       const rows = await people(db.prepare(EMAIL_SQL.SEARCH).bind(t, PAGE + 1, v.page * PAGE, v.q));
@@ -285,7 +292,7 @@ export async function handleAdmin(req: Request, env: AdminEnv, ctx: Ctx, opts: {
       body = await activityBody(v, (q, a, b) => all<Record<string, unknown>>(stmt[q]().bind(a, b)));
     } else {
       title = "Health";
-      body = html.health(opts.build, env.CF_VERSION_METADATA ?? null);
+      body = html.health(opts.build, env.CF_VERSION_METADATA ?? null, workosMode(env) ? siteSetting(env) : null);
     }
   } catch {
     return refuse(503, "D1 couldn't be read; try again");

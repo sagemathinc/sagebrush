@@ -96,7 +96,7 @@ export function safeReturn(v: string | null | undefined): string | null {
   // (judged again as normalized: dot segments can turn "/a/..//host/x" into "//host/x", a path no longer, which a
   // browser reads as another site)
   // Leave out notebook cells and connection links, as the other sites do. Keep ordinary anchors such as Fleet's #submit.
-  const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair)=/.test(u.hash) ? "" : u.hash);
+  const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair|k)=/.test(u.hash) ? "" : u.hash);
   if (!out.startsWith("/") || out.startsWith("//") || out.includes("\\") || /%2f|%5c/i.test(u.pathname) || u.pathname.startsWith("/auth/")) return null;
   if (new URL(out, "http://site.invalid").origin !== "http://site.invalid") return null;
   // (form-encoded, at most RETURN_MAX bytes: with every other field at its longest it still fits a form's BODY_MAX)

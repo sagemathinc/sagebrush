@@ -42,7 +42,7 @@ rmSync(tmp, { recursive: true, force: true });
 
 const script = execFileSync("bun", ["build", join(here, "test-identity-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const base = { AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: SITE, WORKOS_CLIENT_ID: "client_01TESTCLIENT", WORKOS_ISSUER: "https://api.workos.test/user_management/client_01TESTCLIENT", WORKOS_API_KEY: "sk_test", WORKOS_API: "https://api.workos.test",
-  REFRESH_KEYS: `v1:${Buffer.alloc(32, 7).toString("base64")}`, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SAGEBRUSH_ADMINS: ` ${ADMIN} ,, ${ADMIN2} ,${ADMIN3},${ADMIN4},${ADMIN5}` };
+  REFRESH_KEYS: `v1:${Buffer.alloc(32, 7).toString("base64")}`, SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SAGEBRUSH_ADMINS: ` ${ADMIN} ,, ${ADMIN2} ,${ADMIN3},${ADMIN4},${ADMIN5}`, SITE_LICENCE_DOMAINS: " Example.edu ,example.org", PLAN_BYTES: "50000000000" };
 const worker = (b) => new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, outboundService: () => new Response("no", { status: 404 }) }] }));
 async function migrate(d, skip = []) {
   for (const { name, path } of migrations()) if (!skip.includes(name))
@@ -191,6 +191,36 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   ok(two.status === 201, `C4 control: a window just under 2 years is made (${two.status})`);
 }
 
+// ---- S: a site licence (paid.ts): the limits of an account with a verified address of a listed domain
+{
+  const DAY = 86400, room = 50e9;
+  let k = 0;
+  const person = async (m, d, email, ago = 0) => {
+    const id = `5${String(++k).padStart(7, "0")}-5555-4555-8555-555555555555`, s = await sessionFor(m, d, id, 1000);
+    await d.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at) VALUES (?1, 'https://api.workos.test', ?1, ?2, 1, ?3, ?4)").bind(`site-${k}`, id, email, nowS() - ago).run();
+    return { id, s, limits: async () => (await body(await get(m, "/api/share/me", s)))?.limits };
+  };
+  const paid = (l) => l?.private_links === true && l.storage_bytes === room, free = (l) => l?.tier === "free" && l.storage_bytes === FREE && l.private_links === false;
+  const p = await person(mf, db, "p@example.edu"), l = await p.limits();
+  ok(paid(l), "S1 an address of a listed domain: a paid plan's room and private links, with no grant", l);
+  ok((await db.prepare("SELECT COUNT(*) AS n FROM grants WHERE account_id = ?1").bind(p.id).first()).n === 0, "S1 ...and none was written");
+  for (const [what, email, ago] of [["a sub-domain", "p@cs.example.edu", 0], ["another domain", "p@example.com", 0], ["confirmed 31 days ago", "q@example.edu", 31 * DAY], ["none verified", null, 0]]) { const x = await (await person(mf, db, email, ago)).limits(); ok(free(x), `S2 ${what}: the free plan`, x); }
+  await db.prepare("UPDATE identities SET email = NULL WHERE account_id = ?1").bind(p.id).run();
+  ok(free(await p.limits()), "S3 the address is verified no longer: the free plan on the next request");
+  { const m = worker({ ...base, SITE_LICENCE_DOMAINS: "nonsense,example.edu" }), d = await m.getD1Database("SHARE_DB");
+    await migrate(d);
+    const x = await (await person(m, d, "p@example.edu")).limits(), y = await (await person(m, d, "p@nonsense")).limits();
+    ok(paid(x) && free(y), "S4 a list with a bad entry: the others count, and it doesn't", [x, y]);
+    await m.dispose(); }
+  for (const [what, list, bytes = base.PLAN_BYTES] of [["the domain taken off the list", "example.org"], ["no list", undefined], ["no room set", "example.edu", ""]]) {
+    const { SITE_LICENCE_DOMAINS: _, ...b } = base, rest = { ...b, PLAN_BYTES: bytes }, m = worker(list === undefined ? rest : { ...rest, SITE_LICENCE_DOMAINS: list }), d = await m.getD1Database("SHARE_DB");
+    await migrate(d);
+    const x = await (await person(m, d, "p@example.edu")).limits();
+    ok(free(x), `S4 ${what}: the free plan`, x);
+    await m.dispose();
+  }
+}
+
 // ---- L: the holder's limits come from its active grants
 {
   const H = "12121212-1212-4212-8212-121212121212";
@@ -202,8 +232,11 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const a = await mk({ storage_bytes: 10 * GiB });
   const b = await mk({ storage_bytes: 20 * GiB });
   const l1 = await limitsOf(s);
-  ok(l1?.tier === "grant" && l1.storage_bytes === 20 * GiB && l1.private_links === false, "L2 grants of 10 and 20 GiB: 20 GiB, the largest, never 30", l1);
-  await mk({ private_links: true });
+  ok(l1?.tier === "grant" && l1.storage_bytes === 20 * GiB && l1.private_links === true, "L2 grants of 10 and 20 GiB: 20 GiB, the largest, never 30; and private links, as for whoever is paid", l1);
+  const opens = (x) => JSON.stringify(x.gives), all = (storage_bytes) => JSON.stringify({ paid: true, storage_bytes, private_links: true, remote: true });
+  ok(opens(b) === all(20 * GiB), "L2 the admin is told what it opens: room, private links and the relay", b);
+  ok(opens(await mk({ private_links: true })) === all(FREE), "L2 ...one of private links: the same");
+  ok(opens(await mk({ gpu: true })) === JSON.stringify({ paid: false, storage_bytes: 0, private_links: false, remote: false }) && opens(await mk({ remote: true })) === JSON.stringify({ paid: false, storage_bytes: 0, private_links: false, remote: true }), "L2 ...one of GPU, or of the relay alone: only that");
   ok((await limitsOf(s))?.private_links === true && (await limitsOf(s)).storage_bytes === 20 * GiB, "L2 a grant of private links only adds them");
   await mk({ storage_bytes: 1024 });
   ok((await limitsOf(s))?.storage_bytes === 20 * GiB, "L2 a grant below the free plan lowers nothing");

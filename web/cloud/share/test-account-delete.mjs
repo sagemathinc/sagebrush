@@ -120,6 +120,14 @@ function rows(p, other) {
     ...[1, 2].map((i) => ["billing_ends", { id: `sub_${p.tag}${i}`, created_at: s0, customer_id: `cus_${p.tag}`, account_id: p.id, why: "country", how: i === 1 ? "now" : "end" }]),
     ["billing_over", { subscription_id: `sub_${p.tag}1`, customer_id: `cus_${p.tag}`, account_id: p.id, paid_n: 1, at: s0 }],
     ["billing_owed", { ref: `ch_${p.tag}1`, customer_id: `cus_${p.tag}`, charge_id: `ch_${p.tag}1`, account_id: p.id, cents: 500, why: "country", at: s0 }],
+    ["billing_refunds", { id: `r${p.tag}`.padEnd(26, "0").slice(0, 26), charge_id: `ch_${p.tag}1`, customer_id: `cus_${p.tag}`, account_id: p.id, cents: 500, why: "asked for", by_hash: "a".repeat(64), at: s0 }],
+    ["billing_agreed", { account_id: p.id, quote: p.tag.padEnd(32, "0").slice(0, 32), words: "1", shown: "{}", at: s0, last_at: s0 }],
+    ["billing_late", { charge_id: `ch_${p.tag}1`, account_id: p.id, cents: 500, cancelled_at: s0, paid_at: s0, at: s0 }],
+    ["billing_trials_allowed", { account_id: p.id, by_hash: "a".repeat(64), at: s0, until: s0 + 30 * 86400 }],
+    ["billing_vat", { account_id: p.id, mark: "m".repeat(64), state: "pending", at: s0 }],
+    ...["waiting", "failed", "sent"].map((state) => ["mails", { key: `${state}:${p.tag}`, what: "paid_after_cancel", data: "{}", account_id: p.id, address: state === "sent" ? null : `${p.tag}@example.org`, created_at: s0, until: s0 + 9e6, next_at: s0, state }]),
+    ["billing_turns", { account_id: p.id, holder: "h".repeat(26), until: s0 }],
+    ["billing_asks", { account_id: p.id, what: "act", since: s0, n: 1 }],
     ["billing_checkouts", { session_id: `cs_test_${p.tag}`, account_id: p.id, created_at: s0, expires_at: s0 + 1800 }],
     ["billing_trial_cards", { fingerprint: `card${p.tag}`, account_id: p.id, subscription_id: `sub_${p.tag}`, at: s0 }],
     // (a plan of theirs; a class they hold and teach; their address and their hand in a class of the other's)
@@ -245,7 +253,7 @@ function complete(what, days) {
   // (a row of the other's that names the deleted one too, as a class list with their address, changes; nothing else does)
   for (const [t, l] of Object.entries(was)) for (const row of l) if (ofB(row) && !ofA(row) && !now[t].includes(row)) lost.push([t, row]);
   // (a host's saved folder, cut off from the account: its row goes once the store, which isn't here, has emptied it)
-  const purgedOnly = ["admin_view_targets", "admin_views", "billing_ends", "billing_over", "billing_owed", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
+  const purgedOnly = ["admin_view_targets", "admin_views", "billing_agreed", "billing_ends", "billing_late", "billing_over", "billing_owed", "billing_refunds", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "mails", "purges", "sync_accounts", "tombstones"];
   ok(left.length === 0, `${what}: something still names the deleted person`, left);
   ok(lost.length === 0, `${what}: the other person's rows changed`, lost);
   ok([...kept].every((t) => purgedOnly.includes(t)), `${what}: rows of the deleted account are left in a table that keeps none`, [...kept]);
@@ -261,6 +269,7 @@ function complete(what, days) {
   ok(same(pays("billing_over").map((r) => `${r.subscription_id} ${r.account_id} ${r.paid_n}`).sort(), [`sub_${A.tag} ${A.hash} 1`, `sub_${A.tag}1 ${A.hash} 1`, `sub_${B.tag}1 ${B.id} 1`].sort()), `${what}: its subscriptions are known to be over, under its hash, so that a later payment is found`, pays("billing_over"));
   ok(same(pays("billing_owed").map((r) => `${r.account_id} ${r.cents}`).sort(), [`${A.hash} 500`, `${B.id} 500`].sort()), `${what}: what it is owed is still known, under its hash`, pays("billing_owed"));
   ok(same(ends.map((r) => r.id).filter((x) => x.startsWith("cus_")), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_ends"));
+  ok(same(pays("billing_refunds").map((r) => `${r.account_id} ${r.cents}`).sort(), [`${A.hash} 500`, `${B.id} 500`].sort()) && ["billing_agreed", "billing_late"].every((t) => same(pays(t).map((r) => r.account_id).sort(), [A.hash, B.id].sort())) && same(pays("billing_trials_allowed").map((r) => r.account_id), [B.id]), `${what}: what was given back to it is still known, under its hash, and another trial isn't allowed any more`, pays("billing_refunds"));
   ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash && r.subscription_id === null && r.closed_at > 0) && pays("billing_trial_cards").some((r) => r.fingerprint === `card${B.tag}` && r.account_id === B.id && r.closed_at === null), `${what}: its card had its trial, and since when it's closed`, pays("billing_trial_cards"));
   // (its visit to the admin page stays in that log, under its hash)
   const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
