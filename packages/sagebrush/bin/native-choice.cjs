@@ -4,7 +4,7 @@
 // verified loader (src/runtime/native-load.ts) which file and which sha256:
 //
 //   - the platform's addon is an optional dependency, @sagemathinc/sagebrush-native-<platform> (linux-x64-gnu, linux-arm64-gnu,
-//     darwin-arm64, darwin-x64), holding sagebrush.node; npm installs only the one whose os, cpu and libc match;
+//     darwin-arm64, darwin-x64, win32-x64), holding sagebrush.node; npm installs only the one whose os, cpu and libc match;
 //   - its sha256 comes from native-pins.json, written into the sagebrush package when it is built for release, never
 //     from the platform package: the pin travels with the code that trusts it;
 //   - Linux needs glibc at or above the pin's floor (2.17 for the zigbuild addons): read from process.report, so a
@@ -22,6 +22,7 @@ const PLATFORMS = Object.freeze({
   "linux-arm64": "linux-arm64-gnu",
   "darwin-arm64": "darwin-arm64",
   "darwin-x64": "darwin-x64",
+  "win32-x64": "win32-x64",
 });
 
 /** "2.17" -> [2, 17]; anything else -> null. */
@@ -77,6 +78,8 @@ function realIo(fs = require("node:fs")) {
       try { return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "native-pins.json"), "utf8")); } catch { return null; }
     },
     tighten(file) {
+      // (Windows has no such bits)
+      if (process.platform === "win32") return null;
       // (one no-follow, non-blocking fd: the inode checked is the inode changed, so a symlink swapped in can't be;
       //  group- or other-writable, as the loader refuses it: this user's file loses only those two bits, anyone
       //  else's is left alone and said)

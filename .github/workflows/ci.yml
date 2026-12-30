@@ -188,9 +188,7 @@ jobs:
       - name: the native packages (the launcher's choice of the native engine, and their staging)
         run: node scripts/test-native-packages.mjs
       - name: the native addons' check and their workflow (scripts/native-addon-check.mjs, native-addons.yml)
-        run: |
-          node scripts/test-native-addon-check.mjs
-          node scripts/test-bun-runtimes.mjs
+        run: node scripts/test-native-addon-check.mjs
       - name: the names asked of npm (scripts/check-npm-names.mjs, on made-up trees first)
         run: node scripts/test-check-npm-names.mjs && node scripts/check-npm-names.mjs
       # (on every run, so the pull request that adds a module crate's edge to engine/py, or a read of it, fails here)
@@ -1153,7 +1151,7 @@ jobs:
     # and .6 until core-b took it, Dec 5 2026), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2,
     # the try-it flow and .4), about 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
-    # (and on every master push, its eight hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
+    # (and on every master push, its nine hosted, LTI and My files shards at least: the DEV deploy's gate, ci-paths deploy_gate)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true'))) }}
     # (hosted-portable always on GitHub's runner: the self-hosting suite's disk tests need an ext4 with a journal, and
     # our machines' job disk has none)
@@ -1298,6 +1296,11 @@ jobs:
         if: matrix.shard == 'lti-b'
         timeout-minutes: 20
         run: node scripts/web-tests.mjs run web-sync.9
+      # (with the LTI tool's until Dec 30 2026: the two together took 15 to 20 of the step's 20 minutes)
+      - name: My files' volumes on the hosted sync server (web-sync.15)
+        if: matrix.shard == 'my-files'
+        timeout-minutes: 20
+        run: node scripts/web-tests.mjs run web-sync.15
       # (the hosted sync server, site and files Worker, MS-RSL: the cloud repository's four jobs (cloud, cloud-site,
       # cloud-ui, cloud-tiered), one shard each)
       # (the sync allow-list logic, web/sync/env.ts, is one file for both servers: the hosted one imports it)

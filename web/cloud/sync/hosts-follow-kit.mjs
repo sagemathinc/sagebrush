@@ -84,6 +84,12 @@ try {
     for (let t = 0; t < 150 && P.loads <= n; t++) await sleep(100);
     await P.until(`document.readyState === "complete" && !!${up}`, 30000);
   };
+  /** The tab away from the page, on about:blank, and there: Chrome answers Page.navigate a moment before that, and an address it's
+   *  given in between is lost, with no answer, where the page being left has a beforeunload listener. */
+  const away = async (P) => {
+    const { loaderId } = await P.send("Page.navigate", { url: "about:blank" });
+    for (const end = Date.now() + 30000; !P.came.has(loaderId); await sleep(10)) if (Date.now() > end) throw new Error("about:blank didn't come in 30 s");
+  };
   const sent = [], /** what the pages warned of */ said = [];
   const tab = async (i, path) => {
     const P = await browsers[i].tab();
@@ -146,7 +152,7 @@ try {
     await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
     return seen(P, `document.querySelectorAll("#threads .thost .conn.on").length === ${on}`);
   };
-  await run({ h, browsers, pair, shot, load, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said });
+  await run({ h, browsers, pair, shot, load, away, tab, text, now, title, has, seen, press, type, gone, menu, saved, look, keepCode, approve, sent, said });
 } catch (e) {
   count++; failures++;
   console.log("FAIL (stopped)", e?.stack ?? e);

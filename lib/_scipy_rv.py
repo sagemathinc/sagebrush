@@ -72,7 +72,7 @@ def shifted_moment(dist, n, args, loc, scale):
     if n and hasattr(dist, "_shifted_moment"):
         return dist._shifted_moment(n, *args, loc, scale)
     m, v, s, k = (None,) * 4
-    if 0 < n <= 4:
+    if 0 < n <= 4 and not dist._own_moments:
         m, v, s, k = dist._summary(("", "m", "v", "vs", "mvsk")[n], args)
 
     def raw(i):
@@ -85,18 +85,22 @@ def shifted_moment(dist, n, args, loc, scale):
                 if i == 2:
                     return v + m*m
                 if s is not None:
-                    third = s * np.power(v, 1.5)
+                    # (a law on one point has no skewness and no kurtosis, and nothing about its mean)
+                    point = v == 0
+                    third = np.where(point, 0., s * np.power(v, 1.5))
                     if i == 3:
                         return third + 3*m*v + m**3
                     if i == 4 and k is not None:
-                        return (k + 3)*v*v + 4*m*third + 6*m*m*v + m**4
+                        return np.where(point, 0., (k + 3)*v*v) + 4*m*third + 6*m*m*v + m**4
         return dist._munp(i, *args)
 
-    result = scale**n * raw(n)
+    top = raw(n)
+    result = scale**n * top
     if np.any(loc != 0):
         for i in range(n):
             result = result + math.comb(n, i) * loc**(n-i) * scale**i * raw(i)
-    return result
+    # (an infinite moment is so wherever the law is moved, though its lower ones may be infinite of the other sign beside loc)
+    return np.where(np.isinf(top), top, result)
 
 
 def discrete_sum(dist, term, args, lo, hi, maxcount=1000, tolerance=1e-10, chunksize=32):
@@ -122,6 +126,78 @@ def discrete_sum(dist, term, args, lo, hi, maxcount=1000, tolerance=1e-10, chunk
                 warnings.warn("expect(): sum did not converge", RuntimeWarning)
                 return total
             start = end
+    return total
+
+
+def whole_sum(dist, term, args):
+    """The sum of term over the support of a law whose chances fall faster than every power, outwards from the median until
+    nothing is added.  It ends for sure: at the support's end, or where the chances themselves are 0 in floats."""
+    lo, hi = dist._support(*args)
+    middle = float(min(hi, max(lo, dist.ppf(0.5, *args))))
+    total = size_of_all = 0.
+    for start, stop, step in ((middle, hi, dist.inc), (middle - dist.inc, lo, -dist.inc)):
+        size = 256
+        while (stop - start) * step >= 0:
+            x = start + step * np.arange(min(size, (stop - start) // step + 1))
+            v = term(x)
+            total += np.sum(v)
+            added = np.sum(np.abs(v))
+            size_of_all += added
+            # (a term may be 0 where the chance is not, as in a mean about 0; and a nan or an inf stays one)
+            if not np.isfinite(total) or 0 < added <= 1e-17 * size_of_all or added == 0 and not np.any(dist.pmf(x, *args)):
+                break
+            start += step * len(x)
+            size = min(2 * size, 1 << 18)
+    return total
+
+
+def powers_entropy(logp, args, start, power, r):
+    """The entropy of a law on start, start + 1, ... with the chances exp(logp(k)), smooth as k^power is and in the end like
+    k^(-1 - r): the first terms one by one, the rest as their integral, in log k, by the midpoint rule with its first correction.
+    Both loops end by counting: the first at n, the second at u = 600."""
+    n = max(5000, 400 * math.ceil(power))
+    total, first, size = 0., start, 512
+    while first <= n:
+        w = logp(np.arange(float(first), min(first + size, n + 1)), *args)
+        delta = np.sum((-np.exp(w) * w)[::-1])
+        total += delta
+        # (not before the law's bulk, where the chances still grow)
+        if total and delta <= 1e-17 * total and w[-1] <= w[0]:
+            return total
+        first, size = first + size, min(2 * size, 1 << 18)
+    w = logp(np.array([n, n + 1.]), *args)
+    total += np.diff(-np.exp(w) * w)[0] / 24
+    t, c = np.polynomial.legendre.leggauss(20)
+    u, half = math.log(n + 0.5), min(0.25, 2 / math.sqrt(power + 1))
+    while u < 600:
+        v = u + half + half * t
+        w = logp(np.exp(v), *args)
+        delta = half * np.sum(c * -w * np.exp(w + v))
+        total += delta
+        u += 2 * half
+        if total and delta <= 1e-17 * total and w[-1] + v[-1] <= w[0] + v[0]:
+            return total
+    # (from here on the power itself, C e^(-(1 + r) u))
+    here = logp(np.array([math.exp(u)]), *args)[0]
+    return total + math.exp(here + u) * ((1 - here) / r + 1 / r / r)
+
+
+def factorial_powers(n):
+    """Stirling's numbers of the second kind, x^n as a sum of falling factorials."""
+    row = [1]
+    for _ in range(n):
+        row = [(row[k - 1] if k else 0) + (k * row[k] if k < len(row) else 0) for k in range(len(row) + 1)]
+    return row
+
+
+def geometric_moment(n, a):
+    """E K^n where K = k has the chance (1 - e^-a) e^(-a k), k = 0, 1, ...: its falling factorial of order i has the mean i! (e^a - 1)^-i."""
+    total, term = 0., 1.
+    with np.errstate(over="ignore"):
+        q = 1 / np.expm1(a)
+    for i, c in enumerate(factorial_powers(n)):
+        total = total + c * term
+        term = term * (i + 1) * q
     return total
 
 

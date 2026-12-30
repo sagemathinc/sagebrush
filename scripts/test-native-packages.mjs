@@ -48,6 +48,12 @@ assert.match(why(nativeChoice(io({ resolve: () => null }))), /^@sagemathinc\/sag
 assert.ok(nativeChoice(io({ glibc: () => "2.17" })).env.SAGEBRUSH_ADDON); n++;
 assert.ok(nativeChoice(io({ glibc: () => "2.17", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) })).env.SAGEBRUSH_ADDON); n++;
 assert.match(why(nativeChoice(io({ glibc: () => "2.16", pins: () => ({ "linux-x64-gnu": { sha256: SHA } }) }))), /it needs glibc 2\.17 or newer, and this system has 2\.16/); n++;
+// the one package each platform asks for, by its whole name
+for (const [on, plat] of Object.entries(PLATFORMS)) {
+  const asked = [], [platform, arch] = on.split("-");
+  nativeChoice(io({ platform, arch, pins: () => ({ [plat]: { sha256: SHA } }), resolve: (name) => { asked.push(name); return null; } }));
+  assert.deepEqual(asked, [`@sagemathinc/sagebrush-native-${plat}`]); n++;
+}
 // macOS: no glibc check
 assert.ok(nativeChoice(io({ platform: "darwin", arch: "arm64", glibc: () => null, pins: () => ({ "darwin-arm64": { sha256: SHA } }),
   resolve: (name) => (name === "@sagemathinc/sagebrush-native-darwin-arm64" ? "/x" : null) })).env.SAGEBRUSH_ADDON); n++;
@@ -209,12 +215,22 @@ assert.throws(() => publish(two, failStub), /npm publish @sagemathinc\/sagebrush
 for (const bad of [["--addon", "x=y", "--version", "1.0.0"], ["--version", "1"], ["--version", "1.0.0"], ["--version", "1.0.0", "--glibc", "x", "--addon", `linux-x64-gnu=${addon}`]])
   assert.throws(() => parseArgs(bad, sbDir)), n++;
 
-// a tagged release without them stops before anything of it is published
+// a tagged release without them stops before anything of it is published, in each workflow that a version's tag starts
 {
-  const job = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").split("\n  release:\n")[1];
-  const steps = job.split(/^      - /m), stop = steps.findIndex((s) => /if: startsWith\(github\.ref, 'refs\/tags\/v'\) && vars\.SB_PUBLISH_NATIVE != 'true'\n/.test(s) && /\n {10}exit 1\n/.test(s));
+  const read = (f) => readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), "utf8");
+  const STOP = (s) => /if: startsWith\(github\.ref, 'refs\/tags\/v'\) && vars\.SB_PUBLISH_NATIVE != 'true'\n/.test(s) && /\n {10}exit 1\n/.test(s);
+  const steps = read("release.yml").split("\n  release:\n")[1].split(/^      - /m), stop = steps.findIndex(STOP);
   const out = steps.findIndex((s) => /npm publish|gh release|s3 cp|action-gh-release/.test(s));
   assert.ok(stop > 0 && out > 0 && stop < out, `release.yml: the stop is step ${stop}, the first publishing step ${out}`); n++;
+  // (there it is the first step of a job that the publishing one waits for)
+  for (const [f, first] of [["pypi.yml", "docs-index"], ["pypi-mcp.yml", "build"]]) {
+    const jobs = Object.fromEntries(read(f).split("\njobs:\n")[1].split(/^  (?=[a-z][a-z-]*:\n)/m).slice(1).map((t) => [t.slice(0, t.indexOf(":")), t]));
+    assert.ok(STOP(jobs[first].split(/^    steps:\n/m)[1].split(/^      - /m)[1]), `${f}: ${first} begins with the stop`); n++;
+    const needs = (j) => (/^    needs: \[(.*)\]$/m.exec(jobs[j])?.[1].split(", ") ?? []).flatMap((k) => [k, ...needs(k)]);
+    assert.ok(needs("publish").includes(first), `${f}: publish waits for ${first}`); n++;
+  }
+  const tagged = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => /^    tags: .*"v\*/m.test(read(f))).sort();
+  assert.deepEqual(tagged, ["pypi-mcp.yml", "pypi.yml", "release.yml"], "the workflows that a version's tag starts"); n++;
 }
 
 console.log(`native packages: ${n} checks pass`);

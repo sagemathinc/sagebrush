@@ -27,7 +27,7 @@ main() {
     Linux) os=unknown-linux-gnu ;;
     Darwin) os=apple-darwin ;;
     MINGW* | MSYS* | CYGWIN* | Windows_NT)
-      die "on Windows, download sagebrush-x86_64-pc-windows-msvc.zip from https://github.com/sagemathinc/sagebrush/releases/tag/v0.10.12 (or run this in WSL)" ;;
+      die "on Windows, download sagebrush-x86_64-pc-windows-msvc.zip from https://github.com/sagemathinc/sagebrush/releases (or run this in WSL)" ;;
     *) die "no executable for $(uname -s 2>/dev/null || echo this system); with Python 3.10 or later: pip install sagebrush" ;;
   esac
   case "$(uname -m 2>/dev/null || echo unknown)" in

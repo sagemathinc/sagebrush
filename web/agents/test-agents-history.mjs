@@ -17,14 +17,17 @@ await rig("agents-history", async (K) => {
   H1.chats.send(sums, { id: "u1", text: "hello" }); H2.chats.send(relay, { id: "u2", text: "hello" }); H1.chats.send(passed, { id: "u3", text: "hello" });
   await K.pair(H1); await K.pair(H2); await K.open();
   const go = async (id) => { await K.press(K.row(id)); await P.until(`!!document.querySelector("#log .turn") && document.querySelector("#threads .thread.on")?.dataset.thread === ${js(id)}`, 20_000); };
+  // (the page looks once a second, and notes what has been in view for five: at most one look till it's first seen, and six more.
+  //  Counted in the page's own seconds, as a slow computer's come late)
+  const looked = (T = P) => T.ev(`new Promise((r) => { let n = 0; const i = setInterval(() => { if (++n === 8) { clearInterval(i); r(true); } }, 1000); })`);
   const LIST = `[...document.querySelectorAll("#marks-page .k-e")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`, list = () => P.ev(LIST);
   const all = (re, ms = 10_000) => seen(`${re}.test(${LIST}.join("\\n"))`, ms), tab = async (t) => { await P.until(`!!document.querySelector('#marks-page [data-tab="${t}"]')`); await K.press(`#marks-page [data-tab="${t}"]`); }, row = (path) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === ${js(`machine:${K.idOf(H1)}`)} && r.dataset.path === ${js(path)})`;
   const recs = () => [...H1.global.all()].filter((r) => r.rec.kind === "seen");
   await P.send("Page.bringToFront");
 
   // ---- looked at, and passed by
-  await go(sums); await P.until(`!!${row("/notes.md")}`, 15_000); await P.ev(`(${row("/notes.md")}.click(), true)`); await sleep(7000);
-  await go(passed); await sleep(1000); await go(relay); await sleep(6800);
+  await go(sums); await P.until(`!!${row("/notes.md")}`, 15_000); await P.ev(`(${row("/notes.md")}.click(), true)`); await looked();
+  await go(passed); await sleep(1000); await go(relay); await looked();
   // (its file couldn't be fetched: said, and the next press tries again)
   await P.send("Network.enable"); await P.send("Network.setBlockedURLs", { urls: ["*/bookmarks.js*"] }); await K.press("#side-marks");
   const failed = await seen(`/couldn't be loaded/.test(document.querySelector("#marks-page").innerText)`); await P.send("Network.setBlockedURLs", { urls: [] }); await K.press("#side-marks");
@@ -98,20 +101,20 @@ await rig("agents-history", async (K) => {
   await foot("Clear all history"); ok((await list()).length > 0, "clearing asks first"); await K.shot("history-clear"); await foot("Clear");
   ok(await seen(`${LIST}.length === 0`) && await until(() => !/Partial sums|notes\.md|Relay/.test(JSON.stringify(recs().map((r) => r.rec.data))), 20_000), "cleared, everywhere", await list());
   await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
-  await go(sums); await sleep(6500); await K.press("#side-marks"); await tab("history");
+  await go(sums); await looked(); await K.press("#side-marks"); await tab("history");
   ok((await list()).length === 0 && /Nothing is noted here/.test(await P.ev(`document.querySelector("#marks-page").innerText`)), "turned off, nothing is noted", await list());
   // ---- …in all this browser's tabs at once
   await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
   const Q = await K.B.tab(); await Q.navigate(`${K.origin}/agents/?speed=20&n=q`); await Q.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
   await P.send("Page.bringToFront"); await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
-  await Q.send("Page.bringToFront"); await Q.ev(`(document.querySelector(${js(K.row(relay))}).click(), true)`); await sleep(7000);
+  await Q.send("Page.bringToFront"); await Q.ev(`(document.querySelector(${js(K.row(relay))}).click(), true)`); await looked(Q);
   await Q.ev(`(document.querySelector("#side-marks").click(), true)`); await Q.until(`!!document.querySelector('#marks-page [data-tab="history"]')`); await Q.ev(`(document.querySelector('#marks-page [data-tab="history"]').click(), true)`); await sleep(500);
   ok((await Q.ev(LIST)).length === 0 && !(await Q.ev(`document.querySelector("#marks-page .k-foot input").checked`)), "turned off in one tab, another that was open notes nothing either, and says so", await Q.ev(LIST));
   await Q.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`);
   ok(await seen(`document.querySelector("#marks-page .k-foot input")?.checked === true`), "…and turned on again there, it's on here", await P.ev(`document.querySelector("#marks-page .k-foot")?.innerText`));
   await Q.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`); await seen(`document.querySelector("#marks-page .k-foot input")?.checked === false`);
   await P.send("Page.bringToFront");
-  await K.size(390, 844, true); await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`); await go(sums); await sleep(6500); await K.press("#side-marks"); await tab("history"); await all(/Partial sums/);
+  await K.size(390, 844, true); await P.ev(`(document.querySelector("#marks-page .k-foot input").click(), true)`); await go(sums); await looked(); await K.press("#side-marks"); await tab("history"); await all(/Partial sums/);
   ok(await P.ev(`document.querySelector("#marks-page").scrollWidth <= innerWidth && document.querySelector("#marks-page .k-side").checkVisibility()`), "on a phone it fits, with a way to the left panel");
   await K.shot("history-phone");
 
@@ -120,8 +123,8 @@ await rig("agents-history", async (K) => {
   ok((await says()).includes("are also kept on the computers you connected, where your agents can search them."), "where it's kept is said under it");
   writeFileSync(join(home, odd), "x\n"); await go(relay); await P.ev(`(document.querySelector('#side-files-body .ft-row[data-place="machine:${K.idOf(H1)}"] .ft-dots, #side-files-body .ft-row[data-place="machine:${K.idOf(H1)}"]').focus(), true)`);
   await P.until(`!!${row("/" + odd)}`, 20_000); await P.ev(`(${row("/" + odd)}.click(), true)`);
-  // (noted once it has been in view for 5 s: from when it is, not from the press)
-  await P.until(`(document.querySelector("#artifacts .tab.on")?.innerText ?? "").includes("ghp_")`, 20_000); await sleep(6800);
+  // (from when it is in view, not from the press)
+  await P.until(`(document.querySelector("#artifacts .tab.on")?.innerText ?? "").includes("ghp_")`, 20_000); await looked();
   await K.press("#side-marks"); await tab("history");
   ok(await seen(`/ghp_.*isn't listed here/.test(document.querySelector("#marks-page").innerText)`), "a file whose name looks like a key isn't listed, and that's said", await says());
   await K.signed(null); await seen(`document.querySelector("#side-marks").hidden`, 20_000); await K.signed("acct-2");

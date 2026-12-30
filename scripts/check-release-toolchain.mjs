@@ -93,6 +93,7 @@ export const REVIEWED = {
   "scripts/release-versions.mjs": "reads package and project files",
   "scripts/nightly-red.mjs": "reads the nightly run's failed jobs and their logs, and opens or comments on one issue, through gh; runs and fetches no code",
   "scripts/build-cli.mjs": "bundles with the lockfile's tools; with --bun, one-file programs whose Bun scripts/bun-runtimes.mjs checks; deno compile with the pinned deno (its runtimes are that deno's version)",
+  "scripts/exact-files.mjs": "reads a folder's files and compares their sha256 with the sums in $SUMS, a job's output; starts nothing",
   "scripts/bun-runtimes.mjs": "checks the bun on the PATH, without starting it, against the sha256 in it; for build-cli.mjs, downloads another platform's Bun and checks the file and the executable in it the same way before it is written",
   "web/build.ts": "bundles with the lockfile's tools and the bundle just built",
   "web/test-cli-assets.mjs": "runs the bundle just built",
@@ -119,9 +120,9 @@ export const STEP_REVIEWED = {
     ".github/actions/wasm-modules, fetch the modules: node scripts/wasm-fetch.mjs (REVIEWED), --release added by [ and echo in $( ) when RELEASE is true",
   "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
     "release.yml release, require green full CI: gh api and [ only",
-  "f1c4c4d322034de593163fc6f98c76a30dee7d912de060627fbe6d7093861287":
-    "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, also with --bun for four targets, each with the native engine this run built (native/, checked by sha256 in the step before), bun web/build.ts, node web/test-cli-assets.mjs, scripts/test-bun-exe.mjs and dist/test/ways-in.test.js (REVIEWED), which start the executable just built, and mkdir, cp, xz, sha256sum, ls",
-  "842ae4957a435037b77b7e4ebf3c6490569fa691c80a6c921a5471ee305d0cbe":
+  "c4a995c53a55e64581e35e9edef303cfdcbeb1539d995efafffdc6af948d9131":
+    "release.yml release, build the bundle, and pack the executables: node scripts/build-cli.mjs without --bun, bun web/build.ts, node web/test-cli-assets.mjs, and mkdir, cp, zip and rm (the Windows program with its notices), xz, sha256sum, ls on the five executables of this run's native-addons call (checked by sha256 in the step before), which aren't started",
+  "60dfcae7164f42f426d04927085e2c700464235fd12b56c260f322655ca7a73e":
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "74bc9a877186cf79b5083b0a7d72d38124ec5a4563738b1eae337c589a10d5c1":
     "release.yml release, publish to npm: [ -s (the native packages' pins are there), node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
@@ -222,6 +223,7 @@ export const ENV_REVIEWED = {
   AWS_DEFAULT_REGION: "the aws CLI's region, auto for R2",
   AWS_REQUEST_CHECKSUM_CALCULATION: "the aws CLI's checksum mode, as R2 needs",
   AWS_RESPONSE_CHECKSUM_VALIDATION: "the aws CLI's checksum mode, as R2 needs",
+  SUMS: "sha256 lines from the outputs of native-addons.yml's jobs: read by scripts/exact-files.mjs only, as text to compare with",
   SAGEBRUSH_ENGINE: "wasm: read by our own scripts/build-cli.mjs and packages/sagebrush/bin/native-choice.cjs, which then take the WebAssembly engine",
   R2_ACCOUNT_ID: "read by the upload step's own script to build the R2 endpoint",
   TENANT: "read by the Windows signing check's own pwsh script",

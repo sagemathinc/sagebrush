@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,5 +84,71 @@ test("native-load: the addon a program carries: its own sum only, and nothing of
   } finally {
     if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("native-load: on Windows one checked file for each engine, in the person's own profile", () => {
+  const top = mkdtempSync(join(tmpdir(), "sb-native-kept-")), all = join(top, "sagebrush", "native");
+  try {
+    let loaded: string[] = [];
+    const p = { platform: "win32", arch: "x64", env: { LOCALAPPDATA: top }, getBuiltinModule: (n: string) => (process as any).getBuiltinModule(n),
+      dlopen: (m: any, f: string) => { loaded.push(f); m.exports = { said: readFileSync(f, "utf8") }; } };
+    const start = (text: string, bytes = () => Buffer.from(text)) => loadCarriedAddon({ "win32-x64": { sha256: sha(text) } }, bytes, p);
+    const at = (text: string) => join(all, sha(text), "sagebrush.node");
+    const never = () => { throw new Error("read again"); };
+    let r = start("one");
+    assert.equal(r.ok && r.addon.said, "one", r.why);
+    assert.deepEqual([loaded, readdirSync(all), readdirSync(join(all, sha("one")))], [[at("one")], [sha("one")], ["sagebrush.node"]]);
+    assert.equal(start("one", never).addon.said, "one", "the next start takes that file");
+    // what is there and isn't the engine is never loaded
+    writeFileSync(at("one"), "changed");
+    assert.equal(start("one").addon.said, "one", "a changed file is replaced");
+    writeFileSync(at("one"), "changed");
+    loaded = [];
+    r = start("one", () => Buffer.from("other"));
+    assert.deepEqual([r.ok, loaded], [false, []]);
+    assert.match(r.why, /isn't the one this program was built with/);
+    rmSync(at("one"));
+    writeFileSync(join(top, "elsewhere"), "one");
+    symlinkSync(join(top, "elsewhere"), at("one"));
+    assert.equal(start("one").ok && statSync(at("one")).isFile() && readdirSync(join(all, sha("one"))).length, 1);
+    assert.ok(!lstatSync(at("one")).isSymbolicLink(), "a link is replaced, not followed");
+    // the npm package's file, through the same
+    const file = join(top, "package.node");
+    writeFileSync(file, "two", { mode: 0o666 });
+    chmodSync(file, 0o666);
+    assert.equal(loadTs(file, sha("two"), p).addon.said, "two");
+    assert.equal(loaded.at(-1), at("two"));
+    // other versions: kept for a day after their last start; only ours, whole, and by their own sum
+    const day = Date.now() / 1000 - 90000, aged = (f: string) => utimesSync(f, day, day);
+    start("one");
+    assert.ok(existsSync(at("two")), "a version started today stays");
+    aged(at("one"));
+    start("one");
+    mkdirSync(join(all, "f".repeat(64)));
+    writeFileSync(join(all, "f".repeat(64), "sagebrush.node"), "a person's file");
+    aged(join(all, "f".repeat(64), "sagebrush.node"));
+    mkdirSync(join(all, "notes"));
+    const away = join(top, "away");
+    mkdirSync(away);
+    writeFileSync(join(away, "sagebrush.node"), "three");
+    aged(join(away, "sagebrush.node"));
+    symlinkSync(away, join(all, sha("three")));
+    aged(at("two"));
+    assert.equal(start("two", never).ok, true);
+    start("one");
+    assert.ok(existsSync(at("two")), "a start counts, not only the day it was written");
+    aged(at("two"));
+    start("one");
+    assert.deepEqual(readdirSync(all).sort(), [sha("one"), sha("three"), "f".repeat(64), "notes"].sort());
+    assert.ok(existsSync(join(away, "sagebrush.node")), "what a link leads to stays");
+    // a folder that is a link isn't used
+    rmSync(join(all, sha("one")), { recursive: true });
+    symlinkSync(away, join(all, sha("one")));
+    r = start("one");
+    assert.match(r.why, /is not a folder/);
+    assert.equal(r.ok, false);
+  } finally {
+    rmSync(top, { recursive: true, force: true });
   }
 });

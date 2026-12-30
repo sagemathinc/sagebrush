@@ -3122,7 +3122,8 @@ def anderson(x, dist="norm", *, method=None):
 def _smirnov(n, x, density=False):
     """One-sided tail. Sum Smirnov's positive terms in log space, factoring out the binomial mode."""
     if x <= 0 or x >= 1:
-        return float(x <= 0)
+        # (for n = 1 the law is uniform on [0, 1])
+        return float(x <= 0 or (density and n == 1 and x == 1))
     if n*x <= 1:
         return ((1 + n*x) * (1+x)**(n-2) if density else 1 - x * (1+x)**(n-1))
     if 2*n*x*x > 745:

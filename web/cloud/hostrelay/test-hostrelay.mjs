@@ -1208,7 +1208,9 @@ const noPipe = (async () => {
   await sleep(2000);
   const before = its.L.closed === null;
   await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(E).run();
-  return { before, ended: (await its.L.closedWith(3000)) === 4403, stays: other.L.closed === null, other };
+  // (3 s, as 30 short waits: one in which the machine stands still counts as one, however long it took)
+  for (let i = 0; i < 30 && its.L.closed === null; i++) await sleep(100);
+  return { before, ended: its.L.closed === 4403, stays: other.L.closed === null, other };
 })();
 
 // ---- …and within recheckMs when nobody told the object

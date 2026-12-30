@@ -4,7 +4,7 @@
 //   node scripts/native-addon-check.mjs PLATFORM DIR
 //
 // DIR/PLATFORM/sagebrush.node has the sha256 that DIR/SHA256SUMS.PLATFORM names; it asks for no newer system than FLOOR
-// and for no library that such a system doesn't have; on a Mac its signature is whole; and it loads, through the
+// and for no library that such a system doesn't have (on Windows: only Windows' own); on a Mac its signature is whole; and it loads, through the
 // runtime's own loader (src/runtime/native-load.ts), and factors a number.  The file is only read.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -19,6 +19,7 @@ export const PLATFORMS = Object.freeze({
   "linux-arm64-gnu": ["linux", "arm64"],
   "darwin-arm64": ["darwin", "arm64"],
   "darwin-x64": ["darwin", "x64"],
+  "win32-x64": ["win32", "x64"],
 });
 // (what every glibc system has beside glibc's own parts: nothing)
 const GLIBC_PARTS = /^(lib(c|m|dl|rt|pthread|util)\.so\.\d+|ld-linux-(x86-64|aarch64)\.so\.\d+)$/;
@@ -67,6 +68,41 @@ export function machoProblems(text, floor = FLOOR.darwin) {
   return bad;
 }
 
+// (part of every Windows 10 and later; not the C runtime, vcruntime140.dll, which comes with other programs)
+const WINDOWS_PARTS = /^(kernel32|ntdll|advapi32|bcrypt|bcryptprimitives|userenv|ws2_32|psapi|ole32|shell32|ucrtbase|api-ms-win-(core|crt)-[a-z0-9-]+)\.dll$/i;
+
+/** The libraries a 64-bit Windows library asks for, also the ones it loads late, from its own tables. */
+export function peLibraries(b) {
+  const pe = b.length > 0x40 && b.readUInt16LE(0) === 0x5a4d ? b.readUInt32LE(0x3c) : -1;
+  if (pe < 0 || b.readUInt32LE(pe) !== 0x4550 || b.readUInt16LE(pe + 4) !== 0x8664 || b.readUInt16LE(pe + 24) !== 0x20b) throw new Error("it isn't a 64-bit Windows library");
+  const opt = pe + 24, count = b.readUInt32LE(opt + 108), sections = opt + b.readUInt16LE(pe + 20);
+  const at = (rva) => {
+    for (let i = 0, s = sections; i < b.readUInt16LE(pe + 6); i++, s += 40) {
+      const start = b.readUInt32LE(s + 12), size = b.readUInt32LE(s + 16);
+      if (rva >= start && rva < start + size) return rva - start + b.readUInt32LE(s + 20);
+    }
+    throw new Error(`its tables point outside it (${rva})`);
+  };
+  const names = [];
+  // (the import table, entries of 20 bytes with the name at 12; the late one, of 32 with the name at 4)
+  for (const [table, size, name] of [[1, 20, 12], [13, 32, 4]]) {
+    const rva = table < count ? b.readUInt32LE(opt + 112 + 8 * table) : 0;
+    if (!rva) continue;
+    for (let e = at(rva); b.readUInt32LE(e + name); e += size) {
+      const n = at(b.readUInt32LE(e + name));
+      names.push(b.toString("latin1", n, b.indexOf(0, n)));
+    }
+  }
+  return names;
+}
+
+/** What's wrong with a Windows addon's needs: a list, empty when nothing is. */
+export function peProblems(bytes) {
+  const libs = peLibraries(bytes);
+  if (!libs.length) return ["it names no library"];
+  return libs.filter((l) => !WINDOWS_PARTS.test(l)).map((l) => `it needs the library ${l}`);
+}
+
 /** The sha256 a SHA256SUMS text has for `file`: exactly one line names it. */
 export function sumOf(text, file) {
   const lines = text.split("\n").filter(Boolean).map((l) => /^([0-9a-f]{64}) [ *](.+)$/.exec(l));
@@ -88,7 +124,7 @@ async function main(platform, dir) {
   const name = `${platform}/sagebrush.node`, file = resolve(dir, name);
   const sha256 = sumOf(readFileSync(join(dir, `SHA256SUMS.${platform}`), "utf8"), name);
   const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 28 });
-  const bad = os === "linux" ? elfProblems(run("objdump", "-p", file)) : machoProblems(run("otool", "-l", file));
+  const bad = os === "win32" ? peProblems(readFileSync(file)) : os === "linux" ? elfProblems(run("objdump", "-p", file)) : machoProblems(run("otool", "-l", file));
   if (bad.length) throw new Error(`the ${platform} addon: ${bad.join("; ")}`);
   if (os === "darwin") run("codesign", "--verify", "--strict", file);
   const { loadNativeAddon } = await loader();
@@ -101,7 +137,7 @@ async function main(platform, dir) {
   got.addon.init(words, 1);
   const answer = got.addon.engineCall(JSON.stringify({ fn: "factor_integer", n: N }));
   if (JSON.stringify(JSON.parse(answer).ok) !== JSON.stringify(FACTORS)) throw new Error(`the ${platform} addon: the factors of ${N} came out as ${answer}`);
-  console.log(`${platform}: ${sha256}, needs ${os === "linux" ? "glibc" : "macOS"} ${FLOOR[os]} at most, loads, and ${N} = ${FACTORS.map(([p]) => p).join(" * ")}`);
+  console.log(`${platform}: ${sha256}, needs ${os === "win32" ? "nothing but Windows" : `${os === "linux" ? "glibc" : "macOS"} ${FLOOR[os]} at most`}, loads, and ${N} = ${FACTORS.map(([p]) => p).join(" * ")}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

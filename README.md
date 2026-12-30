@@ -252,8 +252,8 @@ POSIX defaults.
 - **Command line:** one self-contained executable, no Node or Python needed
   (Linux and macOS: `curl -fsSL https://get.sagebrush.space/install.sh | sh`,
   which checks it against the release's SHA256SUMS and installs it in
-  `~/.local/bin`; Windows: the .zip of [release
-  0.10.12](https://github.com/sagemathinc/sagebrush/releases/tag/v0.10.12)), or `npx sagebrush`
+  `~/.local/bin`; Windows: the .zip on the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases)), or `npx sagebrush`
   (Node 22 or newer). On x86-64 the executable needs a processor with SSE4.2 (made since
   about 2009), on Linux glibc 2.17 or newer. It is made with Bun, whose JavaScript engine sets two limits
   that Node's doesn't: one array, or one `bytes`, holds at most 4 GiB (more is a `MemoryError`
