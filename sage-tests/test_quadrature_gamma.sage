@@ -40,7 +40,7 @@ def refused(f, a, b):
         return err
 
 
-print(17, refused(gamma(x)/gamma(x + 1/3), 10^10, 10^10 + 10000))  # (4.64158806)
+print(17, close(gamma(x)/gamma(x + 1/3), 10^10, 10^10 + 10000, 4.641588060066557))
 f = 10^6/(1 + cosh(500*tanh(1000*(x^3 - 2)))*cosh(400*tanh(1000*(x^3 - 2))))
 print(18, refused(f, 1, 2))  # (0.58, a peak that no sample meets)
 print(19, close(x^4/gamma(x), 16, 180, 1.987530060939862e-8))
