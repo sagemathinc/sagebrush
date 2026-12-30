@@ -703,7 +703,7 @@ try {
     const card = await ev(`(() => { const b = document.querySelector('.lp-dlg .om-open-opt'); return b && { text: b.textContent, pi: !!b.querySelector('svg.pi-mark'), cards: document.querySelectorAll('.lp-dlg .lp-two .lp-agent').length, note: document.querySelector('.lp-dlg .om-where-note')?.textContent ?? null }; })()`);
     ok("N1-chooser-card", !!card && /Open model/.test(card.text) && /WebLLM/.test(card.text) && card.pi && card.cards === 3 && /run in this browser/.test(card.note ?? ""), "the agent chooser: Claude, Codex and an Open model card with Pi's mark, and the line about where they run", card);
     await ev(`(document.querySelector('.lp-dlg .om-open-opt').click(), true)`);
-    const picker = `[...document.querySelectorAll('h2')].find((h) => h.textContent === 'Open model in this browser')`;
+    const picker = `[...document.querySelectorAll('h2')].find((h) => h.textContent === 'Use an open model')`;
     await until(`!!${picker}`, 20000).catch(notYet);
     const pk = await ev(`({ picker: !!${picker}, chooser: !!document.querySelector('.lp-dlg') })`);
     ok("N1-chooser-picker", pk.picker && !pk.chooser, "the Open model card: the chooser closes, the open models' picker opens", pk);

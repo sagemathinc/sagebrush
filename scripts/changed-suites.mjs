@@ -3,7 +3,7 @@
 // Under PR CI fast (.github/pr-ci-fast) an ordinary pull request ran none of the browser suites, not even one it wrote
 // or changed: the first run of a new suite was a train's, and a red one there sent every pull request of the train back.
 // So a fast pull request that changes a suite's file runs that file, in one job, whatever job the suite belongs to:
-// scripts/ci-paths.mjs turns the web-runner job on, and there `node scripts/web-tests.mjs run web-runner` runs the
+// scripts/ci-paths.mjs turns the web-runner job on, and there `node scripts/web-tests.mjs run web-runner --shard 1/1` runs the
 // changed suites instead of its own list (runChanged).  One setup, and only the suites changed; the same suites run in
 // their own jobs, with all the others, in the train.
 //

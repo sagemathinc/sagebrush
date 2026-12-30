@@ -62,7 +62,7 @@ try {
     const wait = await P.ev(`${DLG}.textContent`);
     ok(/Looking/.test(wait) && !/lab box/.test(wait), `${ui}: somebody else signed in, the site's answer on its way: no host is shown`, wait);
     answer();
-    ok(await seen(P, `/^Add a host/.test(${DLG}?.textContent ?? "") && !/lab box/.test(${DLG}.textContent)`), `${ui}: …and none once it has come`, await P.ev(`${DLG}?.textContent`));
+    ok(await seen(P, `/^Connect a computer/.test(${DLG}?.textContent ?? "") && !/lab box/.test(${DLG}.textContent)`), `${ui}: …and none once it has come`, await P.ev(`${DLG}?.textContent`));
     const now = await kept();
     ok(now.hosts === 0 && await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`), `${ui}: …the host forgotten, and the hosts here are theirs from now on`, await kept());
     // (their own pairing link, opened where the first person's host is still kept: Pair waits for the same answer)
@@ -86,7 +86,7 @@ try {
     const theirs = await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`);
     await new Promise((r) => setTimeout(r, 200));
     const late = await P.ev(`${DLG}?.textContent ?? ""`);
-    ok(theirs && /with a host\?/.test(early) && /with a host\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
+    ok(theirs && /with a computer\?/.test(early) && /with a computer\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
     // (a page left in the middle of forgetting the first person's, the browser's word that the old key is gone still to come:
     //  it gives its turn back then, since with a busy disk the browser itself took 8 s to, and the next page waits for it)
     await P.ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);
@@ -401,7 +401,8 @@ try {
     ok(!HERS.test(before) && !HERS.test(await words()) && !(await left()).drafts.includes("vault"), "…what was typed is never shown to it, before the answer or after");
     await go(`&chat=${CHAT}`);
     await new Promise((r) => setTimeout(r, 500));
-    const k = JSON.parse((await early()) || "[]");
+    // (and a draft of theirs for a new chat: it waits for them the same way)
+    const its = async () => JSON.parse((await early()) || "[]").filter((e) => e.chat === CHAT), k = await its();
     ok(!HERS.test(await words()) && k.length === 1 && k[0].of === "acct-1" && k[0].text === "the vault on the right", "…nor after a reload; it stays kept for the first one", k);
     // (typed by whoever is there when the answer comes, which is another account's: kept for nobody)
     await seed();
@@ -412,12 +413,12 @@ try {
     await seed();
     await P.ev(`(localStorage.setItem("sb-hosts-owner", "acct-2"), true)`);
     await go(`&chat=${CHAT}`);
-    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && !/vault on/.test(await box(P)) && !(await left()).drafts.includes("vault on") && JSON.parse(await early()).length === 1, "…nor where the other account has the same host and chat; still kept", { box: await box(P), early: await early() });
+    ok(await seen(P, `/words for the lab box/.test(document.querySelector("#editor").innerText)`) && !/vault on/.test(await box(P)) && !(await left()).drafts.includes("vault on") && (await its()).length === 1, "…nor where the other account has the same host and chat; still kept", { box: await box(P), early: await early() });
     // (that person again, the host paired anew)
     who = "acct-1";
     await seed();
     await go(`&chat=${CHAT}`);
-    ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && (await early()) === "", "…who gets it back", await box(P));
+    ok(await seen(P, `/words for the lab box\\s+the vault on the right/.test(document.querySelector("#editor").innerText)`) && !(await its()).length, "…who gets it back", await box(P));
   }
   {
     // (a page that came up with another account's hosts recorded; its own words are the present account's)

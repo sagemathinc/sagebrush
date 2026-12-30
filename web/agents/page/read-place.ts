@@ -81,6 +81,8 @@ export function keepShown(el: Shown["el"], y: Shown["y"]) {
 /** The person moves in the chat shown, or goes somewhere in it (a match, a turn, a question): it isn't brought back to
  *  its place, also when it's only being shown now. */
 export function letGo() { held = null; awaited = ""; }
+/** Whether chat `id` is held at its place from here now. */
+export const holds = (id: string) => held?.id === id;
 /** The chat drawn goes to its end, as with a message sent: from now on that's its place. */
 export function atEnd() {
   const id = drawnChat(), log = $("#log");
