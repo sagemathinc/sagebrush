@@ -41,7 +41,7 @@ export interface TurnHooks {
   retry?(turn: Turn, other: boolean, drawn?: unknown): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
-  ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean; /** its context may be cleared for its agent to go on, with its last messages or not */ afresh?: { why: keyof typeof AFRESH_WHY; go(again: boolean): Promise<void> }; /** its agent can go back to before it; further: to the turn before the one it went back to already */ back?: { further: boolean; go(): Promise<void> } } | null;
+  ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean; /** its context may be cleared for its agent to go on, with its last messages or not */ afresh?: { why: keyof typeof AFRESH_WHY; go(again: boolean): Promise<void> }; /** its agent can go back to before it; further: to the turn before the one it went back to already; soon: it was asked to, and does once the turn that runs has ended */ back?: { further: boolean; soon?: boolean; go(): Promise<void> } } | null;
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
   /** a turn's node is to be drawn anew (the person pressed what runs in it now, to see it) */
   redraw?(turn: Turn): void;
@@ -317,7 +317,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goBack = turn.outcome && !turn.retried ? end?.back : undefined;
   // (what its agent can do about its context stands in the row with the other buttons, what it does under them; where it can
   //  go back, clearing is in a fold)
-  const back = goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
+  const back = goBack?.soon ? `<span class="back-soon" role="status">Goes back when the running turn ends</span> ` : goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
   const clear = afresh ? `<button type="button" class="retry" data-afresh>Clear context and go on</button> ` : "";
   const first = back || clear, row = first || ways ? `<div class="retry-row">${first}${ways}</div>` : "";
   const cleared = afresh ? `<label><input type="checkbox"${giveChoice.get(turn) ?? afresh.why === "full" ? " checked" : ""}> Give it the last message again</label><small>The chat stays here for you. Its agent forgets it, and starts again from its instructions, its notes and its files.</small>` : "";

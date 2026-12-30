@@ -17,7 +17,7 @@ import type { Thread, Turn } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { chatTexts, DEFINES } from "../chat-macros";
-import { AGENT_NAMES, approvalsOf, foldEvents, HostChats, isEvent, inShort, keptList, questionsOf, shortOf, stoppedOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, approvalsOf, foldEvents, HostChats, isEvent, inShort, keptList, questionsOf, refusedOf, shortOf, stoppedOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { filesBy, marksMoved, marksOf, merge, openBy, type FileMark, type Open } from "../../workspace/hostlink/open-files";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
@@ -644,7 +644,7 @@ function listed(l: Live) {
   for (const f of placesChanged) f();
   if (up) past.look();
   // (whether the shown chat's last turn can still be stopped, and how it ended, is the list's to say: dontGoOn, ended)
-  const c = summaryOf(state.current), now = JSON.stringify([state.current, c?.cut ?? null, c?.stopped ?? null, !!c?.running, c?.agent, c?.model]);
+  const c = summaryOf(state.current), now = JSON.stringify([state.current, c?.cut ?? null, c?.stopped ?? null, c?.refused ?? null, !!c?.running, c?.agent, c?.model]);
   if (up && c && now !== cutDrawn) { cutDrawn = now; schedule(); }
 }
 let cutDrawn = "";
@@ -2020,16 +2020,20 @@ const hostAgents: import("./state").HostAgents = {
     };
   },
   ended(id, turn) {
-    const l = hostOf(id), s = stoppedOf(summaryOf(id));
-    if (!l || !s || s.turn !== turn.turn_id) return null;
+    const l = hostOf(id), c = summaryOf(id), s = stoppedOf(c), r = refusedOf(c);
+    if (!l) return null;
+    const goBack = async () => {
+      const no = (await ensure(l)) ? await l.chats.back(id, turn.turn_id) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`It didn't go back: ${no}.`, 6000);
+    };
+    // (the next turn runs already, with a message that waited)
+    if (r?.turn === turn.turn_id) return { kind: "filter", back: { further: r.further, soon: r.soon, go: goBack } };
+    if (!s || s.turn !== turn.turn_id) return null;
     const afresh = !s.afresh ? undefined : { why: s.stuck ? "stuck" as const : s.kind === "full" ? "full" as const : "filter" as const, go: async (again: boolean) => {
       const no = (await ensure(l)) ? await l.chats.afresh(id, turn.turn_id, again) : `${l.record.name} can't be reached`;
       if (no !== null) toast(`Not cleared: ${no}.`, 6000);
     } };
-    const back = s.back && { further: s.back.further, go: async () => {
-      const no = (await ensure(l)) ? await l.chats.back(id, turn.turn_id) : `${l.record.name} can't be reached`;
-      if (no !== null) toast(`It didn't go back: ${no}.`, 6000);
-    } };
+    const back = s.back && { further: s.back.further, go: goBack };
     return { kind: s.kind, stuck: s.stuck, paused: s.paused, ...(afresh ? { afresh } : {}), ...(back ? { back } : {}), ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON) } : {}) };
   },
   mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),

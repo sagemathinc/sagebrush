@@ -63,6 +63,9 @@ export type ChatSummary = {
   /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).
    *  Read with stoppedOf. */
   stopped?: { turn: string; kind: string; at: number; says?: string; twice?: boolean; stuck?: boolean; /** when it goes on by itself (host/src/chats/goes-on.ts) */ again?: number; paused?: true; /** its context may be cleared for its agent to go on (chat.afresh) */ afresh?: true; /** its agent's context can go back to the end of that turn, which ended at `at` (chat.back); further: the one before the place it went back to already */ back?: { turn: string; at: number; further?: boolean } };
+  /** its last turn that was refused, while the next one runs: its agent can go back all the same (soon: it was asked to,
+   *  and does once the turn that runs has ended). A host before 0.1.37 doesn't say. Read with refusedOf. */
+  refused?: { turn: string; back: { turn: string; at: number; further?: boolean }; soon?: boolean };
 };
 const isTime = (n: unknown): n is number => typeof n === "number" && n > 0 && n < 8e15;
 /** The line where an agent's context went back. */
@@ -74,12 +77,17 @@ export function stoppedOf(c: Pick<ChatSummary, "stopped" | "running"> | null | u
   if (!s || typeof s !== "object" || c.running || typeof s.turn !== "string") return null;
   return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true, stuck: s.stuck === true, ...(s.afresh === true ? { afresh: true as const } : {}), ...(typeof s.back?.turn === "string" ? { back: { further: s.back.further === true } } : {}), ...(s.paused === true ? { paused: true as const } : typeof s.again === "number" && s.again > 0 && s.again < 8e15 ? { again: s.again } : {}) };
 }
+/** The refused turn behind the one that runs, if its agent can still go back to before it. */
+export function refusedOf(c: Pick<ChatSummary, "refused" | "running"> | null | undefined): { turn: string; further: boolean; soon: boolean } | null {
+  const r = c?.refused;
+  return c?.running && r && typeof r === "object" && typeof r.turn === "string" && typeof r.back?.turn === "string" ? { turn: r.turn, further: r.back.further === true, soon: r.soon === true } : null;
+}
 /** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
 export const LIST_KEPT = 400_000;
 export function keptList(all: readonly ChatSummary[]): ChatSummary[] {
   // An error and the time of a retry are live status. Keep neither in local storage.
   let left = LIST_KEPT;
-  return [...all].sort((a, b) => b.updated - a.updated).slice(0, 500).map(({ stopped: _, ...c }) => c).filter((c) => { const n = JSON.stringify(c).length + 1; if (n > left) return false; left -= n; return true; });
+  return [...all].sort((a, b) => b.updated - a.updated).slice(0, 500).map(({ stopped: _, refused: __, ...c }) => c).filter((c) => { const n = JSON.stringify(c).length + 1; if (n > left) return false; left -= n; return true; });
 }
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean; /** its thinking level when none is chosen */ defaultEffort?: string };
 /** `default`: what Codex runs on there when no model is chosen (an older host doesn't say) */
@@ -1269,7 +1277,7 @@ export class HostChats {
     const r = await this.client.call("chat.clear", { conversation, ...(stop ? { stop: true } : {}) });
     return r.result ? null : r.error?.code === NO_METHOD ? "this host is too old for that: update it first" : why(r);
   }
-  /** Its agent's context goes back to before its last turn, `turn`, which was refused. null: done, or under way. */
+  /** Its agent's context goes back to before `turn`, which was refused: at once, or as the turn that runs ends. null: done, or under way. */
   async back(conversation: string, turn: string): Promise<string | null> {
     const r = await this.change(conversation, "chat.back", { turn }, { till: "known" });
     if (!r.result) return why(r);
