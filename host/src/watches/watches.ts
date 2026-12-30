@@ -52,6 +52,9 @@ export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as con
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
 /** one wake's line, at most */
 export const WAKE_CHARS = 32_000;
+/** Programs' messages into one conversation's running turns, at most in `ms`: so many times, so many characters. More waits
+ *  for a later time or the turn's end, so that programs can't keep a turn going or fill it. */
+export const PROGRAMS_INTO = { ms: 10 * 60_000, times: 10, chars: 56_000 };
 const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000, MAX_TRIES = 4;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
 export const PER_CONVERSATION = 200;
@@ -528,6 +531,15 @@ export function openWatches(o: WatchesOptions) {
     }
     if (any) { flush(); changed(); }
   }
+  // (what programs put into each conversation's running turns lately: PROGRAMS_INTO)
+  const byPrograms = new Map<string, { at: number; size: number }[]>();
+  /** Which of a conversation's held lines from programs may go into its running turn now, asked of each in turn. */
+  const roomForPrograms = (chat: string) => {
+    const lately = (byPrograms.get(chat) ?? []).filter((x) => now() - x.at < PROGRAMS_INTO.ms);
+    if (lately.length) byPrograms.set(chat, lately); else byPrograms.delete(chat);
+    let size = lately.reduce((s, x) => s + x.size, 0);
+    return (h: Held) => sourceOf(h) !== "programs" || (lately.length < PROGRAMS_INTO.times && size + h.line.length <= PROGRAMS_INTO.chars && ((size += h.line.length), true));
+  };
   /** A conversation's held wakes sent as one message, if they can go now; whether they went. */
   function sendHeld(chat: string): boolean {
     // (asked again as it goes: what the conversation's agent may not read now is let go first)
@@ -551,7 +563,7 @@ export function openWatches(o: WatchesOptions) {
     let goers = all.length;
     if (into) {
       // (a paid model's reminders have a time between them: one that's early doesn't hold up the rest)
-      const early = !!o.budget && now() < o.budget.nextReminder(chat), mine = goInto(all, (h) => !(early && h.from?.kind === "time"));
+      const early = !!o.budget && now() < o.budget.nextReminder(chat), fits = roomForPrograms(chat), mine = goInto(all, (h) => !(early && h.from?.kind === "time") && fits(h));
       if (!mine.length) return false;
       goers = mine.length;
       if (mine.length < all.length) all = [...mine, ...all.filter((h) => !mine.includes(h))];
@@ -620,6 +632,8 @@ export function openWatches(o: WatchesOptions) {
       return false;
     }
     if (!into && r !== false) startedBy(lines, full);
+    const theirs = into ? lines.filter((h) => sourceOf(h) === "programs") : [];
+    if (theirs.length) byPrograms.set(chat, [...(byPrograms.get(chat) ?? []), { at: now(), size: theirs.reduce((s, h) => s + h.line.length, 0) }]);
     here.set(chat, before);
     delivered(chat, id, lines.length, r === false);
     if (r === false) { for (const w of st.watches) if (w.chat === chat && w.state === "armed") end(w, "its conversation is gone"); }
@@ -1000,7 +1014,7 @@ export function openWatches(o: WatchesOptions) {
     /** Every live watch of a conversation ended (it was removed). */
     forget(chat: string) {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }
-      failing.delete(chat);
+      failing.delete(chat); byPrograms.delete(chat);
       const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost; const { [chat]: _s, ...sending } = st.sending; const { [chat]: _t, ...sent } = st.sent ?? {}; const { [chat]: _g, ...goes } = st.goes ?? {}; const { [chat]: _a, ...asked } = st.asked ?? {};
       st = { ...st, held, lost, sending, sent, goes, asked };
       for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = "its conversation was removed"; }
@@ -1057,7 +1071,7 @@ export function openWatches(o: WatchesOptions) {
         if (spent) return is("limit", spent.why, { limit: { of: spent.of, used: spent.used, limit: spent.limit } });
         if (wait === "restart") return is("restart", WAITING);
         if (f) return is("failing", f.saving ? `delivery failed: ${SAVE_FAILED}, trying again` : "delivery failed; trying again", { since: f.since, error: f.error });
-        return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : free ? is("later", WAITING, { until: free, turns: FILE_WAKES_PER_HOUR, ...(frees.some((t) => t > free) ? { first: true as const } : {}) }) : is("soon", WAITING);
+        return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) && l.every(roomForPrograms(conversation)) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : free ? is("later", WAITING, { until: free, turns: FILE_WAKES_PER_HOUR, ...(frees.some((t) => t > free) ? { first: true as const } : {}) }) : is("soon", WAITING);
       });
     },
     /** Tests: run the polls and the tick now. */

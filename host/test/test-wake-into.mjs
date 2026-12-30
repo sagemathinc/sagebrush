@@ -137,6 +137,24 @@ await part("the watches tool, an earlier line not read yet", async () => {
   ok(got.length === 2 && got[1].indexOf("first") > 0 && got[1].indexOf("first") < got[1].indexOf("second"), "…both come in their order", got.slice(1));
   w.stop();
 });
+await part("many messages from programs", async () => {
+  let t = 1_000_000, runs = true, k = 0; const got = [], fate = new Map(), log = join(work, "p.log"); writeFileSync(log, "");
+  const w = openWatches({ dir: join(home, "wp"), checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
+    deliver: (chat, id, text) => { if (runs) return "busy"; got.push({ how: "turn", text }); fate.set(id, true); return true; }, waits: () => (runs ? "turn" : null), takes: () => runs, into: (chat, id, text) => { got.push({ how: "into", text }); fate.set(id, true); return true; }, had: (chat, id) => fate.get(id) ?? false });
+  const say = async (x, from = "a") => { w.wakeSaved("c1", `[program "${from}"] ${x}`, `program-${k++}`); await nap(30); w.tick(); await nap(5); }, n = (how) => got.filter((g) => g.how === how).length;
+  for (let i = 0; i < 25; i++) await say(`small ${i}.`, `p${i}`);
+  ok(n("into") === 10 && w.held()[0].n === 15 && !w.held()[0].minute, "25 small ones, each read at once: ten go into the turn, the rest wait, and it isn't said that they come in a moment", [got.length, w.held()]);
+  w.add("c1", { kind: "file", path: log }); w.tick(); appendFileSync(log, "its own\n"); w.tick(); await nap(40); w.tick();
+  ok(n("into") === 11 && /its own/.test(got.at(-1).text) && !/small/.test(got.at(-1).text), "…what its own watch sees still comes at once", got.slice(-1));
+  t += 601_000; w.tick(); await nap(40);
+  ok(n("into") === 12 && Array.from({ length: 15 }, (_, i) => i + 10).every((i) => got.at(-1).text.includes(`small ${i}.`)), "…and ten minutes later the rest comes into a turn that still runs, together", got.slice(-1));
+  t += 601_000; const big = (c) => c.repeat(31_000);
+  await say(big("x")); await say(big("y")); await say("after y"); await say("another's", "b");
+  ok(n("into") === 14 && got.at(-2).text.includes("xxx") && got.at(-1).text.includes("another's") && !got.some((g) => /yyy|after y/.test(g.text)), "two of the largest size: one goes in, and nothing goes past the other from the same program", got.slice(-2).map((g) => g.text.slice(0, 300)));
+  runs = false; w.tick(); await nap(40); w.tick();
+  const last = got.slice(14); ok(last.length === 1 && last[0].how === "turn" && last[0].text.indexOf("yyy") > 0 && last[0].text.indexOf("yyy") < last[0].text.indexOf("after y") && !w.held().length, "…the turn's end lets them go, in their order", [last.map((g) => g.text.length), w.held()]);
+  w.stop();
+});
 await part("a busy file, by the hour", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = false, reads = true; const log = join(work, "h.log"), dir = join(home, "wh"), got = [], fate = new Map(); writeFileSync(log, "");
   const mk = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
