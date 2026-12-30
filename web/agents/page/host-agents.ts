@@ -2159,23 +2159,25 @@ function asPressed(menu: HTMLElement, does: (b: HTMLElement) => (() => void) | u
     if (e.button || !e.isPrimary) return;
     end();
     const b = button(e), act = b && !b.disabled ? does(b) : undefined, r = b?.getBoundingClientRect(), slop = e.pointerType === "mouse" ? 0 : 15;
-    let on = false, timer = 0;
+    let on = false, timer = 0, late: PointerEvent | null = null;
     // (let go where it was pressed. A button taken away meanwhile may get no click: then it's done without one)
     const up = (u: PointerEvent) => {
       if (u.pointerId !== e.pointerId) return;
       on = !!r && u.clientX >= r.left - slop && u.clientX <= r.right + slop && u.clientY >= r.top - slop && u.clientY <= r.bottom + slop;
-      clearTimeout(timer); timer = window.setTimeout(() => { end(); if (on && !b!.isConnected) act?.(); }, 500);
+      clearTimeout(timer); timer = window.setTimeout(() => { if (on && b!.isConnected) { late = u; return; } end(); if (on) act?.(); }, 500);
     };
     const click = (c: MouseEvent) => {
       if (!c.detail) return; // (a key's)
+      // (one that comes later still, the page having been busy, is this press's if it's where that ended)
+      if (late && Math.hypot(c.clientX - late.clientX, c.clientY - late.clientY) > slop + 1) { end(); return; }
       const at = button(c), its = !!act && (on || at === b);
       end();
       if (its || (at && at !== b)) { c.preventDefault(); c.stopImmediatePropagation(); }
       if (its) act!();
     };
-    const off = (u: PointerEvent) => { if (u.pointerId === e.pointerId) end(); };
-    addEventListener("pointerup", up, true); addEventListener("pointercancel", off, true); addEventListener("click", click, true);
-    end = () => { end = () => {}; clearTimeout(timer); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", off, true); removeEventListener("click", click, true); };
+    const off = (u: PointerEvent) => { if (u.pointerId === e.pointerId) end(); }, next = (n: PointerEvent) => { if (n !== e && n.isPrimary) end(); };
+    addEventListener("pointerdown", next, true); addEventListener("pointerup", up, true); addEventListener("pointercancel", off, true); addEventListener("click", click, true);
+    end = () => { end = () => {}; clearTimeout(timer); removeEventListener("pointerdown", next, true); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", off, true); removeEventListener("click", click, true); };
   }, true);
   // (Enter is done as it goes down; the space bar as it's let go)
   menu.addEventListener("keydown", (e) => { if (e.key === " ") { if (!e.repeat) { const b = button(e); key = b ? does(b) : undefined; } } else if (/^(Tab|Escape|Enter|Arrow)/.test(e.key)) key = undefined; }, true);

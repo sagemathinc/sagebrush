@@ -364,6 +364,11 @@ try {
   await pressing("HA-new-touch-sign-in", "…a sign-in that ends between down and click", SIGN, "claude", CLAUDE, FINGER);
   await pressing("HA-new-touch-gone", "…on the button that the sign-in takes from its place", SIGN, "codex", CODEX, FINGER);
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  // (the answer drawn after the release and before the click: the events by themselves, for no test can hold a browser between the two)
+  const event = (at, ...types) => ev(`(() => { for (const t of ${JSON.stringify(types)}) { const e = document.elementFromPoint(${at}), o = { bubbles: true, cancelable: true, clientX: ${at[0]}, clientY: ${at[1]}, button: 0 }; e.dispatchEvent(t === "click" ? new MouseEvent(t, { ...o, detail: 1 }) : new PointerEvent(t, { ...o, pointerId: 7, pointerType: "touch", isPrimary: true })); } return true; })()`);
+  const BETWEEN = (ms) => ({ down: (p) => event(p, "pointerdown", "pointerup"), up: async (p) => { await sleep(ms); await event(p, "click"); } });
+  await pressing("HA-new-between", "a sign-in that ends after the finger's release and before its click", SIGN, "claude", CLAUDE, BETWEEN(0));
+  await pressing("HA-new-between-late", "…its click over half a second later, the page having been busy", OPEN, "claude", CLAUDE, BETWEEN(700));
   // (a thinking level put back to the default since, in another tab: an empty chat used again has none of it)
   const saved = (choice) => ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
   const max = `/\\bmax\\b/i.test(${text("#agent-opts")})`, main = async () => { await click("#new"); await until(`${offers}.startsWith("claude,")`, 5000); await click(".new-menu .on-host"); };
