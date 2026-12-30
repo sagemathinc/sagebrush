@@ -1,29 +1,29 @@
-5
-3
--5
-3
-9
-<2, 9>
-<1, 9>
-5
+12
+7
+25
+7
+8
+<8, 5>
+<8, 6>
+14
 RngIntElt
-53
-abc
-6
-[ 0, 4 ]
+97
+maple
+25
+[ 17, 0, 17 ]
 
->> print rep{ x : x in [5,3,4] | x gt 9 };
+>> print rep{ k : k in [12,7,30] | k gt 40 };
          ^
 Runtime error in { ... }: Could not find a representative
 
 AFTER
 
->> print rep{ x : x in [] };
+>> print rep{ k : k in [] };
          ^
 Runtime error in { ... }: Could not find a representative
 
 
->> print rep{ y : y in [1] | 1 };
+>> print rep{ j : j in [3] | j+1 };
          ^
 Runtime error in random/rep construction: Logical expected
 END

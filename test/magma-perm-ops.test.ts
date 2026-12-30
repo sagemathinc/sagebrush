@@ -7,21 +7,21 @@ import assert from "node:assert/strict";
 // a wall-clock limit or a child process's timeout, scaled by SAGEBRUSH_TIME_SCALE as in test/magma.test.ts
 const WALL = (ms: number) => ms * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
 
-test("iteration over a number is Magma's error, over a permutation group its elements in Magma's order, never a Python message (Magma Handbook worked examples)", () => {
+test("iteration over a number is Magma's error, over a permutation group its elements, never a Python message", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cases: [string, RegExp][] = [
-    ["for t in 5 do print t; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["print { t : t in 1/2 };", /Runtime error in for: Iteration is not possible over this object/],
+    ["for k in 38 do print k; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["print { k : k in 7/3 };", /Runtime error in for: Iteration is not possible over this object/],
     // (an element of any kind, and an infinite structure: Magma's words)
-    ["R<t> := PolynomialRing(Integers()); for c in t + 1 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["R<t> := PolynomialRing(GF(5)); for c in t + 1 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["R<t> := PolynomialRing(Integers()); for c in R do print c; break; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["R<w> := PolynomialRing(Integers()); for c in 3*w^2 - 8 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["R<w> := PolynomialRing(GF(17)); for c in w^3 + 6*w do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["R<w> := PolynomialRing(Integers()); for c in R do print c; break; end for;", /Runtime error in for: Iteration is not possible over this object/],
     ["for c in Integers() do print c; break; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["for c in GF(5)!2 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["for c in Integers(7)!2 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
-    ["C := CyclicGroup(4); print #{ c : c in C };", /^ ?4 AFTER/],
-    ["C := CyclicGroup(4); for c in C do print c; end for;", /^ ?Id\(C\) \(1, 2, 3, 4\) \(1, 4, 3, 2\) \(1, 3\)\(2, 4\) AFTER/],
+    ["for c in GF(17)!6 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["for c in Integers(12)!9 do print c; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["C := CyclicGroup(10); print #{ c : c in C };", /^ ?10 AFTER/],
+    ["H := PermutationGroup< 5 | (1,5)(2,3) >; for c in H do print c; end for;", /^ ?Id\(H\) \(1, 5\)\(2, 3\) AFTER/],
   ];
   for (const [src, said] of cases) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });

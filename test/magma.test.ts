@@ -3222,10 +3222,10 @@ test("Divisors of a factorization changed by := is admitted by its divisors' siz
   assert.ok(uo.startsWith("20001 42 ") && uo.trim().endsWith("43"), uo);
 });
 
-test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in' (Magma Handbook worked examples)", () => {
+test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in'", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
-  const src = "C15 := CyclicGroup(15);\nh := hom< C15 -> C15 | g :-> g^3 >;\nim := h(C15);\nK := sub< C15 | C15.1^3 >;\nim := h(K);\n";
+  const src = "D := DihedralGroup(7);\nc := hom< D -> D | g :-> g^D.2 >;\nim := c(D);\nR := sub< D | D.1 >;\nim := c(R);\n";
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + 'print "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.replace(/\s+/g, " ").split("the image of a GrpPerm under a map is not supported yet").length, 3, r.stdout);  // (both: the group and a subgroup)
@@ -3233,34 +3233,34 @@ test("a map applied to a structure (its image, h(G)) is refused in words, not Ba
   assert.match(r.stdout, /AFTER\n$/);
 });
 
-test("a map's domain error in x @ f is said at the @, not at an enclosing call's (; an undecided subgroup's image is refused in words (Magma Handbook worked examples)", () => {
+test("a map's domain error in x @ f is said at the @, not at an enclosing call's (; an undecided subgroup's image is refused in words", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const run = (src: string) => spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + 'print "AFTER";\n', encoding: "utf8", timeout: WALL(120000) });
   // (Magma 2.18-5: the caret under the @ inside run)
-  let r = run("q := hom< Integers() -> Integers() | x :-> x >; Q := Rationals();\nrun := func< f, x | x @ f >;\nv := run(q, Q);\n");
+  let r = run("c := hom< Integers() -> Integers() | n :-> 4*n >; Q := Rationals();\nuse := func< g, n | n @ g >;\nv := use(c, Q);\n");
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /\n>> run := func< f, x \| x @ f >;\n {25}\^\nRuntime error in map application: Element is not in the domain of the map\n/, r.stdout);
+  assert.match(r.stdout, /\n>> use := func< g, n \| n @ g >;\n {25}\^\nRuntime error in map application: Element is not in the domain of the map\n/, r.stdout);
   assert.match(r.stdout, /AFTER\n$/);
-  // (a group of degree 8000 not the domain itself: its membership test is past the engine's allowance; Magma
+  // (a group of degree 8400 not the domain itself: its membership test is past the engine's allowance; Magma
   // computes the image, Sagebrush refuses it, never a Python exception)
-  r = run("G := CyclicGroup(8000); H := CyclicGroup(8000);\nf := hom< G -> G | x :-> x >;\nprint #f(H);\n");
+  r = run("A := CyclicGroup(8400); B := CyclicGroup(8400);\nc := hom< A -> A | a :-> a^11 >;\nprint #c(B);\n");
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout.replace(/\s+/g, " "), /the image of a GrpPerm under a map is not supported yet/, r.stdout);
   assert.doesNotMatch(r.stdout, /ValueError|Traceback/);
   assert.match(r.stdout, /AFTER\n$/);
 });
 
-test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {
+test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cases = [
-    "S := { {1,2}, {3,4}, {1,3} }; S;",
-    "function choose(S, k) if k eq 0 then return { { } }; else return &join{ { s join { x } : s in choose(S diff { x }, k-1) } : x in S }; end if; end function; choose({ 1, 2, 3, 4 }, 2);",
-    "print [ { {1}, {2} } ];",
+    "S := { {7}, {2,9}, {2,5,7} }; S;",
+    "D := { Set(Divisors(n)) : n in [6, 10, 15] }; D;",
+    "print [ { {8, 9}, {4} } ];",
     // (a map's domain, printed on one line, and a multiset of sets: the same order, not modelled)
-    "print map< {{1,2},{3,4},{1,3}} -> Integers() | x :-> #x >;",
-    "print {* {3,4}, {1,3}, {1,2}, {1,3} *};",
+    "print map< {{5},{6,8},{5,6,8}} -> Integers() | s :-> &+s >;",
+    "print {* {9}, {2,9}, {9}, {4,6} *};",
   ];
   for (const src of cases) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
@@ -3382,10 +3382,10 @@ test("MaximalOrder of a polynomial and ClassNumber of an integer, which Magma ha
   assert.match(out, /AFTER\n$/);
 });
 
-test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Handbook worked examples)", () => {
+test("ext< F | ... : Param > is parsed, its parameter refused in words", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
-  for (const src of ["P<x> := PolynomialRing(Rationals()); K := ext<Rationals() | x : DoLinearExtension>;", "P<y> := PolynomialRing(Rationals()); L := ext<Rationals() | y^2 + 1 : Check := false>;"]) {
+  for (const src of ["R<t> := PolynomialRing(Rationals()); K := ext<Rationals() | t - 5 : DoLinearExtension>;", "R<t> := PolynomialRing(Rationals()); L := ext<Rationals() | t^3 + 4*t + 7 : Check := false>;"]) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
     assert.equal(r.status, 0, src + r.stderr);
     assert.match(r.stdout.replace(/\s+/g, " "), /ext< \.\.\. > with the parameter (DoLinearExtension|Check) is not supported yet/, src + "\n" + r.stdout);
@@ -3394,10 +3394,10 @@ test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Ha
   }
 });
 
-test("S.[i, j]: a word in the generators is parsed and refused in words (Magma Handbook worked examples)", () => {
+test("S.[i, j]: a word in the generators is parsed and refused in words", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
-  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: 'G := Sym(3);\nw := G.[2, 1];\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: 'A := Alt(6);\nw := A.[1, 2, 2];\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout.replace(/\s+/g, " "), /a word in the generators, S\.\[i, j, \.\.\.\], is not supported yet/, r.stdout);
   assert.doesNotMatch(r.stdout, /bad syntax/);

@@ -1,20 +1,20 @@
-// rep{ e : x in S | P }: the first e, in the order the loops take, for which P holds (Magma Handbook worked examples)
-print rep{ x : x in [5,3,4] };
-print rep{ x : x in [5,3,4] | x lt 5 };
-print rep{ -x : x in [5,3,4] };
-print rep{ x : x in {5,3,4} };
-print rep{ x^2 : x in [5,3,4], y in [1,2] | x ne 5 };
-print rep{ <x,y> : x in [2,1], y in [9,8] };
-print rep{ <x,y> : x in [2,1], y in [9,8] | x eq 1 };
-S := {@ 5, 3, 4 @}; print rep{ x : x in S };
-print Type(rep{ x : x in [5,3,4] });
-print rep{ x : x in [2..100] | IsPrime(x) and x gt 50 };
-n := 3; print rep{ s : s in ["ab", "abc", "abcd"] | #s eq n };
-function F(L) return rep{ x : x in L | x mod 2 eq 0 }; end function;
-print F([1, 7, 6, 8]);
-T := rep{ [x, x] : x in [4] }; T[1] := 0; T;
-print rep{ x : x in [5,3,4] | x gt 9 };
+// rep{ e : x in S | P }: the first e, in the order the loops take, for which P holds
+print rep{ k : k in [12,7,30] };
+print rep{ k : k in [12,7,30] | k lt 10 };
+print rep{ 2*k+1 : k in [12,7,30] };
+print rep{ k : k in {12,7,30} };
+print rep{ k^3 : k in [6,2,9], j in [4,1] | k ne 6 };
+print rep{ <k,j> : k in [8,3], j in [5,6] };
+print rep{ <k,j> : k in [8,3], j in [5,6] | j eq 6 };
+Q := {@ 14, 11, 20 @}; print rep{ k : k in Q };
+print Type(rep{ k : k in [12,7,30] });
+print rep{ k : k in [90..200] | IsPrime(k) and k mod 4 eq 1 };
+m := 5; print rep{ w : w in ["oak", "maple", "birch"] | #w eq m };
+function G(L) return rep{ k : k in L | k mod 5 eq 0 }; end function;
+print G([4, 9, 25, 10]);
+V := rep{ [k, k+1, k] : k in [17] }; V[2] := 0; V;
+print rep{ k : k in [12,7,30] | k gt 40 };
 print "AFTER";
-print rep{ x : x in [] };
-print rep{ y : y in [1] | 1 };
+print rep{ k : k in [] };
+print rep{ j : j in [3] | j+1 };
 print "END";
