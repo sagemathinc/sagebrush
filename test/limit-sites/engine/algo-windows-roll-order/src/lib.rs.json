@@ -1,0 +1,52 @@
+{
+ "engine/algo-windows-roll-order/src/lib.rs ::  :: pub const MAX_ROWS: usize = u32::MAX as usize - 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: default :: Max, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: extreme :: fn extreme(x: &[f64], w: &Windows, o: &Options, max: bool, cancel: &mut dyn FnMut() -> bool) -> Result<Vec<f64>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: extreme :: let k = if max { !chunk::key(x[i]) } else { chunk::key(x[i]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: fmt :: Error::TooLong => write!(f, \"more than {MAX_ROWS} rows\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: rolling_rank :: Ties::Max => (before + equal) as f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: row_limit :: assert_eq!((ask(MAX_ROWS), ask(MAX_ROWS + 1)), (Ok(()), Err(Error::TooLong))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: row_limit :: assert_eq!(MAX_ROWS as u64, 4_294_967_294); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: row_limit :: fn row_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/src/lib.rs :: sizes :: if n > MAX_ROWS { Err(Error::TooLong) } else { Ok(()) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

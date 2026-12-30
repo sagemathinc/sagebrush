@@ -15,8 +15,9 @@ const KEEP_ALIVE_MS = 150_000;
  * takes nothing until about 1 MB of what it holds has gone to the visitor: hence the long time, enough at 0.6 KB/s */
 const STALL_MS = 30 * 60_000;
 /** Answers under way at once, from one address and in all.  Past the first the address is refused (503); past the second
- * the address with the most loses its oldest, so strangers who hold files open can't keep everyone else out.  One held
- * open takes about 2 MB.  An answer is one file and lasts as long as its download, so many people fit behind one address */
+ * one whose reader has left gives up its place, or else the address with the most loses its oldest, so strangers who hold
+ * files open can't keep everyone else out.  One held open takes about 2 MB.  An answer is one file and lasts as long as
+ * its download, so many people fit behind one address */
 const PER_ADDRESS = 100, IN_ALL = 300;
 
 /** `refusal`: headers for the 503 (the site's page must be able to read it, as it does every other answer here) */
@@ -85,22 +86,33 @@ export async function listenFiles(hostname: string, port: number, handle: Handle
   const { stallMs = STALL_MS, perAddress = PER_ADDRESS, inAll = Math.max(IN_ALL, 3 * perAddress), refusal = {} } = limits;
   // (oldest first)
   const under = new Set<Under>();
+  // (how many each address has until its work here is over: one that lost its place still counts, or an address that
+  // comes and goes would have more and more files looked up and read at once)
+  const held = new Map<string, number>();
   const enter: Enter = (s, conn, who) => {
-    const by = new Map<string, Under[]>();
-    for (const u of under) {
-      const of = by.get(u.who);
-      if (of) of.push(u);
-      else by.set(u.who, [u]);
-    }
-    if ((by.get(who)?.length ?? 0) >= perAddress) return null;
+    const has = held.get(who) ?? 0;
+    if (has >= perAddress) return null;
     if (under.size >= inAll) {
-      const [oldest] = [...by.values()].reduce((a, b) => (b.length > a.length ? b : a));
-      under.delete(oldest);
-      oldest.s.destroy();
+      const by = new Map<string, Under[]>();
+      for (const u of under) {
+        const of = by.get(u.who);
+        if (of) of.push(u);
+        else by.set(u.who, [u]);
+      }
+      // (one whose reader has left counts until its file is let go: its place goes first, so nobody loses a download)
+      const last = [...under].find((u) => u.s.destroyed) ?? [...by.values()].reduce((a, b) => (b.length > a.length ? b : a))[0];
+      under.delete(last);
+      last.s.destroy();
     }
     const u: Under = { s, conn: named(conn), who, waits: null, since: 0 };
     under.add(u);
-    return () => under.delete(u);
+    held.set(who, has + 1);
+    return () => {
+      under.delete(u);
+      const left = held.get(who)! - 1;
+      if (left) held.set(who, left);
+      else held.delete(who);
+    };
   };
   const server = createServer({ keepAliveTimeout: KEEP_ALIVE_MS }, (q, s) => void answer(q, s, handle, who, enter, refusal));
   await new Promise<void>((done, fail) => {

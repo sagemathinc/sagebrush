@@ -115,6 +115,34 @@ TypeError unhashable type: 'list'
 ValueError underlying object cannot be an integer
 False
 True
+[False, True, False]
+TypeError
+TypeError
+[True, True]
+TypeError
+TypeError
+[[(True, 0), True, True, (True, 0), True, True], [(False, 0), False, False, (True, 0), True, True], [(False, 0), False, False, (True, 0), True, True], [(False, 0), False, False, (True, 0), True, True], [(False, 0), False, False, (True, 0), True, True]]
+[[(True, 0), True, True, (False, 0), False, False], [(True, 0), True, True, (True, 0), True, True], [(False, 0), False, False, (True, 0), True, True], [(False, 0), False, False, (True, 0), True, True], [(False, 0), False, False, (False, 0), False, False]]
+[[('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError']]
+[[('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False], [(True, 1), True, True, ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False]]
+[[('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError']]
+[[('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError']]
+[[('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError'], [('TypeError', 2), 'TypeError', 'TypeError', ('TypeError', 2), 'TypeError', 'TypeError']]
+[[('TypeError', 1), 'TypeError', 'TypeError', (False, 3), False, False], [(True, 2), True, True, (False, 3), False, False], [(True, 2), True, True, ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', (False, 3), False, False]]
+[[('TypeError', 1), 'TypeError', 'TypeError', (False, 2), False, False], [(True, 2), True, True, ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', (False, 2), False, False]]
+[[('TypeError', 0), 'TypeError', 'TypeError', (False, 3), False, False], [(True, 3), True, True, (False, 1), False, False], [(True, 1), True, True, ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', (False, 3), False, False]]
+[[(True, 0), True, True, (False, 3), False, False], [(True, 1), True, True, (False, 3), False, False], [(True, 1), True, True, (False, 2), False, False], [(True, 1), True, True, (False, 0), False, False], [(False, 0), False, False, (False, 3), False, False]]
+[[(True, 0), True, True, (False, 1), False, False], [(True, 0), True, True, (False, 1), False, False], [(False, 0), False, False, (False, 1), False, False], [(False, 0), False, False, (False, 1), False, False], [(True, 1), True, True, (False, 0), False, False]]
+[[('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False], [(True, 1), True, True, ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False]]
+[[('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError'], [('TypeError', 1), 'TypeError', 'TypeError', ('TypeError', 1), 'TypeError', 'TypeError']]
+[[('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False], [('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', (False, 1), False, False]]
+[[('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError'], [('TypeError', 0), 'TypeError', 'TypeError', ('TypeError', 0), 'TypeError', 'TypeError']]
+(True, False)
+True
+False
+(True, False, False)
+True
+(Set of elements of [(1)], 2, True)
 True
 [0, 0, 2, 2]
 ([8, 2, 4, 6], 6)

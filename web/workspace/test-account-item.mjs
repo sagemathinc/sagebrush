@@ -120,7 +120,25 @@ try {
   check(await load() && await until(`!!document.querySelector("#wssidebar .sbfiles")`, 15000), "the files shown");
   check(await ev(`!document.querySelector("#wssidebar .facct, #wssidebar .sbacct, #wssidebar a[href^='/auth/login']")`), "the files' foot has no account: one place for it, the bar");
 
-  // ---- the Storage panel signed out: checking first, then Sign in (not Share)
+  // ---- the Storage panel signed out, in a browser that never synced: nothing about sync, once its status is read
+  hold = true;
+  await storage();
+  check(await until(`!!document.querySelector(".sbfprev .sync") || !!document.querySelector(".sbfprev")`, 8000), "the Storage panel, never synced here");
+  for (let i = 0; i < 80 && !held.length; i++) await sleep(100);
+  const asked = held.length > 0;
+  hold = false;
+  for (const id of held.splice(0)) await answer(id, 401, { error: "sign in first" });
+  check(asked && await until(`${syncText} === ""`, 8000), "…signed out: sync isn't spoken of", await ev(syncText).catch(() => null));
+  await ev(`document.querySelector(".sbfprev .ph .x").click()`);
+  // ---- …and in one that synced before: checking first, then Sign in (not Share)
+  check(await ev(`(async () => {
+    const names = (await indexedDB.databases()).map((d) => d.name).filter((n) => /workspace/.test(n));
+    for (const name of names) {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      if (db.objectStoreNames.contains("meta") && db.objectStoreNames.contains("entries")) { await new Promise((ok, no) => { const tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put({ ns: "a".repeat(64) + ":1:x", gen: 1, off: true }, "sync:current"); tx.oncomplete = ok; tx.onabort = () => no(tx.error); }); db.close(); return true; }
+      db.close();
+    }
+    return names; })()`) === true, "(a browser that synced before)");
   hold = true;
   await storage();
   check(await until(`${syncText} === "Sync Checking sync…"`, 8000), "the Storage panel: \"Checking sync…\" until sync's status is read", await ev(syncText).catch(() => null));
@@ -181,10 +199,28 @@ try {
   await ev(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)`);
   await until(`!document.querySelector(".sbfopen")`, 5000);
 
-  // ---- Sign out
+  // ---- Sign out: asked first, with what stays and what this browser forgets
   await ev(`window.__before = 1, 1`);
-  await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
-  await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Sign out").click()`);
+  const ASK = `document.querySelector("${SLOT} dialog.sbacct-ask[open]")`;
+  const askOut = async () => {
+    await ev(`document.querySelector("${SLOT} .sbacct-btn").click()`);
+    await ev(`[...document.querySelectorAll("${SLOT} .sbacct-menu button")].find((b) => b.textContent === "Sign out").click()`);
+    return ev(`(() => { const d = ${ASK}; return d && { title: d.querySelector("h2").textContent, says: [...d.querySelectorAll("p")].map((p) => p.textContent), buttons: [...d.querySelectorAll("button")].map((b) => b.textContent), on: document.activeElement.textContent }; })()`);
+  };
+  const plain = await askOut();
+  await shot("notebook-sign-out");
+  check(J(plain) === J({ title: "Sign out?", says: ["Your files and chats stay."], buttons: ["Cancel", "Sign out"], on: "Cancel" }), "Sign out asks first, Cancel focused", plain);
+  await press("Escape", "Escape", 27);
+  await sleep(500);
+  check(await ev(`!${ASK} && window.__before === 1 && document.activeElement === document.querySelector("${SLOT} .sbacct-btn")`) && !logouts.length, "…Escape: still signed in, the focus back on the account's button", logouts);
+  await ev(`localStorage.setItem("sb-hosts-v1", JSON.stringify([{ id: "a" }, { id: "b" }]))`);
+  const two = await askOut();
+  check(/^This browser forgets its 2 hosts, .*Pair them again/.test(two?.says[1] ?? ""), "…with hosts paired: that they're forgotten", two);
+  await ev(`${ASK}.querySelector(".sbacct-foot button").click()`);
+  await sleep(500);
+  check(await ev(`!${ASK} && window.__before === 1 && localStorage.getItem("sb-hosts-v1") !== null`) && !logouts.length, "…Cancel: still signed in, the hosts still there", logouts);
+  await askOut();
+  await ev(`[...${ASK}.querySelectorAll("button")].find((b) => b.textContent === "Sign out").click()`);
   check(await until(`!window.__before && document.readyState === "complete"`, 15000), "Sign out asks the server to sign out, then reloads the page");
   check(J(logouts) === J(["POST"]), "…after the site's sign-out (POST /auth/logout)", logouts);
   check(await until(`document.querySelector("${SLOT} a")?.textContent === "Sign in"`, 15000), "…and the page is signed out: \"Sign in\"");

@@ -81,7 +81,8 @@ for name in ("__add__", "__radd__", "__mul__", "__rmul__", "__mod__", "__rmod__"
     CALLS[name] = [("a",), (1,), (np.array([["x"]]),)]
 
 # numpy functions, with these calls (default: the array alone); the rest of the module isn't data
-FN_SKIP = {"save", "savez", "savez_compressed", "savetxt", "load", "loadtxt", "genfromtxt", "fromfile", "memmap",
+# (unique_values: its order isn't fixed, design/python-deviations.md; test_npy_npz_choose.py compares its values)
+FN_SKIP = {"unique_values", "save", "savez", "savez_compressed", "savetxt", "load", "loadtxt", "genfromtxt", "fromfile", "memmap",
            "info", "show_config", "show_runtime", "set_printoptions", "printoptions", "setbufsize", "seterr",
            "seterrcall", "errstate", "test", "get_include", "lookfor", "source", "who", "disp",
            "set_string_function", "get_printoptions", "getbufsize", "geterr", "geterrcall", "typename",
@@ -161,11 +162,8 @@ def walk():
 
 # (an internal failure is not a refusal: words of JavaScript in an error)
 JS = re.compile(r"of undefined|undefined is|is not a function|Cannot read prop|internal error|RangeError|SyntaxError|ReferenceError")
-# Differences that aren't about strings: arguments NumPy checks and Sagebrush doesn't yet (nan_to_num's copy=),
-# the same for numeric arrays, with no wrong answer; and a 0-d
-# array's format with a spec, the same text, a str where CPython's str.__format__ returns the np.str_
-ALLOW = re.compile(r"^f nan_to_num\((letters|digits)\)\('(pair|number)'\)$"
-                   r"|^m __format__\(one\)\('s'\)$")
+# A difference that isn't about strings: a 0-d array's format with a spec, the same text, a str where CPython's str.__format__ returns the np.str_
+ALLOW = re.compile(r"^m __format__\(one\)\('s'\)$")
 
 if REAL and "--write" in sys.argv:
     with open(RECORD, "w") as f:

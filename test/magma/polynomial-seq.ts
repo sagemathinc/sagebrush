@@ -67,7 +67,7 @@ Parent(b) eq Parent(Polynomial(K,[])); Polynomial(Coefficients(b)) eq b;
 
 test("Polynomial checks lazy ranges before expanding coefficients", () => {
   const out = session("Polynomial([1..10^30]);\nPolynomial(Rationals(), [[1..10^30]]);\nP<x> := PolynomialRing(Rationals()); [1..10^30] cat [x];\nK<w> := NumberField(x^2+1); [w] cat [1..10^30];\n1;\n");
-  assert.equal(out.match(/This computation is larger than Sagebrush allows/g)?.length, 4, out);
+  assert.equal(out.match(/Not enough memory for this computation/g)?.length, 4, out);
   assert.ok(out.endsWith("1\n"), out);
 });
 

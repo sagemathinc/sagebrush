@@ -834,7 +834,10 @@ fn mul_dense(a: &ZPoly, b: &ZPoly, dims: &[u64], k: usize, small: bool) -> Optio
         let job = DenseJob { pairs: &pairs, ca: &ca, cb: &cb, ia: &ia, ib: &ib, xa, xb, boxsize, tail: &tail };
         let threads = threads_for(ops);
         if threads <= 1 {
-            return Some(job.run(&groups).finish(n, bits));
+            let out = job.run(&groups);
+            // (run leaves its loops when a Stop is requested: what it has then is not the product)
+            sagebrush_interrupt::check();
+            return Some(out.finish(n, bits));
         }
         // contiguous ranges of groups of about equal work, one per thread
         let total: u64 = groups.iter().map(|g| g.2).sum();

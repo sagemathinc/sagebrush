@@ -71,6 +71,48 @@ function holdDigest(k) {
 }
 const freeDigest = () => { crypto.subtle.digest = realDigest; };
 
+// The actual copy and the remote must both keep the groups, and the reader
+// must hear that a group was moved out of a cycle.
+{
+  const group = (id, ...children) => ({ id, kind: "group", children: [{ id: "n" + id }, ...children] });
+  const cache = memCache(), base = cleanDoc({ nodes: [group("A"), group("B")] });
+  const add = (id, g) => cleanDoc({ pages: [{ id: "page-1", title: "Page 1", nodes: [g] }, { id, nodes: [] }] });
+  const ours = add("t1", group("A", group("B"))), R = fakeRemote(add("t2", group("B", group("A"))));
+  await cache.put({ key: "cycle", json: canonical(ours), hash: await hashOf(ours), remoteHash: await hashOf(base), base: canonical(base), at: 0 });
+  const store = cachedStore(R, "cycle", cache), shown = [];
+  const off = store.subscribe((d, notice) => shown.push({ d, notice }));
+  await store.load();
+  await store.synced;
+  await tick(50);
+  const kept = JSON.parse(cache.m.get("cycle").json);
+  check(kept.pages.length === 3 && kept.pages[0].nodes[0]?.children.some(n => n.id === "B" && n.children.some(c => c.id === "nB")) &&
+    canonical(kept) === canonical(R.doc) && canonical(kept) === canonical(shown.at(-1)?.d), "a repaired group cycle is saved in both copies and shown");
+  check(/group.*top level/i.test(shown.at(-1)?.notice ?? ""), "the notice says a group went to the top level");
+  off();
+}
+
+// Only one tab promotes the canvas. Save in either order.
+for (const reverse of [false, true]) {
+  const group = (id, ...children) => ({ id, kind: "group", children });
+  const A = (...more) => group("A", { id: "a" }, ...more), B = (...more) => group("B", { id: "b" }, ...more);
+  const base = cleanDoc({ nodes: [A(), B()] }), cache = memCache();
+  const left = cleanDoc({ pages: [{ id: "page-1", title: "Page 1", nodes: [B(A())] }, { id: "t", nodes: [] }] });
+  const right = cleanDoc({ nodes: [A(group("G", B()))] });
+  const ours = reverse ? right : left, R = fakeRemote(reverse ? left : right);
+  await cache.put({ key: "mixed", json: canonical(ours), hash: await hashOf(ours), remoteHash: await hashOf(base), base: canonical(base), at: 0 });
+  const store = cachedStore(R, "mixed", cache), shown = [];
+  const off = store.subscribe((d, notice) => shown.push({ d, notice }));
+  await store.load();
+  const status = await Promise.race([store.synced, tick(3000).then(() => "timeout")]);
+  await tick(50);
+  const kept = JSON.parse(cache.m.get("mixed").json);
+  const ids = ns => ns.flatMap(n => [n.id, ...ids(n.children ?? [])]);
+  check(status === "merged" && kept.pages?.length === 2 && kept.pages.flatMap(p => ids(p.nodes)).sort().join() === "A,B,G,a,b" &&
+    canonical(kept) === canonical(R.doc) && shown.some(s => /group.*top level/i.test(s.notice) && canonical(kept) === canonical(s.d)),
+    "one Add page with crossed group moves reaches both stores and the reader, reverse=" + reverse);
+  off();
+}
+
 // CORR-3D2-1: two edits; the first one's hash held; the remote's answer held
 {
   const cache = memCache(), base = cleanDoc(doc("base"));

@@ -29,10 +29,20 @@
   "owner": "Sage groups",
   "reason": "How much is kept for later calls: a larger table is used and dropped, nothing is refused."
  },
- "lib/_sage_groups.py :: _MatrixGroupElement._compare :: raise NotImplementedError(\"ordering matrices over a finite field that is not a prime field\") #0": {
+ "lib/_sage_groups.py :: _MatrixGroupElement._compare :: raise NotImplementedError(\"ordering matrices of this size over this finite field\") #0": {
   "class": "coverage",
   "owner": "Sage groups",
-  "reason": "Matrices over a field that is not a prime field are not ordered here."
+  "reason": "Sage 10.10 has another order, or none, for residues above 2^31, extensions above 2^16 elements and rows above 64 bits in characteristic 2."
+ },
+ "lib/_sage_groups.py :: _MatrixParent.__contains__ :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Without a known embedding of the fields, GL, SL and Sp decide by the determinant or the form; other groups pass the refusal on."
+ },
+ "lib/_sage_groups.py :: _MatrixParent.is_simple :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "Where the permutation group doesn't decide, the normal closures of the conjugacy classes do: nothing is refused."
  },
  "lib/_sage_groups.py :: _Recent :: \"\"\"The values used most recently, by key: at least the last `limit` #0": {
   "class": "none",

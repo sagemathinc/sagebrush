@@ -6,7 +6,9 @@
 //     never markup, and characters that can't be seen, or turn text around, are shown by their code.
 import { type Approval, type HostChats, type Modes, type ShortApproval } from "../../workspace/hostlink/host-chats";
 import { HIDDEN } from "../../workspace/hostlink/hidden";
-import { choiceList, type HostUse } from "./plus-menu";
+import { focusBack } from "../../workspace/focus-back";
+import { choiceList, type HostUse, hostSheet } from "./plus-menu";
+import { fitLog } from "./render";
 import { state } from "./session";
 import { editor } from "./state";
 
@@ -18,6 +20,23 @@ export const bare = (s: string) => s.replace(UNSEEN, (c) => `⟨U+${c.codePointA
 
 /** The choices of each part of a mode ("workspace-write/on-request"), the default where nothing is chosen. */
 const partsOf = (m: Modes, mode: string | undefined) => { const ids = mode?.split("/"); return m.parts.map((p, i) => (ids ? p.choices.find((c) => c.id === ids[i]) ?? null : p.choices[0])); };
+/** Whether an agent on this mode never asks before it does something. */
+export function neverAsks(modes: Modes | undefined, mode: string | undefined): boolean {
+  const [permission, approval] = modes ? partsOf(modes, mode) : [];
+  return permission?.id === "bypassPermissions" || permission?.id === "dontAsk" || approval?.id === "never";
+}
+/** The same choice the sheet shows, beside the model when this agent never asks. */
+export function showNoAsk(line: HTMLElement, chat: string, never: boolean, use: () => HostUse | null) {
+  const was = line.parentElement?.querySelector<HTMLButtonElement>(".no-ask");
+  if (!never) { was?.remove(); return; }
+  const b = was ?? el("button", { type: "button", className: "no-ask", textContent: "Doesn't ask first", title: "What it may do" });
+  b.setAttribute("aria-haspopup", "dialog");
+  b.onclick = () => {
+    const choices = use();
+    if (choices) hostSheet(chat, choices, () => focusBack(() => (b.isConnected ? b : line), { preventScroll: true }));
+  };
+  if (!was) line.after(b);
+}
 /** The same in words. */
 export const modeWords = (m: Modes, mode: string | undefined) => partsOf(m, mode).map((c, i) => (c ? (i ? `${m.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", ");
 /** The folder an agent on another mode than the default works in: the one chosen for the chat, else the host's (null:
@@ -49,6 +68,8 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       const jobs: (() => Promise<string | null>)[] = [];
       const drain = async (after?: Promise<unknown>) => {
         busy = true;
+        // (as high as it was, to the fraction, so nothing moves while it's kept)
+        said.style.minHeight = `${said.getBoundingClientRect().height}px`;
         said.textContent = "Saving…";
         const p = (async () => {
           let no: string | null = null;
@@ -60,6 +81,7 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
         const { no } = await p;
         busy = false;
         show();
+        said.style.minHeight = "";
         said.textContent = no === null ? words : `Not changed: ${no}. This is how it is now.`;
       };
       const keep = (change: () => Promise<string | null>) => new Promise<string | null>((done) => {
@@ -154,7 +176,7 @@ export function syncApprovals() {
   }
   const l = its.flatMap((a) => cards.get(a.id)?.el ?? []);
   let box = document.getElementById("host-approvals");
-  if (!l.length) { if (box) { box.remove(); sizes?.disconnect(); shift(); } return; }
+  if (!l.length) { if (box) { box.remove(); sizes?.disconnect(); shift(); fitLog(); } return; }
   if (!box) { box = el("div", { id: "host-approvals", onscroll: shift }); box.setAttribute("aria-live", "polite"); document.querySelector(".composer-wrap")?.prepend(box); }
   if (box.children.length === l.length && l.every((x, i) => box!.children[i] === x)) return;
   // (the one with the keyboard on it answered: on to the next, or the message box)
@@ -165,6 +187,7 @@ export function syncApprovals() {
   sizes?.disconnect();
   for (const x of [box.parentElement, box, ...l]) if (x) sizes?.observe(x);
   shift();
+  fitLog();
 }
 
 function card(chat: string, a: Approval): HTMLElement {
@@ -211,5 +234,18 @@ const CSS = `
 .apq .clq-facts { max-height: 4.6em; overflow-y: auto; }
 .apq .clq-row { flex-wrap: wrap; }
 @media (max-width: 640px) { .apq pre { max-height: 17vh; } #host-approvals { max-height: 56vh; } }
-@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }`;
+@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }
+/* (its answers stay in sight as a long one scrolls; on a short window, as over a phone's keyboard, the card gives way,
+   never the message box under it) */
+.apq .clq-row { position: sticky; bottom: 0; margin: 4px -12px -10px; padding: 6px 12px 10px; background: var(--card); border-radius: 0 0 10px 10px; }
+@media (max-width: 640px) { .apq .clq-row { gap: 6px; } .apq .clq-row button { padding-left: 9px; padding-right: 9px; white-space: nowrap; } }
+@media (max-height: 620px) {
+  .composer-wrap:has(> #host-approvals) { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .composer-wrap:has(> #host-approvals) > * { flex: none; width: 100%; }
+  .composer-wrap:has(> #host-approvals) > #host-approvals { flex: 0 1 auto; min-height: 84px; }
+  .composer-wrap:has(> #host-approvals) { padding-top: 0; padding-bottom: 8px; } .apq { padding-top: 6px; }
+}
+@media (max-height: 620px) and (pointer: coarse) { .composer-wrap:has(> #host-approvals) > #host-approvals { min-height: 120px; } }
+/* (over a phone's keyboard the line of its model, and the room kept for that line, give way to what it asks) */
+@media (max-height: 480px) { body:has(#host-approvals) #agent-opts { display: none !important; } }`;
 export function mountApprovals(a: Approver) { A = a; document.head.append(el("style", { textContent: CSS })); }

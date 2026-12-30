@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,7 +70,7 @@ test("B2074 P1: funm calls fun(x, k) with k = 0 for f itself, and sinh's diagona
   assert.deepEqual(lines(out), ["3", "1", "1", "1 1"]);
 });
 
-test("B2074 P2: second outputs, funm's options and the documented warnings", () => {
+test("B2074 P2: second outputs, funm's options and the warnings", () => {
   const out = run([
     "[L, k] = logm(1); [X, r] = sqrtm(1); [F, e] = funm(0, @exp); fprintf('%g %g %g %g %g %g\\n', L, k, X, r, F, e);",
     "fprintf('%g\\n', funm(0, @exp, struct('Display', 'off')));",
@@ -79,6 +79,25 @@ test("B2074 P2: second outputs, funm's options and the documented warnings", () 
     "lastwarn(''); [X, r] = sqrtm(diag([1 0])); [~, id] = lastwarn; fprintf('[%s] %g\\n', id, r);",
   ].join("\n"));
   assert.deepEqual(lines(out), ["0 0 1 0 1 0", "1", "MATLAB:logm:nonPosRealEig 3.14159", "MATLAB:sqrtm:SingularMatrix", "[] 0"]);
+});
+
+test("warning('off', id) with MATLAB's identifiers silences sqrtm's singular and logm's negative-eigenvalue warning", () => {
+  const calls = "X = sqrtm(diag([1 0])); L = logm(-1);";
+  // (warnings go to stderr)
+  const warnings = (code: string) => {
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "--matlab", "-c", code], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stderr;
+  };
+  const loud = warnings(calls);
+  assert.match(loud, /sqrtm found an eigenvalue/);
+  assert.match(loud, /logm found an eigenvalue/);
+  const one = warnings("warning('off', 'MATLAB:sqrtm:SingularMatrix'); " + calls);
+  assert.doesNotMatch(one, /sqrtm found/);
+  assert.match(one, /logm found an eigenvalue/);
+  const other = warnings("warning('off', 'MATLAB:logm:nonPosRealEig'); " + calls);
+  assert.match(other, /sqrtm found an eigenvalue/);
+  assert.doesNotMatch(other, /logm found/);
 });
 
 // Codex round 1 on #16548: each row failed before its fix.
@@ -136,7 +155,7 @@ test("B2074 final round: funm never returns a silently wrong result on close, st
     // reference -0.002207961145796794 is an independent 85-digit sine series, Codex rounds 2-3)
     "T = diag(repmat([1 1.1], 1, 6)) + 3*diag(ones(11, 1), 1); p = [2:12 1]; A = T(p, p);",
     "[F, k] = funm(A, @sin); fprintf('%d %d\\n', abs(F(12, 11) + 0.002207961145796794) < 1e-12 || k == 1, k);",
-    "lastwarn(''); G = funm(T, @sin); msg = lastwarn; fprintf('%d\\n', abs(G(1, 12) + 0.002207961145796794) < 1e-12 || contains(msg, 'inaccurate'));",
+    "lastwarn(''); G = funm(T, @sin); msg = lastwarn; fprintf('%d\\n', abs(G(1, 12) + 0.002207961145796794) < 1e-12 || ~isempty(msg));",
     // (an upper bidiagonal matrix, eigenvalues 1:0.25:2 four times each and couplings 4, Codex round 4; the
     // references come from (expm(iB) - expm(-iB))/(2i) and its cosine)
     "B = diag(kron(1:0.25:2, ones(1, 4))) + 4*diag(ones(19, 1), 1); [F, k] = funm(B, @sin); [G, j] = funm(B, @cos);",

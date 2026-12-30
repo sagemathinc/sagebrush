@@ -831,6 +831,8 @@ def _zeta1(s):
         return complex(-0.5, 0.0) if cplx else -0.5
     if abs(s) < 0.05:
         return _zeta_near0(s)
+    if not cplx and s > 20:
+        return 1.0 + _zetac1(s)  # (rounded once: zeta(53) = 1 + 2^-53 + 3^-53 + ... is above the midpoint)
     sr = s.real
     if sr < 0.5:
         # (DLMF 25.4.2, the functional equation, in logarithms:

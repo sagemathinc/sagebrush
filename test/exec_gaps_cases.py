@@ -340,3 +340,23 @@ class PN(type): __prepare__ = None
 def pnone():
     class C(metaclass=PN): print('body ran')
 print(t(pnone))
+# a module's docstring is its __doc__, set where it stands
+for src in ('"doc"\nx = 1', 'x = 1', '"  a\\n    b\\n  c"', 'f"x"', 'b"x"', '"a" "b"', '', '"d"\nfrom __future__ import annotations\n__doc__ += "z"', '"d"; y = __doc__', 'x = 1\n"late"'):
+    for o in (-1, 0, 1, 2):
+        d = {"__doc__": "old"}
+        exec(compile(src, "x", "exec", optimize=o), d)
+        print("docstring", repr(src), o, d["__doc__"].split("\n"), d.get("y"))
+    d = {}
+    exec(src, d)
+    print("docstring by exec", repr(src), d.get("__doc__"))
+g, l = {}, {}
+exec('"doc"', g, l)
+print("docstring in the locals", g.get("__doc__"), l)
+class Documented:
+    exec('"doc"')
+print("docstring in a class", Documented.__doc__)
+exec(compile('"shown"', "x", "single"))
+print("the script's own", __doc__)
+d = {}
+exec('"hi"\nglobal __doc__\ny = 1', d)
+print("docstring, then global __doc__", d["__doc__"], d["y"])

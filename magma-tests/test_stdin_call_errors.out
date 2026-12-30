@@ -1,0 +1,492 @@
+
+>> f(1);
+    ^
+Runtime error in procedure call: Number of arguments (1) does not equal expected
+number of arguments (2)
+
+>> z := 1 + f(1, 2, 3);
+             ^
+Runtime error: Number of arguments (3) does not equal expected number of 
+arguments (2)
+
+
+>> f();
+    ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (2)
+
+g(
+)
+>> g := function() return f(5); end function;
+                           ^
+Runtime error: Number of arguments (1) does not equal expected number of 
+arguments (2)
+
+
+>> g(1);
+    ^
+Runtime error in procedure call: Number of arguments (1) does not equal expected
+number of arguments (0)
+
+>> p();
+    ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+
+>> p(1, 2);
+    ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> z := p(3); z;
+         ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> z := p(3); z;
+              ^
+User error: Identifier 'z' has not been declared or assigned
+
+>> 1 + p(3);
+        ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> [p(3)];
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> print p(3);
+          ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> h(); h(1, 2);
+    ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+
+>> h(); h(1, 2);
+         ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> q(5); q(); q(~u, 2);
+    ^
+Runtime error in procedure call: Argument 1 must be a variable reference (use ~)
+
+>> q(5); q(); q(~u, 2);
+          ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+
+>> q(5); q(); q(~u, 2);
+               ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> z := q(5);
+         ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> f(p(1), 2);
+      ^
+Runtime error: Attempt to call user procedure as a function
+
+
+g(
+)
+>> g := function() z := p(3); return 1; end function; g();
+                         ^
+Runtime error: Attempt to call user procedure as a function
+
+
+g(
+)
+>> g := function() return p(3); end function; g();
+                           ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> if p(3) then 1; end if;
+       ^
+Runtime error: Attempt to call user procedure as a function
+
+
+r(
+    x: 2
+)
+>> r := procedure(x) p(x, 1); end procedure; r(2);
+                      ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> k := function(x : A := 1) return A; end function; k(1, 2); k(: A := 2);
+                                                      ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> k := function(x : A := 1) return A; end function; k(1, 2); k(: A := 2);
+                                                               ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+
+>> [f(i) : i in [1..2]];
+     ^
+Runtime error: Number of arguments (1) does not equal expected number of 
+arguments (2)
+
+
+>> g := function(x) y := x; end function; g(1); z := g(1); 1 + g(1);
+                                           ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+
+>> g := function(x) y := x; end function; g(1); z := g(1); 1 + g(1);
+                                                      ^
+Runtime error: No return statement executed in user-defined function
+
+
+>> g := function(x) y := x; end function; g(1); z := g(1); 1 + g(1);
+                                                                ^
+Runtime error: No return statement executed in user-defined function
+
+
+>> g := function(x) return; end function; g(1); w := g(1);
+                    ^
+User error: functions must return a value
+
+>> g := function(x) return; end function; g(1); w := g(1);
+                                           ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+
+>> g := function(x) return; end function; g(1); w := g(1);
+                                                      ^
+Runtime error: No return statement executed in user-defined function
+
+
+>> p := procedure(x) return; end procedure; p(1); w := p(1); p;
+                                                        ^
+Runtime error: Attempt to call user procedure as a function
+
+procedure(x) ... end procedure
+
+>> f := function(~x) return 1; end function;
+                 ^
+User error: Reference parameters are only allowed in procedures
+
+>> f := func<x, y | x>; [f(1) : i in [1..2]]; f(1, 2)(3);
+                          ^
+Runtime error: Number of arguments (1) does not equal expected number of 
+arguments (2)
+
+
+>> f := func<x, y | x>; [f(1) : i in [1..2]]; f(1, 2)(3);
+                                                     ^
+Runtime error in '@': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> f := function(x) return; end function;
+                    ^
+User error: functions must return a value
+
+>> f := function(x) if x eq 1 then return; end if; return 2; end function;
+                                   ^
+User error: functions must return a value
+2
+
+>> p := procedure(x) return 5; end procedure;
+                     ^
+User error: procedures cannot return a value
+
+>> procedure q(x) return x; end procedure;
+                  ^
+User error: procedures cannot return a value
+
+>> f := function(x, ~y) return 1; end function;
+                    ^
+User error: Reference parameters are only allowed in procedures
+
+>> function f(~y) return 1; end function;
+              ^
+User error: Reference parameters are only allowed in procedures
+
+>> f := func<~x | 1>;
+             ^
+User error: Reference parameters are only allowed in procedures
+
+>> f := func<x, ~y | x>;
+                ^
+User error: Reference parameters are only allowed in procedures
+3
+[ -1, 0, 1 ]
+one
+other
+1/2
+Runtime error in '/': Division by zero
+
+Runtime error: never
+never
+Runtime error: one
+
+>> function g(x) error if x eq 1, "one"; end function; g(1); g(2);
+                                                              ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+Runtime error: No return statement executed in user-defined function
+
+one
+6
+
+>> function g(a) return a; end function; g := func<x, y | x*y>; g(2, 3); g(2);
+                                                                          ^
+Runtime error in procedure call: Number of arguments (1) does not equal expected
+number of arguments (2)
+5
+
+>> g(2);
+    ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+
+>> w := g(2);
+         ^
+Runtime error: No return statement executed in user-defined function
+
+
+>> p(1, 2);
+    ^
+Runtime error in procedure call: Argument 1 must be a variable reference (use ~)
+
+>> p(~a);
+    ^
+Runtime error in procedure call: Number of arguments (1) does not equal expected
+number of arguments (2)
+
+>> p(~a, ~b);
+    ^
+Runtime error in procedure call: Argument 2 must be a value (not a variable 
+reference)
+1
+
+>> p(~a, 1, 2);
+    ^
+Runtime error in procedure call: Number of arguments (3) does not equal expected
+number of arguments (2)
+
+s(
+    n: 2
+)
+>>   return s(n-1, 1); end function;
+             ^
+Runtime error: Number of arguments (2) does not equal expected number of 
+arguments (1)
+
+
+>> s();
+    ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+0
+2
+1
+
+>> z := t(1);
+         ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> t();
+    ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+
+>> t(1, 2);
+    ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> print t(1);
+          ^
+Runtime error: Attempt to call user procedure as a function
+
+
+u(
+    n: 1
+)
+>> function u(n) z := t(1); return z; end function;
+                       ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> if t(1) eq 2 then 1; end if;
+       ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> t(1) + 1;
+    ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> <t(1), 2>;
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> #t(1);
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> not t(1);
+        ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> t(1), 2;
+    ^
+Runtime error: Attempt to call user procedure as a function
+
+
+w(
+    n: 1
+)
+>> w := function(n) return v(n, 1); end function;
+                            ^
+Runtime error: Number of arguments (2) does not equal expected number of 
+arguments (1)
+
+1
+1
+
+>> y := x(1);
+         ^
+Runtime error: Attempt to call user procedure as a function
+
+1
+
+>> z := L[1](1);
+            ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> L[1]();
+       ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+
+>> L[2]();
+       ^
+Runtime error in procedure call: Number of arguments (0) does not equal expected
+number of arguments (1)
+1
+
+>> z := (t)(1);
+           ^
+Runtime error: Attempt to call user procedure as a function
+
+1
+
+>> g(0);
+    ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+
+>> z := g(0);
+         ^
+Runtime error: No return statement executed in user-defined function
+
+
+>> z;
+   ^
+User error: Identifier 'z' has not been declared or assigned
+
+>> [g(0)];
+     ^
+Runtime error: No return statement executed in user-defined function
+
+1
+
+>> g(0);
+    ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+one
+
+>> g(5);
+    ^
+Runtime error in procedure call: No return statement executed in user-defined 
+function
+6
+
+g(
+    x: 1
+)
+>>   end function; return h(x); end function;
+                           ^
+Runtime error: No return statement executed in user-defined function
+
+1 2
+
+>> a, b, c := g();
+           ^
+Runtime error in :=: Expected to assign 3 value(s) but only computed 2 value(s)
+
+>> g(1);
+    ^
+Runtime error in procedure call: Number of arguments (1) does not equal expected
+number of arguments (0)
+
+>> a, b := g(1);
+            ^
+Runtime error: Number of arguments (1) does not equal expected number of 
+arguments (0)
+
+
+>> [r(1) : i in [1..2]];
+     ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> r(r(1));
+      ^
+Runtime error: Attempt to call user procedure as a function
+
+
+>> { r(1) };
+      ^
+Runtime error: Attempt to call user procedure as a function
+
+
+[<main>:127](
+    x: 1
+)
+>> func<x | r(x)>(1);
+             ^
+Runtime error: Attempt to call user procedure as a function
+
+1
+
+>> g(1, 2);
+    ^
+Runtime error in procedure call: Number of arguments (2) does not equal expected
+number of arguments (1)
+
+>> g(1);
+    ^
+Runtime error in '@': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+2
+3
+
+>> g(g(1, 2));
+      ^
+Runtime error: Number of arguments (2) does not equal expected number of 
+arguments (1)
+

@@ -84,6 +84,14 @@ impl std::fmt::Display for FInt {
 }
 
 /// A polynomial over O_F, constant term first, without leading zeros.
+///
+/// Compared (`trim` to `norm`, `div_exact_monic`, `reduce`): Shoup, section
+/// 17.1 (schoolbook addition and multiplication; f(x + c) by Horner's rule)
+/// and Theorem 7.10 (division with remainder by a monic polynomial over a
+/// ring, here O_F; exact iff the remainder is 0). The norm f conj(f) is
+/// fixed by conjugation, so it lies in Z[x] (checked); reduction modulo a
+/// place reduces each coefficient (a ring homomorphism, Shoup, Theorem 7.11
+/// for evaluation; own one-line derivation).
 pub type FPoly = Vec<FInt>;
 
 pub fn trim(mut f: FPoly) -> FPoly {

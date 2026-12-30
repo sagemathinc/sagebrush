@@ -1,0 +1,17 @@
+('x0', 'x1', 'x2')
+('x_00', 'x_01', 'x_02')
+('a', 'b', 'c')
+('ab0', 'ab1', 'ab2')
+('aa0', 'aa1')
+('x10', 'x11')
+()
+('a', 'b')
+('a', 'b')
+IndexError the number of names must equal the number of generators
+ValueError variable name 'a' appears more than once
+ValueError variable name must be nonempty
+ValueError variable name 'a b' is not alphanumeric
+ValueError variable name '_a' does not start with a letter
+ValueError variable name '2x0' does not start with a letter
+ValueError variable name 'x!' is not alphanumeric
+()

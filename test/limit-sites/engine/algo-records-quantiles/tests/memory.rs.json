@@ -1,0 +1,7 @@
+{
+ "engine/algo-records-quantiles/tests/memory.rs :: run :: .args([\"-c\", &format!(\"ulimit -c 0; ulimit -v {kilobytes} && exec \\\"$0\\\" --exact child --nocapture --test-threads=1\")]) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

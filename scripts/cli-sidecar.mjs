@@ -31,7 +31,9 @@ import { FONTS_MARK_RE, SHARED_CSS, sha256 } from "./examples-lib.mjs";
 export const SIDE_FILE = "page-sidecar.bin";
 /** The modules in web/dist: the LaTeX editor's (web/build.ts names every LaTeX-owned output sagebrush-latex*) and the
  *  examples gallery's panel (File ▸ Examples…, web/examples/panel.ts). */
-export const MODULE = /^(?:sagebrush-latex[A-Za-z0-9._-]*|sagebrush-examples-panel)\.js$/;
+// (not the editor's own page in a frame, nor that frame's sandbox (web/latex/frame.ts): the Agents page's, which the CLI
+//  doesn't serve)
+export const MODULE = /^(?:sagebrush-latex(?!-(?:frame|sandbox)\.js$)[A-Za-z0-9._-]*|sagebrush-examples-panel)\.js$/;
 // (no boards: the CLI's server doesn't serve the board page, so a board's copy would have nowhere to open)
 const ID = /^(notebook|latex)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // (the site's early-alpha notice, web/alpha-banner.js: its comment and tag, as scripts/build-cli.mjs takes it out of

@@ -10,6 +10,7 @@ BOM_UTF32 = BOM_UTF32_LE
 
 
 # (_codecs's, as CPython's: a pickle names _codecs.encode)
+import _fs
 from _codecs import encode, decode
 
 
@@ -76,4 +77,8 @@ def lookup(encoding):
     else:
         raise LookupError("unknown encoding: " + encoding)
     return CodecInfo(lambda s, errors="strict": (s.encode(name, errors), len(s)),
-                     lambda b, errors="strict": (bytes(memoryview(b)).decode(name, errors), len(b)), name=name)
+                     lambda b, errors="strict": _decoded(_fs.buffer_bytes(b), name, errors), name=name)
+
+
+def _decoded(b, name, errors):
+    return b.decode(name, errors), len(b)

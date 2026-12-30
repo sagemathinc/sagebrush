@@ -87,12 +87,16 @@ const named = (src) => { try { draw(src); return null; } catch (e) { return e in
   withFigures(new Engine().update(pic), () => Promise.reject(new Error("HTTP 404")), () => null).then((r) => { failed = r; });
   await Promise.resolve(); await Promise.resolve(); await new Promise((f) => setTimeout(f, 0));
   check("figures-chunk-load-failed", !!failed && /TikZ(?:'|&#39;)s pictures could not be loaded \(HTTP 404\)/.test(failed.chunks[0]) && failed.problems.some((p) => p.kind === "figures"), failed?.problems);
-  // (its references before the chunk is there: as written; a style's where it is used, an unused one's not)
+  // (its references before the chunk is there: all those written in it and in the styles; with it, a picture that isn't drawn: a style's where
+  //  it is used, an unused one's not)
   const early = (b) => new Engine().update(doc(b + String.raw`\begin{thebibliography}{9}\bibitem{x} X\bibitem{y} Y\end{thebibliography}`)).cites?.keys.join() ?? "";
   const ts = String.raw`\tikzset{l/.style={label=above:{\cite{x}}}}`, inPic = (b, o = "") => "\\begin{tikzpicture}" + o + b + "\\end{tikzpicture}";
-  const seen = [ts + inPic("\\node[l] {A};"), ts + inPic("\\node {l};"), inPic(ts + "\\node {A};"), inPic("\\nocite{y}\\node {\\cite{x}};"), ts + inPic("\\node[draw,m] {A};", "[m/.style={red,l}]"), inPic("\\node {A};", "[every node/.style={label={[red]above:{\\cite{y}}}}]"), ts + inPic("\\draw (0,0) -- node[l] {\\cite{y}} (1,1);")].map(early);
-  check("figures-chunk-references", seen.join("|") === "x|||y,x|x|y|y,x", seen);
+  const refs = (not = "") => [ts + inPic(not + "\\node[l] {A};"), ts + inPic(not + "\\node {l};"), inPic(not + ts + "\\node {A};"), inPic(not + "\\nocite{y}\\node {\\cite{x}};"), ts + inPic(not + "\\node[draw,m] {A};", "[m/.style={red,l}]"), inPic(not + "\\node {A};", "[every node/.style={label={[red]above:{\\cite{y}}}}]"), ts + inPic(not + "\\draw (0,0) -- node[l] {\\cite{y}} (1,1);")];
+  const seen = refs().map(early);
+  check("figures-chunk-references", seen.join("|") === "x|x|x|y,x|x|y|y,x", seen);
   installFigures(figuresCode);
+  { const undrawn = refs("\\shade[ball color=red] (0,0) circle (1);").map(early);
+    check("figures-undrawn-references", undrawn.join("|") === "x|||y,x|x|y|y,x", undrawn); }
   const after = eng.update(pic), ah = after.chunks.join("");
   check("figures-chunk-installed", after.needFigures === false && after.stats.mode === "unchanged" && /class="tikz"/.test(ah) && !ah.includes('<div class="placeholder">[tikzpicture]</div>'), { need: after.needFigures, mode: after.stats.mode });
   // (#18057: what a picture paints outside its box is shown, not clipped: TeX paints it in full (an arrow's tip, a

@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { browserCall, notYet } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { textOf } from "../../host/src/global/records.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -165,7 +166,13 @@ try {
   ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");
   for (const [q, v] of [['[aria-label="Title"]', "Quiet hours"], ["textarea", "No restarts after nine"]]) { await ev(`(document.querySelector(${JSON.stringify(`${B}.b-main ${q}`)}).focus(), true)`); await send("Input.insertText", { text: v }); }
   await ev(`([...document.querySelectorAll("#board-page .b-main button")].find((b) => b.textContent === "Post").setAttribute("data-t", "post"), true)`);
+  // (the hosts don't say yet who has it)
+  const callOf = VerbTable.prototype.call; let tellNow; const later = new Promise((r) => (tellNow = r));
+  VerbTable.prototype.call = async function (name, ...a) { if (name === "board.thread") await later; return callOf.call(this, name, ...a); };
+  const foot = `document.querySelector("#board-page .b-main .instr .seen")?.innerText ?? ""`, posted = Date.now();
   await mouse(`${B}[data-t=post]`);
+  { const at = await seen(`/^Posted /.test(${foot})`), ms = Date.now() - posted, before = await ev(foot); await soon(() => [H1, H2].every((h) => h.board.list().some((t) => t.title === "Quiet hours"))); tellNow();
+    ok("G-late", at && ms < 1200 && !/agent/.test(before) && await seen(`/ · .*agent/.test(${foot})`, 5000), "a thread for every host is shown at once while its hosts haven't answered, and how many of their agents have it once they have", [ms, before, await ev(foot)]); VerbTable.prototype.call = callOf; }
   ok("G-post", await seen(`/Quiet hours[^]*instruction · every agent on every host/.test(document.querySelector("#board-page .b-main").innerText)`) && await soon(() => [H1, H2].every((h) => /From the person[^]*No restarts after nine/.test(h.board.forTurn("cccccccccccccccc", S)))), "posted: an instruction to the agents of both hosts", await bt());
   await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);
 
@@ -183,6 +190,7 @@ try {
       await mouse(`${B}[data-t=done]`);
     }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
+    ok("G-cleared", await seen(`/Threads for every host are cleared from here 14 days after they end/.test(document.querySelector("#board-page").innerText)`), "where the ended ones are listed it says when they go", (await bt()).slice(-300));
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
     await ev(`(document.querySelector('#threads [data-thread="${thread}"]').click(), true)`); await sleep(300);

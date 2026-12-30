@@ -1,0 +1,2 @@
+the expression in `key` of `src/select.rs` that turns the bits of a double into an integer of the same order, adapted from
+`f64::total_cmp` in the Rust standard library's `core/num/f64.rs` (MIT or Apache-2.0; MIT text in `LICENSE-RUST.txt`).

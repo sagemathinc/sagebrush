@@ -4,7 +4,7 @@
 //   - saved under /Attachments/<folder>/ with a random name and the real type's extension, by an exclusive create (a
 //     taken path is refused, never written over), counted in the workspace's own limits like any file;
 //   - a refusal said by a fixed code, never an error's own text.
-// And, for documents that carry images (a notebook's Markdown cell attachments):
+// And, for documents that carry images (a notebook's Markdown cell attachments, and a raw cell's: one merged into it):
 //   - an attachment that refers to such a file is exactly {"sagebrush/file": "<path>"}; anything else of that key
 //     fails closed (filePathOf), and a path outside /Attachments is never followed;
 //   - export embeds those files back as Jupyter's {mime: base64} (embedAttachments), so other clients show them;
@@ -165,13 +165,15 @@ export function toBase64(u: Uint8Array): string {
 
 type Cell = { type?: string; cell_type?: string; attachments?: Record<string, unknown> | null; [k: string]: unknown };
 const isMarkdown = (c: Cell) => (c?.type ?? c?.cell_type) === "markdown";
+/** Whether a cell keeps attachments: a raw one can refer to a file too, taken from a Markdown cell. */
+const keeps = (c: Cell) => isMarkdown(c) || (c?.type ?? c?.cell_type) === "raw";
 
-const needsEmbed = (doc: { cells?: Cell[] }) => Array.isArray(doc?.cells) && doc.cells.some((c) => isMarkdown(c) && !!c.attachments && Object.values(c.attachments).some(isFileEntry));
+const needsEmbed = (doc: { cells?: Cell[] }) => Array.isArray(doc?.cells) && doc.cells.some((c) => keeps(c) && !!c.attachments && Object.values(c.attachments).some(isFileEntry));
 /** The workspace paths a notebook's attachments refer to: well-formed ones in its own `folder` only. */
 export function referencedPaths(doc: { cells?: Cell[] }, folder: string | null): string[] {
   const out = new Set<string>();
   for (const c of Array.isArray(doc?.cells) ? doc.cells : []) {
-    if (!isMarkdown(c) || !c.attachments) continue;
+    if (!keeps(c) || !c.attachments) continue;
     for (const a of Object.values(c.attachments)) { const p = filePathOf(a, folder); if (p) out.add(p); }
   }
   return [...out];
@@ -184,7 +186,7 @@ export function embedAttachmentsWith<D extends { cells?: Cell[] }>(doc: D, folde
   if (!needsEmbed(doc)) return { doc, missing };
   const cells: Cell[] = [];
   for (const c of doc.cells!) {
-    if (!isMarkdown(c) || !c.attachments || !Object.values(c.attachments).some(isFileEntry)) { cells.push(c); continue; }
+    if (!keeps(c) || !c.attachments || !Object.values(c.attachments).some(isFileEntry)) { cells.push(c); continue; }
     // (a dictionary with no prototype: an attachment may be named "__proto__")
     const att: Record<string, unknown> = Object.create(null);
     for (const [name, a] of Object.entries(c.attachments)) {
@@ -218,6 +220,7 @@ export async function embedAttachments<D extends { cells?: Cell[] }>(doc: D, fol
  * files by `save` and referred to instead, for an import into the workspace. An attachment is extracted only if it has
  * one entry, an image/png, jpeg, gif or webp mime, strict base64 within the cap, and bytes that are that raster type;
  * anything else (SVG, several mimes, over the cap, a refused save) stays inline as it was, so nothing is lost.
+ * A raw cell's images stay inline: its text is never drawn.
  * An entry of OUR key in the imported document (a reference to a workspace file) is removed and counted in `dropped`:
  * a document from outside never brings a reference, so it can't name any file here, its own new folder included. */
 export async function extractAttachments<D extends { cells?: Cell[] }>(doc: D, save: (bytes: Uint8Array) => Promise<{ path: string } | { refused: Refusal }>): Promise<{ doc: D; extracted: number; dropped: number }> {
@@ -225,13 +228,13 @@ export async function extractAttachments<D extends { cells?: Cell[] }>(doc: D, s
   if (!Array.isArray(doc?.cells)) return { doc, extracted, dropped };
   const cells: Cell[] = [];
   for (const c of doc.cells) {
-    if (!isMarkdown(c) || !c.attachments || typeof c.attachments !== "object") { cells.push(c); continue; }
+    if (!keeps(c) || !c.attachments || typeof c.attachments !== "object") { cells.push(c); continue; }
     const att: Record<string, unknown> = Object.create(null);
     let changed = false;
     for (const [name, a] of Object.entries(c.attachments)) {
       if (isFileEntry(a)) { dropped++; changed = true; continue; }
       att[name] = a;
-      if (!a || typeof a !== "object" || Array.isArray(a)) continue;
+      if (!isMarkdown(c) || !a || typeof a !== "object" || Array.isArray(a)) continue;
       const entries = Object.entries(a as Record<string, unknown>);
       if (entries.length !== 1) continue;
       const [mime, b64] = entries[0];

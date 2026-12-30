@@ -1,0 +1,165 @@
+S((a+t)/(1-t)) | a + (a + 1)*t + (a + 1)*t^2 + (a + 1)*t^3 + (a + 1)*t^4 + O(t^5) | Power Series Ring in t over Symbolic Ring
+S((a+t)/(1-t), 4) | a + (a + 1)*t + (a + 1)*t^2 + (a + 1)*t^3 + O(t^4) | Power Series Ring in t over Symbolic Ring
+S.gen() + (a+t)/(1-t) | a + (a + 2)*t + (a + 1)*t^2 + (a + 1)*t^3 + (a + 1)*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+S((a+t)/(1-t)) == (a+t)/(1-t) | True | <class 'bool'>
+S(1/(1-a*t)) | 1 + a*t + a^2*t^2 + a^3*t^3 + a^4*t^4 + O(t^5) | Power Series Ring in t over Symbolic Ring
+S(1/(1-a*t), 4) | 1 + a*t + a^2*t^2 + a^3*t^3 + O(t^4) | Power Series Ring in t over Symbolic Ring
+S.gen() + 1/(1-a*t) | 1 + (a + 1)*t + a^2*t^2 + a^3*t^3 + a^4*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+S(1/(1-a*t)) == 1/(1-a*t) | True | <class 'bool'>
+S((1+t)/SR["t"](2)) | 1/2 + 1/2*t | Power Series Ring in t over Symbolic Ring
+S((1+t)/SR["t"](2), 4) | 1/2 + 1/2*t + O(t^4) | Power Series Ring in t over Symbolic Ring
+S.gen() + (1+t)/SR["t"](2) | 1/2 + 3/2*t | Laurent Series Ring in t over Symbolic Ring
+S((1+t)/SR["t"](2)) == (1+t)/SR["t"](2) | True | <class 'bool'>
+S(t**2/t) | t | Power Series Ring in t over Symbolic Ring
+S(t**2/t, 4) | t + O(t^4) | Power Series Ring in t over Symbolic Ring
+S.gen() + t**2/t | 2*t | Laurent Series Ring in t over Symbolic Ring
+S(t**2/t) == t**2/t | True | <class 'bool'>
+S(a*t/t) | a | Power Series Ring in t over Symbolic Ring
+S(a*t/t, 4) | a + O(t^4) | Power Series Ring in t over Symbolic Ring
+S.gen() + a*t/t | a + t | Laurent Series Ring in t over Symbolic Ring
+S(a*t/t) == a*t/t | True | <class 'bool'>
+S(1/t) | TypeError
+S(1/t, 4) | TypeError
+S.gen() + 1/t | t^-1 + t | Laurent Series Ring in t over Symbolic Ring
+S(1/t) == 1/t | TypeError
+S(t/t) | 1 | Power Series Ring in t over Symbolic Ring
+S(t/t, 4) | 1 + O(t^4) | Power Series Ring in t over Symbolic Ring
+S.gen() + t/t | 1 + t | Laurent Series Ring in t over Symbolic Ring
+S(t/t) == t/t | True | <class 'bool'>
+S(w) | t | Power Series Ring in t over Symbolic Ring
+S(w**2/w) | t | Power Series Ring in t over Symbolic Ring
+S(1/(2+w)) | 1/2 - 1/4*t + 1/8*t^2 - 1/16*t^3 + 1/32*t^4 + O(t^5) | Power Series Ring in t over Symbolic Ring
+S(m/n) | x/y | Power Series Ring in t over Symbolic Ring
+S(1/(1+m+n)) | 1/(x + y + 1) | Power Series Ring in t over Symbolic Ring
+S(g*0/g) | 0 | Power Series Ring in t over Symbolic Ring
+L((a+t)/(1-t)) | a + (a + 1)*t + (a + 1)*t^2 + (a + 1)*t^3 + (a + 1)*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+L((a+t)/(1-t), 4) | a*t^4 + (a + 1)*t^5 + (a + 1)*t^6 + (a + 1)*t^7 + (a + 1)*t^8 + O(t^9) | Laurent Series Ring in t over Symbolic Ring
+L.gen() + (a+t)/(1-t) | a + (a + 2)*t + (a + 1)*t^2 + (a + 1)*t^3 + (a + 1)*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+L((a+t)/(1-t)) == (a+t)/(1-t) | True | <class 'bool'>
+L(1/(1-a*t)) | 1 + a*t + a^2*t^2 + a^3*t^3 + a^4*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+L(1/(1-a*t), 4) | t^4 + a*t^5 + a^2*t^6 + a^3*t^7 + a^4*t^8 + O(t^9) | Laurent Series Ring in t over Symbolic Ring
+L.gen() + 1/(1-a*t) | 1 + (a + 1)*t + a^2*t^2 + a^3*t^3 + a^4*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+L(1/(1-a*t)) == 1/(1-a*t) | True | <class 'bool'>
+L((1+t)/SR["t"](2)) | 1/2 + 1/2*t | Laurent Series Ring in t over Symbolic Ring
+L((1+t)/SR["t"](2), 4) | 1/2*t^4 + 1/2*t^5 | Laurent Series Ring in t over Symbolic Ring
+L.gen() + (1+t)/SR["t"](2) | 1/2 + 3/2*t | Laurent Series Ring in t over Symbolic Ring
+L((1+t)/SR["t"](2)) == (1+t)/SR["t"](2) | True | <class 'bool'>
+L(t**2/t) | t | Laurent Series Ring in t over Symbolic Ring
+L(t**2/t, 4) | t^5 | Laurent Series Ring in t over Symbolic Ring
+L.gen() + t**2/t | 2*t | Laurent Series Ring in t over Symbolic Ring
+L(t**2/t) == t**2/t | True | <class 'bool'>
+L(a*t/t) | a | Laurent Series Ring in t over Symbolic Ring
+L(a*t/t, 4) | a*t^4 | Laurent Series Ring in t over Symbolic Ring
+L.gen() + a*t/t | a + t | Laurent Series Ring in t over Symbolic Ring
+L(a*t/t) == a*t/t | True | <class 'bool'>
+L(1/t) | t^-1 | Laurent Series Ring in t over Symbolic Ring
+L(1/t, 4) | t^3 | Laurent Series Ring in t over Symbolic Ring
+L.gen() + 1/t | t^-1 + t | Laurent Series Ring in t over Symbolic Ring
+L(1/t) == 1/t | True | <class 'bool'>
+L(t/t) | 1 | Laurent Series Ring in t over Symbolic Ring
+L(t/t, 4) | t^4 | Laurent Series Ring in t over Symbolic Ring
+L.gen() + t/t | 1 + t | Laurent Series Ring in t over Symbolic Ring
+L(t/t) == t/t | True | <class 'bool'>
+L(w) | t | Laurent Series Ring in t over Symbolic Ring
+L(w**2/w) | t | Laurent Series Ring in t over Symbolic Ring
+L(1/(2+w)) | 1/2 - 1/4*t + 1/8*t^2 - 1/16*t^3 + 1/32*t^4 + O(t^5) | Laurent Series Ring in t over Symbolic Ring
+L(m/n) | x/y | Laurent Series Ring in t over Symbolic Ring
+L(1/(1+m+n)) | (1/(x + y + 1)) | Laurent Series Ring in t over Symbolic Ring
+L(g*0/g) | 0 | Laurent Series Ring in t over Symbolic Ring
+A(u**2/u) | y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A(u**2/u, 4) | y + O(y^4) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A.gen() + u**2/u | 2*y | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A(u**2/u) == u**2/u | True | <class 'bool'>
+A(1/(2+u)) | 1/2 - 1/4*y + 1/8*y^2 - 1/16*y^3 + 1/32*y^4 + O(y^5) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A(1/(2+u), 4) | 1/2 - 1/4*y + 1/8*y^2 - 1/16*y^3 + O(y^4) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A.gen() + 1/(2+u) | 1/2 + 3/4*y + 1/8*y^2 - 1/16*y^3 + 1/32*y^4 + O(y^5) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A(1/(2+u)) == 1/(2+u) | True | <class 'bool'>
+A(u) | y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A(u, 4) | y + O(y^4) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A.gen() + u | 2*y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+A(u) == u | True | <class 'bool'>
+B(u**2/u) | y | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B(u**2/u, 4) | y^5 | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B.gen() + u**2/u | 2*y | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B(u**2/u) == u**2/u | True | <class 'bool'>
+B(1/(2+u)) | 1/2 - 1/4*y + 1/8*y^2 - 1/16*y^3 + 1/32*y^4 + O(y^5) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B(1/(2+u), 4) | 1/2*y^4 - 1/4*y^5 + 1/8*y^6 - 1/16*y^7 + 1/32*y^8 + O(y^9) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B.gen() + 1/(2+u) | 1/2 + 3/4*y + 1/8*y^2 - 1/16*y^3 + 1/32*y^4 + O(y^5) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B(1/(2+u)) == 1/(2+u) | True | <class 'bool'>
+B(u) | y | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B(u, 4) | y^5 | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B.gen() + u | 2*y | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+B(u) == u | True | <class 'bool'>
+C(v**2/v) | y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C(v**2/v, 4) | y + O(y^4) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C.gen() + v**2/v | 2*y | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C(v**2/v) == v**2/v | True | <class 'bool'>
+C(1/(2+v)) | 1/2 - 1/4*y + 1/8*y^2 - 1/16*y^3 + 1/32*y^4 + O(y^5) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C(1/(2+v), 4) | 1/2 - 1/4*y + 1/8*y^2 - 1/16*y^3 + O(y^4) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C.gen() + 1/(2+v) | 1/2 + 3/4*y + 1/8*y^2 - 1/16*y^3 + 1/32*y^4 + O(y^5) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C(1/(2+v)) == 1/(2+v) | True | <class 'bool'>
+C(v) | y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C(v, 4) | y + O(y^4) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C.gen() + v | 2*y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+C(v) == v | True | <class 'bool'>
+D(y) | y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+D(z**2/z) | y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+D(1/(2+z)) | 1/(y + 2) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+D((z+z**2)/(2*z)) | 1/2*y + 1/2 | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+D(1/(2+n)) | 1/(y + 2) | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+D(m*n + 1) | x*y + 1 | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+E(y) | y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+E(z**2/z) | y | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+E(1/(2+z)) | 1/(y + 2) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+E((z+z**2)/(2*z)) | 1/2*y + 1/2 | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+E(1/(2+n)) | 1/(y + 2) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+E(m*n + 1) | x*y + 1 | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+G(y) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+G(z**2/z) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+G(1/(2+z)) | TypeError
+G((z+z**2)/(2*z)) | 1/2*y + 1/2 | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+G(1/(2+n)) | TypeError
+G(m*n + 1) | 1 + y*x | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+H(m/n) | 1/y*x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+H(1/(1+m+n)) | 1/(y + 1) + (-1/(y^2 + 2*y + 1))*x + (1/(y^3 + 3*y^2 + 3*y + 1))*x^2 + (-1/(y^4 + 4*y^3 + 6*y^2 + 4*y + 1))*x^3 + (1/(y^5 + 5*y^4 + 10*y^3 + 10*y^2 + 5*y + 1))*x^4 + O(x^5) | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+H(m) | x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+H(w) | x | Power Series Ring in x over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+O(m/n) | x/y | Power Series Ring in x over Symbolic Ring
+O(1/(1+m+n)) | 1/(x + y + 1) | Power Series Ring in x over Symbolic Ring
+O(m) | x | Power Series Ring in x over Symbolic Ring
+O(w) | x | Power Series Ring in x over Symbolic Ring
+Q(w) | t | Power Series Ring in t over Rational Field
+Q(1/(2+w)) | 1/2 - 1/4*t + 1/8*t^2 - 1/16*t^3 + 1/32*t^4 + O(t^5) | Power Series Ring in t over Rational Field
+Q(1/w) | TypeError
+O(1/(2+w)) | 1/2 - 1/4*x + 1/8*x^2 - 1/16*x^3 + 1/32*x^4 + O(x^5) | Power Series Ring in x over Symbolic Ring
+O(w) == w | True | <class 'bool'>
+P1(zy) | y | Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P1(zy**2 + 1) | 1 + y^2 | Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P1(sy) | y | Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P1(s1) | y | Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P1(xy) | x | Power Series Ring in x over Power Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P2(zy) | y | Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field
+P2(zy**2 + 1) | (1 + y^2) | Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field
+P2(sy) | y | Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field
+P2(s1) | y | Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field
+P2(xy) | x | Laurent Series Ring in x over Power Series Ring in y over Power Series Ring in z over Rational Field
+P3(zy) | y | Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P3(zy**2 + 1) | 1 + y^2 | Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P3(sy) | y | Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P3(s1) | y | Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P3(xy) | x | Power Series Ring in x over Laurent Series Ring in y over Univariate Polynomial Ring in z over Rational Field
+P4(zy) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field
+P4(zy**2 + 1) | y^2 + 1 | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field
+P4(sy) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field
+P4(s1) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field
+P4(xy) | x | Power Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in z over Rational Field
+P5(zy) | x | Power Series Ring in x over Power Series Ring in y over Rational Field
+P5(zy**2 + 1) | 1 + x^2 | Power Series Ring in x over Power Series Ring in y over Rational Field
+P5(sy) | x | Power Series Ring in x over Power Series Ring in y over Rational Field
+P5(s1) | y | Power Series Ring in x over Power Series Ring in y over Rational Field
+P5(xy) | x | Power Series Ring in x over Power Series Ring in y over Rational Field
+P6(zy) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field
+P6(zy**2 + 1) | y^2 + 1 | Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field
+P6(sy) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field
+P6(s1) | y | Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field
+P6(xy) | x | Power Series Ring in x over Univariate Polynomial Ring in y over Power Series Ring in z over Rational Field

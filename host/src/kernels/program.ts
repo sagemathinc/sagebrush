@@ -58,13 +58,13 @@ function run(argv: string[], ms: number, out: number | "pipe" = "pipe"): Promise
 const UNLZMA = "import lzma, shutil, sys\nwith lzma.open(sys.argv[1]) as i: shutil.copyfileobj(i, sys.stdout.buffer)";
 
 export function notebookProgram(o: ProgramOptions) {
-  const pinned = o.pinned ?? (PINNED as Pinned), file = pinned.files[o.platform ?? platformKey()] as (typeof pinned.files)[string] | undefined;
+  const platform = o.platform ?? platformKey(), pinned = o.pinned ?? (PINNED as Pinned), file = pinned.files[platform] as (typeof pinned.files)[string] | undefined;
   const root = join(o.dir, "agents"), home = join(root, `sagebrush-${pinned.version}`);
   know(pinned);
   let running: Promise<void> | null = null, tmp = "", error: string | undefined;
   // (folders being filled when their host ended; another host's download on this folder goes on)
   try { for (const n of readdirSync(root)) { const m = TMP_RE.exec(n); if (m && leftOver(join(root, n), Number(m[1]))) removeOnly(join(root, n), TMP_FILES); } } catch {}
-  /** Its place is free, or has only the program itself (a copy that can't be run). */
+  /** Its place is free, or has only the program itself (a copy that can't be run, or another platform's). */
   const check = () => { if (placeOf(home) === "other") throw new Error(`there's something else at ${home}: move it away, then try again`); };
 
   async function install(f: NonNullable<typeof file>) {
@@ -101,11 +101,11 @@ export function notebookProgram(o: ProgramOptions) {
     /** How the installing goes; with `start`, it's begun (one at a time, and not again once it's there). */
     install(start: boolean): Install | null {
       if (!file) return null;
-      if (start && !running && !runsIn(home)) {
+      if (start && !running && !runsIn(home, platform)) {
         error = undefined;
         running = install(file).catch((e) => { error = (e as Error).message; o.log(`[notebooks] sagebrush ${pinned.version} wasn't installed: ${error}`); }).finally(() => { running = null; });
       }
-      const state = running ? "installing" : runsIn(home) ? "installed" : error ? "failed" : "none";
+      const state = running ? "installing" : runsIn(home, platform) ? "installed" : error ? "failed" : "none";
       return { version: pinned.version, size: file.size, got: state === "installed" ? file.size : got(file.size), state, ...(state === "failed" ? { error } : {}) };
     },
   };

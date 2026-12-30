@@ -1,0 +1,24 @@
+Y + f | 1/x + ((x^2 - 1)/x^2)*y + 1/x^3*y^2 - 1/x^4*y^3 + 1/x^5*y^4 - 1/x^6*y^5 + 1/x^7*y^6 - 1/x^8*y^7 + 1/x^9*y^8 - 1/x^10*y^9 + 1/x^11*y^10 - 1/x^12*y^11 + 1/x^13*y^12 - 1/x^14*y^13 + 1/x^15*y^14 - 1/x^16*y^15 + 1/x^17*y^16 - 1/x^18*y^17 + 1/x^19*y^18 - 1/x^20*y^19 + O(y^20) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f + Y | 1/x + ((x^2 - 1)/x^2)*y + 1/x^3*y^2 - 1/x^4*y^3 + 1/x^5*y^4 - 1/x^6*y^5 + 1/x^7*y^6 - 1/x^8*y^7 + 1/x^9*y^8 - 1/x^10*y^9 + 1/x^11*y^10 - 1/x^12*y^11 + 1/x^13*y^12 - 1/x^14*y^13 + 1/x^15*y^14 - 1/x^16*y^15 + 1/x^17*y^16 - 1/x^18*y^17 + 1/x^19*y^18 - 1/x^20*y^19 + O(y^20) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Y - f | -1/x + ((x^2 + 1)/x^2)*y - 1/x^3*y^2 + 1/x^4*y^3 - 1/x^5*y^4 + 1/x^6*y^5 - 1/x^7*y^6 + 1/x^8*y^7 - 1/x^9*y^8 + 1/x^10*y^9 - 1/x^11*y^10 + 1/x^12*y^11 - 1/x^13*y^12 + 1/x^14*y^13 - 1/x^15*y^14 + 1/x^16*y^15 - 1/x^17*y^16 + 1/x^18*y^17 - 1/x^19*y^18 + 1/x^20*y^19 + O(y^20) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Y * f | 1/x*y - 1/x^2*y^2 + 1/x^3*y^3 - 1/x^4*y^4 + 1/x^5*y^5 - 1/x^6*y^6 + 1/x^7*y^7 - 1/x^8*y^8 + 1/x^9*y^9 - 1/x^10*y^10 + 1/x^11*y^11 - 1/x^12*y^12 + 1/x^13*y^13 - 1/x^14*y^14 + 1/x^15*y^15 - 1/x^16*y^16 + 1/x^17*y^17 - 1/x^18*y^18 + 1/x^19*y^19 - 1/x^20*y^20 + O(y^21) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f * Y | 1/x*y - 1/x^2*y^2 + 1/x^3*y^3 - 1/x^4*y^4 + 1/x^5*y^5 - 1/x^6*y^6 + 1/x^7*y^7 - 1/x^8*y^8 + 1/x^9*y^9 - 1/x^10*y^10 + 1/x^11*y^11 - 1/x^12*y^12 + 1/x^13*y^13 - 1/x^14*y^14 + 1/x^15*y^15 - 1/x^16*y^16 + 1/x^17*y^17 - 1/x^18*y^18 + 1/x^19*y^19 - 1/x^20*y^20 + O(y^21) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Y * (y/x) | 1/x*y^2 | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(y/x) * Y | 1/x*y^2 | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Y + y/x | ((x + 1)/x)*y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+y/x + Y | ((x + 1)/x)*y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Y / (1 + y) | y - y^2 + y^3 - y^4 + y^5 - y^6 + y^7 - y^8 + y^9 - y^10 + y^11 - y^12 + y^13 - y^14 + y^15 - y^16 + y^17 - y^18 + y^19 - y^20 + O(y^21) | Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field
+Y + y | 2*y | Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field
+Q + f | 1/x + ((x^2 - 1)/x^2)*y + 1/x^3*y^2 - 1/x^4*y^3 + 1/x^5*y^4 - 1/x^6*y^5 + 1/x^7*y^6 - 1/x^8*y^7 + 1/x^9*y^8 - 1/x^10*y^9 + 1/x^11*y^10 - 1/x^12*y^11 + 1/x^13*y^12 - 1/x^14*y^13 + 1/x^15*y^14 - 1/x^16*y^15 + 1/x^17*y^16 - 1/x^18*y^17 + 1/x^19*y^18 - 1/x^20*y^19 + O(y^20) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+f + Q | 1/x + ((x^2 - 1)/x^2)*y + 1/x^3*y^2 - 1/x^4*y^3 + 1/x^5*y^4 - 1/x^6*y^5 + 1/x^7*y^6 - 1/x^8*y^7 + 1/x^9*y^8 - 1/x^10*y^9 + 1/x^11*y^10 - 1/x^12*y^11 + 1/x^13*y^12 - 1/x^14*y^13 + 1/x^15*y^14 - 1/x^16*y^15 + 1/x^17*y^16 - 1/x^18*y^17 + 1/x^19*y^18 - 1/x^20*y^19 + O(y^20) | Laurent Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+Y + 1/x | 1/x + y | Power Series Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+w * y | TypeError
+y * w | TypeError
+w + y | TypeError
+w * x | TypeError
+w * vector([y, 1]) | TypeError
+vector([y, x]) * w | TypeError
+s * vector([y, x]) | (y*w, x*w) | Ambient free module of rank 2 over the integral domain Power Series Ring in w over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+s * y | y*w | Power Series Ring in w over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+s + y/x | y/x + w | Power Series Ring in w over Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+z * vector([y, 1]) | TypeError

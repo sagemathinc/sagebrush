@@ -8,10 +8,11 @@
 //   bun web/latex/test-latex-autosave.mjs
 import { AutoSaver, DEBOUNCE_MS } from "./autosave.ts";
 import { leaver } from "./leave.ts";
+import { browserDrafts, LS_PREFIX } from "./drafts.ts";
 
 const results = [];
 const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) console.log("FAIL", name, JSON.stringify(detail)?.slice(0, 600)); };
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const tick = () => new Promise((r) => setImmediate(r));
 const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
 
 // (one file, shared by every editor of a test: its text, revision and versions)
@@ -69,7 +70,7 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   const writerId = (++wid).toString(16).padStart(32, "0");
   ed.saver = new AutoSaver(page.io, drafts, { fid: "F", writerId, path: () => "/a.tex" }, {
     text: () => ed.text, dirty: () => ed.text !== page.savedText, rev: () => page.docRev,
-    blocked: () => page.conflict || page.acting,
+    blocked: () => page.conflict || page.acting, acting: () => page.over ?? null,
     adopt: (t) => { ed.text = t; ed.adopted.push(t); }, stale: () => { ed.stale++; page.conflict = true; },
     readOnly: (on) => ed.ro.push(on), state: (s) => ed.states.push(s),
   }, timers, () => 0);
@@ -120,6 +121,73 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   release(); f.hold = null;
   const r = await Promise.all([p1, p2, p3]); await settle();
   check("one-write-at-a-time", f.maxInFlight === 1 && f.text === "ab" && f.writes === 2 && r.every(Boolean) && !e.draft(), { max: f.maxInFlight, f: f.text, w: f.writes, r });
+}
+
+// ---- 4b. a held write, the text back to the last one saved meanwhile: something
+//  is still pending, so a close, a switch and a settle wait
+for (const [how, go] of [["dispose", (e) => e.saver.dispose()], ["settle", (e) => e.saver.settle()], ["leave", (e) => { const cur = { settle: () => e.saver.settle(), dirty: () => e.saver.failed, hold() {} }; return leaver(() => cur, () => false).leaveOk(); }]]) {
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release, done = false; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick();
+  e.type("A");
+  const pending = e.saver.pending, p = go(e).then((r) => { done = true; return r; });
+  await settle(); const early = done;
+  release(); f.hold = null;
+  const r = await p; await settle();
+  check("back-during-write-" + how, pending && !early && r === true && f.text === "A" && f.writes === 2 && !e.draft() && !e.saver.pending, { pending, early, r, f: f.text, w: f.writes, d: e.draft() });
+}
+// (the same, the held write refused: the text shown is the file's, nothing to write, the refusal's draft gone at the next open)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick(); e.type("A");
+  f.failNext = new Error("full"); const p = e.saver.dispose(); release(); f.hold = null;
+  check("back-during-refused-write", (await p) === true && f.text === "A" && f.writes === 0 && !e.saver.failed && !e.draft(), { f: f.text, w: f.writes, st: e.saver.state });
+}
+// (…and a switch isn't asked about; the state is Saved)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release, asked = 0; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick(); e.type("A"); f.failNext = new Error("full");
+  const cur = { settle: () => e.saver.settle(), dirty: () => e.saver.failed, hold() {} }, p = leaver(() => cur, () => { asked++; return false; }).leaveOk();
+  release(); f.hold = null;
+  check("back-during-refused-write-leave", (await p) === true && asked === 0 && e.saver.state.k === "saved", { asked, st: e.saver.state });
+}
+// ---- 4c. the write a settle waits for refused, and tried again meanwhile (the debounce, Ctrl+S): that one waited for too
+for (const how of ["timer", "flush"]) {
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  const hold = () => { let go; f.hold = new Promise((r) => (go = r)); return go; };
+  let done = false;
+  const first = hold(); e.type("B"); t.fire(); await tick(); e.type("A");
+  const p = e.saver.dispose().then((r) => { done = true; return r; });
+  if (how === "flush") void e.saver.flush();
+  const second = hold(); first(); await settle();
+  if (how === "timer") { e.saver.schedule(); t.fire(); await tick(); } else void e.saver.flush();
+  f.failNext = new Error("busy"); const third = hold(); second(); await settle();
+  const early = done, writing = f.inFlight;
+  f.hold = null; third();
+  const r = await p; await settle();
+  check("retry-waited-for-" + how, writing === 1 && !early && r === true && f.text === "A" && !e.saver.pending && t.q.length === 0, { writing, early, r, f: f.text, q: t.q.length });
+}
+// ---- 4d. the bar's own save (Keep mine) under way: a settle waits for it, then writes what was typed since
+for (const typed of [null, "A", "D"]) {
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t), p0 = e.page;
+  e.type("B"); f.outside("C"); t.fire(); await settle();
+  let release, done = false; const g = e.saver.gen, wait = new Promise((r) => (release = r));
+  p0.acting = true;
+  p0.over = wait.then(() => { f.versions.push(f.text); f.text = "B"; f.rev++; f.writes++; p0.savedText = "B"; p0.docRev = f.rev; p0.conflict = false; e.saver.settled(g); p0.acting = false; p0.over = null; });
+  if (typed) e.type(typed);
+  const p = e.saver.dispose().then((r) => { done = true; return r; });
+  await settle(); const early = done;
+  release(); const r = await p;
+  check("keep-mine-waited-for-" + (typed ?? "none"), !early && r === true && f.text === (typed ?? "B") && !e.saver.pending && t.q.length === 0, { early, r, f: f.text });
+}
+// ---- 4e. closed with its last write refused: the edit is in its draft, and nothing is written after
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("B"); f.failNext = new Error("full");
+  const r = await e.saver.dispose(); t.fire(); await settle();
+  check("closed-writes-nothing-after", r === true && f.text === "A" && e.draft()?.text === "B" && t.q.length === 0, { r, f: f.text });
 }
 
 // ---- 5. #599's bar: the file changed elsewhere before the write: nothing written, "blocked"; edits made while it
@@ -237,6 +305,43 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   const r = await e.saver.recover(e.page.savedText);
   t.fire(); await settle();
   check("recover-stale-bar-first", r.recovered === 1 && e.stale === 1 && e.text === "old edits" && f.text === "changed since" && f.writes === 0 && e.draft()?.text === "old edits" && e.saver.state.k === "blocked", { r, st: e.saver.state, f: f.text });
+}
+// (asked about and not answered: asked again at each opening, whatever was done with the editor meanwhile, never written by
+//  itself, and the draft there till it's answered)
+for (const how of ["left", "flushed", "closed", "undone", "typed on", "signed out"]) for (const down of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const old = editor(f, d, t); old.type("the draft"); t.q = [];
+  if (down) d.m.set("F|" + old.writerId, { ...old.draft(), down: 1 }); else f.outside("changed since");
+  const now = f.text, want = how === "typed on" ? "the draft, more" : "the draft", seen = [];
+  for (let i = 0; i < 3; i++) {
+    const e = editor(f, d, t); await e.saver.recover(f.text);
+    const took = e.text;
+    if (how === "flushed") await e.saver.flush();
+    if (how === "undone") e.type(f.text);
+    if (how === "typed on") e.type(want);
+    if (how === "signed out") e.page.io.shut = () => "another account";
+    t.fire(); await settle();
+    if (how === "closed") await e.saver.dispose();
+    const all = await d.all("F");
+    seen.push([e.stale, took, all.length, all[0]?.text]); t.q = [];
+  }
+  check(`unanswered-${how}${down ? "-turned-down" : ""}`, f.text === now && f.writes === 0 && !f.versions.some((v) => v.includes("draft")) && seen.every(([s, took, n, x], i) => s === 1 && took === (i ? want : "the draft") && n === 1 && x === want), { f: f.text, seen, v: f.versions });
+  const e = editor(f, d, t), p = e.page; await e.saver.recover(f.text);
+  f.outside(e.text); p.savedText = f.text; p.docRev = f.rev; p.conflict = false; e.saver.settled(e.saver.gen); await settle();
+  e.type("later"); const later = e.draft()?.down; t.fire(); await settle();
+  check(`unanswered-${how}${down ? "-turned-down" : ""}-then-answered`, f.text === "later" && later === undefined && (await d.all("F")).length === 0 && e.saver.state.k === "saved", { f: f.text, later, rows: await d.all("F") });
+}
+// (…asked about in two tabs at once: neither writes it, whichever is typed in, and answered in one, the other has nothing
+//  to write later)
+for (const typed of [false, true]) {
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers();
+  const old = editor(f, d, t); old.type("the draft"); t.q = []; f.outside("changed since");
+  const a = editor(f, d, t); await a.saver.recover(f.text);
+  const b = editor(f, d, t); await b.saver.recover(f.text);
+  if (typed) a.type("the draft, more");
+  t.fire(); await a.saver.flush(); await b.saver.flush(); await settle();
+  const left = (await d.all("F")).map((x) => x.text).sort().join(), n = editor(f, d, t); await n.saver.recover(f.text); t.fire(); await settle();
+  check("unanswered-in-two-tabs" + (typed ? "-typed-in" : ""), a.stale === 1 && b.stale === 1 && f.text === "changed since" && f.writes === 0 && (typed ? left === "the draft,the draft, more" && f.versions.includes("the draft") && f.versions.includes("the draft, more") : left === "the draft" && n.stale === 1), { left, v: f.versions, stale: [a.stale, b.stale, n.stale] });
 }
 // (one writer's two records, as while a draft moves between drafts.ts's two stores: its newest gen is the one
 //  recovered, never the older text; the test review #551 A5)
@@ -433,6 +538,16 @@ function editor(f, drafts, timers, page = fakePage(f)) {
   check("shut: ...which the next page recovers and writes", f.text === "own", f.text);
 }
 
+// ---- the same with an edit undone while its save is under way and then refused: Saved, and the draft stays
+{
+  const f = fakeFile(), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t), start = e.text;
+  e.type("own");
+  let refuse; e.page.io.write = () => new Promise((_, no) => (refuse = no));
+  const w = e.saver.flush(); e.page.io.shut = () => "another account"; e.type(start);
+  refuse(new Error("another account")); const r = await w; await settle();
+  check("shut: an undone edit's refused save leaves the draft from before", r === true && e.saver.state.k === "saved" && e.draft()?.text === "own", { r, st: e.saver.state, d: e.draft()?.text });
+}
+
 // ---- the same as drafts are recovered: one, several, or one as the file has it: all of them stay, and no version is made
 {
   for (const texts of [["one"], ["one", "two"], ["start"]]) {
@@ -442,6 +557,184 @@ function editor(f, drafts, timers, page = fakePage(f)) {
     const r = await e.saver.recover(f.text); await settle();
     check(`shut: ${texts.length} draft${texts.length > 1 ? "s" : ""} (${texts}) not recovered, kept as they are`, r.recovered === 0 && r.kept === 0 && d.m.size === n && f.versions.length === 0 && e.text === f.text, { r, v: f.versions, n: d.m.size, was: n });
   }
+}
+
+// ---- a draft given up never comes back: whenever the text is the file's and it says Saved, no draft of another text is
+// left (its own put may have failed, the browser's storage full), so the next page puts nothing over the file
+const full = () => new Error("quota");
+const reopened = async (f, d, t) => { const n = editor(f, d, t); await n.saver.recover(f.text); t.fire(); await settle(); return f.text; };
+for (const how of ["debounce", "switch", "close"]) {
+  const f = fakeFile("A long"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  e.type("Short"); d.putFail = full(); e.type("A long"); const at = e.saver.state.k;
+  let asked = 0; const shown = { settle: () => e.saver.settle(), dirty: () => e.saver.failed, hold() {} }, l = leaver(() => shown, () => (asked++, false));
+  const ok = how === "debounce" ? (t.fire(), await settle(), true) : how === "switch" ? await l.leaveOk() : await e.saver.dispose();
+  d.putFail = null;
+  check("given-up-" + how, at === "saved" && ok === true && asked === 0 && !e.draft() && (how === "close" || e.saver.state.k === "saved"), { at, ok, asked, st: e.saver.state, d: e.draft() });
+  check("given-up-" + how + "-reopened", (await reopened(f, d, t)) === "A long", f.text);
+}
+// ---- an earlier draft found on opening and turned down (the file's text restored) is never put in the editor by itself
+// again, whatever is cleaned up after it: drafts.ts itself, on a storage of `cap` characters (no database here)
+const storage = (cap) => {
+  const m = new Map(), size = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return { cap, get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, removeItem: (k) => { m.delete(k); }, used: size,
+    setItem(k, v) { if (size() - (m.has(k) ? k.length + m.get(k).length : 0) + k.length + v.length > this.cap) throw full(); m.set(k, v); } };
+};
+const noDb = { open() { const q = {}; queueMicrotask(() => { q.error = new Error("no database"); q.onerror?.(); }); return q; } };
+const ORIG = "o".repeat(7816), EARLY = "e".repeat(4000);
+for (const versions of [true, false]) for (const steps of ["short", "restored", "restored-gone", "typed-over", "room"]) for (const later of ["free", "full"]) {
+  const name = `turned-down-${steps}-${versions ? "versions" : "no-versions"}-${later}`;
+  const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers();
+  const old = editor(f, d, t); old.writerId; old.type(EARLY); t.q = []; old.saver.disposed = true;
+  const cap = ls.used() + 300; if (steps !== "room") ls.cap = cap;
+  if (!versions) f.keepFail = new Error("no room for a version");
+  const e = editor(f, d, t); await e.saver.recover(f.text);
+  const took = e.text === EARLY; e.type(ORIG);
+  if (steps !== "restored-gone") { await settle(); if (steps !== "restored") { e.type("Short"); if (steps !== "typed-over") e.type(ORIG); } t.fire(); await settle(); }
+  const left = steps === "restored-gone" ? true : await e.saver.dispose(), now = steps === "typed-over" ? "Short" : ORIG;
+  await settle(); if (later === "free") ls.cap = Infinity;
+  // (opened twice, a second apart, the bar unanswered)
+  const seen = [];
+  for (let i = 0; i < 2; i++) { const n = editor(f, d, t), rec = await n.saver.recover(f.text); t.fire(); await settle(); seen.push({ rec: rec.recovered, asked: n.stale, same: f.text === now }); t.q = []; n.saver.disposed = true; }
+  const found = f.versions.includes(EARLY) || [...Array(ls.length).keys()].some((i) => JSON.parse(ls.getItem(ls.key(i))).text === EARLY);
+  check(name, took && left && f.text === now && found && seen.every((x) => x.same && x.asked === x.rec) && (!versions || f.versions.includes(EARLY)), { took, left, found, seen, len: f.text.length });
+}
+// (neither the mark nor a version possible: not Saved, so leaving asks; and said again until one is)
+{
+  const f = fakeFile(ORIG), d = fakeDrafts(), t = fakeTimers(), old = editor(f, d, t);
+  old.type(EARLY); t.q = []; d.putFail = full(); f.keepFail = new Error("no room for a version");
+  const e = editor(f, d, t); await e.saver.recover(f.text); e.type(ORIG);
+  const left = await e.saver.settle(), st = e.saver.state, there = old.draft()?.text === EARLY;
+  f.keepFail = null; const then = await e.saver.settle(); await settle();
+  check("turned-down-unrecorded-asks", !left && st.k === "failed" && there && then && e.saver.state.k === "saved" && !old.draft() && f.versions.includes(EARLY), { left, st, there, then, now: e.saver.state });
+}
+// (its own editor still open, and typed in since: that newer draft is neither marked nor removed)
+{
+  const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers(), a = editor(f, d, t);
+  a.type(EARLY); t.q = []; const cap = ls.used() + 300; ls.cap = cap; f.keepFail = full();
+  const e = editor(f, d, t); await e.saver.recover(f.text); a.type("newer"); t.q = []; e.type(ORIG); await settle();
+  const rows = await d.all("F"), k = LS_PREFIX + "F:" + a.writerId;
+  check("turned-down-newer-stays", rows.length === 1 && rows[0].text === "newer" && !rows[0].down && ls.getItem(k) !== null, rows.map((x) => [x.text.slice(0, 9), x.down]));
+}
+// (offered with the bar's question, then answered: Keep mine writes it, Use theirs keeps the file's; either way it is over)
+for (const keep of [true, false]) {
+  const f = fakeFile(ORIG), ls = storage(Infinity), d = browserDrafts(ls, noDb), t = fakeTimers(), old = editor(f, d, t);
+  old.type(EARLY); t.q = []; f.keepFail = full(); ls.cap = ls.used() + 300;
+  const e = editor(f, d, t); await e.saver.recover(f.text); e.type(ORIG); await settle(); ls.cap = Infinity; f.keepFail = null;
+  const n = editor(f, d, t), p = n.page; await n.saver.recover(f.text); const asked = n.stale, g = n.saver.gen;
+  if (keep) f.outside(EARLY); else n.text = ORIG;
+  p.savedText = f.text; p.docRev = f.rev; p.conflict = false; n.saver.settled(g); await settle();
+  check("turned-down-answered-" + (keep ? "keep" : "theirs"), asked === 1 && f.text === (keep ? EARLY : ORIG) && (await d.all("F")).length === 0 && n.saver.state.k === "saved" && (keep || f.versions.includes(EARLY)), { asked, rows: (await d.all("F")).length, st: n.saver.state });
+}
+// (the browser's database never answering: leaving a file with nothing unsaved doesn't wait for it, edited before or not)
+for (const edited of [false, true]) {
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  if (edited) { e.type("B"); e.type("A"); }
+  d.drop = () => new Promise(() => {}); let r = null; void e.saver.settle().then((x) => (r = x)); await settle();
+  check("leaving-waits-for-no-database-" + edited, r === true && e.saver.state.k === "saved", { r, st: e.saver.state });
+}
+// (the same during a write: B being written, X typed, then B again with its draft refused)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick(); e.type("X"); d.putFail = full(); e.type("B");
+  release(); f.hold = null; await settle(); d.putFail = null;
+  check("given-up-during-a-write", e.saver.state.k === "saved" && !e.draft() && (await reopened(f, d, t)) === "B", { st: e.saver.state, f: f.text, d: e.draft() });
+}
+// (and during Keep mine: the page's settled() with the text it wrote)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t), p = e.page;
+  e.type("B"); f.outside("C"); p.conflict = p.acting = true; const g = e.saver.gen;
+  e.type("X"); d.putFail = full(); e.type("B");
+  f.text = "B"; f.rev++; p.savedText = "B"; p.docRev = f.rev; p.conflict = p.acting = false; e.saver.settled(g); await settle(); d.putFail = null;
+  check("given-up-during-keep-mine", e.saver.state.k === "saved" && !e.draft() && (await reopened(f, d, t)) === "B", { st: e.saver.state, d: e.draft() });
+}
+// (Keep mine refused with the edit undone: the bar still asks, and it says so; the draft stays)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t), p = e.page;
+  e.type("B"); f.outside("C"); p.conflict = true; e.saver.held(); let end;
+  p.acting = true; p.over = new Promise((r) => (end = r)); e.type("A"); const s = e.saver.settle();
+  p.acting = false; p.over = null; end(); await s; await settle();
+  check("keep-mine-refused-still-asks", e.saver.state.k === "blocked" && !!e.draft(), { st: e.saver.state });
+}
+// (closed as a write under way and the next one are refused: no write after it)
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t);
+  let release; f.hold = new Promise((r) => (release = r));
+  e.type("B"); t.fire(); await tick(); e.type("A"); const p = e.saver.dispose();
+  f.hold = null; release(); await tick(); f.failNext = full(); const r = await p; const w = f.writes; t.fire(); await settle();
+  check("closed-no-timer-left", t.q.length === 0 && f.writes === w, { r, w, now: f.writes, q: t.q.length });
+}
+// (random orders of typing, storage full, writes held, refused and let go, timers and Ctrl+S)
+{
+  let seed = 7, bad = null, saved = 0; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let run = 0; run < 400 && !bad; run++) {
+    const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), e = editor(f, d, t), log = []; let let1 = null;
+    const look = () => { if (e.saver.state.k === "saved" && !e.saver.pending) { saved++; if (e.draft() && e.draft().text !== f.text) bad ??= { run, log, d: e.draft(), f: f.text }; } };
+    for (let i = 0; i < 14; i++) {
+      const op = rnd(8); log.push(op);
+      if (op < 3) e.type("ABC"[rnd(3)]);
+      else if (op === 3) d.putFail = d.putFail ? null : full();
+      else if (op === 4) t.fire();
+      else if (op === 5) void e.saver.flush();
+      else if (op === 6) { if (let1) { let1(); let1 = null; f.hold = null; } else f.hold = new Promise((r) => (let1 = r)); }
+      else f.failNext = full();
+      for (let k = rnd(4); k--; ) await tick();
+      if (!let1) { await tick(); await tick(); } look();
+    }
+    let1?.(); f.hold = null; f.failNext = null; d.putFail = null; await e.saver.settle(); for (let k = 0; k < 4; k++) await tick(); look();
+    if (e.saver.pending || f.text !== e.text || (await reopened(f, d, t)) !== e.text) bad ??= { run, log, f: f.text, e: e.text, d: e.draft() };
+  }
+  check("random-orders", !bad && saved > 400, bad ?? saved);
+}
+
+// ---- a write refused, and the file not read again yet: nothing is said to be saved, and the draft stays, whatever the
+// editor's text is meanwhile; then the page has read it (its look: the baseline moved, `settled`)
+{
+  // (a page whose write is refused when told, and that hasn't looked at the file since)
+  const refusing = (f) => { const p = fakePage(f); p.io.write = () => new Promise((r) => (p.refuse = () => r("blocked"))); return p; };
+  const look = (f, e, follow) => { e.page.savedText = f.text; e.page.docRev = f.rev; if (follow) e.text = f.text; e.saver.settled(); };
+  for (const [name, theirs] of [["another", "C"], ["as-it-was", null]]) {
+    const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), page = refusing(f), e = editor(f, d, t, page);
+    e.type("B"); const flushed = e.saver.flush(); await tick();
+    f.outside("C"); e.type("A"); page.refuse(); const ok = await flushed; await settle();
+    const was = [ok, e.saver.state.k, !!e.draft()];
+    // (a blur, one more edit undone, and a switch, before the look)
+    was.push(await e.saver.flush(), e.saver.state.k, !!e.draft());
+    e.type("A2"); e.type("A"); was.push(!!e.draft()); was.push(await e.saver.settle(), !!e.draft());
+    check("refused-then-undone-not-saved-" + name, JSON.stringify(was) === '[false,"blocked",true,false,"blocked",true,true,true,true]', was);
+    if (theirs === null) f.outside("A");
+    look(f, e, true); await settle();
+    check("refused-then-read-" + name, e.saver.state.k === "saved" && !e.draft() && e.text === (theirs ?? "A") && await e.saver.flush() && f.writes === 0, { st: e.saver.state, d: e.draft() });
+  }
+  // (another tab wrote this very text first; the look at the file ends before the refusal, or after it)
+  for (const early of [true, false]) {
+    const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), page = refusing(f), e = editor(f, d, t, page);
+    e.type("the same"); const flushed = e.saver.flush(); await tick(); f.outside("the same");
+    if (early) look(f, e);
+    page.refuse(); await flushed; await settle(); const k = e.saver.state.k;
+    if (early) e.saver.settled(0); else look(f, e);
+    await settle();
+    check("same-text-saved-first-" + (early ? "early" : "late"), k === "blocked" && e.saver.state.k === "saved" && !e.draft() && f.writes === 0, { k, st: e.saver.state, d: e.draft() });
+  }
+  // (read again, and as it was: what was typed is written then, over that, its draft there till it is)
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), page = fakePage(f), e = editor(f, d, t, page), write = page.io.write; let refuse;
+  page.io.write = () => new Promise((r) => (refuse = () => r("blocked")));
+  e.type("B"); const flushed = e.saver.flush(); await tick(); refuse(); await flushed;
+  page.io.write = write; e.saver.settled(0); const there = e.draft()?.text;
+  t.fire(); await settle();
+  check("refused-then-read-as-it-was", there === "B" && f.text === "B" && !e.draft() && e.saver.state.k === "saved", { there, f: f.text, st: e.saver.state });
+}
+
+// ---- two tabs find the same draft; the other one's is in the file, and followed here, while this one still reads the
+// drafts: nothing to put back, nothing asked, none left
+{
+  const f = fakeFile("A"), d = fakeDrafts(), t = fakeTimers(), old = editor(f, d, t); old.type("B"); t.q = [];
+  const e = editor(f, d, t), all = d.all; let go;
+  d.all = async (x) => { const got = await all(x); await new Promise((r) => (go = r)); return got; };
+  const r = e.saver.recover(e.page.savedText); await tick();
+  f.outside("B"); e.page.savedText = e.text = f.text; e.page.docRev = f.rev; e.saver.settled();
+  go(); const got = await r; await settle();
+  check("recover-followed-meanwhile", got.recovered === 0 && got.kept === 0 && e.stale === 0 && e.saver.state.k === "saved" && !d.m.size && f.writes === 0, { got, stale: e.stale, st: e.saver.state, d: [...d.m.values()] });
 }
 
 const failed = results.filter(([, ok]) => !ok);

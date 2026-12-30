@@ -11,6 +11,8 @@
 //     written, and the reader is told (B3); a data file the reader already has there is kept (B4); a file already at
 //     the copy's own path is kept, the copy going to "… (2).ipynb" (B9); the folder is one name made from the title,
 //     never "." or ".." (B12); the copy holds none of the book's own id or revision (B10).
+//   - Before the notebook makes way for another: what is typed as its last look saves is seen too, what was said yes to isn't
+//     asked about twice, and text typed back to the book's own has nothing left to save.
 //   bun web/share/test-share-copy-race.mjs
 import { readFileSync } from "node:fs";
 import { MemoryStore } from "../notebook/stores.js";
@@ -21,7 +23,9 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) fai
 const src = readFileSync(new URL("../share-client/view.ts", import.meta.url), "utf8");
 const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); if (i < 0 || j < i) throw new Error(`view.ts: ${from} not found`); return src.slice(i, j); };
 const T = new Bun.Transpiler({ loader: "ts" });
-const code = T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\nreturn CopyStore;");
+// (the marks of results older than their code, which are kept beside a copy: web/gh/test-gh-page.mjs)
+const MARKS = "const codeMark = String, oldResults = () => ({}), rememberOld = () => {};\n";
+const code = MARKS + "const nb = null;\n" + T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\nreturn CopyStore;");
 const folderOf = new Function(T.transformSync(cut("const folderOf = ", "\n\nasync function main()") + "\nreturn folderOf;"))();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const sha = async (text) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
@@ -65,12 +69,12 @@ async function run(competitor, o = {}) {
   // (the collection's file server: the data file's bytes, held until the test lets them through)
   const fetchStub = async () => { fetching(); await held; return new Response(served); };
   const remembered = [];
-  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", code)(
+  const CopyStore = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "fetch", "fileUrl", "hex", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", code)(
     MemoryStore, async () => ws, folderOf, c, /\.ipynb$/i, fetchStub, (f) => "https://files.example/" + f.sha256, hex,
     (k, at) => remembered.push([k, at]), () => {},
     (d) => JSON.stringify(d.cells.map((x) => x.code)), () => status, (f) => f.path,
-    // (a shared collection's page: no GitHub repository)
-    null,
+    // (a shared collection's page: no GitHub repository; no copy from before; the store isn't the page's own)
+    null, () => ({}), null,
   );
   const store = new CopyStore(doc("the book's"), { path: "ch.ipynb" }, null, true);
   const first = store.save(o.first ?? doc("first edit"));
@@ -173,6 +177,84 @@ for (const when of ["fetch", "read"]) {
     if (r.afterFirst || r.final !== "next edit") said.push([k, r.afterFirst, r.final]);
   }
   ok(said.length === 0, `a copy whose document holds one of them is made, and the next edit is saved (${JSON.stringify(said)})`);
+}
+// ---- before the notebook makes way for something else
+{
+  const page = MARKS + T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\n  let copying;\n" + cut("  mineBtn.onclick = async () => {", "  // (a notebook published with") + "\nreturn { CopyStore, mayLeave, stayed, use: (s) => { store = s; } };");
+  /** A page with one notebook open. `refused`: why its files don't open; `answers`: to each question, in order. */
+  const opened = (o = {}) => {
+    const p = { asked: [], went: [], text: "the book's", lastSaved: "the book's", refused: "signed out", status: { textContent: "" }, stat: async () => undefined, saves: null, copies: {}, ...o };
+    const queue = []; // (what the notebook has sent to its store)
+    const nb = {
+      snapshot: () => doc(p.text),
+      cells: () => [],
+      flush() { if (p.text !== p.lastSaved) { p.lastSaved = p.text; queue.push(p.store.save(doc(p.text))); } },
+      async saved() { nb.flush(); await Promise.all(queue); },
+    };
+    const files = new Map();
+    const ws = { stat: (q) => p.stat(q, files), mkdir: async () => {}, create: async (q, x) => { files.set(q, { ...stored(x.content, 1), ref: "ref1" }); }, read: async (q) => files.get(q),
+      write: async (q, content) => { if (p.refused) throw new Error(p.refused); const rev = files.get(q).rev + 1; files.set(q, { ...stored(content, rev), ref: "ref1" }); return { rev }; } };
+    const mineBtn = {}, f = { path: "ch.ipynb" };
+    const workspace = async () => { await p.saves?.(); return p.refused ? null : ws; };
+    const made = new Function("MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", "nb", "current", "confirm", "mineBtn", "location", "shut", "gone", "locked", page)(
+      MemoryStore, workspace, folderOf, { manifest: { title: "Book", files: [f] } }, /\.ipynb$/i, (k, at) => (p.copies[k] = at), () => {}, (d) => JSON.stringify(d.cells.map((x) => x.code)), () => p.status, (x) => x.path, null, () => p.copies, null, nb, f,
+      (says) => { p.asked.push(says); return p.answers.shift() ?? false; }, mineBtn, { set href(x) { p.went.push(x); } }, "signed out", "", true);
+    p.store = new made.CopyStore(doc(p.text), f, null, true);
+    made.use(p.store);
+    return Object.assign(p, { mayLeave: made.mayLeave, stayed: made.stayed, mine: () => mineBtn.onclick(), files });
+  };
+  {
+    let n = 0;
+    const p = opened({ answers: [], saves: async () => { if (++n === 2) { p.refused = ""; p.text += " and more"; } } });
+    p.text = "typed";
+    const may = await p.mayLeave();
+    ok(may && !p.asked.length && codeOf(p.files.get("/Book/ch.ipynb")?.content) === "typed and more", `typed in as what was typed before is being saved: saved too before the notebook goes (${codeOf(p.files.get("/Book/ch.ipynb")?.content)})`);
+  }
+  {
+    const p = opened({ answers: [true, false, false] });
+    p.text = "typed";
+    const first = await p.mayLeave(), again = await p.mayLeave();
+    ok(first && again && p.asked.length === 1, `told that it may go: not asked again as it goes (${p.asked.length})`);
+    p.text = "typed, and more";
+    const more = await p.mayLeave();
+    ok(!more && p.asked.length === 2, `…but asked about what is typed after that (${p.asked.length})`);
+  }
+  {
+    const p = opened({ answers: [true, false] });
+    p.text = "typed";
+    await p.mayLeave();
+    p.stayed();
+    const again = await p.mayLeave();
+    ok(!again && p.asked.length === 2, `…and it stayed after all, as what was to open couldn't be: asked the next time (${p.asked.length})`);
+  }
+  {
+    const p = opened({ answers: [true] });
+    p.text = "typed";
+    const both = await Promise.all([p.mayLeave(), p.mayLeave()]);
+    ok(both.every(Boolean) && p.asked.length === 1, `two things pressed one after the other: asked once (${p.asked.length})`);
+  }
+  {
+    const p = opened({ answers: [] });
+    p.text = "typed";
+    await p.mayLeave();
+    const was = p.store.unsaved, said = p.status.textContent, n = p.asked.length;
+    p.text = "the book's";
+    const may = await p.mayLeave();
+    ok(was && /couldn't be saved/.test(said) && may && !p.store.unsaved && p.asked.length === n && p.status.textContent === "", `what couldn't be saved is taken back by hand: nothing is asked, and it isn't said any more (${JSON.stringify([p.asked.length - n, p.status.textContent])})`);
+  }
+  {
+    // ("Open my copy", with something typed as the copy is looked for, which can't be saved)
+    const p = opened({ answers: [], refused: "", copies: { "ch.ipynb": "/Book/mine.ipynb" }, stat: async (q, files) => { if (q !== "/Book/mine.ipynb") return files.get(q); p.refused = "signed out"; p.text = "typed"; return { ref: "ref9" }; } });
+    await p.mine();
+    ok(!p.went.length && p.asked.length === 1, `"Open my copy", typed in as the copy is looked for: asked before it opens (${JSON.stringify([p.went, p.asked.length])})`);
+  }
+  {
+    let n = 0;
+    const p = opened({ answers: [true], refused: "", copies: { "ch.ipynb": "/Book/mine.ipynb" }, saves: async () => { if (++n > 1) p.refused = "signed out"; }, stat: async (q, files) => (q === "/Book/mine.ipynb" ? {} : files.get(q)) });
+    p.text = "typed";
+    await p.mine();
+    ok(!p.went.length && p.asked.length === 1 && p.store.unsaved, `…and where that copy can't be opened after all, what isn't saved is still asked about on leaving (${JSON.stringify([p.went, p.asked.length, p.store.unsaved])})`);
+  }
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

@@ -1,0 +1,44 @@
+#marks-page { background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; overflow: auto; }
+#marks-page * { box-sizing: border-box; }
+#marks-page [hidden] { display: none !important; }
+#marks-page button { font: inherit; cursor: pointer; } #marks-page button:not(.mark-b) { color: inherit; }
+#marks-page :is(button, input, select):focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; border-radius: 8px; }
+#marks-page .k-in { width: 100%; max-width: 792px; margin: 0 auto; padding: 16px 16px 60px; }
+#marks-page .k-top { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+#marks-page h1 { font-size: 18px; font-weight: 650; margin: 0; }
+#marks-page .k-side { display: none; place-items: center; width: 40px; height: 40px; margin-left: -8px; padding: 0; border: 0; border-radius: 8px; background: none; color: light-dark(#5d645f, #a5aca7); }
+body.side-hidden #marks-page .k-side { display: inline-grid; }
+@media (max-width: 900px) { #marks-page .k-side { display: inline-grid; } }
+#marks-page .k-tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+#marks-page .k-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 5px 1px 8px; margin-bottom: -1px; color: var(--muted); }
+#marks-page .k-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-color: var(--accent2); }
+#marks-page .k-day { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0; padding: 14px 10px 4px; }
+#marks-page .k-one { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } #marks-page .k-one .k-w { display: inline; } #marks-page .k-one .k-s { display: inline; margin: 0; }
+#marks-page .k-t { flex: none; font-size: 12.5px; color: var(--muted); padding-top: 2px; }
+#marks-page .k-e:has(.k-one) .k-go { padding-top: 6px; padding-bottom: 6px; } #marks-page .k-e:has(.k-one) > .mark-b { margin-top: 4px; }
+#marks-page .k-del { flex: none; width: 26px; height: 28px; margin-top: 4px; border: 0; border-radius: 6px; background: none; color: var(--muted) !important; font-size: 17px; line-height: 1; } #marks-page .k-del:hover { background: light-dark(#0000000d, #ffffff11); }
+@media (hover: hover) { #marks-page .k-e:not(:hover, :focus-within) > .k-del { opacity: 0; } #marks-page .k-e:has(.k-one):not(:hover, :focus-within) > .mark-b[aria-pressed="false"] { opacity: 0; } }
+#marks-page .k-foot:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 18px; padding: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+#marks-page .k-where { flex: 1 0 100%; margin: 0; }
+#marks-page .k-foot label { display: inline-flex; align-items: center; gap: 6px; } #marks-page .k-foot .k-more { padding: 4px 2px; }
+#marks-page .k-find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#marks-page .k-find input { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 14px; padding: 7px 12px; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 10px; background: var(--card); color: inherit; }
+#marks-page ::placeholder { color: var(--muted); opacity: 1; }
+#marks-page .k-find select { font: inherit; font-size: 13px; max-width: 220px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; }
+#marks-page .k-e { display: flex; align-items: flex-start; gap: 6px; border-radius: 10px; padding: 0 6px 0 0; }
+#marks-page .k-e:hover, #marks-page .k-e:focus-within { background: light-dark(#0000000a, #ffffff0d); }
+#marks-page .k-go { flex: 1; min-width: 0; display: flex; gap: 11px; border: 0; background: none; text-align: left; padding: 9px 4px 9px 10px; border-radius: 10px; }
+#marks-page .k-go > .ic { flex: none; width: 17px; height: 17px; margin-top: 3px; color: var(--muted); }
+#marks-page .k-x { flex: 1; min-width: 0; display: block; }
+#marks-page .k-w { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#marks-page .k-l { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13.5px; margin-top: 1px; }
+#marks-page .k-code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: light-dark(#f4f2ec, #232624); border: solid light-dark(#f4f2ec, #232624); border-width: 6px 9px; border-radius: 6px; }
+#marks-page .k-s { display: block; font-size: 12.5px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
+#marks-page .k-s b { font-weight: 600; color: var(--ink); }
+#marks-page .k-pic { flex: none; align-self: flex-start; max-width: 104px; max-height: 62px; border-radius: 4px; background: #fff; }
+#marks-page .k-gone .k-w { opacity: .6; }
+#marks-page .k-e > .mark-b { margin-top: 7px; }
+#marks-page .k-none { color: var(--muted); padding: 22px 10px; margin: 0; }
+#marks-page .k-none .k-more { padding: 0; }
+#marks-page .k-miss { padding: 14px 10px 0; }
+#marks-page .k-more { border: 0; background: none; color: var(--accent2); padding: 12px 10px; text-decoration: underline; text-underline-offset: 2px; }

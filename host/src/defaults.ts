@@ -16,8 +16,17 @@ export const DEFAULTS = {
   maxWaitingAdds: 8,
   /** devices a host keeps; then pairing and adding are refused, saying why (never by forgetting one) */
   maxDevices: 40,
-  /** removed keys remembered (and refused); the oldest are forgotten past this */
+  /** how old a voucher for another browser may be (link/vouch.ts): long enough for a host that is off for a week or so;
+   *  the browser that signed it makes a new one while it's in use */
+  voucherTtlMs: 14 * DAY,
+  /** …and how far ahead of the host's clock it may be dated */
+  voucherAheadMs: DAY,
+  /** identities refused in one call (device.refuse) */
+  maxRefused: 200,
+  /** removed channel keys remembered (and refused); the oldest are forgotten past this */
   maxRemembered: 1000,
+  /** …and refused identities, which are counted apart */
+  maxRefusals: 10_000,
   /** a device's last use is written at most this often (it's noted in memory on every call) */
   lastUsedWriteMs: 10 * MIN,
 
@@ -35,7 +44,7 @@ export const DEFAULTS = {
   // ---- the person's other hosts (peers/peers.ts, transport.ts)
   /** those one host works with at once */
   linkedHosts: 32,
-  /** calls of one other host's at once after a quiet spell (all its records take some 150), then a minute; past them its
+  /** calls of one other host's at once after a quiet spell (all its records take some 260), then a minute; past them its
    *  connection is closed */
   hostCallBurst: 300, hostCallsPerMinute: 120,
   /** …and what it says is new, in a minute (main.ts says it at most ten times a second) */

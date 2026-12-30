@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse, PegenError } from "../pyparse/src/index";
+import * as AST from "../pyparse/src/ast.gen";
 import { parseSage, lowerSage } from "../pyparse/src/sage";
 import { _sage_plain_number } from "../pyparse/src/sage-actions";
 import * as choices from "../pyparse/src/sage-choices";
@@ -110,7 +111,7 @@ function designTable(): void {
   means("A.0l; A.0Lr", "A.gen(0)*l; A.gen(0)*Lr", { implicit: 1 });
   means("A.0ry; A.0r y", "A.gen(0)*ry; A.gen(0)*y", { implicit: 3 });
   refused("x.01r", choices.GENERATOR_NUMBER, [1, 2, 1, 6]);
-  for (const [s, end] of [["x.1_0", 6], ["x.0e5", 6], ["x.01", 5], ["x.00", 5]] as const) refused(s, choices.GENERATOR_NUMBER, [1, 2, 1, end]);
+  for (const [s, end] of [["x.1_0", 6], ["x.0e5", 6], ["x.01", 5], ["x.010", 6]] as const) refused(s, choices.GENERATOR_NUMBER, [1, 2, 1, end]);
   // ranges
   means("[a..b]; [a,b..c]; [1,..,n]", "ellipsis_range(a,...,b); ellipsis_range(a,b,...,c); ellipsis_range(Integer(1),...,n)");
   means("(a..b); (a..); f(a..b)", "ellipsis_iter(a,...,b); ellipsis_iter(a,...); f(ellipsis_iter(a,...,b))");
@@ -195,7 +196,7 @@ function enginePoints(): void {
   means("R.<x> = f(1)[]", "R = f(Integer(1))['x']; (x,) = R._first_ngens(1)");
   // 8
   means("f(1..3, 2)", "f(ellipsis_iter(Integer(1), ..., Integer(3), Integer(2)))");
-  for (const s of ["f(*a, 1..3)", "f(1..3, **k)", "{1..3}", "[*a..b]", "[1..n for n in y]", "(1..n for n in y)", "{1..3: 2}"]) {
+  for (const s of ["{1..3}", "{*a..b}", "[1..n for n in y]", "[*a..b for n in y]", "(1..n for n in y)", "{1..3: 2}"]) {
     same(s, typed(s).error?.[1] ?? "accepted", INV);
   }
   // 9
@@ -294,7 +295,21 @@ function review(): void {
   means("[1..3](y); [a..b, step=2](c)(d); [[1..3]](y); [f(1..3)](y)", "ellipsis_range(Integer(1),...,Integer(3))*y; ellipsis_range(a,...,b,step=Integer(2))*c*d; [ellipsis_range(Integer(1),...,Integer(3))](y); [f(ellipsis_iter(Integer(1),...,Integer(3)))](y)", { implicit: 10 });
   means("[1..3](y)", "ellipsis_range(Integer(1),...,Integer(3))(y)", three);
   for (const s of ["[1, 2] x", "[[1..3]] x", "[(1..3)] x", "[1..3][0] x", "x.print a", "x.exec a"]) same(s, !typed(s, three).error, false);
+  // the numbers of a file's powers stand at its top in the order typed
+  const made = (src: string, opts: Opts = {}) => lowerSage(parseSage(src, "exec", opts), { hoist: true }).body.filter((s: any) => s._type === "Assign").map((s: any) => /\((.*)\)/.exec(s.targets[0].id)?.[1]).join(" ");
+  same("2^3", made("2^3\n"), "2 3");
+  same("nested powers", made("(2^3)^(4^5)^6 + 7^-8 + 9**10^x\n"), "2 3 4 5 6 7 8 9 10");
+  same("powers and implicit products", made("2x^3 + 4(5^6) + 7^8y\n", im), "2 3 4 5 6 7 8");
   // 4: an expression has no top to make its numbers at
+  // the refusal of an implicit product: from the name before it to its end, for a name and a number, not for other
+  // errors in a statement with products
+  refused("return x y", choices.IMPLICIT_REFUSED, [1, 8, 1, 11], three);
+  refused("a = 1; assert xy  zw + 1", choices.IMPLICIT_REFUSED, [1, 15, 1, 21], three);
+  refused("return x 2", choices.IMPLICIT_REFUSED, [1, 8, 1, 11], three);
+  refused("a = 1\nwhile xy 25: b", choices.IMPLICIT_REFUSED, [2, 7, 2, 12], three);
+  refused("return x 'y'", "invalid syntax", [1, 10, 1, 13], three);
+  refused("a b + 2c +", "invalid syntax", [1, 11, 1, 12], three);
+  means("return x (y); return x [y]", "return x(y); return x[y]", three);
   const e = lowerSage(parseSage("2^3 + x.0 + 1.5", "eval"), { hoist: true });
   same("eval, hoist", differ(e, parse("Integer(2)**Integer(3) + x.gen(0) + RealNumber('1.5')", "eval"), false), null);
   same("single, hoist", lowerSage(parseSage("2^3\n", "single"), { hoist: true }).body.map((s: any) => s._type), ["Assign", "Assign", "Expr"]);
@@ -325,13 +340,93 @@ function review(): void {
   means("R.<x> = S = QQ[]; R.<x> = a.b = c[0] = T; R.<x>, phi = u = S", "R = S = QQ['x']; (x,) = R._first_ngens(1); R = a.b = c[Integer(0)] = T; (x,) = R._first_ngens(1); R, phi = u = S; (x,) = R._first_ngens(1)");
   const many = parseSage("R.<x>, phi = u = S").body[0], low = lowerSage(parseSage("R.<x>, phi = S")).body[0].targets[0];
   same("several targets: nodes", [many.more.map((n: any) => n.id), many.also.map((n: any) => n.id), low.col_offset, low.end_col_offset], [["phi"], ["u"], 0, 10]);
-  for (const s of ["(R.<x>, phi) = S", "phi, R.<x> = S", "R.<x>, a.b = S", "R.<x>, *a = S", "R.<x>, phi += S", "R.<x> = S.<y> = QQ[]"]) same(s, typed(s).error?.[1] ?? "accepted", INV);
+  for (const s of ["(R.<x>, phi) = S", "phi, R.<x> = S", "R.<x>, a.b = S", "R.<x>, *a = S", "R.<x>, phi += S", "R.<x> = S.<y> = QQ[]", "R.<x>,, = S", "R.<x>,,phi = S", "R.<x>, phi,, = S"]) same(s, typed(s).error?.[1] ?? "accepted", INV);
   refused("R.<x>, phi = QQ[], 3", choices.EMPTY_BRACKETS, [1, 16, 1, 18]);
+  // empty brackets as a target inside the value
+  refused("R.<x> = f(i for i[] in y)", choices.EMPTY_BRACKETS, [1, 18, 1, 20]);
+  refused("R.<x> = f(i for (a, i[]) in y)", choices.EMPTY_BRACKETS, [1, 22, 1, 24]);
+  refused("R.<x> = f(i[] for i[] in R.<x>)", choices.EMPTY_BRACKETS, [1, 12, 1, 14]);
+  refused("R.<x> = QQ[]; R.<x> = f(i[] for i[] in y)", choices.EMPTY_BRACKETS, [1, 26, 1, 28]);
   // a comment between the arguments: gone, and the lines after it are right
   means("f(x, # c\ny) = 2\nf(x # c\n) = 2\nR.<x> = f(# c\n)", "var('x,y'); f = symbolic_expression(Integer(2)).function(x, y)\nvar('x'); f = symbolic_expression(Integer(2)).function(x)\nR = f(names=('x',)); (x,) = R._first_ngens(1)");
   const lines = lowerSage(parseSage("f(x, # c\ny) = y/0\ng = 1\n")).body;
   same("a comment: lines", [lines[1].value.func.value.args[0], lines[1].value, lines[2]].map((n: any) => [n.lineno, n.end_lineno]), [[2, 2], [1, 2], [3, 3]]);
   refused("f(x, # c\ny) = 2\ng = 2^", INV, [3, 7, 3, 8]);
+}
+
+/** Forms that Sage 10.10 runs, once refused here, each with its neighbours. */
+function accepted(): void {
+  const first = "; (x,) = R._first_ngens(1)", names = "names=('x',)";
+  // 1: the right side of R.<x> = v: the names go to its last part
+  for (const [v, want] of [["QQ['x'] if c else ZZ['x']", "QQ['x'] if c else ZZ['x']"], ["S if c else f(1)", `S if c else f(Integer(1), ${names})`], ["f(1) if c else S", "f(Integer(1)) if c else S"],
+    ["S or f()", `S or f(${names})`], ["f() or S and T", "f() or S and T"], ["S if a else T if b else QQ[]", "S if a else T if b else QQ['x']"], ["S or QQ[[]]", "S or QQ[['x']]"], ["None or []", null],
+    ["S or []", "S or ['x']"], ["S^n", "S**n"], ["F/[a^2, b]", "F/[a**Integer(2), b]"], ["S*f(2)", `S*f(Integer(2), ${names})`], ["S or 5", `S or Integer(5, ${names})`], ["S or 5r", "S or 5"], ["S or T.0", `S or T.gen(0, ${names})`],
+    ["(S or T)[0]", "(S or T)[Integer(0)]"], ["(lambda: S)()", `(lambda: S)(${names})`], ["S or not f(1)", `S or not f(Integer(1), ${names})`], ["T = S or f(1)", `T = S or f(Integer(1), ${names})`], ["S or f(1..3)", `S or f(ellipsis_iter(Integer(1),...,Integer(3)), ${names})`]] as const) {
+    if (want === null) refused(`R.<x> = ${v}`, choices.GENS_VALUE, [1, 9, 1, 9 + v.length]);
+    else means(`R.<x> = ${v}`, `R = ${want}${first}`);
+  }
+  means("def g():\n  R.<x> = yield\n  R.<x> = yield f(1)\n  R.<x>, u = yield 3, None\n  R.<x> = yield from f()", `def g():\n  R = yield${first}\n  R = yield f(Integer(1), ${names})${first}\n  R, u = yield Integer(3), None${first}\n  R = yield from f(${names})${first}`);
+  means("async def g():\n  R.<x> = await f(1)\n  R.<x> = await f", `async def g():\n  R = await f(Integer(1), ${names})${first}\n  R = await f${first}`);
+  for (const [v, want] of [["S, T", "S, T"], ["S, T,", "S, T"], ["S, f(1)", `S, f(Integer(1), ${names})`], ["S, f(1),", "S, f(Integer(1))"], ["S, QQ[]", "S, QQ['x']"], ["[S, f(1)]", "[S, f(Integer(1))]"], ["*L, None", "*L, None"], ["S, 's'", "S, 's'"], ["(S, 3) if c else T", "(S, Integer(3)) if c else T"]]) means(`R.<x>, y = ${v}`, `R, y = ${want}${first}`);
+  // (still refused: Sage's text can't run)
+  for (const v of ["(S)", "(S if c else T)", "S or (T)", "S or (T,)", "S, T", "S,", "S + 1", "S^2", "S if c else (f(1))", "(S := T)", "-f(1)", "not S", "a == b", "'s'", "5", "x.0", "5 if a else 6", "[S]", "{}", "lambda: S", "yield 5", "S or (1..3)", "S or [1..3]"]) refused(`R.<x> = ${v}`, choices.GENS_VALUE, [1, 9, 1, 9 + v.length]);
+  for (const v of ["S, 3", "(S, T)", "*L", "S, x.0", "{S, T}"]) refused(`R.<x>, y = ${v}`, choices.GENS_VALUE, [1, 12, 1, 12 + v.length]);
+  refused("R.<x> = QQ[] if c else ZZ[]", choices.EMPTY_BRACKETS, [1, 11, 1, 13]);
+  refused("R.<x> = a, b[]", choices.EMPTY_BRACKETS, [1, 13, 1, 15]);
+  refused("R.<x> = S or f(names=1)", "keyword argument repeated: names", [1, 16, 1, 23]);
+  // the numbers of a file stay in their order, and the last one gets no names there
+  same("a file's last number", lowerSage(parseSage("R.<x> = S if 2 else 5\n"), { hoist: true }).body.slice(0, 3).map((n: any) => n.value.orelse?.id ?? n.targets[0].id), [".Integer(2)", ".Integer(5)", ".Integer(5)"]);
+  // (a file's numbers are made at its top, so its values may end in one: V.<a,b> = QQ^2 is right in a file)
+  const inFile = (src: string) => read(() => lowerSage(parseSage(src, "exec", { file: true }), { hoist: true }));
+  for (const [v, more] of [["S^2", ""], ["S^2 if c else S^3", ""], ["S + 1", ""], ["S or S^2", ""], ["S, 3", ", y"], ["S, 3,", ", y"], ["S, 1.5", ", y"], ["S, 2j", ", y"]]) {
+    const src = `R.<x>${more} = ${v}`, assigned = inFile(src).tree?.body.filter((n: any) => n.value?._type !== "Call");
+    same(`${src} in a file`, assigned?.map((n: any) => n.targets[0]._type === "Name" || n.targets[0].elts[0].id === "R"), [true]);
+    if (!/^S or| if |,$/.test(v)) refused(src, choices.GENS_VALUE, [1, src.indexOf("=") + 3, 1, src.length + 1]);
+  }
+  same("yield 5 in a file", inFile("def g():\n  R.<x> = yield 5").error, undefined);
+  for (const src of ["R.<x> = 5", "R.<x> = S, 3", "R.<x> = (S^2)", "R.<x>, y = S, x.0", "R.<x> = 's'"]) same(`${src} in a file`, inFile(src).error?.[1], choices.GENS_VALUE);
+  // 2, 3: the items of a range are a call's: *a, y := a, **k
+  const range = (a: string) => `ellipsis_range(${a})`, iter = (a: string) => `ellipsis_iter(${a})`;
+  for (const [src, a] of [["1..3, *[5,7]", "Integer(1),...,Integer(3),*[Integer(5),Integer(7)]"], ["*a..b", "*a,...,b"], ["0, *a..8", "Integer(0),*a,...,Integer(8)"], ["1..*a", "Integer(1),...,*a"], ["1.., *a", "Integer(1),...,*a"], ["*a, .., 3", "*a,...,Integer(3)"], ["*a, 5..9, *b, 2", "*a,Integer(5),...,Integer(9),*b,Integer(2)"], ["1..3, *a, step=2", "Integer(1),...,Integer(3),*a,step=Integer(2)"], ["1..3, step=2, *a", "Integer(1),...,Integer(3),*a,step=Integer(2)"],
+    ["1..3, *a if c else b", "Integer(1),...,Integer(3),*a if c else b"], ["s:=1..3", "s:=Integer(1),...,Integer(3)"], ["1..e:=3", "Integer(1),...,e:=Integer(3)"], ["1, s:=3..9, t:=20", "Integer(1),s:=Integer(3),...,Integer(9),t:=Integer(20)"], ["1..3, step:=2", "Integer(1),...,Integer(3),step:=Integer(2)"], ["1..3, **k", "Integer(1),...,Integer(3),**k"], ["1..3, **k, step=2", "Integer(1),...,Integer(3),**k,step=Integer(2)"], ["1..3, step=2, **k", "Integer(1),...,Integer(3),step=Integer(2),**k"]]) {
+    means(`[${src}]; (${src}); f(${src}); [${src},]`, `${range(a)}; ${iter(a)}; f(${iter(a)}); ${range(a)}`);
+  }
+  means("[*a..]; (*a..)", "ellipsis_range(*a,...); ellipsis_iter(*a,...)");
+  refused("[1..3, *a, foo=2]", choices.RANGE_KEYWORD, [1, 12, 1, 17]);
+  refused("[1..3, **k, *a]", "iterable argument unpacking follows keyword argument unpacking", [1, 13, 1, 15]);
+  refused("x[*a..b]", choices.SUBSCRIPT_RANGE!, [1, 2, 1, 9]);
+  for (const s of ["[1.. ..5]", "[1..3,,]", "[1..3, a:=b:=2]", "[*..3]", "class A(1..3): pass"]) same(s, !typed(s).error, false);
+  // 4: f(x) = v with a comma after it, *v, y := v
+  const fun = (v: string) => `var("x"); f = symbolic_expression(${v}).function(x)`;
+  for (const [v, want] of [["x,", "x"], ["x^2 ,", "x**Integer(2)"], ["(x,)", "(x,)"], ["(x, 2),", "(x, Integer(2))"], ["*a", "*a"], ["*a,", "*a"], ["*a if b else c", "*a if b else c"], ["y := 2", "y := Integer(2)"], ["y := x,", "y := x"]]) means(`f(x) = ${v}`, fun(want));
+  means("f(x) = x, # c\ng(3)", fun("x") + "\ng(Integer(3))");
+  for (const v of ["x, x", "x, 2,", "x, *a", "*a, *b"]) refused(`f(x) = ${v}`, choices.FUNCTION_TUPLE, [1, 8, 1, 8 + v.length]);
+  for (const v of ["y := 2, 3", "y = 2", "yield", ""]) same(`f(x) = ${v}`, !typed(`f(x) = ${v}`).error, false);
+  // 5: x.00 is x.0
+  means("x.00; x.000r; x.00L; x.00.degree(); f(1).00; [x.00..3]", "x.gen(0); x.gen(0); x.gen(0); x.gen(0).degree(); f(Integer(1)).gen(0); ellipsis_range(x.gen(0),...,Integer(3))");
+  means("x.00 y; x.00y; x.0_0", "x.gen(0)*y; x.gen(0)*y; x.gen(0)*_0", { implicit: 1 });
+  for (const s of ["x.0_0", "x.00_0", "x.001", "x.00e5"]) refused(s, choices.GENERATOR_NUMBER, [1, 2, 1, s.length + 1]);
+  // 6: 5r.0 is Python's 5.0
+  means("5r.0; 5r.1; 5r.0r; 5r.; 1_0r.5; 007r.5; 0r.5; 5L.5; 5rl.5; 5r.1_0; 5r.1e3; 5r.e5; 5r.5E-2; 5r.0j; 5r.j; 5r.5rj", "5.0; 5.1; 5.0; 5.; 1_0.5; 7.5; .5; 5.5; 5.5; 5.1_0; 5.1e3; 5.e5; 5.5E-2; 5.0j; 5.j; 5.5j");
+  means("5r.0.real; 5r.0^2; -5r.5; [5r.0..7]; [5r..7]; 5r.if x else 2; 5r.0if x else 2", "5.0.real; 5.0**Integer(2); -5.5; ellipsis_range(5.0,...,Integer(7)); ellipsis_range(5,...,Integer(7)); 5. if x else Integer(2); 5.0 if x else Integer(2)");
+  means("5r.real; 5r .real; 5r. real; 0x1fr.real; 5r.e; 5r.jr", "(5).real; (5).real; (5).real; (0x1f).real; (5).e; (5).jr");
+  means("5r.5x; 5r.5 x; 5r.5j; 5r.5e+2; 5r.1_0; 5l.5", "5.5*x; 5.5*x; 5.5*j; 5.5*e + Integer(2); 5.1*_0; Integer(5)*l.gen(5)", { implicit: 1 });
+  for (const s of ["0x1fr.0", "0b1r.1", "5.0r.0", "1e3r.0", "5jr.0", "5r.0.0", "5r .0", "5.0.0", "5r.5x", 't"{5r.0}"']) same(s, !typed(s).error, false);
+  // a line's end beside the dot of R.<x>
+  for (const s of ["R\\\n.<x> = S", "R.\\\n<x> = S", "R\\\n\\\n.\\\n<x> = S"]) means(s + "\ny", `R = S${first}\ny`);
+  means("sage: R.\\\n....: <x> = S\nsage: R\\\n....: .<x> = S", `R = S${first}\nR = S${first}`, { prompts: true });
+  for (const s of ["R \\\n.<x> = S", "R.\\\n <x> = S", "x\\\n.0"]) same(s, !typed(s).error, false);
+  refused("R.\\\n<x> = 5", choices.GENS_VALUE, [2, 7, 2, 8]);
+  // a backslash at the end of the last line
+  for (const [s, want] of [["a = 5\\\n", "a = Integer(5)"], ["a = 5 \\\n\\\n", "a = Integer(5)"], ["if a:\n  R.<x> = f(1)\\\n", `if a:\n  R = f(Integer(1), ${names})${first}`], ["\\\n", ""]]) means(s, want);
+  for (const [s, col] of [["a = 5\\", 7], ["a = \\\n", 6], ["for i in L:\\\n", 13]] as const) refused(s, "unexpected EOF while parsing", [1, col, 1, col + 1]);
+  refused("a = (5\\\n", "'(' was never closed", [1, 5, 1, 6]);
+  same("a prompt waits", read(() => parseSage("a = 5\\\n", "single")).error?.[1], "unexpected EOF while parsing");
+  // implicit products after the words inside an expression, not after a statement's
+  const three = { implicit: 3 };
+  means("a and x y; a or x y or z w; x y in z w; a is x 2; a if x y else z w; [f(x y) for x in a b if c d]; not x y; x if not y z else w", "a and x*y; a or x*y or z*w; x*y in z*w; a is x*Integer(2); a if x*y else z*w; [f(x*y) for x in a*b if c*d]; not x*y; x if not y*z else w", three);
+  means("if not x y: pass\ndef g(): yield from x y\nasync def h(): return await x y", "if not x*y: pass\ndef g(): yield from x*y\nasync def h(): return await x*y", three);
+  for (const [s, at] of [["return x y", 8], ["assert x y", 8], ["raise x y", 7], ["del x y", 5], ["while x y: pass", 7]] as const) refused(s, choices.IMPLICIT_REFUSED, [1, at, 1, at + 3], three);
 }
 
 /** Numbers of terms and brackets that a recursion or a second reading would not stand. */
@@ -350,7 +445,7 @@ function size(): void {
   const n = 8000;
   for (const [what, src] of Object.entries({
     names: `R.<x> = NumberField(${Array(n).fill("x").join("+")})`, attributes: "x" + ".a".repeat(n), calls: "R.<x> = f" + "(1)".repeat(n), indices: "x" + "[1]".repeat(n),
-    generators: "x" + ".0".repeat(n), mixed: "x" + ".a(1)[2].0".repeat(n / 4), powers: Array(n).fill("2").join("^"), targets: `R.<x>, ${Array(n).fill("b").join(", ")} = S`, blank: "R.<x> = QQ[" + "\n".repeat(n) + "]",
+    generators: "x" + ".0".repeat(n), mixed: "x" + ".a(1)[2].0".repeat(n / 4), powers: Array(n).fill("2").join("^"), "powers and signs": Array(n).fill("x").join("^-"), signs: "- + ~ ".repeat(n / 4) + "2", targets: `R.<x>, ${Array(n).fill("b").join(", ")} = S`, blank: "R.<x> = QQ[" + "\n".repeat(n) + "]",
   })) {
     for (const hoist of [false, true]) {
       try {
@@ -359,6 +454,17 @@ function size(): void {
         failures.push(`${what}, ${n} long, hoist ${hoist}: ${String((e as any).info?.msg ?? e).slice(0, 200)}`);
       }
     }
+  }
+  // (powers and signs: a loop in the parser that Python's part shares, however long; the places and errors are CPython's)
+  let e = parse(Array(50 * n).fill("x").join("**-"), "eval").body, depth = 0;
+  for (; e._type !== "Name"; e = e.right ?? e.operand) depth++;
+  same("a long chain", [depth, e.col_offset], [2 * (50 * n - 1), 4 * (50 * n - 1)]);
+  const spans = (m: any): any => [m.col_offset, m.end_col_offset, ...(m._type === "Name" ? [] : m._type === "UnaryOp" ? [m.op, spans(m.operand)] : [spans(m.left), spans(m.right)])];
+  same("places in a chain", spans(parse("-a**-~b**c", "eval").body), [0, 10, AST.USub, [1, 10, [1, 2], [4, 10, AST.USub, [5, 10, AST.Invert, [6, 10, [6, 7], [9, 10]]]]]]);
+  for (const [src, at] of [["a**", 0], ["a**-", 0], ["a**-*b", 5], ["- -", 0], ["a**b**)", 7]] as const) {
+    let col = null;
+    try { parse(src, "eval"); } catch (err) { col = (err as any).info?.offset; }
+    same(`no operand: ${src}`, col, at);
   }
   const t0 = performance.now();
   for (const [o, c] of [["[", "..5]"], ["(", "..5)"], ["f(", ", 1..2)"], ["[", "..5, step=2]"], ["[1..5, step=", "]"], ["(1.., step=", ")"], ["[", "]"]]) {
@@ -488,6 +594,7 @@ function soup(): void {
 part("the forms of the design's table", designTable);
 part("a reader's points: products, numbers before keywords, format specs, prompts, empty brackets, files, columns, long numbers", enginePoints);
 part("what a review found: generator numbers, 2e+1, 1_2, eval, prompts in brackets, t-strings, suffixes, letters, targets, comments", review);
+part("forms that Sage runs: values of R.<x>, *a and := in ranges, a comma after f(x) = v, x.00, 5r.0, ends of lines, products after and, or, not", accepted);
 part("made-up nodes have the place of the form that asked for them", places);
 part("sums of 8000 terms, brackets inside each other", size);
 part("faulty programs: line, columns and message", faulty);

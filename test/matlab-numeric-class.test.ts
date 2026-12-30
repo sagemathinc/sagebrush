@@ -73,8 +73,8 @@ test("polyint's constant may be complex; poly of NaN, Inf and conjugate roots is
     "isreal(poly([1+2i; 1-2i; .3+.1i; .3-.1i]))",
     "isreal(poly([0 1.1 .3 4; -1.7 .2 5 1; .1 -8 0 .7; -3 1 2 1]))",
     "isreal(poly([1i 1i]))",
-  ]), ["[0.5+0i 2+0i 0+1i]", "'single'", "[0.5 2 3]", "[1 NaN NaN NaN]", "[1 -Inf]", "[1 -Inf Inf]", "[1 -6 11 -6]",
-    "[1+0i -2-1i 0+2i]", "true", "true", "false"]);
+  ]), ["[0.5 2 0+1i]", "'single'", "[0.5 2 3]", "[1 NaN NaN NaN]", "[1 -Inf]", "[1 -Inf Inf]", "[1 -6 11 -6]",
+    "[1 -2-1i 0+2i]", "true", "true", "false"]);
 });
 
 test("pascal(0) and diag([]) are 0-by-0", () => {
@@ -120,8 +120,8 @@ test("trace and fft are real when no imaginary part is left; cumtrapz keeps that
     "isreal(trace([1 1i; -1i 2]))", "trace([1 1i; -1i 2])", "trace([1i 2; 3 4])",
     "isreal(fft(single([1 2 4]), 1))", "class(fft(single([1 2 4]), 1))", "isreal(fft(single([1 2 4])))",
     "cumtrapz([0 1i 2], [1 2 4])", "cumtrapz(1i, [1 2 4])", "cumtrapz([0 1i 2], [1 2 4; 1 2 3], 2)", "cumtrapz([0 1 3], [1 2 4])",
-  ]), ["true", "3", "4+1i", "true", "'single'", "false", "[0+0i 0+1.5i 6-1.5i]", "[0+0i 0+1.5i 0+4.5i]",
-    "[0+0i 0+1.5i 6-1.5i;0+0i 0+1.5i 5-1i]", "[0 1.5 7.5]"]);
+  ]), ["true", "3", "4+1i", "true", "'single'", "false", "[0 0+1.5i 6-1.5i]", "[0 0+1.5i 0+4.5i]",
+    "[0 0+1.5i 6-1.5i;0 0+1.5i 5-1i]", "[0 1.5 7.5]"]);
 });
 
 test("\\ and / of dependent single columns: the basic solution, with a warning", () => {
@@ -220,7 +220,7 @@ test("straight data with sites very close together", () => {
 });
 
 test("interp2 of integers: 'nearest' with a complex extrapolation value is a complex double", () => {
-  assert.deepEqual(shown(["interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5+1i)"]), ["[1+0i 5+1i]"]);
+  assert.deepEqual(shown(["interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5+1i)"]), ["[1 5+1i]"]);
   assert.deepEqual(classes(["interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5+1i)", "interp2(int32([1 2;3 4]),[1 5],[1 1],'nearest',5)"]),
     ["double", "int32"]);
 });
@@ -255,7 +255,7 @@ test("rref near both ends of the range, for complex pivots and row sums that ove
   assert.deepEqual(shown([
     "rref([1+1i 2;3 4i]*4e307)", "rref([1+1i 2;3 4i]*1e-310)", "rref([1e308+1e308i 1e308])", "rref([1.5e308 1.5e308;1 2]*.9)",
     "rref([1+1i;2-1i]*1e-310)", "rref([1 2;3 4]*1e-310)",
-  ]), ["[1 0;0 1]", "[1 0;0 1]", "[1+0i 0.5-0.5i]", "[1 1;0 0]", "[1;0]", "[1 0;0 1]"]);
+  ]), ["[1 0;0 1]", "[1 0;0 1]", "[1 0.5-0.5i]", "[1 1;0 0]", "[1;0]", "[1 0;0 1]"]);
 });
 
 test("mkpp takes coefficients in an N-d array in element order", () => {

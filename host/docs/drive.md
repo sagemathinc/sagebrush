@@ -87,7 +87,9 @@ The files of one folder: names, bytes, modification times and permission bits. L
 
 - folders that programs make again: `node_modules`, `__pycache__`, virtual environments, `.cache`, tool caches and any
   folder marked with a `CACHEDIR.TAG`; what the person adds to the list: a name, a pattern of names (`*.iso`), or a path,
-  where a star stands for a part of one name (`runs/*/*.tmp`).
+  where a star stands for a part of one name (`runs/*/*.tmp`). `/data` is the one at the folder's top alone, and
+  `/ data/`, between slashes, a path with a space at an end. (A host put back to a version from before these two doesn't
+  know them: it saves that folder again.)
 - a home folder's own settings, where sign-ins and keys are: the names right in it that start with a dot, and `Library`
   (macOS) or `AppData` (Windows), also when the folder that's saved is one above the home folder. None of them can be
   chosen as the folder itself. Putting a copy back goes by the same rule (`host/src/drive/settings.ts`).
@@ -96,12 +98,24 @@ The files of one folder: names, bytes, modification times and permission bits. L
 - links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
   them named.
 - always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
+- the files right in a folder when these, and the folders in it that have something to save, are more than its list can
+  have (64 MB of names, times and pieces: some 300,000 files, fewer with long names): counted, and the folder named, before
+  anything else. The folders in it are saved, and so is everything else.
 - what can't be read now: counted, and the version that was saved before stays. A folder or file that has another name by
   now stays under the old one until it can be read, unless something new has that name. (It's known by its inode and when
   that was made. When the host's list of what it saved is lost these aren't known: then what's gone from the folder stays
   when it may be a folder or file that can't be read, or one that grew past 64 MB since the last save, as long as that's
   there.) A file that was moved into such a folder since the last save
   isn't seen there: it leaves the current version, and stays in the ones before.
+
+Nothing that's saved leaves the copy because of a limit. When something of the last version is still in a folder that has
+too many files by now (under its name there, or moved into it; known as above), the save stops before anything is sent, and
+says which folder it is: with fewer files in it, or left out by the person, saving goes on. So does a save whose version, with
+what's kept of what can't be read, would have more files than can be saved, or more files and folders than can be put back.
+
+At most 300,000 files are saved of a folder. The page says so when they're counted, before anything is sent, with the
+folders to leave out so that the rest fits (at most five, and as few files as that takes), and a button that does. A folder that has grown past it since stops being saved,
+and says so; its menu has the same choice.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
 that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
@@ -110,13 +124,22 @@ changes. Only changed files are read; when the host's list of what it saved is l
 is stored already isn't sent again. What's gone from the folder is taken out of the copy last, after what's new is in it,
 and a file isn't written over in the copy before what was in it is saved under the name it has now, so a file that was
 moved is in every version there is on the way, also when a new file took its old name. Files whose names were exchanged
-go in one step, with nothing else when they're more than a step. (A move is known by which file it is, as above, or else
+go in one step, with nothing else when they're more than a step. Where the new files don't fit beside those that are gone
+(in a folder's list, or in what can be put back), they're stored first, in versions that `HEAD` doesn't name, and one step
+puts them all in their place. (A move is known by which file it is, as above, or else
 by the file's size and time. Not covered: names exchanged among files of more than 128 MB together, a copy made without its time over a
 file that was saved, and files of one size and time that were exchanged by copying.) Sending is held to 1 MB/s unless the person chooses otherwise. On a line that
 fails, it waits longer each time, up to half an hour.
 
 A folder that is gone or empty, when it had files, isn't taken as "everything was deleted": the save stops and says so
-(a disk that isn't mounted looks like this).
+(a disk that isn't mounted looks like this). So does one that finds versions at the site and no HEAD that names the last,
+whatever this host knows of them, before anything is written there. Only a first save that was cut off leaves that by
+itself: the host keeps note of one (`start.json`) from before it stores anything until HEAD is there, and goes on with it.
+
+A host whose own disk is full goes on saving once it has saved before: the list of what it saved is made from the copy for
+that one save, in memory, and each file is read again; the one on the disk, older then, is removed. The very first save
+stops there and says `room`, since it can't keep its note. What it can't write down then (when it saved last) it tries
+again, and the status says `room`.
 
 ## Putting it back
 
@@ -132,6 +155,16 @@ neither. The saving process does the work, at 5 MB/s at most.
 - What can't be put back is counted as missing, and named: a file in a folder that can't be written, or whose folder is a
   file or a link by now, or in whose place there's a folder or a link. Nothing is written through a link, wherever it
   leads: a save doesn't look behind it either.
+- When it's the disk that fails (no room, no inodes, a quota, an error of its own, read only), it ends there and says so;
+  another time goes on from there, a flush that failed included. So also when it's a file that's there that can't be read
+  for that. Bytes and inodes are looked at before it begins, for what can be put there.
+- A file gets its name once its bytes are on the disk. Small ones are written out up to 8 at once, those already written
+  before the line is asked for more. So one that's stopped, or killed, leaves only whole files under their names (after a
+  kill, also up to 8 files named `.sb-….restoring`, and one or two empty ones named `.sb-….probe`; no save takes them).
+- The work for a file is the same however many are in its folder: the folder's list is read once, and kept while its files
+  are read.
+- It's done once every file, every folder it's in and those above them are written out to the disk, and, for this host's own copy, once that
+  is written down in the host's own folder.
 - Bytes, times and permission bits come back; what wasn't saved (links, big files, `node_modules`) doesn't.
 - Nothing is written among a home folder's settings, whether the folder chosen is the home folder, one above it, or a
   link to either. They're counted and named; a folder among them can't be chosen. In any other folder they come back.
@@ -195,9 +228,9 @@ agent.
 
 | | |
 |---|---|
-| `drive.status {}` | on or off, the folder, the state, the last save, what was left out |
+| `drive.status {}` | on or off, the folder, the state, the last save, what was left out; stopped by folders with too many files: which (`full`) |
 | `drive.reach {site}` | whether the host reaches that site, and it's one that takes hosts' folders; 5 s at most |
-| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved; reads no file, sends nothing |
+| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved, which folders have too many files when the last save stopped for them (`full`), and which to leave out so that the rest fits (`leave`); reads no file, sends nothing |
 | `drive.on {folder, site, volume, grant, …}` | start saving this folder there |
 | `drive.set {paused?, git?, skip?, rate?}` | pause or go on; what is left out; how fast |
 | `drive.save {emptied?}` | save now; `emptied`: the folder is empty on purpose, or the rest of its copy isn't wanted back |

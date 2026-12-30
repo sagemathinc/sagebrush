@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, PAGE_BUNDLES, pageAsks, isPackModule, PACKS_FILE, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -45,6 +45,30 @@ for (const b of ["examples/welcome", "cli/pyjs.cjs", "engine/sagebrush-worker.js
   assert.equal(limitOf(b, 0), 50000, b);
   assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).ok, false, b);
   assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
+}
+// (the algorithm packs' WebAssembly: an area's module at most 1,000,000 B in all, the command-line program's file of them
+// 1,500,000 B in a change and 8,000,000 B in all; `null`: a row the base doesn't have, held to the same limits)
+const AREA = "engine/lib/algos/scattered.wasm";
+for (const [b, base, after, ok] of [
+  [AREA, 575140, 626869, true], [AREA, 575140, 1000000, true], [AREA, 575140, 1000001, false], [AREA, 1000000, 1000001, false],
+  [AREA, 1200000, 1200000, true], [AREA, 1200000, 1200001, false], [AREA, 1200000, 1100000, true], [AREA, 0, 1000001, false],
+  [AREA, null, 1000000, true], [AREA, null, 1000001, false], [AREA, 1000000, null, true],
+  [PACKS_FILE, 2025885, 3525885, true], [PACKS_FILE, 2025885, 3525886, false], [PACKS_FILE, 6500000, 8000000, true], [PACKS_FILE, 6500000, 8000001, false],
+  [PACKS_FILE, 7900000, 8000000, true], [PACKS_FILE, 7900000, 8000001, false], [PACKS_FILE, 8100000, 8100000, true], [PACKS_FILE, 8100000, 8100001, false],
+  [PACKS_FILE, null, 1500000, true], [PACKS_FILE, null, 1500001, false],
+]) {
+  const r = compare(base === null ? {} : { [b]: base }, after === null ? {} : { [b]: after });
+  assert.equal(r.ok, ok, b + " " + base + " -> " + after);
+  if (!ok) assert.match(r.problems.join("; "), b === AREA ? /^\S+: growth \+\d+ exceeds \d+ bytes \(a pack area's module: at most 1,000,000 B in all\)$/ : /^\S+: growth \+\d+ exceeds \d+ bytes \(the packs' file: 1,500,000 B in a change, 8,000,000 B in all\)$/);
+}
+assert.deepEqual([limitOf(AREA, 0), limitOf(AREA, 575140), limitOf(AREA, 1200000)], [1000000, 424860, 0]);
+assert.deepEqual([limitOf(PACKS_FILE, 0), limitOf(PACKS_FILE, 7000000), limitOf(PACKS_FILE, 9000000)], [1500000, 1000000, 0]);
+// (the packs' other files, their index and their Python, and names that only look like these keep the code backstop)
+for (const b of ["engine/lib/algos/index", "engine/lib/algos/_packs/scattered_rbf.py", "engine/lib/algos/x/y.wasm", "engine/scattered.wasm", "cli/sagebrush-algos.bin.gz"]) {
+  assert.equal(isPackModule(b), false, b);
+  assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50000 }).ok, true, b);
+  assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
+  assert.equal(compare({}, { [b]: 2000000 }).ok, true, "a new row of the others is reported, not failed");
 }
 // (the LaTeX group, #14607: 1% of its base, no 50,000 B floor; a new group (no base row) is reported, not failed)
 assert.deepEqual(LATEX_BUNDLES, ["latex/group", "latex/group.gzip"]);
@@ -272,6 +296,11 @@ assert.equal(compare({ x: 1 }, { "\n| forged |": 1 }).ok, false);
 // bundle fails only when it is over the limit against both the track's base and the side.
 const sided = (base, side, merge, k = key) => evaluate({ merge: { record: record(merge, "merge", k) },
   base: { commit: "base", record: record(base, "base") }, side: { commit: "side".padEnd(40, "0"), record: record(side, "side".padEnd(40, "0")) } });
+// (the packs' file that master has and the track's base doesn't, or has smaller, is master's own growth)
+for (const base of [{}, { [PACKS_FILE]: 500000 }]) {
+  assert.equal(sided(base, { [PACKS_FILE]: 4000000 }, { [PACKS_FILE]: 5000000 }).ok, true);
+  assert.equal(sided(base, { [PACKS_FILE]: 4000000 }, { [PACKS_FILE]: 5500001 }).ok, false);
+}
 {
   // (#2200's shape: the track is far behind master; the growth is master's, within the limit against master)
   const r = sided({ "engine/lib/sci.pre": 2_046_211 }, { "engine/lib/sci.pre": 2_190_000 }, { "engine/lib/sci.pre": 2_193_988 });
@@ -336,6 +365,72 @@ assert(overCap("record", 262145, 262144));
 assert.equal(overCap("record", 262144, 262144), null);
 assert.equal(gateInputs(["scripts/size-measure.mjs"]).length, 1);
 assert.equal(gateInputs(["README.md"]).length, 0);
+
+// The Agents page: its start (the HTML and what it names) raw and gzip, and a row for each file it fetches later. Built
+// trees, measured as the gate does: measure(), records, evaluate.
+{
+  assert.deepEqual(PAGE_BUNDLES, ["page/start", "page/start.gzip"]);
+  assert.deepEqual(pageAsks(`<!-- <script src="/gone.js"></script> --><link rel="modulepreload" href="./a.js"><link rel="alternate Stylesheet " href='../s.css?v=1'>
+    <link rel="icon" href="/icon.png"><link rel="expect" href="#note"><script>x = '<script src="/no.js">'</script><script src="https://other.example/x.js"></script>
+    <style>a { background: url(/b.png) }</style><script type="module" src="/agents/a.js"></script><script async src=t.js></script>`, "/agents/"),
+    { all: ["/agents/a.js", "/s.css", "/agents/t.js"], run: ["/agents/a.js", "/agents/t.js"] }, "each file once, however its address is written");
+  const H = "0123456789abcdef", MAIN = `agents/agents-${H}.js`, inline = "early();\n", trees = [];
+  const html = (more = "") => `<style>${"s".repeat(40)}</style><script>\n${inline}</script><link rel="modulepreload" href="/${MAIN}">${more}<script type="module" src="/${MAIN}"></script>`;
+  const tree = (dist) => {
+    const d = mkdtempSync(join(tmpdir(), "size-page-"));
+    trees.push(d);
+    const files = { "web/dist/engine/latest.json": '{"id":"e"}', "web/dist/engine/e/manifest.json": '{"files":{}}', "build/cli/pyjs.cjs": "", "build/cli/lib.gen.js": "", "build/cli/packages.gen.js": "",
+      "packages/sagebrush/package.json": '{"version":"0.0.0"}', "scripts/build-id.mjs": 'export const libFiles = () => [];\nexport const buildId = () => "id";\n',
+      ...Object.fromEntries(Object.entries(dist).map(([f, text]) => ["web/dist/" + f, text])) };
+    for (const [f, text] of Object.entries(files)) { mkdirSync(join(d, f, ".."), { recursive: true }); writeFileSync(join(d, f), text); }
+    return d;
+  };
+  const sizes = async (dist) => Object.fromEntries(Object.entries((await measure(tree(dist))).sizes).filter(([k]) => k.startsWith("page/")));
+  const gate = async (base, merge) => compare(await sizes(base), await sizes(merge));
+  const over = async (base, merge, row, delta, what) => assert.deepEqual((await gate(base, merge)).problems.map((p) => p.slice(0, p.indexOf(" exceeds"))), [`${row}: growth +${delta}`], what);
+  try {
+    assert.deepEqual(await sizes({}), {}, "a build without the page: no rows");
+    assert.deepEqual(await sizes({ "index.html": '<script src="/sagebrush-app.js"></script>' }), {}, "another page at the root: no rows");
+    const main = "m".repeat(700), page = html();
+    const built = { "index.html": '<script src="/sagebrush-app.js"></script>', "agents/index.html": page, "agents/agents.js": main, [MAIN]: main, "agents/chats-early.js": inline, [`agents/notebook-sync-${H}.js`]: "n".repeat(30),
+      "agents/board.js": "b".repeat(20), "agents/fleet/host.js": "h".repeat(10), "agents/part.mjs": "p".repeat(5), "agents/late.css": "c".repeat(6), "agents/connect.md": "doc", "agents/build.json": "{}" };
+    const want = { "page/lazy/board": 20, "page/lazy/fleet/host": 10, "page/lazy/late.css": 6, "page/lazy/notebook-sync": 30, "page/lazy/part.mjs": 5,
+      "page/start": page.length + 700, "page/start.gzip": gz(Buffer.from(page)) + gz(Buffer.from(main)) };
+    assert.deepEqual(await sizes(built), want, "the script once, the copy and the inlined script not again");
+    // (the page at the site's root, /agents/ only a redirect to it, which may still preload the script: the same rows)
+    const moved = { ...built, "index.html": page, "agents/index.html": `<link rel="modulepreload" href="/${MAIN}"><meta http-equiv="refresh" content="0;url=/">` };
+    assert.deepEqual(await sizes(moved), want);
+    await over(built, { ...moved, "index.html": html(`<style>${"x".repeat(60000 - 15)}</style>`) }, "page/start", 60000, "growth that comes with the move");
+    // (one file under two addresses is one download)
+    const two = { ...built, "agents/index.html": page.replace(`href="/${MAIN}"`, `href="./agents-${H}.js"`) }, big = "m".repeat(60700);
+    await over(two, { ...built, "agents/agents.js": big, [MAIN]: big }, "page/start", 60000 + "/agents/".length - "./".length, "counted once on both sides");
+    // (a style sheet, its rel a list of words)
+    const styled = (n) => ({ ...built, "agents/index.html": html('<link rel="stylesheet " href="/agents/theme.css">'), "agents/theme.css": "t".repeat(n) });
+    await over(styled(1000), styled(61000), "page/start", 60000);
+    // (a file fetched later has its own row, whatever its name and kind)
+    const later = (start, n, f) => ({ ...built, "agents/agents.js": "m".repeat(start), [MAIN]: "m".repeat(start), ["agents/" + f]: "z".repeat(n) });
+    await over(later(100000, 90000, "start.js"), later(160000, 30000, "start.js"), "page/start", 60000, "a lazy start.js can't pay for the start");
+    for (const [f, row] of [["board.js", "board"], ["part.mjs", "part.mjs"], ["late.css", "late.css"], ["fast.wasm", "fast.wasm"]]) await over(later(700, 1000, f), later(700, 61000, f), "page/lazy/" + row, 60000);
+    // (a second script the page names is the start's, not a lazy file's)
+    const more = await sizes({ ...built, "agents/index.html": html('<script src="/agents/board.js"></script>') });
+    assert.equal(more["page/start"], want["page/start"] + 40 + 20);
+    assert.equal(Object.hasOwn(more, "page/lazy/board"), false);
+    // (fails closed)
+    const without = (o, ...names) => Object.fromEntries(Object.entries(o).filter(([k]) => !names.includes(k)));
+    await assert.rejects(sizes(without(built, "agents/index.html")), /neither index\.html nor agents\/index\.html loads it/, "the script without its page");
+    await assert.rejects(sizes(without(built, MAIN)), /names \/agents\/agents-0123456789abcdef\.js, which isn't in web\/dist/, "a script the page names, not built");
+    await assert.rejects(sizes({ "index.html": page }), /which isn't in web\/dist/, "no folder of scripts at all");
+    await assert.rejects(sizes({ ...styled(1), "agents/index.html": html('<link rel="stylesheet " href="/agents/gone.css">') }), /gone\.css, which isn't in web\/dist/);
+    await assert.rejects(sizes({ ...built, [`agents/board-${H}.js`]: "2" }), /would both be the row page\/lazy\/board/);
+  } finally { for (const d of trees) rmSync(d, { recursive: true, force: true }); }
+  const both = { "page/start": 2_000_000, "page/start.gzip": 500_000 };
+  assert.equal(compare({}, both).ok, true, "the rows are new once");
+  assert.equal(compare(both, { ...both, "page/start": 2_050_000 }).ok, true);
+  assert.match(compare(both, { ...both, "page/start": 2_050_001 }).problems.join(), /^page\/start: growth \+50001 exceeds 50000 bytes/);
+  assert.equal(compare({ ...both, "page/lazy/board": 9 }, both).ok, true, "a lazy file may go");
+  assert.equal(compare(both, {}).problems.filter((p) => /measured on the base but not on the merge/.test(p)).length, 2, "the start may not vanish");
+  assert.match(compare(both, { "page/start": 1 }).problems.join(), /^merge: the Agents page's start is measured incompletely/);
+}
 
 const dir = mkdtempSync(join(tmpdir(), "stateless-size-"));
 try {

@@ -7,6 +7,8 @@
 // "@name". The list is made of DOM nodes and textContent; nothing in it is markup.
 import { CLOUD_PLACE, type Address } from "../workspace/address";
 import { written } from "../workspace/address-text";
+import { fileIcon, icon } from "../workspace/icons";
+import { insertText } from "../workspace/agent-chat/insert";
 
 /** A file the menu may offer: its address (parsed, and its text as shown and inserted) and whether it's a folder. */
 export type AtFile = { addr: Address; text: string; dir: boolean; why?: "open" | "recent" };
@@ -38,8 +40,7 @@ const plain = (ta: HTMLTextAreaElement): AtField => ({
     ta.focus();
     ta.setSelectionRange(start, end);
     // (as typing does, so Ctrl+Z gives the draft back; else set directly, and the editor told)
-    let done = false;
-    try { done = document.execCommand("insertText", false, text) && ta.value.startsWith(text, start); } catch {}
+    const done = insertText(text) && ta.value.startsWith(text, start);
     if (!done) { ta.setRangeText(text, start, end, "end"); ta.dispatchEvent(new Event("input", { bubbles: true })); }
   },
 });
@@ -47,29 +48,46 @@ const plain = (ta: HTMLTextAreaElement): AtField => ({
 const MAX = 12;
 const SEP = /[\/\s._-]/;
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** A text's letters: an emoji, a flag too, is one, however many characters it's made of. */
+const lettersOf = (s: string) => (/^[\x00-\x7f]*$/.test(s) ? [...s] : [...graphemes.segment(s)].flatMap(({ segment: x }) => (EMOJI.test(x) ? [x] : [...x])));
+const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u;
+/** Where the letters of the text last looked in begin (it's looked in a few times). */
+let cut: { t: string; ends: Set<number> } = { t: "", ends: new Set() };
+/** Where `q` is in `t` from `from` on, or -1: an emoji it begins or ends with never being a part of others (the US in
+ *  Australia's flag and Sweden's), but for the beginning of one (a thumb in one with a skin color). */
+function find(t: string, q: string, from: number): number {
+  let at = t.indexOf(q, from);
+  if (at < 0 || !EMOJI.test(q)) return at;
+  const ls = lettersOf(q), a = EMOJI.test(ls[0]), z = EMOJI.test(ls.at(-1)!) && [...ls.at(-1)!].length > 1;
+  if (cut.t !== t) cut = { t, ends: new Set([t.length, ...[...graphemes.segment(t)].map((x) => x.index)]) };
+  const { ends } = cut;
+  while (at >= 0 && ((a && !ends.has(at)) || (z && !ends.has(at + q.length)))) at = t.indexOf(q, at + 1);
+  return at;
+}
+
 /** How well `q` matches `text`, or null if it doesn't: its letters in order, case aside. Higher is better: a match in
  *  the file's name over one in its folders, a run of letters together over scattered ones, at a word's start over its
  *  middle, a shorter path over a longer. An empty `q` matches everything, equally. */
 export function fuzzyScore(q: string, text: string): number | null {
   if (!q) return 0;
-  const ql = q.toLowerCase(), t = text.toLowerCase();
+  const ql = q.toLowerCase(), letters = lettersOf(ql), t = text.toLowerCase();
   const nameAt = t.lastIndexOf("/") + 1;
   // (the letters matched left to right, each as late a run as keeps the order: scored as they go)
   const scoreFrom = (from: number): number | null => {
     let score = 0, ti = from, run = 0;
-    for (let qi = 0; qi < ql.length; qi++) {
-      const c = ql[qi];
-      let at = t.indexOf(c, ti);
+    for (const c of letters) {
+      const at = find(t, c, ti);
       if (at < 0) return null;
-      run = at === ti && qi > 0 ? run + 1 : 0;
+      run = at === ti && ti > from ? run + 1 : 0;
       score += 1 + run * 3 + (at === 0 || SEP.test(t[at - 1]) ? 4 : 0) + (at >= nameAt ? 2 : 0);
-      ti = at + 1;
+      ti = at + c.length;
     }
     return score;
   };
   // (the whole of it in the name: best; its letters in order in the name: next; anywhere as one run; else in order. Each
   //  further from the next than the rest of a score, and an open or recent file's place (rankFiles), can make up)
-  const inName = t.indexOf(ql, nameAt), whole = t.indexOf(ql), name = scoreFrom(inName >= 0 ? inName : nameAt);
+  const inName = find(t, ql, nameAt), whole = find(t, ql, 0), name = scoreFrom(inName >= 0 ? inName : nameAt);
   const s = inName >= 0 ? 1500 + (inName === nameAt ? 200 : 0) : name !== null ? 1000 : whole >= 0 ? 500 : 0;
   const f = name ?? scoreFrom(whole >= 0 ? whole : 0);
   if (f === null) return null;
@@ -95,7 +113,7 @@ export function rankFiles(q: string, first: AtFile[], all: AtFile[]): AtFile[] {
 
 /** The menu on the composer `box` (its fields are the textareas inside it, or an editor's own). */
 export function mountAtMenu(box: HTMLElement, h: AtHooks) {
-  let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: AtField | null = null;
+  let menu: HTMLDivElement | null = null, items: AtFile[] = [], on = 0, ta: AtField | null = null, chosen = false;
   // (the places' files, kept a little; asked again after)
   //  (`turn`: counts the changes to files told, so a list asked for before one is asked for again)
   let index: { at: number; list: AtFile[] } | null = null, asking: Promise<void> | null = null, turn = 0;
@@ -112,7 +130,7 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   };
   /** The caret (or the text) moved since the list was drawn: drawn again for what's before the caret now, or closed. */
   const follow = () => {
-    if (menu && ta && at && (ta.text() !== at.text || ta.caret() !== at.caret)) { on = 0; draw(); }
+    if (menu && ta && at && (ta.text() !== at.text || ta.caret() !== at.caret)) { on = 0; chosen = false; draw(); }
   };
   /** The file in the @word's place, the whole word's, wherever in it the caret is. */
   const pick = (f: AtFile) => {
@@ -125,16 +143,21 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
   const fetchAll = () => {
     if (asking || (index && Date.now() - index.at < 15_000)) return;
     const n = turn, at = () => (n === turn ? Date.now() : 0);
-    asking = h.all().then((list) => { index = { at: at(), list }; }, () => { index = { at: at(), list: [] }; }).finally(() => { asking = null; if (menu) draw(); });
+    asking = h.all().then((list) => { index = { at: at(), list }; }, () => { index = { at: at(), list: [] }; }).finally(() => { asking = null; if (menu) draw(true); });
   };
-  const draw = () => {
+  /** `keep`: the files may be others now, with the one the person went to with the arrows still chosen if it's there (else
+   *  the best one is). */
+  const draw = (keep = false) => {
     const w = word();
     if (!w || !ta) return shut();
     // (the caret moved back in the word: the rest of it is still the word's)
     const caret = ta.caret()!, text = ta.text(), end = at?.start === w.start ? text.length - at.after : caret;
     at = { start: w.start, after: text.length - (/^[^\s`]+$/.test(text.slice(caret, end)) ? end : caret), text, caret };
     fetchAll();
+    const was = keep && chosen ? items[on]?.text : undefined;
+    if (keep) on = 0;
     items = rankFiles(w.q, h.first(), index?.list ?? []);
+    if (was !== undefined) on = Math.max(0, items.findIndex((f) => f.text === was));
     on = Math.min(on, Math.max(0, items.length - 1));
     // (a press on the menu leaves the field its focus)
     menu ??= Object.assign(document.createElement("div"), { className: "at-menu", onmousedown: (ev: Event) => ev.preventDefault() });
@@ -146,9 +169,10 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(i === on));
       b.dataset.addr = f.text;
-      const name = f.addr.path.split("/").pop() || "/";
+      const name = f.addr.path.split("/").pop() || "/", named = document.createElement("b");
+      named.append(icon(f.dir ? "folder" : f.addr.place === CLOUD_PLACE ? "mine" : fileIcon(name)), ` ${name}`);
       b.append(
-        Object.assign(document.createElement("b"), { textContent: `${f.dir ? "📁" : f.addr.place === CLOUD_PLACE ? "☁" : "📄"} ${name}` }),
+        named,
         Object.assign(document.createElement("span"), { textContent: `${h.label(f.addr.place)} · ${h.folder(f.addr)}${f.why ? ` · ${f.why}` : ""}` }),
       );
       // (by a click: a swipe that scrolls the list, or a right click, chooses nothing)
@@ -166,9 +190,15 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     menu.style.top = `${Math.round(Math.max(8, r.top - Math.min(320, menu.offsetHeight) - 6) + scrollY)}px`;
     menu.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   };
-  box.addEventListener("input", (e) => { if (e.target instanceof HTMLTextAreaElement) { ta = plain(e.target); on = 0; draw(); } });
-  box.addEventListener("md-typed", (e) => { ta = (e as CustomEvent<AtField>).detail; on = 0; draw(); });
-  box.addEventListener("md-moved", (e) => { if (menu && ta === (e as CustomEvent<AtField>).detail) follow(); });
+  box.addEventListener("input", (e) => { if (e.target instanceof HTMLTextAreaElement) { ta = plain(e.target); on = 0; chosen = false; draw(); } });
+  box.addEventListener("md-typed", (e) => { ta = (e as CustomEvent<AtField>).detail; on = 0; chosen = false; draw(); });
+  box.addEventListener("md-moved", (e) => {
+    const f = (e as CustomEvent<AtField>).detail;
+    if (!menu) return;
+    if (ta === f) follow();
+    // (an editor that has taken the place of the box the @ was typed in: the menu is its)
+    else if (!(ta?.el instanceof HTMLTextAreaElement && f.el.contains(ta.el))) { ta = f; at = null; draw(true); }
+  });
   // (first, in the capture phase, while the menu is open: its keys are the menu's, not the editor's or the page's; an
   //  Escape here closes the menu and goes no further, so it never stops a running turn)
   box.addEventListener("keydown", (e) => {
@@ -176,7 +206,7 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return shut(); }
     follow();
     if (!menu) return;
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); e.stopPropagation(); on = (on + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; draw(); }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); e.stopPropagation(); on = (on + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; chosen = true; draw(); }
     else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && items.length) { e.preventDefault(); e.stopPropagation(); pick(items[on]); }
   }, true);
   // (the caret moved elsewhere by a click or a key: the menu follows what's before it now)
@@ -187,10 +217,12 @@ export function mountAtMenu(box: HTMLElement, h: AtHooks) {
     if (index) index = { at: 0, list: index.list.filter(still) };
     if (menu) draw();
   };
-  /** Files changed: the list is asked for again when next drawn; `f`: what it has till then, each made `f` of it. */
+  /** Files changed: the list is asked for again, at once if the menu is open, else when next drawn; `f`: what it has till
+   *  then, each made `f` of it. */
   const filesChanged = (f?: (x: AtFile) => AtFile) => {
     turn++;
     if (index) index = { at: 0, list: f ? index.list.map(f) : index.list };
+    if (menu) draw(true);
   };
   return { shut, isOpen: () => !!menu, placesChanged, filesChanged };
 }

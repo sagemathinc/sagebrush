@@ -435,14 +435,7 @@ def kronecker(n, b):
 
 
 def binomial(n, k):
-    """The binomial coefficient n choose k.
-
-    EXAMPLES::
-
-        sage: ZZ(10).binomial(3), ZZ(5).binomial(7)
-        (120, 0)
-    """
-    return _sa().binomial(n, k)
+    return _sa().binomial(n, _sa().ZZ(k))
 
 
 def factorial(n):
@@ -517,19 +510,34 @@ def powermod(n, k, m):
 
         sage: ZZ(2).powermod(10, 1000), ZZ(3).powermod(100, 7)
         (24, 4)
+        sage: ZZ(2).powermod(3, -5), ZZ(2).powermod(-1, 5)
+        (3, 3)
+
+    The result is in 0, ..., |m| - 1, for a negative m too::
+
+        sage: ZZ(5).powermod(3, -3), ZZ(5).powermod(-1, -3)
+        (2, 2)
     """
+    m = _b.abs(m)
+    if m == 0:
+        raise ZeroDivisionError("the modulus must not be 0")
+    if not (isinstance(k, int) and isinstance(m, int)):
+        k, m = _sa()._int_value(k), _sa()._int_value(m)  # (a whole number of QQ or SR)
     return pow(n, k, m)
 
 
 def mod(n, m):
-    """n modulo m, in 0, ..., m - 1 for m > 0.
+    """n modulo the integer m, in 0, ..., |m| - 1 (n % m has the sign of m); n itself modulo 0.
 
     EXAMPLES::
 
         sage: ZZ(17).mod(5), ZZ(-17).mod(5)
         (2, 3)
+        sage: ZZ(5).mod(-3), 5 % -3, ZZ(5).mod(0)
+        (2, -1, 5)
     """
-    return n % m
+    m = _b.abs(m if type(m) is int else int(_sa().ZZ(m)))
+    return n % m if m else n
 
 
 def quo_rem(n, m):
@@ -680,6 +688,10 @@ def str(n, base=10):
     """
     if base == 10:
         return int.__repr__(n)
+    if not isinstance(base, int):
+        base = int(base)
+    if not 2 <= base <= 36:
+        raise ValueError("base (=%s) must be between 2 and 36" % base)
     digs = "0123456789abcdefghijklmnopqrstuvwxyz"
     if n == 0:
         return "0"
@@ -708,8 +720,13 @@ def popcount(n):
 
         sage: ZZ(255).popcount(), ZZ(10).popcount()
         (8, 2)
+
+    A negative integer has infinitely many, in two's complement::
+
+        sage: ZZ(-1).popcount()
+        +Infinity
     """
-    return bin(n).count("1")
+    return _sa().infinity if n < 0 else bin(n).count("1")
 
 
 # ------------------------------------------------------------------ predicates and the rest

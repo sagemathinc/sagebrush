@@ -73,6 +73,42 @@ group's own (`LATEX_CAPS`) takes the coordinator's ruling. A new chunk needs
 its line there in the same pull request: without one,
 `scripts/test-latex-group-budget.mjs` fails. No file holds a chunk's exact size.
 
+### The Agents page
+
+The page (`web/agents`) has these rows, each under the general limit:
+
+| row | what it holds |
+|---|---|
+| `page/start` | what every visit asks for: the page's HTML, with the styles and scripts put into it, and each script or style sheet the HTML names |
+| `page/start.gzip` | the sum of each of those files' own gzip |
+| `page/lazy/<name>` | a script, style sheet or WebAssembly file the page fetches later, such as `page/lazy/board`; the hash in a file's name is dropped |
+
+The rows keep their names if the page moves from `/agents/` to the site's root.
+The measurement fails if the page names a file that isn't in the build, if the
+page's script is built and no page loads it, or if two files would share a row. The
+gate fails if the start was measured on the base but not on the merge. A lazy
+file's row may go. A new lazy file is reported as `new`, so the merger's
+checklist is what asks whether code that left the start is fetched right after it.
+
+The rows are what the build holds, not what a browser loads: the engine and the
+notebook's script have their own rows, `engine/...`.
+
+### The algorithm packs' WebAssembly
+
+Two kinds of row have limits of their own. Both are also held to them when the
+row is new, from a base of zero:
+
+| row | limit |
+|---|---|
+| `engine/lib/algos/<area>.wasm` | 1,000,000 bytes in all, so a change may add what is left to that |
+| `cli/sagebrush-algos.bin` | 1,500,000 bytes a change, and 8,000,000 in all |
+
+An area's module is fetched at the first call into it, so what a person waits
+for is its whole size. The second file holds all the modules for the
+command-line program and grows with each group of packs; near 8,000,000 bytes
+it needs a decision on how the program gets them. The exact boundary passes. A
+pack's Python files keep the rule at the top of this page.
+
 ### Track pulls
 
 A track's pull into master (`track/math`, `track/numeric`, ...) sums every pull

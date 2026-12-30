@@ -1,0 +1,7 @@
+1/2*(x - 1)*x Symbolic Ring
+1/6*(x - 1)*(x - 2)*x Symbolic Ring
+1/2*(x - 1)*x Symbolic Ring
+ValueError Cannot coerce non-integral Algebraic Real 3/2 to Integer
+ValueError Cannot coerce algebraic number with nonzero imaginary part to algebraic real
+0 Algebraic Field
+0 Algebraic Field

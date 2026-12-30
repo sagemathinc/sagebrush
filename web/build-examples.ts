@@ -192,9 +192,14 @@ export function zip(files: { name: string; bytes: Uint8Array }[]): Buffer {
 }
 
 // ---- the pages
+// (#panel: in the app's examples panel (web/examples/panel.ts) the example alone; #panel-light: and light, as the app's
+//  page is there. Short, for each of some 350 pages carries it, and the CLI all of them)
 const CSS = `
 :root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fff; --muted: #666; --rule: #ddd; --link: #2a6f2f; --code: #f4f4f2; --card: #fafaf8; }
-@media (prefers-color-scheme: dark) { :root { --fg: #e8e8e6; --bg: #161616; --muted: #9a9a9a; --rule: #333; --link: #8fd18f; --code: #222; --card: #1d1d1d; } }
+@media (prefers-color-scheme: dark) { :root:not(:has(#panel-light:target)) { --fg: #e8e8e6; --bg: #161616; --muted: #9a9a9a; --rule: #333; --link: #8fd18f; --code: #222; --card: #1d1d1d; } }
+:root:has(#panel-light:target) { color-scheme: light; }
+:root:has(#panel:target, #panel-light:target) :is(header.site, footer.site) { display: none; }
+#panel-light { position: absolute; top: 0; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
 header.site, footer.site { max-width: 60rem; margin: 0 auto; padding: 1rem 1.25rem; color: var(--muted); font-size: 0.95rem; }
@@ -257,7 +262,8 @@ function page(o: { url: string; title: string; description: string; crumbs: [str
 <style>${CSS}</style>
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026")}</script>
 </head>
-<body>
+<body id="panel">
+<i id="panel-light"></i>
 <header class="site"><b><a href="/">Sagebrush</a></b>${o.crumbs.map(([h, t]) => ` · <a href="${esc(h)}">${esc(t)}</a>`).join("")}</header>
 <main>
 ${o.body}

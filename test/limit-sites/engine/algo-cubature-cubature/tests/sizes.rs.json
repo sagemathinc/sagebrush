@@ -1,0 +1,32 @@
+{
+ "engine/algo-cubature-cubature/tests/sizes.rs :: complex_numbers_meet_their_own_tolerance :: let o = BoxOptions { control: Control { norm, rel_tol: 1e-10, max_evals: 100_000, ..Control::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/sizes.rs :: no_more_splits_than_allowed :: assert_eq!((r.splits, r.regions.unwrap().count as u64, r.status), (k, k + 1, Status::MaxEvals)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/sizes.rs :: no_more_splits_than_allowed :: assert_eq!(run(u64::MAX).status, Status::Converged); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/sizes.rs :: no_more_splits_than_allowed :: let o = BoxOptions { control: Control { max_splits, keep_regions: true, ..Control::default() }, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/sizes.rs :: no_more_splits_than_allowed :: let run = |max_splits| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/sizes.rs :: once :: Control { abs_tol: 1e300, max_evals: u64::MAX, ..Control::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

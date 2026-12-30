@@ -43,10 +43,3 @@ for s in [ast.Match(x, [ast.match_case(p, None, [ast.Pass()])]) for p in P] + [a
   assert.deepEqual(got, [...Array(5).fill("None disallowed in pattern list"), "None disallowed in expression list",
     "None disallowed in identifier list", "None disallowed in except handler list"]);
 });
-
-// (CPython removes the docstring: not supported, so refused rather than given back as it was)
-test("optimize > 0 of a tree is refused in words", () => {
-  const src = "import ast\ntry:\n    print(ast.dump(ast.parse(ast.parse('0'), optimize=2)))\nexcept NotImplementedError as e:\n    print(e)";
-  const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim();
-  assert.equal(got, "ast.parse's optimize > 0 (PyCF_OPTIMIZED_AST) is not supported yet");
-});

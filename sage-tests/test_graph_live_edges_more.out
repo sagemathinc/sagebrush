@@ -1,0 +1,50 @@
+G=Graph(2);E=G.edges();F=G.edges();G.add_edge(0,1) ;; (E==F,F==E) -> (True, True)
+G=Graph(2);E=G.edges();F=G.edges();G.add_edge(0,1) ;; len(E+F), len(F+E) -> (2, 2)
+G=Graph(2);E=G.edges();G.add_edge(0,1) ;; list(E+[(5,6,None)]), list(E)+[(5,6,None)] -> ([(0, 1, None), (5, 6, None)], [(0, 1, None), (5, 6, None)])
+G=DiGraph(2);E=G.edges();F=G.edges();G.add_edge(1,0) ;; (E==F,F==E,len(E+F)) -> (True, True, 2)
+G=Graph(2);H=Graph(2);E=G.edges();F=H.edges();G.add_edge(0,1);H.add_edge(0,1) ;; (E==F,F==E) -> (True, True)
+G=Graph(2,immutable=True) ;; G.subgraph([0,2],vertex_property=lambda v:v==0).order() -> 1
+G=Graph(2,immutable=True) ;; G.subgraph([0,2],vertex_property=lambda v:v==2).order() -> LookupError
+G=Graph(2,immutable=True) ;; G.subgraph([0,2]).order() -> LookupError
+G=Graph(2,immutable=True) ;; G.subgraph([0,2],vertex_property=lambda v:True).order() -> LookupError
+G=Graph(2) ;; G.subgraph([0,2],vertex_property=lambda v:True).order() -> 1
+G=Graph(2);G.set_pos({0:(1,2,3)},dim=3) ;; G.subgraph([0]).get_pos(dim=3), G.get_pos(dim=3) -> (None, None)
+G=Graph(2);G.set_pos({0:(1,2)}) ;; G.subgraph([0]).get_pos(), G.get_pos() -> (None, None)
+G=Graph(2);G.set_pos({0:(1,2,3),1:(1,1,1)},dim=3);G.add_vertex(2) ;; G.subgraph([0]).get_pos(dim=3), G.get_pos(dim=3) -> (None, None)
+G=Graph(2);G.set_pos({0:(1,2),1:(1,1)});G.add_vertex(2) ;; G.subgraph([0]).get_pos(), G.get_pos() -> (None, None)
+G=Graph(2);G.set_pos({0:(1,2,3),1:(1,1,1)},dim=3) ;; G.subgraph([0]).get_pos(dim=3), G.copy().get_pos(dim=3) -> ({0: (1, 2, 3)}, None)
+G=Graph(2);G.set_pos({0:(1,2,3)},dim=3) ;; G.copy().get_pos(dim=3), G.copy(immutable=True).get_pos(dim=3) -> (None, None)
+G=Graph(3);G.set_pos({0:(1,2,3),1:(1,1,1),2:(0,0,0)},dim=3);G.delete_vertex(1) ;; G.get_pos(dim=3), G.subgraph([0]).get_pos(dim=3) -> ({0: (1, 2, 3), 2: (0, 0, 0)}, {0: (1, 2, 3)})
+E=Graph([(0,1),(2,3)]).edges(labels=False) ;; {'x':0,'y':1} in E, iter((0,1)) in E, {0,1} in E, [0,1] in E, {0:'a',1:'b'} in E, (0,1,None) in E, 5 in E, '01' in E, (0,) in E, None in E -> (False, True, True, True, True, False, False, False, False, False)
+E=DiGraph([(0,1),(2,3)]).edges(labels=False) ;; iter((0,1)) in E, iter((1,0)) in E, {0,1} in E, [1,0] in E -> (True, False, True, False)
+G=Graph([(0,1,'a'),(0,1,'b')],multiedges=True);E=G.edges();G.delete_edges(e for e in E if len(E)>1) ;; (G.size(),list(E)) -> (1, [(0, 1, 'a')])
+G=Graph([(0,1,'a'),(0,1,'b')],multiedges=True);E=G.edges();n=len(E);G.delete_edge(0,1,'a') ;; n, len(E), list(E) -> (2, 1, [(0, 1, 'b')])
+G=DiGraph([(0,1,'a'),(0,1,'b')],multiedges=True);E=G.edges();G.delete_edges(e for e in E if len(E)>1) ;; (G.size(),list(E)) -> (1, [(0, 1, 'a')])
+G=Graph([(0,0,'a'),(0,0,'b')],multiedges=True,loops=True);E=G.edges();G.delete_edges(e for e in E if len(E)>1) ;; (G.size(),list(E)) -> (1, [(0, 0, 'a')])
+G=Graph([(0,1,'a'),(0,1,'b')],multiedges=True);E=G.edges();n=len(E);G.add_edge(0,1,'c') ;; n, len(E), sorted(E) -> (2, 3, [(0, 1, 'a'), (0, 1, 'b'), (0, 1, 'c')])
+G=Graph([(0,1,'a'),(0,1,'b')],multiedges=True);E=G.edges();n=len(E);G.add_edges((0,1,str(len(E))) for _ in range(3)) ;; n, sorted(E) -> (2, [(0, 1, '2'), (0, 1, '3'), (0, 1, '4'), (0, 1, 'a'), (0, 1, 'b')])
+G=Graph([(0,1,'a')]);E=G.edges();n=len(E);G.set_edge_label(0,1,'z') ;; n, list(E) -> (1, [(0, 1, 'z')])
+G=Graph(2);E=G.edges();I=iter(E);G.add_edge(0,1) ;; list(I) -> [(0, 1, None)]
+G=Graph([(0,1),(2,3)]);I=G.edge_iterator();n=next(I);G.delete_edge(2,3) ;; list(I) -> []
+G=Graph([(0,1),(2,3)]);I=iter(G.edges());n=next(I);G.delete_edge(2,3) ;; list(I) -> []
+G=Graph([(0,1),(2,3)]);I=G.edge_iterator();G.delete_edge(2,3) ;; list(I) -> [(0, 1, None)]
+G=Graph([(0,1,1),(0,1,2)],multiedges=True);E=G.edges(sort=True);G.add_edge(0,1,'c') ;; len(E) -> 3
+G=Graph([(0,1,1),(0,1,2)],multiedges=True);E=G.edges(sort=True);G.add_edge(0,1,'c') ;; list(E) -> TypeError
+G=Graph([(0,1,1),(0,1,2)],multiedges=True);E=G.edges(sort=True);G.add_edge(0,1,'c') ;; bool(E), (0,1,'c') in E -> (True, True)
+G=Graph([(0,1,1),(0,1,'c')],multiedges=True) ;; len(G.edges(sort=True)) -> 2
+G=Graph([(0,1,1),(0,1,'c')],multiedges=True) ;; list(G.edges(sort=True)) -> TypeError
+Graph([(0,1),(2,3)]).connected_components(sort=True,key=lambda x:-x) -> [[1, 0], [3, 2]]
+Graph([(0,1),(2,3)]).connected_components(key=lambda x:-x) -> ValueError
+Graph(1,immutable=True).subgraph([1],edges=[]).order() -> LookupError
+G=Graph(1);G.relabel({0:None}) ;; list(G.subgraph()), list(G.subgraph([None])) -> ([None], [None])
+G=Graph([(0,1)]);G.relabel({0:None}) ;; list(G.subgraph()), list(G.subgraph(None)), G.subgraph(None).size() -> ([None, 1], [None, 1], 1)
+G=graphs.PathGraph(5);out=[] ;; [(out.append(e),G.delete_edge(e))[0] for e in G.edges()], out, G.size() -> ([None, None, None, None], [(0, 1, None), (1, 2, None), (2, 3, None), (3, 4, None)], 0)
+G=graphs.PathGraph(5);E=G.edges() ;; [(e,G.delete_edge(3,4))[0] for e in E] -> [(0, 1, None), (1, 2, None), (2, 3, None)]
+G=graphs.PathGraph(5);E=G.edges() ;; [(e,G.delete_edge(0,1))[0] for e in E] -> [(0, 1, None), (1, 2, None), (2, 3, None), (3, 4, None)]
+G=graphs.PathGraph(6);E=G.edges() ;; [(e,G.delete_vertex(3) if 3 in G else None)[0] for e in E] -> [(0, 1, None), (1, 2, None), (4, 5, None)]
+G=graphs.PathGraph(4);H=[] ;; [H.append(len(G.edges())) for e in G.edges()], H, len(G.edges()), bool(G.edges()), bool(Graph(3).edges()) -> ([None, None, None], [3, 3, 3], 3, True, False)
+G=Graph([(0,1),(1,2)]);E=G.edges();G.delete_vertex(0) ;; len(E), len(G.edges(sort=True)), E[0], E[-1], E[:1] -> (1, 1, (1, 2, None), (1, 2, None), [(1, 2, None)])
+G=Graph([(3,4),(0,1),(1,2)]) ;; sorted(G.edges()), min(G.edges()), max(G.edges()), set(G.edges(labels=False)) -> ([(0, 1, None), (1, 2, None), (3, 4, None)], (0, 1, None), (3, 4, None), {(0, 1), (1, 2), (3, 4)})
+G=graphs.CycleGraph(4) ;; G.subgraph(0).order(), G.subgraph([]).order(), G.subgraph([]).get_pos(), G.subgraph(vertex_property=lambda v:v%2==0).order() -> (1, 0, {}, 2)
+G=Graph([(0,1),(1,2)]);G.relabel({0:None}) ;; G.subgraph([None,1]).edges(labels=False), G.subgraph([1,2]).order(), G.subgraph([None,1]).add_vertex() -> ([(1, None)], 2, 0)
+G=Graph([(0,1),(1,2)]);H=G.subgraph([0,1]) ;; H.add_vertex(), H.order(), G.subgraph([0,1],inplace=True), G.add_vertex(), G.order() -> (2, 3, None, 2, 3)

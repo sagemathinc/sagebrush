@@ -22,6 +22,7 @@ class _Enumerated(_IndexedFamily):
     """The iterator fallbacks also work for finite prefixes of infinite sets."""
 
     _empty_last_error = _EmptySetError
+    _slice_lists = False
 
     def is_finite(self):
         return self.cardinality() is not _sa().oo

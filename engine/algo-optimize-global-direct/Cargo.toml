@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-optimize-global-direct"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Global minimisation in a box: DIRECT, multistart by clustering, certified interval branch and bound, Piyavskii-Shubert"
+
+[lib]
+name = "nu_opt_global_direct"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+
+[lints]
+workspace = true

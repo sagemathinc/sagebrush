@@ -8,8 +8,8 @@ type Said = { on: boolean; relay: boolean; hosts: { name: string; connected: boo
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const names = (l: Said["hosts"]) => l.map((h) => h.name).join(", ");
 
-export function together(link: HostLink): { el: HTMLElement; draw: () => void; told: (method: string) => void } {
-  const host = link.record.name, box = el("input", { type: "checkbox" }), line = el("small"), dd = el("dd", { className: "hp-together" }, el("label", {}, box, " Its agents share notes and the board with your other hosts, and write to agents there that have the same tag, with no page open"), line);
+export function together(link: HostLink): { el: HTMLElement; box: HTMLInputElement; draw: () => void; told: (method: string) => void } {
+  const host = link.record.name, box = el("input", { type: "checkbox" }), line = el("small"), dd = el("dd", { className: "hp-together" }, el("label", {}, box, el("span", { textContent: "Its agents share notes and the board with your other hosts, and write to agents there that have the same tag, with no page open" })), line);
   let said: Said | null = null, gen = -1, busy = false, why = "";
   line.setAttribute("role", "status");
   async function ask() {
@@ -36,5 +36,5 @@ export function together(link: HostLink): { el: HTMLElement; draw: () => void; t
     if (!busy) box.checked = !!said?.on;
     line.textContent = why || (!said ? (link.client ? "…" : `Shown when ${host} is connected.`) : busy || !said.on ? "" : !said.relay ? "It isn't on a relay, so it reaches none." : !said.hosts.length ? "You have no other host that does." : [on.length && `Connected to ${names(on)}.`, off.length && `Not connected now: ${names(off)}.`].filter(Boolean).join(" "));
   }
-  return { el: dd, draw, told: (method) => { if (method === "peer.changed") void ask(); } };
+  return { el: dd, box, draw, told: (method) => { if (method === "peer.changed") void ask(); } };
 }

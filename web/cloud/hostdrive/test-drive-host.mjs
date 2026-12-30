@@ -2,7 +2,7 @@
 // browser, told of changes, paused, off; what it makes of the site's answers, and of others' in its place; when it saves;
 // what the saving process is started with; and the packaged program doing it. What a save does is in test-drive.mjs.
 //   bun web/cloud/hostdrive/test-drive-host.mjs
-// ci: checks.2 order=60 runner=bun
+// ci: checks.8 order=60 runner=bun
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import { startHost } from "../../../host/src/main.ts";
 import { ERR } from "../../../host/src/protocol.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
+import { refusal } from "../../../host/src/drive/saver.ts";
 import { startSite, startStore, workshop } from "./drive-kit.mjs";
 
 const { ok, done } = check("drive-host");
@@ -190,8 +191,8 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
 {
   // this host's own copy put back into the folder that's saved: what isn't back yet is never taken for deleted
   const site = startSite(store), vol = await store.volume(), grant = site.give(vol), W = join(root, "back-in"), dir = join(root, "back-in-host"), names = ["a", "b", "c", "d"];
-  const open = () => new Drive({ dir, host: "hostR", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
-  let d = open();
+  const open = () => new Drive({ dir, host: "hostR", home: root, log: () => {}, disk: () => { if (full?.()) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); }, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  let d = open(), full = null;
   mkdirSync(W);
   // (each file in a save of its own, so each is fetched by itself)
   for (const [i, n] of names.entries()) {
@@ -271,7 +272,25 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   d.restoreStop(); await Bun.sleep(300);
   const n = some(); d.saveNow(true);
   ok(busy === "conflict" && n && (await until(async () => Object.keys((await copyOf(vol, password)).files).length === n, 10_000)), "the rest isn't wanted: saved as it is, once the person says so", [busy, n, Object.keys((await copyOf(vol, password)).files)]);
+  {
+    // (all there, and that's written down, but maybe not on the disk: saving waits. And what's asked for next is written
+    //  down anew, whichever of the two the disk has)
+    await until(() => d.status().state === "saved", 10_000);
+    const all = Object.keys((await copyOf(vol, password)).files).sort().join(), one = all.split(",")[0], bytes = readFileSync(join(W, one));
+    let n = 0; full = () => ++n === 2; back();
+    const w = await over(), waits = [n, w?.state, w?.why, d.status().state, d.status().why]; full = null;
+    rmSync(join(W, one)); back({ grant: "hr_" + "x".repeat(43) }); await over(); d.close(); d = open(); await Bun.sleep(800);
+    const after = [d.status().why, Object.keys((await copyOf(vol, password)).files).sort().join() === all];
+    back(); await over();
+    ok(waits.join() === "2,stopped,room,stopped,restore" && after.join() === "restore,true" && (await until(() => d.status().state === "saved", 10_000)) && readFileSync(join(W, one)).equals(bytes), "back whole, but not for certain on the disk: said to have stopped, and saving waits, also after a next try that's cut off", [waits, after, d.status()]);
+  }
   if (process.getuid?.() !== 0) {
+    // (all there, but that can't be written down in the host's own folder: not said to be done, and saving waits)
+    await until(() => d.status().state === "saved", 10_000);
+    back({ rate: 50_000 }); chmodSync(join(dir, "drive"), 0o500);
+    const w = await over(); chmodSync(join(dir, "drive"), 0o700);
+    const waits = [w?.state, w?.why, d.status().why]; back(); await over();
+    ok(waits.join() === "stopped,error,restore" && (await until(() => d.status().state === "saved", 10_000)), "back whole, but that can't be written down: said to have stopped, and saving waits till another time", [waits, d.status()]);
     // (one that can't be written isn't back)
     mkdirSync(join(W, "sub")); put(W, "sub/y", "y\n");
     await until(async () => (await copyOf(vol, password)).files["sub/y"] && d.status().state === "saved", 10_000);
@@ -294,6 +313,32 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
   put(W, "f", "f\n");
   const meanwhile = await until(async () => (await copyOf(vol, password)).files.f && d.status(), 10_000);
   ok(meanwhile?.restore?.state === "running", "put back into another folder: the one that's saved goes on being saved meanwhile", meanwhile);
+  d.close(); site.stop();
+}
+{
+  // many files, stopped among them, and killed: what's there is whole, and another time goes on from it; what the person
+  // changed or wrote meanwhile stays
+  const site = startSite(store), vol = await store.volume(), src = join(root, "among-src"), N = 3000, text = (i) => `${i} `.repeat(200);
+  for (let i = 0; i < N; i++) put(src, `d/f${i}`, text(i));
+  await saveIn(vol, src);
+  const d = new Drive({ dir: join(root, "among-host"), host: "hostC", home: root, log: () => {}, restoreRate: 1e9, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  for (const how of ["stopped", "killed"]) {
+    const T = join(root, `among-${how}`), at = (i) => join(T, `d/f${i}`), names = () => { try { return readdirSync(join(T, "d")); } catch { return []; } };
+    const back = () => d.restore({ folder: T, site: site.url, volume: vol.volume, grant: site.giveRead(vol), password: PASS, generation: 1, rate: 0 });
+    back();
+    const c = d.putter, gone = new Promise((r) => c.once("exit", r));
+    for (const end = Date.now() + 30_000; names().length < 100 && Date.now() < end; ) await new Promise((r) => setImmediate(r));
+    if (how === "stopped") d.restoreStop(); else c.kill("SIGKILL");
+    await gone; await until(() => !d.putter, 5000);
+    const there = names().filter((n) => n.startsWith("f")).map((n) => Number(n.slice(1))), beside = names().length - there.length, whole = there.every((i) => readFileSync(at(i), "utf8") === text(i));
+    ok(there.length >= 80 && there.length < N && whole && (how === "stopped" ? beside === 0 : beside <= 10), `${how} among many files: each is whole or isn't there`, [there.length, beside, whole]);
+    const has = there[0], lacks = Array.from({ length: N }, (_, i) => i).find((i) => !there.includes(i));
+    writeFileSync(at(has), "changed\n"); writeFileSync(at(lacks), "mine\n");
+    back();
+    const r = await until(() => d.status().restore?.state === "done" && d.status().restore.done, 60_000);
+    const right = Array.from({ length: N }, (_, i) => i).filter((i) => readFileSync(at(i), "utf8") === (i === has ? "changed\n" : i === lacks ? "mine\n" : text(i))).length;
+    ok(r?.kept === 2 && r.missing === 0 && r.had === there.length - 1 && r.files === N - there.length - 1 && right === N, "…and another time goes on from there, and leaves what the person changed or wrote meanwhile", [r, there.length, right]);
+  }
   d.close(); site.stop();
 }
 {
@@ -338,14 +383,69 @@ const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(r
 if (process.getuid?.() !== 0) {
   // (the host's own folder can't be written when a save ends)
   const W = join(root, "shut-work"), dir = join(root, "shut-host"), fake = join(root, "fake.mjs"); put(W, "a.txt", "a\n");
-  writeFileSync(fake, `for await (const l of console) { console.log(JSON.stringify({ done: { snapshot: "x", generation: 1, time: 5, files: 3, bytes: 3, left: { big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, names: [] }, again: false, folders: [], steps: 0 } })); process.exit(0); }`);
-  const d = new Drive({ dir, host: "hostN", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 50, retry: 200, retryMost: 300 }, saver: { command: process.execPath, args: [fake] } });
+  writeFileSync(fake, `for await (const l of console) { console.log(JSON.stringify((await import("node:fs")).existsSync(import.meta.path + ".room") ? { failed: { code: "room", message: "no room" } } : { done: { snapshot: "x", generation: 1, time: 5, files: 3, bytes: 3, left: { big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, names: [] }, again: false, folders: [], steps: 0 } })); process.exit(0); }`);
+  let none = false;
+  const d = new Drive({ dir, host: "hostN", home: root, log: () => {}, disk: () => { if (none) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); }, times: { quiet: 50, gap: 50, start: 50, retry: 200, retryMost: 300 }, saver: { command: process.execPath, args: [fake] } });
   d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_x", grant: "hd_" + "n".repeat(43), git: false, skip: [], rate: 0 });
   chmodSync(join(dir, "drive"), 0o500);
   const said = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
   chmodSync(join(dir, "drive"), 0o700);
   ok(said?.why === "error" && !said.saved && (await until(() => d.status().saved?.files === 3 && d.status().state === "saved", 10_000)), "what a save did can't be written down: said, and tried again", [said, d.status()]);
+  const said2 = ["ENOSPC", "EDQUOT", "SQLITE_FULL", "EIO"].map((code) => refusal(Object.assign(new Error("x"), { code })).code).join();
+  ok(said2 === "room,room,room,error", "no room, told apart from the disk's other errors", said2);
+  // (the saving process says the host's disk is full: said, and tried again)
+  writeFileSync(fake + ".room", "x");
+  put(W, "b.txt", "b\n"); d.saveNow(false);
+  const room = await until(() => (d.status().why === "room" ? d.status() : null), 10_000);
+  rmSync(fake + ".room");
+  ok(room?.state === "stopped" && (await until(() => d.status().state === "saved", 10_000)), "no room on the host's own disk: said as that, and tried again", [room, d.status()]);
+  // (the folder is saved, and there's no room to write that down here)
+  none = true; d.saveNow(false);
+  const unsaid = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
+  none = false;
+  ok(unsaid?.why === "room" && (await until(() => d.status().state === "saved", 10_000)), "no room for the host's own record of a save: said as that, and tried again", [unsaid, d.status()]);
   d.close();
+}
+{
+  // (a save that ends for folders with too many files, and the counting after it, as the saving process is asked and answers)
+  const W = join(root, "full-work"), out = join(root, "looks.jsonl"), fake = join(root, "full.mjs"), full = [{ path: "frames", files: 350_000 }]; put(W, "a.txt", "a\n"); put(root, "full-other/a.txt", "a\n");
+  writeFileSync(fake, `import { appendFileSync } from "node:fs"; for await (const l of console) { const o = JSON.parse(l); if (o.look) appendFileSync(${JSON.stringify(out)}, JSON.stringify(o.look.stopped ?? null) + "\\n"); console.log(JSON.stringify(o.look ? { done: { files: 1, stopped: null } } : { failed: { code: "many", message: "too many files in one folder", full: ${JSON.stringify(full)} } })); process.exit(0); }`);
+  const logs = [], d = new Drive({ dir: join(root, "full-host"), host: "hostN", home: root, log: (s) => logs.push(s), times: { quiet: 50, gap: 50, start: 50, retry: 60_000 }, saver: { command: process.execPath, args: [fake] } });
+  d.on({ folder: W, site: "http://127.0.0.1:1", volume: "v_x", grant: "hd_" + "n".repeat(43), git: false, skip: [], rate: 0 });
+  const said = await until(() => (d.status().state === "stopped" ? d.status() : null), 10_000);
+  await d.look({ folder: W, git: false, skip: [] }); await d.look({ folder: join(root, "full-other"), git: false, skip: [] });
+  const asked = readFileSync(out, "utf8").trim().split("\n");
+  ok(said?.why === "many" && JSON.stringify(said.full) === JSON.stringify(full) && asked[0] === JSON.stringify(full) && asked[1] === "null" && logs.length > 0 && !logs.join().includes("frames"), "a save that stops for a folder with too many files: the status names it, and that folder counted again is told of it, no other", [said, asked]);
+  d.close();
+}
+{
+  // the place has versions and no HEAD: a host says so and leaves it, also one started again; with HEAD there it goes on
+  const site = startSite(store), vol = await store.volume(), grant = site.give(vol), W = join(root, "nohead-work"), dir = join(root, "nohead-host"), data = join(root, "store", "data");
+  put(W, "a.txt", "a\n");
+  const open = () => new Drive({ dir, host: "hostH", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 50, retry: 60_000, retryMost: 60_000 } });
+  let d = open();
+  d.on({ folder: W, site: site.url, volume: vol.volume, grant, git: false, skip: [], rate: 0 });
+  await until(() => d.status().state === "saved", 20_000);
+  const its = () => readdirSync(data, { recursive: true }).filter((p) => p.includes(vol.volume) && /\/(HEAD~$|repo\/)/.test(decodeURIComponent(p)) && statSync(join(data, p)).isFile()).sort(), was = its(), at = join(data, was.find((p) => decodeURIComponent(p).endsWith("/HEAD~"))), bytes = readFileSync(at);
+  rmSync(at); put(W, "b.txt", "b\n"); d.saveNow(false);
+  const stopped = () => until(() => (d.status().state === "stopped" ? d.status().why : null), 20_000), one = await stopped();
+  d.close(); d = open(); const two = await stopped(), left = its();
+  writeFileSync(at, bytes); d.saveNow(false);
+  ok(one === "broken" && two === "broken" && left.length === was.length - 1 && left.every((p) => was.includes(p)) && (await until(() => d.status().state === "saved", 20_000)) && d.status().saved.files === 2, "a place with versions and no HEAD: the host stops, says so and writes nothing there", [one, two, was.length, left.length, d.status()]);
+  // (its copy removed just as a save, or one that puts it back, has been given access: it reads what's half gone)
+  const ends = [], rg = site.giveRead(vol), password = d.access().password;
+  for (const [end, start, says] of [
+    [() => { site.down = true; }, () => d.saveNow(false), stopped],
+    [() => site.grants.delete(grant), () => d.saveNow(false), stopped],
+    [() => site.grants.delete(rg), () => d.restore({ folder: join(root, "nohead-back"), site: site.url, volume: vol.volume, grant: rg, password, generation: 0, rate: 0 }), () => until(() => (d.status().restore?.state === "stopped" ? d.status().restore.why : null), 20_000)],
+  ]) {
+    site.given = () => { site.given = null; rmSync(at); end(); };
+    start(); ends.push(await says());
+    site.down = false; writeFileSync(at, bytes);
+    if (ends.length === 1) { d.saveNow(false); await until(() => d.status().state === "saved", 20_000); }
+  }
+  ok(ends.join() === "broken,ended,ended", "a copy that's being removed as it's read: the host says that its access has ended; that it can't be read, if the site can't be asked", ends);
+  d.close(); site.stop();
 }
 {
   // a place with little room: it stops there, and what was saved stays

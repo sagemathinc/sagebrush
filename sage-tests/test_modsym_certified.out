@@ -1,0 +1,52 @@
+copy space -> (True, 3, 1, 0, 0)
+copy uncached -> (False, True, False, 7)
+copy character -> (True, 3)
+copy Gamma1 -> (True, 15)
+copy subspace -> (True, x^4 + 4*x^3 + 4*x^2, 6)
+copy boundary -> True
+copy element -> (True, True)
+copy level one -> (True, 1, 0, [11, 11, 22])
+deepcopy space -> (True, 3, 1, 0, 0)
+deepcopy uncached -> (False, True, False, 7)
+deepcopy character -> (True, 3)
+deepcopy Gamma1 -> (True, 15)
+deepcopy subspace -> (True, x^4 + 4*x^3 + 4*x^2, 6)
+deepcopy boundary -> True
+deepcopy element -> (True, True)
+deepcopy level one -> (True, 1, 0, [11, 11, 22])
+pickle space -> (True, 3, 1, 0, 0)
+pickle uncached -> (False, True, False, 7)
+pickle character -> (True, 3)
+pickle Gamma1 -> (True, 15)
+pickle subspace -> (True, x^4 + 4*x^3 + 4*x^2, 6)
+pickle boundary -> True
+pickle element -> (True, True)
+pickle level one -> (True, 1, 0, [11, 11, 22])
+copy factors -> [(True, -1, x + 3), (True, -1, x - 1), (True, 1, x + 3), (True, 1, x - 1)]
+pickle factors -> [(True, -1, x + 3), (True, -1, x - 1), (True, 1, x + 3), (True, 1, x - 1)]
+new 10 4 [10] -> (6, 2, False, 2)
+new 66 2 [6, 11] -> (14, 6, False, 6)
+new 44 2 [4, 11] -> (4, 2, False, 2)
+new 12 4 [12] -> (6, 2, False, 2)
+new 66 2 [33, 2] -> (6, 6, True, 6)
+prime p q-expansions -> [q + q^2 - q^3 - q^4 - 2*q^5 - q^6 + 4*q^7 + O(q^8)]
+fresh boundary rank -> [(2, 2), (4, 4), (12, 12)]
+zero cuspidal -> [([], (0, 0), 0), ([], (0, 0), 0)]
+factor q-expansions 37 0 -> [(37, -1, [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + 6*q^6 - q^7 + 6*q^9 + O(q^10)]), (37, -1, [q + q^3 - 2*q^4 - q^7 - 2*q^9 + O(q^10)]), (37, 1, [q - 2*q^2 - 3*q^3 + 2*q^4 - 2*q^5 + 6*q^6 - q^7 + 6*q^9 + O(q^10)]), (37, 1, [q + q^3 - 2*q^4 - q^7 - 2*q^9 + O(q^10)])]
+factor q-expansions 23 1 -> [(23, 1, [q - q^3 - q^4 - 2*q^6 + 2*q^7 - q^8 + 2*q^9 + O(q^10), q^2 - 2*q^3 - q^4 + 2*q^5 + q^6 + 2*q^7 - 2*q^8 + O(q^10)])]
+factor q-expansions 63 -1 -> [(63, -1, [q + q^2 - q^4 + 2*q^5 - q^7 - 3*q^8 + O(q^10)]), (21, -1, [q - q^2 + q^3 - q^4 - 2*q^5 - q^6 - q^7 + 3*q^8 + q^9 + O(q^10)]), (63, -1, [q + q^4 + q^7 + O(q^10), q^2 - 2*q^5 - q^8 + O(q^10)])]
+factor q-expansions 85 1 -> [(85, 1, [q + q^2 + 2*q^3 - q^4 - q^5 + 2*q^6 - 2*q^7 - 3*q^8 + q^9 + O(q^10)]), (17, 1, [q - q^2 - q^4 - 2*q^5 + 4*q^7 + 3*q^8 - 3*q^9 + O(q^10)]), (85, 1, [q - 3*q^3 - q^4 - q^5 - q^6 - q^7 - 2*q^8 + 7*q^9 + O(q^10), q^2 - q^3 - 2*q^4 - q^6 + q^7 + q^8 + 4*q^9 + O(q^10)]), (85, 1, [q + q^3 + q^4 + q^5 - 3*q^6 - q^7 + q^9 + O(q^10), q^2 - q^3 + q^6 + q^7 - q^8 - 2*q^9 + O(q^10)])]
+factor q-expansions weight 4 -> ['[q + 46*q^5 - 29*q^6 - 78*q^7 + O(q^8), q^2 - 10*q^5 + 5*q^6 + 14*q^7 + O(q^8), q^3 - 10*q^5 + 7*q^6 + 20*q^7 + O(q^8), q^4 - 4*q^5 + 2*q^6 + 8*q^7 + O(q^8)]', '[q - 2*q^2 - 5*q^3 - 4*q^4 - 6*q^5 + 10*q^6 - 8*q^7 + O(q^8)]']
+factors 4 2 0 -> [(4, 0, 2, 'x^2 - 16*x + 64')]
+factors 8 2 1 -> [(8, 1, 3, 'x^3 - 24*x^2 + 192*x - 512')]
+factors 25 2 0 -> [(25, 0, 1, 'x + 8'), (25, 0, 2, 'x^2 + 36'), (25, 0, 2, 'x^2 - 16*x + 64')]
+factors 49 2 1 -> [(49, 1, 1, 'x'), (49, 1, 2, 'x^2'), (49, 1, 2, 'x^2 - x')]
+factors 64 2 1 -> [(32, 1, 1, 'x'), (64, 1, 1, 'x'), (64, 1, 1, 'x - 8'), (64, 1, 6, 'x^6 - 48*x^5 + 960*x^4 - 10240*x^3 + 61440*x^2 - 196608*x + 262144')]
+factors 81 2 -1 -> [(27, -1, 1, 'x + 1'), (81, -1, 2, 'x^2 + 8*x + 43'), (81, -1, 2, 'x^2 - 4*x + 4'), (81, -1, 3, 'x^3 - 24*x^2 + 192*x - 512')]
+factors 45 4 1 -> [(5, 1, 1, 'x - 6'), (9, 1, 1, 'x - 20'), (15, 1, 1, 'x + 24'), (15, 1, 1, 'x - 20'), (45, 1, 1, 'x + 24'), (45, 1, 1, 'x + 30'), (45, 1, 1, 'x + 30'), (45, 1, 1, 'x - 20'), (45, 1, 1, 'x - 6'), (45, 1, 6, 'x^6 - 2064*x^5 + 1775040*x^4 - 814151680*x^3 + 210051133440*x^2 - 28903035961344*x + 1657107395117056')]
+factors 90 2 1 -> [(15, 1, 1, 'x'), (30, 1, 1, 'x + 4'), (45, 1, 1, 'x'), (90, 1, 1, 'x + 4'), (90, 1, 1, 'x - 2'), (90, 1, 1, 'x - 2'), (90, 1, 11, 'x^11 - 88*x^10 + 3520*x^9 - 84480*x^8 + 1351680*x^7 - 15138816*x^6 + 121110528*x^5 - 692060160*x^4 + 2768240640*x^3 - 7381975040*x^2 + 11811160064*x - 8589934592')]
+q after 4, new -> [q + q^3 - 3*q^5 + 2*q^7 + O(q^8)]
+q after 6, new -> [q + q^4 + q^5 - q^6 - q^7 + O(q^8), q^2 - 2*q^5 + q^6 - 2*q^7 + O(q^8), q^3 - 3*q^5 + q^6 + q^7 + O(q^8)]
+q at 9 -> [q - 2*q^4 - q^7 + O(q^8)]
+q at 4 only -> NotImplementedError
+level one boundary -> ([1, 1, 0], 1)

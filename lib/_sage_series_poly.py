@@ -2,6 +2,7 @@
 their fractions: where an element of QQ['x']['y'] and a series in x meet.
 """
 import operator
+import re as _re
 
 import _parents
 import _sage_frac as _frac
@@ -79,7 +80,7 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         return "%s[%s]" % (self._base._latex_(), _poly._latex_variable_name(self._name))
 
     def characteristic(self):
-        return self._base.characteristic()
+        return _poly._sa().Integer(self._base.characteristic())
 
     def is_exact(self):
         return False
@@ -123,13 +124,22 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             if x._den != 1:
                 raise TypeError("%s is not an element of %r" % (x, self))
             x = x._num
+        if isinstance(x, _frac.FractionFieldElement) and (_series._polynomial(x._num) or type(x._num) is _TowerPolynomial) and self._is_numerator(x):
+            # (x - 1 of Frac(RR['x']) is the polynomial x - 1, and 1/x is none)
+            if x._den != 1 or x.parent().characteristic() and not S.characteristic():
+                if x.parent().characteristic():
+                    self._constant(x)  # (residues may have an error of their own)
+                raise TypeError("%s is not an element of %r" % (x, self))
+            x = x._num
         if type(x).__name__ == "MPolynomial":
             x = _nested(x, S._name, self._name)
         if isinstance(x, _TowerPolynomial):
             x = x.list()
         elif isinstance(x, dict):
             x = _poly._dict_coeffs(S, x)
-        elif (isinstance(x, _series.Series) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
+        elif _series._polynomial(x) and _series._ring_coerces(x.parent(), S._base):
+            pass  # (x of QQ['x'] over RR['x'][['t']]: a coefficient of the coefficients)
+        elif (isinstance(x, _series.Series) or _series._polynomial(x) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
             # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable)
             x = x.list()
         if isinstance(x, (list, tuple)):
@@ -137,10 +147,34 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
             return _SeriesPolynomial(self, [self._coefficient(c) for c in x])
         return self._constant(x)
 
+    def _is_numerator(self, x):
+        """Whether the fraction x of polynomials converts as its numerator, by the coefficients: it does
+        not lie in the coefficients of the series, nor its variable with its numbers.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: x = Frac(RR['x']).gen(); RR[['t']]['u'](x - 1), RR['x'][['t']]['u'](x - 1), QQ['x']['y'][['t']]['u'](Frac(QQ['y']).gen())
+            (u - 1.00000000000000, x - 1.00000000000000, y)
+            sage: try: LaurentSeriesRing(RR, 't')['u'](1/x)
+            ....: except TypeError: print("TypeError")
+            TypeError
+        """
+        B, P = self._base._base, x.parent()
+        if type(x._num) is _TowerPolynomial:
+            return not (P._R._symbolic or x._den == 1 and x._num.degree() <= 0 or _series._lies(P.ring(), B) or _series._polynomials_lie_in(P.ring(), B))
+        if type(B).__name__ == "_FractionField" or x._den == 1 and x._num.degree() <= 0 or _series._ring_coerces(P, B):
+            return False
+        if self._base._name == x._num.parent().variable_name() and _series._ring_coerces(P.ring(), self._base):
+            return False
+        return not (type(B).__name__ == "_TowerRing" and x._num.parent().variable_name() in _series._levels(B)
+                    and _series._numbers_lie_in(P.ring().base_ring(), _series._numbers_under(B)))
+
     def _constant(self, x):
         """The constant x, by itself 0 when it is O(x^n) (as Sage; R([O(x^n)]) keeps it)."""
         x = self._coefficient(x)
-        return _SeriesPolynomial(self, [x] if x else [])
+        return _SeriesPolynomial(self, [x] if x or x._c or x._unsaid else [])  # (O(s^2) + 0*t over QQ[['s']] stays, as Sage's)
 
     def _into(self, x, times=False):
         """x, which meets this ring, in it: by the names of the variables (a factor O(x^n) stays)."""
@@ -390,14 +424,164 @@ def involved(R, S):
 
 def _nil(c):
     """Whether c is exactly 0 (O(x^3) isn't)."""
-    return not c._c and c._prec is None if isinstance(c, _series.Series) else not c
+    return not c._c and c._prec is None and not c._unsaid if isinstance(c, _series.Series) else not c
 
 
 def _dot(u, v):
     return sum(a * b for a, b in zip(u, v) if not _nil(a) and not _nil(b))
 
 
-def _det(M):
+def _det(M, S):
+    """The determinant of the square matrix M (a list of rows, over the ring of series S) without a
+    division, to the precision of its expansion as a sum over the permutations.
+
+    EXAMPLES::
+
+        sage: from _sage_series_poly import _det
+        sage: S = QQ[['x']]; x = S.gen(); e = S(1)
+        sage: _det([[e, x + O(x^2), S(0)], [S(2), x + O(x^2), S(0)], [S(0), S(2), x + O(x^2)]], S)
+        -x^2 + O(x^3)
+        sage: _det([[x + O(x^2), O(x^5)], [S(0), x^3]], S), _det([[O(x), x], [S(0), S(0)]], S)
+        (x^4 + O(x^5), 0)
+    """
+    if _series._series_base(S._base) or _series._is_padic(S._base):
+        # (the coefficients have a precision too, which the sums below would lower)
+        d = _minors(M)
+        if d is not None:
+            return S(d)
+    d = S(_berkowitz(M))
+    if _series._series_base(S._base) or d._prec is None:
+        return d
+    P = _det_precision(M)
+    if P is _ZERO:
+        return S(0)
+    if P is not None and d._prec >= P:
+        return d
+    # (row i over x^low[i], to the precision that is wanted at the end: then nothing below it is lost)
+    low = [min(c._v for c in row if not _nil(c)) for row in M]
+    Q = None if P is None else P - sum(low)
+    d = S(_berkowitz([[c if _nil(c) else _series.Series(S, c._v - k, c._c, Q, c._unsaid and {e - k: x for e, x in c._unsaid.items()}) for c in row] for row, k in zip(M, low)]))
+    return _series.Series(S, d._v + sum(low), d._c, P, d._unsaid and {e + sum(low): x for e, x in d._unsaid.items()})
+
+
+_MINORS = 1 << 12  # (sets of columns)
+_ZERO = object()
+
+
+def _minors(M):
+    """The determinant of M by its minors in the first rows, None where these are too many.
+
+    The rows are taken by their first and last columns that are not 0: then few sets of columns have a
+    minor in the matrix of a resultant (20 at most for two polynomials of degree 6, of 924).
+
+    EXAMPLES::
+
+        sage: from _sage_series_poly import _minors
+        sage: _minors([[0, 2, 0], [0, 0, 3], [5, 0, 0]])
+        30
+    """
+    n = len(M)
+    ends = [[j for j, c in enumerate(row) if not _nil(c)] for row in M]
+    if not all(ends):
+        return 0
+    order = sorted(range(n), key=lambda i: (ends[i][0], ends[i][-1]))
+    odd = sum(order[i] > order[j] for i in range(n) for j in range(i + 1, n)) % 2
+    last = [0] * n  # (the columns that have no entry from row i on must be used before it)
+    for i, r in enumerate(order):
+        for j in ends[r]:
+            last[j] = i + 1
+    d = {0: 1}
+    for i, r in enumerate(order):
+        due, e = sum(1 << j for j in range(n) if last[j] <= i + 1), {}
+        for used, m in d.items():
+            for j in ends[r]:
+                k = used | 1 << j
+                if used >> j & 1 or due & ~k:
+                    continue
+                t = M[r][j] * m
+                t = -t if bin(used >> j).count("1") % 2 else t
+                e[k] = e[k] + t if k in e else t
+                if len(e) > _MINORS:
+                    return None
+        d = e
+    m = d.get((1 << n) - 1, 0)
+    return -m if odd else m
+
+
+def _det_precision(M):
+    """The smallest precision of the products of the determinant of M: over the permutations and one entry
+    of each known to a precision, that precision plus the valuations of the other entries.  None when
+    no product has such an entry, _ZERO when every product has an exact 0.
+
+    The permutation of the least sum of valuations is an assignment problem (the Hungarian method);
+    one through a given entry is that one changed along a cycle, a shortest path between rows.
+
+    EXAMPLES::
+
+        sage: from _sage_series_poly import _det_precision
+        sage: S = QQ[['x']]; x = S.gen()
+        sage: _det_precision([[x + O(x^4), x^2], [S(1), O(x^3)]]), _det_precision([[x + O(x^4), S(0)], [S(1), x^5]]), _det_precision([[x, S(1)], [S(0), x]])
+        (4, 9, None)
+    """
+    n = len(M)
+    cost = [[None if _nil(c) else c._v for c in row] for row in M]
+    known = [t for row in cost for t in row if t is not None]
+    if not known:
+        return _ZERO if n else None
+    far = (n + 1) * (max(known) - min(known) + 1) + abs(max(known)) + 1  # (more than any sum of n of them can gain)
+    w = [[far if t is None else t for t in row] for row in cost]
+    # the assignment: match[j] is the row of column j (1-based, 0 is free)
+    u, v, match = [0] * (n + 1), [0] * (n + 1), [0] * (n + 1)
+    for i in range(1, n + 1):
+        match[0], j0 = i, 0
+        least, way, used = [None] * (n + 1), [0] * (n + 1), [False] * (n + 1)
+        while match[j0]:
+            used[j0], i0 = True, match[j0]
+            step, j1 = None, 0
+            for j in range(1, n + 1):
+                if not used[j]:
+                    t = w[i0 - 1][j - 1] - u[i0] - v[j]
+                    if least[j] is None or t < least[j]:
+                        least[j], way[j] = t, j0
+                    if step is None or least[j] < step:
+                        step, j1 = least[j], j
+            for j in range(n + 1):
+                if used[j]:
+                    u[match[j]] += step
+                    v[j] -= step
+                elif least[j] is not None:
+                    least[j] -= step
+            j0 = j1
+        while j0:
+            match[j0], j0 = match[way[j0]], way[j0]
+    col = [0] * n
+    for j in range(1, n + 1):
+        col[match[j] - 1] = j - 1
+    if any(cost[i][col[i]] is None for i in range(n)):
+        return _ZERO
+    best = sum(cost[i][col[i]] for i in range(n))
+    # path[a][b]: the least change when row a takes the column of the next row, and so on to b, which loses its own
+    path = [[0 if a == b else None if cost[a][col[b]] is None else cost[a][col[b]] - cost[b][col[b]]
+             for b in range(n)] for a in range(n)]
+    for k in range(n):
+        for a in range(n):
+            s = path[a][k]
+            if s is not None:
+                for b in range(n):
+                    t = path[k][b]
+                    if t is not None and (path[a][b] is None or s + t < path[a][b]):
+                        path[a][b] = s + t
+    out = None
+    for i in range(n):
+        for k in range(n):
+            c = M[i][col[k]]
+            if c._prec is not None and path[k][i] is not None:
+                t = best + c._prec - cost[k][col[k]] + path[k][i]
+                out = t if out is None else min(out, t)
+    return out
+
+
+def _berkowitz(M):
     """The determinant of the square matrix M (a list of rows) without a division (Berkowitz)."""
     n = len(M)
     p = [1]
@@ -426,7 +610,8 @@ def _lists(c, d):
     at the end (0 is [], less than every other)."""
     precs = [s._prec for s in (c, d) if s._prec is not None]
     low = min(0, c._v, d._v)
-    ends = [min(precs)] * 2 if precs else [s._v + len(s._c) if s._c else 0 for s in (c, d)]
+    none = 1 if _series._is_padic(c._R._base) else 0  # (0 is [0] over Qp and Zp, as its list())
+    ends = [min(precs)] * 2 if precs else [s._v + len(s._c) if s._c else none for s in (c, d)]
     if c._R._laurent:
         ends = [max(ends)] * 2
     _admit(sum(ends) - 2 * low, "Comparing two series")
@@ -487,9 +672,27 @@ class _SeriesPolynomial(_TowerPolynomial):
             n -= 1
         self._n = n  # (one more than the degree)
 
+    def __repr__(self):
+        """The printed form; a rounded 1 before a power of the series variable is left out, as in Sage.
+
+        rewritten from public sources: printed answers of Sage 10.10.
+
+        EXAMPLES::
+
+            sage: V = RR['x'][['t']]; t = V.gen(); u = V['u'].gen(); t, u + t, t*u - t, u + 11*t
+            (1.00000000000000*t, u + t, t*u - t, u + 11.0000000000000*t)
+        """
+        return _re.sub(r"(^-?| )1\.0+\*", r"\1", super().__repr__())
+
     def _known(self):
         """The polynomial without the coefficients O(x^n) above its degree."""
         return self if self._n == len(self._c) else type(self)(self._ring, self._c[:self._n])
+
+    def _leading_known(self):
+        """Refuse a polynomial with a coefficient O(x^n) above its degree, which that may not be: the
+        determinants of a resultant depend on the degree."""
+        if self._n < len(self._c):
+            raise TypeError("the leading coefficient %s is not known" % (self._c[-1],))
 
     def _pair(self, other, op="+"):
         return pair(self, other, op)
@@ -548,6 +751,8 @@ class _SeriesPolynomial(_TowerPolynomial):
     __radd__, __rmul__ = __add__, __mul__
 
     def __eq__(self, other):
+        if _parents.in_no_ring(other):
+            return NotImplemented
         if _several(other):
             return NotImplemented if hasattr(other, "nrows") else False
         if _series._reject_pole(self._ring._base, other):
@@ -606,10 +811,24 @@ class _SeriesPolynomial(_TowerPolynomial):
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def subs(self, *args, **kwds):
+        """Substitute by position, dictionary or name; a keyword that is None is no value, nor is a zero beside it.
+
+        EXAMPLES::
+
+            sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); f = t*y + 1
+            sage: f.subs(2, y=None), f.subs(0, y=None, x=1), f.subs(y=None), f.subs(in_dict={y: 2}), f.subs(0, y=3), f.subs({0: 2}, x=None), f.subs(2, 3)
+            (1 + 2*x, y + 1, x*y + 1, 1 + 2*x, 1 + 3*x, 1 + 2*x, 7)
+        """
+        args, kwds = _poly._subs_arguments(self._ring._name, args, kwds)
+        if args and isinstance(args[0], dict) and self._ring._name in kwds:
+            raise TypeError("unsupported mix of keyword and positional arguments")
+        kwds = {k: v for k, v in kwds.items() if v is not None}
+        if len(args) > 1 and not isinstance(args[0], dict) and (args[1] or len(args) > 2):
+            return self(*args, **kwds)  # (a zero in the second place is no value, as in Sage)
         for d in args:
             if not isinstance(d, dict):
                 return self(d, **kwds)
-            kwds.update((str(k), v) for k, v in d.items())
+            kwds.update((str(k) if k else self._ring._name, v) for k, v in d.items())
         return self(**{k: v for k, v in kwds.items() if k in (self._ring._name, self._ring._base._name)})
 
     substitute = subs
@@ -622,15 +841,23 @@ class _SeriesPolynomial(_TowerPolynomial):
             sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); f = t*y + 1
             sage: f(2), f(y=t), f(x=2), f(3, x=2), f(3, 2), f.subs(x=2), f.subs({y: t}), f(y + 1), f(z=2)
             (1 + 2*x, 1 + x^2, 2*y + 1, 7, 7, 2*y + 1, 1 + x^2, x*y + 1 + x, x*y + 1)
+
+        At an exact 0 the constant coefficient, to its own precision::
+
+            sage: ((1 + O(t^2))*y + t^2)(0), (O(t)*y + (t + O(t^3)))(y=0)
+            (x^2, x + O(x^3))
         """
         R, y = self._ring, self._ring._name
-        kwds = _values((y, R._base._name), args, kwds)
+        kwds = _values((y, R._base._name), args, {k: v for k, v in kwds.items() if v is not None})
         x = kwds.pop(y, None)
         if x is None:
             if not kwds:
                 return self
             x = R.gen()
-        cs = [f(**kwds) if kwds else f for f in reversed(self._c or [R._base(0)])]
+        cs = self._c or [R._base(0)]
+        if not isinstance(x, _TowerPolynomial) and _series._point_base(x) is not None and _series._is_zero(x):
+            cs = cs[:1]  # (an exact 0 times O(x^n) is 0)
+        cs = [f(**kwds) if kwds else f for f in reversed(cs)]
         if isinstance(x, _TowerPolynomial):
             # (as a factor O(x^n) stays, as a term it is 0)
             cs = [f if f else x ** 0 * f for f in cs]
@@ -705,6 +932,20 @@ class _SeriesPolynomial(_TowerPolynomial):
     def monic(self):
         return self / self.leading_coefficient()
 
+    def reverse(self, degree=None):
+        """The coefficients in reverse, up to the given degree: from the last one of the list, a coefficient
+        O(x^n) too, or over coefficients that are no field from the degree, as Sage's.
+
+        EXAMPLES::
+
+            sage: R = ZZ[['x']]['y']; t = ZZ[['x']].gen(); R([1, O(t)]).reverse(), R([t, 1, O(t^2)]).reverse(), R([1, O(t)]).reverse(2)
+            (1, x*y + 1, y^2)
+            sage: t = QQ[['x']].gen(); QQ[['x']]['y']([t, 1, O(t^2)]).reverse()
+            x*y^2 + y
+        """
+        whole = degree is not None or self._ring._base._base.is_field()
+        return _TowerPolynomial.reverse(self if whole else self._known(), degree)
+
     def is_unit(self):
         return self.degree() == 0 and self[0].is_unit()
 
@@ -717,6 +958,8 @@ class _SeriesPolynomial(_TowerPolynomial):
             sage: R = QQ[['x']]['y']; y = R.gen(); t = QQ[['x']].gen()
             sage: (2*y + 2*t).gcd(y^2 - t^2), (t*y + 1).gcd(y), y.gcd(1 + t)
             (2*y + 2*x, 1, 1 + x)
+            sage: y.gcd(1 + O(t^2)), R(1).gcd(y)
+            (1 + O(x^2), 1)
             sage: ((y + t)*y).gcd((y + t)*(y + 1))  # sagebrush only (Sage: TypeError)
             Traceback (most recent call last):
             ...
@@ -736,14 +979,17 @@ class _SeriesPolynomial(_TowerPolynomial):
             return a.monic() if a else a
         if not a or not b:
             return a or b
-        if a == 1 or b == 1:
-            return a._ring(1)
         refused = NotImplementedError("this gcd over %r is not implemented" % S)
-        if not S._base.is_field():
-            raise refused
-        for v in (b, a):
-            if v.is_unit():
+        for v in (a, b):
+            if v == 1:
                 return v
+        # (the symbolic ring, too, is a field)
+        field = getattr(S._base, "is_field", lambda: S._base is _poly._sa().SR)()
+        for v in (b, a):
+            if field and v.is_unit():
+                return v
+        if not field:
+            raise refused
         a, b = a._known(), b._known()
         if not a.degree() or not b.degree() or any(min(c._v for c in v._c if c) for v in (a, b)):
             raise refused  # (a common factor x, too, is one)
@@ -774,16 +1020,17 @@ class _SeriesPolynomial(_TowerPolynomial):
             raise TypeError("no resultant of %s and %s" % (self, other))
         if not a or not b:
             if not a and not b:
+                a._leading_known(), b._leading_known()
                 return a._ring._base(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
-        a, b = a._known(), b._known()
+        a._leading_known(), b._leading_known()
         exact = _exact(a), _exact(b)
         if None not in exact:
             return a._ring._base(exact[0].resultant(exact[1]))
         m, n = a._n - 1, b._n - 1
         _admit((m + n) ** 2, "The resultant of two polynomials")
         zero = a._ring._base(0)
-        return a._ring._base(_det([[zero] * i + p._c[::-1] + [zero] * (m + n - len(p._c) - i) for p, k in ((a, n), (b, m)) for i in range(k)]))
+        return _det([[zero] * i + p._c[::-1] + [zero] * (m + n - len(p._c) - i) for p, k in ((a, n), (b, m)) for i in range(k)], zero._R)
 
     def discriminant(self):
         """The discriminant, without a division by the leading coefficient.
@@ -800,6 +1047,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             ValueError: The Sylvester matrix is not defined for zero polynomials
         """
         S, n = self._ring._base, self._n - 1
+        self._leading_known()
         if n < 0:
             return self._ring(0)
         d = self.derivative()
@@ -817,8 +1065,8 @@ class _SeriesPolynomial(_TowerPolynomial):
         rows = [[zero] * i + f + [zero] * (n - 2 - i) for i in range(n - 1)] + [[zero] * i + g + [zero] * (n - 1 - i) for i in range(n)]
         for r, one in ((0, 1), (n - 1, n)):
             rows[r][0] = S(one)
-        d = _det(rows)
-        return S(-d if n % 4 in (2, 3) else d)
+        d = _det(rows, S)
+        return -d if n % 4 in (2, 3) else d
 
     def factor(self, proof=None):
         """Of a constant only.

@@ -77,3 +77,51 @@ def raw(a, m, x):
 show(raw, np.zeros(2), np.ones(2, bool), np.frombuffer(bytearray([3, 4]), dtype=bool))
 def least(a): return min(a)
 show(least, np.arange(3.))
+# arrays over one buffer whose elements start at different bytes of it
+def add_to(x, y):
+    x += y
+    return x[0]
+def twice_of(x, y):
+    x += y * 2
+    return x[0]
+def put_all(x, y):
+    x[:] = y
+    return x[0]
+def put_twice(x, y):
+    x[:] = y + y
+    return x[0]
+for t in (np.float64, np.float32, np.int32, np.int64):
+    for f in (add_to, twice_of, put_all, put_twice):
+        a = np.arange(1, 25).astype(t)
+        show(f, np.frombuffer(a[1:], t), np.frombuffer(a[:-1], t)); print(a.tolist())
+        a = np.arange(1, 25).astype(t)
+        show(f, np.frombuffer(a[:-1], t), np.frombuffer(a[1:], t)); print(a.tolist())
+a = np.arange(1., 9.)
+show(add_to, a[:4], np.frombuffer(a, np.int32)[:4] % 1000); show(add_to, a[:4], np.frombuffer(a, np.int32)[4:8]); print(a.tolist())
+# bools of other bytes than 0 and 1
+def mean_of(x): return np.mean(x)
+def method_mean(x): return x.mean()
+def truths(x): return (np.sum(x), x[0] + 1, np.mean(x[x]), int(x[-1]))
+def most(x): return (x.max(), x.min())
+def ones_of(x):
+    n = 0
+    for v in x:
+        if v == True: n += 1
+        n += v
+    return n
+for f in (mean_of, method_mean, truths, most, ones_of):
+    show(f, np.frombuffer(bytearray([2]), bool)); show(f, np.frombuffer(bytearray([0, 255, 0]), bool)); show(f, np.frombuffer(bytearray([0, 255, 0, 7, 1, 0]), bool)[::2])
+    if f in (mean_of, method_mean): show(f, np.frombuffer(bytearray([0, 255, 0, 7, 1, 0]), bool).reshape(2, 3).T)
+# arrays that are not aligned, after an aligned one of the same type
+def picked(x): return x[np.array([0])]
+def chosen(x): return x[x > 0]
+def zeroed(x):
+    x[x > 0] = 5
+    return x
+def added(x): return x.sum() + x[0]
+for f in (picked, chosen, zeroed, added):
+    for t in (np.float32, np.float64, np.int32, np.int64):
+        g = njit(f)
+        for k in (0, 1, 0, 2):
+            r = g(np.frombuffer(bytearray(k) + np.arange(1, 4).astype(t).tobytes(), t, offset=k))
+            print(f.__name__, t.__name__, k, r.tolist())

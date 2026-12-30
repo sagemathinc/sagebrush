@@ -133,10 +133,10 @@ show('sum', lambda: sum(k*x^k for k in range(200)) - sum(k*x^k for k in range(3,
 for R in (ZZ['x'], QQ['x'], GF(5)['x'], AA['x']): print([e in R for e in (x + y == y + 1, x == 1, x == x, x < 1, x + 1, (x + sqrt(2))*(x - sqrt(2)), (x^2 - 1)/(x - 1), x^2.0, 1/x, y, x/5, sqrt(2)*x, SR(3), sin(x))])
 S = solve(x == 2, x)[0]  # (an equation is no element, one from solve neither)
 print([[e in R for e in (S, solve(x^2 == y, x)[0], S.rhs(), f(x), x == 2, (x == 2).lhs(), solve(x == 2, x, solution_dict=True)[0][x])] for R in (ZZ["x"], QQ["x"], GF(5)["x"])])
-P = GF(2)['x']((x + 1)^(2^19)); print(P.degree(), P == P.parent().gen()^(2^19) + 1)
-for k in (20, 40):  # (Sagebrush's own limit, checked before any work)
+for k in (19, 21): P = GF(2)['x']((x + 1)^(2^k)); print(P.degree(), P == P.parent().gen()^(2^k) + 1)
+for k in (40,):  # (more than any memory holds, checked before any work)
     try: GF(2)['x']((x + 1)^(2^k))
     except MemoryError as e: print(str(e).split('needs')[0].split(chr(10))[1])
-for e in (1/(x^(10^6) + 1) + 1/(x^(10^6) + 2), x^(10^6) + 1/(x^(10^6) + 1)):
+for e in (1/(x^(10^12) + 1) + 1/(x^(10^12) + 2), x^(10^12) + 1/(x^(10^12) + 1)):
     try: GF(5)['x'](e)
     except MemoryError as err: print(str(err).split('needs')[0].split(chr(10))[1])

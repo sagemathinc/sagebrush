@@ -82,6 +82,37 @@ window.run = async () => {
   row("...also reopened", t.text(), { ...ALL, m: null, v: "9007199254740992,null,null" });
   await t.done();
 
+  // a cell's attachments on the clipboard and merged: their numbers with them, also saved and opened again
+  {
+    const BIG = "9007199254740993", cell = (cid, type, name, n, md = "{}") => `{"cell_type": "${type}", "id": "${cid}", "metadata": ${md}, "source": ["${cid}"], "attachments": {"${name}": {"application/json": {"id": ${n}}}}}`;
+    const file = (...cs) => `{"cells": [${cs.join()}], "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}, "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}`;
+    // (what each cell of the file has: its text and its attachments' numbers, by name)
+    const has = (text) => text.split('"cell_type"').slice(1).map((c) => [...c.matchAll(/"([^"]+)": \{\s*"application\/json": \{\s*"id": ([^\s}]+)/g)].map((m) => `${m[1]}=${m[2]}`).join());
+    const go = async (what, src, keys, want) => {
+      const nid = crypto.randomUUID(), got = [];
+      for (const doc of [IP.fromFile("att.ipynb", src), null]) {
+        const st = new Kit.JournalStore(w.main, hdb, nid, doc, H), root = document.body.appendChild(document.createElement("div")), nb = createNotebook(root, { kernel: k, reactive: false });
+        await nb.attach(st);
+        const key = (i, name, shiftKey = false) => { const el = root.querySelectorAll(".cell")[i]; el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: name, shiftKey, bubbles: true })); };
+        if (doc) for (const [i, name, shift] of keys) key(i, name, shift);
+        await sleep(700); await nb.saved();
+        const text = IP.toIpynb(nb.snapshot());
+        got.push([has(text), clean(text)]);
+        nb.destroy(); await st.release(); root.remove();
+      }
+      out[what] = { ok: J(got) === J([[want, true], [want, true]]), got };
+    };
+    const kept = `{"k": ${BIG}, "tags": ["t"]}`;
+    for (const type of ["raw", "markdown"]) {
+      const two = file(cell("u", type, "a.json", BIG, kept), cell("l", type, "b.json", BIG));
+      await go(`${type}: copied and pasted`, two, [[0, "c"], [1, "v"]], [`a.json=${BIG}`, `b.json=${BIG}`, `a.json=${BIG}`]);
+      await go(`${type}: cut and pasted`, two, [[0, "x"], [0, "v"]], [`b.json=${BIG}`, `a.json=${BIG}`]);
+      await go(`${type}: merged`, two, [[0, "m", true]], [`a.json=${BIG},b.json=${BIG}`]);
+      await go(`${type}: merged, one name with two numbers of the same double`, file(cell("u", type, "a.json", BIG), cell("l", type, "a.json", "9007199254740992")), [[0, "m", true]], [`a.json=${BIG},a-2.json=9007199254740992`]);
+      await go(`${type}: merged, one name with the same number`, file(cell("u", type, "a.json", BIG), cell("l", type, "a.json", BIG)), [[0, "m", true]], [`a.json=${BIG}`]);
+    }
+  }
+
   // a CoCalc project's file: opened, edited and saved to disk, then opened again
   {
     const path = "nan.ipynb", s = fakeSession({ files: { [path]: FILE } });

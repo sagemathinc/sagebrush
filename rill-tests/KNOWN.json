@@ -45,11 +45,6 @@
    "reason": "dput() as an R function, a later builtin (A1.6); Rill's internal deparse gives the same text (pinned in test/rill.test.ts)",
    "sha256": "f2e261e7ae9821d2d1eaf6d52fd5d1922cca9401880465a50ed2804ed01ad406"
   },
-  "rill-tests/access/test_1.R#index-cplx-refused": {
-   "class": "not-implemented",
-   "reason": "a complex index and its error, deferred by A1.2's scope (A1.6)",
-   "sha256": "9b8cde19d747070e09134d57280d442266d9d7e54303d79a54d5b01b78803801"
-  },
   "rill-tests/access/test_1.R#options-unnamed-refused-first": {
    "class": "not-implemented",
    "reason": "options() with an unnamed argument, refused before any argument runs (A1.6)",
@@ -599,11 +594,6 @@
    "class": "not-implemented",
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
-  },
-  "rill-tests/parse/test_1.R#bracket-missing": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
   },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",

@@ -1306,6 +1306,103 @@ fn ranges_of_a_large_pack() {
     assert!(run(core.read(head, "little", &mut fetch)) == files[0].1);
 }
 
+// A folder's list is read once for all the files read of it in turn, and never stands in for another folder's, or for the
+// same one's in another version.
+#[test]
+fn a_folder_is_read_once_for_its_files() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (mut core, _, _) = fresh_core(b"beside");
+    let asked = Cell::new(0);
+    let mut fetch = async |key: String| {
+        asked.set(asked.get() + disk(root, &key)?.len());
+        disk(root, &key)
+    };
+    let names = |at: &str| -> Vec<String> { (0..1500).map(|i| format!("{at}/f{i}")).collect() };
+    // (each a file of 300 bytes: the packs they're in are large enough that only the parts asked for are fetched)
+    let write = |at: &str, seed: u32| -> Vec<Change> {
+        let of = |(i, p): (usize, &String)| change(p, Some(pattern(300, seed + i as u32)));
+        names(at).iter().enumerate().map(of).collect()
+    };
+    let first = run(core.edit(None, write("a/b", 0), "", 1, &mut fetch));
+    save(root, &first);
+    let changes = write("a/b", 5000)
+        .into_iter()
+        .chain(write("c", 9000))
+        .collect();
+    let second = run(core.edit(Some(&first.snapshot), changes, "", 2, &mut fetch));
+    save(root, &second);
+    run(core.load_index(second.index.clone(), &mut fetch));
+    let (one, two) = (first.snapshot.as_str(), second.snapshot.as_str());
+    // (a list of 1,500 files is some 250 kB)
+    asked.set(0);
+    for (i, p) in names("a/b").iter().enumerate() {
+        assert!(run(core.read(one, p, &mut fetch)) == pattern(300, i as u32));
+    }
+    assert!(asked.get() < 1_500_000, "{} bytes", asked.get());
+    asked.set(0);
+    for (i, p) in names("a/b").iter().enumerate() {
+        assert!(run(core.holds(
+            two,
+            p,
+            &pattern(300, 5000 + i as u32),
+            &mut fetch
+        )));
+        assert!(!run(core.holds(
+            two,
+            p,
+            &pattern(300, i as u32),
+            &mut fetch
+        )));
+    }
+    assert!(asked.get() < 1_000_000, "{} bytes", asked.get());
+    // (by turns: another version, another folder, one that isn't there, and a file in a folder's place)
+    for i in 0..3 {
+        let (p, c) = (format!("a/b/f{i}"), format!("c/f{i}"));
+        assert!(run(core.read(one, &p, &mut fetch)) == pattern(300, i));
+        assert!(run(core.read(two, &p, &mut fetch)) == pattern(300, 5000 + i));
+        assert!(run(core.read(two, &c, &mut fetch)) == pattern(300, 9000 + i));
+        assert!(!run(core.holds(
+            one,
+            &c,
+            &pattern(300, 9000 + i),
+            &mut fetch
+        )));
+        assert!(!run(core.holds(one, &format!("{p}/x"), &[], &mut fetch)));
+        assert!(run(core.holds(one, &p, &pattern(300, i), &mut fetch)));
+    }
+}
+
+// Small files share a pack that's fetched whole: once for all that are read in turn. And what's kept between reads leaves a
+// repository one that another thread may have.
+#[test]
+fn a_small_pack_is_read_once_for_its_files() {
+    fn anywhere<T: Send + Sync>() {}
+    anywhere::<sagebrush_cloud_core::Repo>();
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (mut core, _, _) = fresh_core(b"small");
+    let asked = Cell::new(0);
+    let mut fetch = async |key: String| {
+        asked.set(asked.get() + disk(root, &key)?.len());
+        disk(root, &key)
+    };
+    let mut per = Vec::new();
+    for n in [100, 1000] {
+        let of = |i: u32| change(&format!("d/f{i}"), Some(pattern(150, n + i)));
+        let one = run(core.edit(None, (0..n).map(of).collect(), "", 1, &mut fetch));
+        save(root, &one);
+        run(core.load_index(one.index.clone(), &mut fetch));
+        asked.set(0);
+        for i in 0..n {
+            let p = format!("d/f{i}");
+            assert!(run(core.read(&one.snapshot, &p, &mut fetch)) == pattern(150, n + i));
+        }
+        per.push(asked.get() / n as usize);
+    }
+    assert!(per[1] < per[0] + 500, "{per:?} bytes for each");
+}
+
 // Many index files made one: rustic finds the repository whole by that one alone, and every version reads as before.
 #[test]
 fn many_index_files_made_one() {

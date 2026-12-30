@@ -67,7 +67,7 @@ def is_number_field(base):
 _RINGS = {}
 
 
-def PolynomialRing_nf(K, name="x"):
+def PolynomialRing_nf(K, name="x", sparse=False):
     """The univariate polynomial ring over the number field K (what
     PolynomialRing(K, name) and K[name] return).
 
@@ -78,9 +78,9 @@ def PolynomialRing_nf(K, name="x"):
         sage: PolynomialRing(K, 'y')  # indirect doctest
         Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
     """
-    key = (K, name)
+    key = (K, name, sparse)
     if key not in _RINGS:
-        _RINGS[key] = PolynomialRing_nf_(K, name)
+        _RINGS[key] = PolynomialRing_nf_(K, name, sparse)
     return _RINGS[key]
 
 
@@ -95,12 +95,24 @@ class PolynomialRing_nf_:
         Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
     """
 
-    def __init__(self, K, name):
+    def __init__(self, K, name, sparse=False):
         self._base = K
         self._name = name
+        self._sparse = sparse
+
+    def is_sparse(self):
+        """Whether this parent was requested as sparse.
+
+        EXAMPLES::
+
+            sage: PolynomialRing(QuadraticField(2), 'v', sparse=True).is_sparse()
+            True
+        """
+        return self._sparse
 
     def __repr__(self):
-        return "Univariate Polynomial Ring in %s over %r" % (self._name, self._base)
+        prefix = "Sparse " if self._sparse else ""
+        return "%sUnivariate Polynomial Ring in %s over %r" % (prefix, self._name, self._base)
 
     def _latex_(self):
         """LaTeX, as Sage writes it.
@@ -115,10 +127,11 @@ class PolynomialRing_nf_:
         return "%s[%s]" % (self._base._latex_(), _latex_variable_name(self._name))
 
     def __eq__(self, other):
-        return isinstance(other, PolynomialRing_nf_) and other._base == self._base and other._name == self._name
+        return (isinstance(other, PolynomialRing_nf_) and other._base == self._base
+                and other._name == self._name and other._sparse == self._sparse)
 
     def __hash__(self):
-        return hash((self._name, self._base))
+        return hash((self._name, self._base, self._sparse))
 
     def zero(self):
         """The polynomial 0.
@@ -323,7 +336,7 @@ class PolynomialRing_nf_:
             # generator when they share a name, as in Sage)
             import _sage_ff
             K = self._base
-            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
+            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals="exact"))
         from _sage_poly import _symbolic_poly
         p = _symbolic_poly(x, self)
         if p is not None:
@@ -453,11 +466,28 @@ def _over_ring(B, name):
     return _RINGS[key]
 
 
-def _refuse_inexact(a, b, op, rev=False):
-    """_sage_ff.refuse_inexact: an RR, CC, ... number or a Python float with this
-    number field's polynomial is refused as Sage refuses it."""
-    import _sage_ff
-    return _sage_ff.refuse_inexact(a, b, op, rev)
+def _numerical(a, b, op, rev=False):
+    """Arithmetic with a numerical scalar in the common polynomial ring."""
+    if not _inexact_number(b) or not is_number_field(a.base_ring()):
+        return None
+    from _sage_nf_numeric import meeting_field
+    from _sage_matrix import _inexact_parent
+    from _sage_rpoly import PolynomialRing_inexact
+    from _sage_qqbar import _apply
+    P = meeting_field(a.base_ring(), _inexact_parent(b))
+    if P is None:
+        from _sage_ff import refuse_inexact
+        return refuse_inexact(a, b, op, rev)
+    if op == "call":
+        from _sage_nf_numeric import evaluate
+        return evaluate(a, b, P)
+    if op == "/" and type(b) in (float, complex):
+        raise TypeError("division requires a scalar in a numerical field")
+    f = PolynomialRing_inexact(P, a.variable_name())(a)
+    if op == "/" and rev:
+        from _sage_frac import FractionFieldElement
+        return FractionFieldElement(f.parent()(b), f)
+    return _apply(op, f, P(b), rev)
 
 
 def _inexact_number(b):
@@ -506,7 +536,8 @@ class Polynomial_nf:
 
     def __init__(self, ring, coeffs):
         K = ring._base
-        c = [K(a) for a in coeffs]
+        zero = K(0)
+        c = [K(a) if type(a) is not int or a else zero for a in coeffs]
         while c and not c[-1]:
             c.pop()
         self._ring = ring
@@ -587,8 +618,12 @@ class Polynomial_nf:
             v^2 - a
             sage: (v^2 + 2).map_coefficients(lambda c: c + 1, QQ)
             2*v^2 + 3
+            sage: (a*v).map_coefficients(K.embeddings(CDF)[1])
+            1.7320508075688772*I*v
         """
         from _sage_poly import PolynomialRing
+        if new_base_ring is None and callable(getattr(f, "codomain", None)):
+            new_base_ring = f.codomain()  # (a homomorphism of the coefficients, over its codomain)
         R = self._ring if new_base_ring is None else PolynomialRing(new_base_ring, self._ring._name)
         B = R.base_ring()
         return R([B(f(c)) if c else 0 for c in self._c])
@@ -801,11 +836,17 @@ class Polynomial_nf:
         return poly_hash({((n, i),) if i else (): c for i, c in enumerate(self._c)})
 
     # ---- arithmetic
+    def _common_ring(self, b):
+        if self._ring is b._ring:
+            return self._ring
+        return b._ring if self._ring._sparse else self._ring
+
     def _coerce(self, b):
         R = self._ring
         import _sage_nf
         from _sage_frac import _only_converts
-        if _only_converts(b, R) or _sage_nf._is_container(b):
+        if (_only_converts(b, R) or _sage_nf._is_container(b) or _sage_nf._alien_residue(b, R._base)
+                or isinstance(R._base, _sage_nf.NumberField_absolute) and _sage_nf._residue_operand(b)):
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -824,18 +865,20 @@ class Polynomial_nf:
             if isinstance(b, Polynomial_ff) and b.parent() != R._base and b.variable_name() == R._name:
                 return Polynomial_nf(R, b.list())
         if isinstance(b, Polynomial_nf):
-            if b._ring is R or b._ring == R:
+            if b._ring._base is R._base and b._ring._name == R._name:
                 return b
             raise TypeError("unsupported operand parent(s) for polynomials: '%r' and '%r'" % (R, b._ring))
-        from _sage_poly import Polynomial
+        from _sage_poly import Polynomial, _dense_beside
         if isinstance(b, Polynomial) and b.parent() is not R._base:
             if b.degree() > 0 and b.variable_name() != R._name:
                 return None
-            return Polynomial_nf(R, b.list())
+            return Polynomial_nf(R if b.variable_name() != R._name or isinstance(R, _PolynomialRingOverRing) else _dense_beside(R, b), b.list())
         # (an element of another number field doesn't coerce, though K(x)
         # converts a rational one: mixed arithmetic is coercion, as Sage;
-        # an element of a cyclotomic field inside R's does)
+        # an element of a cyclotomic field inside R's does, and one of an
+        # embedded field inside R's embedded one)
         if (isinstance(b, _sage_nf.NumberFieldElement) and b._K is not R._base and not _sage_nf._cyclo_maps(b._K, R._base)
+                and (not isinstance(R._base, _sage_nf.NumberField_absolute) or _sage_nf._more()._embedded_image(b, R._base) is None)
                 or _sage_nf._is_quotient_element(b) and b.parent() != R._base):
             return None
         try:
@@ -852,16 +895,23 @@ class Polynomial_nf:
         return c
 
     def __add__(self, b):
-        _refuse_inexact(self, b, "+")
+        value = _numerical(self, b, "+")
+        if value is not None:
+            return value
+        if type(b).__name__ == "FractionFieldElement" and not isinstance(self._ring, _PolynomialRingOverRing):
+            return b.__radd__(self)  # (x + x/x is in the field of fractions, as over QQ)
         b = self._coerce(b)
         if b is None:
             return NotImplemented
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self) + R(b)
         n = max(len(self._c), len(b._c))
         return Polynomial_nf(self._ring, [self[i] + b[i] for i in range(n)])
 
     def __radd__(self, b):
-        _refuse_inexact(self, b, "+", True)
-        return self.__add__(b)
+        value = _numerical(self, b, "+", True)
+        return self.__add__(b) if value is None else value
 
     def __neg__(self):
         return Polynomial_nf(self._ring, [-c for c in self._c])
@@ -870,24 +920,47 @@ class Polynomial_nf:
         return self
 
     def __sub__(self, b):
-        _refuse_inexact(self, b, "-")
+        value = _numerical(self, b, "-")
+        if value is not None:
+            return value
+        if type(b).__name__ == "FractionFieldElement" and not isinstance(self._ring, _PolynomialRingOverRing):
+            return b.__rsub__(self)
         b = self._coerce(b)
         if b is None:
             return NotImplemented
         return self + (-b)
 
     def __rsub__(self, b):
-        _refuse_inexact(self, b, "-", True)
+        value = _numerical(self, b, "-", True)
+        if value is not None:
+            return value
         b = self._coerce(b)
         if b is None:
             return NotImplemented
         return b + (-self)
 
+    def _residue_product(self, b, divide=False):
+        if isinstance(b, (int, _F, Polynomial_nf)):
+            return None
+        from _sage_nf_more import _residue_action
+        action = _residue_action(self._ring._base, b, divide)
+        if action is not None:
+            Q, scale = action
+            return Q[self.variable_name()]([scale(c) for c in self._c])
+
     def __mul__(self, b):
-        _refuse_inexact(self, b, "*")
+        product = self._residue_product(b)
+        if product is not None:
+            return product
+        value = _numerical(self, b, "*")
+        if value is not None:
+            return value
         b = self._coerce(b)
         if b is None:
             return NotImplemented
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self) * R(b)
         if not self._c or not b._c:
             return Polynomial_nf(self._ring, [])
         K = self._ring._base
@@ -900,24 +973,46 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, prod)
 
     def __rmul__(self, b):
-        _refuse_inexact(self, b, "*", True)
-        return self.__mul__(b)
+        value = _numerical(self, b, "*", True)
+        return self.__mul__(b) if value is None else value
 
     def __pow__(self, e, mod=None):
+        """EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: pow(y, 0, R(1)), pow(y, 0, y), y^-2, R(a)^-1, y^-1 * y
+            (0, 1, 1/y^2, 1/2*a, 1)
+            sage: pow(y, -1, y^2 + 1)  # sagebrush only (Sage: 1/y)
+            -y
+        """
         if type(e) is _F:
             raise TypeError("non-integral exponents not supported")
         e = _exact_int(e)
-        if e < 0:
-            raise ValueError("negative exponent")
+        if e < 0 and not self:
+            raise ZeroDivisionError("number field element division by zero")
+        if e < 0 and mod is None:
+            # (in the fraction field; the power of a constant stays in the ring, as Sage)
+            if self.degree() == 0:
+                return Polynomial_nf(self._ring, [self._c[0] ** e])
+            return 1 / self ** -e
         r = Polynomial_nf(self._ring, [1])
         b = self
         if mod is not None:
             mod = self._coerce_strict(mod, "pow")
-            b = b % mod
+            b, r = b % mod, r % mod
+            if e < 0:
+                # (the inverse modulo mod; Sage 10.10 ignores the modulus of a negative power)
+                g, s, _ = b.xgcd(mod)
+                if g.degree() > 0:
+                    raise ZeroDivisionError("%s is not invertible modulo %s" % (b, mod))
+                b, e = (s * (1 / g[0])) % mod, -e
         elif e > 1 and len(self._c) > 1:
-            from _sage_poly import _admit_terms
+            from _sage_poly import _EACH_MADE, _admit_terms
             d = (len(self._c) - 1) * e
-            _admit_terms(d + 1, "A power of degree %d of a polynomial" % d)
+            _admit_terms(d + 1, "A power of degree %d of a polynomial" % d, _EACH_MADE)
+            if not any(self._c[:-1]):
+                # (c x^k: no product of long lists of zeros)
+                return Polynomial_nf(self._ring, [0] * d + [self._c[-1] ** e])
         while e:
             if e & 1:
                 r = r * b
@@ -943,6 +1038,9 @@ class Polynomial_nf:
         b = self._coerce_strict(b, "quo_rem")
         if b is None:
             raise TypeError("cannot divide by %r" % (b,))
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self).quo_rem(R(b))
         if not b._c:
             raise ZeroDivisionError("division by zero polynomial")
         inv = 1 / b._c[-1]
@@ -963,6 +1061,8 @@ class Polynomial_nf:
         # field, unlike +, -, *, / and %; as Sage)
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
+            b = self._ring._base(b)
+        if isinstance(b, Polynomial_nf) and b._ring._sparse != self._ring._sparse:
             b = self._ring._base(b)
         if self._coerce(b) is None:
             return NotImplemented
@@ -997,7 +1097,12 @@ class Polynomial_nf:
         return b2.quo_rem(self)[1]
 
     def __truediv__(self, b):
-        _refuse_inexact(self, b, "/")
+        product = self._residue_product(b, True)
+        if product is not None:
+            return product
+        value = _numerical(self, b, "/")
+        if value is not None:
+            return value
         b2 = self._coerce(b)
         if b2 is None:
             return NotImplemented
@@ -1009,16 +1114,20 @@ class Polynomial_nf:
         if not b2:
             raise ZeroDivisionError("fraction field element division by zero")
         import _sage_frac
-        return _sage_frac.FractionFieldElement(self, b2)
+        R = self._common_ring(b2)
+        return _sage_frac.FractionFieldElement(R(self), R(b2))
 
     def __rtruediv__(self, b):
-        _refuse_inexact(self, b, "/", True)
+        value = _numerical(self, b, "/", True)
+        if value is not None:
+            return value
         # (another number field's element is refused, as the other operations;
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
         from _sage_frac import _only_converts
-        if _only_converts(b, self._ring) or _sage_nf._is_container(b):
+        if (_only_converts(b, self._ring) or _sage_nf._is_container(b) or _sage_nf._alien_residue(b, self._ring._base)
+                or isinstance(self._ring._base, _sage_nf.NumberField_absolute) and _sage_nf._residue_operand(b)):
             return NotImplemented
         from _sage_poly import Polynomial
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
@@ -1040,6 +1149,8 @@ class Polynomial_nf:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
+        if type(b).__name__ in ("_TowerPolynomial", "Polynomial_nf") and b._ring is not self._ring and b.base_ring() == self._ring:
+            return b.degree() <= 0 and self == b[0]  # (a constant of K['x']['y'])
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
             return self._order(b, _parents._op.eq)
@@ -1049,7 +1160,7 @@ class Polynomial_nf:
             b = self._coerce(b)
             if b is None:
                 return NotImplemented
-        elif b._ring is not self._ring and b._ring != self._ring:
+        elif b._ring._name != self._ring._name or b._ring._base != self._ring._base:
             if self.variable_name() != b.variable_name() or len(self._c) > 1 or len(b._c) > 1:
                 return False
             if not (self._ring._base == b._ring._base):
@@ -1069,6 +1180,10 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2), (y + a)(QQ['t'].gen() + 1/2)
             (11, y^2 + a, t + a + 1/2)
+            sage: y(0, y=1)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported mix of keyword and positional arguments
             sage: (y^2 + 10)(GF(7)['t'].gen())
             Traceback (most recent call last):
             ...
@@ -1077,25 +1192,31 @@ class Polynomial_nf:
         if not args and not kwds:
             return self
         if args:
-            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
-            # is f(2) (Codex's review of #11295))
+            # (f(2, x=None) is f(2), as Sage)
+            if len(args) > 1:
+                raise TypeError("Wrong number of arguments")
+            if kwds.get(self._ring._name) is not None:
+                raise TypeError("unsupported mix of keyword and positional arguments")
             (x,) = args
         elif kwds:
             x = kwds.get(self._ring._name, self._ring.gen())
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
-        if _inexact_number(x) and hasattr(x, "parent"):
-            from _sage_rpoly import _quadratic_embedding
-            embed = _quadratic_embedding(self.base_ring(), x.parent())
-            if embed is not None:
-                r = embed(self.base_ring()(0))
-                for c in reversed(self._c):
-                    r = r*x + embed(c)
-                return r
-        _refuse_inexact(self, x, "call")
+        value = _numerical(self, x, "call")
+        if value is not None:
+            return value
+        from _sage_poly import _common_value
+        r = _common_value(self, x)
+        if r is not None:
+            return r
         if _inexact_polynomial(x):
-            _sys.modules["_sage_rpoly"].refuse_value(self, x)
+            from _sage_nf_numeric import meeting_field
+            from _sage_rpoly import PolynomialRing_inexact, refuse_value
+            P = meeting_field(self.base_ring(), x.base_ring())
+            if P is None:
+                refuse_value(self, x)
+            return PolynomialRing_inexact(P, self.variable_name())(self)(x)
         B = self._ring._base
         if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
             # (x + 1/2 in QQ[x]: its x is not the generator of the field)
@@ -1121,18 +1242,8 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + 1).subs(y=a), (y^2 + 1).subs(a + 1)
             (6, 2*a + 7)
         """
-        # (no parameter named x: a keyword x is a variable of the coefficients)
-        if len(args) > 1:
-            raise TypeError("subs() takes one value, a dictionary or keywords")
-        x = args[0] if args else None
-        if isinstance(x, dict):
-            from _sage_poly import _univariate_subs
-            return _univariate_subs(self, () if x is None else (x,), kwds)
-        if kwds:
-            x = kwds.get(self._ring._name, x)
-        if x is None:
-            return self
-        return self(x)
+        from _sage_poly import _univariate_subs
+        return _univariate_subs(self, args, kwds)
 
     substitute = subs
 
@@ -1147,7 +1258,7 @@ class Polynomial_nf:
             y^2 - 5/2*a
         """
         if not self._c:
-            return self
+            raise ZeroDivisionError("number field element division by zero")
         return self * (1 / self._c[-1])
 
     def derivative(self, *args):
@@ -1359,8 +1470,7 @@ class Polynomial_nf:
         return -r if n * (n - 1) // 2 % 2 else r
 
     def change_ring(self, R):
-        """The polynomial with its coefficients converted into R (a ring or
-        a polynomial ring).
+        """The polynomial in the same variable, with its coefficients converted into the ring R.
 
         EXAMPLES::
 
@@ -1368,17 +1478,16 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 + 3).change_ring(QQ)
             y^2 + 3
+            sage: (y^2 + a).change_ring(K['z']), (y^2 + 3).change_ring(GF(5)), (y^2 + 1).change_ring(K['y,z']).parent()
+            (y^2 + a, y^2 + 3, Univariate Polynomial Ring in y over Multivariate Polynomial Ring in y, z over Number Field in a with defining polynomial x^2 - 5)
         """
         sa = _sa()
         if R is sa.QQ or R is sa.ZZ:
-            return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(_rational(c)) for c in self._c])
+            return sa.PolynomialRing(R, self._ring._name, sparse=self._ring._sparse, _internal=True)([R(_rational(c)) for c in self._c])
         if is_number_field(R):
-            return PolynomialRing_nf(R, self._ring._name)(self._c)
-        if R is sa.AA or R is sa.QQbar or getattr(R, "_numeric", False):
-            # (by the field's embedding)
-            return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(c) for c in self.list()])
-        # a polynomial ring
-        return R(self._c)
+            return PolynomialRing_nf(R, self._ring._name, self._ring._sparse)(self._c)
+        # (AA, QQbar, RR, ...: by the field's embedding)
+        return sa.PolynomialRing(R, self._ring._name, sparse=self._ring._sparse, _internal=True)([R(c) for c in self._c])
 
     # ---- engine-backed operations
     def _engine(self):
@@ -1413,10 +1522,14 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; gcd(y^2 - 5, y^2 - 2*a*y + 5), (y^2 - 5).gcd(y + 1)
             (y - a, 1)
+            sage: s = PolynomialRing(K, 'y', sparse=True).gen()
+            sage: (s^2 - 5).gcd(y - a).parent() == R
+            True
         """
         b = self._coerce_strict(b, "gcd")
-        if b is None:
-            raise TypeError("gcd with %r" % (b,))
+        if b._ring is not self._ring:
+            R = self._common_ring(b)
+            return R(self).gcd(R(b))
         if not self._c and not b._c:
             return self
         r = _call("nf_gcd", t=self._field_t(), f=self._engine(), g=b._engine())
@@ -1464,7 +1577,7 @@ class Polynomial_nf:
         """
         b = self._coerce_strict(b, "lcm")
         if not self._c or not b._c:
-            return Polynomial_nf(self._ring, [])
+            return self._common_ring(b)(0)
         return (self * b // self.gcd(b)).monic()
 
     def inverse_mod(self, m):
@@ -1725,10 +1838,10 @@ def _element_key(K):
     # coefficients h_i (-1)^(n - i).)
     s = -1 if K._uf[-1] < 0 else 1
     n = len(K._f) - 1
-    if n == 2 and K._embedding_key is not None:
-        # The chosen image supersedes the default root. The algebraic
-        # roots are ordered by real part, then by imaginary part.
-        s = 1 if K._embedding_key[1] else -1
+    if n == 2:
+        # The chosen image supersedes the default root.
+        from _sage_nf_more import _side
+        s = _side(K)
     f = [_F(t) * s ** (n - i) for i, t in enumerate(K._f)]
 
     def co(x):

@@ -133,8 +133,14 @@ const latexBudgetPaths = [
   /^web\/code\/(?:langs|url)\.ts$/,
   // (and what the pages keep for work without a connection)
   /^web\/keep-offline\.ts$/,
+  // (and where the pages' About and share links lead, the notebook page or the site's first page: page.ts)
+  /^web\/workspace\/about-url\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
+  // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu, look and split, and the classes its
+  // Run starts Sage with)
+  /^web\/(?:cocalc-blob|docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
+  /^web\/workspace\/(?:filemenu|resize|theme)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
   // the coordinator's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
   // request in six: a bun or node bump carries the full-ci label instead)
@@ -186,7 +192,7 @@ const fullTierPaths = [
 // neither): its `// ci:` header names its job, read as scripts/web-tests.mjs reads it, from the checkout (or
 // CI_PATHS_ROOT, for the tests).  A suite of a job only the full tier runs selects the full tier; a web-browser
 // suite selects its group, and a web-runner, export or lookalike suite its job.  (a deleted suite runs nowhere)
-const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-hosts"];
+const fullOnlyJobs = ["web-sync", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-files", "web-artifacts-hosts"];
 const suitePaths = [/^web\/(?:.*\/)?test-[^/]*\.mjs$/, /^scripts\/test-[^/]*\.mjs$/];
 const suiteRoot = process.env.CI_PATHS_ROOT ?? ".";
 // Some wheel tests also run through the CLI in checks. Derive those inputs
@@ -291,7 +297,7 @@ const modePaths = [
 const numericCorpusPaths = [/^numpy-tests\//, /^scipy-tests\//];
 const enginePaths = [
   /^engine\//, /^wasm\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/, /^scripts\/build-algos\.mjs$/,
+  /^scripts\/build-engine\.mjs$/, /^scripts\/build-nd\.mjs$/, /^scripts\/build-raster\.mjs$/, /^scripts\/build-mp\.mjs$/, /^scripts\/build-skltree\.mjs$/, /^scripts\/build-algos\.mjs$/, /^scripts\/packs-areas\.mjs$/,
 ];
 // What the modules' bytes, their pins and their handling depend on (design/wasm-artifacts.md section 4): a change
 // here builds the seven modules once (the wasm-modules job), and every job that reads wasm/ installs that run's
@@ -687,8 +693,8 @@ if (prFast) {
   // the changed suites in place of its own list, scripts/changed-suites.mjs.  A new suite's first run was a train's)
   outputs.web_runner = changedRuns(files, headers, suiteRoot).length > 0;
 }
-// (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
-// light or not; elsewhere it follows the full tier, as before)
+// (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job
+// and web-artifacts-files, which has the other half of its suites since Dec 27 2026, light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudgetPaths);
 // node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
 // engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
@@ -764,11 +770,11 @@ export const SHADOW_MAP = [
   // (engine-cpython too: engine/py/test_audit.py asserts Sage behaviour of lib/_sage*.py, #6665 and #15515 broke trains)
   { name: "sage", re: /^lib\/_sage/, jobs: ["language-node", "node-tests", "conformance", "engine-cpython"] },
   // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
-  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
-  { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
+  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "web-artifacts-files", "webkit"] },
+  { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts", "web-artifacts-files"] },
 ];
 export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-totals", "size-base", "size-gate", "web-sync", "web-export",
-  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-hosts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-hosts", "web-artifacts", "web-artifacts-files", "web-artifacts-hosts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "cloud-core", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census", "magma-gates"];
 export function shadowPlan(ev, list) {

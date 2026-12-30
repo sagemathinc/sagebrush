@@ -400,9 +400,10 @@ class TickText:
     """A tick label, as matplotlib's Text: get_text(), get_position(),
     get_rotation()."""
 
-    def __init__(self, v, text, rotation, axis, far=False):
+    def __init__(self, v, text, rotation, axis, far=False, clip_on=True):
         # (far: the label on the far side, labeltop or labelright alone: at 1 across the axis, as matplotlib's label2)
         self._v, self._text, self._rot, self._axis, self._far = float(v), str(text), float(rotation), axis, far
+        self._clip_on = clip_on
 
     def get_text(self):
         return self._text
@@ -412,6 +413,12 @@ class TickText:
 
     def get_rotation(self):
         return self._rot
+
+    def get_visible(self):
+        return True  # (a hidden one isn't listed)
+
+    def get_clip_on(self):
+        return self._clip_on
 
     def __repr__(self):
         x, y = self.get_position()
@@ -452,7 +459,8 @@ def _tick_space(ax, a):
     p = ax._active_position()
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
-    return max(2, min(9, int(math.floor(length / (ax._tick_size(a) * (3 if a == "x" else 2))))))
+    size = ax._tick_size(a) * (3 if a == "x" else 2)
+    return max(2, min(9, int(math.floor(length / size)))) if size > 0 else 9
 
 
 def ticklabels(ax, a):
@@ -503,11 +511,19 @@ def ticklabels(ax, a):
     return [TickText(v, t, rot, a, far) for v, t in zip(pos, texts)]
 
 
+def clipped(ax, a, kind, labels):
+    """the labels with the clip_on= that set_ticks and the like gave each; further ticks are made like the first"""
+    given = ax._opts.get("_" + a + kind + "_clip_on")
+    for i, t in enumerate(labels if given else ()):
+        t._clip_on = given[i] if i < len(given) else given[0]
+    return labels
+
+
 def ticks_now(ax, a):
     """(locs, labels), as plt.xticks() returns them: the ticks as given (their
     numpy type), or the locator's."""
     import numpy as np
-    labels = ticklabels(ax, a)
+    labels = clipped(ax, a, "tick", ticklabels(ax, a))
     given = ax._opts.get("_" + a + "ticks_given")
     return np.asarray(given if given is not None else [t._v for t in labels]), labels
 

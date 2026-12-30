@@ -8,6 +8,7 @@ web/lib-chunks.mts).
 
 import cmath as _cmath
 import math as _math
+from fractions import Fraction
 
 import numpy as np
 
@@ -603,15 +604,14 @@ def _parlett(T, deriv, close, tol, maxterms, Q=None):
 
 
 def _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms):
-    """f(A)'s triangular-form pieces (Q, F, Z, ok) by Davies-Higham Schur-Parlett at the given TolBlk; ok is False
+    """f(A)'s triangular-form pieces (Q, F, Z, ok, whether every Taylor series converged) by Davies-Higham Schur-Parlett at the given TolBlk; ok is False
     (exitflag 1 and a warning) when a Taylor series did not converge or failed its checks, or the forward error
     bound is over sqrt(eps): pessimistic, so some accurate results are flagged, never a wrong one accepted.  No
     retry with a wider TolBlk (it can merge across a branch cut of f; #16548)"""
     Q, T = _triangular_form(A)
     close = lambda a, b, t=tol_blk: abs(a - b) <= t
     F, Z, ok, trusted = _parlett(np.array(T), deriv, close, tol_tay, maxterms)
-    ok = ok and trusted
-    return Q, F, Z, ok
+    return Q, F, Z, ok and trusted, ok
 
 
 def _sqrtm_tri(T):
@@ -716,12 +716,6 @@ def _neg_real(lam):
     return bool(np.any((np.imag(lam) == 0) & (np.real(lam) < 0)))
 
 
-def _on_cut(lam):
-    """whether any of the eigenvalues lam is on the closed negative real axis (where log and sqrt have their cut)"""
-    lam = np.asarray(lam, dtype=np.complex128).reshape(-1)
-    return bool(np.any((np.imag(lam) == 0) & (np.real(lam) <= 0)))
-
-
 def _route(A):
     """how f(A) is computed: 'tri' (A triangular, or a permutation of a triangular matrix: exactly, from A itself),
     'eig' (a real A whose eigenvectors are a well-conditioned basis, or one with Inf or NaN, refused there) or
@@ -735,18 +729,49 @@ def _route(A):
     return "schur"
 
 
+def _parts_schur(A):
+    """the complex Schur form A = Q T Q^H by those of A's strongly connected parts, in an order in which A is block
+    triangular in them: no part's rounding reaches the eigenvalues of another. In [0 0 1; 0 -eps 0; -1 1 -2] the double
+    -1 of the first and last index leaves -eps as it is"""
+    n = A.shape[0]
+    if np.all(A != 0):
+        return _schur(A)
+    R = _reach(A)
+    parts = _index_parts(R & R.T)
+    if len(parts) == 1:
+        return _schur(A)
+    # (a part reaches more indices than any it leads to)
+    parts.sort(key=lambda p: -int(np.sum(R[int(p[0])])))
+    order = np.concatenate(parts)
+    T = np.array(np.array(A[order])[:, order], dtype=np.complex128)
+    U = np.eye(n, dtype=np.complex128)
+    at = 0
+    for p in parts:
+        k = at + p.size
+        if p.size > 1:
+            q, t = _schur(np.array(T[at:k, at:k]))
+            T[:at, at:k] = T[:at, at:k] @ q
+            T[at:k, k:] = np.conj(q.T) @ T[at:k, k:]
+            T[at:k, at:k] = t
+            U[at:k, at:k] = q
+        at = k
+    Q = np.zeros((n, n), dtype=np.complex128)
+    Q[order] = U
+    return Q, T
+
+
 def _triangular_form(A):
     """(Q, T) with A = Q T Q^H and T upper triangular: Q None (the identity) and T A itself for an upper
     triangular A, Q the permutation p (a tuple ('P', p)) for a permutation of one (T = A[p][:, p], _tri_perm;
-    the reversal for a lower triangular A), else the complex Schur form; for a real A, the Schur form's
-    eigenvalues within rounding of the real axis put on it"""
+    the reversal for a lower triangular A), else the complex Schur form, of each strongly connected part of A
+    alone (_parts_schur); for a real A, the Schur form's eigenvalues within rounding of the real axis put on it"""
     n = A.shape[0]
     p = _tri_perm(A)
     if p is not None:
         if np.array_equal(p, np.arange(n)):
             return None, np.array(A, dtype=np.complex128)
         return ("P", p), np.array(np.array(A[p])[:, p], dtype=np.complex128)
-    Q, T = _schur(A)
+    Q, T = _parts_schur(A)
     if A.dtype.kind != "c":
         i = np.arange(n)
         d = np.array(T[i, i])
@@ -824,14 +849,38 @@ def sqrtm(nargout, x):
     if nargout > 2:
         raise _err("[X, alpha, condx] = sqrtm(A) is not supported in Sagebrush.")
     A = _mat(x)
-    _square(A, "sqrtm")
-    X, singular = _sqrtm(A) if A.shape[0] else (A, False)
+    if A.shape[0] != A.shape[1]:
+        _refuse(sqrtm_not_square(*A.shape))
+    X, _ = _sqrtm(A) if A.shape[0] else (A, False)
     X = _as_input(_box(np.array(X.T)), x)
-    if singular and nargout < 2:
-        _m.warning_("Matrix is singular and may not have a square root.", "MATLAB:sqrtm:SingularMatrix")
+    residual = _sqrtm_residual(A, _mat(X))
     if nargout < 2:
+        # (the page: no warning where the residual is asked for)
+        lam, eps = _spectrum(A, x)
+        if singular(lam, len(lam), eps):
+            _m.warning_(*reversed(sqrtm_singular()))
+        elif residual_too_large(residual, len(lam), _class_eps(x)):
+            _m.warning_(*reversed(sqrtm_inaccurate(residual)))
         return X
-    return [X, _as_input(_sqrtm_residual(A, _mat(X)), x)]
+    return [X, _as_input(residual, x)]
+
+
+def _refuse(text):
+    raise _err(text[1], text[0])
+
+
+def _class_eps(x):
+    return 2.0 ** -23 if _m.class_(x) == "single" else 2.0 ** -52
+
+
+def _spectrum(A, x):
+    """A's eigenvalues, and the eps singular and on_negative_axis judge them by: 0 for a (permuted) triangular A, whose
+    diagonal is exact, else that of the class of x, the value A came from"""
+    if _tri_perm(A) is not None:
+        return np.array(np.diag(A), dtype=np.complex128), 0.0
+    if A.dtype.kind == "c":
+        return np.array(np.diag(_triangular_form(A)[1]), dtype=np.complex128), _class_eps(x)
+    return np.asarray(_eigvals(A), dtype=np.complex128).reshape(-1), _class_eps(x)
 
 
 def _sqrtm(A):
@@ -860,7 +909,8 @@ def _sqrtm_residual(A, X):
     X by the same power of 2 (exactly), so that X^2 and the norms stay in range: 3e200's is about eps"""
     if not A.size:
         return 0.0
-    big = float(np.max(np.abs(A)))
+    # (the largest real or imaginary part: the modulus of a finite number may overflow)
+    big = float(max(np.max(np.abs(A.real)), np.max(np.abs(A.imag))))
     if big == 0 or not _math.isfinite(big):
         return 0.0 if big == 0 else float("nan")
     e = _math.frexp(big)[1] // 2
@@ -928,7 +978,7 @@ def _log_dd(a, b):
     return (2 * _cmath.atanh((b - a) / (b + a)) + 2j * _math.pi * u) / (b - a)
 
 
-def _logm_tri(T, maxsqrt=100):
+def _logm_tri(T, maxsqrt):
     """log of an upper triangular T without a zero eigenvalue, by inverse scaling and squaring (after
     Al-Mohy and Higham, 2012): Bjorck-Hammarling square roots R = T^(1/2^k) until |R - I| <= 1/4 (1-norm),
     R - I's diagonal exp(log(t_ii)/2^k) - 1 directly, log(I + X)'s Taylor series times 2^k, then the
@@ -963,15 +1013,16 @@ def _logm_tri(T, maxsqrt=100):
     return L, k < maxsqrt or _norm1(R - I) <= 0.25
 
 
-def _logm(A):
+def _logm(A, maxsqrt=None):
     """(log(A) by the complex Schur form A = Q T Q^H and log(T) (_logm_tri; for a singular T, whose log is
-    infinite, by the Schur-Parlett method), whether it converged, whether an eigenvalue is on the closed
-    negative real axis)"""
+    infinite, by the Schur-Parlett method), whether it converged with at most maxsqrt square roots
+    (max_square_roots by default))"""
+    maxsqrt = max_square_roots(_EPS) if maxsqrt is None else maxsqrt
     Q, T = _triangular_form(A)
     lam = np.array(np.diag(T))
     parts = _parts_at_cut(A, lam)
     if parts:
-        return _by_parts(A, parts, _logm_part)
+        return _by_parts(A, parts, lambda P: _logm_part(P, maxsqrt), all)
     singular = np.any(lam == 0)
     oks = {}
     def log(t):
@@ -981,21 +1032,21 @@ def _logm(A):
             F, Z, ok, _t = _parlett(S, _deriv_log, _close_log, _EPS, 250)
             F = _back(Q, F, Z)
         else:
-            F, ok = _logm_tri(S)
+            F, ok = _logm_tri(S, maxsqrt)
             F = _back(Q, F)
         F = F + 1j * t * np.eye(A.shape[0]) if t else F
         oks[id(F)] = ok, F
         return F
     F, lam = _nearest(A, lam, log, lambda F: A if singular else _mat(_m.expm_(_unmat(F))), 1e-6)
     ok = oks[id(F)][0]
-    return _finish_real(F, A, not _neg_real(lam)), ok, _on_cut(lam)
+    return _finish_real(F, A, not _neg_real(lam)), ok
 
 
-def _logm_part(A):
+def _logm_part(A, maxsqrt):
     """_logm for one of A's independent parts, a triangular or well-conditioned one as logm does it"""
     if _route(A) == "eig":
-        return _mat(_fun_of_matrix(_unmat(A), np.log, "logm", cut=True)), True, _on_cut(_eigvals(A))
-    return _logm(A)
+        return _mat(_fun_of_matrix(_unmat(A), np.log, "logm", cut=True)), True
+    return _logm(A, maxsqrt)
 
 
 def logm(nargout, x):
@@ -1003,20 +1054,24 @@ def logm(nargout, x):
     if nargout > 2:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     A = _mat(x)
-    _square(A, "logm")
+    if A.shape[0] != A.shape[1]:
+        _refuse(logm_not_square(*A.shape))
     n = A.shape[0]
-    ok, cut = True, False
+    ok = True
     if n == 0:
         L = _unmat(A)
     elif _route(A) == "eig":
         L = _fun_of_matrix(x, np.log, "logm", cut=True)
-        cut = np.all(np.isfinite(A)) and _on_cut(_eigvals(A))
     else:
-        F, ok, cut = _logm(A)
+        F, ok = _logm(A)
         L = _box(np.array(F.T))
-    if cut:
-        _m.warning_("Principal matrix logarithm is not defined for A with nonpositive real eigenvalues. "
-                    "A non-principal matrix logarithm is returned.", "MATLAB:logm:nonPosRealEig")
+    lam, eps = _spectrum(A, x)
+    if singular(lam, n, eps):
+        _m.warning_(*reversed(logm_singular()))
+    elif on_negative_axis(lam, n, eps):
+        _m.warning_(*reversed(logm_negative_eigenvalue()))
+    if not ok and nargout < 2:
+        _m.warning_(*reversed(logm_too_many_roots()))
     L = _as_input(L, x)
     return L if nargout < 2 else [L, 0.0 if ok else 1.0]
 
@@ -1076,6 +1131,11 @@ def _takes_k(f):
     return False
 
 
+def _text_of(f):
+    """the text of a function handle, for a message"""
+    return f.text if type(f) is _m.Anon else "@" + f.name if type(f) is _m.Handle else "the function"
+
+
 _FUNM_OPTS = ("TolBlk", "TolTay", "MaxTerms", "MaxSqrt", "Ord", "Display")
 
 
@@ -1085,8 +1145,9 @@ def funm(nargout, x, f, options=None):
     if nargout > 2:
         raise _err("[F, exitflag, output] = funm(...) is not supported in Sagebrush.")
     A = _mat(x)
-    _square(A, "funm")
-    tol_blk, tol_tay, maxterms = 0.1, _EPS, 250
+    if A.shape[0] != A.shape[1]:
+        _refuse(funm_not_square(*A.shape))
+    tol_blk, tol_tay, maxterms, maxsqrt = 0.1, _EPS, 250, 100
     if options is not None:
         if type(options) is not _m.Struct:
             raise _err("funm: OPTIONS must be a structure.")
@@ -1102,6 +1163,8 @@ def funm(nargout, x, f, options=None):
             tol_tay = _m._real_scalar(d["TolTay"], "TolTay")
         if "MaxTerms" in d and _m._numel(d["MaxTerms"]):
             maxterms = int(_m._real_scalar(d["MaxTerms"], "MaxTerms"))
+        if "MaxSqrt" in d and _m._numel(d["MaxSqrt"]):
+            maxsqrt = int(_m._real_scalar(d["MaxSqrt"], "MaxSqrt"))
     name = None
     if type(f) is _m.Handle:
         # (the function the handle calls, resolved as a call resolves it: a
@@ -1126,8 +1189,7 @@ def funm(nargout, x, f, options=None):
         def deriv(z, k):
             z = np.asarray(z, dtype=np.complex128)
             if k and not takes_k:
-                raise _err("funm: this matrix has close eigenvalues, whose f(A) needs f's derivatives: the "
-                           "function must take a second input k and return the k-th derivative, fun(x, k).")
+                _refuse(funm_no_derivatives(_text_of(f), k))
             xs = z.reshape((-1, 1))
             real_x = not np.any(np.imag(xs))
             xv = np.real(xs) if real_x else xs
@@ -1141,7 +1203,7 @@ def funm(nargout, x, f, options=None):
     if n == 0:
         F = _as_input(_unmat(A), x)
         return F if nargout < 2 else [F, 0.0]
-    ok = True
+    ok = series = True
     i = np.arange(n)
     d = np.array(A[i, i])
     if (n > 1 or real_f) and name != "exp" and np.all(np.isfinite(d)) and np.count_nonzero(A) == np.count_nonzero(d):
@@ -1168,10 +1230,10 @@ def funm(nargout, x, f, options=None):
     elif name == "exp":
         F = _m.expm_(x)
     elif name == "log":
-        Fm, ok, _ = _logm(A)
+        Fm, ok = _logm(A, maxsqrt)
         F = _box(np.array(np.asarray(Fm).T))
     else:
-        Q, Fm, Z, ok = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms)
+        Q, Fm, Z, ok, series = _parlett_checked(A, deriv, tol_blk, tol_tay, maxterms)
         Fm = _back(Q, Fm, Z)
         if real_f:
             Fm = _finish_real(Fm, A, True)
@@ -1179,8 +1241,13 @@ def funm(nargout, x, f, options=None):
             Fm = _real_if(Fm, A.dtype.kind == "c", n)
         F = _box(np.array(np.asarray(Fm).T))
     if not ok and nargout < 2:
-        _m.warning_("funm: the result may be inaccurate: a Taylor series did not converge in %d terms, or eigenvalues "
-                    "just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help)." % maxterms)
+        if name == "log":
+            _m.warning_(*reversed(funm_too_many_roots(maxsqrt)))
+        elif series:
+            _m.warning_("funm may have lost digits: eigenvalues of A lie just over TolBlk apart, which makes a step of the "
+                        "block method ill-conditioned; a larger TolBlk in the options may help.", "Sagebrush:funm:closeBlocks")
+        else:
+            _m.warning_(*reversed(funm_taylor_not_converged(maxterms)))
     F = _as_input(F, x)
     return F if nargout < 2 else [F, 0.0 if ok else 1.0]
 
@@ -1297,6 +1364,27 @@ def _index_parts(same):
     return parts
 
 
+def _apart(A):
+    """the index sets of A's independent parts (A is block diagonal in them, up to the order), or None if it is one
+    or no entry is above 8 in size"""
+    if float(np.max(np.abs(A))) <= 8:
+        return None
+    near = [np.nonzero(r)[0].tolist() for r in np.logical_or(A != 0, A.T != 0)]
+    left, parts = set(range(len(near))), []
+    while left:
+        i = min(left)
+        left.discard(i)
+        part, k = [i], 0
+        while k < len(part):
+            for j in near[part[k]]:
+                if j in left:
+                    left.discard(j)
+                    part.append(j)
+            k += 1
+        parts.append(np.array(sorted(part), dtype=np.int64))
+    return parts if len(parts) > 1 else None
+
+
 def _parts_at_cut(A, w):
     """the index sets of A's independent parts (A is block diagonal in them, up to the order), where an eigenvalue w in
     the third quadrant makes the branch cut matter, and None if A is one part or triangular: f is then taken of each
@@ -1307,16 +1395,14 @@ def _parts_at_cut(A, w):
     return parts if len(parts) > 1 else None
 
 
-def _by_parts(A, parts, f):
+def _by_parts(A, parts, f, join=any):
     """f(A)'s tuple from those of A's independent parts: the matrix put together, the flags joined"""
     got = [f(np.array(A[p][:, p])) for p in parts]
     F = np.zeros(A.shape, dtype=np.complex128 if any(g[0].dtype.kind == "c" for g in got) else np.float64)
     for p, g in zip(parts, got):
         for a, i in enumerate(p):
             F[int(i), p] = g[0][a]
-    if len(got[0]) == 3:
-        return F, all(g[1] for g in got), any(g[2] for g in got)
-    return (F,) + tuple(any(g[k] for g in got) for k in range(1, len(got[0])))
+    return (F,) + tuple(join(g[k] for g in got) for k in range(1, len(got[0])))
 
 
 def _on_side(A, w):
@@ -1484,9 +1570,230 @@ def _frac_power(A, p, top=0.0):
         R = _mat(S)
         ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * max(sv[0], top)
     else:
-        L, ok, _ = _logm(A)
+        L, ok = _logm(A)
         R = _mat(_m.expm_(_unmat(r * L)))
         ok = ok and np.all(np.isfinite(R))
     if not ok:
         raise _err("This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.")
     return R if k == 0 else _mat(_m.mpower(_unmat(A), float(k))) @ R
+
+
+# ---- the warnings and errors of sqrtm, logm and funm, and when they are shown
+#
+# Written from public sources: MathWorks' pages sqrtm [S], logm [L] and funm [F] (www.mathworks.com/help/matlab/ref/) give
+# the situations, and print neither a text nor an identifier: both are Sagebrush's own, but for two identifiers, named
+# where they are used. The numerical rules at the end are
+# derived from the LAPACK Users' Guide [LUG] (netlib.org/lapack/lug/node93.html: a computed Schur form is that of A + E, norm(E) <= p(n) eps
+# norm(A)), Deadman, Higham and Ralha 2013, section 3 [DHR] (the square root's backward error), and Al-Mohy and Higham 2012
+# (when to stop taking roots). A text is finished: no printf format is applied to it. eps is that of the class.
+
+def _num(x):
+    """x in %.2g form, with NaN and Inf spelled as MATLAB code spells them."""
+    x = float(x)
+    if _math.isnan(x):
+        return "NaN"
+    if _math.isinf(x):
+        return "Inf" if x > 0 else "-Inf"
+    return "%.2g" % x
+
+
+def _not_square(name, rows, cols):
+    return (
+        "Sagebrush:%s:notSquare" % name,
+        "%s needs a square matrix, but A is %d-by-%d, so nothing was computed."
+        % (name, rows, cols),
+    )
+
+
+# sqrtm
+
+def sqrtm_not_square(rows, cols):
+    """Error. [S], input argument A: a square matrix."""
+    return _not_square("sqrtm", rows, cols)
+
+
+def sqrtm_singular():
+    """Warning. [S], description: a singular A might have no square root."""
+    return (
+        # (identifiers from one run in MATLAB R2026b (26.2) Update 2, 2026-12-27, made with permission for these two names only)
+        "MATLAB:sqrtm:SingularMatrix",
+        "sqrtm found an eigenvalue of A that is zero up to rounding, so a "
+        "square root might not exist; check that X*X gives A before using X.",
+    )
+
+
+def sqrtm_inaccurate(residual):
+    """Warning. residual is norm(A-X^2,1)/norm(A,1), as [S] defines it."""
+    return (
+        "Sagebrush:sqrtm:largeResidual",
+        "sqrtm returned an X whose square does not reproduce A well "
+        "(relative residual %s), so its digits should not be trusted."
+        % _num(residual),
+    )
+
+
+# logm
+
+def logm_not_square(rows, cols):
+    """Error. [L], input argument A: a square matrix."""
+    return _not_square("logm", rows, cols)
+
+
+def logm_negative_eigenvalue():
+    """Warning. [L], description: a negative real eigenvalue, so no principal
+    logarithm; a nonprincipal one is computed."""
+    return (
+        # (identifiers from one run in MATLAB R2026b (26.2) Update 2, 2026-12-27, made with permission for these two names only)
+        "MATLAB:logm:nonPosRealEig",
+        "logm found an eigenvalue of A that is, up to rounding, on the "
+        "negative real axis, so L might not be the principal logarithm.",
+    )
+
+
+def logm_singular():
+    """Warning. [L], description and tips: A is singular."""
+    return (
+        "Sagebrush:logm:singularInput",
+        "logm found an eigenvalue of A that is zero up to rounding, and a "
+        "singular matrix has no finite logarithm, so L might be meaningless.",
+    )
+
+
+def logm_too_many_roots():
+    """Warning. [L], exitflag = 1."""
+    return (
+        "Sagebrush:logm:rootLimit",
+        "logm reached its limit on repeated square roots of A, so L may have "
+        "fewer correct digits than usual.",
+    )
+
+
+# funm
+
+def funm_not_square(rows, cols):
+    """Error. [F], description: a square matrix argument A."""
+    return _not_square("funm", rows, cols)
+
+
+def funm_taylor_not_converged(max_terms):
+    """Warning. [F], exitflag = 1; max_terms is options.MaxTerms."""
+    return (
+        "Sagebrush:funm:taylorLimit",
+        "funm stopped a Taylor series after %d terms before it settled, so F "
+        "may have fewer correct digits than usual." % max_terms,
+    )
+
+
+def funm_too_many_roots(max_sqrt):
+    """Warning. [F], exitflag = 1 for @log; max_sqrt is options.MaxSqrt."""
+    return (
+        "Sagebrush:funm:rootLimit",
+        "funm reached its limit of %d square roots while computing a "
+        "logarithm, so F may have fewer correct digits than usual." % max_sqrt,
+    )
+
+
+def funm_no_derivatives(fun_name, order):
+    """Error. [F], argument fun: fun(x,k) gives the k-th derivative at x."""
+    return (
+        "Sagebrush:funm:missingDerivative",
+        "funm needs derivative number %d of %s for this matrix, but could not "
+        "get it from a call of the form fun(x,k), so F was not computed."
+        % (order, fun_name),
+    )
+
+
+# When to show them
+
+def _finite_complex(values):
+    out = [complex(v) for v in values]
+    if not all(_math.isfinite(z.real) and _math.isfinite(z.imag) for z in out):
+        raise ValueError("the real and imaginary parts must be finite")
+    return out
+
+
+def scaled_moduli(eigenvalues):
+    """The moduli, as a list of finite floats, safe to pass to singular.
+
+    If a modulus would overflow although both parts are finite, all moduli are
+    halved; that is enough, as abs(z) <= sqrt(2)*realmax < 2*realmax.
+    Otherwise they are returned as they are. A nonzero modulus never becomes
+    zero. NaN or Inf in a part raises ValueError.
+    """
+    lam = _finite_complex(eigenvalues)
+    r = [_math.hypot(z.real, z.imag) for z in lam]
+    if all(_math.isfinite(v) for v in r):
+        return r
+    return [
+        max(_math.hypot(z.real / 2, z.imag / 2), _math.ulp(0.0)) if z else 0.0
+        for z in lam
+    ]
+
+
+def singular(eigenvalue_moduli, n, eps):
+    """True if the smallest modulus is at most n*eps times the largest.
+
+    The caller may pass any of these, for the diagonal of the triangular Schur
+    factor:
+
+    - the moduli themselves, if all are finite;
+    - the moduli all scaled by one common power of two, since only their ratio
+      matters, provided no nonzero one becomes zero; scaled_moduli does this;
+    - the eigenvalues themselves, real or complex, with finite parts.
+
+    An infinite or NaN entry raises ValueError: a modulus that has already
+    overflowed can't be repaired here.
+
+    The Schur factor belongs to a matrix A + E with
+    norm(E) <= p(n)*eps*norm(A) [LUG]; p(n) = n, and the largest modulus in
+    place of norm(A), are our choices. Pass eps = 0 if A was triangular to
+    begin with: its diagonal is exact, so only a true zero counts. An empty A
+    is not singular.
+    """
+    r = scaled_moduli(eigenvalue_moduli)
+    if not r:
+        return False
+    # Fractions, so that n*eps*max neither underflows nor rounds.
+    return Fraction(min(r)) <= int(n) * Fraction(float(eps)) * Fraction(max(r))
+
+
+def on_negative_axis(eigenvalues, n, eps):
+    """True if some eigenvalue is negative real up to the tolerance of singular.
+
+    That is: real part below zero and abs(imaginary part) <= n*eps*(largest
+    modulus). Eigenvalues that are zero up to the same tolerance are left to
+    singular. eps = 0 asks for exactly negative real ones. Pass the
+    eigenvalues unscaled; any with finite parts will do, others raise
+    ValueError.
+    """
+    # Exact squares in place of moduli: no overflow, underflow or rounding.
+    lam = [(Fraction(z.real), Fraction(z.imag))
+           for z in _finite_complex(eigenvalues)]
+    squares = [x * x + y * y for x, y in lam]
+    tol2 = (int(n) * Fraction(float(eps))) ** 2 * max(squares, default=0)
+    return any(x < 0 and y * y <= tol2 < m
+               for (x, y), m in zip(lam, squares))
+
+
+def residual_too_large(relative_residual, n, eps):
+    """True if the residual exceeds min(10*n^3*eps, sqrt(eps)), or is NaN.
+
+    n^3 comes from the backward error bound (9) of [DHR]; the factor 10 and
+    the ceiling sqrt(eps), half of the digits, are our choices.
+    """
+    return not relative_residual <= min(10 * n**3 * eps, _math.sqrt(eps))
+
+
+def max_square_roots(eps):
+    """Square roots after which logm should give up: 62 double, 30 single.
+
+    The smallest k for which every number z of the class, on the principal
+    branch, has abs(log(z))/2^k <= eps. Then z^(1/2^k) is 1 to within about
+    eps, so another root tells nothing more about the eigenvalues. For funm
+    use options.MaxSqrt instead, whose default [F] gives as 100.
+    """
+    smallest = {2.0**-52: 1074, 2.0**-23: 149}  # smallest number 2^-value
+    if eps not in smallest:
+        raise ValueError("eps must be that of double or single")
+    largest_log = _math.hypot(smallest[eps] * _math.log(2), _math.pi)
+    return _math.ceil(_math.log2(largest_log / eps))

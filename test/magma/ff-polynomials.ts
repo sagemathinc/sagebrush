@@ -26,6 +26,7 @@ test("finite field vector rows and evaluation preserve the matrix algebra", () =
 test("Matrix with a ring and vector rows requires both dimensions (Magma 2.18-5)", () => {
   const error = (stmt: string, msg: string) => [stmt, `\n>> ${stmt}\n         ^\nRuntime error in 'Matrix': ${msg}\n\n`];
   const bad = (stmt: string, types: string) => error(stmt, "Bad argument types\nArgument types given: " + types);
+  const apart = (stmt: string) => [stmt, `\n>> ${stmt}\n   ^\nRuntime error in [ ... ]: No valid universe containing all elements\n\n`];
   const rows = [
     ["F := GF(5); A := Matrix(F,2,2,[1,2,3,4]);", ""],
     ["Matrix(F,2,2,[A[2],A[1]]);", "[3 4]\n[1 2]\n"],
@@ -62,14 +63,14 @@ test("Matrix with a ring and vector rows requires both dimensions (Magma 2.18-5)
     ["BaseRing(Matrix(T)); BaseRing(Matrix(0,2,T));", "Rational Field\nRational Field\n"],
     ["W := RSpace(Integers(),2);", ""],
     bad("Matrix(Integers(),[W|]);", "RngInt, SeqEnum[ModTupRngElt[RngInt]]"),
-    // Magma rejects the mixed literal itself. While Sagebrush accepts it,
-    // preserve the common ring in either order.
+    // (integral and rational vectors have no common space: Magma refuses the literal itself)
     ["u := Vector([1,2]); w := Vector(Rationals(),[1/2,1/3]);", ""],
-    ["Matrix(2,2,[u,w]);", "[  1   2]\n[1/2 1/3]\n"],
-    ["Matrix(2,2,[w,u]);", "[1/2 1/3]\n[  1   2]\n"],
-    ["Matrix(Rationals(),2,2,[u,w]);", "[  1   2]\n[1/2 1/3]\n"],
-    ["Matrix(Rationals(),2,2,[w,u]);", "[1/2 1/3]\n[  1   2]\n"],
-    ["BaseRing(Matrix(2,2,[u,C[2]])); BaseRing(Matrix([C[2],u]));", "Rational Field\nRational Field\n"],
+    apart("Matrix(2,2,[u,w]);"),
+    apart("Matrix(2,2,[w,u]);"),
+    apart("Matrix(Rationals(),2,2,[u,w]);"),
+    apart("Matrix(Rationals(),2,2,[w,u]);"),
+    apart("BaseRing(Matrix(2,2,[u,C[2]]));"),
+    apart("BaseRing(Matrix([C[2],u]));"),
   ];
   const input = rows.map(([stmt]) => stmt).join("\n") + "\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });

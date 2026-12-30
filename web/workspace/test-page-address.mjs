@@ -7,6 +7,7 @@
 import { addressOf, BROWSER_PLACE, parse, placeNames, placeOf, resolve } from "./address.ts";
 import { addressableName } from "../cloud-volume/location.ts";
 import { locations, registerLocation } from "./locations.ts";
+import { wantLines, lineView } from "../agents/page/to-line.ts";
 import * as host from "../../host/src/address.ts";
 
 let fails = 0, checks = 0;
@@ -83,6 +84,42 @@ for (const a of ["browser:/n.md", `${CLOUD}:/My files/Shared/q.txt`, "lite:/etc/
   r = resolve("sb://browser/data%3Ax", [B]);
   ok(r.shown === "browser:/data:x" && r.path === "/data:x", "…another colon in a link's name is fine", r.shown);
   ok(addressOf(C1, "trash:abc") === null && addressOf(C1, "Trash/x") === null, "addressOf a path that isn't absolute (a Trash path) is null, never the volume's root");
+}
+
+// No view was ready in time. The next view must not even be asked where to draw a mark.
+{
+  const later = globalThis.setTimeout, now = Date.now, start = now(), timers = [];
+  try {
+    globalThis.setTimeout = (f, ms) => { timers.push({ f, ms }); };
+    for (let i = 0; i < 50; i++) {
+      const path = `/note${i}.md`, v = lineView("chat", "machine:m1", path, () => null);
+      wantLines("chat", "machine:m1", path, [2, 2]);
+      v.off();
+    }
+    Date.now = () => start + 20500;
+    for (const { f, ms } of timers) if (ms <= 20500) f();
+    let asked = 0;
+    for (let i = 0; i < 50; i++) {
+      const v = lineView("chat", "machine:m1", `/note${i}.md`, () => { asked++; return null; });
+      v.drawn();
+      v.off();
+    }
+    ok(!asked, "unclaimed lines expire after 20 seconds without a view", asked);
+  } finally {
+    globalThis.setTimeout = later;
+    Date.now = now;
+  }
+}
+
+// ---- an address already read (parse) resolves as it is, or is refused as its text form is: never to another file
+for (const l of ["sb://browser/x%3A1", "sb://browser/x%20", "sb://lite/~/x%3A1-3"]) throws(() => resolve(parse(l), all), /ends like a line reference/, `resolve(parse(${l})): refused`);
+for (const l of ["browser:/a:b.txt", "browser:/n.md:3-5", "lite:~/x.py:7", "sb://browser/%7E/x"]) { const p = parse(l), x = resolve(p, all); ok(x.a.path === p.path && JSON.stringify(x.a.lines) === JSON.stringify(p.lines), `resolve(parse(${l})): the same`, x); }
+// ---- a machine's path as its home folder has it, in its chips too, also where that is the root
+{
+  const { fromHome } = await import("./address.ts"), { folderText, shownAddress } = await import("../agents/chips.ts");
+  ok(fromHome("/a/x", "/") === "~/a/x" && fromHome("/", "/") === "~" && fromHome("~/x", "/") === "~/x" && fromHome("/a/x", "/a") === "~/x" && fromHome("/ab/x", "/a") === "/ab/x" && fromHome("/a/x", null) === "/a/x", "a path from its home folder, also where that is the root");
+  const a = parse("lab:/proj/x:3"), P = (h) => ({ home: () => h });
+  ok(shownAddress(a, P("/")) === "lab:~/proj/x:3" && folderText(a, P("/")) === "~/proj" && shownAddress(a, P(null)) === "lab:/proj/x:3" && folderText(a, P(null)) === "/proj", "…a chip of it", [shownAddress(a, P("/")), folderText(a, P("/"))]);
 }
 
 console.log(`\n${checks - fails}/${checks} passed`);

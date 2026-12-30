@@ -35,13 +35,28 @@
 //     sign-in no turn waits for any more (Stop) is given up, so the other agent's takes the terminal, in either order;
 //   - Clear while a turn's process starts, that turn finishing there: the next message is a new session or thread;
 //   - a Codex turn with no model or thinking level reports the thread's own (Codex keeps a turn's overrides);
+//   - a sign-in taken out of this browser (forget): from the account's disk, by the tab that has it, whichever is asked; Linux
+//     started for it where none runs, and not where there's no disk; not while that agent works, in any tab; the other
+//     agent's turn goes on; the next message asks for the sign-in again; its script, in a real shell: the program's
+//     processes ended, its files gone, everything else left;
+//   - one Linux in a browser: a second tab starts none, on a copy neither; asked to leave, it writes its disk, ends itself and
+//     lets go of it, in that order; a disk that can't be written ends nothing; two tabs at the same moment: one gets it;
+//   - all of Linux taken out: every account's disk, also with nobody signed in or while Linux starts, every tab's Linux ended
+//     first; a tab that doesn't let go: said, and nothing removed; the next message starts Linux anew;
+//   - Linux's memory: a size for the device, 384 MB on a phone and 512 at least elsewhere, or the one the person chose, one of those offered and no other;
+//     the page told what it was asked for and what it has;
+//   - a program's file is asked for in pieces as Linux reads it, each checked for its length and none kept; a lost connection,
+//     silence, an error or a lapsed session goes on at the byte it stopped at; a refusal ends it, in words;
+//   - a new disk is kept in the browser's file storage, one already in IndexedDB opened there, IndexedDB used where there's no file
+//     storage; a disk that can't be opened just now is never replaced by an empty one, nor shown as one in a second tab;
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { browserCall } from "../../test-deadline.mjs";
 import worker from "./src/dev.ts";
 import production from "./src/prod.ts";
 import { DEPLOYMENTS } from "./deployments.ts";
@@ -55,6 +70,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = randomBytes(32);
 
 // ---- the stand-ins under /linux/assets/: the SDK (a fake kernel and guest), xterm and its web links addon
+const SURFACE = JSON.parse(readFileSync(new URL("./sdk-surface.json", import.meta.url), "utf8"));
 const FAKE_SDK = String.raw`
 const enc = new TextEncoder(), dec = new TextDecoder();
 const commands = new Map();
@@ -62,14 +78,18 @@ const commands = new Map();
 //  terminal's shells; claude, codex: each chat's latest process, to finish a turn from the test)
 //  codexTurns: each turn/start Codex got (its thread, text and overrides); threads: each Codex thread's model and effort,
 //  which a turn's overrides change for its next turns, as Codex keeps them)
-const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0 };
+const F = globalThis.__fake = { commands, spawns: [], prompts: [], got: [], kills: 0, live: 0, ptys: [], claude: {}, codex: {}, codexPrompts: [], codexTurns: [], codexInputs: [], blocks: [], threads: {}, threadNo: 0, runs: [] };
+// (a message's own words: what the frame says after them of what the agent runs as goes to F.runs)
+const said = (whole) => { const text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, ""); if (text !== whole) F.runs.push({ text, says: whole.slice(text.length).trim() }); return text; };
 // (Codex's model catalog, as codex debug models prints it: alpha the default)
 const CATALOG = { models: [
   { slug: "alpha", display_name: "Alpha", visibility: "list", priority: 1, is_default: true, default_reasoning_level: "medium", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
   { slug: "beta", display_name: "Beta", visibility: "list", priority: 2, default_reasoning_level: "low", supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }] },
 ] };
 export async function checkSupport() { return { ok: true, problems: [] }; }
-export class MemoryFs { writeFile() {} }
+export const autoMemoryMiB = () => ({ mib: globalThis.__deviceMiB ?? 2048, why: "auto" });
+export class FsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+F.mounts = [];
 function stream() { let c; const s = new ReadableStream({ start(x) { c = x; } }); return { s, c }; }
 /** A session with one of the frame's MCP commands, as the guest runs it: JSON-RPC lines both ways. */
 F.mcp = (name, args = [], env = {}) => {
@@ -94,8 +114,8 @@ function fakeClaude(args, idx) {
   F.claude[chat] = { flush() { for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } }); } };
   async function onUser(content) {
     // (words alone, or blocks: the pictures, each after its label, then the words)
-    const text = typeof content === "string" ? content : content.at(-1).text;
-    if (typeof content !== "string") F.blocks.push(content);
+    const text = said(typeof content === "string" ? content : content.at(-1).text);
+    if (typeof content !== "string") F.blocks.push([...content.slice(0, -1), { type: "text", text }]);
     // (a line its stdin doesn't take)
     if (text === "unwritable") throw new Error("stdin closed");
     F.prompts.push(text);
@@ -115,8 +135,14 @@ function fakeClaude(args, idx) {
     for (; waiting > 0; waiting--) send({ type: "result", usage: { input_tokens: 1, output_tokens: 1 } });
     send({ type: "result", usage: { input_tokens: 3, output_tokens: 5 } });
   }
-  const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onUser(JSON.parse(l).message.content); } });
-  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
+  // (what the frame asks of the program itself: what it runs on, and what its session used)
+  const effort = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : "medium";
+  const onLine = (m) => {
+    if (m.type !== "control_request") return onUser(m.message.content);
+    send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
+  };
+  const stdin = new WritableStream({ async write(chunk) { if (globalThis.__mute) return; for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
+  return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } });
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
 function fakeCodex(chat) {
@@ -126,7 +152,7 @@ function fakeCodex(chat) {
   let thread = null;
   const me = F.codex[chat] = { end(status, message) { send({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: thread, turn: { id: cur, status, error: message ? { message } : null } } }); } };
   function onMsg(m) {
-    if (m.id === undefined || !m.method) return;
+    if (m.id === undefined || !m.method || globalThis.__mute === true || globalThis.__mute === m.method) return;
     const reply = (result) => send({ jsonrpc: "2.0", id: m.id, result });
     if (m.method === "initialize") reply({});
     else if (m.method === "thread/start" || (m.method === "thread/resume" && F.threads[m.params.threadId])) {
@@ -135,8 +161,8 @@ function fakeCodex(chat) {
       reply({ thread: { id: thread }, model: th.model, reasoningEffort: th.effort });
     } else if (m.method === "thread/resume") send({ jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no such thread" } });
     else if (m.method === "turn/start") {
-      F.codexInputs.push(m.params.input);
-      const text = m.params.input.at(-1).text, th = F.threads[m.params.threadId];
+      const text = said(m.params.input.at(-1).text), th = F.threads[m.params.threadId];
+      F.codexInputs.push([...m.params.input.slice(0, -1), { type: "text", text }]);
       if (m.params.model) th.model = m.params.model;
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
@@ -150,52 +176,121 @@ function fakeCodex(chat) {
     else send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "no" } });
   }
   const stdin = new WritableStream({ write(chunk) { buf += dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onMsg(JSON.parse(l)); } } });
-  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } };
+  return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } });
 }
 // (an agent signed in unless the test lists it in globalThis.__signedOut)
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
 // (the kernel's worker, started as the SDK starts it: from a blob: URL of its text; dial: one connection to the address the
-//  kernel was given, or another one; its events come back to F.net)
-const WORKER = "let ws; onmessage = ({ data: m }) => { if (m.send) return ws.send(new TextEncoder().encode(m.send)); if (m.close) return ws.close(); const n = m.n; ws = new WebSocket(m.url); ws.binaryType = 'arraybuffer'; ws.onopen = () => postMessage({ n, open: ws.readyState }); ws.onmessage = (e) => postMessage({ n, got: new TextDecoder().decode(e.data) }); ws.onclose = (e) => postMessage({ n, closed: e.code, state: ws.readyState }); };";
+//  kernel was given, or another one; its events come back to F.net. at: what the guest does as soon as it is open (a
+//  text to send, or one of what guest() "does"), before that ("early..."), or at an error ("error: ..."))
+const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
+// (the disks as the SDK keeps them: a database in IndexedDB, or a folder in the browser's file storage)
+export async function dataDiskInfo({ name, backend }) {
+  if (backend === "idb") { if (globalThis.__noInfo) throw new Error("no answer"); const exists = (await indexedDB.databases()).some((d) => d.name === "kwdisk:" + name + "-v1"); return { backend, exists, complete: exists && !globalThis.__half }; }
+  try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).getDirectoryHandle(name + "-v1"); return { backend, exists: true, complete: true }; } catch { return { backend, exists: false }; }
+}
+export const opfsAvailable = async () => !globalThis.__noFiles;
+// (one that can't be opened, or not written: the SDK throws nothing, and Linux runs on an empty disk in memory. Its state says so,
+//  while sync() says true: so did 0.3.0-261211-8c60aa6 in Chrome with the storage full, refused to its worker, or held by another)
+const refused = (backend) => globalThis.__otherVersion ? 'the saved data disk is "x", this page expects "y"; it was left untouched' : (backend === "opfs" ? globalThis.__noWorkerFiles : globalThis.__noWorkerIdb) ? "refused" : "";
+async function openDisk({ name, mode, backend }) {
+  if (mode !== "persistent") throw new Error("only a disk that is kept");
+  if (refused(backend)) return null;
+  if (backend === "opfs") {
+    await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk", { create: true })).getDirectoryHandle(name + "-v1", { create: true });
+    return null;
+  }
+  return new Promise((r) => { const q = indexedDB.open("kwdisk:" + name + "-v1", 1); q.onupgradeneeded = () => q.result.createObjectStore("blocks"); q.onsuccess = () => { const db = q.result; db.onversionchange = () => db.close(); r(db); }; });
+}
+// (nothing the SDK itself doesn't have, by sdk-surface.json: asked for, also with "?.", it's an error, and kept for the test)
+const SURFACE = ${JSON.stringify(SURFACE)};
+const held = (what, has) => new Proxy(has, { get(t, k) {
+  if (typeof k === "string" && k !== "then" && !(SURFACE[what].includes(k) && k in t)) { const w = what + "." + k; localStorage.setItem("test-missing", (localStorage.getItem("test-missing") ?? "") + " " + w); throw new Error("the SDK has no " + w); }
+  return t[k];
+} });
 export async function createKernel(opts) {
+  F.kernels = (F.kernels ?? 0) + 1;
+  const nth = F.kernels;
   // (a start the test holds back until it says)
   if (globalThis.__holdKernel) await globalThis.__holdKernel;
   F.opts = JSON.parse(JSON.stringify(opts));
+  const db = await openDisk(opts.disks[0]), why = refused(opts.disks[0].backend);
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
     w.onmessage = (e) => F.net.push(e.data);
-    F.dial = (to = opts.net.backend.servers[0]) => { w.postMessage({ n: ++F.dials, url: to }); return F.dials; };
+    F.dial = (to, at) => { w.postMessage({ n: ++F.dials, url: to ?? opts.net.backend.servers[0], at }); return F.dials; };
     F.tell = (m) => w.postMessage(m);
   }
-  return {
-    async exec(cmd, args = []) {
+  return held("kernel", {
+    memoryMiB: globalThis.__gives ?? opts.memoryMiB,
+    disks: [{ index: 0, kind: "data", persistent: !why, ...(why ? { notice: why + "; this tab's /data is a fresh disk in memory (changes are not saved)" } : { backend: opts.disks[0].backend }) }],
+    async exec(cmd, args = [], o = {}) {
       const s = [cmd, ...args].join(" ");
+      // (the loop that writes to the disk: it runs for as long as Linux does)
+      // (what a disk is looked at for: the first thing of somebody's in its home, "" for none)
+      if (s.includes("-print -quit")) { F.looks = (F.looks ?? 0) + 1; if (globalThis.__noLook) throw new Error("no answer"); return { exitCode: 0, stdout: globalThis.__onDisk ?? "", stderr: "" }; }
+      if (s.includes("nr_dirty")) { (F.savers ??= []).push(o.user ?? "user"); return new Promise(() => {}); }
+      // (whether the agent's site answers: not while the test has the connection cut, until a new one is made)
+      if (cmd === "curl") { (F.asks ??= []).push(args.at(-1)); if (globalThis.__cut > 0) { globalThis.__cut--; return { exitCode: 28, stdout: "", stderr: "" }; } return { exitCode: 0, stdout: "", stderr: "" }; }
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
+      // (Claude Code not there yet)
+      if (globalThis.__newClaude && s.includes("test -x ~/.local/share/claude")) return { exitCode: 1, stdout: "", stderr: "" };
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
+      if (s.includes("its()")) {
+        if (globalThis.__forgetFails) return { exitCode: 3, stdout: "", stderr: "still there" };
+        const id = s.includes(".codex/auth.json") ? "codex" : "claude";
+        (F.forgot ??= []).push(id + (F.live ? " while one runs" : "")); (globalThis.__signedOut ??= []).push(id);
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }
+      if (globalThis.__deaf && s.includes(".claude/.credentials.json")) return new Promise(() => {});
       if (s.includes(".claude/.credentials.json")) return signedIn("claude");
       if (s.includes(".codex/auth.json")) return signedIn("codex");
+      // (Codex not there yet: its install reads the mounted file from start to end, as cp does, and what it read is summed up)
+      if (globalThis.__fresh && s.includes("test -x ~/.local/lib/codex-")) return { exitCode: 1, stdout: "", stderr: "" };
+      if (globalThis.__copies && s.includes("/codex.tgz ~/.cache")) return new Promise((_, no) => o.signal.addEventListener("abort", () => { F.cut = true; no(new Error("aborted")); }));
+      if (globalThis.__fresh && s.includes("/codex.tgz ~/.cache")) {
+        const { fs, o } = F.mounts.findLast((m) => m.at === "/opt/sb-provided/codex"), f = await fs.open("/codex.tgz", {}), size = (await fs.getattr("/codex.tgz")).size, got = F.read = { size, ro: o.readOnly, n: 0, wrong: 0 };
+        try {
+          while (got.n < size) { const b = await f.read(got.n, 1 << 20); if (!b.length) break; for (let i = 0; i < b.length; i += 997) if (b[i] !== (((got.n + i) * 7 + ((got.n + i) >>> 12)) & 255)) got.wrong++; got.n += b.length; }
+          got.back = await f.read(0, 10).then(() => "read", (e) => e.code);
+          if (globalThis.__unpacks) await new Promise((r) => setTimeout(r, globalThis.__unpacks));
+        } catch (e) { got.code = e.code; return { exitCode: 1, stdout: "", stderr: "cp: error reading: Input/output error" }; }
+        return { exitCode: 0, stdout: "codex-cli 0.177.4\n", stderr: "" };
+      }
       if (s.includes("codex debug models")) return { exitCode: 0, stdout: JSON.stringify(CATALOG), stderr: "" };
       return { exitCode: 0, stdout: "", stderr: "" };
     },
     async spawn(cmd, args, o) {
-      F.spawns.push({ cmd, args, pty: o?.pty });
+      F.spawns.push({ cmd, args, pty: o?.pty, kernel: nth, ended: !!F.stopped });
       const idx = F.spawns.length - 1;
       // (a Claude Code start the test holds back until it says)
       if (cmd.endsWith("/.local/bin/claude")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeClaude(args, idx); }
       if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeCodex(o.env.SB_CHAT); }
-      const rec = { cmd: String(args[1] ?? ""), killed: false };
+      const rec = { cmd: String(args[1] ?? ""), killed: false }, heard = (b) => { rec.got = (rec.got ?? "") + (typeof b === "string" ? b : dec.decode(b)); };
       F.ptys.push(rec);
-      return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
+      // (Claude Code's own sign-in: a link for this login alone, and a code that fits it only)
+      if (rec.cmd === "claude auth login --claudeai") {
+        const { s: output, c } = stream(), state = rec.state = "login-" + F.ptys.length + "-0123456789", say = (t) => c.enqueue(enc.encode(t));
+        const u = globalThis.__link ?? "https://claude.ai/oauth/authorize?code=true&state=" + state;
+        say("Opening browser to sign in…\n"); setTimeout(() => say("If the browser didn't open, visit:\n\x1b]8;;" + u + "\x07" + u + "\x1b]8;;\x07\nPaste code here if prompted > "), 50);
+        return held("pty", { output, async write(b) {
+          heard(b); say(rec.got);
+          if (!rec.got.endsWith("\r")) return;
+          if (rec.got === "code-0123456789#" + state + "\r") globalThis.__signedOut = globalThis.__signedOut.filter((x) => x !== "claude"); else say(globalThis.__breaks ? "Couldn't log in: Couldn't get an answer from the sign-in service (ECONNREFUSED).\r\nCheck your internet connection, then try again." : "Couldn't log in: That code wasn't accepted.");
+          c.close();
+        }, resize() {}, kill() { rec.killed = true; } });
+      }
+      return held("pty", { output: new ReadableStream(), async write(b) { heard(b); }, resize() {}, kill() { rec.killed = true; } });
     },
-    async addCommand(name, h) { commands.set(name, h); },
-    async mount() { return { unmount: async () => {} }; },
-    async sync() { return true; },
-    close() { F.closed = true; },
-  };
+    async addCommand(name, h) { if (globalThis.__noCommand) throw new Error("no room for a command"); commands.set(name, h); },
+    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return held("mount", { unmount: async () => {} }); },
+    async sync() { F.syncs = (F.syncs ?? 0) + 1; if (globalThis.__holdSync) await globalThis.__holdSync; if (globalThis.__syncThrows) throw new Error("not written"); return F.syncs !== globalThis.__noSync; },
+    async stop() { F.stops = (F.stops ?? 0) + 1; if (globalThis.__noStop) throw new Error("no answer"); if (globalThis.__holdStop) await globalThis.__holdStop; F.stopped = true; db?.close(); return { code: 0 }; },
+  });
 }
 `;
-const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } }`;
+const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write(b) { if (typeof b === "string") globalThis.__wrote = (globalThis.__wrote ?? "") + b; } loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } dispose() {} }`;
 const FAKE_LINKS = `export class WebLinksAddon {}`;
 const STANDINS = {
   "unkernel-0.3.0-261211-8c60aa6/web.mjs": ["text/javascript", FAKE_SDK],
@@ -223,9 +318,10 @@ __h.frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups 
 document.body.append(__h.frame);
 __h.connect = () => {
   const ch = new MessageChannel();
-  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); };
+  ch.port1.onmessage = (e) => { __h.log.push(e.data); if (e.data.call && __h.answer) ch.port1.postMessage({ result: { id: e.data.call.id, ...__h.answer(e.data.call) } }); if (e.data.call) __h.calls.push(e.data.call); if (e.data.file && __h.file) { const a = __h.file(e.data.file); if (a) ch.port1.postMessage({ filed: { id: e.data.file.id, ...a } }); } };
   __h.frame.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]);
   __h.port = ch.port1;
+  if (__h.cloud) ch.port1.postMessage({ mount: { on: true } });
 };
 // (a window of the app origin that isn't the frame's parent)
 __h.sibling = Object.assign(document.createElement("iframe"), { src: "/sibling" });
@@ -234,16 +330,17 @@ document.body.append(__h.sibling);
 // (the site's token route: the tokens made so far, and what it answers)
 const site = { made: 0, answer: (a) => a };
 // (the relay: each connection's address and subprotocols, in order; what it does with the next ones, "take" (its first
-//  packet, then every message sent back) or a code to close with before that)
+//  packet, then every message sent back) a code to close with before that, "refuse" (HTTP 503, no WebSocket), or "wait" (its first packet 1.5 s later))
 const relay = { got: [], open: [], next: [], always: null };
 const relayServer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req, server) {
   const u = new URL(req.url), offered = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   relay.got.push({ url: u.pathname + u.search, offered, origin: req.headers.get("origin") });
   const act = relay.next.shift() ?? relay.always ?? "take";
+  if (act === "refuse") return new Response("busy", { status: 503 });
   if (server.upgrade(req, { data: { act }, headers: offered.includes("sagebrush-wisp.v1") ? { "sec-websocket-protocol": "sagebrush-wisp.v1" } : {} })) return;
   return new Response("no", { status: 400 });
 }, websocket: {
-  open(ws) { if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
+  open(ws) { if (ws.data.act === "wait") setTimeout(() => ws.send(new TextEncoder().encode("first")), 1500); else if (ws.data.act === "take") { relay.open.push(ws); ws.send(new TextEncoder().encode("first")); } else ws.close(ws.data.act); },
   message(ws, m) { ws.send(m); },
 } });
 const RELAY = `ws://localhost:${relayServer.port}`;
@@ -264,11 +361,30 @@ APP = `http://localhost:${app.port}`;
 const env = { APP_ORIGIN: APP, RELAY_ORIGIN: RELAY, LINUX_ASSET_HMAC: KEY.toString("base64"), LINUX_ASSETS: { head: async () => null, get: async () => null } };
 // (which deployment's Worker answers: DEV's, but where production's is tried)
 let serving = worker;
+// (Codex's file: its listed size, each byte known by its place; and one trouble at a time, as `trouble` says)
+const TGZ = 158903045, pieces = [];
+const bytes = (from, to) => { const b = new Uint8Array(to - from); for (let i = 0; i < b.length; i++) b[i] = ((from + i) * 7 + ((from + i) >>> 12)) & 255; return b; };
+let trouble = null;
+function tarball(req) {
+  const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.get("range") ?? ""), at = Number(m?.[1]), to = Number(m?.[2]) + 1;
+  pieces.push([at, to]);
+  const t = trouble?.(at, to, pieces.length) ?? {};
+  if (t.status) return new Response("no", { status: t.status });
+  // (32 KiB at a time, for longer than the test's limit; then the rest)
+  if (t.slow) { let n = 0; return new Response(new ReadableStream({ async pull(c) { const from = at + n * 32768, end = n++ < 16 ? from + 32768 : to; if (n > 1) await sleep(300); c.enqueue(bytes(from, end)); if (end === to) c.close(); } }), { status: 206, headers: { "content-type": "application/gzip", ...ISO } }); }
+  const b = new Uint8Array((t.more ?? 0) + to - at);
+  for (let i = 0; i < b.length; i++) b[i] = ((at + i) * 7 + ((at + i) >>> 12)) & 255;
+  const headers = { "content-type": "application/gzip", "content-range": `bytes ${at}-${to - 1}/${TGZ}`, ...ISO };
+  if (t.cut === undefined) return new Response(b, { status: 206, headers });
+  // (part of it, and then nothing more, or the end)
+  return new Response(new ReadableStream({ start(c) { c.enqueue(b.slice(0, t.cut)); if (!t.quiet) c.close(); } }), { status: 206, headers });
+}
 const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const u = new URL(req.url);
   if (u.pathname === "/linux/session") order.push("session");
   if (u.pathname.startsWith("/linux/assets/")) {
     const s = STANDINS[u.pathname.slice("/linux/assets/".length)];
+    if (u.pathname === "/linux/assets/agents/codex-0.177.4-linux-arm64.tgz") return tarball(req);
     order.push("asset");
     return s ? new Response(s[1], { headers: { "content-type": s[0], ...ISO } }) : new Response("no", { status: 404 });
   }
@@ -304,7 +420,7 @@ try {
     if (m.method === "Runtime.executionContextCreated" && m.params.context.auxData?.isDefault) contexts.set(m.params.context.auxData.frameId, { contextId: m.params.context.id, sessionId: m.sessionId });
     if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.enable", {}, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
-  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const send = (method, params = {}, sessionId) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); return () => waiting.delete(id); });
   const evalIn = async (where, expression) => {
     if (where === undefined) throw new Error("no such frame");
     const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...(where?.contextId ? { contextId: where.contextId } : {}) }, where?.sessionId);
@@ -386,12 +502,19 @@ try {
     "{ turn: { id: 9, chat: 'c9', agent: 'bash', model: '', effort: '', prompt: 'hi' } }", "{ turn: { id: 9, chat: 'c9', agent: 'claude', model: '$(rm -rf ~)', effort: '', prompt: 'hi' } }",
     "{ result: { id: 1, content: [{ type: 'html', text: '<b>' }] } }", "{ terminal: { cmd: 'sh' } }", "{ steer: { turn: 1, text: 'x'.repeat((1 << 20) + 1) } }",
     // (values a string check by coercion would let through: an agent as a one-element array, a tool named null)
-    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }"]) {
+    "{ turn: { id: 9, chat: 'c9', agent: ['codex'], model: '', effort: '', prompt: 'hi' } }", "{ grant: { tools: [{ name: null, description: '', inputSchema: {} }], instructions: '' } }",
+    // (a look: colours alone, each exactly one, under xterm's own names)
+    // (a size of Linux's memory: one of those offered, or 0)
+    ...["{ mib: 4096 }", "{ mib: 511 }", "{ mib: '512' }", "{ mib: [512] }", "{ mib: null }", "{ mib: -1 }", "{ mib: Infinity }", "{}", "{ mib: 512, x: 1 }"].map((m) => `{ memory: ${m} }`),
+    ...["{ light: 1, colors: C }", "{ light: true }", "{ light: true, colors: C, css: 'x' }", "{ light: true, colors: { ...C, background: 'url(https://x.example/)' } }", "{ light: true, colors: { ...C, foreground: '#fff; }' } }", "{ light: true, colors: { ...C, fontFamily: '#123456' } }", "{ light: true, colors: { background: '#ffffff' } }", "{ light: true, colors: ['#ffffff'] }"]
+      .map((l) => `{ look: ${l.replaceAll("C", "{ background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' }")} }`)]) {
     await ev(`__h.port.postMessage(${bad})`);
   }
-  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 17}`), 3000);
-  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 17, "17 malformed messages: 17 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
+  await until(() => ev(`__h.log.filter((m) => m.refused).length >= ${refusedBefore + 34}`), 3000);
+  ok((await ev("__h.log.filter((m) => m.refused).length")) === refusedBefore + 34, "34 malformed messages: 34 refusals (an agent ['codex'] and a tool named null among them)", await ev("JSON.stringify(__h.log.filter((m) => m.refused))"));
   ok((await ev("__h.log.some((m) => m.event)")) === false && (await evalIn(F, "globalThis.__fake?.spawns?.length ?? 0")) === 0, "  ...and none acted on: no turn, no process");
+  const drawn = `(() => { const s = getComputedStyle(document.body); return [s.backgroundColor, s.color, getComputedStyle(document.getElementById("head")).display].join(" "); })()`;
+  ok((await evalIn(F, drawn)) === "rgb(14, 17, 22) rgb(230, 237, 243) flex" && !(await ev("__h.log.some((m) => m.dressed)")), "  ...nor a look: with none it has its own colours and head", await evalIn(F, drawn));
 
   // ---- a message's pictures: the port's rules again, in the frame
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", JPG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD";
@@ -430,6 +553,8 @@ try {
   ok(/reaches only your own service; every other address is refused/.test(told) && !/PyPI/.test(told), "its instructions say what this Linux reaches: its own service only");
   const opts = JSON.parse(await evalIn(F, "JSON.stringify(__fake.opts)"));
   ok(JSON.stringify(opts.net?.backend) === JSON.stringify({ kind: "wisp", servers: ["wss://relay.invalid/"] }) && opts.gpu === false && opts.gl === false && /^sb-agents-[0-9a-f]{16}$/.test(opts.disks?.[0]?.name), "the kernel: its one network address a placeholder, with no token in it (it prints its address in the console); no GPU, its own disk", opts);
+  const mem = async () => (await ev("JSON.stringify(__h.log.filter((m) => m.memory).map((m) => m.memory))"));
+  ok(opts.memoryMiB === 2048 && (await mem()) === JSON.stringify([{ sizes: [512, 1024, 2048], asked: 0, runs: null }, { sizes: [512, 1024, 2048], asked: 0, runs: 2048 }]) && await ev("__h.log.findIndex((m) => m.memory) < __h.log.findIndex((m) => m.ready)"), "Linux's memory: the device's own size (a computer's), and the page is told the sizes offered, before ready, and what it runs with", [opts.memoryMiB, await mem()]);
   ok(await evalIn(F, "[...__fake.commands.keys()].join()") === "sagebrush-mcp-claude,sagebrush-mcp-codex", "two MCP commands in the guest, one per agent");
   ok((await ev("__h.log.filter((m) => m.status).length")) > 0 && (await ev("__h.log.some((m) => m.steerable?.turn === 1 && m.steerable.on) && __h.log.some((m) => m.steerable?.turn === 1 && !m.steerable.on)")), "status lines, and steerable on, then off when the turn ended");
 
@@ -501,7 +626,7 @@ try {
   ok(await until(() => finished(50, "completed")), "a turn asking for thinking level minimal: completed");
   const info50 = JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.event?.turn === 50 && m.event.draft.type === 'turn_info').map((m) => m.event.draft))"));
   const a50 = JSON.parse(await evalIn(F, "JSON.stringify(__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args)"));
-  ok(info50.length === 1 && !("effort" in info50[0]) && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn doesn't report it", { info50, effort: a50.includes("--effort") });
+  ok(!("effort" in info50[0]) && info50.length === 2 && info50[1].effort === "medium" && !a50.includes("--effort"), "  ...minimal isn't on Claude Code's command line, and the turn reports the level Claude Code says it runs at", { info50, effort: a50.includes("--effort") });
 
   // ---- Clear while a resumed Claude Code is still starting: the next message goes to a fresh session
   await turn(51, "k1", "high", "hello");
@@ -538,6 +663,10 @@ try {
   const sessionOf = (text) => evalIn(F, `JSON.stringify((() => { const g = __fake.got.findLast((x) => x.text === ${JSON.stringify(text)}); if (!g) return null; const a = __fake.spawns[g.p].args; const k = a.includes("--session-id") ? "--session-id" : "--resume"; return { p: g.p, flag: k, id: a[a.indexOf(k) + 1] }; })())`).then(JSON.parse);
   const s55 = await sessionOf("before clear"), s56 = await sessionOf("after the clear");
   ok(!!s55 && !!s56 && s56.p !== s55.p && s56.flag === "--session-id" && s56.id !== s55.id, "  ...it went to a new session (--session-id), not the one the cleared turn ran in", { s55, s56 });
+
+  // ---- a message Claude Code's stdin doesn't take: the turn fails, never said to take a steer (which says the message was had)
+  await turn(57, "s0", "", "unwritable");
+  ok(await until(() => finished(57, "error")) && !(await steerOn(57)), "a message Claude Code's stdin refused: the turn fails, and the message isn't said to be had");
 
   // ---- a steer Claude Code's stdin doesn't take: said lost; the turn ends with its prompt's result
   await turn(54, "s1", "", "wait");
@@ -611,8 +740,16 @@ try {
   ok(await until(() => finished(75, "completed"), 5000), "  ...then one with neither, on the same thread: completed");
   const i74 = await infoOf(74), i75 = await infoOf(75);
   const sent75 = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexTurns.findLast((x) => x.text === 'again') ?? null)"));
-  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === null && sent75?.effort === null && i75.length === 1 && i75[0].model === "beta" && i75[0].effort === "high",
-    "  ...no overrides sent, and it reports what the thread keeps (beta, high), not the catalog's default (alpha, medium)", { i74, i75, sent75 });
+  ok(i74.length === 1 && i74[0].model === "beta" && i74[0].effort === "high" && sent75?.model === "alpha" && sent75?.effort === "medium" && i75.length === 1 && i75[0].model === "alpha" && i75[0].effort === "medium",
+    "  ...it goes back to what Codex runs by default, as the menu says (alpha, medium), not on what the thread kept (beta, high)", { i74, i75, sent75 });
+  // ---- what an agent is told it runs as: with its first message, and after a change; not with each
+  const runs = async (text) => (JSON.parse(await evalIn(G, "JSON.stringify(__fake.runs)")).findLast((x) => x.text === text) ?? {}).says;
+  ok(await runs("hello") === "---\n[You run as Beta (beta), thinking level high.]" && await runs("again") === "---\n[You now run as Alpha (alpha), thinking level medium.]", "  ...and is told each time it's another", [await runs("hello"), await runs("again")]);
+  await codexTurn(740, "m1", "", "", "and again");
+  ok(await until(() => finished(740, "completed"), 5000) && await runs("and again") === undefined, "  ...and not when it's the same");
+  await turn(741, "m2", "high", "claude here"); await until(() => finished(741, "completed"), 5000);
+  await turn(742, "m2", "high", "claude there");
+  ok(await until(() => finished(742, "completed"), 5000) && await runs("claude here") === "---\n[You run as Opus 5.6 (claude-opus-5-6), thinking level high.]" && await runs("claude there") === undefined, "Claude Code is told the same way, once", await runs("claude here"));
 
   // ---- pictures given to Codex: a turn's, a steer's, and a refused steer's in the follow-up turn it goes in
   await ev(`__h.port.postMessage({ turn: { id: 78, chat: "p2", agent: "codex", model: "", effort: "", prompt: "wait", pictures: ${JSON.stringify([pic(1)])} } })`);
@@ -666,24 +803,251 @@ try {
     ok(await until(() => finished(82, "completed"), 10000), `  ...${first} signed in: the retry runs`);
   }
 
+  // ---- on a touch screen: Claude Code's sign-in is a card, its link and a field for the code
+  {
+    /** A page with the frame ready, on a touch screen; `fresh`: Claude Code isn't installed yet. */
+    const phone = async (before = "") => {
+      contexts.clear();
+      await send("Page.navigate", { url: APP + "/agents/" });
+      await until(() => ev("__h.hello.length > 0"));
+      const X = await frameOf("/linux/frame");
+      await evalIn(X, `(() => { const mm = matchMedia.bind(globalThis); globalThis.matchMedia = (q) => (q === "(pointer: coarse)" ? { matches: true } : mm(q)); globalThis.__signedOut = ["claude", "codex"]; ${before}; return true; })()`);
+      await ev("__h.connect()");
+      await until(() => ev("__h.log.some((m) => m.ready)"));
+      const C = "document.querySelector('#signin')";
+      return {
+        X, C, js: (e) => evalIn(X, e), words: () => evalIn(X, `${C}?.querySelector("p").textContent ?? null`),
+        live: () => until(() => evalIn(X, `!!${C}?.querySelector("a").href && !${C}.querySelector("textarea").disabled`), 10000),
+        logins: () => evalIn(X, `JSON.stringify((globalThis.__fake?.ptys ?? []).filter((p) => p.cmd.startsWith("claude auth login")))`).then(JSON.parse),
+        paste: (t) => evalIn(X, `(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(t)}); ${C}.querySelector("textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`),
+      };
+    };
+    const code = (l) => `code-0123456789#${l.state}`;
+    let p = await phone("sessionStorage.removeItem('lf-signing-in')");
+    await turn(850, "s1", "", "hello");
+    ok(await p.live() && await p.js(`(() => { const a = ${p.C}.querySelector("a"); return a.href.startsWith("https://claude.ai/oauth/authorize?") && a.target === "_blank" && a.relList.contains("noopener") && !(globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;"))); })()`), "a touch screen, Claude Code not signed in: a card with its link, in a tab of its own, and no terminal to sign in at");
+    ok(await p.js("__fake.stops ?? 0") === 0, "  ...it was installed before: Linux runs on");
+    await p.paste("hello there");
+    ok(/doesn't look like claude\.ai's code/.test(await p.words()) && !(await p.logins())[0].got, "  ...something else pasted: said, and not given to it");
+    await p.paste("code-of-another-form-0123456789");
+    ok(await until(async () => (await p.logins()).length === 2) && await p.live() && /^That code didn't fit/.test(await p.words()), "  ...a code that isn't this login's: said, with a new link at once", await p.words());
+    await p.paste(` ${code((await p.logins())[0])}\r\n`);
+    ok(await until(async () => (await p.logins()).length === 3) && await p.live() && /^That code didn't fit/.test(await p.words()), "  ...nor does one from an earlier link fit", await p.words());
+    const l3 = (await p.logins())[2];
+    await p.paste(` ${code(l3)}\r\n`);
+    ok(await until(() => finished(850, "completed")) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "  ...its own, with a space and a new line around it: signed in, the card gone, and the turn runs");
+    ok((await p.logins())[2].got === `${code(l3)}\r` && !(await p.js(`(globalThis.__wrote ?? "") + JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })`)).includes("code-0123456789") && !(await ev("JSON.stringify(__h.log)")).includes("code-0123456789"), "  ...the code went to that login alone: not in the terminal, not kept, not told to the page");
+
+    // (the page dropped while claude.ai is in front: loaded again, and Linux's window asked for, as the page does then)
+    p = await phone();
+    await turn(851, "s1", "", "hello");
+    await p.live();
+    const old = await p.js(`${p.C}.querySelector("a").href`);
+    p = await phone();
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    ok(await p.live() && /loaded again/.test(await p.words()) && !!old, "the page loaded again in the middle of it: the card opens again by itself, says so, and has a link of its own", await p.words());
+    await sleep(2500);
+    ok(await p.js(`!!${p.C}`), "  ...and stays, though no turn waits for it");
+    await p.paste(code((await p.logins())[0]));
+    ok(await until(() => ev(`__h.log.some((m) => / · signed in$/.test(m.status?.short ?? ""))`)) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "  ...signed in there: said to the page, the card gone");
+    p = await phone();
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    await until(() => p.js("(globalThis.__fake?.ptys ?? []).length > 0")); await sleep(300);
+    ok(await p.js(`!${p.C}`) && (await p.logins()).length === 0, "  ...and after that a page loaded again opens the terminal, and no sign-in");
+
+    // (the connection cut while claude.ai is in front)
+    p = await phone();
+    await turn(859, "s1", "", "hello"); await p.live();
+    await p.js(`(globalThis.__cut = 2, true)`);
+    await p.paste(code((await p.logins())[0]));
+    await sleep(600);
+    ok(!(await p.logins())[0].got && /^(Connecting…|No connection yet)/.test(await p.words()), "the connection cut while claude.ai is in front, the code pasted at once on coming back: said, and the code isn't used up", await p.words());
+    ok(await until(() => finished(859, "completed")) && (await p.logins()).length === 1, "  ...it goes to the same login once the site answers again: signed in", await p.words());
+    p = await phone("globalThis.__breaks = true");
+    await turn(860, "s1", "", "hello"); await p.live();
+    await p.paste("code-0123456789#not-of-this-login");
+    ok(await until(async () => (await p.logins()).length === 2) && await p.live() && /^The connection to claude\.ai broke off/.test(await p.words()), "a login that ends for its connection: that is said, not that the code was wrong", await p.words());
+
+    // (dropped again and again)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in")`);
+    const other = () => p.js(`(() => { const a = ${p.C}.querySelector(".away"); return a.checkVisibility() ? a.querySelector("code").textContent === ${p.C}.querySelector("a").href : null; })()`);
+    const ways = [];
+    for (let i = 0; i < 3; i++) { if (i) p = await phone(); await ev("(__h.port.postMessage({ terminal: {} }), true)"); if (!i) await turn(861, "s1", "", "hello"); await p.live(); ways.push(await other()); }
+    ok(JSON.stringify(ways) === "[null,null,true]", "the page dropped a second time: the link to open on another device is offered too, not before", ways);
+
+    // (another agent asked for meanwhile, the terminal instead, and a link that isn't Claude's)
+    await p.js(`(sessionStorage.setItem("lf-signing-in", "claude"), true)`);
+    p = await phone();
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    await p.live();
+    await turn(852, "s2", "", "hello", "codex");
+    ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("codex login") && !x.killed)`)), "a card that opened by itself, and Codex asked for in a chat: Codex's sign-in takes its place");
+    p = await phone("sessionStorage.removeItem('lf-signing-in')");
+    await turn(853, "s1", "", "hello"); await p.live();
+    await p.js(`(globalThis.__field = ${p.C}.querySelector("textarea"), [...${p.C}.querySelectorAll("button")].find((b) => b.textContent === "Use the terminal instead").click(), true)`);
+    ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;") && !x.killed)`)) && (await p.logins())[0].killed, "Use the terminal instead: Claude Code itself, there");
+    await p.js(`(__field.value = "${code((await p.logins())[0])}", __field.dispatchEvent(new Event("input")), __field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })), true)`); await sleep(100);
+    ok(await p.js("__fake.ptys.every((x) => !x.got)"), "  ...a code given to a card that is gone goes nowhere, and to no terminal");
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__link = "https://claude.ai.example.com/oauth/authorize"`);
+    await turn(854, "s1", "", "hello");
+    ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;") && !x.killed)`)), "a link to anywhere but Claude's own sites is never on the card: the terminal instead");
+
+    // (just installed: the page made light before the person leaves it for claude.ai)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true`);
+    await turn(855, "s1", "", "hello");
+    ok(await p.live() && await p.js("__fake.stops === 1 && __fake.syncs > 0"), "Claude Code just installed: Linux is written to its disk and started anew before the card, for its memory", await p.js("[__fake.stops, __fake.syncs]"));
+    await p.paste(code((await p.logins()).at(-1)));
+    ok(await until(() => finished(855, "completed")) && await p.js("__fake.stops === 1"), "  ...signed in: the turn that waited runs, in the new one");
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__signedOut = ["claude"]`);
+    await turn(856, "s2", "", "wait", "codex"); await until(() => p.js("!!__fake.codex.s2 && __fake.codexPrompts.includes('wait')"));
+    await turn(857, "s1", "", "hello");
+    ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0") && !(await finished(856)), "  ...not while Codex is at work there");
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__noSync = 1`);
+    await turn(858, "s1", "", "hello");
+    ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0"), "  ...nor where its disk couldn't be written");
+
+    // (the disk takes its time, and something happens meanwhile)
+    const held = (before = "") => phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__signedOut = ["claude"]; ${before}`);
+    const HOLD = "globalThis.__holdSync = new Promise((r) => { globalThis.__synced = r; })", syncing = () => until(() => p.js("(globalThis.__fake?.syncs ?? 0) > 0"));
+    p = await held(HOLD);
+    await turn(862, "s1", "", "hello"); await syncing();
+    ok(await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in")?.startsWith("claude ")`), "the disk still being written before the restart: the sign-in is marked as open already, so a page loaded again now opens it");
+    await turn(863, "s2", "", "wait", "codex"); await until(() => p.js("!!__fake.codex.s2 && __fake.codexPrompts.includes('wait')"));
+    await p.js("(__synced(), true)");
+    ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0 && __fake.kernels === 1") && !(await finished(863)), "  ...another chat's turn began while it was written: Linux isn't started anew, and that turn goes on", await p.js("[__fake.stops, __fake.kernels]"));
+    p = await held(HOLD);
+    await turn(864, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 864 } }), true)"); await until(() => finished(864, "interrupted"));
+    await p.js(`(globalThis.__cards = 0, new MutationObserver(() => { if (${p.C}) __cards++; }).observe(document.body, { childList: true, subtree: true }), __synced(), true)`);
+    ok(await until(() => ev(`__h.log.some((m) => m.status?.short === "Claude Code: not signed in")`)) && await p.js(`__cards === 0 && (__fake.stops ?? 0) === 0 && sessionStorage.getItem("lf-signing-in") === null`) && !(await p.logins()).length, "stopped while it was written: no restart, no login and no card, and the mark is gone");
+    p = await held(HOLD);
+    await turn(865, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 865 } }), true)"); await until(() => finished(865, "interrupted"));
+    await turn(866, "s1", "", "hello"); await p.js("(__synced(), true)");
+    ok(await p.live() && (await p.logins()).length === 1, "  ...stopped and sent again while it was written: one card, with its link");
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(867, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await turn(868, "s2", "", "hello", "codex"); await sleep(500);
+    const ran = () => p.js(`JSON.stringify(__fake.spawns.filter((s) => String(s.args[1]).includes("app-server")).map((s) => [s.kernel, s.ended]))`), early = await ran();
+    await p.js("(__stopped(), true)");
+    ok(await until(() => finished(868, "completed")) && await p.live() && await p.js("__fake.kernels === 2 && __fake.stops === 1") && early === "[]" && await ran() === "[[2,true]]", "another chat's turn begun while Linux ends for the restart: nothing of it runs before the old one has ended, and then in the new one", [early, await ran()]);
+    p = await held(HOLD);
+    await turn(870, "s1", "", "hello"); await syncing(); await turn(871, "s2", "", "hello"); await p.js("(__synced(), true)");
+    ok(await p.live() && await p.js("__fake.kernels === 2 && __fake.stops === 1") && (await p.logins()).length === 1, "a second chat of the same agent begun while the disk is written: it waits for the same sign-in, so Linux is made light still, once");
+    await p.paste(code((await p.logins())[0]));
+    ok(await until(() => finished(870, "completed")) && await until(() => finished(871, "completed")) && await p.js("__fake.kernels === 2"), "  ...signed in: both turns run");
+    // (Stop, and the page loaded again before the disk is written)
+    p = await held(HOLD);
+    await turn(872, "s1", "", "hello"); await syncing();
+    const before = await ev("__h.log.length");
+    await ev("(__h.port.postMessage({ interrupt: { turn: 872 } }), true)"); await until(() => finished(872, "interrupted")); await sleep(50);
+    ok(await p.js(`sessionStorage.getItem("lf-signing-in") === null`) && await ev(`__h.log.slice(${before}).some((m) => m.status?.short === "Claude Code: not signed in") && __h.log.filter((m) => m.show).at(-1).show.on === false`), "stopped while the disk is still being written: the mark is gone at once, and the page is told");
+    // (all of Linux taken out as it ends for the restart)
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(873, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await ev("(__h.port.postMessage({ forget: { id: 8730, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    const out = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8730)?.forgot.ok")); await sleep(500);
+    ok(out === true && await p.js("__fake.kernels === 1") && await p.js(`(async () => { try { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; return n; } catch { return 0; } })()`) === 0, "all of Linux taken out while it ends for the restart: none is started after it, and no new disk is made", [out, await p.js("__fake.kernels")]);
+
+    const noDisk = () => p.js(`(async () => { try { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; return n; } catch { return 0; } })()`).then((n) => n === 0);
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(880, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await turn(881, "s2", "", "hello", "codex"); await ev("(__h.port.postMessage({ terminal: {} }), true)"); await sleep(200);
+    await ev("(__h.port.postMessage({ forget: { id: 8810, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    ok(await until(() => ev("__h.log.find((m) => m.forgot?.id === 8810)?.forgot.ok")) && (await sleep(500), true) && await p.js("__fake.kernels === 1") && await noDisk() && await finished(881, "error"), "  ...nor for another chat's turn or the terminal that waited for the new one", await p.js("__fake.kernels"));
+    p = await held("");
+    await turn(885, "s1", "", "hello"); await until(() => p.js("__fake?.kernels === 2")); await p.live();
+    await ev("(__h.port.postMessage({ hold: { on: true } }), __h.port.postMessage({ terminal: {} }), true)"); await sleep(100);
+    await ev("(__h.port.postMessage({ forget: { id: 8850, what: 'disk' } }), true)");
+    const all = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8850)?.forgot.ok"));
+    await ev("(__h.port.postMessage({ hold: { on: false } }), true)"); await sleep(700);
+    ok(all && await p.js("__fake.kernels === 2") && await noDisk(), "  ...nor for a terminal asked for before that, whose check of the account ends after it", await p.js("__fake.kernels"));
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__newClaude = true; globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake?.stops === 1"));
+    await ev("(__h.port.postMessage({ forget: { id: 8820, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    const went = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8820)?.forgot.ok")) && await p.js(`sessionStorage.getItem("lf-signing-in") === null`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake.kernels === 2")); await sleep(500);
+    ok(went && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`) && !(await p.logins()).length, "  ...with a sign-in that had opened by itself: its mark goes too, and the terminal opened after that has no sign-in", await p.js(`sessionStorage.getItem("lf-signing-in")`));
+    // (another agent that can't be installed says so, and brings no stopped sign-in back)
+    p = await held(`${HOLD}; globalThis.__fresh = true; { const f0 = fetch; globalThis.fetch = (u, ...r) => (/codex/i.test(String(u?.url ?? u)) ? Promise.resolve(new Response("", { status: 404 })) : f0(u, ...r)); }`);
+    await turn(883, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 883 } }), true)"); await until(() => finished(883, "interrupted"));
+    const since = await ev("__h.log.length");
+    await turn(884, "s2", "", "hello", "codex");
+    ok(await until(() => finished(884, "error")) && (await sleep(200), true) && await p.js(`sessionStorage.getItem("lf-signing-in") === null`) && !(await ev(`__h.log.slice(${since}).some((m) => m.status?.short === "Claude Code: sign in" || m.show?.on)`)), "a sign-in stopped while the disk is written, and Codex can't be installed: the sign-in isn't asked for again", await ev(`JSON.stringify(__h.log.slice(${since}).filter((m) => m.status || m.show))`));
+    await p.js("(__synced(), true)");
+
+    // (its code typed by hand; and what the field's tap finds in the clipboard)
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__clip = "my secret note"; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => __clip } })`);
+    await turn(869, "s1", "", "hello"); await p.live();
+    const F = `${p.C}.querySelector("textarea")`, copyWords = () => p.js(`[...${p.C}.querySelectorAll(".away button")].map((b) => b.textContent + (b.disabled ? " off" : "")).join()`);
+    await p.js(`(${F}.click(), true)`); await sleep(100);
+    ok(/^What you copied last doesn't look like claude\.ai's code/.test(await p.words()) && !(await p.js(`${p.C}.innerText + ${F}.value`)).includes("secret") && !(await p.logins())[0].got, "a tap on the field with something else in the clipboard: said, and not shown", await p.words());
+    await p.js(`(document.execCommand = () => true, [...${p.C}.querySelectorAll(".away button")][0].click(), true)`);
+    const copied = await copyWords();
+    await p.js(`(() => { for (const c of ${JSON.stringify("code-0123456789#0123456789-not-it")}) { ${F}.value += c; ${F}.dispatchEvent(new InputEvent("input", { data: c, inputType: "insertText" })); } return true; })()`); await sleep(100);
+    ok(!(await p.logins())[0].got && await p.js(`!${p.C}.querySelector("textarea ~ button").hidden && !!${F}.value`), "a code typed by hand stays until the person sends it");
+    // (what the card shows from the moment the code is given until there is a new link)
+    await p.js(`(globalThis.__cut = 1, ${F}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })), true)`);
+    const between = [await copyWords(), await p.js(`${p.C}.querySelector(".away code").textContent`)];
+    ok(copied === "Copied" && await until(async () => (await p.logins()).length === 2) && await p.live() && between.join("|") === "Copy the link off|" && await copyWords() === "Copy the link" && await p.js(`${p.C}.querySelector(".away code").textContent === ${p.C}.querySelector("a").href`), "  ...sent and refused: the old link is gone at once, and the new one isn't said to be copied", [copied, between, await copyWords()]);
+    const typed = code((await p.logins())[1]);
+    await p.js(`(() => { for (const c of ${JSON.stringify(typed)}) { ${F}.value += c; ${F}.dispatchEvent(new InputEvent("input", { data: c, inputType: "insertText" })); } [...${p.C}.querySelectorAll("button")].find((b) => b.textContent === "Send").click(); return true; })()`);
+    ok(await until(() => finished(869, "completed")) && (await p.logins())[1].got === typed + "\r", "  ...typed whole, and Send: signed in");
+
+    // (signed in, and the page dropped before it could say so)
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__signedOut = []`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    ok(await until(() => ev(`__h.log.some((m) => /^Claude Code .* · signed in$/.test(m.status?.short ?? ""))`)) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "the page loaded again with the sign-in on the disk already: said, and the mark is gone");
+    // (its own mark goes last: until then a page loaded again finds the sign-in on the disk)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__order = []; const rm = Storage.prototype.removeItem; Storage.prototype.removeItem = function (k) { if (k === "lf-signing-in") __order.push(k); return rm.call(this, k); }; const pm = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { if (/ · signed in$/.test(m?.status?.short ?? "")) __order.push("said"); return pm.call(this, m, ...r); }`);
+    await turn(874, "s1", "", "hello"); await p.live(); await p.js("(__order.length = 0, true)");
+    await p.paste(code((await p.logins())[0])); await until(() => finished(874, "completed"));
+    ok(await p.js("__order.join()") === "said,lf-signing-in", "signed in: the page is told before the frame's own mark goes", await p.js("__order.join()"));
+    // (a page that took a sign-in for open, and none is)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in")`);
+    await ev("(__h.port.postMessage({ look: { light: true, colors: { background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' } } }), __h.port.postMessage({ terminal: {} }), true)");
+    ok(await until(() => ev("__h.log.filter((m) => m.show).at(-1)?.show.on === false")) && !(await p.logins()).length, "the terminal asked for with no sign-in to go on with: said to the page", await ev("JSON.stringify(__h.log.slice(-4))"));
+    await p.js(`(sessionStorage.removeItem("lf-signing-in"), true)`);
+  }
+
   // ---- the guest's network: every connection its own token, as a subprotocol
   /** A fresh Agents page with Linux started by a turn that waits (`id`): the frame's context, and its network. */
-  const started = async (id, before = "") => {
+  const started = async (id, before = "", cloud = false, first = "") => {
     contexts.clear();
     await send("Page.navigate", { url: APP + "/agents/" });
     await until(() => ev("__h.hello.length > 0"));
     const X = await frameOf("/linux/frame");
-    await ev("__h.connect()");
+    await ev(`(__h.cloud = ${cloud}, __h.connect(), true)`);
     await until(() => ev("__h.log.some((m) => m.ready)"));
     if (before) await evalIn(X, `${before}; true`);
+    if (first) await ev(`(__h.port.postMessage(${first}), true)`);
     relay.got.length = relay.open.length = 0;
     await turn(id, "n1", "", "wait");
     const line = () => evalIn(X, "document.getElementById('net').textContent");
     return { X, line,
-      dial: (to) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : ""})`),
+      dial: (to, at) => evalIn(X, `__fake.dial(${to ? JSON.stringify(to) : "undefined"}, ${JSON.stringify(at) ?? "undefined"})`),
       net: async (k) => JSON.parse(await evalIn(X, `JSON.stringify(__fake.net.filter((m) => m.n === ${k}).map(({ n, ...m }) => m))`)),
       saw: (k, key) => until(() => evalIn(X, `__fake.net.some((m) => m.n === ${k} && ${JSON.stringify(key)} in m)`), 9000) };
   };
+  // ---- Linux's memory: by the device, and as the person chose
+  const IPHONE = `Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148 Safari/604.1" })`;
+  for (const [id, before, first, want, says, what] of [
+    [80, `globalThis.__deviceMiB = 512; ${IPHONE}`, "", 384, { asked: 0, runs: 384 }, "a phone: 384 MB"],
+    [84, "globalThis.__deviceMiB = 512", "", 512, { asked: 0, runs: 512 }, "a small computer: 512 MB"],
+    [81, "globalThis.__deviceMiB = 96", "", 512, { asked: 0, runs: 512 }, "a device that says it has very little: 512 still, the least an agent works in"],
+    [82, `globalThis.__deviceMiB = 512; ${IPHONE}`, "{ memory: { mib: 1024 } }", 1024, { asked: 1024, runs: 1024 }, "a size the person chose, asked for on this phone: that one"],
+    [83, "globalThis.__gives = 512", "{ memory: { mib: 2048 } }", 2048, { asked: 2048, runs: 512 }, "a browser that gives less than was asked for: the page is told both"],
+  ]) {
+    const M = await started(id, before, false, first);
+    await until(() => steerOn(id));
+    const got = await evalIn(M.X, "__fake.opts.memoryMiB"), told = JSON.parse(await mem()).at(-1);
+    ok(got === want && told.asked === says.asked && told.runs === says.runs, `Linux's memory, ${what}`, [got, told]);
+    if (id === 82) {
+      await ev("(__h.port.postMessage({ memory: { mib: 0 } }), true)"); await sleep(200);
+      ok(JSON.parse(await mem()).length === 2 && await evalIn(M.X, "__fake.opts.memoryMiB") === 1024, "  ...another size chosen while it runs: the Linux that runs stays as it is");
+    }
+  }
   const V1 = "sagebrush-wisp.v1", OFF = "Claude and Codex in the browser are turned off for this account.";
   const tokens = () => relay.got.map((g) => g.offered[1]);
   let N = await started(90);
@@ -711,7 +1075,72 @@ try {
   relay.got.length = 0; relay.always = 4503;
   k = await N.dial();
   ok(await N.saw(k, "closed") && relay.got.length === 5 && (await N.net(k)).at(-1).closed === 4503, "it goes on restarting: given up after five, and said to the guest", relay.got.length);
-  relay.always = null;
+  // (a guest that sends, or closes, as soon as it is open or before: as with the browser's own WebSocket)
+  const is = async (k, want) => JSON.stringify(await N.net(k)) === JSON.stringify(want);
+  relay.always = null; relay.got.length = 0; relay.next = [4503, 4503];
+  k = await N.dial(null, "sent at once");
+  ok(await until(() => is(k, [{ open: 1 }, { got: "first" }, { got: "sent at once" }]), 9000) && relay.got.length === 3, "sent as soon as it is open, the relay restarting: the relay the guest is let through to has it", [await N.net(k), relay.got.length]);
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  relay.got.length = 0; relay.always = 4503;
+  k = await N.dial(null, "sent at once");
+  ok(await N.saw(k, "closed") && await is(k, [{ closed: 4503, state: 3 }]), "  ...and one that never lets it through: never open, nothing sent", await N.net(k));
+  relay.always = null; relay.got.length = 0; relay.next = [4503];
+  k = await N.dial(null, "close");
+  ok(await N.saw(k, "closed") && (await N.net(k)).length === 3 && JSON.stringify((await N.net(k)).slice(0, 2)) === '[{"open":1},{"closing":2}]' && (await N.net(k))[2].state === 3 && relay.got.length === 2, "closed as soon as it is open: closing (2), then closed; no packet after that, and no error", await N.net(k));
+  // (its handlers: each event is a task of its own, with the socket as its target)
+  for (const [what, at, want] of [["a send by the open event's target", "send by the event", [{ open: 1 }, { got: "first" }, { got: "by the event" }]], ["a handler set after a promise in onopen", "listen later", [{ open: 1 }, { got: "first" }]],
+    ["onopen throws", "throw", [{ open: 1 }, { reported: "thrown" }, { got: "first" }]]]) {
+    k = await N.dial(null, at);
+    ok(await until(() => is(k, want), 5000), `${what}: the first packet comes`, await N.net(k));
+    await evalIn(N.X, "__fake.tell({ close: true }); true");
+    await N.saw(k, "closed");
+  }
+  for (const [what, at, more] of [["onerror throws", "error: throw", [{ reported: "thrown" }]], ["a handler set after a promise in onerror", "error: listen later", []]]) {
+    relay.next = ["refuse"];
+    k = await N.dial(null, at);
+    ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, ...more, { closed: 1006, state: 3 }]), `${what}: the close comes`, await N.net(k));
+  }
+  // (the same done with the browser's own WebSocket, at the relay's address by hand: the same comes of it)
+  for (const [what, at, n, end] of [["listeners and onmessage, called in the order they were set", "early order", 2, "send"], ["close codes and reasons, refused or not", "early codes", 3, ""]]) {
+    const got = [];
+    for (const to of [null, `${RELAY}/other`]) {
+      k = await N.dial(to, at);
+      await until(async () => (await N.net(k)).length >= n, 5000);
+      if (end) { await evalIn(N.X, `__fake.tell({ send: "again" }); true`); await until(async () => (await N.net(k)).length > n, 5000); }
+      got.push(await N.net(k));
+      if (end) { await evalIn(N.X, "__fake.tell({ close: true }); true"); await N.saw(k, "closed"); }
+    }
+    ok(got[0].length === n + (end ? 1 : 0) && JSON.stringify(got[0]) === JSON.stringify(got[1]), `${what}: as the browser's own`, got);
+  }
+  relay.got.length = 0; relay.next = ["wait"];
+  k = await N.dial(null, "early close later");
+  await until(async () => relay.got.length === 1); await sleep(300);
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, { closed: 1006, state: 3, clean: false }]), "closed while the relay hasn't spoken yet: an error, then closed (1006, not clean)", await N.net(k));
+  await sleep(1500);
+  ok(await is(k, [{ error: 3 }, { closed: 1006, state: 3, clean: false }]) && relay.got.length === 1, "  ...and nothing after that", await N.net(k));
+  k = await N.dial(null, "early close: wrong");
+  ok(await N.saw(k, "got") && await is(k, [{ threw: "InvalidAccessError" }, { threw: "SyntaxError" }, { open: 1 }, { got: "first" }]), "a close with a wrong code, or too long a reason: refused, and it goes on connecting", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  for (const [what, always, wait] of [["before the first dial", null, 0], ["while it waits to dial again", 4503, 1]]) {
+    relay.got.length = 0; relay.always = always;
+    k = await N.dial(null, wait ? undefined : "early close");
+    if (wait) { await until(async () => relay.got.length === 2); await sleep(100); await evalIn(N.X, "__fake.tell({ close: true }); true"); }
+    ok(await N.saw(k, "closed") && await is(k, [...(wait ? [] : [{ closing: 2 }]), { error: 3 }, { closed: 1006, state: 3, ...(wait ? {} : { clean: false }) }]), `closed ${what}: an error, then closed (1006)`, await N.net(k));
+    const n = relay.got.length;
+    await sleep(1500);
+    ok(n === (wait ? 2 : 0) && relay.got.length === n && (await N.net(k)).at(-1).closed === 1006, "  ...and no connection is made after that", relay.got.length);
+  }
+  relay.always = null; relay.got.length = 0;
+  k = await N.dial(null, "early");
+  ok(await N.saw(k, "got") && await is(k, [{ threw: "InvalidStateError" }, { open: 1 }, { got: "first" }]), "sent before it is open: refused with InvalidStateError, as the browser's own does", await N.net(k));
+  await evalIn(N.X, "__fake.tell({ close: true }); true");
+  await N.saw(k, "closed");
+  relay.got.length = 0; relay.next = ["refuse"];
+  k = await N.dial();
+  ok(await N.saw(k, "closed") && await is(k, [{ error: 3 }, { closed: 1006, state: 3 }]) && relay.got.length === 1, "the relay refuses the WebSocket (HTTP 503): an error, then closed (1006), not dialled again", await N.net(k));
   // (any other address in that worker is the browser's own business: here to the relay's address, by hand)
   relay.got.length = 0;
   k = await N.dial(`${RELAY}/other`);
@@ -724,6 +1153,14 @@ try {
     k = await N.dial();
     ok(await N.saw(k, "closed") && relay.got.length === 0 && (await N.line()) === said && !(await finished(90)), `${what}: nothing is connected, and it says so`, [await N.line(), relay.got]);
   }
+  // (in the page's own panel, which has no network line: above the terminal, until it's connected again)
+  await ev(`__h.port.postMessage({ look: { light: true, colors: { background: "#ffffff", foreground: "#111111", cursor: "#111111", selectionBackground: "#cccccc" } } })`);
+  const above = () => evalIn(N.X, `(() => { const s = document.getElementById("status"); return s.checkVisibility() ? document.getElementById("say").textContent : null; })()`);
+  await until(() => ev("__h.log.some((m) => m.dressed)")); const quiet = await above();
+  site.answer = () => 500; k = await N.dial(); await N.saw(k, "closed");
+  const why = await above();
+  site.answer = (t) => t; k = await N.dial(); await N.saw(k, "got");
+  ok(quiet === null && why === "The relay token: HTTP 500." && await until(async () => (await above()) === null, 3000), "in the page's panel: said above the terminal, and gone once it's connected", [quiet, why, await above()]);
   // (the account turned off: by the site's answer at the next connection, or by the relay)
   site.answer = (t) => t;
   const outcome = (i) => ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === ${i}).map((m) => m.event.draft).slice(-2))`).then(JSON.parse);
@@ -785,7 +1222,7 @@ try {
     const back = await has(N.X);
     // (in the page that was the first one's: nothing more there, whatever comes)
     const OUT_IN = "You're signed out here now. Sign in again to use Claude and Codex in the browser.";
-    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.closed, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
+    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.stopped, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
     const offs = () => ev("JSON.stringify(__h.log.filter((m) => m.off).map((m) => m.off.why))").then(JSON.parse);
     const ends = async (i, words) => (await until(() => finished(i, "error"), 4000)) && JSON.stringify(await outcome(i)).includes(words);
     N = await started(960, HOLD);
@@ -884,6 +1321,36 @@ try {
     await evalIn(N.X, "__goKernel(); true");
     ok(await ends(980, OTHER_IN) && await until(async () => (await got(N.X)).closed, 3000) && (await got(N.X)).prompts === 0, "another account signed in while Linux starts: ended as it's there, and nothing runs in it", await got(N.X));
     as("acct_1");
+    N = await started(983); await until(() => steerOn(983));
+    await evalIn(N.X, "(globalThis.__syncThrows = true)"); as("acct_2");
+    await turn(984, "n1", "", "hello");
+    ok(await ends(984, OTHER_IN) && await until(async () => (await got(N.X)).closed, 5000), "another account signed in, and the disk can't be written: Linux is ended all the same", await got(N.X));
+    // (in the order of the page: told so, it asks the frame to leave, and takes it away as that is answered)
+    const order = () => ev("JSON.stringify(__h.log.flatMap((m) => (m.off ? ['off'] : m.left ? ['left ' + m.left.ok] : [])))").then(JSON.parse);
+    for (const [i, bad, words] of [[988, "", "left true"], [990, "(globalThis.__syncThrows = true)", "left false"]]) {
+      as("acct_1");
+      N = await started(i); await until(() => steerOn(i));
+      await evalIn(N.X, `(globalThis.__holdSync = new Promise((r) => { globalThis.__goSync = r; }), ${bad || "true"})`); as("acct_2");
+      await turn(i + 1, "n1", "", "hello"); await until(async () => (await order()).length > 0, 4000);
+      await ev("__h.port.postMessage({ leave: {} })"); await sleep(400);
+      const early = [await order(), (await got(N.X)).closed];
+      await evalIn(N.X, "(__goSync(), true)");
+      const said = await until(async () => (await order()).length === 2, 3000), then = [await order(), (await got(N.X)).closed];
+      ok(said && JSON.stringify(early) === '[["off"],false]' && JSON.stringify(then) === JSON.stringify([["off", words], true]), `another account, and a disk that takes a while${bad ? " and can't be written" : ""}: the page hears "left" only once Linux has ended`, { early, then });
+    }
+    as("acct_1");
+    N = await started(992, `globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; }); ${HOLD}`);
+    await until(() => evalIn(N.X, "!!globalThis.__refresh && document.getElementById('say').textContent.startsWith('Starting Linux')"));
+    as("acct_2"); await refresh(N.X); await ev("__h.port.postMessage({ leave: {} })"); await sleep(400);
+    const startedYet = await order();
+    await evalIn(N.X, "__goKernel(); true");
+    ok(await until(async () => (await order()).at(-1) === "left true", 5000) && startedYet.join() === "off" && (await got(N.X)).closed, "  ...while Linux starts: once it was there and has ended", { startedYet, now: await order() });
+    as("acct_2");
+    N = await started(981); await until(() => steerOn(981));
+    await evalIn(N.X, "(globalThis.__noStop = true)"); as(2);
+    await turn(982, "n1", "", "hello");
+    ok(await ends(982, OTHER_IN) && await until(() => ev("__h.log.some((m) => m.status?.text === 'Linux in this tab couldn\\'t be ended. Close this tab to end it.')"), 5000), "a Linux that can't be ended for another account: said, never passed over");
+    as("acct_1");
     ok(back.disk === one.disk && back.how === "--session-id", "the first account again: its own disk as it was, and not the other's session", { one, back });
     site.answer = (t) => t;
   }
@@ -910,7 +1377,7 @@ try {
   }
   site.answer = (t) => t;
   N = await started(96, "globalThis.__noWorker = true");
-  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.closed === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
+  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.stopped === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
   // (production's frame, whole: its Worker with the settings its deployment gives it, and the site's good answer)
   const flags = (d) => ({ ...(d.relayByQuery ? { RELAY_BY_QUERY: "1" } : {}), ...(d.relayInstalls ? { RELAY_INSTALLS: "1" } : {}) });
   serving = production;
@@ -933,6 +1400,479 @@ try {
   k = await N.dial();
   ok(await N.saw(k, "got") && relay.got.length === 1 && relay.got[0].url === `/?t=acct_1.${site.made}.sig` && relay.got[0].offered.length === 0, "RELAY_BY_QUERY: the token in the address, no subprotocol", relay.got);
   ok(await evalIn(N.X, "__fake.spawns.findLast((s) => s.cmd.endsWith('/claude')).args.join(' ').includes('a few package servers (Debian, PyPI, npm, GitHub)')"), "RELAY_INSTALLS: the agents are told of the package servers");
+
+  // ---- My files at /cloud: mounted when the page offers it, each operation asked of the page
+  const mounts = () => evalIn(N.X, "__fake.mounts.filter((m) => m.at === '/cloud').length");
+  ok((await ev("__h.log.some((m) => m.mount?.can === true)")) && (await mounts()) === 0, "the frame says it can mount /cloud; not offered: not mounted");
+  await ev("__h.port.postMessage({ mount: { on: true } }); __h.port.postMessage({ mount: { on: true } })");
+  ok(await until(async () => (await mounts()) === 1) && (await evalIn(N.X, "__fake.mounts.find((m) => m.at === '/cloud').o.readOnly")) !== true, "offered while Linux runs: mounted, once");
+  // (what Linux asks of the file system, as the page gets it; the page's answers, as Linux gets them)
+  const fsop = (expr) => evalIn(N.X, `(async () => { const fs = __fake.mounts.findLast((m) => m.at === "/cloud").fs, enc = new TextEncoder(); try { return JSON.stringify(await (${expr})) ?? "done"; } catch (e) { return e.code + ": " + e.message; } })()`);
+  const asked = async (expr, answer) => { await ev(`(__h.log.length = 0, __h.file = ${answer}, true)`); const got = await fsop(expr); return { got, ops: JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.file).map((m) => [m.file.op, m.file.args, m.file.body ? [...m.file.body] : 0]))`)) }; };
+  let c = await asked(`fs.getattr("/My files/a.txt")`, `() => ({ value: { kind: "file", size: 3, mtime: 5000, ro: true } })`);
+  ok(c.got === JSON.stringify({ type: "file", mode: 0o444, size: 3, mtimeMs: 5000 }) && JSON.stringify(c.ops) === JSON.stringify([["stat", { path: "/cloud/My files/a.txt" }, 0]]), "a file's attributes: its path below /cloud asked; one that can't be changed is read only", c);
+  c = await asked(`fs.readdir("/")`, `() => ({ value: [{ name: "My files", folder: true }, { name: "x", folder: false }] })`);
+  ok(c.got === JSON.stringify([{ name: "My files", type: "dir" }, { name: "x", type: "file" }]) && c.ops[0][1].path === "/cloud", "a listing", c);
+  c = await asked(`(async () => { const f = await fs.open("/a", { read: true, write: false }); const b = await f.read(2, 1e9); await f.close(); return [[...b], "write" in f]; })()`, `(f) => (f.op === "open" ? { value: { h: 7 } } : f.op === "read" ? { bytes: new Uint8Array([1, 2]) } : { value: null })`);
+  ok(c.got === "[[1,2],false]" && JSON.stringify(c.ops) === JSON.stringify([["open", { path: "/cloud/a", write: false, trunc: false }, 0], ["read", { h: 7, pos: 2, max: 4 << 20 }, 0], ["close", { h: 7 }, 0]]), "opened to read: read a part at a time, closed, and it can't be written", c);
+  c = await asked(`(async () => { const f = await fs.create("/a", 0o644); const n = await f.write(4, new Uint8Array([9, 8, 7]).subarray(1)); await f.setattr({ size: 2 }); await f.setattr({ mode: 0o600, mtimeMs: 1 }); await f.fsync(); return n; })()`, `(f) => ({ value: f.op === "create" ? { h: 8 } : null })`);
+  ok(c.got === "2" && JSON.stringify(c.ops) === JSON.stringify([["create", { path: "/cloud/a" }, 0], ["write", { h: 8, pos: 4 }, [8, 7]], ["size", { h: 8, size: 2 }, 0], ["sync", { h: 8 }, 0]]), "made and written: only those bytes, its size, its fsync; a mode or a time asks nothing", c);
+  c = await asked(`(async () => { await fs.mkdir("/d", 0o755); await fs.rename("/a", "/d/b"); await fs.remove("/d/b", false); await fs.setattr("/c", { size: 0 }); })()`, `() => ({ value: null })`);
+  ok(JSON.stringify(c.ops.map((o) => [o[0], ...Object.values(o[1])])) === JSON.stringify([["mkdir", "/cloud/d"], ["rename", "/cloud/a", "/cloud/d/b"], ["remove", "/cloud/d/b"], ["truncate", "/cloud/c", 0]]), "folders and names", c);
+  c = await asked(`fs.getattr("/gone")`, `() => ({ code: "ENOENT", message: "no such file" })`);
+  ok(c.got === "ENOENT: no such file", "the page's error is Linux's, by its name", c);
+  // (answers the frame doesn't take: refused, and the operation still waits for a good one)
+  await ev(`(__h.log.length = 0, __h.file = (f) => { for (const bad of [{ id: f.id }, { id: f.id, value: 1, bytes: new Uint8Array(1) }, { id: f.id, code: "no such", message: "" }, { id: f.id, bytes: "text" }]) __h.port.postMessage({ filed: bad }); return { value: { kind: "folder", size: 0, mtime: 1 } }; }, true)`);
+  ok(/"dir"/.test(await fsop(`fs.getattr("/x")`)) && (await until(async () => (await ev("__h.log.filter((m) => m.refused?.why === 'malformed filed').length")) === 4)), "malformed answers: refused, one by one");
+  await ev("__h.port.postMessage({ mount: { on: false } })");
+  c = await asked(`fs.getattr("/x")`, "() => ({ value: 1 })");
+  ok(/^EACCES/.test(c.got) && !c.ops.length, "no longer offered: refused in the frame, the page not asked", c);
+  // (offered before Linux starts: there before the agent does; one that can't be mounted keeps no agent from starting)
+  N = await started(99, "", true);
+  ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
+  N = await started(100, "globalThis.__noMount = true", true);
+  ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) >= 1, "a Linux that can't mount it: the agent works without");
+  await evalIn(N.X, "(globalThis.__noMount = false, true)"); await turn(101, "n1", "", "hello");
+  ok(await until(async () => (await mounts()) === 1), "  ...and the next turn tries again: mounted (it was refused, say, as Linux was started from the terminal)");
+  ok(await evalIn(N.X, "JSON.stringify(__fake.savers)") === '["root"]', "what is written goes to the disk at once: the loop that does it runs in each Linux, once, as root");
+
+  // ---- a sign-in, or all of Linux, taken out of this browser
+  /** Another tab of the same browser, as far as the Linux origin can tell: a second frame, with a port of its own. */
+  const second = async () => {
+    await ev(`(() => { const o = (window.__o = { log: [] }), f = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame?second" });
+      addEventListener("message", (e) => { if (e.source !== f.contentWindow) return; const ch = new MessageChannel(); o.port = ch.port1; ch.port1.onmessage = (m) => o.log.push(m.data); f.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]); });
+      document.body.append(f); return true; })()`);
+    await until(() => ev("__o.log.some((m) => m.ready)"));
+    return frameOf("/linux/frame?second");
+  };
+  let asks = 0;
+  const forget = async (what, tab = "__h") => {
+    const id = ++asks;
+    await ev(`${tab}.port.postMessage({ forget: { id: ${id}, what: "${what}" } })`);
+    await until(() => ev(`${tab}.log.some((m) => m.forgot?.id === ${id})`), 14000);
+    return ev(`JSON.stringify(${tab}.log.filter((m) => m.forgot?.id === ${id}).map((m) => [m.forgot.ok, ...(m.forgot.ok ? [] : [m.forgot.why])]))`);
+  };
+  const OK = "[[true]]", not = (why) => JSON.stringify([[false, why]]);
+  const page = async (before = "") => {
+    contexts.clear();
+    await send("Page.navigate", { url: APP + "/agents/" });
+    await until(() => ev("__h.hello.length > 0"));
+    const X = await frameOf("/linux/frame");
+    await ev("(__h.connect(), true)");
+    await until(() => ev("__h.log.some((m) => m.ready)"));
+    if (before) await evalIn(X, `${before}; true`);
+    return X;
+  };
+  const disks = (X) => evalIn(X, `(async () => { let n = (await indexedDB.databases()).filter((d) => d.name.startsWith("kwdisk:")).length; try { for await (const k of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; } catch {} return n; })()`);
+  const fake = (X, what) => evalIn(X, `JSON.stringify(globalThis.__fake?.${what} ?? null)`);
+  const asksIn = (tab) => until(() => ev(`${tab}.log.some((m) => m.status?.short === "Claude Code: sign in")`), 9000);
+  site.answer = (a) => a;
+  let X = await page();
+  ok(await forget("disk") === OK && await disks(X) === 0 && await fake(X, "kernels") === "null", "all of Linux taken out of this browser: its disks are gone, and none was started for it", await disks(X));
+  ok(await forget("claude") === OK && await fake(X, "kernels") === "null", "Claude's sign-in, with no disk here: nothing to take out, and Linux isn't started");
+  await ev("(__h.log.length = 0, __h.port.postMessage({ forget: { id: 1, what: 'toString' } }), __h.port.postMessage({ forget: { id: 1, what: 'disk', all: true } }), true)");
+  ok(await until(async () => (await ev("__h.log.filter((m) => m.refused?.why === 'malformed forget').length")) === 2), "another word for it, or more than it takes: refused");
+  await turn(201, "f1", "", "wait");
+  await until(() => steerOn(201));
+  ok(await forget("claude") === not("busy") && await fake(X, "forgot") === "null", "Claude's sign-in while Claude Code is at work: busy, and nothing done");
+  ok(await forget("codex") === OK && await fake(X, "forgot") === `["codex while one runs"]` && !(await finished(201)), "  ...Codex's is taken out, and Claude Code's turn goes on", await fake(X, "forgot"));
+  await ev(`__h.port.postMessage({ interrupt: { turn: 201 } })`);
+  await until(() => finished(201));
+  await turn(202, "f1", "", "hello"); await until(() => finished(202, "completed"));
+  await evalIn(X, "(__fake.forgot = [], __fake.syncs = 0, globalThis.__forgetFails = true)");
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__forgetFails = false, globalThis.__noSync = 1)");
+  ok(await forget("claude") === not("failed"), "Claude's sign-in removed, but the disk couldn't be written: failed, for it's on the disk still");
+  await evalIn(X, "(__fake.forgot = [], globalThis.__noSync = 0, globalThis.__signedOut = [], globalThis.__forgetFails = true)");
+  await turn(204, "f1", "", "hello"); await until(() => finished(204, "completed"));
+  ok(await fake(X, "live") === "1" && await forget("claude") === not("failed"), "Claude Code idle, and its sign-in can't be removed: said to have failed");
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__forgetFails = false, true)");
+  ok(await forget("claude") === OK && await fake(X, "forgot") === `["claude"]` && await fake(X, "live") === "0" && +(await fake(X, "syncs")) > 0, "  ...asked again: its process is ended first, the sign-in gone, and the disk written", await fake(X, "forgot"));
+  await ev("(__h.log.length = 0, true)"); await turn(203, "f1", "", "hello");
+  ok(await asksIn("__h"), "  ...the next message to Claude asks for the sign-in again");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 203 } })`);
+
+  // (no Linux here: started for it; and a second tab, which has none while this one does)
+  X = await page();
+  ok(await forget("claude") === OK && await fake(X, "forgot") === `["claude"]`, "a disk here and no Linux: it's started, and the sign-in taken off", await fake(X, "forgot"));
+  const turnIn = (tab, id, chat, prompt, agent = "claude") => ev(`(${tab}.port.postMessage({ turn: { id: ${id}, chat: "${chat}", agent: "${agent}", model: "", effort: "", prompt: "${prompt}" } }), true)`);
+  const endIn = async (tab, id, outcome = "") => { const f = `${tab}.log.find((m) => m.event?.turn === ${id} && m.event.draft.type === "turn_finished" && (!${JSON.stringify(outcome)} || m.event.draft.outcome === ${JSON.stringify(outcome)}))`; return until(() => ev(`!!${f}`), 9000); };
+  const steerIn = (tab, id) => until(() => ev(`${tab}.log.some((m) => m.steerable?.turn === ${id} && m.steerable.on)`), 9000);
+  const errorIn = (tab, id) => ev(`${tab}.log.find((m) => m.event?.turn === ${id} && m.event.draft.type === "turn_error")?.event.draft.message ?? ""`);
+  const leave = async (tab) => { await ev(`(${tab}.log = ${tab}.log.filter((m) => !m.left), true)`); await ev(`(${tab}.port.postMessage({ leave: {} }), true)`); await until(() => ev(`${tab}.log.some((m) => m.left)`), 20000); return ev(`JSON.stringify(${tab}.log.filter((m) => m.left).map((m) => m.left.ok))`); };
+  let Y = await second();
+  await evalIn(X, "(__fake.forgot = [], globalThis.__signedOut = [], true)");
+  await turnIn("__o", 210, "f2", "hello");
+  ok(await endIn("__o", 210, "error") && await errorIn("__o", 210) === "Linux is open in another tab of this browser." && await fake(Y, "kernels") === "null", "one Linux in a browser: a message in a second tab starts none, not on a copy of the disk either, and says where it is", await errorIn("__o", 210));
+  await turn(211, "f1", "", "wait"); await until(() => steerOn(211));
+  ok(await forget("claude", "__o") === not("busy") && await fake(X, "forgot") === "[]", "Claude's sign-in taken out in one tab while Claude Code is at work in the other: busy");
+  await turn(212, "f3", "", "hello", "codex"); await until(() => finished(212, "completed"));
+  ok(await finished(212, "completed") && !(await finished(211)) && await fake(X, "kernels") === "1", "two agents at once in one tab, in two chats: one Linux, and one's answer doesn't wait for the other's");
+  await ev(`__h.port.postMessage({ interrupt: { turn: 211 } })`); await until(() => finished(211));
+  ok(await forget("claude", "__o") === OK && await fake(X, "forgot") === `["claude"]` && await fake(Y, "kernels") === "null", "  ...idle: taken off the disk by the tab that has it", await fake(X, "forgot"));
+  await evalIn(X, "(__fake.forgot = [], globalThis.__forgetFails = true)");
+  ok(await forget("claude", "__o") === not("failed"), "  ...the tab that has the disk couldn't: failed");
+  await evalIn(X, "(globalThis.__forgetFails = false, globalThis.__signedOut = [], true)");
+
+  // (Linux goes to the other tab)
+  await turn(213, "f1", "", "wait"); await until(() => steerOn(213));
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__noSync = 1, true)");
+  ok(await leave("__h") === "[false]" && !(await finished(213)) && await fake(X, "stopped") === "null" && await fake(X, "live") === "1", "another tab is to have Linux, and the disk can't be written: said, and nothing is ended, the agent works on");
+  await turnIn("__o", 214, "f2", "hello");
+  ok(await endIn("__o", 214, "error") && await fake(Y, "kernels") === "null", "  ...and the other tab doesn't get the disk");
+  await evalIn(X, "(__fake.syncs = 0, globalThis.__noSync = 0, globalThis.__holdSync = new Promise((r) => { globalThis.__synced = r; }), true)");
+  const going1 = leave("__h");
+  await until(async () => await fake(X, "syncs") === "1"); await sleep(300);
+  await turnIn("__o", 215, "f2", "hello");
+  ok(!(await finished(213)) && await fake(X, "stopped") === "null" && await endIn("__o", 215, "error"), "while its disk is written, nothing is ended yet and no other tab has it");
+  await evalIn(X, "(__synced(), globalThis.__holdSync = null, true)");
+  ok(await going1 === "[true]" && await finished(213, "interrupted") && await fake(X, "stopped") === "true" && +(await fake(X, "syncs")) >= 2, "written: the agent's turn is ended, what it did last written too, Linux ended, and that said", await fake(X, "syncs"));
+  await turnIn("__o", 216, "f2", "hello");
+  ok(await endIn("__o", 216, "completed") && await fake(Y, "opts.disks[0].mode") === `"persistent"` && await fake(Y, "opts.disks[0].name") === await fake(X, "opts.disks[0].name"), "  ...the other tab's next message starts Linux there, on that same disk");
+  await turn(217, "f1", "", "hello");
+  ok(await until(() => finished(217, "error"), 9000) && await fake(X, "kernels") === "1", "  ...and the first tab has none now");
+  ok(await leave("__h") === "[true]" && await leave("__o") === "[true]", "asked of a tab with no Linux: nothing to do; and of the other, idle: done");
+  // (a Linux that can't be ended keeps the disk, whatever asked)
+  X = await page(); Y = await second();
+  await turn(230, "f1", "", "hello"); await until(() => finished(230, "completed"));
+  await evalIn(X, "(globalThis.__noStop = true)");
+  const said = [await leave("__h"), await forget("disk"), await forget("disk", "__o")];
+  await turnIn("__o", 231, "f2", "hello");
+  ok(JSON.stringify(said) === JSON.stringify(["[false]", not("failed"), not("failed")]) && await endIn("__o", 231, "error") && await fake(Y, "kernels") === "null" && await disks(X) === 1, "a Linux that can't be ended: said, to another tab and for all of it taken out; its disk isn't given to another, nor deleted", [said, await disks(X)]);
+  let ended; await evalIn(X, "(globalThis.__noStop = false, globalThis.__holdStop = new Promise((r) => { globalThis.__end = r; }), true)");
+  const going0 = leave("__h"); await until(async () => +(await fake(X, "stops")) === 4); await sleep(200);
+  await turnIn("__o", 232, "f2", "hello");
+  ended = [await endIn("__o", 232, "error"), await ev("!__h.log.some((m) => m.left)")];
+  await evalIn(X, "(__end(), true)");
+  ok(ended.every(Boolean) && await going0 === "[true]", "while it is being ended, the disk isn't let go of yet", [ended, await fake(X, "stops")]);
+  // (both at the same moment; then one that is still starting)
+  await Promise.all([evalIn(X, "(__fake.kernels = 0, true)"), evalIn(Y, "(globalThis.__fake && (__fake.kernels = 0), true)")]);
+  await Promise.all([turn(218, "f1", "", "hello"), turnIn("__o", 218, "f2", "hello")]);
+  await until(() => finished(218)); await endIn("__o", 218);
+  const both = [await fake(X, "kernels"), await fake(Y, "kernels")].map((n) => n === "null" ? "0" : n).sort(), ends = [!!(await finished(218, "completed")), await ev(`__o.log.some((m) => m.event?.turn === 218 && m.event.draft.outcome === "completed")`)];
+  ok(both.join() === "0,1" && ends[0] !== ends[1], "a message in two tabs at the same moment: exactly one of them gets the disk and answers", [both, ends]);
+  X = await page("globalThis.__noCommand = true"); Y = await second();
+  await turn(250, "f1", "", "hello"); const why250 = await until(() => finished(250, "error")) && await ev(`JSON.stringify(__h.log.filter((m) => m.event?.turn === 250).map((m) => m.event.draft.message))`);
+  const ended250 = await fake(X, "stopped");
+  await turnIn("__o", 251, "f2", "hello"); const free251 = await endIn("__o", 251, "completed"); await leave("__o");
+  await evalIn(X, "(globalThis.__noCommand = false, true)"); await turn(252, "f1", "", "hello");
+  ok(/no room for a command/.test(why250) && ended250 === "true" && free251 && await until(() => finished(252, "completed")) && await fake(X, "kernels") === "2", "a start that fails once Linux is there: said, that Linux ended, its disk let go of, and the next message starts anew", [why250, ended250, free251, await fake(X, "kernels")]);
+  X = await page("globalThis.__noStop = true; globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
+  await turn(240, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
+  const going3 = leave("__h"), going4 = forget("disk", "__o"); await sleep(300); await evalIn(X, "(__goOn(), true)");
+  const stuck = [await going3, await going4];
+  await turnIn("__o", 241, "f2", "hello");
+  ok(stuck[0] === "[false]" && stuck[1] !== not("") && await endIn("__o", 241, "error") && await disks(X) === 1, "one that is starting and then can't be ended: said, and its disk isn't given to another, nor deleted", stuck);
+  await turn(242, "f1", "", "hello");
+  ok(await finished(242, "error") || await until(() => finished(242, "error"), 9000) && await fake(X, "kernels") === "1", "  ...and no second one is started beside it");
+  X = await page("globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })"); Y = await second();
+  await turn(219, "f1", "", "hello"); await until(async () => await fake(X, "kernels") === "1");
+  const going2 = leave("__h"); await sleep(300);
+  await turnIn("__o", 219, "f2", "hello");
+  ok(await endIn("__o", 219, "error") && await ev("!__h.log.some((m) => m.left)"), "asked while Linux starts: the disk isn't let go of before that start has ended itself");
+  await evalIn(X, "(__goOn(), true)");
+  ok(await going2 === "[true]" && await fake(X, "stopped") === "true", "  ...then it is");
+  await turnIn("__o", 220, "f2", "wait");
+  ok(await steerIn("__o", 220), "  ...and the other tab starts it");
+
+  // (all of it: the other tab's Linux, another account's disk, a tab that doesn't let go)
+  await evalIn(X, `new Promise((r) => { const q = indexedDB.open("kwdisk:sb-agents-00ff-v1"); q.onsuccess = () => { q.result.close(); r(true); }; })`);
+  await evalIn(X, `(navigator.locks.request("sagebrush-linux-disk:sb-agents-00ff", () => new Promise((r) => { globalThis.__free = r; })), true)`);
+  ok(await disks(X) === 2 && await forget("disk") === not("elsewhere") && await disks(X) === 2, "all of Linux, and a tab has a disk and doesn't let go of it: said, and no disk removed", await disks(X));
+  ok(await endIn("__o", 220, "error") && await fake(Y, "stopped") === "true", "  ...the Linux of the other tab is ended, its turn with it");
+  await evalIn(X, "(__free(), true)");
+  site.answer = () => 401;
+  ok(await forget("disk", "__o") === OK && await disks(X) === 0 && await evalIn(X, `Object.keys(localStorage).filter((k) => k.startsWith("lf-")).length`) === 0, "asked again, with nobody signed in: every account's disk is gone, and which conversation each chat had there");
+  site.answer = (a) => a;
+  await turn(221, "f1", "", "hello");
+  ok(await until(() => finished(221, "completed"), 9000) && await disks(X) === 1 && await fake(X, "opts.disks[0].mode") === `"persistent"`, "the next message starts Linux anew, on a disk of its own", await disks(X));
+  X = await page("globalThis.__holdKernel = new Promise((r) => { globalThis.__goOn = r; })");
+  await turn(222, "f1", "", "hello");
+  await until(async () => await fake(X, "kernels") === "1");
+  const going = forget("disk");
+  await sleep(500); await evalIn(X, "(__goOn(), true)");
+  ok(await going === OK && await finished(222, "error") && await fake(X, "stopped") === "true" && await disks(X) === 0, "taken out while Linux starts: it ends as it's there, and leaves no disk", [await going, await disks(X)]);
+
+  // ---- the loop that writes to the disk, in a real shell: only while something is unsaved, and within a second
+  {
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text();
+    const loop = /const SAVER = `([^`]*)`;/.exec(src)?.[1] ?? "", dir = mkdtempSync(join(tmpdir(), "sb-saver-")), at = (f) => join(dir, f);
+    mkdirSync(join(dir, "bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho "$@" >> "${at("synced")}"\n`, { mode: 0o755 });
+    const stat = (n) => writeFileSync(at("vmstat"), `nr_free_pages 5\nnr_dirty ${n}\nnr_writeback 7\n`), synced = () => (existsSync(at("synced")) ? readFileSync(at("synced"), "utf8").trim().split("\n") : []);
+    stat(0);
+    const p = spawn("bash", ["-c", loop.replaceAll("/proc/vmstat", at("vmstat"))], { env: { PATH: `${at("bin")}:${process.env.PATH}` }, stdio: "ignore" });
+    await sleep(1600); const idle = synced().length;
+    stat(3); await sleep(1300); const busy = synced(); stat(0); await sleep(700); const then = synced().length; await sleep(1200);
+    ok(loop.includes("/proc/vmstat") && idle === 0 && busy.length >= 1 && busy.length <= 3 && busy.every((l) => l === "-f /data") && synced().length === then && p.exitCode === null, "nothing unsaved: no sync; something is: Linux's disk synced within a second, till nothing is", [idle, busy, then, synced().length, p.exitCode]);
+    writeFileSync(at("vmstat"), "nr_dirty 0\nnr_free_pages 5\nnr_writeback 7\n"); await sleep(1300);
+    ok(synced().length > then, "  ...another line where that one was: synced all the same", [then, synced().length]);
+    p.kill("SIGKILL"); rmSync(dir, { recursive: true, force: true });
+  }
+  // ---- what a phone's disk in IndexedDB is looked at for, in a real shell
+  {
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), home = mkdtempSync(join(tmpdir(), "sb-look-")), old = new Date("2026-11-16T00:00:00Z");
+    const LOOK = new Function(`return ${/const LOOK = (`(?:[^`\\]|\\.)*`);/.exec(src)?.[1]}`)().replaceAll("/etc/skel/.bashrc", join(home, "skel"));
+    const put = (f, when = old) => { mkdirSync(join(home, "h", f, ".."), { recursive: true }); writeFileSync(join(home, "h", f), "x"); if (when) utimesSync(join(home, "h", f), when, when); };
+    writeFileSync(join(home, "skel"), "x"); utimesSync(join(home, "skel"), old, old);
+    const IMAGE = ["README", ".bashrc", ".profile", ".bash_logout"], look = async (...files) => {
+      rmSync(join(home, "h"), { recursive: true, force: true }); for (const f of IMAGE) put(f); for (const f of files) put(...[f].flat());
+      const p = spawn("bash", ["-c", LOOK], { env: { HOME: join(home, "h"), PATH: process.env.PATH }, stdio: ["ignore", "pipe", "pipe"] }); let out = ""; p.stdout.on("data", (b) => (out += b)); p.stderr.on("data", (b) => (out += `! ${b}`));
+      return new Promise((r) => p.on("close", (c) => r(`${c} ${out.trim()}`)));
+    };
+    // (55e592e2, production's first: a .part of Claude Code, and Codex's package half unpacked)
+    const none = [await look(), await look([".local/share/claude/versions/2.1.354.part", null], [".cache/codex-dl/codex.tgz", null], [".cache/codex-dl/package/vendor/x", null])];
+    ok(none.every((x) => x === "0 "), "a disk nobody used, as the image made it, or with what a broken-off installation left: nothing of anybody's", none);
+    const some = [await look(".claude/projects/-home-user/a.jsonl"), await look(".codex/sessions/2026/b.jsonl"), await look(".claude/.credentials.json"), await look(".local/share/claude/versions/2.1.354"), await look("notes.txt"), await look(["README", new Date()]), await look([".bashrc", new Date()])];
+    ok(some.every((x) => /^0 \.\/.+/.test(x)), "  ...a conversation (its chat cleared, its sign-in taken off), a sign-in, an agent that is all there, a file of the person's with an old date, a changed one of the image's: each is somebody's", some);
+    rmSync(home, { recursive: true, force: true });
+  }
+  // ---- the script that takes a sign-in off, in a real shell
+  {
+    const src = await Bun.file(new URL("./src/frame-client.js", import.meta.url)).text(), cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+    const { SIGN_IN, forgetScript } = new Function(`${cut("const SIGN_IN = {", "// (its processes first")}\n${cut("const forgetScript =", "const working =")}; return { SIGN_IN, forgetScript };`)();
+    const home = mkdtempSync(join(tmpdir(), "sb-forget-")), at = (f) => join(home, f);
+    // (sync: a stand-in, for the real one writes out all of the computer the test runs on)
+    mkdirSync(join(home, "bin")); writeFileSync(at("bin/sync"), `#!/bin/sh\necho x >> "$HOME/synced"\n`, { mode: 0o755 });
+    const run = (script) => new Promise((r) => { const p = spawn("bash", ["-c", script], { env: { HOME: home, PATH: `${at("bin")}:${process.env.PATH}` } }); let err = ""; p.stderr.on("data", (b) => (err += b)); p.on("exit", (c) => r({ c, err })); });
+    for (const d of [".claude/backups", ".claude/projects/x", ".codex/sessions", ".local/share/claude/versions", ".local/lib/codex-0.177.4/bin"]) mkdirSync(join(home, d), { recursive: true });
+    const its = [".claude/.credentials.json", ".claude.json", ".claude.json.backup", ".claude/backups/.claude.json.backup.17"], stays = [".claude/settings.json", ".claude/projects/x/a.jsonl", ".codex/auth.json", ".codex/config.toml", ".codex/sessions/b.jsonl"];
+    for (const f of [...its, ...stays]) writeFileSync(at(f), "secret");
+    writeFileSync(at("elsewhere"), "kept");
+    symlinkSync(at("elsewhere"), at(".claude/backups/link"));
+    const bins = { claude: at(".local/share/claude/versions/2.1.354"), codex: at(".local/lib/codex-0.177.4/bin/codex") };
+    for (const b of Object.values(bins)) { copyFileSync("/bin/bash", b); chmodSync(b, 0o755); }
+    const procs = Object.fromEntries(Object.entries(bins).map(([k, b]) => { const p = spawn(b, ["-c", "read it"], { stdio: ["pipe", "ignore", "ignore"] }); const o = { p, over: false }; p.on("exit", () => { o.over = true; }); return [k, o]; }));
+    await sleep(200);
+    const ran = !procs.claude.over && !procs.codex.over;
+    const a = await run(forgetScript(SIGN_IN.claude)); await sleep(100);
+    ok(a.c === 0 && existsSync(at("synced")) && !its.some((f) => existsSync(at(f))) && !existsSync(at(".claude/backups/link")) && stays.every((f) => existsSync(at(f))) && readFileSync(at("elsewhere"), "utf8") === "kept", "the script, for Claude: its tokens, its settings that name the account and their copies are gone, the rest is there", a);
+    ok(ran && procs.claude.over && !procs.codex.over, "  ...a Claude Code that ran is ended, Codex isn't", [ran, procs.claude.over, procs.codex.over]);
+    const b = await run(forgetScript(SIGN_IN.codex)); await sleep(100);
+    ok(b.c === 0 && !existsSync(at(".codex/auth.json")) && existsSync(at(".codex/sessions/b.jsonl")) && procs.codex.over, "  ...for Codex: its tokens gone, its conversations there, its process ended", b);
+    const twice = await run(forgetScript(SIGN_IN.claude));
+    ok(twice.c === 0, "  ...with nothing left to take off: fine", twice);
+    mkdirSync(join(home, ".codex/auth.json"));
+    ok((await run(forgetScript(SIGN_IN.codex))).c === 3, "  ...one that can't be removed: it says so");
+    for (const o of Object.values(procs)) if (!o.over) o.p.kill("SIGKILL");
+    rmSync(home, { recursive: true, force: true });
+  }
+  // ---- a program installed: its file asked for in pieces as Linux reads it, never held whole; and what a bad connection does
+  {
+    const PIECE = 4 << 20, HALF = 20 * PIECE;
+    /** Codex installed in a fresh page, with that trouble: what Linux read, what was asked of the server, what was said. */
+    const install = async (id, t, before = "") => {
+      trouble = t; pieces.length = 0;
+      const X = (await started(id, `globalThis.__fresh = true; ${before}`)).X, tokens = site.made;
+      await turn(id + 100, "n9", "", "hello", "codex");
+      await until(() => finished(id + 100), 60000);
+      return { read: JSON.parse(await evalIn(X, "JSON.stringify(__fake.read ?? null)")), pieces: [...pieces], tokens: site.made - tokens, end: JSON.stringify(await outcome(id + 100)), said: JSON.parse(await ev("JSON.stringify(__h.log.filter((m) => m.status).map((m) => m.status.text))")), took: await evalIn(X, "__fake.codexPrompts.length") };
+    };
+    const whole = (r) => r.read?.n === TGZ && r.read.wrong === 0 && !r.read.code && r.took === 1;
+    const follows = (r) => r.pieces.every(([a, b], i) => a < b && b - a <= PIECE && b <= TGZ && (i === 0 ? a === 0 : a === r.pieces[i - 1][1]));
+    const brief = (r) => ({ ...r, pieces: [r.pieces.length, r.pieces.slice(18, 24)], said: r.said.slice(-4) });
+    let r = await install(110, null);
+    ok(whole(r) && r.read.size === TGZ && r.read.ro === true && follows(r) && r.pieces.length === Math.ceil(TGZ / PIECE), "Codex installed: its file asked for in pieces of 4 MiB, each once and in order, and Linux read it whole and right", brief(r));
+    ok(r.read.back === "EIO", "  ...what was read is let go: going back to the start is an error, never wrong bytes", r.read);
+    ok(r.said.some((s) => /^Installing Codex 0\.177\.4… 80 of 159 MB$/.test(s) || /… \d+ of 159 MB$/.test(s)), "  ...the person sees how far it is", r.said.slice(-5));
+    const once = (what) => { let done = false; return (a) => { if (a !== HALF || done) return null; done = true; return what; }; };
+    r = await install(111, once({ cut: 1 << 20 }));
+    ok(whole(r) && r.pieces.some(([a, b]) => a === HALF + (1 << 20) && b === HALF + PIECE) && r.said.some((s) => /85 of 159 MB: the connection is lost, trying again$/.test(s)), "a connection cut inside a piece: said, and it goes on at the byte it stopped at", brief(r));
+    r = await install(112, once({ cut: 1000, quiet: true }), "{ const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 400 : ms, ...a); }");
+    ok(whole(r) && r.pieces.some(([a]) => a === HALF + 1000), "a server that falls silent: asked again after a while, never waited for without end", brief(r));
+    let no = 0;
+    r = await install(113, (a) => (a === HALF && no++ < 2 ? { status: 503 } : null));
+    ok(whole(r) && r.pieces.filter(([a]) => a === HALF).length === 3, "a server's error, twice: asked again, and it goes on", brief(r));
+    r = await install(114, once({ status: 401 }));
+    ok(whole(r) && r.tokens >= 1, "the frame's session has lapsed: another token, and it goes on", brief(r));
+    for (const [id, what, says, why] of [[115, () => ({ status: 404 }), "84 of 159 MB (HTTP 404)", "a refusal"], [116, () => ({ more: 10 }), "of 159 MB (more came than was asked for)", "more than was asked for"]]) {
+      r = await install(id, (a) => (a === HALF ? what() : null));
+      ok(r.read?.code === "EIO" && r.took === 0 && r.pieces.filter(([a]) => a >= HALF).length === 1 && r.end.includes(`${says}.`) && r.end.includes("the download stopped at 8"), `${why}: not asked again, nothing installed, and the turn says where it stopped and why`, brief(r));
+    }
+    // (Claude Code's sign-in is in the terminal meanwhile, and a turn waits for it)
+    await started(118, "globalThis.__fresh = true; globalThis.__signedOut = ['claude'];");
+    const asking = await until(() => ev("__h.log.some((m) => m.status?.short === 'Claude Code: sign in') && __h.log.filter((m) => m.show).at(-1)?.show.on === true"));
+    trouble = (a) => (a === HALF ? { status: 404 } : null);
+    await turn(119, "n9", "", "hello", "codex");
+    const failed = await until(() => finished(119, "error"), 60000); await sleep(200);
+    const last = JSON.parse(await ev("JSON.stringify([__h.log.filter((m) => m.show).at(-1).show.on, __h.log.filter((m) => m.status).at(-1).status.short])"));
+    ok(asking && failed && !(await finished(118)) && last[0] === true && last[1] === "Claude Code: sign in", "one agent can't be installed while the other's sign-in is open: that stays in sight, with its own words", [asking, failed, last]);
+    // (what couldn't be installed is said in the chat, with its Retry there; the terminal doesn't open over it, and its own Try
+    //  again, or opening it, installs it)
+    r = await install(117, (a) => (a === HALF ? { status: 404 } : null));
+    const covers = await ev("__h.log.filter((m) => m.show).at(-1)?.show.on");
+    trouble = null; pieces.length = 0; await ev("(__h.log.length = 0, __h.port.postMessage({ terminal: {} }), true)");
+    ok(r.took === 0 && covers === false && await until(() => ev("__h.log.some((m) => /^Codex 0\\.177\\.4 .*signed in and running|^Codex is signed in|Codex .*is signed in/.test(m.status?.text ?? ''))"), 60000) && pieces.length === Math.ceil(TGZ / PIECE), "not installed: the terminal doesn't open over the chat's Retry; Try again in its window installs it, from the start", [covers, pieces.length, await ev("JSON.stringify(__h.log.filter((m) => m.status).map((m) => m.status.text).slice(-4))")]);
+  }
+  // ---- nothing is waited for without end: each wait here made short (its clock's step, 1/60 of it), and what the turn says then
+  {
+    const quick = (ms) => `{ const real = globalThis.setInterval; globalThis.setInterval = (f, t, ...a) => real(f, t === ${ms} / 60 ? 20 : t, ...a); }`;
+    const ends = async (id, words) => (await until(() => finished(id, "error"), 15000)) && JSON.stringify(await outcome(id)).includes(words);
+    const has = (X, what) => evalIn(X, what);
+    let N = await started(700, `${quick(30000)} { const real = globalThis.fetch; globalThis.fetch = (u, o) => (String(u).includes("/api/relay/token") ? new Promise((_, no) => o.signal.addEventListener("abort", () => { globalThis.__cut = true; no(o.signal.reason); })) : real(u, o)); }`);
+    ok(await ends(700, "Sagebrush's site didn't answer within 30 seconds.") && await has(N.X, "__cut === true && !globalThis.__fake?.kernels"), "the site says nothing: the turn ends and says so, and nothing is started", await outcome(700));
+    for (const [id, path] of [[728, "/api/relay/token"], [729, "/linux/session"]]) {
+      N = await started(id, `${quick(30000)} { const real = globalThis.fetch; globalThis.fetch = (u, o) => (String(u).includes("${path}") ? Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("{")); } }), { status: 200 })) : real(u, o)); }`);
+      ok(await ends(id, "Sagebrush's site didn't answer within 30 seconds.") && await has(N.X, "!globalThis.__fake?.kernels"), `  ...it begins to answer, and stops in the middle (${path}): the same`, await outcome(id));
+    }
+    N = await started(702, `${quick(360000)} globalThis.__holdKernel = new Promise((r) => { globalThis.__goKernel = r; });`);
+    ok(await ends(702, "Linux didn't start within 6 minutes."), "Linux doesn't start: the turn ends and says so", await outcome(702));
+    await turn(703, "n1", "", "hello");
+    ok(await ends(703, "couldn't be ended") && await has(N.X, "__fake.kernels") === 1, "  ...it may come yet, so no second one is started on its disk", [await outcome(703), await has(N.X, "__fake.kernels")]);
+    await evalIn(N.X, "(globalThis.__holdKernel = null, __goKernel(), true)");
+    const gone = await until(() => has(N.X, "__fake.stops === 1"), 3000); await sleep(100);
+    await turn(704, "n1", "", "hello");
+    ok(gone && await until(() => finished(704, "completed"), 10000) && await has(N.X, "__fake.kernels") === 2, "  ...it came late: ended, and the next message starts another", await outcome(704));
+    N = await started(706, `${quick(60000)} globalThis.__deaf = true;`);
+    ok(await ends(706, "Linux in this tab doesn't answer."), "Linux stops answering as the sign-in is looked for: said, and it isn't taken for a missing sign-in", await outcome(706));
+    N = await started(708, `${quick(60000)} globalThis.__holdSpawn = new Promise((r) => { globalThis.__goSpawn = r; });`);
+    const none = await ends(708, "Linux in this tab doesn't answer."), kills = await has(N.X, "__fake.kills");
+    await evalIn(N.X, "(globalThis.__holdSpawn = null, __goSpawn(), true)");
+    ok(none && await until(() => has(N.X, `__fake.kills === ${kills} + 1 && __fake.live === 0`), 3000), "Claude Code isn't started: said; and one that comes late is ended", await outcome(708));
+    N = await started(710, `${quick(240000)} globalThis.__mute = true;`);
+    ok(await ends(710, "Claude Code started, but said nothing for 4 minutes.") && await has(N.X, "__fake.live") === 0, "Claude Code started, and silent: the turn ends and says so, and that one is ended", await outcome(710));
+    await evalIn(N.X, "(globalThis.__mute = false, true)"); await turn(711, "n1", "", "hello");
+    ok(await until(() => finished(711, "completed"), 10000), "  ...the next message has another", await outcome(711));
+    await turn(712, "n1", "", "wait"); await until(() => steerOn(712)); await sleep(2500);
+    ok(!(await finished(712)), "  ...one that has answered, and then works for longer than that: left at work", await outcome(712));
+    for (const [id, mute, what] of [[714, "true", "Codex started, and silent"], [716, '"turn/start"', "Codex that doesn't take the message"]]) {
+      N = await started(id, `${quick(240000)} globalThis.__mute = ${mute};`);
+      await turn(id + 1, "n9", "", "hello", "codex");
+      const said = await ends(id + 1, "Codex started, but said nothing for 4 minutes.");
+      await evalIn(N.X, "(globalThis.__mute = false, true)"); await turn(id + 50, "n9", "", "hello", "codex");
+      ok(said && await until(() => finished(id + 50, "completed"), 10000), `${what}: said, and the next message has another`, [await outcome(id + 1), await outcome(id + 50)]);
+    }
+    trouble = null;
+    N = await started(720, `${quick(300000)} globalThis.__fresh = globalThis.__copies = true;`);
+    await turn(721, "n9", "", "hello", "codex");
+    ok(await ends(721, "wasn't installed: nothing moved for 5 minutes.") && await has(N.X, "__fake.cut === true"), "nothing moves as Codex is installed: the turn ends and says so, and what ran in Linux is ended", await outcome(721));
+    await evalIn(N.X, "(globalThis.__copies = false, true)"); await turn(722, "n9", "", "hello", "codex");
+    ok(await until(() => finished(722, "completed"), 60000), "  ...the next message installs it", await outcome(722));
+    // (all of it is there, and it's checked and unpacked: that says nothing till it's done)
+    N = await started(730, `${quick(300000)} ${quick(900000).replaceAll("real", "real2").replace("? 20 :", "? 60 :")} globalThis.__fresh = true; globalThis.__unpacks = 2000;`);
+    await turn(731, "n9", "", "hello", "codex");
+    ok(await until(() => finished(731), 60000) && await finished(731, "completed"), "its last step takes longer than a download may stand still: waited for", await outcome(731));
+    trouble = (a) => (a === 20 * (4 << 20) ? { slow: true } : null);
+    N = await started(724, `${quick(300000)} globalThis.__fresh = true;`);
+    await turn(725, "n9", "", "hello", "codex");
+    ok(await until(() => finished(725), 60000) && await finished(725, "completed") && await has(N.X, "__fake.read.n === __fake.read.size && __fake.read.wrong === 0"), "a very slow connection, less than a piece in all that time: what comes, however little, is movement, and it's installed", await outcome(725));
+    const small = JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => / 84 of 159 MB$/.test(m.status?.text ?? "")).map((m) => m.status.frac))`));
+    ok(small.length >= 3 && small.length <= 6 && small.every((f, i) => !i || f > small[i - 1]), "  ...and the page is told so every 2 s, though the words stay the same", small);
+    trouble = null;
+  }
+  // ---- where the disk is kept, and one Linux in a browser
+  {
+    const wipe = async (X) => evalIn(X, `(async () => { for (const d of await indexedDB.databases()) if (d.name.startsWith("kwdisk:")) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = r; }); await (await navigator.storage.getDirectory()).removeEntry("kwdisk", { recursive: true }).catch(() => {}); for (const k of Object.keys(localStorage)) if (k.startsWith("lf-disk-")) localStorage.removeItem(k); return true; })()`);
+    const kept = (X) => evalIn(X, `(async () => { const inIdb = (await indexedDB.databases()).filter((d) => d.name.startsWith("kwdisk:")).length; let files = 0; try { for await (const k of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) files++; } catch {} return JSON.stringify([__fake.opts?.disks[0].backend ?? null, __fake.opts?.disks[0].mode ?? null, inIdb, files]); })()`);
+    let N = await started(130); await until(() => finished(130) || steerOn(130)); await wipe(N.X);
+    N = await started(131); await until(() => steerOn(131));
+    ok(await kept(N.X) === '["opfs","persistent",0,1]', "a new disk: in the browser's file storage, nothing of it in IndexedDB", await kept(N.X));
+    N = await started(132); await until(() => steerOn(132));
+    ok(await kept(N.X) === '["opfs","persistent",0,1]', "  ...the next time, that one", await kept(N.X));
+    const old = (X, how) => evalIn(X, `(async () => { const name = "kwdisk:" + __fake.opts.disks[0].name + "-v1"; await new Promise((r) => { const q = indexedDB.${how}; q.onsuccess = () => { q.result?.close?.(); r(); }; }); return true; })()`);
+    await old(N.X, "open(name)");
+    N = await started(139); await until(() => steerOn(139));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "an older page has made an empty disk in IndexedDB since: the one in the file storage is opened all the same, and the other left alone", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-disk-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(140); await until(() => steerOn(140));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "  ...also where the browser no longer remembers where it was made", await kept(N.X));
+    await old(N.X, "deleteDatabase(name)");
+    N = await started(133, "globalThis.__noFiles = true");
+    await until(() => finished(133));
+    ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(133))) && await evalIn(N.X, "__fake.kernels ?? 0") === 0, "  ...the file storage can't be opened just now: said, and no new, empty disk is made in its place", [JSON.stringify(await outcome(133)), await kept(N.X)]);
+    N = await started(134, "globalThis.__noWorkerFiles = true"); await until(() => finished(134));
+    ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(134))) && JSON.parse(await kept(N.X))[2] === 0, "  ...nor where only Linux's worker isn't let use it");
+    ok(await evalIn(N.X, "__fake.kernels === 1 && __fake.stops === 1"), "  ...and the Linux that started on an empty disk in memory is ended", await evalIn(N.X, "JSON.stringify([__fake.kernels, __fake.stops ?? 0])"));
+    await wipe(N.X);
+    N = await started(135, "globalThis.__noFiles = true"); await until(() => steerOn(135));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "a browser with no file storage: IndexedDB, and not a word about it", await kept(N.X));
+    N = await started(136); await until(() => steerOn(136));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "a disk that is in IndexedDB is opened there, also where there's file storage: no second one", await kept(N.X));
+    // (a phone, whose page was ended as it installed an agent on such a disk)
+    const PHONE = `globalThis.__deviceMiB = 512; ${IPHONE}`;
+    N = await started(141, PHONE); await until(() => steerOn(141));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone too, once an agent has begun a conversation there", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (/^lf-(chat|used)-/.test(k)) localStorage.removeItem(k); return true; })()`);
+    N = await started(142, "globalThis.__deviceMiB = 512"); await until(() => steerOn(142));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a computer, a small one too, also before that", await kept(N.X));
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(145, PHONE); await until(() => steerOn(145));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "  ...on a phone, signed in there and its chats cleared since: still that one", await kept(N.X));
+    // (as 55e592e2 leaves it, production's first: no mark of any kind, and a chat that was cleared is gone from here)
+    const unmarked = () => evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (/^lf-(chat|used|disk)-/.test(k)) localStorage.removeItem(k); return true; })()`);
+    const looks = () => evalIn(N.X, `JSON.stringify([__fake.looks ?? 0, __fake.kernels, __fake.stops ?? 0, (globalThis.__wrote ?? "").includes("earlier Linux")])`);
+    await unmarked();
+    N = await started(146, `${PHONE}; globalThis.__onDisk = "./.claude/projects/-home-user/a.jsonl\\n";`); await until(() => steerOn(146));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "a phone, an agent's conversation is on the disk, its chat cleared and its sign-in taken off, and nothing here says so: the disk is looked at, and stays in use", [await kept(N.X), await looks()]);
+    await evalIn(N.X, `(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("lf-chat-")) localStorage.removeItem(k); return true; })()`);
+    N = await started(147, PHONE); await until(() => steerOn(147));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[0,1,0,false]", "  ...and isn't looked at again", [await kept(N.X), await looks()]);
+    await unmarked();
+    N = await started(148, `${PHONE}; globalThis.__noLook = true;`); await until(() => steerOn(148));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "  ...it can't be looked at: in doubt, the disk stays in use", [await kept(N.X), await looks()]);
+    await unmarked();
+    N = await started(149, `${PHONE}; globalThis.__noWorkerFiles = true;`); await until(() => steerOn(149));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,3,2,false]", "  ...nobody used it, but the file storage is refused to Linux's worker: it's opened again, and nothing is said of a new one", [await kept(N.X), await looks()]);
+    await unmarked();
+    N = await started(150, `${PHONE}; globalThis.__noStop = true;`); await until(() => finished(150));
+    ok(/couldn't be ended/.test(JSON.stringify(await outcome(150))) && await evalIn(N.X, "__fake.kernels") === 1 && JSON.parse(await kept(N.X))[3] === 0, "  ...looked at, and that Linux can't be ended: said, and no other is started", [await outcome(150), await kept(N.X)]);
+    await unmarked();
+    N = await started(143, PHONE); await until(() => steerOn(143));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]' && JSON.parse(await looks()).slice(0, 3).join() === "1,2,1", "a phone's disk in IndexedDB that nobody used: looked at, and ended; a new one in the file storage, and the old one is left as it is", [await kept(N.X), await looks()]);
+    const told = () => evalIn(N.X, `(globalThis.__wrote ?? "").includes("earlier Linux are kept; this one is new.")`);
+    ok(await told(), "  ...the terminal says so");
+    N = await started(144, PHONE); await until(() => steerOn(144));
+    ok(await kept(N.X) === '["opfs","persistent",1,1]', "  ...the next time, the new one", await kept(N.X));
+    ok(!(await told()), "  ...and nothing more is said of it");
+    // (Codex's: Claude Code is at work)
+    const signOut = async (id) => { await ev(`(__h.port.postMessage({ forget: { id: ${id}, what: "codex" } }), true)`); await until(() => ev(`__h.log.some((m) => m.forgot?.id === ${id})`)); return ev(`JSON.stringify(__h.log.find((m) => m.forgot?.id === ${id})?.forgot)`); };
+    const both = [await signOut(1), await evalIn(N.X, "JSON.stringify(__fake.forgot ?? null)"), await kept(N.X)];
+    ok(both[0] === '{"id":1,"ok":false,"why":"earlier"}' && both[1] === '["codex while one runs"]' && both[2] === '["opfs","persistent",1,1]', "  ...signed out there: taken off the new disk, and never said to be done while the earlier one is kept", both);
+    await old(N.X, "deleteDatabase(name)");
+    ok(await signOut(2) === '{"id":2,"ok":true}', "  ...without an earlier one: done");
+    // (a disk the browser doesn't let Linux open or write: the SDK says nothing of it, but in its disk's state)
+    const marks = () => evalIn(N.X, `Object.keys(localStorage).filter((k) => /^lf-(chat|used|disk)-/.test(k)).map((k) => k.slice(3, 7)).sort().join()`);
+    const failed = async (id, re) => re.test(JSON.stringify(await outcome(id))) && await evalIn(N.X, "__fake.kernels === (__fake.stops ?? 0)");
+    const UNOPENED = /doesn't open its private storage now/;
+    await wipe(N.X); await unmarked();
+    N = await started(151, "globalThis.__noFiles = true"); await until(() => steerOn(151)); await unmarked();
+    N = await started(152, `${PHONE}; globalThis.__noWorkerIdb = true;`); await until(() => finished(152));
+    ok(await failed(152, UNOPENED) && await marks() === "" && await looks() === "[0,1,1,false]" && JSON.parse(await kept(N.X)).slice(2).join() === "1,0", "a phone's earlier disk that can't be opened: said, never taken for one that nobody used, nothing marked, and no new one made", [await outcome(152), await marks(), await looks(), await kept(N.X)]);
+    N = await started(153, `${PHONE}; globalThis.__onDisk = "./notes.txt\\n";`); await until(() => steerOn(153));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "  ...the next time, that one", [await kept(N.X), await looks()]);
+    N = await started(154, "globalThis.__noFiles = globalThis.__noWorkerIdb = true"); await until(() => finished(154));
+    ok(await failed(154, UNOPENED), "  ...on a computer: said too, and nobody goes on without it", await outcome(154));
+    N = await started(155, "globalThis.__noFiles = globalThis.__otherVersion = true"); await until(() => finished(155));
+    ok(await failed(155, /disk is from another version of this page/), "  ...it's of another version: said as that", await outcome(155));
+    await wipe(N.X); await unmarked();
+    N = await started(156, "globalThis.__noFiles = globalThis.__noWorkerIdb = globalThis.__noInfo = true"); await until(() => finished(156));
+    ok(await failed(156, UNOPENED), "  ...no answer to whether there is one: as if there were", await outcome(156));
+    const FULL = "globalThis.__noWorkerFiles = globalThis.__noWorkerIdb = true", GONE = "is gone once this page is closed or loaded again";
+    N = await started(157, FULL); await until(() => steerOn(157));
+    const words = async () => [(await evalIn(N.X, `(globalThis.__wrote ?? "").replace(/\\s+/g, " ")`)).includes(GONE), await ev(`__h.log.some((m) => m.status?.text?.includes(${JSON.stringify(GONE)}))`), await ev(`JSON.stringify(__h.log.filter((m) => m.lasts))`)].join();
+    ok(await words() === 'true,true,[{"lasts":{"on":false}}]' && await evalIn(N.X, "JSON.stringify([__fake.kernels, __fake.stops])") === "[2,1]", "no disk yet, and the browser keeps none (its storage is full): Linux runs, and the terminal and the page say that it's gone with the page, which says it in each chat", [await words(), await looks()]);
+    ok(await marks() === "", "  ...and nothing here says later that it was used, or which conversation was on it", await marks());
+    N = await started(158); await until(() => steerOn(158));
+    ok(await kept(N.X) === '["opfs","persistent",0,1]' && await words() === 'false,false,[{"lasts":{"on":true}}]' && await evalIn(N.X, `!__fake.spawns.some((s) => s.args?.includes?.("--resume"))`), "  ...the next time there is room: a disk that is kept, not a word of it, and the chat's agent begins anew", [await kept(N.X), await words()]);
+    const conversation = () => evalIn(N.X, `localStorage.getItem("lf-chat-n1")`), had = await conversation();
+    await wipe(N.X);
+    N = await started(159, FULL); await until(() => steerOn(159));
+    ok(JSON.parse(had).claudeStarted === true && !(await evalIn(N.X, `__fake.spawns.some((s) => s.args?.includes?.("--resume"))`)) && await conversation() === had, "  ...a chat with a conversation on another disk: a new one on this Linux, and what is known of the other stays as it is", [had, await conversation()]);
+    await evalIn(N.X, `new BroadcastChannel("sagebrush-linux-forget").postMessage({ ask: "all", what: "disk" })`); await until(() => ev(`__h.log.filter((m) => m.lasts).length > 1`));
+    ok(await words() === 'true,true,[{"lasts":{"on":false}},{"lasts":{"on":true}}]' && await conversation() === had, "  ...that Linux ended: nothing is there any more that would go with the page, and that is told", await words());
+    await wipe(N.X);
+    N = await started(137, "globalThis.__noWorkerFiles = true"); await until(() => steerOn(137));
+    ok(await kept(N.X) === '["idb","persistent",1,0]', "no disk yet, and the file storage is refused to Linux's worker only: IndexedDB", await kept(N.X));
+    // (a second tab, as far as the Linux origin can tell)
+    await ev(`(() => { const o = (window.__o = { log: [] }), f = Object.assign(document.createElement("iframe"), { allow: "cross-origin-isolated", src: __h.linux + "/linux/frame?second" });
+      addEventListener("message", (e) => { if (e.source !== f.contentWindow) return; const ch = new MessageChannel(); o.port = ch.port1; ch.port1.onmessage = (m) => o.log.push(m.data); f.contentWindow.postMessage({ connect: { v: 1 } }, __h.linux, [ch.port2]); });
+      document.body.append(f); return true; })()`);
+    await until(() => ev("__o.log.some((m) => m.ready)"));
+    const Y = await frameOf("/linux/frame?second");
+    await ev(`(__o.port.postMessage({ turn: { id: 138, chat: "f2", agent: "claude", model: "", effort: "", prompt: "hello" } }), true)`);
+    await until(() => ev("__o.log.some((m) => m.event?.draft.type === 'turn_finished')"));
+    ok(await ev("__o.log.find((m) => m.event?.draft.type === 'turn_error')?.event.draft.message") === "Linux is open in another tab of this browser." && await evalIn(Y, "globalThis.__fake?.kernels ?? 0") === 0, "a second tab: it says where Linux is, and never starts one on an empty disk or a copy");
+  }
+  // (every page of this test: what the frame asked of a Linux, its terminals, programs and mounts, the SDK has)
+  ok(await evalIn(await frameOf("/linux/frame"), 'localStorage.getItem("test-missing")') === null, "nothing was asked of the SDK that it doesn't have", await evalIn(await frameOf("/linux/frame"), 'localStorage.getItem("test-missing")'));
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));
@@ -943,4 +1883,49 @@ try {
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
 }
 console.log(failures ? `${failures} of ${count} FAILED` : `all ${count} passed`);
+/** The kernel's worker of the stand-in SDK above (it goes there as text). */
+function guest() {
+  let ws;
+  const text = new TextEncoder(), said = (e) => (typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data));
+  onmessage = ({ data: m }) => {
+    if (m.send) return ws.send(text.encode(m.send));
+    if (m.close) return ws.close();
+    const { n, at } = m, tell = (x) => postMessage({ n, ...x });
+    addEventListener("error", (e) => { e.preventDefault(); tell({ reported: e.message.replace(/^Uncaught (Error: )?/, "") }); }, { once: true });
+    ws = new WebSocket(m.url);
+    ws.binaryType = "arraybuffer";
+    const got = (e) => tell({ got: said(e), ...(e.target === ws ? {} : { target: "another" }) });
+    const closed = (e) => tell({ closed: e.code, state: ws.readyState, ...(at?.startsWith("early close") ? { clean: e.wasClean } : {}) });
+    const does = {
+      close: () => { ws.close(); tell({ closing: ws.readyState }); },
+      "send by the event": (e) => e.target.send(text.encode("by the event")),
+      "listen later": async () => { await Promise.resolve(); ws.onmessage = got; },
+      throw: () => { throw new Error("thrown"); },
+    };
+    ws.onopen = (e) => { tell({ open: ws.readyState }); if (does[at]) return does[at](e); if (at && !/^early|^error/.test(at)) ws.send(text.encode(at)); };
+    if (at !== "listen later") ws.onmessage = got;
+    ws.onerror = (e) => {
+      tell({ error: ws.readyState, ...(e.target === ws ? {} : { target: "another" }) });
+      if (at === "error: throw") throw new Error("thrown");
+      if (at === "error: listen later") Promise.resolve().then(() => { ws.onclose = closed; });
+    };
+    if (at !== "error: listen later") ws.onclose = closed;
+    // (listeners and a handler property, in the order they were set: the property set again keeps its place, set to null loses it)
+    if (at === "early order") {
+      const order = [], add = (name) => ws.addEventListener("message", () => order.push(name)), on = (name) => { ws.onmessage = name && (() => order.push(name)); };
+      on(null); add("1"); on("property"); add("2"); on("property again"); ws.addEventListener("message", () => setTimeout(() => tell({ order: order.splice(0) })));
+      ws.onopen = null; tell({ handlers: [ws.onopen, typeof ws.onmessage] });
+      ws.addEventListener("message", () => { on(null); on("property last"); }, { once: true });
+    }
+    if (at === "early codes") {
+      const tries = () => [[2000], ["x"], [undefined, "done"], [1000, "a".repeat(124)]].map((why) => { try { ws.close(...why); return "closed"; } catch (e) { return e.name; } });
+      const before = tries();
+      ws.onopen = () => { tell({ before, open: tries(), state: ws.readyState }); ws.close("3001", "done"); tell({ closing: ws.readyState }); };
+      ws.onclose = (e) => tell({ closed: e.code, why: e.reason, clean: e.wasClean });
+    }
+    if (at === "early") try { ws.send(new Uint8Array(1)); tell({ sent: 1 }); } catch (e) { tell({ threw: e.name }); }
+    if (at === "early close: wrong") for (const why of [[2000], [1000, "a".repeat(124)]]) try { ws.close(...why); tell({ closing: ws.readyState }); } catch (e) { tell({ threw: e.name }); }
+    if (at === "early close") does.close();
+  };
+}
 process.exit(failures ? 1 : code);

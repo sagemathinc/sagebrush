@@ -91,20 +91,21 @@ const MAY_IMPORT = {
  * A module's imports, read by a parser (@babel/parser), so nothing in a string, a template literal, a regular
  * expression or a comment is taken for code or hides it: { specs: every literal module specifier (import ... from,
  * export ... from, a side-effect import, import("x")), unread: the imports it can't name (an import() of anything but
- * a plain string), code: the source with its comments blanked, failed: a parse error }. A module that doesn't parse
- * is impure.
+ * a plain string), lazy: each import("x") as { spec, start, end }, strings: every string in it, code: the source with its
+ * comments blanked, failed: a parse error }. A module that doesn't parse is impure.
  */
-const importsOf = (raw) => {
+const importsOf = (raw, plugins = []) => {
   let ast;
-  try { ast = parseModule(raw, { sourceType: "module", errorRecovery: false }); } catch (e) { return { specs: [], unread: 0, code: raw, failed: String(e.message) }; }
-  const specs = [], banned = [];
+  try { ast = parseModule(raw, { sourceType: "module", errorRecovery: false, plugins }); } catch (e) { return { specs: [], unread: 0, lazy: [], strings: [], code: raw, failed: String(e.message) }; }
+  const specs = [], banned = [], lazy = [], strings = [];
   let unread = 0;
   const walk = (n) => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) { for (const item of n) walk(item); return; }
     if ((n.type === "ImportDeclaration" || n.type === "ExportAllDeclaration" || n.type === "ExportNamedDeclaration") && n.source) specs.push(n.source.value);
     const dynamic = n.type === "ImportExpression" ? n.source : n.type === "CallExpression" && n.callee?.type === "Import" ? n.arguments[0] : undefined;
-    if (dynamic !== undefined) { if (dynamic?.type === "StringLiteral") specs.push(dynamic.value); else unread++; }
+    if (dynamic !== undefined) { const spec = dynamic?.type === "StringLiteral" ? dynamic.value : dynamic?.type === "TemplateLiteral" && !dynamic.expressions.length ? dynamic.quasis[0].value.cooked : null; if (spec !== null) { specs.push(spec); lazy.push({ spec, start: n.start, end: n.end }); } else unread++; }
+    if (n.type === "StringLiteral") strings.push(n.value); else if (n.type === "TemplateElement") strings.push(n.value.cooked ?? n.value.raw);
     // (and by the tree, not the text, so a comment inside them can't split them: import.meta, a call of require)
     if (n.type === "MetaProperty" && n.meta?.name === "import") banned.push("import.meta");
     if (n.type === "CallExpression" && n.callee?.type === "Identifier" && n.callee.name === "require") banned.push("require(");
@@ -113,7 +114,7 @@ const importsOf = (raw) => {
   walk(ast.program);
   let code = raw;
   for (const c of [...ast.comments].sort((a, b) => b.start - a.start)) code = code.slice(0, c.start) + " ".repeat(c.end - c.start) + code.slice(c.end);
-  return { specs, unread, code, banned };
+  return { specs, unread, lazy, strings, code, banned };
 };
 const impureIn = (f, s) => {
   const hits = [], { specs, unread, code, failed, banned = [] } = importsOf(s), may = MAY_IMPORT[f.split("/")[0]];
@@ -280,8 +281,9 @@ const channelUsersIn = (webDir) => {
 //  holds them, @noble's with them)
 const HOST_LINK = join("workspace", "hostlink", "host-client.ts"), HOST_LINK_MODULES = ["crypto-noble.mjs", "noise-core.mjs"];
 const hostLinkOk = (t) => {
-  const loads = [...t.matchAll(/\bimport\("\.\.\/fleet\/channel\/([\w-]+\.mjs)"\)/g)].map((m) => m[1]).sort();
-  return JSON.stringify(loads) === JSON.stringify(HOST_LINK_MODULES) && [...t.matchAll(/fleet\/(?:channel|client)\b/g)].length === loads.length;
+  const { lazy, strings, unread, failed } = importsOf(t, ["typescript"]), named = (x) => /fleet\/(?:channel|client)\b/.test(x);
+  const loads = lazy.map((x) => x.spec).filter(named).sort();
+  return !failed && !unread && JSON.stringify(loads) === JSON.stringify(HOST_LINK_MODULES.map((m) => `../fleet/channel/${m}`)) && strings.filter(named).length === loads.length;
 };
 const CHANNEL_USERS = [join("agents", "fleet", "host-session.ts")]; // (the pages that load fleet-channel.ts, each reviewed with it: the notebook's host channel, Dec 12 path)
 {
@@ -296,36 +298,61 @@ const CHANNEL_USERS = [join("agents", "fleet", "host-session.ts")]; // (the page
     "the browser channel": link + 'const c = await import("../fleet/client/web-channel.mjs");\n',
     "a re-export": link + 'export * from "../fleet/channel/frames.mjs";\n',
     "a path in a string": link + 'const p = "../fleet/channel/" + name;\n',
+    "a computed import()": link + 'const c = await import(name);\n',
   };
+  // (the same imports, written otherwise)
+  const same = {
+    "other quotes": link.replaceAll('"', "'"), "template strings": link.replaceAll('"', "`"),
+    "other spacing, no semicolon": link.replace("all([", "all( [\n").replaceAll("import(", "import (/* c */ ").replace(";", ""),
+    "a type, and a comment naming another module": link + 'type T = { a: string }; // import("../fleet/channel/streams.mjs")\n',
+  };
+  const kept = Object.keys(same).filter((k) => !hostLinkOk(same[k]));
   const through = Object.keys(refused).filter((k) => hostLinkOk(refused[k]));
-  ok(hostLinkOk(link) && through.length === 0, "N-3: (its controls) a static import, another module of the channel, the browser channel, a re-export or a path in a string there is refused", through);
-  // (and when they run: the module loaded with those three stood in for by ones that say so as they're evaluated. None
-  //  runs by loading it, only by connecting, however the imports are written)
+  ok(hostLinkOk(link) && through.length === 0 && kept.length === 0, "N-3: (its controls) a static import, another module of the channel, the browser channel, a re-export, a path in a string or a computed import() there is refused; the same two imports in other quotes, spacing or beside a comment aren't", { through, kept });
+  // (and when they run: the module loaded in a page, with those three stood in for by ones that say so as they're
+  //  evaluated. None runs by loading it, nor in the minute after, by the page's own clock run ahead; only by connecting)
+  const N3 = await browser();
   const runs = async (source) => {
-    const root = mkdtempSync(join(tmpdir(), "sb-n3-runs-")), at = join(web, HOST_LINK), ran = (globalThis.__n3ran = []);
+    const standIn = { name: "n3", setup(b) {
+      b.onResolve({ filter: /noise-core\.mjs$|crypto-noble\.mjs$|link\/channel\.mjs$/ }, (x) => ({ path: x.path.split("/").at(-1), namespace: "n3" }));
+      b.onLoad({ filter: /.*/, namespace: "n3" }, (x) => ({ loader: "js", contents: `(globalThis.__n3ran ??= []).push(${JSON.stringify(x.path)});\nexport const makeNoise = () => ({}), nobleCrypto = {}, initiate = () => { throw new Error("n3: connecting"); };` }));
+      b.onLoad({ filter: /hostlink\/host-client\.ts$/ }, () => ({ loader: "ts", contents: source }));
+    } };
+    const b = await Bun.build({ entrypoints: [join(web, HOST_LINK)], target: "browser", format: "esm", plugins: [standIn] });
+    if (!b.success) return { error: b.logs.map(String) };
+    const js = await b.outputs[0].text();
+    const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (q) => (new URL(q.url).pathname === "/m.js" ? new Response(js, { headers: { "content-type": "text/javascript" } }) : new Response('<!doctype html><script type="module">import * as m from "/m.js"; window.m = m;</script>', { headers: { "content-type": "text/html" } })) });
     try {
-      const standIn = { name: "n3", setup(b) {
-        b.onResolve({ filter: /noise-core\.mjs$|crypto-noble\.mjs$|link\/channel\.mjs$/ }, (x) => ({ path: x.path.split("/").at(-1), namespace: "n3" }));
-        b.onLoad({ filter: /.*/, namespace: "n3" }, (x) => ({ loader: "js", contents: `globalThis.__n3ran.push(${JSON.stringify(x.path)});\nexport const makeNoise = () => ({}), nobleCrypto = {}, initiate = () => { throw new Error("n3: connecting"); };` }));
-        b.onLoad({ filter: /hostlink\/host-client\.ts$/ }, () => ({ loader: "ts", contents: source }));
-      } };
-      const b = await Bun.build({ entrypoints: [at], target: "bun", format: "esm", plugins: [standIn] });
-      if (!b.success) return { error: b.logs.map(String) };
-      const f = join(root, "host-client.mjs");
-      writeFileSync(f, await b.outputs[0].text());
-      const m = await import(f);
-      await new Promise((r) => setTimeout(r, 50));
-      const loading = [...ran].sort();
-      const why = await m.connectHost({ host: "h", key: m.b64u(new Uint8Array(32)), way: { port: 1 } }, { device: { noiseKey: async () => ({}) } }).then(() => null, (e) => e.message);
-      return { loading, connecting: [...ran].sort(), why };
-    } finally { delete globalThis.__n3ran; rmSync(root, { recursive: true, force: true }); }
+      const P = await N3.tab();
+      await P.send("Page.navigate", { url: `http://127.0.0.1:${s.port}/` });
+      await P.until("!!window.m", 10_000);
+      const ahead = new Promise((done) => N3.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Emulation.virtualTimeBudgetExpired") done(); }));
+      await P.send("Emulation.setVirtualTimePolicy", { policy: "advance", budget: 60_000 });
+      await ahead;
+      const loading = await P.ev("[...(window.__n3ran ?? [])].sort()");
+      await P.send("Emulation.setVirtualTimePolicy", { policy: "advance", budget: 60_000 });
+      const why = await P.ev(`m.connectHost({ host: "h", key: m.b64u(new Uint8Array(32)), way: { port: 1 } }, { device: { noiseKey: async () => ({}) } }).then(() => null, (e) => e.message)`);
+      return { loading, connecting: await P.ev("[...(window.__n3ran ?? [])].sort()"), why };
+    } finally { s.stop(true); }
   };
-  const source = readFileSync(join(web, HOST_LINK), "utf8"), now = await runs(source), ALL = JSON.stringify(["channel.mjs", ...HOST_LINK_MODULES]);
-  ok(now.loading?.length === 0 && JSON.stringify(now.connecting) === ALL && now.why === "n3: connecting", "N-3: loading a paired host's link runs none of the Noise modules; connecting runs them", now);
-  // (its control: the same three imports, begun as the module loads)
-  const eager = source.replace(/await (Promise\.all\(\[\s*import\([\s\S]*?\]\));/, "await shared;").replace(/^export const HANDSHAKE_MS/m, () => `const shared = ${/await (Promise\.all\(\[\s*import\([\s\S]*?\]\));/.exec(source)?.[1]};\nexport const HANDSHAKE_MS`);
-  const early = await runs(eager);
-  ok(eager !== source && hostLinkOk(eager) && JSON.stringify(early.loading) === ALL, "N-3: (its control) the same imports begun as the module loads are reported", early);
+  try {
+    const source = readFileSync(join(web, HOST_LINK), "utf8"), ALL = JSON.stringify(["channel.mjs", ...HOST_LINK_MODULES]);
+    const lazily = (x) => x.loading?.length === 0 && JSON.stringify(x.connecting) === ALL && x.why === "n3: connecting";
+    const now = await runs(source);
+    ok(lazily(now), "N-3: loading a paired host's link runs none of the Noise modules, nor does a minute in the page; connecting runs them", now);
+    // (its controls: the link's own import()s, wherever they stand, each moved into a function; that alone changes nothing,
+    //  and calling them without a connection is reported, though it still names the modules as it may)
+    const { lazy } = importsOf(source, ["typescript"]);
+    let moved = source;
+    for (const [i, x] of [...lazy.entries()].reverse()) moved = moved.slice(0, x.start) + `load${i}()` + moved.slice(x.end);
+    moved += `\n${lazy.map((x, i) => `function load${i}() { return import(${JSON.stringify(x.spec)}); }`).join("\n")}\nfunction loadAll() { ${lazy.map((_, i) => `void load${i}();`).join(" ")} }\n`;
+    const alone = await runs(moved);
+    ok(hostLinkOk(moved) && lazily(alone), "N-3: (its control) the same imports in functions of their own, called by connecting: as before", alone);
+    for (const [how, more] of [["as the module loads", "loadAll();"], ["in a browser only", 'if (typeof window !== "undefined") loadAll();'], ["by a timer", "setTimeout(loadAll, 150);"], ["by a slower one", "setTimeout(loadAll, 30_000);"]]) {
+      const early = await runs(moved + more + "\n");
+      ok(hostLinkOk(moved + more) && JSON.stringify(early.loading) === ALL, `N-3: (its control) begun ${how}: reported`, early);
+    }
+  } finally { await N3.close(); }
   ok(r.noble.length === 0, "N-3: no web module names @noble (only the pinned channel/crypto-noble.mjs imports it, so @noble is only in the scripts of the modules above)", r.noble);
   ok(JSON.stringify(r.users) === JSON.stringify(CHANNEL_USERS), `N-3: the pages that load fleet-channel.ts are exactly the listed ones (${CHANNEL_USERS.length ? CHANNEL_USERS.join(", ") : "none yet"})`, r.users);
 }

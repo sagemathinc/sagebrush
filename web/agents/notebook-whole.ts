@@ -54,8 +54,8 @@ export async function wholeNotebook(o: { doc: any; folder: string | null; read(p
   const drawn = o.comp ? await drawFigures(o.doc, o.comp) : { doc: o.doc, left: 0 };
   const { doc: withPictures, missing } = await pictures;
   signal?.throwIfAborted();
-  // (pictures are in Markdown cells, figures in code cells: each kind of cell from the one that filled it)
-  const doc = drawn.doc === o.doc ? withPictures : { ...withPictures, cells: withPictures.cells!.map((c: any, i: number) => (c.type === "markdown" ? c : drawn.doc.cells[i])) };
+  // (pictures are in Markdown and raw cells, figures in code cells: each kind of cell from the one that filled it)
+  const doc = drawn.doc === o.doc ? withPictures : { ...withPictures, cells: withPictures.cells!.map((c: any, i: number) => (c.type === "markdown" || c.type === "raw" ? c : drawn.doc.cells[i])) };
   const n = missing.length, m = drawn.left, not: string[] = [];
   if (n) not.push(n === 1 ? "one picture isn't in it: its file couldn't be read" : `${n} pictures aren't in it: their files couldn't be read`);
   if (m) not.push(m === 1 ? "one figure has only its data in it: its picture couldn't be drawn" : `${m} figures have only their data in it: their pictures couldn't be drawn`);

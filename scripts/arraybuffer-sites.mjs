@@ -361,38 +361,35 @@ export const GENERATED = {
   "build/cli/lib-meta.gen.js": {
     generator: "scripts/build-cli.mjs",
     inputs: {
-      "scripts/agents-notices.mjs":
-        "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
-
       "scripts/algos-archive.mjs":
-        "a2a5ef6befd28e710b830053159d7ad46156e16c27dc80acf2ab54e21bea4b33",
+        "cd0b1e823dd7db81257f761fa355089b9dd18b9b00badfc9764019ff4ca16047",
 
       "scripts/ascii-source.mjs":
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "fd1812283b8bbe8c2084444e8b6d692fae0ec5ed9f02861b47f735e932e25b6d",
+        "62e01ce724a7c4c5a5a9df8bc0dbd77803f26fc54291bf900bd8621ce244f12b",
 
       "scripts/build-id.mjs":
-        "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
+        "e20c7f48ea0cc6b3bcf8dd0381396055b3cd738fc65ca160618e592b6910c179",
 
       "scripts/check-no-server-imports.mjs":
-        "5195b9c9ea7cff3ef994ac435e8af0eaea66b32ac9c64966d41d10d56a8df60a",
+        "e08133841cc70b3de0f5bf03753e9b9a12f67f920b8eddfe7d10ec22e43b3581",
 
       "scripts/cli-sidecar.mjs":
-        "33b5c7e2260da1241f981514ea982b10171b346cabab208f48c5d5dd8f672ef4",
+        "8a28b6339b292b068ddb2d5f3cd577e6d9f774858bbda44b8a1d3dfd0f90b83f",
 
       "scripts/examples-lib.mjs":
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "6075307508a2dd88856fcc5c07b370ad9c04701a15920143ebd9a4012a8ebf0d",
+        "0dfa6d8079bff29ee17809f6b9023339de2bcfa09ed5299525edf6fe2e8d2059",
+
+      "scripts/licence-files.mjs":
+        "c4270c3922ccf442e6de4048012b1b0f3a72356477e69421c98d117a7292d223",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",
-
-      "scripts/plotly-notices.mjs":
-        "afb201975ba8ee5c6105a311c5fdd04ceffea1914124c06db9aaf271a3f1e2c1",
 
       "scripts/sandbox-env.mjs":
         "e757b500d7e1d7200a74f7ed2ce57ad23e1ecb0e9f6c8b45bfa0558cff2d5c71",

@@ -1,0 +1,16 @@
+assume(x==2) ;; sum(k^x,k,1,oo) -> ValueError
+assume(x<1) ;; sum(1/k^x,k,1,oo) -> ValueError
+assume(x>1) ;; sum(1/k^x,k,1,oo) -> zeta(x)
+((x+y)^2).coefficient(x) -> 2*y
+((x+1)^2).coefficient(x) -> 2
+((x+1)*(x+2)).coefficient(x) -> 3
+((x+1)^2).coefficients(x) -> [[1, 0], [2, 1], [1, 2]]
+(log(1/4)/log(2)).is_integer() -> True
+fast_callable(arctanh(x),vars=[x],domain=CC)(2) == arctanh(CC(2)) -> True
+[fast_callable(f(x),vars=[x],domain=CC)(c) == f(CC(c)) for f in (arcsin,arccos,arctan,arcsinh,arccosh,arctanh,log,sqrt) for c in (2,-2,2*I,-2*I,1/2)] -> [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+[fast_callable(f(x),vars=[x],domain=CDF)(c) == f(CDF(c)) for f in (arcsin,arccos,arctan,arcsinh,arccosh,arctanh,log,sqrt) for c in (2,-2,2*I,-2*I,1/2)] -> [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+fast_callable(arctanh(x),vars=[x],domain=CC)(2) -> 0.549306144334055 - 1.57079632679490*I
+bool(x^2>=0) -> False
+bool(exp(x)>0) -> False
+assume(x,'rational') ;; list(solve(x==pi+e,x)) -> [x == pi + e]
+list(solve(abs(x)*(x-1)==0,x)) -> [x == 0, x == 1]

@@ -1,0 +1,164 @@
+
+p(
+    a: [ 1, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 1, 1 ]
+
+q(
+    a: [ 1, 1 ]
+)
+>> q := procedure(~a) a[#a+1] := 1; a[1] := a[9]; end procedure;
+                                             ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 1, 1 ]
+[ 1, 1 ]
+[ 1, 1 ]
+[ 1, 1 ]
+[ 1, 1 ]
+
+p(
+    a: [ 1, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 1 ]
+[ 1, 1 ]
+Runtime error: no
+[ 1, 5 ]
+[ 1, 5, 5 ]
+[ 1, 5, 5 ]
+
+>>   if i eq 2 then T := 1 div 0; end if; end for; S;
+                           ^
+Runtime error in 'div': Division by zero
+
+[ 1, 1, 2 ]
+
+u(
+    a: [ 1, 1 ]
+)
+p(
+    a: [ 1, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 1, 1 ]
+
+f(
+    b: [ 1, 2 ]
+)
+>> x := [1]; f := function(b) Append(~b, 2); return b[7]; end function;
+                                                     ^
+Runtime error in '[]': Index 1 (7) should be in the range [1 .. 2]
+
+[ 1 ]
+Runtime error: no
+[* 1, 5 *]
+
+q(
+    a: [ 7, 1 ]
+)
+>> q := procedure(~a) a[#a+1] := 1; a[1] := 7; a[1] := a[9]; end procedure;
+                                                        ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[
+    [ 1 ],
+    [ 2 ]
+]
+[
+    [ 1 ],
+    [ 2 ]
+]
+
+p(
+    a: [ 1, 1, 2 ]
+)
+>> p := procedure(~a) Append(~a, 1); a cat:= [2]; a[1] := a[9]; end procedure;
+                                                           ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 3]
+
+[
+    [ 1 ],
+    [ 2 ]
+]
+
+p(
+    a: [ 1, 1, 2 ]
+)
+>> p := procedure(~a) Append(~a, 1); a cat:= [2]; a[1] := a[9]; end procedure;
+                                                           ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 3]
+
+[*
+    [ 1 ],
+    2
+*]
+
+p(
+    a: [ 1, 1, 2 ]
+)
+>> p := procedure(~a) Append(~a, 1); a cat:= [2]; a[1] := a[9]; end procedure;
+                                                           ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 3]
+
+[ 1 ]
+[
+    [ 8, 1, 2 ],
+    [ 2 ]
+]
+[
+    [ 1 ],
+    [ 2 ]
+]
+[
+    [ 8, 1, 2 ],
+    [ 8, 1, 2 ]
+]
+[ 8, 1, 2 ]
+[*
+    [ 8, 1, 2 ],
+    2
+*]
+
+h(
+    a: [ [ 1, 3 ], [ 2 ] ]
+)
+>> h := procedure(~a) Append(~a[1], 3); a[2] := a[9]; end procedure;
+                                                 ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[
+    [ 1, 3 ],
+    [ 2 ]
+]
+[
+    [ 1, 3 ],
+    [ 1, 3, 4 ]
+]
+[
+    [ 1, 3, 3 ],
+    [ 1, 3, 4 ]
+]
+[ 1, 3, 3, 4 ]
+
+q(
+    a: [ 7, 3, 3, 1 ]
+)
+>> q := procedure(~a) a[#a+1] := 1; a[1] := 7; a[1] := a[9]; end procedure;
+                                                        ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 4]
+
+[
+    [ 1, 3, 3 ],
+    [ 1, 3, 4 ]
+]

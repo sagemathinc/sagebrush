@@ -1,0 +1,12 @@
+{
+ "engine/algo-metrics-cluster-metrics/src/lib.rs ::  :: pub const MAX_POINTS: u64 = 1 << 31; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/src/lib.rs :: fmt :: Error::TooMany => write!(f, \"more than {MAX_POINTS} points\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

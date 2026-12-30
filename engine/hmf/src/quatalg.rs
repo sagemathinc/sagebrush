@@ -148,6 +148,17 @@ impl QuatAlg {
     /// finite place, with a, b in Z (Pizer's algebra of discriminant p,
     /// p the least prime not split in F that is 2 or inert; see the module
     /// documentation).
+    ///
+    /// The case (-2, -p), p = 5 mod 8, is not in the substitute opened
+    /// (Voight, "Quaternion algebras", Example 14.2.13 uses (-q, -p)); own
+    /// derivation: over Q, (-2, -p) is ramified at infinity (both entries
+    /// negative), unramified at odd primes other than p (12.4.12(a)), and at
+    /// p the symbol is (-2/p) = (-1/p)(2/p) = 1 * (-1) = -1 (12.4.12(b));
+    /// by Hilbert reciprocity (Proposition 14.2.1) the number of ramified
+    /// places is even, so 2 is unramified: discriminant p. Over F, p is
+    /// inert, F_P is the unramified quadratic extension K of Q_p, and B_p =
+    /// (K, p | Q_p) (Theorem 13.3.11(a)) is split by K; the real places stay
+    /// ramified. The resulting order is certified anyway (MaximalOrder).
     pub fn unramified(f: QuadField) -> Result<QuatAlg, String> {
         let disc = f.disc;
         let p = if disc.rem_euclid(8) != 1 {
@@ -235,6 +246,8 @@ impl QuatAlg {
 }
 
 /// The Legendre symbol (n/p) for an odd prime p.
+/// Compared: Shoup, section 12.1 (Euler's criterion: (n/p) = n^((p-1)/2)
+/// modulo p, and 0 when p | n).
 fn legendre(n: i64, p: u64) -> i32 {
     let r = pow_mod(n.rem_euclid(p as i64) as u64, (p - 1) / 2, p);
     if r == 0 {
@@ -263,6 +276,7 @@ fn sqrt_mod_r(f: &QuadField, c: i64, r: u64) -> Option<QElt> {
 }
 
 /// (g, x, y) with x u + y v = g = gcd(u, v), for u > 0.
+/// Compared: Shoup, section 4.2 (the extended Euclidean algorithm).
 fn ext_gcd(u: &BigInt, v: &BigInt) -> (BigInt, BigInt, BigInt) {
     let (mut r0, mut r1) = (u.clone(), v.clone());
     let (mut s0, mut s1) = (BigInt::one(), BigInt::zero());
@@ -310,6 +324,14 @@ impl Lattice {
     /// m den e_i, which keeps it exact without a determinant). Private to the
     /// crate: every caller passes a positive multiple justified in a comment
     /// (API-06F-2).
+    ///
+    /// Compared (no free text on Hermite normal forms opened; own
+    /// derivation): the rows m den e_i lie in the lattice; a generator v is
+    /// added column by column, replacing (h_i, v) by (x h_i + y v, p v - q
+    /// h_i) with x h_ii + y v_i = g, p = h_ii/g, q = v_i/g, a unimodular
+    /// change (determinant x p + y q = 1) that clears v_i; the gcd steps are
+    /// Shoup, section 4.2. `reduce` then makes 0 <= h_ri < h_ii (r < i), and
+    /// the common factor of den and the entries is removed.
     pub(crate) fn from_gens_containing(gens: &[BElt], m: &BigInt) -> Lattice {
         assert!(m.is_positive(), "m must be positive");
         let den = gens.iter().fold(BigInt::one(), |d, g| d.lcm(&g.den));
@@ -344,6 +366,9 @@ impl Lattice {
         self.h.iter().map(|r| BElt::new(r.clone(), self.den.clone())).collect()
     }
 
+    /// Compared (own derivation): x lies in L iff its coordinates times den
+    /// are integral and the upper triangular system v = c H has an integral
+    /// solution c, solved column by column with exact division.
     pub fn contains(&self, x: &BElt) -> bool {
         let n = &x.c;
         let mut v: [BigInt; 8] = zero8();
@@ -417,6 +442,9 @@ impl Lattice {
     }
 }
 
+/// Reduces the entries above the diagonal modulo it (row r minus q times
+/// row i, columns in increasing order; row i is zero left of i, so earlier
+/// columns stay reduced). Compared: own derivation.
 fn reduce(h: &mut [[BigInt; 8]; 8]) {
     for i in 0..8 {
         for r in 0..i {
@@ -600,6 +628,9 @@ impl MaximalOrder {
     }
 
     /// The coordinates of x in the basis, if x lies in the order.
+    /// Compared (`coordinates`, `element`): own derivation, as
+    /// Lattice::contains (back substitution in the triangular basis), and
+    /// the element is sum v_s h_s / den.
     pub fn coordinates(&self, x: &BElt) -> Option<[BigInt; 8]> {
         let l = &self.lattice;
         let mut v: [BigInt; 8] = zero8();

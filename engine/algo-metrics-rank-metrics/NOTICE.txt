@@ -1,0 +1,4 @@
+The test `published` in `tests/values.rs` takes its inputs and printed digits from the examples in the documentation
+of scikit-learn 1.9.1's `sklearn/metrics/_ranking.py` and `_classification.py` (BSD-3-Clause; the licence is in
+`LICENSE-SCIKIT-LEARN.txt`). The code follows the conventions of `roc_curve`, `det_curve` and `roc_auc_score` there;
+no function is taken from them.

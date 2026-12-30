@@ -1102,6 +1102,8 @@ export class Machine {
     //  article, so \setcounter and \addtocounter reach them)
     for (const c of ["subparagraph", "enumiii", "enumiv", "secnumdepth", "tocdepth"]) this.newCounter(c, null);
     for (const c of ["secnumdepth", "tocdepth"]) this.regSet(this.counterReg(c), 3, true);
+    // (LaTeX's page register is \count0, and starts at 1)
+    this.setS("ccreg:0", 1, true); this.setS("m:c@page", meaning("count", { n: 0 }), true); this.regSet(0, 1, true);
     { const k = "cl:section"; this.setS(k, meaning("data", { data: ["subsection"] }), true); this.setS("cl:subsection", meaning("data", { data: ["subsubsection"] }), true); }
     this.setS("m:@empty", meaning("macro", { pre: [], delims: [], body: [], long: false, prot: false }), true);
     // (the kernel's names for { and }, \let to them)

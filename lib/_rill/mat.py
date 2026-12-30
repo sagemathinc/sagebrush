@@ -11,6 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
+from .access import INT_MAX
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
 from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
@@ -23,6 +24,30 @@ def dims(v):
     if d is None or len(d.data) != 2:
         return None
     return d.data[0], d.data[1]
+
+
+def matrix_element(x, subscripts, call):
+    """m[i, j] for one cell, named by two numbers; None for any other part of a matrix."""
+    if len(subscripts) != 2 or any(name is not None for name, _ in subscripts):
+        return None
+    row, col = (v for _, v in subscripts)
+    if not all(isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
+               and v.data[0] is not None and 1 <= v.data[0] <= INT_MAX for v in (row, col)):
+        return None
+    i, j = int(row.data[0]), int(col.data[0])
+    nr, nc = dims(x)
+    if i > nr or j > nc:
+        raise RError("subscript out of bounds", call)
+    with mem.reserve(1, x.type):
+        cell = RVector(x.type, [x.data[(j - 1) * nr + i - 1]])
+    labels = x.attrs.get("dimnames")
+    if labels is not None:
+        # (a cell keeps its label if only the rows or only the columns have labels: cbind(a = 1:2, b = 3:4)[1, 2] is
+        # named b, and with both it has no name; R 4.5.3, and help(drop), Value)
+        rows, cols = labels.data
+        if (rows is NULL) != (cols is NULL):
+            cell.attrs = {"names": RVector("character", [cols.data[j - 1] if rows is NULL else rows.data[i - 1]])}
+    return cell
 
 
 def dimnames(v):

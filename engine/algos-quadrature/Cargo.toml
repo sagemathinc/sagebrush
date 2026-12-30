@@ -1,0 +1,21 @@
+# written by scripts/packs.mjs sync
+[package]
+name = "sagebrush-algos-quadrature"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Sagebrush's kernels for integration in one variable: a wasm32 module of its own, loaded at the first call"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# (wasm32 only: elsewhere the crate is empty)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+algohost = { path = "../algo-host" }
+quad_adaptive_gk = { path = "../algo-quadrature-adaptive-gk", package = "sagebrush-algos-quadrature-adaptive-gk" }
+quad_fixed_rules = { path = "../algo-quadrature-fixed-rules", package = "sagebrush-algos-quadrature-fixed-rules" }
+quad_quadgk = { path = "../algo-quadrature-quadgk", package = "sagebrush-algos-quadrature-quadgk" }
+quad_tanhsinh = { path = "../algo-quadrature-tanhsinh", package = "sagebrush-algos-quadrature-tanhsinh" }
+
+[lints]
+workspace = true

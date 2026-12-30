@@ -1,0 +1,42 @@
+{
+ "engine/algo-partition-birch/tests/stability.rs :: classic_and_betula_agree_near_zero :: let mut a = Tree::new(Params { threshold: 0.5, branching: 10, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: classic_and_betula_agree_near_zero :: let mut b = Tree::new(Params { threshold: 0.5, branching: 10, form: FeatureForm::Classic }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: errors :: let mut t = Tree::new(Params { threshold: 1e6, branching: 50, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: leaf_test_differs_from_classic_without_near_tie :: let mut t = Tree::new(Params { threshold: 0.3, branching: 50, form }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: multilevel_totals_far_from_zero :: let mut t = Tree::new(Params { threshold: 0.01, branching: 4, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: ordered_copies_far_from_zero :: let mut t = Tree::new(Params { threshold: t0, branching: 50, form: FeatureForm::Betula }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: rel_err_s :: let mut t = Tree::new(Params { threshold: 1e6, branching: 50, form }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/stability.rs :: two_points_shifted_1e8 :: let mut t = Tree::new(Params { threshold: 10.0, branching: 50, form }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

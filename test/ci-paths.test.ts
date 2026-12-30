@@ -534,13 +534,18 @@ test("ci.yml: the long tier's jobs and steps run only where the changes job says
   const numbl = step("the Numbl corpus");
   assert.match(numbl, /if: needs\.changes\.outputs\.long == 'true'/);
   assert.match(numbl, /web-tests\.mjs run web-runner-sync\.2/);
-  const art = step("the agents chat's artifacts, without LaTeX and with its test build");
-  assert.match(art, /if: needs\.changes\.outputs\.long == 'true'/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=0 bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.3\n/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=test bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.2/);
-  // (the ordinary artifacts step: the default build and .1 only)
+  // (web-artifacts' two builds of the long tier: one in each of its parts, with its own setting and suites, and not the other's)
+  const parts = [["the agents chat's artifacts, without LaTeX", 1, "0", 3], ["the agents chat's artifacts, with LaTeX's test build", 2, "test", 2]] as const;
+  for (const [name, part, setting, suites] of parts) {
+    const art = step(name);
+    assert.match(art, new RegExp(`\\n\\s+if: needs\\.changes\\.outputs\\.long == 'true' && matrix\\.part == '${part}'\\n`), name);
+    assert.match(art, new RegExp(`SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=${setting} bun web/build\\.ts\\n\\s+node scripts/web-tests\\.mjs run web-artifacts\\.${suites}(?![0-9])`), name);
+    assert.deepEqual([[...art.matchAll(/SAGEBRUSH_LATEX_PREVIEW=/g)].length, [...art.matchAll(/web-tests\.mjs run /g)].length], [1, 1], name);
+  }
+  // (the ordinary artifacts step: the default build and .1 only, in both parts)
   const plain = step("the agents chat's artifacts");
-  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW/);
+  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW|\bif:/);
+  assert.match(plain, /web-tests\.mjs run web-artifacts\.1 --shard \$\{\{ matrix\.part \}\}\/2$/);
   assert.match(step("the documents' sync"), /web-tests\.mjs run web-runner-sync\.1(?![0-9])/);
   assert.doesNotMatch(step("the documents' sync"), /web-runner-sync\.2|web-tests\.mjs run web-runner-sync(?![.])/);
   // (the controls: long-only jobs the final gate waits for; nightly.yml is gone, so they never run twice)
@@ -1568,14 +1573,14 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
   assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
-  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals", "web-artifacts", "web-browser"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "size-totals", "web-artifacts", "web-artifacts-files", "web-browser"]);
   // (a changed WebKit suite keeps webkit (Codex on #10082))
   assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
   assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
   assert.ok(m.would_skip.includes("web-browser") && m.would_skip.includes("engine-rust") && !m.would_skip.includes("node-tests"));
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
-  assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
+  assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && l.would_run.includes("web-artifacts-files") && !l.would_run.includes("node-tests"));
   assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "engine-cpython", "language-node", "node-tests", "records", "size-base", "size-gate", "size-totals"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);

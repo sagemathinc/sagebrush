@@ -52,6 +52,11 @@ test("closure and data-environment combinations refuse before using the wrong sc
   }
 });
 
+test("exp() at the largest double: a number up to log(1.797693e308), Inf above it", () => {
+  const src = "exp(c(709.7, 709.782712893384, 709.79, 710)); exp(709.79); sapply(c(0, 709.79), exp)";
+  assert.deepEqual(rill(src, ROOT), { stdout: "[1] 1.654984e+308 1.797693e+308           Inf           Inf\n[1] Inf\n[1]   1 Inf\n", stderr: "", status: 0 });
+});
+
 test("a break or next forced in do.call's envir refuses instead of leaving the caller's loop", () => {
   const loop = "tryCatch({for(i in 1:3) f(); i}, error=function(e) conditionMessage(e))";
   for (const source of [

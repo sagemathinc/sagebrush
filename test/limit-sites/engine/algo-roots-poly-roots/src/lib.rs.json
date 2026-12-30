@@ -1,0 +1,77 @@
+{
+ "engine/algo-roots-poly-roots/src/lib.rs ::  :: pub const DENSE_LIMIT: usize = 75; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs ::  :: pub const MAX_DENSE: usize = (isize::MAX as usize / core::mem::size_of::<C64>()).isqrt(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: fixed_limits :: assert!((MAX_DENSE as u128 + 1).pow(2) * 16 > isize::MAX as u128); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: fixed_limits :: assert!(MAX_DENSE as u128 * MAX_DENSE as u128 * 16 <= isize::MAX as u128); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: fixed_limits :: assert_eq!(limit(0, usize::MAX, o(m)), Ok(())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: fixed_limits :: assert_eq!(limit(3, MAX_DENSE + 4, o(Method::Dense)), Ok(())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: fixed_limits :: assert_eq!(limit(3, MAX_DENSE + 5, o(Method::Dense)), Err(Error::TooLarge { degree: MAX_DENSE + 1, limit: MAX_DENSE })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: fixed_limits :: fn fixed_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: limit :: fn limit(i: usize, j: usize, opts: Options) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: limit :: if opts.method == Method::Dense && degree > MAX_DENSE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: limit :: return Err(Error::TooLarge { degree, limit: MAX_DENSE }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: polish :: huge = first.as_ref().is_ok_and(|z| z.iter().any(|c| c.re.hypot(c.im) > f64::MAX / (5.0 * z.len() as f64))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: roots_complex :: limit(i, j, opts)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: roots_real :: limit(i, j, opts)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/lib.rs :: starts :: Method::Auto => n <= DENSE_LIMIT, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

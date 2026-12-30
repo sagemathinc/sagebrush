@@ -34,6 +34,11 @@
   "owner": "Magma compatibility",
   "reason": "shares the existing ff.work budget across the finite field coordinates of a product"
  },
+ "lib/_magma_universe.py :: ring_witness :: return _looked(s, {} if seen is None else seen, _m._NEST_MAX)[1] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "stops looking behind empty members past the nesting depth at which the equality walks after it refuse the value in words"
+ },
  "lib/_magma_universe.py :: seq_image :: if size(s) > _m._COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {

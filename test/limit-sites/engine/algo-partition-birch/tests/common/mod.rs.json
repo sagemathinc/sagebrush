@@ -1,0 +1,12 @@
+{
+ "engine/algo-partition-birch/tests/common/mod.rs :: walk :: if r2 > p.threshold * p.threshold * (1.0 + rel) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-partition-birch/tests/common/mod.rs :: walk :: let scale = x.ls.iter().map(|v| (*v as f64 / wf).abs()).fold(1.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

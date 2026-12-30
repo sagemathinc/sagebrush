@@ -1,0 +1,152 @@
+{
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"cummax\", F(&[Some(2.5), Some(1.0), None, None, Some(6.25), Some(2.5), None, Some(6.25), None, Some(2.5), Some(6.25), Some(9.0), None, Some(3.0)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"cummax\", F(&[Some(2.5), Some(1.0), None, Some(4.0), Some(6.25), Some(2.5), Some(-3.0), Some(6.25), Some(8.0), Some(2.5), Some(6.25), Some(9.0), Some(4.5), Some(3.0)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"cummax\", F(&[Some(2.5), Some(1.0), None, Some(4.0), Some(6.25), Some(2.5), Some(-3.0), Some(6.25), Some(8.0), Some(2.5), Some(6.25), Some(9.0), Some(4.5), Some(3.0)])), #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"cummax\", I(&[Some(1), Some(0), None, Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"cummax\", I(&[Some(3), Some(1), None, Some(1), Some(1), Some(9), Some(2), Some(6), Some(5), Some(9), Some(6), Some(9), Some(9), Some(7)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"idxmax\", I(&[None, Some(4), Some(13)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"idxmax\", I(&[Some(0), Some(4), Some(3), Some(6), Some(13)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"idxmax\", I(&[Some(4), None, Some(11), None, None])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"idxmax\", I(&[Some(4), Some(13), Some(11), Some(8), Some(12)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"idxmax\", I(&[Some(7), Some(13), Some(5), Some(8), Some(12)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"max\", F(&[None, Some(6.25), Some(3.0)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"max\", F(&[Some(6.25), None, Some(9.0), None, None])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"max\", F(&[Some(6.25), Some(3.0), Some(9.0), Some(8.0), Some(4.5)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"max\", I(&[Some(1), Some(1), Some(1), Some(1), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"max\", I(&[Some(6), Some(7), Some(9), Some(5), Some(9)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max\", I(&[Some(3), Some(2), None, None, Some(4), Some(3), None, Some(1), None, Some(1), Some(4), Some(4), None, Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max\", I(&[Some(3), Some(2), None, Some(1), Some(4), Some(3), Some(1), Some(1), Some(2), Some(1), Some(4), Some(4), Some(2), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max\", I(&[Some(3), Some(2), None, Some(1), Some(4), Some(3), Some(1), Some(1), Some(2), Some(1), Some(4), Some(4), Some(2), Some(1)])), #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max\", I(&[Some(3), Some(3), None, Some(1), Some(1), Some(4), Some(1), Some(4), Some(2), Some(3), Some(3), Some(1), Some(2), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max\", I(&[Some(4), Some(2), None, Some(2), Some(4), Some(2), Some(2), Some(4), Some(1), Some(4), Some(2), Some(2), Some(2), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max_desc\", I(&[Some(2), Some(4), None, Some(2), Some(2), Some(4), Some(1), Some(2), Some(2), Some(2), Some(4), Some(4), Some(2), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max_desc\", I(&[Some(3), Some(3), None, None, Some(2), Some(3), None, Some(4), None, Some(4), Some(2), Some(1), None, Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max_desc\", I(&[Some(3), Some(3), None, Some(2), Some(2), Some(3), Some(2), Some(4), Some(1), Some(4), Some(2), Some(1), Some(1), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max_desc\", I(&[Some(3), Some(3), None, Some(2), Some(2), Some(3), Some(2), Some(4), Some(1), Some(4), Some(2), Some(1), Some(1), Some(1)])), #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"rank_max_desc\", I(&[Some(3), Some(3), None, Some(2), Some(4), Some(1), Some(2), Some(1), Some(1), Some(3), Some(3), Some(4), Some(1), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"t_max\", F(&[None, Some(6.25), None, None, Some(6.25), None, None, Some(6.25), None, None, Some(6.25), None, None, Some(3.0)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"t_max\", F(&[Some(9.0), Some(6.25), Some(9.0), None, Some(6.25), Some(9.0), None, Some(6.25), None, Some(9.0), Some(6.25), Some(9.0), None, None])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"t_max\", F(&[Some(9.0), Some(6.25), Some(9.0), Some(4.5), Some(6.25), Some(9.0), Some(8.0), Some(6.25), Some(8.0), Some(9.0), Some(6.25), Some(9.0), Some(4.5), Some(3.0)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"t_max\", I(&[Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1), Some(1)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/tests/groupby/fixed.rs ::  :: (\"t_max\", I(&[Some(9), Some(6), Some(9), Some(9), Some(6), Some(9), Some(5), Some(6), Some(5), Some(9), Some(6), Some(9), Some(9), Some(7)])), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

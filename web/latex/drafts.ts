@@ -21,7 +21,7 @@ export function draftOf(v: unknown, fid: string): Draft | null {
   if (!d || typeof d !== "object" || d.fid !== fid || typeof d.writerId !== "string" || !/^[0-9a-f]{32}$/.test(d.writerId)) return null;
   if (!Number.isSafeInteger(d.gen) || d.gen < 1 || !Number.isSafeInteger(d.baseRev) || d.baseRev < 0) return null;
   if (typeof d.text !== "string" || d.text.length > EDIT_MAX || typeof d.path !== "string" || typeof d.t !== "number") return null;
-  return { fid: d.fid, writerId: d.writerId, gen: d.gen, path: d.path, baseRev: d.baseRev, text: d.text, t: d.t };
+  return { fid: d.fid, writerId: d.writerId, gen: d.gen, path: d.path, baseRev: d.baseRev, text: d.text, t: d.t, ...(d.down ? { down: 1 as const } : {}) };
 }
 
 /** A fresh writer id: 128 random bits, hex. */
@@ -58,14 +58,17 @@ export function browserDrafts(ls: Storage = localStorage, idb: IDBFactory = inde
   });
   return {
     put(d) {
+      const newer = (v: Draft | null | undefined) => !!d.down && !!v && v.gen > d.gen;
       if (d.text.length <= LS_CHARS) {
         // (throws if the browser's storage is full: the saver's failed state)
-        ls.setItem(lsKey(d.fid, d.writerId), JSON.stringify(d));
+        const k = lsKey(d.fid, d.writerId);
+        if (d.down && newer(JSON.parse(ls.getItem(k) ?? "null"))) return true;
+        ls.setItem(k, JSON.stringify(d));
         // (this writer's older, larger draft in IndexedDB: removed now that this one is durable)
         void dropIdb(d.fid, d.writerId, d.gen - 1).catch(() => {});
         return true;
       }
-      return tx<void>("readwrite", (st) => { st.put(d); }).then(() => dropLs(d.fid, d.writerId, d.gen - 1));
+      return tx<void>("readwrite", (st) => { const g = st.get([d.fid, d.writerId]); g.onsuccess = () => { if (!newer(g.result)) st.put(d); }; }).then(() => dropLs(d.fid, d.writerId, d.gen - 1));
     },
     async drop(fid, w, upTo) {
       dropLs(fid, w, upTo);

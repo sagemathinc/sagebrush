@@ -204,7 +204,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
 
 // Python scalars and arrays as a small number, so that a call of a function of
 // a few of them finds its specialization without making its types. Zero: the
-// general way.
+// general way, also for every array that types.ts classify does not take.
 const D = jitSupport().D;
 function quickKey(args: any[]): number {
   if (args.length > 8) return 0;
@@ -212,7 +212,7 @@ function quickKey(args: any[]): number {
   for (const x of args) {
     const k = typeof x === "number" ? (Number.isInteger(x) ? 1 : 2) : typeof x === "boolean" ? 3 :
       x === null ? 4 : x instanceof Obj.FloatBox ? 2 :
-      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && !warnsOnWrite(x) && (x.ndim === 1 || x.ndim === 2) ?
+      x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && !warnsOnWrite(x) && ArrayBuffer.isView(x.data) && (x.ndim === 1 || x.ndim === 2) ?
         (x.dt === D.float64 ? 4 : x.dt === D.int64 ? 6 : x.dt === D.bool ? 8 : x.dt === D.float32 ? 10 : x.dt === D.int32 ? 12 : -x.ndim) + x.ndim : 0;
     if (!k) return 0;
     key = key * 16 + k;

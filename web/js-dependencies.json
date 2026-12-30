@@ -135,6 +135,7 @@
    "license": "BSD-2-Clause",
    "path": "node_modules/.pnpm/entities@8.1.0/node_modules/entities",
    "in": [
+    "the LaTeX editor (sagebrush-latex-frame.js)",
     "the board",
     "the notebook component",
     "the notebook page",
@@ -240,6 +241,7 @@
    "license": "MIT",
    "path": "node_modules/.pnpm/marked@18.0.14/node_modules/marked",
    "in": [
+    "the LaTeX editor (sagebrush-latex-frame.js)",
     "the board",
     "the notebook component",
     "the notebook page",

@@ -4,6 +4,8 @@
 // (first: what PDF.js calls that an older browser lacks, ./polyfill.ts)
 import "./polyfill";
 import * as lib from "../vendor/pdfjs/pdf.min.mjs";
+import { needsOnce } from "../needs-once.js";
+import { keepChunks } from "../keep-chunk.js";
 import { drawScale, fitScale as fitFor, shownWidth, STEP, stepFrom, zoomStep } from "./zoom";
 
 const pdfjs: any = lib;
@@ -17,9 +19,13 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("sagebrush-pdf-worker.js", import.
 // so only these files are fetched, by their names; the standard fonts stay the system's and ICC profiles aren't used.
 export const PDF_DATA = { cmaps: "sagebrush-pdf-cmaps.bin", wasm: { "openjpeg.wasm": "sagebrush-pdf-openjpeg.wasm", "jbig2.wasm": "sagebrush-pdf-jbig2.wasm" } as Record<string, string> };
 const here = (name: string) => new URL(name, import.meta.url).href;
+// (whether one of them couldn't be had offline: it is kept only once a PDF needed it, web/build.ts KEPT_ONCE)
+let lacking = false;
 const fetchBytes = async (name: string) => {
-  const r = await fetch(here(name));
+  const used = keepChunks(name);
+  const r = await fetch(here(name)).catch((e) => { lacking ||= navigator.onLine === false; throw e; });
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  used();
   return new Uint8Array(await r.arrayBuffer());
 };
 // (the CMaps' pack: a 4-byte little-endian length, that many bytes of JSON { name: [offset, length] } with offsets
@@ -112,11 +118,14 @@ export async function pdfPageText(bytes: Uint8Array, pageNumber: number): Promis
   }
 }
 
+/** Where a viewer is: its page and its zoom. */
+export type PdfAt = { page: number; mode: "fit" | "zoom"; zoom: number };
 /** A viewer of the PDF `bytes` in `host`: one page at a time on a canvas, Previous and Next ("Page i of N", and
  * ArrowLeft/ArrowRight, PageUp/PageDown while it has focus), zoom − and + and Fit width, drawn at the screen's pixel
  * ratio.  Rejects if the bytes aren't a PDF or its first page can't be drawn; `dispose` lets go of everything.  An
- * aborted `signal` (the preview closed while the PDF loads) stops the load and rejects with its reason, nothing drawn. */
-export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signal?: AbortSignal): Promise<{ dispose(): void; pages: number }> {
+ * aborted `signal` (the preview closed while the PDF loads) stops the load and rejects with its reason, nothing drawn.
+ * `from`: where another viewer was (its `at()`), for a newer version of the same file. */
+export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signal?: AbortSignal, from?: PdfAt): Promise<{ dispose(): void; pages: number; at(): PdfAt }> {
   const { task, doc } = await open(bytes, signal);
   const pages: number = doc.numPages;
   if (!(pages >= 1)) {
@@ -131,12 +140,12 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   const bar = el("div", { className: "sbpdf-bar" });
   bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px";
   const btn = (text: string, label: string, onclick: () => void) => {
-    const b = el("button", { type: "button", textContent: text, onclick });
+    const b = el("button", { type: "button", textContent: text, onclick, title: label });
     b.setAttribute("aria-label", label);
     return b;
   };
-  const prev = btn("Previous", "Previous page", () => go(current - 1));
-  const next = btn("Next", "Next page", () => go(current + 1));
+  const prev = btn("‹", "Previous page", () => go(current - 1));
+  const next = btn("›", "Next page", () => go(current + 1));
   const label = el("span", { className: "sbpdf-page" });
   label.setAttribute("aria-live", "polite");
   const out = btn("−", "Zoom out", () => zoomBy(1 / STEP));
@@ -151,9 +160,11 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   canvas.style.cssText = "display:inline-block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)";
   view.append(canvas);
   root.append(bar, view);
+  lacking = false;
+  const lacks = el("div", { className: "note", textContent: `Some text or pictures may be missing here. ${needsOnce("A part of the PDF preview")}` });
   host.append(root);
 
-  let current = 1, mode: "fit" | "zoom" = "fit", zoom = 1, shownScale = 0, disposed = false, page: any = null, render: any = null, generation = 0;
+  let current = Math.min(Math.max(1, from?.page ?? 1), pages), mode: "fit" | "zoom" = from?.mode ?? "fit", zoom = from?.zoom ?? 1, shownScale = 0, disposed = false, page: any = null, render: any = null, generation = 0;
   const ctx = canvas.getContext("2d")!;
   // (the scale that fits the page's width in the viewer, and a step from the scale shown: zoom.ts, tested there)
   const fitScale = (w: number) => fitFor(view.clientWidth || host.clientWidth || 600, w);
@@ -199,6 +210,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       await r.promise;
       if (disposed || g !== generation) return;
       render = null;
+      if (lacking && !lacks.isConnected) root.insertBefore(lacks, view);
       root.dataset.page = String(current);
       root.dataset.scale = String(css);
       // (the drawings landed: a test waits for the next one, never for a time)
@@ -248,5 +260,5 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   }
   lastWidth = view.clientWidth;
   resized.observe(view);
-  return { dispose, pages };
+  return { dispose, pages, at: () => ({ page: current, mode, zoom }) };
 }

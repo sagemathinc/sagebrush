@@ -28,5 +28,15 @@
   },
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma_matrix.py :: change_ring :: if isinstance(R, _MFinField) and R.n > 1 and R.q > _FF_POWERS_MAX: #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The existing Matrix restriction for extension fields without power notation also applies to a matrix changed into one"
+ },
+ "lib/_magma_matrix.py :: change_ring :: raise MagmaError(\"%s into a finite field of more than %d elements, not a prime field, is not supported yet\" % (name, _FF_POWERS_MAX), \"'%s'\" % name) #0": {
+  "class": "coverage",
+  "owner": "Magma compatibility",
+  "reason": "The refusal in words of the line above it"
  }
 }

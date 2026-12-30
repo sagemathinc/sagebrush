@@ -4,14 +4,17 @@
 // agent's work; the others are told. The same from the host itself, `sagebrush-host browsers`, with no browser left.
 //   bun host/test/test-browsers.mjs
 // ci: checks.1 order=92 runner=bun
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openKernels } from "../src/kernels/kernels.ts";
 import { Place } from "../src/files/place.ts";
+import { channelText } from "../src/link/vouch.ts";
 import { startHost } from "../src/main.ts";
 import { adminCall } from "../src/release/ask.ts";
+import { b64u, signer } from "../src/relay/wire.ts";
 import { listText, meant } from "../src/release/browsers.ts";
-import { newDevice, pairedClient } from "./client.mjs";
+import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("browsers");
@@ -52,6 +55,20 @@ const list = async (c) => (await c.call("device.list", {})).result;
   ok((await again(L.device)).reply?.error?.data?.reason === "removed", "…and it isn't let in again");
   await A.c.call("kernel.stop", { id: "a1" });
   A.c.close();
+}
+// ---- one that signed out, and in again with a new key: what it began before is still its own
+{
+  const A = await pair("Chrome on Linux"), me = signer(randomBytes(32)), of = { site: "https://sagebrush.space", account: "a".repeat(26), generation: "g".repeat(43) };
+  const come = async (code) => { const device = newDevice(), c = await pairedClient({ ...at, device }, { kind: "browser", name: "a tablet", ...(code ? { code } : {}), identity: { of, key: b64u(me.pub), sig: me.sign(channelText(of, { id: at.hostId, key: b64u(at.hostKey) }, keyOf(device), b64u(me.pub), "browser")) } }); if (c.reply.error) throw new Error(c.reply.error.message); return { c: c.client, key: keyOf(device) }; };
+  const pids = [], begin = async (c, id) => { await c.call("kernel.start", { id, path: nb }); pids.push(JSON.parse(await run(c, id, 1, "where")).pid); };
+  const T1 = await come(H.pairingLink().code); await begin(T1.c, "t1");
+  await T1.c.call("device.leave", {}); await within(T1.c.closed);
+  const T2 = await come(); await begin(T2.c, "t2");
+  const T3 = await come(); await begin(T3.c, "t3"); await begin(A.c, "a2");
+  ok(pids.every(alive) && H.kernels.count() === 4, "a browser signs out, and in again: the notebooks it began go on", { n: H.kernels.count(), pids: pids.map(alive) });
+  const r = await A.c.call("device.remove", { key: T3.key });
+  ok(r.result?.removed === true && !!(await until(() => !pids.slice(0, 3).some(alive), 3000)) && H.kernels.count() === 1 && alive(pids[3]), "…and when it's removed all of them end, those from before it signed out too; another browser's goes on", { r, n: H.kernels.count(), pids: pids.map(alive) });
+  await A.c.call("device.remove", { key: keyOf(A.device) });
 }
 // ---- its terminals and its notebooks, whichever of the two fails; the shell everybody shares stays
 {

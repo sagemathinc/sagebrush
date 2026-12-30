@@ -49,9 +49,12 @@ elseif islogical(x) || isnumeric(x)
   end
   % (a zero's sign: MATLAB's mat2str drops it and Octave's keeps it, so the zeros are written 0 and the
   % negative ones listed after, by linear index: the same line in all three, the sign still compared)
-  m = mat2str(v, 17);
-  m = regexprep(m, '(^|[\s;\[])-0(?=$|[\s;\]+-])', '$10');
-  m = regexprep(m, '-0i', '+0i');
+  if isreal(v)
+    m = mat2str(v, 17);
+    m = regexprep(m, '(^|[\s;\[])-0(?=$|[\s;\]])', '$10');
+  else
+    m = complextext(v);
+  end
   s = sprintf('%s %s %s', class(x), dimstr(size(x)), m);
   if isfloat(x)
     nr = find(real(v) == 0 & 1 ./ real(v) < 0);
@@ -69,6 +72,27 @@ elseif islogical(x) || isnumeric(x)
 else
   s = class(x);
 end
+end
+
+function m = complextext(v)
+% (each element as a+bi, also where b is 0, NaN or Inf: MATLAB's mat2str and Sagebrush's leave a b of 0 out and write
+% 1i*Inf, Octave's doesn't)
+re = arrayfun(@(t) mat2str(t, 17), real(full(v)), 'UniformOutput', false);
+im = arrayfun(@(t) mat2str(t, 17), imag(full(v)), 'UniformOutput', false);
+rows = cell(1, size(v, 1));
+for i = 1:size(v, 1)
+  parts = cell(1, size(v, 2));
+  for j = 1:size(v, 2)
+    a = re{i, j}; b = im{i, j};
+    if strcmp(a, '-0'), a = '0'; end
+    if strcmp(b, '-0'), b = '0'; end
+    if b(1) ~= '-', b = ['+' b]; end
+    parts{j} = [a b 'i'];
+  end
+  rows{i} = strjoin(parts, ' ');
+end
+m = strjoin(rows, ';');
+if numel(v) > 1, m = ['[' m ']']; end
 end
 
 function s = dimstr(d)

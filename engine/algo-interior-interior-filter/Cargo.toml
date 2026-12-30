@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-interior-interior-filter"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Nonlinear programming by an interior point filter line search"
+
+[lib]
+name = "nlp_interior_filter"
+
+[dev-dependencies]
+nlp_check = { path = "../algo-interior-interior-filter-check", package = "sagebrush-algos-interior-interior-filter-check" }
+
+[lints]
+workspace = true

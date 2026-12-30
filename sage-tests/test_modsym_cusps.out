@@ -1,0 +1,71 @@
+(0, 0, 0, 0, 0, 1, 0)
+(1/5, 1/5, 6/5, -3/10, 1/5, -3/10, 7/10)
+('11a1', [1/5, 1/5, 1/5, 1/5, 1/5, -23/10, -23/10, 1/5], True)
+('14a1', [1/6, 1/6, 1/6, 1/6, -1/3, -11/6, 7/6, -5/6], True)
+('15a1', [1/2, -1/2, -1/2, 1/2, 1/2, -1/2, 1/2, 3/2], True)
+('26b1', [1/2, -1/2, -1/2, 1/2, 0, -1, 1/2, 0], True)
+('37a1', [0, 0, 0, 0, 0, 0, 4, 0], True)
+('37b1', [2/3, 2/3, 2/3, 2/3, 2/3, 2/3, -7/3, 2/3], True)
+('43a1', [0, 0, 0, 0, 0, -1, 1/2, 0], True)
+('57a1', [0, 0, 0, 0, 0, 0, -1/2, 1/2], True)
+(-3/10, 0, 1/5, 0, 0, -3/10, -3/10, 1/5)
+['TypeError', 'TypeError', 'TypeError']
+[1/4, 1/20, 1/6, 1/4, -1/4, 1/4, 1/4, Infinity]
+[5/3, -5/2, -5/6, 5/12, -5/8, -5/24, 5/21, -5/14, -5/42, -2/3, 1, 1/3, -1/6, 1/4, 1/12, -2/21, 1/7, 1/21, -1, 3/2, 1/2, -1/4, 3/8, 1/8, -1/7, 3/14, 1/14]
+[1/10, 3333331207/9999993622, 10/3, 111246778/90109891, 1/2, 1/6, 3/2]
+[Infinity, 0, Infinity, Infinity, True]
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+(False, False, True, True, True)
+(1, 3, 3, 3)
+[1, 1, 1, 4, 1, 4, 2, 1, 2, 4, 1, 4]
+(1/10, 1/10*q - 1/5*q^2 - 1/10*q^3 + 1/5*q^4 + 1/10*q^5 + O(q^6), 1/4*q - 1/2*q^2 - 1/4*q^3 + 1/2*q^4 + 1/4*q^5 + O(q^6))
+3/10 + 3/10*q + 4/5*q^2 + 13/10*q^3 + 4/5*q^4 + 7/5*q^5 + O(q^6)
+(123456789/100000000, 1/10, 1/2)
+['TypeError', 'TypeError', 'TypeError']
+(3, Finite Field of size 5, 5, False, False)
+(3, Finite Field of size 7, 7, False, False)
+(7, Finite Field of size 5, 5, False, False)
+(5, Finite Field of size 5, 5, False, False)
+(3, Ring of integers modulo 3, 3, False, False)
+(5, Finite Field in a of size 3^2, 3, False, False)
+(7, Finite Field in a of size 2^2, 2, False, False)
+(5, 4, Cyclotomic Field of order 12 and degree 4, True, x^2 + (-5*zeta12^3 - 5)*x + 17*zeta12^3)
+(5, 2, Cyclotomic Field of order 12 and degree 4, True, x^2 - 1)
+(5, 4, Cyclotomic Field of order 12 and degree 4, True, x^2 + (5*zeta12^3 - 5)*x - 17*zeta12^3)
+(5, 4, Cyclotomic Field of order 4 and degree 2, True, x^2 + (-5*zeta4 - 5)*x + 17*zeta4)
+(5, 2, Cyclotomic Field of order 12 and degree 4, True, x^2 - 1)
+(5, 4, Cyclotomic Field of order 4 and degree 2, True, x^2 + (5*zeta4 - 5)*x - 17*zeta4)
+(7, 6, Cyclotomic Field of order 12 and degree 4, True, x^2 - 5*zeta12^2*x + 13*zeta12^2 - 13)
+(7, 3, Cyclotomic Field of order 12 and degree 4, True, x^2 + (3*zeta12^2 - 3)*x - 3*zeta12^2)
+(7, 2, Cyclotomic Field of order 12 and degree 4, True, x^4 - 4*x^3 - 26*x^2 + 60*x + 225)
+(7, 3, Cyclotomic Field of order 12 and degree 4, True, x^2 - 3*zeta12^2*x + 3*zeta12^2 - 3)
+(7, 6, Cyclotomic Field of order 12 and degree 4, True, x^2 + (5*zeta12^2 - 5)*x - 13*zeta12^2)
+(7, 6, Cyclotomic Field of order 6 and degree 2, True, x^2 - 5*zeta6*x + 13*zeta6 - 13)
+(7, 3, Cyclotomic Field of order 3 and degree 2, True, x^2 + 3*zeta3*x - 3*zeta3 - 3)
+(7, 2, Cyclotomic Field of order 12 and degree 4, True, x^4 - 4*x^3 - 26*x^2 + 60*x + 225)
+(7, 3, Cyclotomic Field of order 3 and degree 2, True, x^2 + (-3*zeta3 - 3)*x + 3*zeta3)
+(7, 6, Cyclotomic Field of order 6 and degree 2, True, x^2 + (5*zeta6 - 5)*x - 13*zeta6)
+(13, 12, Cyclotomic Field of order 12 and degree 4, True, x^4 + (2*zeta12^3 - 2*zeta12^2 - 5*zeta12 - 3)*x^3 + (3*zeta12^2 + 9*zeta12 + 3)*x^2 + (-13*zeta12^3 + 21*zeta12^2 + 21*zeta12 - 13)*x - 9*zeta12^3 + 22*zeta12^2 - 9*zeta12)
+(13, 6, Cyclotomic Field of order 12 and degree 4, True, x^4 + (-zeta12^2 - 1)*x^3 - 8*zeta12^2*x^2 + (10*zeta12^2 - 5)*x + 21*zeta12^2 - 21)
+(13, 4, Cyclotomic Field of order 12 and degree 4, True, x^6 + (-zeta12^3 - 1)*x^5 - 21*zeta12^3*x^4 + (46*zeta12^3 - 46)*x^3 - 163*x^2 + (249*zeta12^3 + 249)*x - 153*zeta12^3)
+(13, 3, Cyclotomic Field of order 12 and degree 4, True, x^2 - 3*zeta12^2*x + 3*zeta12^2 - 3)
+(13, 12, Cyclotomic Field of order 12 and degree 4, True, x^4 + (-3*zeta12^3 + 2*zeta12^2 + 5*zeta12 - 5)*x^3 + (9*zeta12^3 - 3*zeta12^2 - 9*zeta12 + 6)*x^2 + (8*zeta12^3 - 21*zeta12^2 - 21*zeta12 + 8)*x - 18*zeta12^3 - 22*zeta12^2 + 9*zeta12 + 22)
+Modular Symbols space of dimension 2 and level 5, weight 3, character [zeta12^3], sign 0, over Cyclotomic Field of order 12 and degree 4
+(4, False, False)
+Finite Field in a of size 3^2 | Ring of integers modulo 3 | False
+Finite Field in c of size 3^4
+Finite Field in c of size 3^4
+Finite Field in c of size 3^4
+Ring of integers modulo 3
+Finite Field in b of size 5^2
+Finite Field in b of size 5^2
+Ring of integers modulo 5
+Ring of integers modulo 5
+NotImplementedError
+False True
+99999999999999991611392 1/10
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+1/10 1/4 3 -4/5
+['TypeError', -4/5, 'ValueError', 'ValueError', 'TypeError', 'TypeError', 1/5, 0]
+['TypeError', 'TypeError', 3/2, 3, 1/3]
+['TypeError', 1/4, 'TypeError', 0, 'TypeError']

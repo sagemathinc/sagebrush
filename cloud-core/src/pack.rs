@@ -300,7 +300,25 @@ pub struct Cache {
     // Of each pack, how many ranges.
     asked: HashMap<String, u32>,
 }
+
+/// The small packs one operation fetched, for the next one to begin with: a file of a few bytes shares its pack with many
+/// others, and it's fetched whole. (Each is named by what's in it, so it's never out of date; KEPT of WHOLE at most.)
+#[derive(Default)]
+pub struct Small(Vec<Verified>);
+
 impl Cache {
+    pub fn with(small: Small) -> Self {
+        Self {
+            packs: small.0,
+            ..Self::default()
+        }
+    }
+    pub fn small(self) -> Small {
+        let mut packs = self.packs;
+        packs.retain(|p| p.data.len() <= WHOLE as usize);
+        Small(packs)
+    }
+
     pub async fn get(
         &mut self,
         key: &Key,

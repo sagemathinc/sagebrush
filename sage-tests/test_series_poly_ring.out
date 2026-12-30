@@ -472,7 +472,7 @@ Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite
 y in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
 [x, O(x^3)]
 0 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
-1 in Power Series Ring in x over Rational Field
+TypeError
 (0, 1 + O(x^2))
 [1, 1, O(x^2)]
 ZeroDivisionError
@@ -506,7 +506,7 @@ y^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational
 y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
 [x, O(x^3)]
 0 in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
-1 in Power Series Ring in x over Finite Field of size 7
+TypeError
 (0, 1 + O(x^2))
 [1, 1, O(x^2)]
 ZeroDivisionError

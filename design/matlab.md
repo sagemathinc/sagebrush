@@ -38,26 +38,30 @@ and runs on a runtime library with MATLAB's semantics:
     p"; only generated code follows the data's);
   - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
     import it on the first call): odeset, odeget, ode45, ode23 and deval:
-    the Dormand-Prince (1980) and Bogacki-Shampine (1989) pairs, with
-    Shampine's (1986) interpolant for ode45 and cubic Hermite
-    interpolation for ode23; the step size control is SciPy's (BSD, from
-    Hairer, Norsett and Wanner II.4; see NOTICE.md), Sagebrush's choice,
-    so steps and Stats counts differ from MATLAB's published ones while
-    solutions agree to the tolerances; the error test is odeset's
-    documented one. ode23's first step is refused where
-    its slopes are those of a decay y' = L (y - c) and its error on
-    that decay is above the tolerance, unless InitialStep is given: the
-    pair's own estimate is 0 at h = 1/L, where the rule for the
-    starting step lands on a fast decay (design/scipy-deviations.md has
-    the proof). Also Sagebrush's own: RelTol raised to 100*eps,
-    events located by regula falsi on the interpolant, the smallest step
-    (100 spacings of the floating-point numbers at t, so that a step
-    cannot straddle a pole where the error estimates of its two sides
-    cancel) and the warning when a step must be smaller, a plot after (not during) the
-    integration when there is no output, and sol.idata's contents. Mass,
-    NonNegative and the DAE options are refused;
+    the options, outputs, events' shapes and plots around the integration,
+    which is **lib/_matlab_rk.py**'s, written from public sources: the two
+    pairs of Shampine and Reichelt's "The MATLAB ODE Suite" (1997) with
+    the coefficients, starting step and step factors of SciPy's rk.py and
+    common.py (BSD, see NOTICE.md), and odeset's documented error test. The
+    number and places of the steps are Sagebrush's, so a solution without
+    requested times can have another number of rows than MATLAB's, while
+    the values agree to the tolerances. Our own rules: ode45's
+    interpolant is the fourth-order one with the least mean square
+    fifth-order terms; the smallest step is the one at which the stages'
+    times are still distinct numbers; less than two steps before the end,
+    two equal ones are taken; an event is a change of sign in a step or
+    arrival at 0 at its end, found to two spacings of t (a value of 0 at
+    the start is none), and one that ends the integration is the last row of
+    t and y only where tspan has two times; MinStep ends the integration
+    where the tolerances ask for a shorter step, and must be less than
+    MaxStep; a plot comes after (not during) the integration when there is
+    no output. Mass and the DAE options are refused, and so are an
+    AbsTol or RelTol that isn't positive, an AbsTol vector with NormControl and a
+    NaN from an event function;
   - **lib/_matlab_funfun.py** (lazy, its own chunk matlab-funfun: stubs in lib/_matlab.py
-    import it on the first call): function functions: the optimization options
+    import it on the first call; the methods of quadrature, lib/_matlab_quadrature.py,
+    and of lsqnonneg, lib/_matlab_nnls.py, are the chunks matlab-quadrature and
+    matlab-nnls, which only the functions that need them fetch): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
     depends on the problem left empty for the solver to apply; and
@@ -70,13 +74,15 @@ and runs on a runtime library with MATLAB's semantics:
     Forsythe, Malcolm and Moler 1976, section 8.2), with the tolerance
     whose bound its page gives; fminsearch is the Nelder-Mead method of
     Lagarias, Reeds, Wright and Wright (1998) in the steps MATLAB's
-    "fminsearch Algorithm" page spells out; lsqnonneg is Lawson and
-    Hanson's NNLS (1974, chapter 23); quad is Gander and Gautschi's
-    adaptive Simpson step (2000, section 3) with the page's absolute
-    tolerance per subinterval; integral and quadgk are Shampine's
-    vectorized adaptive Gauss-Kronrod quadrature (2008), with the (7, 15)
-    pair computed for Sagebrush from its definition; integral2 and
-    integral3 iterate it;
+    "fminsearch Algorithm" page spells out; lsqnonneg is
+    **lib/_matlab_nnls.py**'s, Lawson and Hanson's active-set method (1974)
+    as a later paper restates it; quad, integral and quadgk are the glue
+    around **lib/_matlab_quadrature.py**, written from public sources: quad's
+    comparison of two Simpson values is from Gander and Gautschi (2000),
+    integral's and quadgk's vectorized adaptive Gauss-Kronrod rule from
+    Shampine (2008), with the (7, 15) pair computed from its definition;
+    integral2, integral3 and quad2d have the kernels of
+    lib/_packs/quadrature_quadgk.py, and iterate it where those can't be loaded;
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
@@ -200,6 +206,14 @@ built so far.
   numbers;
 - local functions anywhere in the file are defined before the script's
   statements run;
+- `feval` of a local or nested function's name: its page says to use a handle
+  for one "instead of the function name". So where another function has the
+  name too, `feval('std', x)` calls that one, and a warning on stderr says so
+  once for each name. No page says which of the two MATLAB calls. The other
+  functions that take a name refuse a nested function's and ask for its handle;
+- a handle to a built-in that takes a function's name as text (`f = @spfun`),
+  made in a function file, looks the name up as that file's code does,
+  wherever the handle is called (`in_file` in lib/_matlab_files.py);
 - **nested functions** (in a file whose functions end with `end`) are Python
   closures, defined first in their parent's body. A variable a nested
   function uses is shared, as a `nonlocal`, when a function it is nested in
@@ -368,11 +382,28 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
   - `sum` and `prod` of integers are double unless `'native'` is given (as
     MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
     `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
-- **`colon`** computes `a:d:b` with the second half of the elements
-  counted back from the end point, consistent with MATLAB's observed
-  output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
-  are Sagebrush's and need not be MATLAB's. **`linspace`** follows its
-  documentation: the spacing (x2 - x1)/(n - 1), both ends included.
+- **`colon`** (lib/_matlab_colon.py): element k of `a:d:b` is `a + k*d` in
+  double arithmetic, the product rounded and then the sum, and the last one is
+  b where the step lands on it. The documentation of `find` prints that no
+  element of `0:0.1:1` equals 0.3, which this gives (0.30000000000000004); it
+  gives no rule. So elements of some ordinary ranges can differ from MATLAB
+  in the last digit, and `==` on them can differ too: element 4 of `0:0.1:0.5`
+  is 0.30000000000000004 here and 0.3 in a recorded MATLAB. As the page of
+  `find` advises, compare with a tolerance: `abs(y-0.3) < 0.001`.
+  The number of elements is Sagebrush's own rule for steps that are not whole:
+  if a, d and b are decimals of at most 15 digits, it is that of the
+  decimals (proved in design/matlab-ranges.md). A computed end point close enough
+  to the grid counts as on it, so `0:0.1:1-eps` has 11 elements. A NaN operand
+  gives one element, NaN. **`linspace`** follows its
+  documentation: the spacing (x2 - x1)/(n - 1), both ends included. Up to
+  4096 points each is the exact point rounded once, computed in whole numbers; with a
+  single and a double end it is rounded once to single, and neither end before that.
+  From there on each is within one
+  spacing of the doubles at the larger end, so a point near 0 between ends of
+  either sign has fewer correct digits of its own. The points are symmetric for
+  opposite ends and the same in reverse order for exchanged ones. With an
+  infinite or NaN end (our rule) the inner points are the limit of
+  (1 - t) x1 + t x2 (lib/_matlab_linspace.py).
   **`rand`** gives MATLAB's numbers: the Mersenne twister seeded
   with 5489, as `rng default` does, and so do `randi` and `randperm(n)`.
   (`sprand` and `sprandn` draw their places with replacement and keep each
@@ -397,9 +428,14 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     solution instead.)
   - a rectangular A by QR with column pivoting: the basic solution, its
     free variables 0, with "Rank deficient, rank = r, tol = ..." when the
-    rank is short (Octave: the minimum-norm solution). Its norms are
+    rank is short (Octave: the minimum-norm solution). The rank
+    (lib/_matlab_rank.py) counts the diagonal entries of R above
+    `max(m,n)*eps*abs(R(1,1))`, up to the first that isn't: Sagebrush's
+    rule, which gives the three tolerances printed on MathWorks' pages. Its norms are
     scaled, as LAPACK's are, so entries near 1e154 or 1e-308 neither
-    overflow nor underflow. A NaN or Inf in A gives NaN throughout.
+    overflow nor underflow. The right-hand side is not scaled, so its small
+    entries stay beside large ones: `[1 0;0 1;0 0]\[1e300;1e-100;0]` is
+    `[1e300;1e-100]`. A NaN or Inf in A gives NaN throughout.
     Column norms within $10^{-12}$ relative of the largest count as tied,
     and the first is the pivot (LAPACK's first maximum), so columns of
     equal norm, such as `magic(8)`'s fifth and sixth after two steps, are
@@ -609,6 +645,13 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   handles (`HandleObj` in lib/_matlab.py), with MATLAB's property names, so
   `h.LineWidth = 2`, `set(h, 'Color', 'r')`, `get(gca, 'XLim')`,
   `isgraphics` and handle arrays all work.
+- **Numbers for objects:** `get`, `set`, `findobj`, `isgraphics` and the
+  root's `CurrentFigure` take 0 for the root and n for the open figure whose
+  `Number` is n. Figure numbers are on the pages of `figure`, `close` and
+  `clf`. That 0 is the root is on no reference page we found; it comes from
+  two threads of MathWorks' forum, MATLAB Answers
+  [170419](https://www.mathworks.com/matlabcentral/answers/170419-i-did-not-find-in-the-documentation-what-is-the-meaning-of-set-0-what-does-0-signify)
+  and [2122296](https://www.mathworks.com/matlabcentral/answers/2122296-making-use-of-figure-numbers-is-discouraged-what-are-your-workarounds).
 - **When figures are drawn:** a figure is drawn when the program ends (or,
   in a notebook, the cell), if anything in it changed since it was last
   shown. `figure(n)`, `gcf`, `gca`, `clf`, `close`, `subplot`, `hold` and
@@ -784,11 +827,18 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   `AutoScaleFactor` 0.9 by default; its scaling and Octave's both differ
   from Sagebrush's (`quiver([0 1], [0 1], [1 1], [1 -1])` leaves the x
   limits at [0 1.6] here).
-- **spy** draws a blue `.` marker of size 6 at each nonzero by default:
-  Sagebrush's choice, since MATLAB's documentation does not state the
-  default marker (Octave's is `*` for fewer than 1000 nonzeros and `.`
-  otherwise). Its limits, 0 to n + 1 and 0 to m + 1 with the rows downward,
-  are Octave's, and its label `nz = nnz(S)` is documented.
+- **spy** (lib/_matlab_spy.py) draws a `.` marker in the axes' first color
+  at each nonzero by default. The marker's size follows the space between
+  rows and columns, from 1 to 12 points. Both are Sagebrush's choice, since
+  the documentation states neither (Octave's marker is `*` for fewer than
+  1000 nonzeros and `.` otherwise). The limits are 0 to n + 1 and 0 to
+  m + 1, with the rows downward, and the label `nz = nnz(S)` is documented.
+  A line style in the LineSpec is refused, as there is no line to draw.
+- **subplot** (lib/_matlab_subplot.py) divides the default axes' area by
+  Sagebrush's own rule for the gaps: the documentation shows positions only
+  in pictures. Positions can differ from MATLAB's; set `Position` where
+  they matter. Tiled layouts with "loose" spacing use the
+  same rule.
 - **How arrays reach matplotlib:** they cross through `_m._mat`, in MATLAB
   orientation. This is the one place the reversed axes are turned back.
 - **Workarounds for the shim:**
@@ -964,7 +1014,8 @@ eigenvector signs (LAPACK's), and `uint64` beyond $2^{53}$.
   committed expected output.
   - **`test_*.out` comes from GNU Octave.** Display differs between MATLAB
     and Octave (Octave prints `x = 5`), so these tests print values with
-    `show.m`: class, size and `mat2str(x, 17)`, in which the two agree. The
+    `show.m`: class, size and `mat2str(x, 17)`, in which the two agree for
+    real numbers; a complex element is written part by part. The
     comparison is then exact to the bit, not to 4 displayed digits.
     Results that depend on LAPACK's order of operations are rounded.
   - **`test_*.matlab.out` is MATLAB's own output,** written by hand from the
@@ -1008,7 +1059,18 @@ since it compares against the committed outputs.
 - **`nthroot(-27, 3)`** is exactly -3 in MATLAB. Octave gives
   -3.0000000000000004.
 - **`mat2str` of a char array** works in MATLAB (`'it''s'`). Octave rejects
-  it.
+  it. Line breaks and other characters that a literal can't hold are
+  written with `char([...])`. With `'class'`, the class is always named,
+  `double(2.5)` and `logical(true)` too, but not around text; a complex
+  number that isn't finite is `NaN+1i*Inf`, and an element without an
+  imaginary part is its real part alone, `[1+2i 3]` (one run in MATLAB
+  R2026b (26.2) Update 2, 2026-12-27, made with permission for these
+  questions only). Integers keep all their digits unless a precision is
+  given, which is Sagebrush's choice. A precision that isn't a positive integer is refused.
+- **`interp1`** gives NaN for a NaN query point, with every method, also with
+  a number for the values outside the range (the same run), a constant
+  line's value at Inf, and -Inf between the values -Inf and 3. The
+  documentation doesn't settle the last two.
 - **`mat2str(zeros(1,0))`** is `zeros(1,0)` in MATLAB and `[]` in Octave.
 - **`contains`**, `split`, `replace` and string arrays are not in Octave 11.
 - **`dec2bin(-1.5)`** rounds down, to -2's `11111110`, as its page says.
@@ -1068,6 +1130,50 @@ and returns text (the Python of a function file, or of a script, which runs
 in the caller's workspace). There is no `eval` of MATLAB text at run time,
 and `str2func` of an anonymous function's text is not supported.
 
+## Adding functions
+
+A new function goes into a file of its own area, and no list names it, so that many changes can be made at once without
+meeting in a file:
+
+- **The function**: `lib/_matlab_fn/<subject>_<area>.py`, for example `numeric_realpow.py`. The subject is one of
+  those in `web/lib-chunks.mts` (`MATLAB_SUBJECTS`): a page fetches a subject's files together, at the first call of
+  one of its functions. Each function is defined under `@bs("name")` (its arguments, one result) or
+  `@bi("name")` (`nargout` first, any number of results), on one line that starts at the margin; the names on those
+  lines are the registration. MATLAB's start registers a stub for each, and the first call imports the file. A source
+  tree reads the names from the files at the start; a build writes them into `_matlab_fn/_table.py`
+  (`scripts/build-id.mjs`), which is never committed. Code that several files share goes into a file whose name starts
+  with `_`.
+- **Sparse arguments** arrive as the full matrices they stand for. With `sparse=True` on that line the function
+  gets them as they are, and must return what MATLAB does for them.
+- **The catalog**: a file of its own too, `catalog/matlab/<name>.json`, with the entries of the area's functions.
+  Where `absent.json` still has the function, the new entry takes its place: `absent.json` needs no change. Each
+  entry's tag is one that `web/docs/coverage/matlab.json` already lists (and in one area there only). What the
+  function doesn't do yet is said in the entry's `differs`, not in the list below.
+- **Tests**: a file of its own, `test/matlab-fn-<area>.test.ts`. `test/matlab-fn.test.ts` checks every file here: each
+  name defined once, no built-in replaced, and a docstring for each.
+
+### Adding a class of values
+
+A class such as `table` is a subclass of `ValueObj` (`lib/_matlab.py`) in a file of `lib/_matlab_fn/`, beside the functions
+that make its values. Nothing in the runtime names it, and nothing is loaded before the first of those functions is called.
+
+- Every class gives `mclass` (its name), `shape` (what `size` says), `copy()` (an assignment copies), `blocks()` (the display:
+  the header lines, the body, and whether the variable's name goes before them), `getprop(name)` and `setprop(name, v)` (dots).
+- A class whose array has one element of its own for each place also gives `a`, `_like`, `fill`, `convert` and `elem_text`, as
+  `Datetime` does; indexing, assignment, growth, joining and `isequal` then work by elements. With its name in
+  `_matlab._DATE_CLASSES`, `reshape`, `permute` and the like do too.
+- Any other class gives the hooks it needs, listed in `ValueObj`: `paren`, `braces`, `set_paren`, `set_braces`, `delete`,
+  `empty`, `join`, `operator`, `equal`, `brief`, and `methods` (the functions that `v.name(args)` calls; `stored(name)` says that a value the
+  program stored under such a name comes first). `operator` gets every operator by its function's name (`plus`, `power`, `and`,
+  `not`, `uplus`...), whatever the other operand is; of a class with elements the transposes move them instead. An assignment
+  changes and returns the object itself: it is the variable's own copy.
+- Built-ins that exist without the class (`sort`, `unique`, `plot`) get the class's version with
+  `@overload(TheClass, "sort", "unique")`, a function of `(nargout, *args)`. They are untouched until the file is loaded.
+
+`test/matlab_values_cases.py` has a small class with each hook.
+
+A function that MATLAB mode's start needs, or a change to one that exists, stays where the others are.
+
 ## Not yet
 
 What is not implemented is refused with an error, never answered with
@@ -1078,6 +1184,8 @@ something plausible. Examples:
 - complex `'Endpoints'` values of `movmax`, `movmin` and `movmedian`;
 - `linsolve` options other than TRANSA, LT, UT and RECT, and UHESS, SYM or
   POSDEF for a matrix without that property;
+- `spy` with a line style; `rescale` with `InputMin` above `InputMax`, or to
+  an interval with an infinite end unless the data is constant;
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
   sqrt;
 - `interp2`'s 'cubic' on a non-uniform grid, and 'makima' and 'pchip';
@@ -1093,7 +1201,6 @@ something plausible. Examples:
   - `sub2ind` with fewer subscripts than sz has elements;
   - `sub2ind` and `ind2sub` results above 2^53 that are not exactly
     doubles (their arithmetic is exact; the result would be rounded);
-  - `split`'s and `replace`'s pattern objects, which Sagebrush lacks;
   - `join` of an array with no elements along the joined dimension.
 
 The rest:
@@ -1151,7 +1258,16 @@ The rest:
 - the random sparse matrices' exact places and values: `sprand`'s and
   `sprandn`'s follow MATLAB's documented behaviour, and `sprandsym`'s
   construction is Sagebrush's own (exactly the requested number of
-  nonzeros);
+  nonzeros). With `rc`, a diagonal matrix with the eigenvalues is turned in
+  random planes, the page's "random Jacobi rotations", until it is as full
+  as `density` asks (about); its angles, and how the eigenvalues between 1
+  and `rc` lie (evenly in their logarithms), are Sagebrush's own. With
+  `kind` 2 or 3 the matrix is a sum of outer products, one for each place,
+  shifted so that the condition number is 1/`rc`: exactly up to n = 500, and
+  about above that, as the page promises;
+- a single sparse matrix' sum is added in double and rounded once, the
+  single nearest to the exact sum; the full matrix' sum is added in single,
+  so the last digit can differ;
 - automatic histogram edges: MATLAB documents what its bins do but not how
   it picks "nice" edges, so Sagebrush's rules are its own (Scott's width
   rounded to Heckbert's nice numbers, 1, 2, 5 or 10 times a power of 10)
@@ -1177,39 +1293,89 @@ The rest:
   best in each component, every value within TolFun of the best), as are
   a complex value being an error and the messages other than the
   converged one. PlotFcns is refused;
-- lsqnonneg's likewise: TolX as the threshold for entering (a dual
-  tolerance; a passive solution's positivity is tested exactly and the
-  variable limiting the step back reaches 0 exactly, as in Lawson and
-  Hanson's steps 6 to 11, so that a solution of any scale is kept), the
-  iteration limit when MaxIter is
-  unset (Lawson and Hanson's 3 times the number of variables), what
-  counts as an iteration (a least-squares solve), and the message for
-  exitflag 0. Display 'iter', which its page does not list, is refused;
-- quad's evaluation limit is GNU Octave's for its adaptive Simpson
-  quadrature, quadv: observed with Octave 11.1, it stops at exactly 10001
-  evaluations, whatever the integrand. Sagebrush's quad never goes beyond
-  10001: a subinterval whose step or halves would is accepted with the
-  value it has, and a warning says the tolerance may not be met;
-- quad accepts a subinterval of at least 1/16 of the whole, or a part of one
-  that failed this check, only when the integrand at two more, unequally
-  spaced points is near the quartic through its five, in such a part by its
-  share of the tolerance, but at least 1/16 of it, as the errors of many
-  parts can add up: five equally spaced points alone gave 0 for
-  sin(pi*x).^2 on [0, 4]. Two evaluations for each such subinterval; the
-  value is the same;
+- lsqnonneg's likewise: a variable enters when its multiplier exceeds TolX,
+  which must be positive; without TolX the bound for column j is the page's
+  default with that column in place of C, times norm(d) if that is below 1, so a
+  small column beside a large one, or a small d, isn't lost. The columns and d are
+  scaled by powers of two. Where rounding could change a decision, the same method
+  runs in exact fractions, up to 400000 multiplications. A message with "up to
+  rounding" says that a better fit exists only within what rounding of the data can do,
+  that it can't be held in doubles, or that the problem is too large for the exact
+  way; exitflag 0 also means that the solution is too large to be given
+  accurately, or that a column couldn't be used in double precision. A problem
+  that is too large for the exact way from the start (m rows and n columns with
+  m*n*(n+3)/2 above 400000) goes to a compiled kernel
+  (lib/_packs/bounded_nnls_bvls.py), which finds the minimum to rounding whatever
+  TolX is; where rounding hides whether it has, the method above decides. An
+  iteration is an accepted outer step, and there is no limit on them unless
+  MaxIter is set. Display 'iter', which its page does not
+  list, is refused;
+- quad's own rules (lib/_matlab_quadrature.py): the first three pieces are cut at
+  the golden ratio, so that short periods do not fall in step with the points
+  (19 evaluations at least); a piece is accepted when its two Simpson values
+  differ by at most tol, or by no more than the rounding of the integral of |f|
+  so far, and the function at two more points, not dyadic, agrees with the
+  polynomial through the five to tol over the piece's length; the pieces are halved level by level, so the trace's rows come in that
+  order; at most 100000 evaluations, then a warning; an infinite value at a
+  limit is replaced by the one just inside. The counts of evaluations therefore differ from
+  MATLAB's. A narrow peak between the 19 first points is missed, and about 1% of
+  fast waves (hundreds of periods) at a tolerance of 1e-3 come out wrong by 10 to 100 times the
+  tolerance without a warning;
+- ode23's and ode45's own rules (lib/_matlab_rk.py): ode23's error estimate is 0
+  for y' = L y at a step of -1/L, so where its terms cancel a second combination
+  of the same stages must pass the tolerances too. An event is a change of sign
+  in a step or the arrival at 0, and its time is where the value stops having
+  the sign it had, also when it then stays 0 (ode15s and ode23s too); a value that
+  changes sign and back within one step is not seen;
 - the ODE solvers stop early only when a step must be smaller than the
   smallest one. A solution that slides along a jump of the slope, or ends
   before tspan does, can take tiny steps until the run is interrupted:
   many tiny steps in a row can also be a fast transient, after which the
   steps grow again;
-- linprog finds no feasible point (exitflag -2) when a constraint is off by
-  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
+- linprog's answer counts as proved when the constraints that hold x, solved
+  anew in both directions, give a feasible x and multipliers whose signs all
+  lie beyond the error of that solution. A value within the error counts as
+  0, but only where the error is at the size of the data's own rounding;
+  where the constraints nearly depend on each other it is far larger, and
+  nothing is proved. The differences of the equations and of the reduced
+  costs, times what they are worth, may change the cost by 1e-9 of its terms.
+  Where the first attempt isn't proved, the rows, the columns and the costs
+  are divided by powers of 2 near the geometric middle of their
+  coefficients, since the tolerances are for coefficients near 1. Where that
+  isn't proved either (the powers in a polynomial fit), the same method runs
+  on integers, without rounding, from the constraints the attempt ended at:
+  every double is a whole number over a power of 2. A limit on the
+  iterations that the user sets is for all attempts together, and every
+  exchange counts.
+  From 20 variables and constraints on, the dual simplex method of a kernel
+  is asked first. Its tolerance of 1e-9 is the same for data of every size, so
+  its answer counts only if it is proved as above: an optimum by its
+  constraints, "no point" by its multipliers, "unbounded" by a point that
+  satisfies the constraints. Otherwise the attempts above decide, and the
+  kernel's iterations don't count.
+  Where the exact optimum, rounded to doubles, breaks a constraint by more
+  than 1e-9 of the size its right side gives it, or misses the least cost by
+  more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
+  MathWorks' page), with that x, and the message says why.
+  Equations that follow from the others but for the rounding of their own
+  terms (one given twice, in two units) are set aside before that, and the
+  answer must satisfy them within the tolerance below. Taken literally they
+  leave almost no freedom, and their optimum is another corner. Where other
+  constraints depend on each other so, the multipliers are so large that a
+  change of the coefficients in their last places outweighs the costs. Then
+  an attempt's answer counts if its own multipliers prove it to 1e-9 of the
+  cost's terms; else exitflag is -9.
+  Where no point satisfies the constraints exactly, one that is off by at
+  most 1e-9 of the size of each constraint's terms, and by no more than 1e-7
   (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
-  size, and a second attempt, each row divided by a power of 2 near its
-  largest coefficient, finds none either. That attempt's point, and its
-  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
-  the size of their terms, after a move into the bounds. A limit on the
-  iterations that the user sets is for both attempts;
+  size, still counts; else exitflag is -2.
+  So a row of tiny coefficients counts as much as any other:
+  `linprog(1,-1e-13,-1e-13,[],[],0,2)` is 1, the least x with
+  -1e-13 x <= -1e-13, where MATLAB R2026b prints 0, off by less than its
+  absolute tolerance;
+- expm of a matrix of independent blocks is taken block by block. Where a
+  block of very large entries is tied to one of small ones, the small one's
+  result can still lose digits, as its size sets the number of squarings;
 - fminunc's first search starts with a step as long as the gradient. When
   the step it ends with is at least that long, or it finds none, and
   max(1, norm(x)) is shorter, the function is evaluated at that distance
@@ -1217,53 +1383,87 @@ The rest:
   no step); the lower of the two results is taken. Exit flag 1 compares
   the largest gradient component with OptimalityTolerance times that of the
   first gradient, or 1: MathWorks' fminunc example prints a measure divided
-  by 1 plus the first one. From a very steep start it can so be 1 far from
-  a minimum;
-- lsqcurvefit's damping, a multiple of diag(J'*J), starts at 1e-3 of its
-  largest entry. Where that is more than 1, as for data with large values,
-  the steps are short and the fit can stop near x0. So a second fit goes on
-  from its result with a damping of at most 1 and, if the better of the two
-  stopped at a limit, a third one starts so from x0. The smallest sum of
-  squares is returned, with its exit flag; iterations and funcCount count
-  all the fits. A default limit is for each fit, so funcCount can be up to
-  about three times 100*numberOfVariables; a limit the user sets is for all
-  of them together, and the first fit gets it first;
-- quad's own choices: a subinterval with an Inf or NaN value is not
-  subdivided (with a warning), the trace's number format, and a single
-  result for single limits or values;
+  by 1 plus the first one. From a very steep start that alone holds far
+  from a minimum (exp(x) - x from 15 stopped at -4470). So where the
+  gradient is above OptimalityTolerance itself, points down the slope are
+  asked, x's own size away and then ten times nearer each time, down to
+  StepTolerance: if the function is lower at one as the slope says, by a
+  tenth of it at least, the search starts again there. MATLAB may stop
+  earlier;
+- where the rounding of the function's values is over a tenth of a
+  difference column, lsqcurvefit's and fsolve's Jacobian takes that column
+  again with a longer step (one more evaluation): a constant beside data
+  near 1e8 has no effect at the usual step of 1.5e-8. Each row's value of
+  the longer step counts only if it is within the rounding of the shorter
+  one's; elsewhere the function's curvature has spoiled it. And lsqcurvefit
+  stops with success only where a full step would lower the sum of squares
+  by at most 1e-6 of it, to first order, or three small steps brought no
+  more than that; else it goes on with up to three longer difference steps
+  wherever rounding is over 1e-7 of a column, and with steps from the scaled
+  Jacobian itself instead of J'*J. A line through six days, or six hours,
+  near 738000 needs that. No longer step is taken past the limit of
+  evaluations;
+- quad's trace has a number format of its own, and single limits or values give
+  a single result;
 - integral's error test for an array-valued integrand is component by
   component, each component's error estimate against its own tolerance,
   as the page's abs(q - Q) <= max(AbsoluteTolerance,
   RelativeTolerance*abs(q)) reads for each element: a large component does
   not hide a small one's error (Octave's integral too gets the small one
   right);
-- integral's and quadgk's likewise: how the initial 10 subintervals are
-  made (each break interval cut into equal pieces, the paper's 150
-  samples for one interval), the change of variable for (-Inf, Inf)
-  (x = t/(1-t^2)), the parametrization of a complex path, minus the reversed integral
-  for xmin > xmax, and the warnings' wording past the published start of
-  quadgk's interval-limit warning;
+- with single limits or waypoints the integrand of quad, integral, quadgk,
+  integral2 and integral3 gets double points all the same (our rule: the pages
+  don't say which class it gets), and the result is rounded to single at the end,
+  quadgk's bound with that rounding added. quadgk then has its page's
+  tolerances for single, integral its page's only ones. An end such as
+  `single(4.84)` is a little above 4.84, so 1/sqrt(4.84-x) has a small imaginary part;
+- integral's and quadgk's own rules: x = t/(1-t^2) for (-Inf, Inf); waypoints
+  only add samples to those of the call without them (each is a place around
+  which the points are dense, alike on both sides), and those outside the interval are passed over;
+  a piece whose points are closer than 100 eps is not halved, and a warning comes
+  only if the total then misses the tolerance; a piece with at most 256 doubles
+  inside (between a limit and a waypoint next to it, for example) is sampled at each of
+  them, and what the function may hide between them is part of the bound, which is
+  generous there, so a right answer can come with a warning; the error bound is the sum of
+  the pieces' absolute estimates, and where the limit on the intervals stops the
+  work on a tail that still oscillates, the tail's value is added to it; the
+  warnings' words;
+- with a waypoint inside the interval, integral and quadgk examine the finished
+  mesh before they accept it: the polynomials of neighbouring cells are compared at
+  their common edge (not at a waypoint, where a jump is expected), and rules that
+  vanish on polynomials of lower degree look for a kink inside a cell. A doubt
+  goes into the error bound and the cells concerned are halved; where the limit on
+  the intervals or the spacing of the doubles forbids that, the plain test
+  decides. On the whole line a lone waypoint gets a short cell on each side. Without
+  waypoints nothing of this happens: a step or a kink can then be missed
+  (in up to about 14% of its places), and so can a pulse between the points;
 - integral2's and integral3's: "auto" is the page's "iterated" method
-  (integral over x of integral over y, and z), since the "tiled" method,
-  Shampine's 2-D program, is not available here and is refused; the inner
-  integrals use the same tolerances, and their warnings are reported
-  once. Waypoints, complex integrands and limits, and a Method that is
-  not text are refused;
-- `normest`'s estimates on the way and its count: it is Higham's power
-  method (the estimate ||S x|| for a unit x) with MATLAB's documented
-  stopping rule, and MATLAB documents neither its own estimate formula
-  nor its starting vector, so the iterations, and an estimate stopped
-  early by a loose tolerance, can differ from MATLAB's. The method stays
-  at a smaller singular value when the starting vector is in its space, as
-  ones is for [1 -.999;-.999 1], so a second start without a pattern and
-  the unit vector of the largest column are tried too, and the largest
-  estimate is returned.
+  (integral over x of integral over y, and z), which is right more often than
+  the "tiled" one, Shampine's 2-D program (2008), where the integrand has a kink
+  or a jump inside; "tiled" needs finite limits. The outer integral has half of
+  the tolerances and the inner ones the rest, their errors are part of the
+  estimate that is tested, and their warnings are reported once. Waypoints,
+  complex limits, and a Method that is not text are refused, and complex
+  integrands where the kernels can't be loaded;
+- `normest`'s start, its stop and its count: it is the power method. The page gives
+  neither the starting vector nor what is counted. Up to a smaller size of 32 all
+  unit vectors are iterated at once by squaring S'*S, until the result is within tol
+  of the norm for any matrix, which is proven; the count is that of the squarings
+  and the last product. Above that, two fixed vectors are iterated together, a
+  fresh one is added when the estimate stands still, and the loop ends only after
+  some more such steps: no proof, and a matrix with nearly equal largest singular
+  values can end a little low; the count is that of the products with S. A result
+  repeats. The count is Sagebrush's own. For the page's `clement(7)` it is 8, where the
+  page prints 11. The estimate is never above the norm but for rounding; one stopped
+  early by a loose tolerance can differ from MATLAB's.
 - Data far from 1, or of very different sizes: where a square, a sum, a
   slope or a pivot leaves the range of doubles on the way to a result
   inside it, the step is done again in numbers whose exponents have no
   bounds: _Wide in lib/_matlab_numeric.py (spline, pchip, makima, interp1,
   integers of up to 2200 bits times a power of 2) and the pairs (m, e) of
   lib/_matlab_matfun._wnorm (expm, rref). Statistics scale the deviations
-  from the mean, not the data. Ordinary data take the usual arithmetic, with
+  from the mean, not the data; zscore (lib/_matlab_rescale.py) scales the data
+  by powers of 2, the two parts of complex data each by its own. Ordinary data take the usual arithmetic, with
   the same digits as before. Equal values have deviations of exactly 0 in
-  zscore (whose page asks for zeros) and corrcoef (NaN beside them).
+  zscore (whose page asks for zeros); corrcoef gives NaN for such a variable,
+  on the diagonal too (its page: "the respective row and column value is NaN").

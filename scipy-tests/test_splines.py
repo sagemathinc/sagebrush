@@ -129,7 +129,8 @@ for left in ([(1.0, 0.)], [(1.5, 0)], [(True, 0)], [(Index(1), 0)], [(1, [1., 2.
 attempt('one x', lambda: mis([1.], [1.], 1))
 attempt('no x', lambda: mis([], [], 1))
 attempt('no x', lambda: mis([], [], 0))
-attempt('nan x', lambda: mis([0, 1, 2, nan, 4, 5, 6], y, check_finite=False))
+# (No NaN in x with check_finite=False: SciPy 1.18.1 then writes outside its matrix and may end with SIGABRT or SIGSEGV
+# anywhere after. Sagebrush's answer is pinned in test/scipy-interpolate.test.ts.)
 attempt('nan y', lambda: mis(x, [1, nan, 2, 0, 3, 0, 1], check_finite=False))
 attempt('short knots', lambda: lsq(x, y, ends[:-1]))
 attempt('no columns', lambda: lsq(x, np.zeros((7, 0)), ends))

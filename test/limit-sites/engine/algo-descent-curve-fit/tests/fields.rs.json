@@ -1,0 +1,42 @@
+{
+ "engine/algo-descent-curve-fit/tests/fields.rs :: a_profile_that_ends_at_an_edge :: assert_eq!(p.upper.kind, LimitKind::Edge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: certificate_with_two_parameters :: (pr.options.max_iter, pr.options.radius) = (1, 1e-12); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: certificate_with_two_parameters :: assert_eq!((f.status, pr.fit(&[0.0, 0.0]).unwrap().status), (Status::IterationLimit, Status::Converged)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: derivative_in_x :: assert_eq!(fit_odr(&exact, d, &[50.0, 30.0], &o).unwrap().status, Status::IterationLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: derivative_in_x :: let o = OdrOptions { max_iter: 1, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: one_projected_step :: (pr.options.linear, pr.options.max_iter, pr.options.radius) = (vec![1], 1, 1e6); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: orthogonal_certificate :: assert_eq!((f.status, f.iterations, f.dof, f.rank), (Status::IterationLimit, 1, 2, 2)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/fields.rs :: orthogonal_certificate :: let f = fit_odr(&m, d, &[40.0, 40.0], &OdrOptions { max_iter: 1, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

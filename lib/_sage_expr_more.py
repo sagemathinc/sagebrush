@@ -125,6 +125,39 @@ def _exact_sign_capped(d):
     finally:
         _sage_qqbar._degree_cap = old
 
+
+def _equal_algebraic(a, b):
+    """Whether the constants a and b are the same algebraic number, however each is written: each by itself as an element
+    of QQbar, so that no field of both is built; None where that isn't decided (pi, say).
+    A sum beside 0 is its first term beside the others.
+
+    EXAMPLES::
+
+        sage: bool(SR(8)^(1/8) == SR(2)^(3/8)), bool(SR(8)^(1/8) - SR(2)^(3/8) == 0), bool(SR(8)^(1/8) <= SR(2)^(3/8))
+        (True, True, True)
+        sage: r = AA(2).sqrt(); a = r^SR(3/4); b = r^(3/4); bool(a == b), bool(b != a), b in [a], bool(a == r^(4/5))
+        (True, False, True, False)
+    """
+    import _sage_expr
+    import _sage_qqbar
+    if len(a._s) + len(b._s) > 4000 or any(e.is_relational() or _sage_expr._has_float(e) for e in (a, b)):
+        return None
+    if any(_sage_expr._quick_signs(a - b)):
+        return False
+    for x, y in ((a, b), (b, a)):
+        if x._s == "n0/1;" and y._op()[0] == "add":
+            terms = y.operands()
+            a, b = terms[0], -sum(terms[1:])
+    old = _sage_qqbar._degree_cap
+    _sage_qqbar._degree_cap = 64 if old is None else min(old, 64)
+    try:
+        return bool(_sage_qqbar._convert(a) == _sage_qqbar._convert(b))
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError, MemoryError, RecursionError):
+        return None
+    finally:
+        _sage_qqbar._degree_cap = old
+
+
 # ------------------------------------------------------------------ solve's kernel method
 # (solve(..., algorithm='maxima') and the refusal of a wrong []: lib/_sage_expr.py's solve imports this module
 # lazily, so this code is outside Sage mode's start)
@@ -654,6 +687,63 @@ def _about(r, xn):
         return False
 
 
+def _without_abs(eq):
+    """z, where the equation eq says that z is 0, with u in place of each of its factors abs(u)^n, n > 0; None if it
+    has no such factor."""
+    z = eq.lhs() - eq.rhs()
+    out, found = _expr(1), False
+    for t in z.operands() if z._op()[0] == "mul" else [z]:
+        op = t._op()
+        b = Expression(op[1]) if op[0] == "pow" and op[2][:1] == "n" and op[2][:2] != "n-" else t
+        if b._op()[0] == "fun:abs":
+            found, t = True, Expression(b._op()[1])
+        out = out * t
+    return out if found else None
+
+
+def _has_value_at(eq, x, s):
+    """Whether both sides of the equation eq have a value at the solution s, as far as that can be told."""
+    try:
+        v = s[_expr(x)] if isinstance(s, dict) else s.rhs() if str(s.lhs()) == str(x) else None
+        if v is None or v._names():
+            return True
+        w = (eq.lhs() - eq.rhs()).subs({x: v})
+        return not any(t in w._s for t in ("c?", "cu", "c+", "c-"))
+    except KeyError:
+        return True
+    except (ValueError, ArithmeticError, RuntimeError):
+        return False
+
+
+def _real_members(new, x):
+    """The solutions with each family x == a + (b*z1 + c)*I in one integer z1, for real numbers a, b != 0 and c,
+    replaced by its real member, if it has one: x real, e^x == 1 has x == 0 only, not every 2*pi*I*z1."""
+    out = []
+    unit = Expression("z0/1;1/1;")
+    for s, m in new:
+        names = set(s.rhs()._names()) & _FAMILY_INTEGERS if s.is_relational() and str(s.lhs()) == str(x) else ()
+        if len(names) == 1 and set(s.rhs()._names()) == names:
+            v, z = s.rhs().expand(), Expression(_sym_s(next(iter(names))))
+            b = _one("diff", v._s, str(z), "1") / unit
+            v0 = v.subs({z: 0})
+            if not b.variables() and _decide(b != 0) is True and _call("is_zero", b.imag_part()._s)[0] == "1":
+                k = (-v0.imag_part() / b).simplify_full()
+                if _excluded("integer", k):
+                    continue   # (e^x == -1: no member is real)
+                if k.is_integer():
+                    v = v.subs({z: k}).expand()
+                    if _call("is_zero", v.imag_part()._s)[0] == "1":
+                        conds = [c.subs({z: k}) for c in s._conds] if isinstance(s, Solution) else []
+                        if any(_tri(c) is False for c in conds):
+                            continue
+                        rel = _one("rel", "==", s.lhs()._s, v._s)
+                        conds = [c for c in conds if _tri(c) is None]
+                        out.append((Solution(rel._s, conds) if conds else rel, m))
+                        continue
+        out.append((s, m))
+    return out
+
+
 def _checked_roots(new, eq, x, mine):
     """The solutions of eq in x checked against the assumptions on x (mine,
     set aside while solving): each condition they put on a root is decided,
@@ -1003,7 +1093,7 @@ def _solve_full(f, *args, **kw):
         sage: solve(a*x^2 + x - 1 == 0, x, conditions=True)  # sagebrush only
         [x == -1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1 if a == 0]
         sage: solve(sqrt(x) == -1, x, conditions=True), solve(a*x == 1, x, conditions=True)  # sagebrush only
-        ([], [x == 1/a if a != 0])
+        ([], [x == (1/a) if a != 0])
         sage: solve(sqrt(x) == x - 2, x, conditions=True)  # sagebrush only
         [x == 4]
         sage: solve([x^2 + y^2 == 1, y == x], x, y, conditions=True)  # sagebrush only
@@ -1013,7 +1103,7 @@ def _solve_full(f, *args, **kw):
         sage: solve([x^2 == 4, x > 0], x, conditions=True)  # sagebrush only
         [[x == 2]]
         sage: solve(sin(x) == cos(x), x, conditions=True)  # sagebrush only
-        [x == pi*n1 + 1/4*pi for integer n1]
+        [x == 1/4*pi + pi*n1 for integer n1]
         sage: solve(cos(2*x) == cos(x), x, conditions=True)  # sagebrush only
         [x == 2/3*pi*n1 for integer n1]
         sage: solve(x^3 - 3*x + 1 == 0, x, conditions=True)  # sagebrush only
@@ -1085,7 +1175,7 @@ def _solve_full(f, *args, **kw):
             taken.add(name)
             new[str(v)] = Expression(_sym_s(name))
         put = {fv: new[str(fv)] for fv in fns}
-        eqs2 = [g.subs(put) for g in eqs]
+        eqs2 = [_E._outer_first(g, put) for g in eqs]
         vs2 = [new[str(v)] if str(v) in new else v for v in vs]
         r = _solve_full(eqs2 if many else eqs2[0], *vs2, **kw)
         return _put_back(r, {new[str(fv)]: fv for fv in fns})
@@ -1198,7 +1288,7 @@ def _explicit_solutions(f, args, kw):
     their variable's value (its left side, not on the right one)."""
     from _sage_expr import Solution, _SolutionDict, solve
     sd, mu = kw.pop("solution_dict", False), kw.get("multiplicities", False)
-    r = solve(f, *args, **kw)
+    r = solve(f, *args, _members=True, **kw)
     sols, mults = r if mu else (r, None)
     if isinstance(sols, list):
         xs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
@@ -1215,6 +1305,14 @@ def _explicit_solutions(f, args, kw):
                 return inner and not names & set(s._names())
             return v not in (s.rhs()._names() if s.lhs().is_symbol() else str(s.rhs()))
         keep = [i for i, s in enumerate(sols) if explicit(s)]
+        if len(keep) < len(sols) and not mu and isinstance(f, Expression) and kw.get("algorithm") != "maxima":
+            # (an equation stays unsolved in the complete answer: at least its principal solutions, cosh(x) == 1 has
+            # x == 0, as solve(..., algorithm='maxima') finds and checks them)
+            more = [s for s in solve(f, *args, **dict(kw, algorithm="maxima")) if explicit(s)]
+            have = {str(sols[i]) for i in keep}
+            keep += range(len(sols), len(sols) + len(more))
+            sols = sols + more
+            keep = [i for i in keep if i < len(sols) - len(more) or str(sols[i]) not in have]
         sols = [sols[i] for i in keep]
         if mu:
             mults = [mults[i] for i in keep]
@@ -1364,14 +1462,21 @@ def _excluded(kind, v):
     if kind == "noninteger":
         return rational and _Fraction(q).denominator == 1
     if kind == "imaginary":
-        return rational and q != 0
+        # (0 stays, as in Sage)
+        try:
+            return rational and q != 0 or _E._const_sign(v.real_part()) in (-1, 1)
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            return False
     return False
 
 
 def _irrational(v):
     """Whether the constant v is proved irrational: algebraic of degree above
-    1, or a rational function, not constant, of pi, or of e, with algebraic
-    coefficients (pi and e are transcendental)."""
+    1, or a rational function, not constant, with algebraic coefficients, of
+    one number known to be transcendental (_transcendental); or a sum of
+    logarithms of algebraic numbers and multiples of pi with algebraic
+    coefficients, if it is not 0 (Baker), or log(a)/log(b) for positive
+    rational numbers a and b, no powers of one number (_log_ratio)."""
     from _sage_qqbar import QQbar
 
     def algebraic(c):
@@ -1383,9 +1488,10 @@ def _irrational(v):
     if q is not None:
         return q.minpoly().degree() > 1
     t = Expression(_sym_s("_irr"))
-    import sage_all
-    for c in (sage_all.pi, sage_all.e):
-        w = _expr(v).subs({_expr(c): t})
+    if _log_ratio(v) or _sum_of_logs(v, algebraic):
+        return True
+    for c in _transcendental(v, algebraic):
+        w = _expr(v).subs({c: t})
         if "_irr" in w._names():
             w = w.simplify_rational()
         if "_irr" not in w._names():
@@ -1398,4 +1504,102 @@ def _irrational(v):
         cs = [algebraic(k) for p in parts + [d] for k in p.list(t)]
         if None not in cs and any(algebraic(k) != 0 for k in d.list(t)):
             return True
+    return False
+
+
+# (transcendental at every algebraic number but 0, where they have a value: Lindemann and Weierstrass; the inverse
+# functions since sin(a), for a algebraic and not 0, isn't algebraic)
+_LINDEMANN = frozenset("fun:" + f for f in ("exp", "sin", "cos", "tan", "sinh", "cosh", "tanh", "arcsin", "arctan", "arcsinh", "arctanh"))
+# (these are 0 at 1 and transcendental at every other algebraic number)
+_LINDEMANN_AT_1 = frozenset(("fun:arccos", "fun:arccosh"))
+
+
+def _transcendental(v, algebraic):
+    """The numbers in the constant v that are known to be transcendental: pi, e, e^a, sin(a), log(b) and the like for
+    algebraic a != 0 and b != 1 (Lindemann), a^b for algebraic a and b, b irrational (Gelfond and Schneider)."""
+    import sage_all
+    out, todo = [_expr(sage_all.pi)] if "cp" in v._s else [], [v]
+    while todo:
+        w = todo.pop()
+        op = w._op()
+        if w._s == "ce":
+            out.append(w)
+        if len(op) < 2:
+            continue
+        parts = [Expression(t) for t in op[1:]]
+        a = algebraic(parts[-1])
+        if a is not None:
+            if op[0] in _LINDEMANN or op[0] == "pow" and op[1] == "ce":
+                if a != 0:
+                    out.append(w)
+                    continue
+            elif op[0] in _LINDEMANN_AT_1 and a != 1:
+                out.append(w)
+                continue
+            elif op[0] == "fun:log":
+                if a not in (0, 1):
+                    out.append(w)
+                    continue
+            elif op[0] == "pow" and a.minpoly().degree() > 1:
+                b = algebraic(parts[0])
+                if b is not None and b not in (0, 1):
+                    out.append(w)
+                    continue
+        todo.extend(parts)
+    return out
+
+
+def _sum_of_logs(v, algebraic):
+    """Whether v = b0 + b1*log(a1) + ... + b*pi with algebraic numbers a and b, the part without b0 not 0: it is
+    transcendental (Baker)."""
+    v, logs = v.expand(), _expr(0)
+    for t in v.operands() if v._op()[0] == "add" else [v]:
+        if algebraic(t) is not None:
+            continue
+        found = 0
+        for f in t.operands() if t._op()[0] == "mul" else [t]:
+            op = f._op()
+            if f._s == "cp" or op[0] == "fun:log" and len(op) == 2 and algebraic(Expression(op[1])) is not None:
+                found += 1
+            elif algebraic(f) is None:
+                return False
+        if found != 1:
+            return False
+        logs = logs + t
+    return logs._s != "n0/1;" and any(_E._quick_signs(logs))
+
+
+def _log_ratio(v):
+    """Whether v is q*log(a)/log(b) + r with positive rational numbers a and b, not powers of one rational number, and
+    rational q != 0 and r: irrational then, since a^m = b^n has no solution."""
+    v = v.expand()
+    rest = [t for t in (v.operands() if v._op()[0] == "add" else [v]) if not isinstance(_E._py_number(t._s), (int, _Fraction))]
+    if len(rest) != 1:
+        return False
+    up, down = [], []
+    for f in rest[0].operands() if rest[0]._op()[0] == "mul" else [rest[0]]:
+        side = up
+        if f._op()[0] == "pow" and f._op()[2] == "n-1/1;":
+            f, side = f.operands()[0], down
+        q = _E._py_number(f._s)
+        if isinstance(q, (int, _Fraction)):
+            continue
+        a = _E._py_number(f.operands()[0]._s) if f._op()[0] == "fun:log" else None
+        if not isinstance(a, (int, _Fraction)) or a <= 0 or a == 1:
+            return False
+        side.append(_Fraction(a))
+    if len(up) != 1 or len(down) != 1:
+        return False
+    # (powers of one number only if the exponents of the primes are proportional: as many steps as Euclid's
+    # algorithm takes for them, dividing the larger number by the smaller one)
+    a, b = (max(t, 1 / t) for t in (up[0], down[0]))
+    for _ in range(10000):
+        if a < b:
+            a, b = b, a
+        if b == 1:
+            return False
+        c = a / b
+        if c.numerator * c.denominator >= a.numerator * a.denominator:
+            return True   # (the quotient of two powers of one number g > 1 is a smaller power)
+        a = max(c, 1 / c)
     return False

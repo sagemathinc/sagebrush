@@ -3,6 +3,11 @@
 Ported from QUADPACK (public domain) via SciPy 1.18.1's C translation
 scipy/integrate/__quadpack.c and wrapper _quadpack_py.py (BSD-3-Clause,
 see NOTICE.md). Imported by quad only when a weight is requested.
+
+The integrals over a finite range are computed by a compiled kernel (_packs/transforms_oscillatory_weighted.py), which is
+right where QUADPACK isn't in the cases listed in engine/algo-transforms-oscillatory-weighted/SPEC.md. The rules below are
+for when the kernel can't be loaded (no connection), for NaN and infinite parameters, and for an infinite range (_qawfe),
+which is QUADPACK's own procedure with its estimates and warnings.
 """
 import math
 import warnings
@@ -354,9 +359,24 @@ def _moments(p):
     return [odd[i // 2] if i % 2 else even[i // 2] for i in range(25)]
 
 
-def _oscillatory(f, omega, sine, maxp1, wopts):
-    # Cache a column per subdivision level. The last column is scratch.
-    cache = []
+_side = None
+
+
+def _kernel():
+    """The kernel's Python side, or None if it can't be loaded now."""
+    global _side
+    if _side is None:
+        try:
+            from _packs import transforms_oscillatory_weighted as side
+            side.load()
+            _side = side
+        except (ImportError, RuntimeError):
+            pass
+    return _side
+
+
+def _moment_table(maxp1, wopts):
+    """The caller's moments: how many levels, and their array (None: there are none)."""
     table = None
     count = 0
     if wopts is not None:
@@ -374,6 +394,14 @@ def _oscillatory(f, omega, sine, maxp1, wopts):
             raise error("Chebyshev moment array has the wrong size.")
         if count < 0 or count > maxp1:
             raise ValueError("Invalid Chebyshev moment count.")
+        if not table.flags.writeable:
+            table = table.copy()
+    return count, table
+
+
+def _oscillatory(f, omega, sine, maxp1, count, table):
+    # Cache a column per subdivision level. The last column is scratch.
+    cache = []
 
     def qc25f(a, b, level, reuse):
         nonlocal count
@@ -445,11 +473,12 @@ def _qawfe(f, a, omega, sine, epsabs, limit, maxp1, limlst):
     neval = ier = 0
     if omega == 0:
         if not sine:
-            val, err, neval, ier = _qags(lambda u, v: _qk15i(f, 0.0, 1, u, v),
+            # (dqawfe integrates from 0 here, whatever a is: design/python-deviations.md)
+            val, err, neval, ier = _qags(lambda u, v: _qk15i(f, a, 1, u, v),
                                          0.0, 1.0, epsabs, 0.0, limit, 1)[:4]
         values[0], errors[0], codes[0] = val, err, ier
         return val, err, neval, ier, 1, values, errors, codes
-    rule, _ = _oscillatory(f, abs(omega), sine, maxp1, None)
+    rule, _ = _oscillatory(f, abs(omega), sine, maxp1, 0, None)
     cycle = (2 * int(abs(omega)) + 1.0) * math.pi / abs(omega)
     b = a + cycle
     psum = [0.0] * 53
@@ -557,11 +586,30 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
                 out += (info,)
             if ier:
                 msg = _CYCLE_MSGS.get(ier, _QUAD_MSGS.get(ier, "Unknown error."))
+                if omega == 0 and a != 0 and ier in _QUAD_MSGS:
+                    # (there are no cycles; from 0 the text stays SciPy's)
+                    msg = _QUAD_MSGS[ier] % limit if ier == 1 else _QUAD_MSGS[ier]
                 if full_output:
                     return out + (msg, _EXPLAIN.copy())
                 warnings.warn(msg, IntegrationWarning, stacklevel=3)
             return out
-        rule, workspace = _oscillatory(f, abs(omega), sine, maxp1, wopts)
+        count, table = _moment_table(maxp1, wopts)
+        side = _kernel()
+        r = side and side.finite(f, a, b, weight, omega, 0, epsabs, epsrel, limit,
+                                 full_output or table is not None)
+        if r:
+            r, level, moments = r
+            if full_output and table is None:
+                table = np.zeros((25, maxp1))
+            if table is not None:
+                # (SciPy keeps what doesn't fit in the last column)
+                for column in moments[count:]:
+                    table[:, min(count, maxp1 - 1)] = column
+                    count = min(count + 1, maxp1 - 1)
+            if full_output:
+                extra.update(nnlog=level, momcom=count, chebmo=table)
+            return r
+        rule, workspace = _oscillatory(f, abs(omega), sine, maxp1, count, table)
         r = _qags(rule, a, b, epsabs, epsrel, limit, 0, omega=abs(omega), extra=extra)
         if full_output:
             extra["momcom"], extra["chebmo"] = workspace()
@@ -574,7 +622,9 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
         c = _real(wvar)
         if c == a or c == b:
             raise ValueError("Parameter 'wvar' must not equal integration limits 'a' or 'b'.")
-        return _qaw(lambda u, v: _qc25c(f, u, v, c), a, b, epsabs, epsrel, limit, c)
+        side = _kernel()
+        r = side and side.finite(f, a, b, weight, c, 0, epsabs, epsrel, limit, full_output)
+        return r[0] if r else _qaw(lambda u, v: _qc25c(f, u, v, c), a, b, epsabs, epsrel, limit, c)
     if (isinstance(wvar, (str, bytes, bytearray, dict)) or
             not hasattr(wvar, "__len__") or not hasattr(wvar, "__getitem__")):
         raise TypeError("argument 4 must be 2-item tuple, not %s" % ("None" if wvar is None else type(wvar).__name__))
@@ -587,6 +637,10 @@ def weighted(f, a, b, epsabs, epsrel, limit, weight, wvar, wopts, maxp1, limlst,
         raise ValueError("wvar parameters (alpha, beta) must both be >= -1.")
     if min(alpha, beta) == -1 or limit < 2:
         raise ValueError("The input is invalid.")
+    side = _kernel()
+    r = side and side.finite(f, a, b, weight, alpha, beta, epsabs, epsrel, limit, full_output)
+    if r:
+        return r[0]
     rule = _algebraic(f, a, b, alpha, beta, weight in ("alg-loga", "alg-log"), weight in ("alg-logb", "alg-log"))
     return _qaw(rule, a, b, epsabs, epsrel, limit, None)
 

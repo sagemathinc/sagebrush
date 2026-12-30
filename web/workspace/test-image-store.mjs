@@ -89,6 +89,18 @@ ok(fromBase64("A".repeat(8), 5) === null && fromBase64("A".repeat(8), 6) !== nul
   ok((await embedAttachments(plain, R1, S.read)).doc === plain && (await extractAttachments(plain, () => { throw new Error("no"); })).doc === plain, "a notebook with nothing to do is returned as it is");
 }
 
+// ---- a raw cell's: a file one refers to is embedded as a Markdown cell's is; an import leaves its images where they are
+{
+  const R1 = "/Attachments/nb-r1", png = bytes(PNG), inline = { "image/png": toBase64(png) }, mine = { [FILE_KEY]: `${R1}/a.png` };
+  for (const kind of ["type", "cell_type"]) {
+    const doc = { cells: [{ [kind]: "raw", code: "x", attachments: { a: mine, b: inline } }] };
+    const e = await embedAttachments(doc, R1, async () => png);
+    ok(referencedPaths(doc, R1).join() === `${R1}/a.png` && !e.missing.length && JSON.stringify(e.doc.cells[0].attachments) === JSON.stringify({ a: inline, b: inline }), `export: a raw cell's file image embedded (${kind})`, e);
+    const x = await extractAttachments(doc, () => { throw new Error("never saved"); });
+    ok(x.extracted === 0 && x.dropped === 1 && JSON.stringify(x.doc.cells[0].attachments) === JSON.stringify({ b: inline }), `import: a raw cell's image stays inline, and a reference it brings is dropped (${kind})`, x);
+  }
+}
+
 // ---- ImageUrls: shown when its size can be read; its checked bytes kept for export either way
 {
   const real = new Uint8Array(64).fill(7); real.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 3, 0, 0, 0, 2]);

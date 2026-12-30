@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // The memory collector and the guards' figure (lib/_capacity.py, item D0,
-// plan-d0-capacity-r2): capacity() is the memory observed free, which
-// decides nothing; heap_figure() is the total the guards take their share
-// of, pyjs's own figure unchanged; poly_share() is the one route that follows
-// free memory, the default budget of a polynomial factorization.
+// plan-d0-capacity-r2): capacity() is the memory observed free; heap_figure() is the total the guards take their share
+// of, pyjs's own figure unchanged; poly_share(), the default budget of a
+// polynomial factorization, and room(), a dense polynomial's coefficient list,
+// follow free memory.
 const TEST = __dirname + "/../../test/";
 const CLI = __dirname + "/../src/cli.js";
 
@@ -89,6 +89,25 @@ C._set_sources()
     "('refused', 317477500, 268435456, None)",
     "",
   ].join("\n"));
+});
+
+// room(), what a dense polynomial's coefficient list may take: what is left less the reserve, at least a quarter of
+// it; a WebAssembly engine's own row left out; a quarter of the total where nothing can be read
+test("room: the memory left less its reserve, or a quarter of it", () => {
+  const code = String.raw`
+import sys
+sys.path.insert(0, sys.argv[1])
+import _capacity as C
+MiB = 1 << 20
+def room(*parts):
+    C._set_sources(root="/nonexistent", platform="linux", rlimits={}, runtime=lambda: list(parts))
+    return C.room()
+print(room(("a row", 4096 * MiB, 0)) == 4096 * MiB - 256 * MiB - -(-4096 * MiB // 10))
+print(room(("a row", 4096 * MiB, 3996 * MiB)) == 25 * MiB, room(("a row", MiB, 2 * MiB)))
+print(room(("a row", 4096 * MiB, 3996 * MiB), ("wasm engine", 4096 * MiB, 4096 * MiB)) == 25 * MiB)
+print(room(("wasm engine", 4096 * MiB, 0)) == C.heap_figure() // 4)
+`;
+  assert.equal(execFileSync("python3", ["-I", "-c", code, __dirname + "/../../lib"], { encoding: "utf8" }), "True\nTrue 0\nTrue\nTrue\n");
 });
 
 // The share reaches the wasm engine before a dispatch, at most 250 ms old:

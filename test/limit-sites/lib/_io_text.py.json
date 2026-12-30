@@ -79,6 +79,11 @@
   "owner": "python",
   "reason": "io's TextIOWrapper/BufferedWriter (lib/_io_text.py, CPython 3.14.10's _pyio) and BufferedIOBase's defaults: CPython's io semantics and messages, an abstract codec base, an import; refuses nothing of Sagebrush's"
  },
+ "lib/_io_text.py :: _BufferedIOMixin.truncate :: raise UnsupportedOperation(\"truncate\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "io's TextIOWrapper/BufferedWriter (lib/_io_text.py, CPython 3.14.10's _pyio) and BufferedIOBase's defaults: CPython's io semantics and messages, an abstract codec base, an import; refuses nothing of Sagebrush's"
+ },
  "lib/_io_text.py :: _c_int_arg :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
   "class": "none",
   "owner": "python",

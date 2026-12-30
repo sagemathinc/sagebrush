@@ -1,14 +1,23 @@
 //! Newspaces, newform orbits and Hecke eigenvalues in weight k != (2, 2)
-//! over any real quadratic field F (defweight.rs): weightnew.rs (over
-//! Q(sqrt 5)) over every F, with the polynomials over O_F of gpoly.rs.
+//! over any real quadratic field F (defweight.rs), with the polynomials over
+//! O_F of gpoly.rs.
 //!
-//! * S_k(N) is the sum over M | N of d(N/M) copies of S_k^new(M) as a module
-//!   for the T_P, P not dividing N (Donnelly-Voight 2016, section 2, with
-//!   Shemanske-Walling, as in defnew.rs), M = (1) included. There is no
-//!   Eisenstein part.
+//! * The new subspaces (rewritten from public sources: Shemanske-Walling,
+//!   "Twists of Hilbert modular forms", section 3: S^- and S^+ on p. 7,
+//!   Proposition 3.2, Theorems 3.5 and 3.6, which treat any weight k = (k_1,
+//!   ..., k_n), level and central character; Dembélé-Voight 2013, Theorem
+//!   7.28 with D = 1 and section 8 for the quaternionic space). There is no
+//!   Eisenstein part. As in defnew.rs: S_k(N) is the direct sum over M | N
+//!   and a | N/M of S_k(M)^new | B_a, so for an operator whose primes do not
+//!   divide N its characteristic polynomial on S_k(N) is the product over M
+//!   | N of that on S_k(M)^new to the power d(N/M); dimensions and new
+//!   polynomials follow by recursion and exact division by monic
+//!   polynomials at each place, and over O_F by the pairs of places of
+//!   `recovery`. Operators with a prime dividing N are refused.
 //! * The characteristic polynomials of the Hecke operators lie in O_F[x]
-//!   (defweight.rs) and are computed modulo pairs of conjugate degree-one
-//!   primes and recovered with a proven bound: the eigenvalues of T_P (U_P
+//!   (defweight.rs); hecke_charpoly computes that of T_P on S_k(N) modulo
+//!   pairs of conjugate degree-one primes and recovers it with a proven
+//!   bound (hecke_bound): the eigenvalues of T_P (U_P
 //!   for P dividing N) are at most (N(P) + 1) N(P)^(mu/2) (N(P) N(P)^(mu/2)
 //!   for U_P) under both embeddings. With the norm max over i and x of
 //!   N(nrd I_i)^(-mu/2) |f_i(x)| (|.| a hermitian norm on L_k invariant
@@ -26,10 +35,17 @@
 //! * The newform orbits, the characteristic polynomials of a_P on them and
 //!   the eigenvalues a_P = h(theta)/g'(theta) as in weightnew.rs (where the
 //!   bounds and the faithfulness conditions of the reductions are
-//!   explained).
+//!   explained). The integrality of h rests on Euler's identity in the form
+//!   of Conrad, "The different ideal", Theorem 3.7: the dual of Z[alpha]
+//!   under the trace is f'(alpha)^-1 Z[alpha]. Conrad states it over Q; we
+//!   use it over F, with O_F[alpha] and Tr_(L/F). His proof uses Euler's
+//!   identity, valid for any separable f over any field, and a triangular
+//!   change of basis with 1 on the diagonal whose entries are the
+//!   coefficients of f, so it holds for monic f with coefficients in O_F
+//!   (own check of the proof, read on the page).
 
 use crate::classes::ClassSet;
-use crate::definite::{divisor_census, divisors, DefiniteSpace, MAX_TOTAL_POINTS};
+use crate::definite::{divisor_census, divisor_exponents, multiplicity, DefiniteSpace, MAX_TOTAL_POINTS};
 use crate::defnew::Op;
 use crate::defweight::{place_pairs, HeckeTerms, WPlace, WeightSpace, MAX_DIMENSION};
 use crate::fpoly::{bitlen, coefficient_bits, pairs_needed};
@@ -99,10 +115,15 @@ pub struct WeightNewspaces {
     field: QuadField,
     order: MaximalOrder,
     spaces: HashMap<QIdeal, WeightSpace>,
-    /// The divisors M of N, each with d(N/M).
+    /// The divisors M of N, each once, a divisor before its multiples; the
+    /// integer is the index of M's exponent vector in `exps`.
     divisors: Vec<(QIdeal, usize)>,
     terms: Mutex<HashMap<(QIdeal, QIdeal), Arc<HeckeTerms>>>,
     orbits: Mutex<Option<WeightOrbits>>,
+    /// The exponent vectors of the divisors on the factorization of N.
+    exps: Vec<Vec<u32>>,
+    /// dim S_k(M)^new for every divisor M.
+    new_dims: HashMap<QIdeal, usize>,
 }
 
 /// A bound for the absolute values of the eigenvalues of T_P (U_P if P
@@ -115,35 +136,74 @@ pub fn hecke_bound(w: &Weight, p: &QPrime, divides: bool) -> BigInt {
 }
 
 impl WeightNewspaces {
-    /// The newspaces of level N and weight k for the maximal order O (one
-    /// class set, with reduced norms prime to N(N), serves every divisor).
+    /// The newspaces of level N and weight k for the maximal order O.
+    ///
+    /// An Err for an ideal of another field, for an algebra without places
+    /// (defweight::place_pairs), above the limits definite::MAX_DIVISORS,
+    /// MAX_TOTAL_P1 and MAX_TOTAL_POINTS, which are checked before anything
+    /// large is built, and if S_k(M) has dimension above MAX_DIMENSION for a
+    /// divisor M of N.
     pub fn new(order: &MaximalOrder, level: &QIdeal, weight: Weight) -> Result<WeightNewspaces, String> {
         let f = *order.alg().field();
         f.check(level)?;
-        // the places need B = (a, b) with a, b in Z: refuse early
-        place_pairs(order.alg())?.next().ok_or("internal error: no place splits the algebra")?;
-        // all the divisor spaces are built: their number and size are
-        // checked first, as for weight 2 (defnew.rs)
-        let (_, total) = divisor_census(&f.factor(level)?)?;
+        if weight.k == [2, 2] {
+            return Err("weight (2, 2) is the weight 2 space (DefiniteSpace), with its Eisenstein series".into());
+        }
+        // an algebra without places is refused before anything is built
+        let _ = place_pairs(order.alg())?;
+        let fac = f.factor(level)?;
+        let (_, total_p1) = divisor_census(&fac)?;
         let nn = f.principal(&QElt::int(level.norm().to_i64().ok_or("level too large")?))?;
         let classes = Arc::new(ClassSet::coprime_to(order, &nn)?);
-        if total * classes.len() as u128 > MAX_TOTAL_POINTS {
+        if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS {
             return Err("H #P^1(O_F/M) over the divisors M of the level is too large (unsupported)".into());
         }
-        let mut spaces = HashMap::new();
+        let e: Vec<u32> = fac.iter().map(|(_, e)| *e).collect();
+        let exps = divisor_exponents(&e);
         let mut divs = vec![];
-        for m in divisors(&f, level)? {
-            sagebrush_interrupt::check();
-            let q = f.ideal_div(level, &m)?.ok_or("internal error: not a divisor")?;
-            divs.push((m, divisors(&f, &q)?.len()));
-            let s = WeightSpace::new(Arc::new(DefiniteSpace::with_classes(classes.clone(), &m)?), weight)?;
-            if s.dimension() > MAX_DIMENSION {
-                return Err(format!("S_k at a level of norm {} has dimension {}, above the limit of {}", m.norm(), s.dimension(), MAX_DIMENSION));
+        let mut spaces = HashMap::new();
+        for (k, v) in exps.iter().enumerate() {
+            sagebrush_interrupt::check_coarse();
+            let mut m = f.unit_ideal();
+            for ((q, _), &j) in fac.iter().zip(v) {
+                for _ in 0..j {
+                    m = f.ideal_mul(&m, &q.ideal)?;
+                }
             }
-            spaces.insert(m, s);
+            let ws = WeightSpace::new(Arc::new(DefiniteSpace::with_classes(classes.clone(), &m)?), weight)?;
+            if ws.dimension() > MAX_DIMENSION {
+                return Err(format!("S_k(M) for a divisor M of the level has dimension {}, above {} (unsupported)", ws.dimension(), MAX_DIMENSION));
+            }
+            spaces.insert(m, ws);
+            divs.push((m, k));
         }
-        divs.sort_by_key(|(m, _)| (m.norm(), m.hnf()));
-        Ok(WeightNewspaces { level: *level, weight, field: f, order: order.clone(), spaces, divisors: divs, terms: Mutex::new(HashMap::new()), orbits: Mutex::new(None) })
+        // dim S_k(M)^new = dim S_k(M) - sum over proper divisors M' of M of
+        // d(M/M') dim S_k(M')^new (module documentation)
+        let mut new_dims: HashMap<QIdeal, usize> = HashMap::new();
+        for (i, (m, k)) in divs.iter().enumerate() {
+            let mut n = spaces[m].dimension() as i128;
+            for (m2, k2) in &divs[..i] {
+                if let Some(mu) = multiplicity(&exps[*k2], &exps[*k]) {
+                    n -= mu as i128 * new_dims[m2] as i128;
+                }
+            }
+            if n < 0 {
+                return Err("internal error: a negative new dimension".into());
+            }
+            new_dims.insert(*m, n as usize);
+        }
+        Ok(WeightNewspaces {
+            level: *level,
+            weight,
+            field: f,
+            order: order.clone(),
+            spaces,
+            divisors: divs,
+            terms: Mutex::new(HashMap::new()),
+            orbits: Mutex::new(None),
+            exps,
+            new_dims,
+        })
     }
 
     pub fn field(&self) -> &QuadField {
@@ -174,23 +234,12 @@ impl WeightNewspaces {
 
     /// dim S_k^new(M) for every divisor M of N.
     pub fn new_dimensions(&self) -> Result<HashMap<QIdeal, usize>, String> {
-        let mut nd: HashMap<QIdeal, usize> = HashMap::new();
-        for (m, _) in &self.divisors {
-            let mut old = 0;
-            for d in divisors(&self.field, m)? {
-                if d != *m {
-                    let q = self.field.ideal_div(m, &d)?.ok_or("internal error: not a divisor")?;
-                    old += divisors(&self.field, &q)?.len() * nd[&d];
-                }
-            }
-            let full = self.space(m)?.dimension();
-            nd.insert(*m, full.checked_sub(old).ok_or("internal error: the old part is larger than the space")?);
-        }
-        Ok(nd)
+        Ok(self.new_dims.clone())
     }
 
+    /// dim S_k^new(N).
     pub fn new_dimension(&self) -> Result<usize, String> {
-        Ok(self.new_dimensions()?[&self.level])
+        self.new_dims.get(&self.level).copied().ok_or_else(|| "internal error: no new dimension of the level".into())
     }
 
     /// A bound for the eigenvalues of op on S_k(M), M | N, under every
@@ -259,33 +308,45 @@ impl WeightNewspaces {
         Ok(out)
     }
 
-    /// The characteristic polynomials of op on S_k^new(M) at the place, for
-    /// every divisor M of N, and the old part at N.
+    /// At the place: the characteristic polynomials of op on S_k^new(M) for
+    /// every divisor M of N; and that of op on the rest of S_k(N), a complement
+    /// of S_k^new(N) stable under op (the old forms). All monic, constant term
+    /// first, without leading zeros.
+    ///
+    /// The recursion of the module documentation (Shemanske-Walling,
+    /// section 3, Prop. 3.2 with Thms 3.5 and 3.6), at one place: every
+    /// division must be exact and every degree the new dimension (checked).
     fn new_charpolys_mod(&self, op: &Op, pl: &WPlace) -> Result<(HashMap<QIdeal, Vec<u64>>, Vec<u64>), String> {
         let md = pl.md();
-        let mut new: HashMap<QIdeal, Vec<u64>> = HashMap::new();
-        let mut top_old = vec![1];
-        for (m, _) in &self.divisors {
-            let full = self.op_mod(m, op, pl)?.charpoly();
+        let mut new: Vec<Vec<u64>> = vec![];
+        let mut out = HashMap::new();
+        let mut rest = vec![1u64];
+        for (i, (m, k)) in self.divisors.iter().enumerate() {
+            sagebrush_interrupt::check_coarse();
+            let full = if self.space(m)?.dimension() == 0 { vec![1u64] } else { nmod_poly::trim(self.op_mod(m, op, pl)?.charpoly()) };
             let mut old = vec![1u64];
-            for d in divisors(&self.field, m)? {
-                if d != *m {
-                    let q = self.field.ideal_div(m, &d)?.ok_or("internal error: not a divisor")?;
-                    for _ in 0..divisors(&self.field, &q)?.len() {
-                        old = nmod_poly::mul(&old, &new[&d], &md);
+            for (j, (_, k2)) in self.divisors[..i].iter().enumerate() {
+                if let Some(mu) = multiplicity(&self.exps[*k2], &self.exps[*k]) {
+                    for _ in 0..mu {
+                        old = nmod_poly::trim(nmod_poly::mul(&old, &new[j], &md));
                     }
                 }
             }
             let (q, r) = nmod_poly::divrem(&full, &old, &md);
-            if !nmod_poly::trim(r).is_empty() {
-                return Err("internal error: the old part does not divide the characteristic polynomial".into());
+            let q = nmod_poly::trim(q);
+            if r.iter().any(|&x| x != 0) {
+                return Err("internal error: the old factors do not divide the characteristic polynomial".into());
+            }
+            if q.len() != self.new_dims[m] + 1 || q.last() != Some(&1) {
+                return Err("internal error: a new characteristic polynomial has the wrong degree".into());
             }
             if *m == self.level {
-                top_old = old;
+                rest = old;
             }
-            new.insert(*m, nmod_poly::trim(q));
+            out.insert(*m, q.clone());
+            new.push(q);
         }
-        Ok((new, top_old))
+        Ok((out, rest))
     }
 
     fn check_op(&self, op: &Op) -> Result<(), String> {
@@ -311,13 +372,23 @@ impl WeightNewspaces {
         PairCrt::new(&pairs.iter().map(|(a, b)| (a.pl, b.pl)).collect::<Vec<(GPlace, GPlace)>>())
     }
 
-    /// The characteristic polynomial over O_F of op on S_k^new(M), for every
-    /// divisor M of N.
+    /// The characteristic polynomial over O_F of op on S_k^new(M) (monic,
+    /// constant term first), for every divisor M of N. An Err if a prime of op
+    /// divides N or is of another field, and above MAX_TOTAL_WORK and
+    /// fpoly::MAX_BITS, before that work.
+    ///
+    /// Exactly the places and the work of `recovery(op)`: k pairs of
+    /// conjugate places, at each place op on every S_k(M), M | N. The
+    /// coefficient bound of recovery (coefficient_bits of the largest new
+    /// dimension and op_bound) holds for every M | N, since op_bound bounds
+    /// the eigenvalues of op on every S_k(M). Checked: monic results.
     pub fn new_charpolys(&self, op: &Op) -> Result<HashMap<QIdeal, QPoly>, String> {
         self.check_op(op)?;
-        let nd = self.new_dimensions()?;
-        let (k, work) = self.recovery(op)?;
-        self.within_cap(work)?;
+        let (k, w) = self.recovery(op)?;
+        self.within_cap(w)?;
+        if self.new_dims.values().all(|&d| d == 0) {
+            return Ok(self.divisors.iter().map(|(m, _)| (*m, vec![QElt::int(1)])).collect());
+        }
         let pairs = self.pairs(k)?;
         let res: Vec<Result<(HashMap<QIdeal, Vec<u64>>, HashMap<QIdeal, Vec<u64>>), String>> =
             crate::par::map_range(pairs.len(), |t| Ok((self.new_charpolys_mod(op, &pairs[t].0)?.0, self.new_charpolys_mod(op, &pairs[t].1)?.0)));
@@ -325,18 +396,19 @@ impl WeightNewspaces {
         let crt = Self::crt(&pairs);
         let mut out = HashMap::new();
         for (m, _) in &self.divisors {
-            let deg = nd[m];
-            let get = |v: &Vec<u64>, t: usize| v.get(t).copied().unwrap_or(0);
-            let f: QPoly = (0..=deg).map(|t| crt.reconstruct(&res.iter().map(|(a, b)| (get(&a[m], t), get(&b[m], t))).collect::<Vec<_>>())).collect();
-            out.insert(*m, f);
+            let d = self.new_dims[m];
+            let g: QPoly = (0..=d).map(|i| crt.reconstruct(&res.iter().map(|(a, b)| (a[m][i], b[m][i])).collect::<Vec<_>>())).collect();
+            if g[d] != QElt::int(1) {
+                return Err("internal error: a new characteristic polynomial is not monic".into());
+            }
+            out.insert(*m, g);
         }
         Ok(out)
     }
 
-    /// The pairs of places new_charpolys(op) uses and its modular work:
-    /// the coefficient bound of the largest new dimension over the divisors
-    /// of N (a divisor's can exceed N's), on every divisor space. The
-    /// separating search reserves exactly this (the hardening review HARD-F86-1).
+    /// The number of pairs of places and the modular work that
+    /// new_charpolys(op) may use. The separating search reserves exactly this
+    /// (the hardening review HARD-F86-1).
     fn recovery(&self, op: &Op) -> Result<(usize, u128), String> {
         let d = self.new_dimensions()?.values().copied().max().unwrap_or(0);
         let k = pairs_needed(coefficient_bits(d, &self.op_bound(op)?))?;
@@ -344,8 +416,10 @@ impl WeightNewspaces {
         Ok((k, self.work(&ms, &[op], 2 * k)?))
     }
 
+    /// The characteristic polynomial over O_F of op on S_k^new(N), as
+    /// new_charpolys.
     pub fn new_charpoly(&self, op: &Op) -> Result<QPoly, String> {
-        Ok(self.new_charpolys(op)?.remove(&self.level).unwrap())
+        self.new_charpolys(op)?.remove(&self.level).ok_or_else(|| "internal error: no new polynomial of the level".into())
     }
 
     /// The characteristic polynomial over O_F of T_P (U_P if P divides N) on
@@ -370,8 +444,9 @@ impl WeightNewspaces {
     }
 
     /// Whether op separates the newforms of level N, decided at one place:
-    /// the new characteristic polynomial is squarefree and prime to the old
-    /// part there, hence over F (they are monic).
+    /// its characteristic polynomial on the new subspace is squarefree and
+    /// prime to that on the rest of S_k(N) there, hence over F (they are
+    /// monic).
     fn separates(&self, op: &Op, pl: &WPlace) -> Result<bool, String> {
         let md = pl.md();
         let (new, old) = self.new_charpolys_mod(op, pl)?;
@@ -383,7 +458,8 @@ impl WeightNewspaces {
         Ok(nmod_poly::degree(&nmod_poly::gcd(g, &rest, &md)) == 0)
     }
 
-    /// A separating operator, by the search of weightnew.rs.
+    /// A separating operator and its characteristic polynomial on
+    /// S_k^new(N).
     pub fn separating_operator(&self) -> Result<(Op, QPoly), String> {
         let pl = self.pairs(1)?[0].0;
         let op = self.search_separating(MAX_TOTAL_WORK as u128, |op| self.separates(op, &pl))?;
@@ -392,7 +468,28 @@ impl WeightNewspaces {
     }
 
     /// The search for a separating operator, with `test` deciding each
-    /// candidate. One budget of `cap` covers the whole search (the hardening review
+    /// candidate.
+    ///
+    /// The argument (own, with the sources of the module documentation), as
+    /// for defnew::Newspaces::separating_operator, over F: the T_P, P not
+    /// dividing N, commute and act on S_k(N)^new with a basis of newforms of
+    /// pairwise distinct eigenvalue systems (Shemanske-Walling, p. 7 and
+    /// Thms 3.5, 3.6). If g, the polynomial over O_F of op on the new
+    /// subspace, is squarefree, op separates the newforms, and since op is
+    /// defined over F its irreducible factors over F are the Galois orbits
+    /// over F; prime to the polynomial of the old part, the kernels of its
+    /// factors lie in the new subspace. `separates` decides both at one
+    /// place of degree one, a prime l of O_F with O_F/l = F_p: g monic over
+    /// O_F, squarefree and prime to the rest modulo l, has discriminant and
+    /// resultant (elements of O_F) nonzero modulo l, so nonzero. A failure at
+    /// the place only rejects a candidate. Candidates: as in defnew.rs, the
+    /// first min(k + 1, 16) primes of norm <= 2000 not dividing N, with
+    /// growing pseudo-random coefficients; a nonzero polynomial condition on
+    /// the coefficients when these primes separate the eigenvalue systems
+    /// (not proven here). It ends at the first candidate that passes, after
+    /// 48 candidates with the Err "no separating Hecke operator found", or
+    /// when the budget below refuses; never with a wrong operator. The
+    /// argument holds as written; the code is unchanged. One budget of `cap` covers the whole search (the hardening review
     /// HARD-A95-1): a candidate is tested only if the work of the failed
     /// tests so far, its own test (one place) and the recovery of its
     /// characteristic polynomial it would start (recovery(), the same
@@ -510,7 +607,8 @@ impl WeightNewspaces {
             let gm = gpoly::reduce(g, &pl.pl);
             let d = g.len() - 1;
             let (h, r) = nmod_poly::divrem(&full, &gm, &md);
-            if !nmod_poly::trim(r).is_empty() {
+            // gm must divide full: the orbit is a factor of the new part
+            if r.iter().any(|&x| x != 0) {
                 return Err("internal error: an orbit's polynomial does not divide the characteristic polynomial".into());
             }
             let gd = nmod_poly::derivative(&gm, &md);
@@ -543,12 +641,18 @@ impl WeightNewspaces {
                 let y = tp.mul_vec(&w[0]);
                 let yp: Vec<u64> = piv.iter().map(|&r| y[r]).collect();
                 let c = ainv.mul_vec(&yp);
-                // T_P W_0 = sum c_j W_j on every coordinate
-                for i in 0..n {
-                    let s = (0..d).fold(0u64, |acc, j| md.add(acc, md.mul(c[j], w[j][i])));
-                    if s != y[i] {
-                        return Err("internal error: T_P does not preserve the orbit's eigenspace".into());
+                // y = sum_j c_j w_j on all n coordinates (c was solved on the
+                // d pivots alone)
+                let mut z = vec![0u64; n];
+                for (j, &cj) in c.iter().enumerate() {
+                    if cj != 0 {
+                        for (x, &wx) in z.iter_mut().zip(&w[j]) {
+                            *x = md.add(*x, md.mul(cj, wx));
+                        }
                     }
+                }
+                if z != y {
+                    return Err("internal error: T_P does not preserve the orbit's eigenspace".into());
                 }
                 // the matrix of multiplication by c(theta) on F_p[x]/(g)
                 let cols: Vec<Vec<u64>> = (0..d)
@@ -629,11 +733,57 @@ mod tests {
         WeightNewspaces::new(&o, &f.principal(&QElt::int(n)).unwrap(), Weight::new(k.0, k.1).unwrap()).unwrap()
     }
 
+    /// The second answer of new_charpolys_mod, by its definition: times the
+    /// new polynomial it is the characteristic polynomial of op on all of
+    /// S_k(N). And what it is for: the operator 0 does not separate one
+    /// newform from old forms, though its new polynomial x is squarefree.
+    #[test]
+    fn the_rest_is_the_complement() {
+        let (mut old, mut one) = (0, 0);
+        for (d, k) in [(2i64, (4, 4)), (3, (4, 4)), (5, (4, 4)), (5, (2, 4))] {
+            for n in 1..=6i64 {
+                let ns = weight_newspaces(d, n, k);
+                let f = QuadField::new(d).unwrap();
+                let level = f.principal(&QElt::int(n)).unwrap();
+                let q = f.primes_of_bounded_norm(100).unwrap().into_iter().find(|q| f.ideal_div(&level, &q.ideal).unwrap().is_none()).unwrap();
+                let op: Op = vec![(q, 1)];
+                let pl = ns.pairs(1).unwrap().remove(0).0;
+                let md = pl.md();
+                let (new, rest) = ns.new_charpolys_mod(&op, &pl).unwrap();
+                if ns.space(&level).unwrap().dimension() == 0 {
+                    assert_eq!((new[&level].len(), rest.len()), (1, 1));
+                    continue;
+                }
+                let full = nmod_poly::trim(ns.op_mod(&level, &op, &pl).unwrap().charpoly());
+                assert_eq!(nmod_poly::trim(nmod_poly::mul(&new[&level], &rest, &md)), full, "d = {}, n = {}, k = {:?}", d, n, k);
+                old += (rest.len() > 1) as usize;
+                if ns.new_dimension().unwrap() == 1 && rest.len() > 1 {
+                    assert!(!ns.separates(&vec![(q, 0)], &pl).unwrap(), "d = {}, n = {}, k = {:?}", d, n, k);
+                    one += 1;
+                }
+            }
+        }
+        println!("{} spaces with old forms, {} of them with one newform", old, one);
+        assert!(old >= 3 && one >= 1, "{} {}", old, one);
+    }
+
+    /// The first check of orbit_charpolys_mod, reached with a polynomial
+    /// that belongs to no orbit: x - (L + 1), L a bound of the eigenvalues.
+    #[test]
+    fn a_polynomial_of_no_orbit_is_refused() {
+        let ns = weight_newspaces(5, 6, (4, 4));
+        let q = ns.field.primes_above(7).unwrap()[0];
+        let op: Op = vec![(q, 1)];
+        let pl = ns.pairs(1).unwrap().remove(0).0;
+        let far = ns.op_bound(&op).unwrap() + BigInt::from(1);
+        let g: QPoly = vec![QElt { a: -far, b: BigInt::from(0) }, QElt::int(1)];
+        let e = ns.orbit_charpolys_mod(&WeightOrbits { op, orbits: vec![g] }, &[q], &pl).unwrap_err();
+        assert!(e.contains("does not divide the characteristic polynomial"), "{}", e);
+    }
+
     /// The 48 candidates of the search with every test failing, and per
-    /// candidate the work of its test (one place) and of the recovery
-    /// new_charpolys would run for it, computed here from the definition:
-    /// the coefficient bound for the largest new dimension over the
-    /// divisors, on every divisor space.
+    /// candidate the work of its test (one place) and of its recovery, and
+    /// the number of pairs of places of the recovery.
     fn candidates(ns: &WeightNewspaces) -> Vec<(Op, u128, u128, usize)> {
         let mut all: Vec<Op> = vec![];
         let e = ns.search_separating(u128::MAX, |op| {
@@ -691,13 +841,10 @@ mod tests {
         assert!(all[c].1 + all[c].2 <= cap, "the refused candidate alone fits");
     }
 
-    /// HARD-F86-1: the recovery reserved is that of new_charpolys, for the
-    /// largest new dimension over the divisors, not the top one. Over
-    /// Q(sqrt 6) at level (6) in weight (2, 4) the top new dimension is 3
-    /// and a divisor's is 4; the fifth candidate needs 2 pairs, 1 for the
-    /// top dimension. Under a cap one short of the first five tests and
-    /// that recovery, the search stops after four tests (reserving 1 pair
-    /// it would have run the fifth).
+    /// HARD-F86-1: over Q(sqrt 6) at level (6) in weight (2, 4) the new
+    /// dimension is 3 and a divisor's is 4. Under a cap one short of the
+    /// first five tests and the fifth's recovery, the search stops after four
+    /// tests.
     #[test]
     fn separating_search_reserves_divisor_recovery() {
         let ns = weight_newspaces(6, 6, (2, 4));

@@ -1,0 +1,152 @@
+G=Graph([(0,1)]) ;; (1,0) in G.edges(labels=False) -> True
+G=Graph([(0,1)]) ;; (1,0) in G.edges(sort=False,labels=False), (1,0,None) in G.edges(), (0,1) in G.edges(), (0,1,None) in G.edges(labels=False) -> (True, True, False, False)
+G=Graph(2); E=G.edges(); I=G.edge_iterator(); G.add_edge(0,1) ;; (list(E), list(I), len(E)) -> ([(0, 1, None)], [(0, 1, None)], 1)
+G=Graph(4); G.add_edge(0,1) ;; G.edge_connectivity(vertices=True) -> [0, [], [{0, 1}, {2}, {3}]]
+G=Graph(1); G.set_pos({0:(1,2,3)},dim=3) ;; G.subgraph().get_pos(dim=3) -> {0: (1, 2, 3)}
+G=Graph(1); G.relabel({0:None}) ;; G.is_vertex_transitive(), G.subgraph_search(Graph(1)) is None -> (True, False)
+Graph(1,immutable=True).subgraph([1]).order() -> LookupError
+Graph([[0,0],lambda u,v:True],loops=False).size() -> ValueError
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.girth() -> 2
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.edge_connectivity() -> 2
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.matching(value_only=True) -> 1
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.automorphism_group().order() -> 2
+Graph([(0,2),(1,2)]).connected_components(sort=False) -> [[0, 2, 1]]
+G=graphs.PathGraph(3); E=G.edges() ;; E+[1] -> [(0, 1, None), (1, 2, None), 1]
+G=graphs.PathGraph(3); E=G.edges() ;; [1]+E -> [1, (0, 1, None), (1, 2, None)]
+G=graphs.PathGraph(3); E=G.edges() ;; type(E+E).__name__, len(E+E) -> ('list', 4)
+G=graphs.PathGraph(3); E=G.edges() ;; E*2 -> [(0, 1, None), (1, 2, None), (0, 1, None), (1, 2, None)]
+G=graphs.PathGraph(3); E=G.edges() ;; 2*E -> [(0, 1, None), (1, 2, None), (0, 1, None), (1, 2, None)]
+G=graphs.PathGraph(3); E=G.edges() ;; E[0], E[-1], E[0:1], E[::-1] -> ((0, 1, None), (1, 2, None), [(0, 1, None)], [(1, 2, None), (0, 1, None)])
+G=graphs.PathGraph(3); E=G.edges() ;; E[5] -> IndexError
+G=graphs.PathGraph(3); E=G.edges() ;; list(reversed(E)) -> [(1, 2, None), (0, 1, None)]
+G=graphs.PathGraph(3); E=G.edges() ;; bool(E), bool(Graph(2).edges()) -> (True, False)
+G=graphs.PathGraph(3); E=G.edges() ;; hash(E)==hash(E) -> TypeError
+G=graphs.PathGraph(3); E=G.edges() ;; [0,1] in G.edges(labels=False), [1,0,None] in E, 5 in E, (0,) in E, "ab" in E -> (True, True, False, False, False)
+G=Graph([(0,1,'a')]) ;; (1,0,'a') in G.edges(), (1,0,'b') in G.edges(), (1,0,None) in G.edges(), (0,1) in G.edges() -> (True, False, True, False)
+G=graphs.PathGraph(4) ;; (1,0) in G.edges(vertices=[0],labels=False), (2,1) in G.edges(vertices=[0],labels=False), (0,1) in G.edges(vertices=[1],labels=False) -> (True, False, True)
+G=Graph([(0,1,'a'),(0,1,'b')],multiedges=True) ;; (1,0,'a') in G.edges(), (1,0) in G.edges(labels=False), (1,0,'c') in G.edges() -> (True, True, False)
+G=Graph([(0,1)]) ;; (7,8) in G.edges(labels=False) -> False
+G=Graph([(0,1)]); E=G.edges(sort=True); G.add_edge(0,5); G.add_edge(0,3) ;; list(E), E -> ([(0, 1, None), (0, 3, None), (0, 5, None)], [(0, 1, None), (0, 3, None), (0, 5, None)])
+G=Graph([(0,1)]); E=G.edges(vertices=[0]); G.add_edge(0,5); G.add_edge(3,4); G.delete_edge(0,1) ;; list(E) -> [(0, 5, None)]
+G=Graph([(0,1)]); E=G.edges(); G.relabel({0:7}) ;; list(E) -> [(1, 7, None)]
+G=Graph([(0,1)]); E=G.edges(); G.set_edge_label(0,1,'x') ;; list(E) -> [(0, 1, 'x')]
+G=Graph([(0,1)]); E=G.edges(labels=False); G.delete_vertex(0) ;; list(E), len(E), E -> ([], 0, [])
+G=Graph([(0,1)]); E=G.edges(); H=G.copy(); H.add_edge(3,4) ;; list(E) -> [(0, 1, None)]
+G=Graph([(0,1),(1,2)]); E=G.edges(); G.weighted(True) ;; list(E) -> [(0, 1, None), (1, 2, None)]
+G=graphs.PathGraph(3); E=G.edges() ;; Graph(E).size(), Graph([[0,1,2],E]).size(), set(E)=={(0,1,None),(1,2,None)}, len(E), max(E) -> (2, 2, True, 2, (1, 2, None))
+G=graphs.PathGraph(3); I=G.edge_iterator() ;; next(I), list(I), list(I) -> ((0, 1, None), [(1, 2, None)], [])
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.girth(certificate=True) -> (2, [0, 1])
+M=Graph([(5,3),(5,3),(1,2),(2,3),(1,3)],multiedges=True) ;; M.girth(certificate=True), M.girth() -> ((2, [3, 5]), 2)
+M=Graph([(0,1),(0,1),(2,2)],multiedges=True,loops=True) ;; M.girth(certificate=True), M.girth() -> ((1, [2]), 1)
+M=Graph([(0,1,'a'),(0,1,'b')],multiedges=True) ;; M.edge_connectivity(value_only=False) -> [2, [(0, 1), (0, 1)]]
+M=Graph([(0,1,'a'),(0,1,'b')],multiedges=True) ;; M.edge_connectivity(vertices=True) -> [2, [(0, 1), (0, 1)], [{0}, {1}]]
+M=Graph([(0,1),(0,1),(1,2),(1,2),(0,2)],multiedges=True) ;; M.edge_connectivity(vertices=True), M.edge_connectivity() -> ([3, [(0, 1), (0, 1), (0, 2)], [{1, 2}, {0}]], 3)
+M=Graph([(0,1),(0,1),(1,2),(1,2),(1,2),(3,2)],multiedges=True) ;; M.edge_connectivity(vertices=True), M.edge_connectivity() -> ([1, [(3, 2)], [{0, 1, 2}, {3}]], 1)
+M=Graph([(0,1),(0,1),(1,2),(1,2),(1,2)],multiedges=True) ;; M.edge_connectivity(vertices=True), M.edge_connectivity() -> ([2, [(0, 1), (0, 1)], [{1, 2}, {0}]], 2)
+M=Graph([(0,1),(0,1),(1,2),(1,2),(1,2),(0,0),(1,1)],multiedges=True,loops=True) ;; M.edge_connectivity() -> 2
+M=Graph([(0,1,'a'),(0,1,'b')],multiedges=True) ;; M.matching() -> [(0, 1, 'b')]
+M=Graph([(0,1,'a'),(0,1,'b'),(1,2,'c'),(2,3,'d'),(2,3,'e')],multiedges=True) ;; M.matching(), M.matching(value_only=True) -> ([(0, 1, 'b'), (2, 3, 'e')], 2)
+M=Graph([(0,1),(0,1),(1,2)],multiedges=True) ;; M.automorphism_group().order(), M.is_vertex_transitive() -> (1, False)
+M=Graph([(0,1),(0,1),(1,2),(2,3),(2,3),(3,0)],multiedges=True) ;; M.automorphism_group().order(), M.is_vertex_transitive() -> (4, True)
+M=Graph([(0,1),(0,1),(1,2),(2,3),(3,0)],multiedges=True) ;; M.automorphism_group().order(), M.is_vertex_transitive() -> (2, False)
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_vertex_transitive() -> True
+M=Graph([(0,1,'a'),(0,1,'b'),(1,2,'a'),(1,2,'c')],multiedges=True) ;; M.automorphism_group(edge_labels=True).order() -> 1
+M=Graph([(0,1,'a'),(0,1,'b'),(1,2,'b'),(1,2,'a')],multiedges=True) ;; M.automorphism_group(edge_labels=True).order() -> 2
+M=Graph([(0,1,'a'),(0,1,'b')],multiedges=True) ;; M.min_spanning_tree() -> [(1, 0, 'a')]
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_forest(), M.is_tree() -> (False, False)
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_forest(certificate=True) -> (False, [0, 1])
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_forest(certificate=True,output='edge') -> (False, [(0, 1, None), (1, 0, None)])
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_planar() -> True
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_bipartite(certificate=True) -> (True, {0: 1, 1: 0})
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.is_eulerian(), M.is_cycle(), M.is_hamiltonian() -> (True, True, True)
+M=Graph([(0,1),(0,1)],multiedges=True) ;; M.vertex_connectivity(), M.diameter(), M.coloring() -> (1, 1, [[0], [1]])
+M=Graph([(0,1)],multiedges=True) ;; M.coloring() -> [[0], [1]]
+M=Graph([(0,1)],multiedges=True) ;; M.clique_number() -> ValueError
+M=Graph([(0,1),(1,2),(2,0)],multiedges=True) ;; M.is_hamiltonian() -> True
+M=Graph([(0,1),(1,2),(2,0)],multiedges=True) ;; M.hamiltonian_cycle() -> TSP from : Graph on 3 vertices
+M=Graph(2) ;; M.is_hamiltonian() -> False
+M=Graph(0,multiedges=True) ;; M.chromatic_number() -> 0
+M=Graph([(0,1)],multiedges=True) ;; M.chromatic_number(algorithm='MILP') -> 2
+M=Graph([(0,0)],loops=True) ;; M.chromatic_number() -> ValueError
+G=Graph(4) ;; G.edge_connectivity(vertices=True), G.edge_connectivity(value_only=False) -> ([0, [], [{}, {}]], [0, []])
+G=Graph([(0,1),(2,3)]) ;; G.edge_connectivity(vertices=True) -> [0, [], [{0, 1}, {2, 3}]]
+G=Graph([(0,1),(2,3),(4,5)]) ;; G.edge_connectivity(vertices=True) -> [0, [], [{0, 1}, {2, 3}, {4, 5}]]
+G=Graph([(3,1),(2,0)]) ;; G.edge_connectivity(vertices=True), G.edge_connectivity(value_only=False) -> ([0, [], [{0, 2}, {1, 3}]], [0, []])
+G=Graph([(0,1),(1,2),(2,0),(2,3)]) ;; G.edge_connectivity(vertices=True) -> [1, [(3, 2)], [{0, 1, 2}, {3}]]
+G=Graph(1) ;; G.edge_connectivity(vertices=True) -> [0, [], [{}, {}]]
+G=Graph(2) ;; G.edge_connectivity(vertices=True) -> [0, [], [{}, {}]]
+G=Graph(0) ;; G.edge_connectivity(vertices=True) -> [0, [], [{}, {}]]
+G=Graph([(0,1)]) ;; G.edge_connectivity(vertices=True) -> [1, [(0, 1)], [{0}, {1}]]
+G=Graph(1,immutable=True) ;; G.subgraph([1]) -> LookupError
+G=Graph(2,immutable=True) ;; G.subgraph([0,1,5]) -> LookupError
+G=Graph(2) ;; G.subgraph([0,1,5]).order() -> 2
+G=Graph(2) ;; G.subgraph([5]).order(), G.subgraph(5) -> TypeError
+G=Graph(2,immutable=True) ;; G.subgraph(5) -> TypeError
+G=graphs.PathGraph(3); G.set_pos({0:(1,2,3),1:(0,0,0),2:(3,3,3)},dim=3) ;; G.subgraph([0,1]).get_pos(dim=3), G.subgraph([0,1],edges=[]).get_pos(dim=3) -> ({0: (1, 2, 3), 1: (0, 0, 0)}, {0: (1, 2, 3), 1: (0, 0, 0)})
+G=graphs.PathGraph(3); G.set_pos({0:(1,2,3),1:(0,0,0),2:(3,3,3)},dim=3); G.subgraph([0,2],inplace=True) ;; G.get_pos(dim=3) -> {0: (1, 2, 3), 2: (3, 3, 3)}
+Graph([[0,0],lambda u,v:False],loops=False).size() -> 0
+Graph([[0,0],lambda u,v:False]).order() -> 1
+Graph([[0,0],lambda u,v:True]).size() -> 1
+Graph([[0,0,1],lambda u,v:u!=v]).edges() -> [(0, 1, None)]
+Graph([[0,0,1],lambda u,v:u!=v],loops=False).edges() -> [(0, 1, None)]
+Graph([[0,0,1],lambda u,v:u!=v],multiedges=False).edges() -> [(0, 1, None)]
+DiGraph([[0,0,1],lambda u,v:u!=v]).edges() -> [(0, 1, None), (1, 0, None)]
+DiGraph([[0,0],lambda u,v:True],loops=False).size() -> ValueError
+G=Graph([(None,1),(1,2)]) ;; G.order() -> 3
+G=graphs.CycleGraph(4); G.relabel({1:None}) ;; list(G.breadth_first_search(None)), G.has_edge(0,None), G.has_edge(None,2), G.is_isomorphic(graphs.CycleGraph(4)), G.independent_set(value_only=True) -> TypeError
+G=Graph([(1, 2), (0, 1), (2, 3)]) ;; G.connected_components(sort=False) -> [[0, 1, 2, 3]]
+G=DiGraph([(1, 2), (0, 1), (2, 3)]) ;; G.connected_components(sort=False) -> [[0, 1, 2, 3]]
+G=Graph([(3, 2), (3, 0), (0, 1)]) ;; G.connected_components(sort=False) -> [[0, 3, 2, 1]]
+G=DiGraph([(3, 2), (3, 0), (0, 1)]) ;; G.connected_components(sort=False) -> [[0, 3, 2, 1]]
+G=Graph([(3, 2), (1, 3), (1, 4), (0, 1)]) ;; G.connected_components(sort=False) -> [[0, 1, 4, 3, 2]]
+G=DiGraph([(3, 2), (1, 3), (1, 4), (0, 1)]) ;; G.connected_components(sort=False) -> [[0, 1, 4, 3, 2]]
+G=Graph([(1, 2), (1, 4), (3, 2), (0, 2)]) ;; G.connected_components(sort=False) -> [[0, 2, 3, 1, 4]]
+G=DiGraph([(1, 2), (1, 4), (3, 2), (0, 2)]) ;; G.connected_components(sort=False) -> [[0, 2, 3, 1, 4]]
+G=Graph([(4, 5), (0, 4), (2, 5), (3, 2), (2, 0)]) ;; G.connected_components(sort=False) -> [[0, 4, 5, 2, 3]]
+G=DiGraph([(4, 5), (0, 4), (2, 5), (3, 2), (2, 0)]) ;; G.connected_components(sort=False) -> [[0, 2, 3, 5, 4]]
+G=Graph([(4, 3), (0, 2), (3, 0), (4, 0), (2, 3)]) ;; G.connected_components(sort=False) -> [[0, 4, 3, 2]]
+G=DiGraph([(4, 3), (0, 2), (3, 0), (4, 0), (2, 3)]) ;; G.connected_components(sort=False) -> [[0, 4, 3, 2]]
+G=Graph([(0, 1), (3, 2), (4, 2), (1, 2), (2, 0), (4, 1), (3, 0)]) ;; G.connected_components(sort=False) -> [[0, 3, 2, 4, 1]]
+G=DiGraph([(0, 1), (3, 2), (4, 2), (1, 2), (2, 0), (4, 1), (3, 0)]) ;; G.connected_components(sort=False) -> [[0, 3, 2, 4, 1]]
+G=Graph([(2, 1), (3, 1), (5, 2), (5, 4), (5, 0), (0, 2), (0, 1)]) ;; G.connected_components(sort=False) -> [[0, 5, 4, 2, 1, 3]]
+G=DiGraph([(2, 1), (3, 1), (5, 2), (5, 4), (5, 0), (0, 2), (0, 1)]) ;; G.connected_components(sort=False) -> [[0, 5, 4, 2, 1, 3]]
+G=Graph([(2, 6), (3, 1), (3, 5), (0, 5), (5, 4), (0, 3)]) ;; G.connected_components(sort=False) -> [[0, 5, 4, 3, 1], [2, 6]]
+G=DiGraph([(2, 6), (3, 1), (3, 5), (0, 5), (5, 4), (0, 3)]) ;; G.connected_components(sort=False) -> [[0, 5, 3, 1, 4], [2, 6]]
+G=Graph([(0, 1), (3, 4), (6, 3), (5, 3), (3, 2), (2, 1)]) ;; G.connected_components(sort=False) -> [[0, 1, 2, 3, 6, 5, 4]]
+G=DiGraph([(0, 1), (3, 4), (6, 3), (5, 3), (3, 2), (2, 1)]) ;; G.connected_components(sort=False) -> [[0, 1, 2, 3, 6, 5, 4]]
+G=Graph([(1, 3), (7, 6), (6, 1), (5, 0), (4, 7), (5, 1), (2, 5), (4, 3), (7, 2)]) ;; G.connected_components(sort=False) -> [[0, 5, 2, 7, 6, 1, 3, 4]]
+G=DiGraph([(1, 3), (7, 6), (6, 1), (5, 0), (4, 7), (5, 1), (2, 5), (4, 3), (7, 2)]) ;; G.connected_components(sort=False) -> [[0, 5, 2, 7, 4, 3, 1, 6]]
+G=Graph([(6, 2), (0, 3), (4, 5), (7, 2), (5, 2), (4, 3), (4, 2), (4, 6), (5, 7)]) ;; G.connected_components(sort=False) -> [[0, 3, 4, 6, 2, 7, 5]]
+G=DiGraph([(6, 2), (0, 3), (4, 5), (7, 2), (5, 2), (4, 3), (4, 2), (4, 6), (5, 7)]) ;; G.connected_components(sort=False) -> [[0, 3, 4, 6, 2, 7, 5]]
+G=Graph([(2, 6), (2, 0), (1, 6), (2, 7), (4, 8), (0, 3), (2, 3)]) ;; G.connected_components(sort=False) -> [[0, 3, 2, 7, 6, 1], [4, 8]]
+G=DiGraph([(2, 6), (2, 0), (1, 6), (2, 7), (4, 8), (0, 3), (2, 3)]) ;; G.connected_components(sort=False) -> [[0, 2, 7, 6, 1, 3], [4, 8]]
+G=Graph([(1, 3), (5, 2), (7, 3), (3, 5), (5, 6), (6, 7), (8, 0)]) ;; G.connected_components(sort=False) -> [[1, 3, 7, 6, 5, 2], [0, 8]]
+G=DiGraph([(1, 3), (5, 2), (7, 3), (3, 5), (5, 6), (6, 7), (8, 0)]) ;; G.connected_components(sort=False) -> [[1, 3, 7, 6, 5, 2], [0, 8]]
+G=Graph([(8, 9), (9, 4), (1, 4), (8, 5), (5, 7), (3, 2), (0, 8), (5, 2), (9, 7), (2, 9), (5, 4), (6, 9)]) ;; G.connected_components(sort=False) -> [[0, 8, 9, 7, 5, 4, 1, 2, 3, 6]]
+G=DiGraph([(8, 9), (9, 4), (1, 4), (8, 5), (5, 7), (3, 2), (0, 8), (5, 2), (9, 7), (2, 9), (5, 4), (6, 9)]) ;; G.connected_components(sort=False) -> [[0, 8, 9, 6, 2, 5, 7, 4, 1, 3]]
+G=Graph([(7, 8), (1, 7), (4, 7), (0, 2), (3, 7), (6, 9), (3, 4), (2, 4), (0, 5), (4, 6), (7, 0), (6, 0)]) ;; G.connected_components(sort=False) -> [[0, 7, 8, 4, 6, 9, 3, 2, 1, 5]]
+G=DiGraph([(7, 8), (1, 7), (4, 7), (0, 2), (3, 7), (6, 9), (3, 4), (2, 4), (0, 5), (4, 6), (7, 0), (6, 0)]) ;; G.connected_components(sort=False) -> [[0, 7, 4, 3, 2, 6, 9, 1, 8, 5]]
+G=Graph([(4, 9), (7, 5), (9, 7), (4, 7), (8, 5), (0, 2), (8, 0), (5, 2), (8, 1)]) ;; G.connected_components(sort=False) -> [[0, 8, 5, 7, 9, 4, 2, 1]]
+G=DiGraph([(4, 9), (7, 5), (9, 7), (4, 7), (8, 5), (0, 2), (8, 0), (5, 2), (8, 1)]) ;; G.connected_components(sort=False) -> [[0, 8, 5, 7, 9, 4, 2, 1]]
+G=Graph([(0, 6), (7, 8), (4, 7), (1, 4), (6, 3), (7, 5), (2, 9), (6, 7), (9, 4)]) ;; G.connected_components(sort=False) -> [[0, 6, 7, 8, 5, 4, 9, 2, 1, 3]]
+G=DiGraph([(0, 6), (7, 8), (4, 7), (1, 4), (6, 3), (7, 5), (2, 9), (6, 7), (9, 4)]) ;; G.connected_components(sort=False) -> [[0, 6, 7, 4, 9, 2, 1, 8, 5, 3]]
+G=graphs.StarGraph(5) ;; G.connected_components(sort=False) -> [[0, 5, 4, 3, 2, 1]]
+G=graphs.PetersenGraph() ;; G.connected_components(sort=False) -> [[0, 5, 8, 6, 9, 7, 2, 3, 4, 1]]
+G=Graph([(3,1),(2,0)]) ;; G.connected_components(sort=False), G.connected_components() -> ([[0, 2], [1, 3]], [[0, 2], [1, 3]])
+G=Graph([('b','a'),('d','c'),('a','d'),('x','y')]) ;; G.connected_components(sort=False), G.connected_components() -> ([['b', 'a', 'd', 'c'], ['x', 'y']], [['b', 'a', 'd', 'c'], ['x', 'y']])
+G=Graph([(5,4),(3,2),(1,0)],immutable=True) ;; G.connected_components(sort=False), G.edge_connectivity(vertices=True) -> ([[0, 1], [2, 3], [4, 5]], [0, [], [{0, 1}, {2, 3}, {4, 5}]])
+G=Graph([(5,4),(3,2),(1,0),(0,7)]) ;; G.connected_components(sort=False), G.edge_connectivity(vertices=True) -> ([[0, 7, 1], [2, 3], [4, 5]], [0, [], [{0, 1, 7}, {2, 3}, {4, 5}]])
+G=Graph([(0,1,'a'),(0,1,'b')],multiedges=True) ;; G.is_forest(certificate=True,output='edge'), G.edges() -> ((False, [(0, 1, 'b'), (1, 0, 'a')]), [(0, 1, 'b'), (0, 1, 'a')])
+G=Graph([(0,1,'a'),(0,1,'b'),(3,1),(3,1),(0,3)],multiedges=True) ;; G.is_forest(certificate=True), G.girth(certificate=True) -> ((False, [0, 1]), (2, [0, 1]))
+G=Graph([(2,1),(1,2),(0,3),(0,3)],multiedges=True) ;; G.is_forest(certificate=True), G.girth(certificate=True) -> ((False, [0, 3]), (2, [0, 3]))
+G=Graph([(3,1,'a'),(3,1),(3,1,'c'),(1,2,'x'),(1,2,'y')],multiedges=True) ;; G.min_spanning_tree(), G.edges() -> ([(2, 1, 'x'), (3, 1, None)], [(1, 2, 'y'), (1, 2, 'x'), (1, 3, None), (1, 3, 'c'), (1, 3, 'a')])
+G=Graph([(0,1),(0,1)],multiedges=True) ;; G.is_isomorphic(Graph([(5,6),(5,6)],multiedges=True)), G.is_isomorphic(Graph([(5,6)],multiedges=True)) -> (True, False)
+G=Graph([(0,1),(0,1),(1,2)],multiedges=True) ;; G.is_isomorphic(Graph([(5,6),(6,7),(6,7)],multiedges=True)), G.is_isomorphic(Graph([(5,6),(5,7),(6,7)],multiedges=True)) -> (True, False)
+G=Graph([(5,4),(3,2),(1,0),(0,7)]) ;; G.vertex_connectivity(sets=True), G.vertex_connectivity(value_only=False) -> ((0, [], [[4, 5], [0, 1, 2, 3, 7]]), (0, []))
+G=Graph([('d','c'),('b','a'),('x','y')]) ;; G.vertex_connectivity(sets=True) -> (0, [], [['x', 'y'], ['d', 'c', 'b', 'a']])
+G=Graph([('d','c'),('b','a'),('x','y'),('b','q')]) ;; G.vertex_connectivity(sets=True) -> (0, [], [['x', 'y'], ['d', 'c', 'b', 'a', 'q']])
+G=graphs.CycleGraph(6); n=[len(list(E))+G.delete_edge(e[0],e[1]).__class__.__name__.count('x') for E in [G.edges()] for e in E] ;; n, G.size() -> ([6, 5, 4, 3, 2, 1], 0)
+G=Graph([(0,1),(1,2)]); G.add_edges((a+10,b+10) for a,b in G.edges(labels=False)) ;; G.edges(labels=False) -> [(10, 11), (11, 12), (0, 1), (1, 2)]
+G=Graph([(0,1),(1,2)]); E=G.edges(labels=False); G.add_edges((a+10,b+10) for a,b in E) ;; E, len(E) -> ([(10, 11), (11, 12), (0, 1), (1, 2)], 4)
+G=Graph([(0,1)]); E=G.edges(labels=False); G.relabel({0:7}); G.relabel({7:5}); G.relabel({5:6}) ;; E -> [(1, 6)]
+G=Graph([(0,1),(1,2)]); E=G.edges(labels=False); G.subgraph([1,2],inplace=True); F=list(E); G.add_edge(1,5) ;; F, E -> ([(1, 2)], [(1, 2), (1, 5)])

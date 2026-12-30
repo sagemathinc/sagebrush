@@ -36,6 +36,7 @@ import { journalTexts } from "../journal/core.js";
 import { journalStoreClasses, canonical, hashOf } from "../journal/store.js";
 import { bytesHash } from "./stores.js";
 import { withCellIds } from "./nbformat.js";
+import { withAttachmentNotes } from "../../src/exact-json.ts";
 export * from "./journal-rows.js";
 // (the journal's store-level part, kind-neutral, moved to web/journal/core.js: here under the same names)
 export { writeIntent, prune, neverFits, replay } from "../journal/core.js";
@@ -111,7 +112,7 @@ export function notebookKind(mod) {
       const v = mod.fromRecords(value), mine = new Map((rec?.cells ?? []).map((c) => [c.id, c]));
       const { j: _j, hash: _h, rev: _r, ...rest } = rec ?? {};
       const cell = (c) => {
-        const out = { ...(mine.get(c.id) ?? {}), ...c };
+        const out = withAttachmentNotes({ ...(mine.get(c.id) ?? {}), ...c });
         if (!c.type) delete out.type;
         if (!c.attachments) delete out.attachments;
         return out;

@@ -264,6 +264,66 @@ class TSCallMaker(GrammarVisitor):
         return Call("_cut_var", "true")
 
 
+# The rules factor and power call each other once for each `**` and sign, so a long chain of them (2^2^2^..., - - - x)
+# would need as much of the host's stack.  Both become one loop, factor_chain, whose code is right for these rules only.
+CHAIN = {
+    "factor": ["'+' factor", "'-' factor", "'~' factor", "power"],
+    "power": ["await_primary '**' factor", "await_primary"],
+}
+CHAIN_ACTIONS = {
+    "factor": ["_PyAST_UnaryOp ( UAdd , a , EXTRA )", "_PyAST_UnaryOp ( USub , a , EXTRA )", "_PyAST_UnaryOp ( Invert , a , EXTRA )", None],
+    "power": ["_PyAST_BinOp ( a , Pow , b , EXTRA )", None],
+}
+CHAIN_CODE = """factor_chain(signs: boolean): any {{
+    // (signs: a factor is wanted, which may begin with signs and is memoized; a power otherwise)
+    const p = this;
+    let waiting: {{ mark: number; op: any; base: any; end: number; factor: boolean }}[] | null = null; // (outermost first)
+    let _res: any, _mark: number;
+    while (true) {{
+        if (signs) {{
+            const memo = p.memoized({rid});
+            if (memo !== undefined) {{ _res = memo; break; }}
+        }}
+        _mark = p.mark;
+        p.fill_if_needed();
+        if (signs) {{
+            const t = p.tokens[_mark].type;
+            const op = t === {plus} ? UAdd : t === {minus} ? USub : t === {tilde} ? Invert : null;
+            if (op !== null) {{
+                p.mark += 1;
+                (waiting ??= []).push({{ mark: _mark, op, base: null, end: 0, factor: true }});
+                continue;
+            }}
+        }}
+        const base = p.await_primary_rule();
+        const end = p.mark;
+        if (base && p.expect({power})) {{
+            (waiting ??= []).push({{ mark: _mark, op: null, base, end, factor: signs }});
+            signs = true;
+            continue;
+        }}
+        _res = base || null;
+        if (_res === null) p.mark = _mark;
+        if (signs) p.insert_memo(_mark, {rid}, _res);
+        break;
+    }}
+    if (waiting === null) return _res;
+    for (let i = waiting.length - 1; i >= 0; i--) {{
+        const w = waiting[i];
+        if (_res) {{
+            const _start = p.tokens[w.mark], _tok = p.get_last_nonnwhitespace_token();
+            const EXTRA = [_start.lineno, _start.col_offset, _tok.end_lineno, _tok.end_col_offset, null] as const;
+            _res = w.op !== null ? _PyAST_UnaryOp(w.op, _res, ...EXTRA) : _PyAST_BinOp(w.base, Pow, _res, ...EXTRA);
+        }} else {{ // (no factor after the operator: a sign stands for nothing, a base for itself)
+            _res = w.base;
+            p.mark = w.op !== null ? w.mark : w.end;
+        }}
+        if (w.factor) p.insert_memo(w.mark, {rid}, _res);
+    }}
+    return _res;
+}}"""
+
+
 class TSParserGenerator(ParserGenerator, GrammarVisitor):
     def __init__(self, grammar, tok_names, exact, file):
         super().__init__(grammar, set(tok_names), file)
@@ -311,6 +371,8 @@ class TSParserGenerator(ParserGenerator, GrammarVisitor):
         for line in str(node).splitlines():
             self.print(f"// {line}")
         rid = self.rule_ids[node.name]
+        if node.name in CHAIN:
+            return self.chain(node, rhs, rid)
         if node.left_recursive and node.leader:
             self.print(f"{node.name}_rule(): any {{")
             with self.indent():
@@ -384,6 +446,17 @@ class TSParserGenerator(ParserGenerator, GrammarVisitor):
             if without_invalid:
                 self.print("} finally { p.call_invalid_rules = _prev_call_invalid; }")
         self.print("}")
+
+    def chain(self, node, rhs, rid):
+        items = [" ".join(str(i.item) for i in alt.items) for alt in rhs.alts]
+        actions = [alt.action and " ".join(alt.action.split()) for alt in rhs.alts]
+        if items != CHAIN[node.name] or actions != CHAIN_ACTIONS[node.name] or bool(node.memo) != (node.name == "factor"):
+            raise SystemExit(f"{node.name}: not the rule that factor_chain was written for: {items} {actions}")
+        self.print(f"{node.name}_rule(): any {{ return this.factor_chain({'true' if node.name == 'factor' else 'false'}); }}")
+        if node.name == "factor":
+            t = self.callmakervisitor.exact
+            for line in CHAIN_CODE.format(rid=rid, plus=t["+"], minus=t["-"], tilde=t["~"], power=t["**"]).splitlines():
+                self.print(line)
 
     def visit_Rhs(self, node, is_loop, is_gather, uses_extra):
         for alt in node.alts:

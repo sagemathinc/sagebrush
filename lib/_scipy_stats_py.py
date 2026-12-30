@@ -458,7 +458,8 @@ def _quantile_last(x, p, method):
     contains_nans = _anp_contains_nan(x, "propagate")
     if x.shape[-1] == 0:
         x = np.full(x.shape[:-1] + (1,), np.nan, dtype=dtype)
-    y = np.sort(x, axis=-1)
+    large = np._large_rows(x, "between", p, 0, -1)
+    y = np.sort(x, axis=-1) if large is None else x
     p = np.broadcast_to(p, y.shape[:-1] + p.shape)
     n = y.shape[-1]
     nan_out = None
@@ -474,6 +475,8 @@ def _quantile_last(x, p, method):
         p = np.where(p_mask, 0.5, p)
 
     def take(k):
+        if large is not None:  # (every row's places are the same)
+            return large[..., k.astype(np.int64).reshape(-1, k.shape[-1])[0]]
         return np.take_along_axis(y, k.astype(np.int64), axis=-1)
 
     if method in _Q_HF:
