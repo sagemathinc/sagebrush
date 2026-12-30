@@ -351,7 +351,9 @@ for await (const chunk of process.stdin) {
         send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } });
         if (used[thread]) uses(thread, lastTurn, null);
       }
-    } else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "none") send({ id: m.id, error: { code: -32600, message: "Invalid request: unknown variant `thread/fork`, expected one of `initialize`" } });
+    } else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "odd") send({ id: m.id, error: { code: -32000, message: "something nobody has seen" } });
+    else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "silent") send({ id: m.id, result: { forked: true } });
+    else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "none") send({ id: m.id, error: { code: -32600, message: "Invalid request: unknown variant `thread/fork`, expected one of `initialize`" } });
     else if (m.method === "thread/fork") { may = p;
       const f = rolloutFile(p.threadId), l = f ? readFileSync(f, "utf8").trim().split("\n") : [], i = process.env.STUB_NO_BACK === "whole" ? l.length - 1 : l.findIndex((x) => JSON.parse(x).turn === p.lastTurnId);
       if (!f) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });

@@ -9,7 +9,7 @@
 //   - a Run gone stale (its view replaced) or stopped while it waited gives no results; the editor's Run is admitted
 //     again after its folder is put in, just before its script.
 //   bun web/latex/test-latex-run-memory.mjs
-import { sessionOf, runInMemory, runAndSave, MARK, SANDBOX_FAILED, statesOf } from "./run-core.mjs";
+import { driver, samples, warmUp, sessionOf, runInMemory, runAndSave, MARK, SANDBOX_FAILED, statesOf } from "./run-core.mjs";
 import { itemKey } from "./engine/sagetex.mjs";
 import { folderOf, inputIn, mountIn, savedOf } from "./share.ts";
 
@@ -43,6 +43,31 @@ const MOUNT = [["talks/st.tex", { url: "https://files.example/c/1/aa", sha256: "
   const q = plain(); await tick(); made.at(-1).becomeReady(); await q;
   check("mount: a session without one gives none (the editor's)", JSON.stringify(made.at(-1).worker.posts) === JSON.stringify([{ fsWritable: false }]), made.at(-1).worker.posts);
   s.dispose(); plain.dispose();
+}
+
+// ---- Present's start (warmUp): items of our own run, once for a kernel, before a Run asked for meanwhile
+{
+  const s = sessionOf(eng, 1000), sent = [];
+  const MODES = [{ mode: "silent", code: "import time, os.path as p\nfrom json import loads\nfrom .near import x\ntime.sleep(30)" }, { mode: "sage", code: "a" }, { mode: "sage", code: "b" }, { mode: "block", code: "1" }, { mode: "plot", code: "x" }, { mode: "silent", code: "@interact\ndef f(n=1): pass" }, { mode: "sage" }];
+  const got = samples(MODES), last = got.at(-1).code;
+  check("one sample for each kind, and the modules the code imports", got.map((x) => x.mode).join() === "silent,sage,plot,silent,silent" && last.includes('["time","os.path","json"]') && !/sleep|near/.test(JSON.stringify(got)), got);
+  check("no interact, no import: neither is loaded", !/interact|import/.test(JSON.stringify(samples([{ mode: "silent", code: "important = 1" }]))));
+  const p = warmUp(s, MODES); await tick();
+  const k = made.at(-1);
+  k.execute = (code, _o, h) => { sent.push(code); setTimeout(() => h.done(1, {}), 5); };
+  k.becomeReady();
+  const run = s().then(() => s.serial(async () => { sent.push("a Run"); }));
+  await p; await run; await warmUp(s, MODES);
+  check("Present's start runs items of its own, once", JSON.stringify(sent) === JSON.stringify([driver(samples(MODES)), "a Run"]), sent.map((x) => x.slice(0, 60)));
+  // (an interpreter that ran a document's code keeps its names, a Run still in it when Present is pressed included)
+  const s2 = sessionOf(eng, 1000), first = s2(); await tick();
+  const k2 = made.at(-1); k2.execute = k.execute; k2.becomeReady(); await first; sent.length = 0;
+  const used = runInMemory({ items: [{ mode: "inline", code: "1+1", key: "k" }], session: s2, exec: (kk, code) => new Promise((r) => { sent.push("the document"); setTimeout(() => r({ out: "", stopped: "" }), 10); }), current: () => true, serial: s2.serial, max: 1e6, now: () => 0 });
+  await tick(); await warmUp(s2, MODES); await used; await warmUp(s2, MODES);
+  check("Present's start leaves an interpreter alone that ran a document's code", JSON.stringify(sent) === '["the document"]', sent.map((x) => x.slice(0, 60)));
+  k2.generation++; await warmUp(s2, MODES);
+  check("an interpreter started again is made ready again", sent.length === 2 && sent[1] === driver(samples(MODES)), sent.length);
+  s.dispose(); s2.dispose();
 }
 
 // ---- code that was not read (its chunk didn't load): nothing runs and nothing is written, by either Run

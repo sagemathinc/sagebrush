@@ -4,6 +4,8 @@
 // hosts' agents and them at one thread.
 //   bun web/agents/test-agents-global-tools.mjs
 import { check, tempHome } from "../../host/test/kit.mjs";
+import { PER_HOUR } from "../../host/src/board/words.ts";
+import { PAGE_HOUR } from "./global/board.ts";
 import { AGENT_HOUR } from "./global/notes.ts";
 import { after, browser, clock, host, pair, settle } from "./test-global-kit.mjs";
 import { idOf } from "./global/copy.ts";
@@ -124,10 +126,12 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
   await P.copy.vouch(O.key.key, false);
   ok((await row("board.mine", {})).result.posts.every((x) => !x.doubt), "a browser the person said isn't theirs: not asked about any more");
   ok((await row("board.search", { query: "warms cache" })).result.hits[0].thread.id === t && /t[0-9a-f]{10}/.exec((await T("board_search", { query: "warms cache" })).text)[0] === t, "search finds a done thread");
-  for (let i = 0; i < 70; i++) await T("board_reply", { thread: rt, text: `n${i}` }, "chat-f");
+  for (let i = 0; i < PER_HOUR + 10; i++) await T("board_reply", { thread: rt, text: `n${i}` }, "chat-f");
   const one = P.board.get(rt).posts.length;
-  for (let i = 0; i < 90; i++) await T("board_reply", { thread: rt, text: `m${i}` }, `chat-g${i % 5}`);
-  ok(one === 61 && (await T("board_reply", { thread: rt, text: "more" }, "chat-new")).isError && (await row("board.post", { thread: rt, text: "Stop" })).result, "a chat posts 60 times an hour, all of them together 120; the person still does", [one, P.board.get(rt).posts.length]);
+  // (in another thread: one holds 500; what was posted above in this hour counts too)
+  const more = /t[0-9a-f]{10}/.exec((await T("board_post", { title: "More", text: "m" }, "chat-g0")).text)[0];
+  for (let i = 0; i < PAGE_HOUR - PER_HOUR + 10; i++) await T("board_reply", { thread: more, text: `m${i}` }, `chat-g${i % 5}`);
+  ok(PER_HOUR === 300 && PAGE_HOUR === 600 && one === 301 && P.board.get(more).posts.length > 290 && P.board.get(more).posts.length <= 300 && (await T("board_reply", { thread: rt, text: "more" }, "chat-new")).isError && (await row("board.post", { thread: rt, text: "Stop" })).result, "a chat posts 300 times an hour, all of them together 600; the person still does", [one, P.board.get(more).posts.length]);
   clock.ahead = 0;
 }
 
@@ -151,21 +155,21 @@ const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]);
 {
   const P = await browser(), at = async (o) => browser({ db: P.db, key: P.key, ...o }), reply = (B, c, i, t) => B.tools.call(c, "board_reply", { thread: t, text: `n${i}` });
   const t = (await P.tools.call("chat-a", "board_post", { title: "Counted", text: "x" })).text.match(/t[0-9a-f]{10}/)[0];
-  for (let i = 0; i < 59; i++) await reply(P, "chat-a", i, t);
-  const Q = await at(), full = await reply(Q, "chat-a", 60, t), other = await reply(Q, "chat-b", 0, t);
-  ok(full.isError && /60 times/.test(full.text) && !other.isError, "a page opened again: a chat that posted 60 times in this hour still can't", [full, other]);
-  for (let i = 1; i < 60; i++) await reply(Q, "chat-b", i, t);
+  for (let i = 1; i < PER_HOUR; i++) await reply(P, "chat-a", i, t);
+  const Q = await at(), full = await reply(Q, "chat-a", PER_HOUR, t), other = await Q.tools.call("chat-b", "board_post", { title: "Counted too", text: "x" }), t2 = other.text.match(/t[0-9a-f]{10}/)?.[0];
+  ok(full.isError && full.text.includes(`${PER_HOUR} times`) && !other.isError, "a page opened again: a chat that posted 300 times in this hour still can't", [full, other]);
+  for (let i = 1; i < PAGE_HOUR - PER_HOUR; i++) await reply(Q, "chat-b", i, t2);
   await P.copy.heard([...Q.copy.rows()].map((r) => r.id));
   ok((await reply(P, "chat-c", 0, t)).isError && (await reply(await at(), "chat-c", 0, t)).isError && (await P.call("board.post", { thread: t, text: "Stop" })).result, "…and all of them together, in this tab, another and a new one; the person still posts");
   for (let i = 0; i < AGENT_HOUR; i++) await P.tools.call(`n-${i % 7}`, "memory_write", { kind: "fact", description: `f${i}` });
   const R = await at();
   ok((await R.tools.call("chat-z", "memory_write", { kind: "fact", description: "more" })).isError && (await R.call("memory.write", { kind: "fact", description: "mine" })).result, "notes too");
   clock.ahead += 3_700_000;
-  ok(!(await reply(R, "chat-a", 61, t)).isError && !(await R.tools.call("chat-z", "memory_write", { kind: "fact", description: "more" })).isError, "…an hour later they can again");
+  ok(!(await reply(R, "chat-a", PER_HOUR + 1, t)).isError && !(await R.tools.call("chat-z", "memory_write", { kind: "fact", description: "more" })).isError, "…an hour later they can again");
   clock.ahead = 0;
   // (what a host says this browser's agents wrote counts for nothing)
   const S = await browser();
-  await S.copy.add(Array.from({ length: 130 }, (_, i) => ({ v: 2, kind: "post", of: t, after: [], n: i + 1, by: { host: S.copy.me, name: "x", conversation: "chat-a" }, data: { post: `p${i.toString(16).padStart(10, "0")}`, kind: "note", text: "x" } })), "hostA");
+  await S.copy.add(Array.from({ length: PER_HOUR + 10 }, (_, i) => ({ v: 2, kind: "post", of: t, after: [], n: i + 1, by: { host: S.copy.me, name: "x", conversation: "chat-a" }, data: { post: `p${i.toString(16).padStart(10, "0")}`, kind: "note", text: "x" } })), "hostA");
   ok(!(await S.tools.call("chat-a", "board_post", { title: "Mine", text: "x" })).isError, "a host's posts in their name don't use it up");
 }
 

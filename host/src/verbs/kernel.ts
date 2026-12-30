@@ -1,6 +1,6 @@
 // The kernel.* verbs: notebooks run on this host (kernels/kernels.ts), for the person's paired browsers only, never an
 // agent (it has no tool for it) or another host.
-//   kernel.start {id, path}      -> {id, path}         (`id`: the page's name for it; `path`: an absolute .ipynb path)
+//   kernel.start {id, path}      -> {id, path}         (`id`: the page's name for it; `path`: an absolute .ipynb or .tex path)
 //   kernel.send {id, m, seq?}    -> {}                 (a message for the interpreter, queued in the order of the calls;
 //                                                       seq: the page's number for it, so one sent again is taken once)
 //   kernel.interrupt {id, upTo}  -> {}                 (KeyboardInterrupt in the runs up to `upTo`)

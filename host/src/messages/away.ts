@@ -184,7 +184,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** The calls that wait to hear what became of theirs. */
   const ends = new Map<string, (r: End) => void>();
   /** Why one waits here. */
-  const waitsFor = (m: Held) => { const place = placeNow(m.host!) ?? m.place ?? "its host"; return !connected(m.host!) ? `${place} isn't connected now` : maybe(m) ? `${place} hasn't said yet whether it came` : "it hasn't been taken there yet"; };
+  const waitsFor = (m: Held) => { const place = placeNow(m.host!) ?? m.place ?? "its host"; return !connected(m.host!) ? `${place} isn't connected now` : maybe(m) ? `${place} hasn't said yet whether it came` : !c.ready(m.fromConversation, thatOne(m.host!, m.to, m.is)) ? "it waits its turn: many were sent in a minute" : "it hasn't been taken there yet"; };
   const tell = (id: string, r: End) => { const f = ends.get(id); ends.delete(id); f?.(r); return !!f; };
   /** One is over. False: that can't be written, so it isn't yet. */
   function over(m: Held, r: Over): boolean {
@@ -318,7 +318,8 @@ export function openAway(c: Core, others: Others | undefined) {
       const m = held(id).find((x) => !x.there && !off.has(pairOf(x)));
       if (!m) break;
       // (one of which it can't say whether it has it)
-      const r: End = maybe(m) ? { later: `${place} can't say now whether it has it` } : await give(id, m);
+      const to = thatOne(id, m.to, m.is), r: End = maybe(m) ? { later: `${place} can't say now whether it has it` } : !c.ready(m.fromConversation, to) ? { later: c.slow(m) } : await give(id, m);
+      if ("ok" in r || "there" in r) c.went(m.fromConversation, to);
       // (one before it is gone from the queue there: that one goes first)
       if ("later" in r && r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
       if ("later" in r) { if (r.all) all = r.later; else off.set(pairOf(m), r.later); }
@@ -516,7 +517,9 @@ export function openAway(c: Core, others: Others | undefined) {
         return { later: "many", day: true };
       }
       if (minute >= HOST_MINUTE) {
-        if (c.alertOnce(`min:${key}`, HOUR, to, `Messages from the agents on ${place} wait there for now: more than ${HOST_MINUTE} messages in a minute came from that host. They go on by themselves as it's under the limit.`)) log(`[messages] ${place} waits: more than ${HOST_MINUTE} messages in a minute`);
+        const over = c.lasting(`min:${key}`);
+        if (over.begins) log(`[messages] ${place} waits: more than ${HOST_MINUTE} messages in a minute`);
+        if (over.long) c.alertOnce(`min:${key}`, HOUR, to, `Messages from the agents on ${place} have had to wait there for ten minutes now: more than ${HOST_MINUTE} messages in a minute came from that host. None is lost: they go on by themselves.`);
         return { later: "many" };
       }
       const g = c.guard({ key: `${p.from}@${host}`, shown: from }, { key: to, shown: p.to }, p.text, to);
@@ -526,7 +529,9 @@ export function openAway(c: Core, others: Others | undefined) {
         c.sentAt.set(key, [...all, t]); c.keepRates();
         return { no: "repeat" };
       }
+      if (!c.ready(`${p.from}@${host}`, to)) { if (c.lasting(`min:${p.from}@${host}>${to}`).begins) log(`[messages] those from @${from} wait there: more than it may write in a minute`); return { later: "rate" }; }
       count = () => {
+        c.went(`${p.from}@${host}`, to);
         c.sentAt.set(key, [...all, t]); g.count();
         const n = all.length + 1;
         if (n >= HOST_SAID && n < max * NEAR) c.alertOnce(`many:${key}`, DAY, to, `${HOST_SAID.toLocaleString("en")} messages from the agents on ${place} in a day. ${HOLD}`);

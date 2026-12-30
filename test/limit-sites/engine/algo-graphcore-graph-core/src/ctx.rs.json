@@ -1,0 +1,37 @@
+{
+ "engine/algo-graphcore-graph-core/src/ctx.rs ::  :: Limit { needed: u64, limit: u64 }, #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/ctx.rs :: admit :: if needed > self.max_bytes { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/ctx.rs :: admit :: return Err(Error::Limit { needed, limit: self.max_bytes }); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/ctx.rs :: fmt :: Error::Limit { needed, limit } => write!(f, \"asks for {needed} bytes, the limit is {limit}\"), #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/ctx.rs :: fmt :: max_bytes: u64, #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/ctx.rs :: new :: Ctx { max_bytes, cancel } #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/ctx.rs :: new :: pub fn new(max_bytes: u64, cancel: &'a dyn Fn() -> bool) -> Ctx<'a> { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ }
+}

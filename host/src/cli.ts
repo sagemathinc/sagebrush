@@ -2,6 +2,7 @@
 //   sagebrush-host [run] [host options]       the host (main.ts)
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
+//   sagebrush-host subscriptions [move on]    how it chooses among several subscriptions (release/subscriptions.ts)
 //   sagebrush-host agent new NAME, list       agents made here, one or many at once (agents/make-agents-cli.ts)
 //   sagebrush-host agent send NAME ...        a script's message to an agent here (messages/from-program-cli.ts)
 //   sagebrush-host agent export CHAT [FILE]   an agent of this host as a file (agentfile/cli.ts)
@@ -15,6 +16,7 @@
 // `sagebrush host ...` runs this program too: the sagebrush command hands its arguments over (packages/sagebrush).
 import { browsersCli } from "./release/browsers.ts";
 import { adopt, install, pairCli, uninstall, upgradeCli } from "./release/service.ts";
+import { subscriptionsCli } from "./release/subscriptions.ts";
 import { VERSION } from "./release/version.ts";
 
 const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
@@ -25,6 +27,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]
   sagebrush-host browsers remove CODE... [--dir D]
+  sagebrush-host subscriptions [move on|off | ask on|off] [--dir D]
   sagebrush-host agent new NAME [--n 7-10] [--on claude|codex] [--title T] [--folder F] [--model M] [--effort E]
                            [--account A] [--tags a,b] [--first FILE | --first-text TEXT] [--dry-run] [--dir D]
   sagebrush-host agent new --from LIST.json [--dry-run] [--dir D]
@@ -47,6 +50,7 @@ export async function cli(argv: string[]): Promise<void> {
     case "adopt": return adopt(rest);
     case "pair": return pairCli(rest);
     case "browsers": return browsersCli(rest);
+    case "subscriptions": return subscriptionsCli(rest);
     case "agent": { const { agentCli } = await import("./agentfile/cli.ts"); return agentCli(rest); }
     case "upgrade": return upgradeCli(rest);
     case "rollback": return upgradeCli(rest, true);

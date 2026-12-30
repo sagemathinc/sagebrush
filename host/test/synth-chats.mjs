@@ -40,6 +40,8 @@ export function synthChat(chatsDir, { id, title, turns, at = Date.now() - 86_400
   }
   close();
   writeFileSync(join(dir, "live.jsonl"), "");
-  writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, data: { id, title, agent: "claude", created: at, updated: t, log: 1, session: randomUUID(), started: true } }));
+  // (its agent has begun no session: one that's said to be there and isn't is lost to the host, which has a new one begin
+  //  with the end of the chat)
+  writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, data: { id, title, agent: "claude", created: at, updated: t, log: 1, session: randomUUID(), started: false } }));
   return { id, events: seq };
 }
