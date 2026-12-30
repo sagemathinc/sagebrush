@@ -101,7 +101,8 @@
 //                                                             its agent's context is that of the end of that earlier turn
 //                                                             again. turn, false: as chat.afresh. soon: once the turn that
 //                                                             runs has ended, before the next message is given; it doesn't
-//                                                             if that one ends well)
+//                                                             if that one ends well, and one that is to be tried
+//                                                             again is, first)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list

@@ -2761,10 +2761,12 @@ export class Chats {
     return b && place ? { refused: { turn: b.turn, back: { turn: place.turn, at: place.at, ...(b.further ? { further: true as const } : {}) }, ...(b.soon ? { soon: true as const } : {}) } } : {};
   }
   /** The turn that ran as the person pressed has ended: whether its agent goes back now. What waits is given to it then, also
-   *  if it couldn't, which the conversation says. */
+   *  if it couldn't, which the conversation says. Only if that turn was refused too, or the person stopped it: one that ended
+   *  otherwise (its provider was busy, say) is tried again as ever, and the agent goes back if that is refused. */
   private goesBackNow(l: ConversationLog): boolean {
     const chat = l.meta.id, place = this.behind.get(chat)?.soon && this.placeBehind(l);
-    if (!place || this.ungiven.has(chat)) return false;
+    const kind = this.turnEnds.get(chat)?.lastEnd()?.kind;
+    if (!place || this.ungiven.has(chat) || kind !== "filter" && kind !== "stopped") return false;
     delete this.behind.get(chat)!.soon;
     void this.putsBack(l, place).catch((e) => { if (this.logs.get(chat) === l && !this.stopping) try { const why = (e as Error).message; this.notice(chat, `${why[0].toUpperCase()}${why.slice(1)}`); } catch {} });
     return true;

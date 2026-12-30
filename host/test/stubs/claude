@@ -197,9 +197,11 @@ async function handle(x) {
       out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
     } else if (x === "die") { process.stderr.write("stub: out of cheese\n"); process.exit(5); }
     else {
-      const [words, more, error] = ends[x] ?? [`API Error: ${x.slice(7)} Internal server error`, { api_error_status: Number(x.slice(7)) }, "server_error"];
+      // (it may have become busy while it waited at a gate)
+      const is = x === "filter" && down && existsSync(down) ? "overloaded" : x;
+      const [words, more, error] = ends[is] ?? [`API Error: ${x.slice(7)} Internal server error`, { api_error_status: Number(x.slice(7)) }, "server_error"];
       out({ type: "assistant", message: { id, model: "<synthetic>", content: [{ type: "text", text: words }] }, error });
-      result({ type: "result", subtype: "success", is_error: x !== "filter", result: words, ...more });
+      result({ type: "result", subtype: "success", is_error: is !== "filter", result: words, ...more });
       return;
     }
   }

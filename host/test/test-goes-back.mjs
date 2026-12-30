@@ -166,6 +166,25 @@ for (const agent of ["claude", "codex", "open"]) await part(`${agent}: pressed w
   }
   C.stopAll();
 });
+for (const agent of ["claude", "codex", "open"]) for (const how of ["is refused", "is refused, and another waits"]) await part(`${agent}: pressed, and the turn that runs ends as its provider is busy; the host's own try ${how}`, async () => {
+  Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "claude-config"), CODEX_HOME: join(home, "codex-home") });
+  const key = `${agent}b${how.length}`, H = startHost({ dir: join(home, `busy-${key}`), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: `http://127.0.0.1:${server.port}/api/v1` }, goesOn: { waits: [1500] }, log: () => {} });
+  const C = H.chats, c = C.create(agent, "x").id;
+  if (agent === "open") C.set(c, { model: H.models.add({ provider: "openrouter", model: "a/b", name: "a", key: "sk-or-v1-0123456789abcdef0123" }).id });
+  await turn(C, c, "remember pear"); await turn(C, c, "poison one"); const s = its(C, c).stopped, k = ends(C, c).length, k0 = told(C, c).length;
+  say(C, c, `do:gate-${key} paint the gate`); await until(() => C.isRunning(c), 5000);
+  const r = await C.backTo(c, s.turn);
+  writeFileSync(process.env.STUB_DOWN, ""); await sleep(50); writeFileSync(join(home, `gate-${key}`), "");
+  await until(() => ends(C, c).length > k && !C.isRunning(c), 20_000); rmSync(process.env.STUB_DOWN, { force: true });
+  const e = ends(C, c)[k], first = its(C, c), backs = () => evs(C, c, "chat.back").length;
+  ok(r === "soon" && e.kind === "overloaded" && !!e.again && backs() === 0 && !!first.stopped, "it doesn't go back yet: the host tries that message again first, as ever", [r, e, first]);
+  if (how.includes("another")) say(C, c, "what fruit");
+  await until(() => ends(C, c).length > k + 1 && !C.isRunning(c) && !its(C, c).queued, 20_000); await sleep(300);
+  const l = ends(C, c).slice(k), last = told(C, c).at(-1);
+  ok(l.length === 2 && l[1].kind === "filter" && last.includes("paint the gate") && last.includes("what fruit") === how.includes("another"), "it's given that message again, with what waited", [l, last]);
+  ok(backs() === 1 && !its(C, c).stopped && await knows(C, c) === "pear", "…and as that is refused it goes back, once, to what it knew before", [backs(), its(C, c)]);
+  H.stop();
+});
 await part("never beyond a Clear, nor to another agent's place", async () => {
   const C = open("clear"), c = make(C, "claude"), x = make(C, "codex");
   await turn(C, c, "remember pear"); await C.clear(c); await turn(C, c, "poison one");
