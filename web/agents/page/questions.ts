@@ -25,6 +25,7 @@ import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
+import { offer } from "./notices";
 import { editor as composer } from "./state";
 
 /** What the drawer needs of a chat's host. */
@@ -492,6 +493,10 @@ export function sync() {
     for (const e of [...list.children]) if (!els.includes(e as HTMLElement)) e.remove();
     els.forEach((e, i) => { if (list.children[i] !== e) list.insertBefore(e, list.children[i] ?? null); });
   }
+  // (the line of the first question: under its box)
+  const tell = offer(open[0] ? keyOf(chat, open[0].id) : ""), was = d.querySelector(".ask-desk");
+  if (was && was !== tell) was.remove();
+  if (tell && !tell.isConnected && !tell.hidden) d.append(tell);
   const who = A.who(chat)!, n = open.length;
   head.textContent = n ? `${who.agent} asks${n > 1 ? ` ${n} questions` : ""}` : "Not sent";
   if (d.hidden || shownFor !== chat) { d.hidden = false; shownFor = chat; place(); }
@@ -522,6 +527,8 @@ export function answersIn(chat: string): string[] {
   const its = [...boxes.values()].filter((b) => b.chat === chat), of = (text: string, sent?: Sent) => (A && arrived(chat, text, sent) ? "" : text);
   return [...its.map((b) => of(textOf(b), b.sent)), ...Object.entries(kept()).filter(([k]) => k.startsWith(`${chat}/`) && !boxes.has(k)).map(([, v]) => of(answerText(v.picks, v.text), v.sent))].filter(Boolean);
 }
+/** What's typed in its boxes a moment ago is written down now: the chat is about to go from this page. */
+export function writeAnswers(chat: string) { for (const b of boxes.values()) if (b.chat === chat && b.timer) keep(b, true); }
 /** A chat goes from this page: its boxes too. `forever`: what's kept as well. */
 export function forgetAnswers(chat: string, forever = false) {
   for (const b of [...boxes.values()].filter((x) => x.chat === chat)) { clearTimeout(b.timer); b.late.length = 0; boxes.delete(b.key); b.el.remove(); }

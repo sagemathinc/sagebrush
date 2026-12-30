@@ -45,7 +45,7 @@ export function openTell(o: {
   /** whether a conversation is still here, and whether it had a turn */
   known: (chat: string) => boolean;
   /** what became of a message in a conversation here (chats.ts) */
-  became: (chat: string, id: string) => "queued" | "starting" | "had" | "unsure" | "stopped" | "late" | "dropped" | null | undefined;
+  became: (chat: string, id: string) => "queued" | "starting" | "had" | "unsure" | "stopped" | "late" | "archived" | "dropped" | null | undefined;
   /** what this host is called in an agent's address, and its id */
   place: string; id: string;
   log?: (s: string) => void; now?: () => number;
@@ -77,6 +77,7 @@ export function openTell(o: {
       case "queued": case "starting": return { is: "going" };
       case "unsure": return { is: "no", why: "its host stopped as it was being given to it, and it isn't known whether it had it" };
       case "stopped": return { is: "no", why: "the person stopped that agent before it got to it" };
+      case "archived": return { is: "no", why: "that agent was archived by its person before it got to it" };
       case "dropped": return { is: "no", why: !inScope(post, x) ? "it left the group this thread is for before it got to it" : "its turn ended before it got to it" };
       case null: return x.is === "held" ? { is: "no", why: "it was discarded before it went" } : { is: "sent" };
       default: return { is: "sent" };

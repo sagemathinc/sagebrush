@@ -290,4 +290,14 @@ ok(!bad.length, `${seeds.length} at random: each runs once, is nowhere twice, an
   const was = localStorage.setItem; localStorage.setItem = (k, v) => { if (k === S.HOST_EARLY) throw new Error("full"); was(k, v); }; S.forgetKept(); localStorage.setItem = was;
   const d = Object.keys(JSON.parse(store.get(S.DRAFTS_KEY))).sort().join(); ok(d === [A, S.DRAFT_OF + A, "own"].sort().join(), "no room to set drafts apart: those that say whose they are stay where they are, a host's others go", d);
 }
+{ // another account comes: what this browser tells the person of on the desktop goes, their words stay for them; and a sign-out takes both
+  const S = await import("./sign-out.ts"), its = [S.NOTICES_KEY, S.NOTICES_TOLD, S.NOTICES_OFFERED], at = Date.now();
+  const fill = () => { store.clear(); store.set("sb-hosts-owner", "one"); for (const k of its) store.set(k, "{}"); store.set(S.HOST_SENT, JSON.stringify([{ of: "one", host: "h", chat: CHAT, id: "sent", text: "words of one", at, doubt: at }])); store.set(S.HOST_ANSWERS, JSON.stringify({ [`${CHAT}/q1`]: { of: "one", text: "an answer of one", picks: [], asked: "Which?", at } })); };
+  const now = () => ({ told: its.filter((k) => store.has(k)), sent: /words of one/.test(store.get(S.HOST_SENT) ?? ""), answers: /an answer of one/.test(store.get(S.HOST_ANSWERS) ?? "") });
+  fill(); const before = now(); await S.ownerLeft(); const other = now();
+  ok(before.told.length === 3 && !other.told.length, "another account comes: nothing of the notifications stays", { before, other });
+  ok(before.sent && before.answers && other.sent && other.answers, "…and the sent words and the answers that say whose they are do", { before, other });
+  fill(); await S.forgetHosts(); const out = now();
+  ok(!out.told.length && !out.sent && !out.answers, "a sign-out: all of them go", out);
+}
 done();

@@ -387,6 +387,14 @@ export function openEnds(o: EndsOptions) {
     for (const chat of chats) look(chat);
   }
   const find = (id: string) => st.asked.find((e) => e.id === id);
+  /** Nothing is kept any more of what a conversation was sent, or sent; `out`: what other hosts are still told of it. */
+  function without(chat: string, out: Out[]) {
+    if (!out.length && !again.has(chat) && !st.owed[chat] && !st.asked.some((e) => e.chat === chat || e.to === chat) && !st.due.some((e) => e.chat === chat) && !Object.values(st.owed).some((l) => l.some((x) => x.chat === chat))) return;
+    const owed = Object.fromEntries(Object.entries(st.owed).flatMap(([k, l]) => { const rest = l.filter((x) => x.chat !== chat); return k !== chat && rest.length ? [[k, rest]] : []; }));
+    again.delete(chat);
+    commit({ asked: st.asked.filter((e) => e.chat !== chat && e.to !== chat), due: st.due.filter((e) => e.chat !== chat), out: [...st.out, ...out], owed });
+    for (const host of new Set(out.map((x) => x.host))) void send(host);
+  }
   return {
     /** The host is up: what ended as it stopped, or before anyone was told. */
     start: tick,
@@ -452,10 +460,15 @@ export function openEnds(o: EndsOptions) {
     forget(chat: string) {
       for (const e of st.asked.filter((x) => x.to === chat && x.chat !== chat)) wake(e.chat, `[turn ended] ${them(e)} won't answer ${message([e])}: its chat was removed before it was done with that. Ask the person if you still need it.`, `never:${e.id}`);
       const out = st.due.filter((e) => e.chat === chat).map((e): Out => ({ host: e.host, at: now(), end: { turn: e.id, at: now(), kind: "stopped", never: true, ids: [e.orig] } }));
-      const owed = Object.fromEntries(Object.entries(st.owed).flatMap(([k, l]) => { const rest = l.filter((x) => x.chat !== chat); return k !== chat && rest.length ? [[k, rest]] : []; }));
-      again.delete(chat);
-      beside(() => commit({ asked: st.asked.filter((e) => e.chat !== chat && e.to !== chat), due: st.due.filter((e) => e.chat !== chat), out: [...st.out, ...out], owed }));
-      for (const e of out) void send(e.host);
+      beside(() => without(chat, out));
+    },
+    /** A conversation was archived. Who wrote what its agent never got hears that elsewhere (main.ts onArchived; a sender on another
+     *  host, as that asks); here, who wrote what it had, of a turn that was still to go on. False: one couldn't be told now. */
+    archived(chat: string): boolean {
+      const had = (e: { id: string }) => { const is = o.chats.became?.(chat, e.id); return is === "had" || is === "unsure"; };
+      for (const e of st.asked.filter((x) => x.to === chat && x.chat !== chat && !x.answered && had(x))) if (!wake(e.chat, `[turn ended] ${them(e)} won't answer ${message([e])}: its person archived it before it was done with that. Don't wait for it: nothing reaches it till its person takes it back out.`, `archived:${e.id}`)) return false;
+      without(chat, st.due.filter((e) => e.chat === chat && had(e)).map((e): Out => ({ host: e.host, at: now(), end: { turn: e.id, at: now(), kind: e.answered ? null : "stopped", ids: [e.orig], ...(e.answered ? { answered: [e.orig] } : {}) } })));
+      return true;
     },
     stop() { stopped = true; clearInterval(timer); clearTimeout(next); },
   };

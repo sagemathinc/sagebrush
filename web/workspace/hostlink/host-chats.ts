@@ -50,6 +50,11 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
 /** What may be chosen for an agent there (host/src/agents/modes.ts): a mode is a choice of each part, by their ids
  *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
+/** One its person archived there: since when, and what it was called. */
+export type ArchivedChat = ChatSummary & { archived: number };
+const archivedIn = (l: unknown): ArchivedChat[] => (Array.isArray(l) ? l.filter((c): c is ArchivedChat => !!c && typeof c.id === "string" && typeof c.title === "string" && Number.isFinite(c.archived)) : []);
+/** (each of them has a line among the others as well, for pages that don't know of archiving) */
+const notArchived = (l: unknown[]) => (l as (ChatSummary & { archived?: unknown })[]).filter((c) => c?.archived === undefined);
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   /** its name for messages, and what it's in: its projects and tags (a host from before says neither) */
@@ -211,9 +216,13 @@ const noAnswer = (r: Reply): { unsure?: true } => (!r.error && !r.unsent && (r.t
 const inZone = () => { const tz = tzHere(); return tz ? { tz } : {}; };
 
 type In = { handle?: string; tags?: string[] };
+/** What changed in the list: the rows new or not as they were, whole, and those gone; its number is one more than the last. */
+type Change = { n: number; chats: ChatSummary[]; gone: string[]; /** all the archived ones, if those aren't as they were */ archived?: unknown };
 const inOf = (a: { handle?: unknown; tags?: unknown }): In => ({ ...(typeof a.handle === "string" ? { handle: a.handle } : {}), ...(Array.isArray(a.tags) ? { tags: a.tags.filter((t): t is string => typeof t === "string") } : {}) });
 export class HostChats {
   chats: ChatSummary[] = [];
+  /** those that are archived there (none from a host that has no such thing) */
+  archived: ArchivedChat[] = [];
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
@@ -255,12 +264,16 @@ export class HostChats {
   /** Nothing waits for this message any more. */
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
-  constructor(private client: Caller, public on: { list?: () => void; /** what puts more of a conversation above what's here of it (earlier) */ put?: (conversation: string) => ((f: () => void) => void) | undefined; /** whether the person reads further up in what's here of it, which stays then, however much has come since */ stays?: (conversation: string) => boolean; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when; `id`: its own */ back?: (conversation: string, text: string, mark?: number, sent?: number, id?: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+  constructor(private client: Caller, public on: { /** the host's list is taken as changes, and the events of the chats open here alone (for the one HostChats of a connection) */ less?: true; list?: () => void; /** what puts more of a conversation above what's here of it (earlier) */ put?: (conversation: string) => ((f: () => void) => void) | undefined; /** whether the person reads further up in what's here of it, which stays then, however much has come since */ stays?: (conversation: string) => boolean; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when; `id`: its own */ back?: (conversation: string, text: string, mark?: number, sent?: number, id?: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+
+  /** The chats of a list this browser kept, till the host has said: the archived ones are marked in it. */
+  asKept(l: ChatSummary[]) { this.chats = notArchived(l); this.archived = archivedIn(l); }
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.pushed++; this.chats = this.named(p.chats as ChatSummary[]); for (const k of this.made.keys()) if (!this.chats.some((c) => c.id === k)) this.made.delete(k); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.pushed++; this.chats = this.named(notArchived(p.chats)); this.archived = archivedIn((p as { archived?: unknown }).archived); for (const k of this.made.keys()) if (!this.chats.some((c) => c.id === k)) this.made.delete(k); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.changed" && this.on.less) return this.changed(params as Change);
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -270,13 +283,70 @@ export class HostChats {
     }
   }
 
+  /** The list as changes (host/src/chats/list-changes.ts): the number of the last one that `chats` has; null: it has none.
+   *  Those that come while the list is being asked for are kept: its answer may be from before them. */
+  private listN: number | null = null;
+  private early: Change[] = [];
+  private listAsking = 0;
+  private changed(x: Change) {
+    if (!x || !Number.isSafeInteger(x.n) || !Array.isArray(x.chats) || !Array.isArray(x.gone)) return;
+    if (this.listAsking) this.early.push(x);
+    if (this.takeChange(x)) this.listSaid();
+    // (one is missing: the whole list again, which may be on its way)
+    else if (!this.listAsking && (this.listN === null || x.n > this.listN)) void this.refresh();
+  }
+  /** Whether `chats` is another list with it. */
+  private takeChange(x: Change): boolean {
+    if (this.listN === null || x.n !== this.listN + 1) return false;
+    this.listN = x.n;
+    // (one that was archived is in no list of the others any more: its row is marked, for pages that know nothing of that)
+    const rows = x.chats.filter((c) => typeof c?.id === "string"), its = new Map(notArchived(rows).map((c) => [c.id, c])), gone = new Set([...x.gone, ...rows.filter((c) => !its.has(c.id)).map((c) => c.id)]), here = new Set(this.chats.map((c) => c.id));
+    for (const k of gone) this.made.delete(k);
+    if (Array.isArray(x.archived)) this.archived = archivedIn(x.archived);
+    // (in the host's order: the one something happened in last is first)
+    this.chats = this.named([...[...its.values()].filter((c) => !here.has(c.id)), ...this.chats.filter((c) => !gone.has(c.id)).map((c) => its.get(c.id) ?? c)]).sort((a, b) => b.updated - a.updated);
+    return true;
+  }
+  /** Those kept while the list was asked for, once no answer is waited for: they're taken in their order, on a list that may
+   *  be from before them; with one missing, the whole list is asked for again. Whether `chats` is another list with them. */
+  private takeEarly(): boolean {
+    let took = false;
+    for (const x of this.early.sort((a, b) => a.n - b.n)) took = this.takeChange(x) || took;
+    if (this.listN !== null && !this.listAsking && this.early.some((x) => x.n > this.listN!)) void this.refresh();
+    return took;
+  }
+  private listSaid() { for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); }
+  /** The chats whose events this window needs: those open here, and those looked at far back alone (`also`). Its host is told
+   *  before their events are asked for, so that none falls between. */
+  private beside = new Set<string>();
+  private followed: string | null = null;
+  private unfollowed = false;
+  follow(also?: string) {
+    if (also) this.beside.add(also);
+    if (!this.on.less || !this.can.has("changes")) return;
+    const conversations = [...new Set([...this.convs.keys(), ...this.beside])].sort(), key = conversations.join();
+    if (key === this.followed) return;
+    this.followed = key;
+    void this.client.call("chat.follow", { conversations }).then((r) => {
+      if (r.result) {
+        // (it wasn't told when it should have been: what these chats have since is read)
+        if (this.unfollowed) { this.unfollowed = false; for (const [k, c] of this.convs) if ((this.chats.find((x) => x.id === k)?.last ?? 0) > c.last) void this.catchUp(k); }
+        return;
+      }
+      // (told again as it answers again: recheck, resume)
+      if (this.followed === key) this.followed = null;
+      this.unfollowed = true;
+      if (r.error?.code === NO_METHOD) this.can = new Set([...this.can].filter((x) => x !== "changes"));
+    });
+  }
+
   /** The agents' names and what they're in, where the host's list doesn't say (one from before it did): asked for beside it. */
   private agents = new Map<string, In>();
   private saysNames = false;
   /** what a host said of one chat by itself (nowIn), with the number of the last list asked for before: names asked for by then are older */
   private told = new Map<string, { asked: number; now: In }>();
   /** What the host says it can do for its agents, that not every host can: "rename" (one that has a name for messages gets
-   *  another), "lead" (a project's agents are told who coordinates it). */
+   *  another), "lead" (a project's agents are told who coordinates it), "archive" (one can be put aside, off). */
   can: ReadonlySet<string> = new Set();
   private named(l: ChatSummary[]): ChatSummary[] {
     if (l.some((c) => c.handle || c.tags)) this.saysNames = true;
@@ -313,22 +383,26 @@ export class HostChats {
   /** The host's list, asked again. */
   async refresh(): Promise<string | null> {
     let pushed = 0;
-    const n = ++this.listAsked, [r, a] = await Promise.all([this.client.call("chat.list", {}).then((x) => { pushed = this.pushed; return x; }), this.saysNames ? null : this.client.call("messages.list", {})]);
+    if (!this.listAsking++) this.early = [];
+    const n = ++this.listAsked, [r, a] = await Promise.all([this.client.call("chat.list", this.on.less ? { changes: true } : {}).then((x) => { pushed = this.pushed; return x; }), this.saysNames ? null : this.client.call("messages.list", {})]).finally(() => { this.listAsking--; });
     this.unlisted = !r.result;
     if (!r.result) return why(r);
     // (one asked for after this has answered already: this is older, and would take a chat made since out of the list)
-    if (n < this.listGot) return null;
+    if (n < this.listGot) { if (this.takeEarly()) this.listSaid(); return null; }
     this.listGot = n;
     this.heardNames(a);
     for (const [k, t] of this.told) if (n <= t.asked) this.agents.set(k, t.now); else this.told.delete(k);
-    // (the host has sent its list since this one came: that is newer, and has the names that came now)
+    // (the host has sent its list since this one came: that is newer, with who is archived, and has the names that came now)
     if (pushed !== this.pushed) { if (!this.saysNames) this.chats = this.renamed(); }
     else {
-      const l = (r.result as { chats?: ChatSummary[] }).chats ?? [];
-      const since = [...this.made].filter(([k, m]) => n <= m.asked && !l.some((c) => c.id === k)).map(([k, m]) => this.chats.find((c) => c.id === k) ?? m.chat);
+      const l = notArchived((r.result as { chats?: unknown[] }).chats ?? []);
+      this.archived = archivedIn((r.result as { archived?: unknown }).archived);
+      const since = [...this.made].filter(([k, m]) => n <= m.asked && ![...l, ...this.archived].some((c) => c.id === k)).map(([k, m]) => this.chats.find((c) => c.id === k) ?? m.chat);
       this.chats = this.named([...since, ...l]);
     }
     for (const [k, m] of this.made) if (n > m.asked) this.made.delete(k);
+    const at0 = (r.result as { n?: unknown }).n;
+    this.listN = this.on.less && Number.isSafeInteger(at0) ? (at0 as number) : null;
     const can = (r.result as { can?: unknown }).can;
     this.can = new Set(Array.isArray(can) ? can.filter((x) => typeof x === "string") : []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
@@ -339,8 +413,9 @@ export class HostChats {
     this.folder = typeof at.folder === "string" || at.folder === null ? at.folder : undefined;
     this.home = typeof at.home === "string" ? at.home : "";
     this.work = typeof at.work === "string" ? at.work : at.work === null ? null : "/";
-    for (const k of this.convs.keys()) this.endCut(k);
-    this.on.list?.();
+    this.follow();
+    this.takeEarly();
+    this.listSaid();
     return null;
   }
 
@@ -362,6 +437,7 @@ export class HostChats {
     let c = this.convs.get(conversation);
     if (!c) this.convs.set(conversation, (c = { thread: k.thread, last: k.last, turnSeq: k.turnSeq, loading: null, named: k.named, from: k.from, events: k.events, lead: k.lead }));
     this.showDoubts(conversation);
+    this.follow();
     return c.thread;
   }
   /** The same, for a conversation already shown, still empty: into its own thread. One the host has answered already takes
@@ -407,7 +483,7 @@ export class HostChats {
     return c?.sending?.size ? c.thread.entries.filter((x): x is UserEntry => x.kind === "user" && c.sending!.has(x.id)) : [];
   }
   /** One is let go: it was removed on the host. */
-  close(conversation: string) { this.made.delete(conversation); this.told.delete(conversation); this.convs.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
+  close(conversation: string) { this.made.delete(conversation); this.told.delete(conversation); this.convs.delete(conversation); this.beside.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
   /** The conversations opened here. */
   opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
@@ -467,6 +543,7 @@ export class HostChats {
     const c = this.convs.get(conversation);
     if (!c) return Promise.resolve();
     if (c.loading) return c.loading;
+    this.follow();
     c.loading = (async () => {
       let whole = false, asked: Set<string> | null = null;
       try {
@@ -737,6 +814,9 @@ export class HostChats {
    *  events since; and those with a message in doubt, open or not. */
   async resume() {
     this.looks.clear();
+    // (what was said on the connection before: a host that began anew counts its list's changes from the start)
+    this.followed = this.listN = null;
+    this.early = [];
     for (const p of this.sent.values()) { p.refused = false; p.looks = 0; }
     await this.look([...this.sent.values()], [...this.convs.keys()]);
   }
@@ -750,6 +830,7 @@ export class HostChats {
       this.looks.set(k, n + 1); this.looking.add(k);
       try { if (await read()) this.looks.delete(k); } finally { this.looking.delete(k); }
     };
+    this.follow();
     await Promise.all([
       this.lookInto(),
       this.unlisted ? look(LIST, async () => (await this.refresh()) === null) : null,
@@ -1269,6 +1350,27 @@ export class HostChats {
 
 
 
+  /** What archiving it would stop there; or why that isn't known. */
+  async archiving(conversation: string): Promise<{ turn: boolean; queued: number; yours: number; seen: string[]; watches: number; sensors: number; jobs: number } | string> {
+    const r = await this.client.call("chat.archiving", { conversation }), x = r.result as Record<string, unknown> | undefined, n = (k: string) => (Number.isSafeInteger(x?.[k]) ? (x![k] as number) : 0);
+    return x ? { turn: x.turn === true, queued: n("queued"), yours: n("yours"), seen: Array.isArray(x.seen) ? x.seen.filter((s): s is string => typeof s === "string") : [], watches: n("watches"), sensors: n("sensors"), jobs: n("jobs") } : why(r);
+  }
+  /** It's off, and listed apart. Null, or why not; "changed": something came that isn't in `seen` (archiving), so nothing is done. */
+  async archive(conversation: string, seen: string[]): Promise<{ changed: true } | string | null> {
+    const r = await this.client.call("chat.archive", { conversation, seen });
+    if ((r.result as { changed?: unknown } | undefined)?.changed === true) return { changed: true };
+    if ((r.result as { archived?: unknown } | undefined)?.archived !== true) return r.result ? "it's no longer there" : why(r);
+    await this.refresh();
+    return null;
+  }
+  /** …and back. `name`: why it can't have the name it had: it needs a new one (`handle`). */
+  async unarchive(conversation: string, handle?: string): Promise<{ ok: true } | { name: string } | { failed: string }> {
+    const r = await this.client.call("chat.unarchive", { conversation, ...(handle ? { handle } : {}) }), x = r.result as { unarchived?: unknown; name?: unknown } | undefined;
+    if (x?.unarchived !== true) return typeof x?.name === "string" ? { name: x.name } : { failed: x ? "it's no longer there" : why(r) };
+    await this.refresh();
+    return { ok: true };
+  }
+
   async remove(conversation: string): Promise<string | null> {
     const r = await this.change(conversation, "chat.remove", {});
     if (!r.result) return why(r);
@@ -1359,6 +1461,8 @@ export class HostChats {
         } else if (p.state === "dropped") {
           dropped(t, u);
           // The program refused this turn before sign-in. Stop took its message back.
+          // (…and so did archiving it)
+          if (u.mode === "note" && p.reason === "archived") u.receipt_reason = "stopped";
           if (u.mode === "note" && u.ran && t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran && x.cut?.by === "person" && x.error?.waits)) u.receipt_reason = "stopped";
         }
         break;

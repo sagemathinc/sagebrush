@@ -9,6 +9,7 @@ import { startHost } from "../../host/src/main.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
+import { hears } from "../../host/test/told.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname, js = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -153,12 +154,12 @@ await rig("agents-turn-ended", async (K) => {
     }
     // (Retry, which is Go on once its host has said how the turn ended: nothing is sent by it)
     for (const how of ["mouse", "touch", "space"]) {
-      const say0 = H1.transport.notify, id = await fresh(), sel = "#log [data-retry=same]"; let kept = null;
-      H1.transport.notify = function (m, p) { if (m === "chat.list") kept = [m, p]; else return say0.call(this, m, p); };
+      const id = await fresh(), sel = "#log [data-retry=same]", kept = [];
+      const heard = hears(H1.transport, (m, p, send) => { if (m === "chat.list") { kept.push(send); return false; } });
       send(id, "do:network Late line");
       await P.until(`!!document.querySelector(${js(sel)}) && !/Stopped:/.test(${last}.innerText)`);
       const at = await K.at(sel); await DOWN[how](at, sel);
-      H1.transport.notify = say0; say0.call(H1.transport, ...kept);
+      heard(); for (const send of kept) send();
       await seen(`${mark(id)} !== ""`); await sleep(300);
       const still = await P.ev(buttons); await UP[how](at);
       const now = await seen(`${buttons} === "Go on"`, 3000); await sleep(600);

@@ -6,6 +6,7 @@
 // nothing else on the page scrolls. By touch, a finger that moves scrolls the list and one that stays opens the chat's menu.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-drag.mjs
 import { rig, sleep, until } from "./projects-kit.mjs";
+import { unheard } from "../../host/test/told.mjs";
 
 await rig("agents-project-drag", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -64,8 +65,7 @@ await rig("agents-project-drag", async (K) => {
   ok(await until(() => of(docs) === JSON.stringify(["docs", [S]])), "…and in again", of(docs));
 
   // ---- a tag another browser gave it, which this page hasn't heard of
-  const tell = H1.transport.notify;
-  H1.transport.notify = () => {}; H1.messages.setAgent(docs, { tags: [S, "external"] }); H1.transport.notify = tell;
+  unheard(H1.transport, () => H1.messages.setAgent(docs, { tags: [S, "external"] }));
   d = await K.drag(K.row(docs)); await d.over(K.sec(C)); await d.drop();
   ok(await until(() => of(docs) === JSON.stringify(["docs", [C, "external"]])), "PD-tags: moved, it keeps a tag another browser gave it meanwhile", of(docs));
   await said(`/^Docs of the relay is in CoCalc now/`); await undo();
