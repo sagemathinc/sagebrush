@@ -35,23 +35,24 @@ await hostPage("host-direct page", { ms: 100 }, async (K) => {
   held = new Promise((done) => { letGo = done; });
   ok("HD-paired", await K.pair(H), "paired through the relay");
   const id = await K.chat(H);
-  // (the time by the relay as the window shows it, to compare the direct one with: a relay half a second away each way for
-  //  this, so that no busy machine makes the direct one as long)
+  // (the time by the relay as the window shows it, to compare the direct one with: a relay half a second away each way, so
+  //  that no busy machine makes the direct one half as long; and it stays so till the direct one is read, for the page asks
+  //  both once more as it goes over, and the relay's last time is to be told from the direct one too)
   far.ms = 500;
   const ms = (w) => Number(/(\d+) ms/.exec(w.text)?.[1]);
   const relayed = await way(/^through the relay .*, \d{4,} ms there and back$/, 20000);
-  far.ms = 100;
   await K.listen();
-  const first = K.talk(H, id, "one", 60, 50);
+  const first = K.talk(H, id, "one", 200, 50);
   letGo();
   // (an offer the page has given up by now is made again)
   await online();
   ok("HD-direct", await isDirect() && await counts(1), "the page goes over to a direct connection, and the relay's is closed", [T.direct.size, far.size, T.connections()]);
   await first;
-  const one = await K.heard("one", 60);
+  const one = await K.heard("one", 200);
   ok("HD-moved", one.ok && await K.quiet(), "…in the middle of a chat: none of it lost or doubled, and nothing said about it", [one.got, await ev(`window.away`)]);
   const w = await way(/^straight over the network, encrypted end to end, \d+ ms there and back$/);
-  ok("HD-window", w.ok && relayed.ok && ms(w) < ms(relayed) && /straight to the host/.test(w.title), "the host's own window says so, under Details, and a time shorter than the relay's was", [w, relayed]);
+  far.ms = 100;
+  ok("HD-window", w.ok && relayed.ok && ms(w) < ms(relayed) / 2 && /straight to the host/.test(w.title), "the host's own window says so, under Details, and a time less than half the relay's", [w, relayed]);
 
   // ---- much at once, both ways
   const words = Array.from({ length: 9000 }, (_, i) => `w${i}`).join(" ");
