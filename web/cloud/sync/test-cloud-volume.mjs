@@ -1,4 +1,4 @@
-// ci: web-sync.9 order=247
+// ci: web-sync.15 order=247
 // The browser's sync adapter (web/workspace/cloud-volume.ts) on two devices of one account, against the real
 // /api/cloud/v1 route in Miniflare, with the core's stand-in (cloud-core-mock.ts): a volume made and unlocked by its
 // passphrase; files written on one device appear on the other; changes on both sides merge; the same file changed on
