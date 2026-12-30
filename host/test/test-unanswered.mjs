@@ -368,6 +368,18 @@ await part("words that are no answer, and words said twice", async () => {
     if (how === "a restart") H = restart(); else { H.chats.paused = null; H.chats.resume(); }
     await ended(H, c, 2); ok(held && count(last(), "undo the last change") === 2, `${kind}, said twice behind a turn that runs, then an update waits, then ${how}: twice`, { held, x: last() });
   });
+  for (const kind of ["claude", "codex"]) for (const how of ["a restart", "the update called off"]) for (const more of [1, 2]) await withAgent(kind, "once-more-" + kind + how.length + more, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind); process.env.STUB_TAKE_MS = "1200"; say(H, c, "a", "count tulips"); await sleep(300); delete process.env.STUB_TAKE_MS;
+    say(H, c, "b", "undo the last change"); say(H, c, "c", "undo the last change"); H.chats.paused = "updating"; await ended(H, c, 1); for (let i = 0; i < more; i++) say(H, c, "d" + i, "undo the last change");
+    if (how === "a restart") H = restart(); else { H.chats.paused = null; H.chats.resume(); }
+    await ended(H, c, 2); ok(count(last(), "undo the last change") === 2, `${kind}, said twice behind a turn that runs, and ${more === 1 ? "once" : "twice"} more while an update waits, then ${how}: twice`, last());
+  });
+  for (const kind of ["claude", "codex"]) for (const [k, how] of ["a restart", "the update called off", "no update"].entries()) for (const tried of [false, true]) await withAgent(kind, `signed-out-${kind}${k}${tried}`, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind), out = process.env.STUB_OUT, n = tried ? 2 : 1; writeFileSync(out, ""); writeFileSync(out + ".hold", "");
+    try { say(H, c, "b", "undo the last change"); await until(() => H.chats.isRunning(c)); await sleep(300); say(H, c, "c", "undo the last change"); rmSync(out + ".hold"); await ended(H, c, 1); if (tried) { H.chats.signedIn(kind); await ended(H, c, 2); } } finally { rmSync(out + ".hold", { force: true }); rmSync(out, { force: true }); }
+    const waits = ends(H, c).length === n && ends(H, c).every((e) => e.kind === "signin"); if (k < 2) H.chats.paused = "updating"; say(H, c, "d", "undo the last change"); if (k === 0) H = restart(); if (k === 1) { H.chats.paused = null; H.chats.resume(); }
+    await ended(H, c, n + 1); ok(waits && count(last(), "undo the last change") === 2, `${kind}, said twice, not signed in there${tried ? ", also as both are tried" : ""}, and once more (${how}): twice`, { waits, x: last() });
+  });
   for (const [kind, fails] of [["claude", "overloaded"], ["codex", "credit"]]) await both(`${kind}, said twice behind a turn that runs, and the next one fails (${fails})`, (again, name) => withAgent(kind, "pair-" + kind + fails + again, async ({ H, restart }) => {
     const c = agent(H, "reader", kind); process.env.STUB_TAKE_MS = "1200"; say(H, c, "a", "count tulips"); await sleep(300); delete process.env.STUB_TAKE_MS;
     say(H, c, "b", `do:${fails} undo that`); say(H, c, "c", `do:${fails} undo that`); await ended(H, c, 2); const had = count(last(), "undo that"); if (again) H = restart();

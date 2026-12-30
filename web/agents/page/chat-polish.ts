@@ -65,12 +65,14 @@ const sameOne = (a: Drawn["to"], b: Drawn["to"]) => a?.agent === b?.agent && (a?
 function keptRow(t: Thread, turn: Turn): ReturnType<typeof retryableOf> {
   const now = hostAgents!.insteadOf(t.id, turn), to = hostAgents!.whose(t.id);
   const prep = turn.parts.find((p) => p.kind === "prep"), asks = prep?.kind === "prep" ? prep.asks : undefined;
-  if (!now) return { other: true, others: "Another model…", words: asks === undefined ? "Try again" : asks ? `Install it (${megabytes(asks)})` : "Install it", drawn: { to } satisfies Drawn };
   // (all that no agent has had since the last turn that ran, and what is queued since before it: they go together. An answer
   //  goes only with the turn that failed with it: after another its question is open again)
   const ran = (x: UserEntry | Turn): x is Turn => x.kind === "turn" && !kept(x), had = new Set(t.entries.filter(ran).map((x) => x.turn_id)), last = t.entries.findLastIndex(ran);
   const own = (x: UserEntry) => x.in_turn === turn.turn_id;
-  const all = t.entries.filter((x, i): x is UserEntry => asksIt(x) && (i > last || own(x) || x.mode === "queued") && !x.unsent && !x.doubt && x.receipt !== "delivered" && x.receipt !== "rejected" && !had.has(x.in_turn ?? "") && !(x.answers !== undefined && x.in_turn && !own(x)));
+  const all = t.entries.filter((x, i): x is UserEntry => asksIt(x) && !x.closed && (i > last || own(x) || x.mode === "queued") && !x.unsent && !x.doubt && x.receipt !== "delivered" && x.receipt !== "rejected" && !had.has(x.in_turn ?? "") && !(x.answers !== undefined && x.in_turn && !own(x)));
+  // (what failed was an answer, its question closed since, and nothing waits behind it: there's nothing to give anybody)
+  if (!all.length && messageOf(t, turn)?.closed) return null;
+  if (!now) return { other: true, others: "Another model…", words: asks === undefined ? "Try again" : asks ? `Install it (${megabytes(asks)})` : "Install it", drawn: { to } satisfies Drawn };
   // (an answer whose own turn failed goes by the button alone: a next message leaves it, its question open to be answered. One
   //  that waits behind goes with the next message, as any)
   const first = all[0] ?? messageOf(t, turn), answer = all.some((x) => x.answers !== undefined && own(x)) || (!all.length && first?.answers !== undefined);

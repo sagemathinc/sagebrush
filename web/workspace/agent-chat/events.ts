@@ -117,6 +117,10 @@ export interface UserEntry {
   fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
   answers?: string;
+  /** …that question's id there */
+  question?: string;
+  /** …which was closed after this answer to it failed: the answer is given to nobody any more */
+  closed?: true;
   /** (a chat on one of the person's hosts) the turn it ran in, as its host says: several that waited run in one */
   ran?: string;
   /** …and those it was tried in before (the agent's program couldn't be installed, say), oldest first */
