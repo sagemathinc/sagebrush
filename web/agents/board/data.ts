@@ -32,7 +32,7 @@ export type Board = {
   loaded: boolean; failed?: string; /** its host let this browser go */ readonly removed: boolean;
   threads: Map<string, Head>; more: boolean;
   /** the latest of the threads that ended, the last to end first, and whether there are older ones */
-  ended: Head[]; endedMore: boolean; /** all that ended after this moment is in `ended` (Infinity: that isn't known) */ endedFrom: number;
+  ended: Head[]; endedMore: boolean; /** all that ended after this moment is in `ended` (Infinity: that isn't known) */ endedFrom: number; /** they couldn't be read again: these are from before */ endedOld?: boolean;
   mine: Post[]; proposals: { thread: Head; post: Post }[];
   trouble: string | null; limit: string;
 };
@@ -45,11 +45,11 @@ const ENDED = 50;
 export const endedAt = (t: Head) => t.done?.at ?? t.updated;
 const lastFirst = (l: Head[]) => l.sort((x, y) => endedAt(y) - endedAt(x));
 /** Those that ended, of a page of them that a host gives by when each was last changed: what isn't in it changed no later than its last. */
-const endedOf = (l: Head[], more: boolean) => ({ ended: lastFirst(l), endedMore: more, endedFrom: !more ? 0 : l.length ? Math.min(...l.map((t) => t.updated)) : Infinity });
-/** How many threads ended today, and whether that may be only some of them. */
-export function endedToday(l: Pick<Board, "ended" | "endedFrom">[]): { n: number; some: boolean } {
+const endedOf = (l: Head[], more: boolean) => ({ ended: lastFirst(l), endedMore: more, endedFrom: !more ? 0 : l.length ? Math.min(...l.map((t) => t.updated)) : Infinity, endedOld: false });
+/** How many threads ended today, and whether that may be only some of them (`old`: they couldn't be read again, so no number is right). */
+export function endedToday(l: Pick<Board, "ended" | "endedFrom" | "endedOld">[]): { n: number; some: boolean; old: boolean } {
   const from = new Date().setHours(0, 0, 0, 0);
-  return { n: l.reduce((n, b) => n + b.ended.filter((t) => endedAt(t) >= from).length, 0), some: l.some((b) => b.endedFrom >= from) };
+  return { n: l.reduce((n, b) => n + b.ended.filter((t) => endedAt(t) >= from).length, 0), some: l.some((b) => b.endedFrom >= from), old: l.some((b) => !!b.endedOld) };
 }
 /** the board for every agent on every host: the page's own */
 export const EVERY = "global";
@@ -129,10 +129,10 @@ export function openBoards(o: BoardsOptions) {
     // (still connected, and it didn't answer: asked again, less and less often)
     const again = () => { const n = (retry.get(id)?.n ?? 0) + 1; retry.set(id, { n, timer: setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** n)) }); };
     if (why) { b.failed = why; again(); o.changed(id); return; }
-    // (only those that ended didn't come: the rest is shown, with those known before)
+    // (only those that ended didn't come: the rest is shown, with those known before that aren't open again)
     if (over.result) retry.delete(id); else again();
     const a = open.result as { threads: Head[]; more: boolean }, e = over.result as { threads: Head[]; more: boolean } | undefined, m = mine.result as { posts: Post[]; trouble: string | null; limit: string }, p = rules.result as { proposals: { thread: Head; post: Post }[] };
-    Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, ...(e ? endedOf(e.threads, e.more) : { endedFrom: Infinity }), mine: m.posts, trouble: m.trouble, limit: m.limit, proposals: p.proposals });
+    Object.assign(b, { has: true, loaded: true, failed: undefined, threads: new Map(a.threads.map((t) => [t.id, t])), more: a.more, ...(e ? endedOf(e.threads, e.more) : { ended: b.ended.filter((t) => !a.threads.some((x) => x.id === t.id)), endedFrom: Infinity, endedOld: true }), mine: m.posts, trouble: m.trouble, limit: m.limit, proposals: p.proposals });
     o.changed(id);
     // (a thread changed while it was being read)
     if (late.has(id)) void load(id);
@@ -173,11 +173,11 @@ export function openBoards(o: BoardsOptions) {
     for (const r of l) {
       const was = boards.get(r.id), link = o.link(r);
       if (was) { was.name = r.name; continue; }
-      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), get coming() { return comingWords(link); }, get removed() { return link.removed && !link.client; }, loaded: false, threads: new Map(), more: false, ended: [], endedMore: false, endedFrom: 0, mine: [], proposals: [], trouble: null, limit: "" };
+      const b: Board = { id: r.id, name: r.name, on: isOn(r.id, link), get coming() { return comingWords(link); }, get removed() { return link.removed && !link.client; }, loaded: false, threads: new Map(), more: false, ended: [], endedMore: false, endedFrom: 0, endedOld: false, mine: [], proposals: [], trouble: null, limit: "" };
       boards.set(r.id, b);
       let gen = -1;
       // (signed out: nothing of the page's own stays)
-      const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), ended: [], endedMore: false, endedFrom: 0, mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
+      const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), ended: [], endedMore: false, endedFrom: 0, endedOld: false, mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
       const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "chat.list" && Array.isArray(p?.chats)) o.renamed?.(r.id, p.chats); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
       // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)
       let coming = b.coming;

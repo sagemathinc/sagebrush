@@ -237,7 +237,10 @@ try {
   await type(`${P}.form input[type=text]`, "Fix the failing rank test before the release");
   await type(`${P}.form textarea`, "The test for the rank of an empty matrix has failed since Monday. One of you, please take it.");
   await ev(`(() => { const d = document.querySelector(${JSON.stringify(P + ".form input[type=date]")}); const t = new Date(Date.now() + 4 * 86400000); d.value = t.toISOString().slice(0, 10); return true; })()`);
+  before["board.list"] = async (p) => (p?.show === "done" ? { error: { code: -32000, message: "not now" } } : undefined);
   await go(`${origin}/agents/?speed=20&board`); await has(LIST, /Which sign/, 15000);
+  { const unread = await has(LIST, /The threads that are done couldn't be read/, 5000), l = await text(LIST); delete before["board.list"];
+    ok("B-fold-unread", unread && /Which sign/.test(l) && !/Done ·/.test(l) && await has(LIST, /Done · \d+ today/, 30000) && !/couldn't be read/.test(await text(LIST)), "the threads that are done don't come: All says so, shows the rest, and has them once they're read", [unread, l.slice(-200), (await text(LIST)).slice(-200)]); }
   await press("Post an instruction", P + ".list-top"); await has(MAIN, /every agent there/, 5000);
   ok("B-kept", /rank of an empty matrix/.test(await ev(`document.querySelector(${JSON.stringify(P + ".form textarea")}).value`)), "a reload keeps what was typed; ?board opens the board");
   await press("Post", P + ".form .acts");

@@ -82,14 +82,14 @@ ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.st
   let page = { threads: Array.from({ length: 50 }, (_, i) => over(`d${i}`, now - i)), more: true }, lost = 0;
   m.answer = async (name, p) => (name !== "board.list" || p.show !== "done" ? undefined : lost-- > 0 ? { timeout: true } : { result: { threads: page.threads.slice(), more: page.more } });
   n.answer = async (name, p) => (name === "board.list" && p.show === "done" ? { result: { threads: [over("e", old)], more: false } } : undefined);
-  const b5 = openBoards({ hosts: () => [m.r, n.r], link: (r) => (r.id === "m" ? m : n).link, open: async () => false, changed: () => {} }), says = () => { const { n, some } = endedToday(b5.all()); return `${n}${some ? "+" : ""}`; };
+  const b5 = openBoards({ hosts: () => [m.r, n.r], link: (r) => (r.id === "m" ? m : n).link, open: async () => false, changed: () => {} }), says = () => { const { n, some, old } = endedToday(b5.all()); return old ? "unknown" : `${n}${some ? "+" : ""}`; };
   b5.sync(); m.on(); n.on(); await calm(20); const s1 = says();
   page = { threads: [over("late", old, now), ...page.threads.slice(1)], more: true }; m.off(); m.link.gen++; m.on(); await calm(20); const s2 = says();
   page = { threads: [over("x", now), over("y", now), over("z", old)], more: true }; m.off(); m.link.gen++; m.on(); await calm(20); const s3 = says();
   ok(s1 === "50+" && s2 === "49+" && s3 === "2", "threads that ended today: at least so many where the page of them ends today, whatever other hosts have; else all", [s1, s2, s3]);
-  waits = []; lost = 1; m.threads = [head("t1"), head("new")]; m.off(); m.link.gen++; m.on(); await sleep(15);
-  const b6 = b5.get("m"), s4 = [b6.has, b6.failed, b6.threads.has("new"), b6.ended.length, says()].join(); await sleep(200); await calm(20);
-  ok(s4 === "true,,true,3,2+" && says() === "2" && waits.filter((x) => x >= 5000).length === 1, "…only those don't come: the rest is there, with those known before, and they're asked for again", [s4, says(), waits]);
+  waits = []; lost = 1; m.threads = [head("t1"), head("x"), head("new")]; m.off(); m.link.gen++; m.on(); await sleep(15);
+  const b6 = b5.get("m"), s4 = [b6.has, b6.failed, b6.threads.has("new"), b6.ended.map((t) => t.id).join("/"), says()].join(); await sleep(200); await calm(20);
+  ok(s4 === "true,,true,y/z,unknown" && says() === "2" && waits.filter((x) => x >= 5000).length === 1, "…only those don't come: the rest is there, with those known before that aren't open again, no number is said, and they're asked for again", [s4, says(), waits]);
   m.threads = Array.from({ length: 201 }, (_, i) => over(`w${i}`, now));
   for (let i = 0; i < 201; i++) { m.tell(`w${i}`); if (i % 5 === 4) await calm(4); }
   await calm(40); const s5 = [b6.ended.length, says()].join();

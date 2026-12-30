@@ -201,10 +201,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
       out.push(group("From agents", rest.map(rowFor)));
       // (not while one is still being reached or read, which is said above: there may be something on its board)
-      const empty = !mine.length && !doubt.length && !rest.length, done = show === "All" ? ended() : [];
-      if (empty && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? done.length ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      const empty = !mine.length && !doubt.length && !rest.length, done = show === "All" ? ended() : [], unread = show === "All" && boards.all().some((b) => b.endedOld);
+      if (empty && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? done.length || unread ? "No thread is open now." : "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
       if (done.length) out.push(...fold(done, unfolded ?? empty));
+      else if (unread) out.push(none("The threads that are done couldn't be read. They're asked for again."));
     }
     threads.replaceChildren(...out.filter((x): x is Node => !!x));
     threads.scrollTop = top;
@@ -224,8 +225,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** The end of All: a line that says how many ended today, and under it the latest of them, each with its result. */
   const FOLD = 8;
   function fold(done: ReturnType<typeof ended>, on: boolean): Node[] {
-    const today = (t: Head) => new Date(endedAt(t)).toDateString() === new Date().toDateString(), { n, some } = endedToday(boards.all()), more1 = boards.all().some((b) => b.endedMore);
-    const line = button(`Done${n ? ` · ${n}${some ? "+" : ""} today` : some ? "" : ` · last one ${day(endedAt(done[0].t))}`}`, () => { unfolded = !on; drawList(); }, "b-fold", { "aria-expanded": String(on), "data-key": "fold done" });
+    const today = (t: Head) => new Date(endedAt(t)).toDateString() === new Date().toDateString(), { n, some, old } = endedToday(boards.all()), more1 = boards.all().some((b) => b.endedMore);
+    const line = button(`Done${old ? " · may be out of date" : n ? ` · ${n}${some ? "+" : ""} today` : some ? "" : ` · last one ${day(endedAt(done[0].t))}`}`, () => { unfolded = !on; drawList(); }, "b-fold", { "aria-expanded": String(on), "data-key": "fold done" });
     if (!on) return [line];
     return [line, ...done.slice(0, FOLD).map(({ b, t }) => rowOf(b, t, {}, undefined, today(t) ? result(b, t) : "")),
       ...(done.length > FOLD || more1 ? [button("All done threads", () => { show = "Done"; void more("done"); drawList(); threads.scrollTop = 0; }, "btn b-more", { "data-key": "all done" })] : [])];
