@@ -9,6 +9,7 @@
 //     nothing of this browser's goes;
 //   - bookmarks, notes or board posts that are in this browser only, or a browser that can't tell: asked first, and no means that
 //     neither the site nor this browser deletes anything;
+//   - a sign-out, or another account's sign-in, says first that keys of private links go (share-client/link-keys.ts);
 //   - Cancel, Escape, or a page whose edits aren't saved: the site isn't asked.
 //   CHROME=google-chrome bun web/agents/test-agents-delete-account.mjs        (SHOTS=dir: also the dialog as PNGs)
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import * as W from "./page/delete-account.ts";
-import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION, linksGoing, MAYBE_LINKS_GOING, triesGoing } from "../workspace/account.ts";
+import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION, linksGoing, MAYBE_LINKS_GOING, OTHERS_KEYS, triesGoing } from "../workspace/account.ts";
 import { GLOBAL_DB, LINK_KEYS_DB, OWNER_KEY } from "../workspace/hostlink/sign-out.ts";
 import { SIGNED_IN_KEY } from "../workspace/signed-in.ts";
 
@@ -36,12 +37,13 @@ window.dlg = () => document.querySelector("dialog.sbacct-dlg[open]");
 window.button = (t) => [...document.querySelectorAll("button")].find((b) => b.textContent === t && b.getClientRects().length);
 window.ready = true;</script></body></html>`;
 
-let me = "acct-1", offered = true, answer = null, got = [], asked = [], drop = false, page = null;
+let me = "acct-1", offered = true, answer = null, got = [], outs = 0, stuck = false, asked = [], drop = false, page = null;
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
   const u = new URL(r.url);
   got.push(J([r.url, [...r.headers], await r.clone().text()]));
   if (u.pathname === "/e.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
   if (u.pathname === "/api/share/me") return me ? Response.json({ account_id: me, name: "Ada", email: "ada@example.org", ...(offered ? { delete_account: true } : {}) }) : Response.json({ error: "sign in first" }, { status: 401 });
+  if (u.pathname === "/auth/logout") { outs++; if (stuck === "silent") return new Promise(() => {}); if (stuck) return Response.json({ error: "x" }, { status: 503 }); me = null; return Response.json({ ok: true }); }
   if (u.pathname === W.DELETE_URL) {
     asked.push({ method: r.method, body: await r.json() });
     if (drop) return new Response("<h1>gateway</h1>", { status: 502 });
@@ -241,6 +243,63 @@ try {
   // (what hosts have already isn't asked about)
   await open(); await note(true); await answers(false); await dialog(); await type(W.PHRASE); await press();
   ok(await says(W.DONE) && (await P.ev(`T.asked.length`)) === 0 && (await noted()) === null, "notes that a host has: nothing is asked", await P.ev(`T.asked`));
+
+  // ---- another account signs in where keys of private links are left: asked before they go, and either answer is the person's
+  const ASK = `[...document.querySelectorAll("dialog.sbacct-out[open]")].find((d) => d.innerText.includes(${J(OTHERS_KEYS)}))`;
+  const keysHere = () => P.ev(`new Promise((y) => { const q = indexedDB.open(${J(LINK_KEYS_DB)}, 1); q.onupgradeneeded = () => q.result.createObjectStore("links", { keyPath: ["account", "attempt"] }); q.onsuccess = () => { const r = q.result.transaction("links").objectStore("links").getAll(); r.onsuccess = () => { q.result.close(); y(r.result.map((x) => x.account + " " + x.attempt)); }; }; })`);
+  const comes = async (id) => { me = id; await P.send("Page.navigate", { url: `${site}/agents/?as=${id}-${++n}` }); await P.until(`window.ready === true && location.search === "?as=${id}-${n}"`, 10000); };
+  const pick = (t) => P.ev(`([...${ASK}.querySelectorAll("button")].find((b) => b.textContent === ${J(t)}).click(), true)`), asks = () => P.until(`!!${ASK}`, 8000).then(() => true, () => false);
+  let n = 0;
+  await comes("acct-1"); await keep([linkRow(1), linkRow(2, { id: undefined })]);
+  await comes("acct-1"); await new Promise((r) => setTimeout(r, 1000));
+  ok(!(await P.ev(`!!${ASK}`)) && (await keysHere()).length === 2, "the same account again: nothing is asked, its keys stay");
+  await comes("acct-2");
+  const asking = await asks(), words = asking && (await P.ev(`({ text: ${ASK}.innerText, focus: document.activeElement?.textContent, buttons: [...${ASK}.querySelectorAll("button")].map((b) => b.textContent) })`));
+  ok(asking && !/Link 1|acct|ada@|KEY|\d/.test(words.text) && J(words.buttons) === J(["Go back", "Go on"]) && words.focus === "Go back" && (await keysHere()).length === 2, "another account: asked, naming nobody and no link, and no key has gone", { asking, words, keys: await keysHere() });
+  await shot("others-keys");
+  await P.ev(`(${ASK}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+  ok(await P.ev(`!!${ASK}`), "Escape doesn't answer it");
+  stuck = true; await pick("Go back");
+  await P.until(`/Couldn't sign out/.test(${ASK}?.innerText ?? "")`, 5000).catch(() => {});
+  ok((await P.ev(`${ASK}.innerText`)).includes("Couldn't sign out") && (await keysHere()).length === 2, "Go back, and the site doesn't answer: said, still asked, the keys are here");
+  stuck = false; await P.ev(`(window.ready = false, true)`); await pick("Go back");
+  await P.until(`window.ready === true && !!document.querySelector("a.sbacct-in")`, 10000);
+  ok(me === null && outs === 2 && (await keysHere()).length === 2, "Go back: signed out again, and every key is still here", { me, outs, keys: await keysHere() });
+  await comes("acct-1"); await new Promise((r) => setTimeout(r, 1000));
+  ok(!(await P.ev(`!!${ASK}`)) && (await keysHere()).length === 2, "…the first account back: its keys are here, and nothing is asked");
+  await keep([linkRow(1), linkRow(2, { id: undefined }), linkRow(3, { account: "acct-0" }), linkRow(4, { account: "acct-2" }), linkRow(5, { account: "acct-3" })]);
+  await comes("acct-2"); await asks(); await pick("Go on");
+  await P.until(`!${ASK}`, 8000).catch(() => {});
+  ok(J(await keysHere()) === J(["acct-2 a4"]) && me === "acct-2", "Go on: every other account's keys go, this one's stay", await keysHere());
+  // (Go back fails once, and by then a third account is signed in, from another tab: it isn't the one that is signed out)
+  await keep([linkRow(1), linkRow(4, { account: "acct-2" })]);
+  await comes("acct-2"); await asks(); stuck = true; await pick("Go back");
+  await P.until(`/Couldn't sign out/.test(${ASK}?.innerText ?? "")`, 5000).catch(() => {});
+  stuck = false; const was = outs; me = "acct-3";
+  await P.ev(`(async () => { const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sagebrush-account\\nacct-3")))].map((x) => x.toString(16).padStart(2, "0")).join(""); localStorage.setItem(${J(OWNER_KEY)}, "acct-3"); localStorage.setItem(${J(SIGNED_IN_KEY)}, hash); window.ready = false; return true; })()`);
+  await pick("Go back"); await P.until(`window.ready === true`, 10000).catch(() => {});
+  ok(outs === was && me === "acct-3" && (await keysHere()).length === 2, "Go back once a third account is signed in: that one isn't signed out, and every key is here", { outs: outs - was, me, keys: await keysHere() });
+  // (the site gives no answer at all: the wait has an end, and it can be pressed again)
+  await comes("acct-2"); await asks(); stuck = "silent"; await pick("Go back");
+  await P.until(`/Couldn't sign out/.test(${ASK}?.innerText ?? "")`, 15000).catch(() => {});
+  ok((await P.ev(`/Couldn't sign out/.test(${ASK}?.innerText ?? "") && ![...${ASK}.querySelectorAll("button")].some((b) => b.disabled)`)) && (await keysHere()).length === 2, "Go back, and no answer ever comes: said after a while, and it can be tried again");
+  stuck = false;
+
+  // ---- an account is deleted where another one's keys are, and nobody could be asked: the browser couldn't read them as it signed in
+  const unread = `IDBFactory.prototype.open = new Proxy(IDBFactory.prototype.open, { apply(f, me, a) { if (a[0] === ${J(LINK_KEYS_DB)} && !window.reads) throw new Error("no storage now"); return Reflect.apply(f, me, a); } });`;
+  await keep([linkRow(1), linkRow(4, { account: "acct-2" })]);
+  const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: unread });
+  await comes("acct-2"); await new Promise((r) => setTimeout(r, 1000));
+  ok(!(await P.ev(`!!${ASK}`)), "(the keys can't be read as another account signs in: nothing is asked)");
+  await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  await P.ev(`(window.reads = true)`); answer = null; await answers(true); await dialog(); await type(W.PHRASE); await press();
+  ok((await says(W.DONE)) && J(await keysHere()) === J(["acct-1 a1"]), "it's deleted: its own keys go with its links, the other account's stay", await keysHere());
+  await P.ev(`(window.ready = false, button("Done").click(), true)`); await P.until(`window.ready === true && !!document.querySelector("a.sbacct-in")`, 10000);
+  await new Promise((r) => setTimeout(r, 1000));
+  ok(J(await keysHere()) === J(["acct-1 a1"]), "…also once the page has loaded again, signed out", await keysHere());
+  await comes("acct-1"); await new Promise((r) => setTimeout(r, 1000));
+  ok(!(await P.ev(`!!${ASK}`)) && J(await keysHere()) === J(["acct-1 a1"]), "…and that account finds its key here when it signs in again", await keysHere());
+  await P.ev(`new Promise((y) => { const q = indexedDB.deleteDatabase(${J(LINK_KEYS_DB)}); q.onsuccess = q.onerror = () => y(true); })`);
 
   // ---- a phone
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });

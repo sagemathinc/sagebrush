@@ -224,7 +224,9 @@ export const OWNER_KEY = "sb-hosts-owner";
 /** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of, gone}, when, the account these
  *  hosts were of ("" if not known), and that what it deletes is known to be gone. */
 export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
-type Leaving = { at: number; of: string; gone?: true };
+type Leaving = { at: number; of: string; gone?: true; keep?: true };
+/** Whether a sign-out that has begun takes the private links' keys: only one that asked the person about them (`keep`: it didn't). */
+const takesKeys = (p: Leaving | null): boolean => !!p && !p.keep;
 /** Set as an account is first seen signed in here with none known before: what the global copy (GLOBAL_DB) has from this
  *  browser was written while nobody was signed in. Whose it is the person says first (agents/page/global-whose.ts); until
  *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. Or OF and an
@@ -252,7 +254,7 @@ export const HOSTS_FORGOTTEN = "sb-hosts-forgotten";
 export type Whose = "in" | "out" | "none" | "unsure";
 /** The site's answer about who is signed in (../account.ts). */
 export type Answer = { state: "none" | "out" } | { state: "in"; id: string };
-type Links = { open: Set<() => void>; undo: (() => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
+type Links = { open: Set<() => void>; undo: ((over: boolean) => unknown)[]; undoNow: (() => unknown)[]; epoch: number; listening: boolean; chan?: BroadcastChannel;
   /** whose hosts these are, asked or known; still being asked; the last answer, till hosts are forgotten; the account this tab knows itself to be; the storage's owner as the page loaded */
   owner?: Promise<Whose>; asking?: boolean; whose?: Whose; me?: string; loaded?: string;
   /** who the site last said is signed in, also while the hosts here can't be made theirs yet (the old key's deletion) */
@@ -263,6 +265,8 @@ type Links = { open: Set<() => void>; undo: (() => unknown)[]; undoNow: (() => u
   words: string[];
   /** how many sign-outs are known to be over (settled, signedOut) */
   outs: number;
+  /** how many of the epochs were sign-outs */
+  ended?: number;
   /** how many times this page was left */
   left?: number;
   /** who this tab last kept as the hosts' owner, or found kept, and when */
@@ -283,17 +287,21 @@ export function trackLink(close: () => void): () => void {
 /** This tab wrote a host record, or made a device key: `undo` takes back that write, and no other, when another tab's
  *  sign-out is heard, for the write may have come after that tab forgot everything. (A tab that was asleep hears it
  *  late, when this browser may have paired anew: what's been kept since stays.) A moment later, as it may look at this
- *  tab's view of the storage; `now`: it doesn't, so at once. */
-export function undoOnForget(undo: () => unknown, now = false): void { (now ? links.undoNow : links.undo).push(undo); }
+ *  tab's view of the storage; `now`: it doesn't, so at once.
+ *  `undo` is told whether it's a sign-out (`over`), or that another account is signed in now. */
+export function undoOnForget(undo: (over: boolean) => unknown, now = false): void { (now ? links.undoNow : links.undo).push(undo as () => unknown); }
 
 /** Bumped by every forget: a connection still getting ready (no socket yet, so not tracked) opens none, and a pairing
  *  under way keeps nothing. */
 export const linkEpoch = (): number => links.epoch;
+/** How many of them were sign-outs, not another account signed in. */
+export const signOutsHere = (): number => links.ended ?? 0;
 
 /** Close every host connection in this tab: its own sign-out, or (`heard`) another tab's, when this tab's own late
  *  writes are taken back too. */
 function dropLinks(heard = false, why: "signed out" | "taken over" | "other" = "signed out") {
   links.epoch++;
+  if (why === "signed out") links.ended = (links.ended ?? 0) + 1;
   links.whose = undefined;
   // (what this tab knew of who is signed in may be over: asked again at the next use)
   if (why !== "other") { links.me = links.said = undefined; if (!links.asking) links.owner = undefined; }
@@ -301,7 +309,7 @@ function dropLinks(heard = false, why: "signed out" | "taken over" | "other" = "
   //  the sign-out before its own view of the storage has: a list written from the old view would bring records back)
   const undo = links.undo.splice(0).reverse(), now = links.undoNow.splice(0);
   if (heard) for (const f of now) { try { f(); } catch {} }
-  if (heard && undo.length) setTimeout(() => { for (const f of undo) { try { f(); } catch {} } }, 1000);
+  if (heard && undo.length) setTimeout(() => { for (const f of undo) { try { f(why === "signed out"); } catch {} } }, 1000);
   const all = [...links.open];
   links.open.clear();
   for (const close of all) { try { close(); } catch {} }
@@ -472,8 +480,10 @@ const keepOnlyHere = async (turn: AbortSignal): Promise<boolean> => (await throu
 
 /** The keys, the copies of the chats, of the hosts' files and of the global records, what opens the folders saved in Cloud, and the private links' keys: true
  *  when all are known to be gone (`sure`, as for deleteDb). Records whose they are the person hasn't said yet stay, but at a sign-out,
- *  which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(HOST_COPIES_DB, sure), deleteDb(LINK_KEYS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+ *  which has asked about them.
+ *  `keys`: the private links' too. Only a sign-out that has said so takes them: not another account's sign-in, nor an account's
+ *  deletion (they may be somebody else's), for nobody can bring a key back (account.ts: othersKeys, forgetDeleted). */
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null, keys = true) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), deleteDb(HOST_COPIES_DB, sure), !keys || deleteDb(LINK_KEYS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
@@ -512,18 +522,20 @@ function tell(word: string) {
  * `ask` asks the site to sign out: at once, not after the key's deletion, which a browser's storage can leave unanswered.
  * Once that has ended, well or not, `read` asks it who is signed in now: that says what becomes of what was kept and
  * paired here meanwhile (at the top).
+ * `keysToo`: false where the person wasn't asked about the private links' keys: they all stay, also as it's gone on with later.
  */
-export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Promise<Answer>): Promise<void> {
-  const from = Date.now(), before = leaving();
-  if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "" })); } catch {}
+export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Promise<Answer>, keysToo = true): Promise<void> {
+  // (one that did ask, and isn't over, goes on as it was answered)
+  const from = Date.now(), before = leaving(), keep = !keysToo && !takesKeys(before);
+  if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "", ...(keep ? { keep } : {}) })); } catch {}
   forgetNow();
-  const gone = deleteAll();
+  const gone = deleteAll(undefined, undefined, !keep);
   void gone.then((sure) => { const p = leaving(); if (sure && p?.at === from) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ ...p, gone: true })); } catch {} });
   if (ask) {
     try { await ask(); } catch {}
     for (let i = 0; read && i < 4; i++) {
       const at = stamp(), a = await read().catch((): Answer => ({ state: "none" })), p = leaving();
-      if (a.state === "out" && (await settled(at, from)) === "changed") continue;
+      if (a.state === "out" && (await settled(at, from, keep)) === "changed") continue;
       // (the same person: this sign-out is over, not one begun since in another tab. Somebody else: ownerSeen's)
       if (a.state === "in" && p?.at === from && p.of === a.id) stay();
       break;
@@ -543,7 +555,7 @@ const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 /** The site says, asked at `at`, that nobody is signed in, and a sign-out had begun (here, at `from`; else in another tab
  *  or a page before): all that is here goes, and the sign-out is over once the keys are known to be gone. As ownerSeen:
  *  false when they aren't, "changed" when the answer is out of date. */
-const settled = (at: string, from?: number) => inTurn<boolean | "changed">(async (mine, turn) => {
+const settled = (at: string, from?: number, keep = false) => inTurn<boolean | "changed">(async (mine, turn) => {
   if (stamp() !== at) return "changed";
   const p = leaving(), was = ownerNow();
   // (its own deletion was done, and nobody has been seen signed in since, or somebody who hasn't said yet whose it is: what's
@@ -556,10 +568,10 @@ const settled = (at: string, from?: number) => inTurn<boolean | "changed">(async
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
     // (from here on nobody's, till the keys are gone)
-    if (!p) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: was })); } catch {}
+    if (!p) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: was, ...(keep ? { keep } : {}) })); } catch {}
     if (was !== null || hostsHere()) forgetNow(from === undefined ? "" : undefined);
     const now = stamp();
-    if (!(await deleteAll(true, lost || undefined))) return false;
+    if (!(await deleteAll(true, lost || undefined, p ? takesKeys(p) : !keep))) return false;
     if (!mine() || stamp() !== now) return "changed";
     stay();
   }
@@ -644,7 +656,7 @@ const ownerSeen = (id: string, at: string) => inTurn<boolean | "changed">(async 
   if (other) {
     forgetNow(id);
     const now = stamp();
-    if (!(await deleteAll(true, lost || undefined))) return false;
+    if (!(await deleteAll(true, lost || undefined, takesKeys(p)))) return false;
     if (!mine() || stamp() !== now) return "changed";
   }
   // (what waits for one account goes as another one is here)
@@ -691,7 +703,7 @@ export const ownerLeft = (): Promise<boolean> => inTurn<boolean>(async (mine, tu
     } else if (copyOf() === was) copySettled();
   }
   forgetNow("");
-  if (!(await deleteAll(true, copyWaits())) || !mine() || ownerNow() !== was) return false;
+  if (!(await deleteAll(true, copyWaits(), takesKeys(leaving()))) || !mine() || ownerNow() !== was) return false;
   try { localStorage.removeItem(OWNER_KEY); } catch {}
   links.whose = whose;
   return true;
