@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 const here = new URL(".", import.meta.url).pathname;
-const { AUTORUN, BAR_TEXT, MODES, MODE_TITLE, LANG_NAME, REACTIVE_ABOUT } = await import(join(here, "notebook-bar.ts"));
+const { languageQuestion, AUTORUN, BAR_TEXT, MODES, MODE_TITLE, LANG_NAME, REACTIVE_ABOUT } = await import(join(here, "notebook-bar.ts"));
 const html = readFileSync(join(here, "index.html"), "utf8");
 let failures = 0, passes = 0;
 const ok = (c, msg, d) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && d !== undefined ? "  " + JSON.stringify(d).slice(0, 400) : "")); if (c) passes++; else failures++; };
@@ -39,5 +39,10 @@ ok(about.includes(`>${REACTIVE_ABOUT.title}<`) && REACTIVE_ABOUT.paras.every((p)
 const chrome = readFileSync(join(here, "agents", "notebook-chrome.ts"), "utf8");
 ok(/notebookBar\(/.test(chrome) && /reactiveControls\(\{/.test(chrome) && /runOrStop\(/.test(chrome) && /mayChangeLanguage\(/.test(chrome) && /mountDocSearch\(\{/.test(chrome) && /fitBar\(bar/.test(chrome) && /renderFileMenu\(/.test(chrome), "the Agents page's notebooks wire the toolbar with the module's (and the File menu's renderFileMenu)");
 ok(/consolePanel\(\{/.test(chrome) && /shellTerminal\(\{/.test(chrome), "…and open the notebook page's Console and Terminal (web/notebook-console.ts, web/shell/open-shell.ts)");
+// (the question on changing the language: it doesn't say that Python code won't run in Sage)
+const q = (a, b) => languageQuestion(a, b, (m) => (m === "cpython" ? "python" : m === "octave" ? "matlab" : m));
+ok(/Most Python code runs in Sage too/.test(q("python", "sage")) && q("cpython", "sage").endsWith(q("python", "sage").split("\n\n")[1]) && !/won't run/.test(q("python", "sage") + q("sage", "python")) && /won't run as MATLAB until it is rewritten/.test(q("python", "matlab")), "the question on changing the language says what happens to the code", [q("python", "sage"), q("sage", "python"), q("python", "matlab")]);
+ok(/from MATLAB \(GNU Octave\) to Python\?/.test(q("octave", "python")), "\u2026and names each language as the menu does, Octave too", q("octave", "python"));
+ok(/confirm\(languageQuestion\(/.test(html), "\u2026and the page asks the module's");
 console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
 process.exit(failures ? 1 : 0);
