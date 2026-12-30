@@ -146,9 +146,9 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-home", await seen(first1, 8000), "the Home key, too", await ev(`${log}.scrollTop`));
   await ev(`(document.querySelector("#past-jump button").click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
   // (gone somewhere else while the beginning is on its way: it stays there, whenever that comes)
-  const slow = async (go) => {
+  const slow = async (go, up = 600) => {
     await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000); await sleep(300);
-    await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop -= 600, true)`); await until(`${START}.getClientRects().length === 1`, 4000); await sleep(200);
+    await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop -= ${up}, true)`); await until(`${START}.getClientRects().length === 1`, 4000); await sleep(200);
     let free, came = 0; const held = new Promise((r) => (free = r)), n = calls.length; at["chat.events"] = (p) => { if (p.after === 0) { came++; return held; } };
     await K.press(START); for (let i = 0; i < 40 && !came; i++) await sleep(50);
     await go(); const on = !(await ev(`${START}.disabled`)), x = await places(); free(); delete at["chat.events"]; await sleep(1200);
@@ -156,6 +156,10 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   };
   const s1 = await slow(async () => { await K.press(`document.querySelector("#to-end")`); await until(atEnd, 3000); });
   ok("LO-start-latest", s1.came === 1 && s1.on && s1.stayed && !s1.past && await ev(atEnd), "To the latest message pressed before the beginning has come: at the end, and it stays there", s1);
+  const s3 = await slow(async () => { await sleep(200); await ev(`(${log}.scrollTop = ${log}.scrollHeight, true)`); await until(atEnd, 3000); await sleep(200); }, 60);
+  ok("LO-start-end", s3.came === 1 && s3.on && s3.stayed && !s3.past && await ev(atEnd), "…scrolled back to the very end meanwhile, from a few lines above it: it stays there", s3);
+  const s4 = await slow(async () => { await sleep(200); }, 60);
+  ok("LO-start-few", s4.came === 1 && !s4.on && s4.past && (await answers())[0] === 1, "…nothing done meanwhile, from there: the first message", s4);
   const s2 = await slow(async () => { await pick(SMALL); await sleep(300); await pick(LONG); await until(`!!document.querySelector("#log .turn")`, 5000); await sleep(500); });
   ok("LO-start-back-again", s2.came === 1 && s2.on && s2.stayed && !s2.past, "…another chat looked at meanwhile, and this one again: where it was left", s2);
   // (its host doesn't answer: said, and the chat stays)

@@ -19,7 +19,7 @@ import type { SearchOptions } from "../../workspace/agent-chat/search";
 import type { FarHit, WholeChat } from "../chat-search-ui";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { drawnThread, drawTurnAnew, isAbove, renderAll, renderThread, renderedNode, scrollToEnd, toTop } from "./render";
+import { drawnThread, drawTurnAnew, inEnd, isAbove, renderAll, renderThread, renderedNode, scrollToEnd, toTop } from "./render";
 import { holds } from "./read-place";
 import { state } from "./session";
 import { uiNext } from "./ui-flag";
@@ -343,14 +343,17 @@ export function hostPast(g: PastGlue) {
   }
 
   /** The chat whose first messages are on their way; gone somewhere else meanwhile, the person stays there (elseNow). */
-  let first: { chat: string } | null = null;
+  let first: { chat: string; /** not at the chat's very end since */ off: boolean } | null = null;
   const elseNow = () => { if (first) { first = null; $<HTMLButtonElement>("#to-start").disabled = false; } };
+  /** Scrolled back to the very end, from however little above it: that's somewhere else too. */
+  const back = () => { if (!first) return; if (!inEnd(log())) first.off = true; else if (first.off) elseNow(); };
   /** The chat's first messages, without what's between. */
   async function start() {
     if (first) return;
-    const chat = state.current, was = shown(), mine = (first = { chat }), end = nearEnd();
+    const chat = state.current, was = shown(), mine = (first = { chat, off: !inEnd(log()) }), end = nearEnd();
     $<HTMLButtonElement>("#to-start").disabled = true;
     const n = await around(chat, 1);
+    back();
     if (first !== mine) return;
     elseNow();
     if (state.current !== chat || shown() !== was || stays(chat) || (!end && nearEnd())) return;
@@ -467,7 +470,7 @@ export function hostPast(g: PastGlue) {
     hooks.threadRender.push(() => { if (first && (first.chat !== state.current || stays(first.chat))) elseNow(); if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
     hooks.toStart.push(() => { const v = shown(); if (stays(state.current) || (v ? !v.from : !g.part(state.current))) return false; void start(); return true; });
     hooks.sent.push(() => void latest());
-    hooks.start.push(() => { $("#to-end").addEventListener("click", elseNow); log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
+    hooks.start.push(() => { $("#to-end").addEventListener("click", elseNow); log().addEventListener("scroll", () => { back(); look(); }, { passive: true }); addEventListener("resize", look); });
   }
 
   return {
