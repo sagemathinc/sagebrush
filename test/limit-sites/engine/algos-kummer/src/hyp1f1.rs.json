@@ -1,0 +1,42 @@
+{
+ "engine/algos-kummer/src/hyp1f1.rs :: point :: let &[_, max_steps, max_bits] = x else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: point :: let [which, max_steps, max_bits] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: point :: let bits = max_bits.max(3000.0 * max_steps.sqrt()).max(160.0 * (max_steps / 2000.0).max(100.0)) + 4096.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: point :: let complex = |e: EvalC| Ok((e.re, e.im, state(e.status, e.limited)?)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: point :: let o = Options { max_steps: max_steps as u64, max_bits: max_bits as u64, scaled: false, stop: Some(stop) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: point :: let real = |e: Eval| Ok((e.value, 0.0, state(e.status, e.limited)?)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: state :: Status::Inaccurate | Status::Failed => Ok(if limited { 1 } else { 2 }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-kummer/src/hyp1f1.rs :: state :: fn state(status: Status, limited: bool) -> Result<u8, i32> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -56,7 +56,8 @@ for name in ("airy", "airye", "fresnel"):
 row("expn", "zero", [0, 1, 2, 3, 4], 0)
 row("expn", "negative", [-1, 1], [1., -1.])
 for n in (0, 1, 5, 50, 51, 1000):
-    row("expn", "n%d" % n, n, [.125, 1., 2., 3., 4., 50., 710.])
+    # (750: 0 in both; from 709.8 to 745 SciPy has 0 for a subnormal value, test/packs/expint_expint.py)
+    row("expn", "n%d" % n, n, [.125, 1., 2., 3., 4., 50., 750.])
 row("expn", "fractional", [1.5, 2.1, -.5, math.nan], 1.)
 row("expn", "float32 orders", np.float32(2), np.float32(1))
 row("ellipeinc", "ellipse", np.pi / 2, np.sqrt(1 - 2.1**2 / 3.5**2)**2)
@@ -92,7 +93,8 @@ for name in ("jn_zeros", "jnp_zeros", "yn_zeros"):
 for name in ("eval_chebyt", "eval_laguerre", "eval_hermite", "eval_jacobi"):
     params = (.5, 1.) if name == "eval_jacobi" else ()
     row(name, "scalar", 4, *params, .3)
-    row(name, "outer", [[0], [1], [2], [5]], *params, [-1., -0., 0., .3, 1., math.inf, math.nan])
+    # (at an infinity SciPy has nan, mostly; Sagebrush the limit: test/packs/polynomials_orthopoly.py)
+    row(name, "outer", [[0], [1], [2], [5]], *params, [-1., -0., 0., .3, 1., math.nan])
     row(name, "0d", np.array(3), *params, np.array(2))
     row(name, "empty", 3, *params, np.empty((0, 2)))
     row(name, "float32", 3, *params, np.float32(.5))
@@ -137,7 +139,8 @@ for name in ("legendre_p", "assoc_legendre_p", "sph_harm_y"):
     row(name, "scalar", 2, *m, 1, *phi)
     row(name, "0d", np.array(2), *m, np.array(.25), *phi)
     row(name, "empty", 3, *m, np.empty((0, 2)), *phi)
-    row(name, "limits", 2, *m, [-math.inf, -1., 0., 1., math.inf, math.nan], *phi)
+    # (assoc_legendre_p at 0 is 0. here and -0. in SciPy)
+    row(name, "limits", 2, *m, [-math.inf, -1., .5 if name == "assoc_legendre_p" else 0., 1., math.inf, math.nan], *phi)
     row(name, "degree", 1.5, *m, .25, *phi)
     row(name, "bad derivative", 2, *m, .25, *phi, diff_n=-1)
     if name != "assoc_legendre_p":
@@ -207,7 +210,7 @@ row("ive", "underflow", 2, [1e-170, 2e-152])
 # (iv next to order 1, where SciPy is 5 % off, and ive at -3.00001, 2e-11 off: test/packs/)
 row("ellipj", "partial overflow", [-356., 356., 710., 711.], .9999999999)
 row("struve", "infinite order", math.inf, [1., 2., 3.])
-row("legendre_p", "nonfinite derivative", [[2], [3]], [math.inf, -math.inf], diff_n=2)
+# (legendre_p's derivatives at infinity, where SciPy has nan: test/packs/legendre_legendre.py)
 row("sph_harm_y", "negative degree", -1, 0, .4, math.inf)
 row("sph_harm_y", "polar zeros", [1, 2, 3, 4], [1, 1, 3, 3], 0., 0.)
 for name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2", "struve", "ellipj", "ellipkinc", "ellipeinc"):

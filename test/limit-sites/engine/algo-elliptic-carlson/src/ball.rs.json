@@ -1,0 +1,112 @@
+{
+ "engine/algo-elliptic-carlson/src/ball.rs ::  :: const EXP_LIMIT: i64 = 1 << 30; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs ::  :: pub const PREC_MAX: u64 = (1 << 31) - 2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt :: if p >= cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt :: let mut p = start.min(cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt :: p = (2 * p).min(cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt :: pub(crate) fn adapt<T: Accuracy>(want: u64, start: u64, cap: u64, f: &dyn Fn(u64) -> R<T>) -> R<T> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt_c :: fn adapt_c(want: u64, start: u64, cap: u64, small: &dyn Fn() -> Mag, f: &dyn Fn(u64) -> R<CBall>) -> R<CBall> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt_c :: if p >= cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt_c :: if s.is_zero() || p.saturating_add(more) > cap + 64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt_c :: let mut next = start.min(cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: adapt_c :: next = next.min(cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: cap :: pub(crate) fn cap(prec: u64) -> u64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: cap_c :: if v.iter().all(|z| exact(z)) { cap(prec) } else { 2 * start(prec) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: check_ball :: let far = |t: i64| t.unsigned_abs() > EXP_LIMIT as u64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: check_prec :: if (2..=PREC_MAX).contains(&prec) { Ok(()) } else { Err(Error::Range) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rc_once :: at_ends(&[x, y], &|v| adapt(prec, start(prec), cap(prec), &|p| rc_at(&v[0], &v[1], p))) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rc_once :: return adapt(prec, start(prec), cap(prec), &|p| rc_pv_at(x, &q, p)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rd_once :: at_ends(&[x, y, z], &|v| adapt(prec, start(prec), cap(prec), &|p| rd_at([&v[0], &v[1], &v[2]], p))) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rf_once :: at_ends(&[x, y, z], &|v| adapt(prec, start(prec), cap(prec), &|p| rf_at([&v[0], &v[1], &v[2]], p))) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rg_once :: adapt(prec, start(prec), cap(prec), &|p| rg_at(a, c, b, p)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rj_once :: at_ends(&[x, y, z, p], &|v| adapt(prec, start(prec), cap(prec), &|w| rj_at([&v[0], &v[1], &v[2]], &v[3], w))) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/src/ball.rs :: rj_once :: let c = if [x, y, z, p].iter().all(|b| b.is_exact()) { cap(prec) } else { 2 * start(prec) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

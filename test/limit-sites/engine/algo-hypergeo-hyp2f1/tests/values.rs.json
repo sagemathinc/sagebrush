@@ -1,0 +1,17 @@
+{
+ "engine/algo-hypergeo-hyp2f1/tests/values.rs :: corners :: let o = Options { max_work: 400_000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/values.rs :: not_met_is_reported :: let o = Options { max_terms: 100, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/values.rs :: not_met_is_reported :: let v = real_with(-300., 301., 1., z, &Options { max_bits: bits, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
