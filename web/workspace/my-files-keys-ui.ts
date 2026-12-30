@@ -247,6 +247,7 @@ export class KeysUI {
     if (v.state === "other-sync") return say("other", !v.other?.on ? "This browser has files of an earlier sync." : v.other.otherAccount ? "This browser's files are synced with another account, and only while it is signed in." : "This browser's files are synced by the notebook page.", act("Use My files here instead…", () => void this.useHere()));
     const d = this.keys.current;
     if (!d) return null;
+    if (this.keys.unfinished && this.keys.ofCode) return say("unfinished", this.keys.unfinished === "sign_in" ? "Sign in again to finish replacing your recovery code." : "Replacing your recovery code isn't finished yet.", act(this.keys.unfinished === "sign_in" ? "Finish" : "Try again", () => void this.finish()));
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
@@ -647,7 +648,7 @@ export class KeysUI {
     addEventListener("beforeunload", stay);
     try {
       const now = () => b.signedIn("Finishing…", async () => {
-        await this.keys.finish();
+        await this.keys.finish(true);
         if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
       });
       const waits = () => !!this.keys.unfinished && this.keys.unfinished !== "unseen";
@@ -914,7 +915,7 @@ export class KeysUI {
   }
   /** Done here and now, if the sign-in is all it waits for. */
   private finish(): Promise<void> {
-    return this.flow("Finish removing a browser", async (b) => {
+    return this.flow(this.keys.ofCode ? "Finish replacing your recovery code" : "Finish removing a browser", async (b) => {
       await b.signedIn("Finishing…", async () => {
         await this.keys.finish();
         if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
@@ -982,8 +983,22 @@ export class KeysUI {
     }
     this.code = left.length ? await rc.status() : null;
     await this.codeSaved(d);
-    b.name("New recovery code");
-    await b.ask([p(this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : "Your new code works now. The old one opens nothing any more.")], [{ label: "Done", primary: true }]);
+    // (the code is in use whatever comes of this, which Files goes on asking for)
+    for (;;) {
+      try {
+        await b.signedIn("Putting it in use…", async () => {
+          await this.keys.finish(true);
+          if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
+        });
+      } catch (e) {
+        if (b.over || b.closed) throw e;
+        if (codeOf(e) !== "cancelled") console.warn("my files: keys", e);
+      }
+      b.name("New recovery code");
+      const now = this.keys.unfinished, says = this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : now ? "Your new code works. The old one isn't fully out of use yet: Files says when it is." : "Your new code works now. The old one opens nothing any more.";
+      // (`unseen`: another browser has to do it)
+      if ((await b.ask([p(says)], now && now !== "unseen" ? [{ label: "Done" }, { label: "Finish", primary: true }] : [{ label: "Done", primary: true }])) !== "Finish") return;
+    }
   }
 
   /** This browser was removed: what became of what it had. */
