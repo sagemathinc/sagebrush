@@ -11,6 +11,10 @@ import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2), native = args.includes("--native");
 const exe = resolve(args.find((a) => !a.startsWith("--")) ?? fileURLToPath(new URL("../build/cli/pyjs-bun", import.meta.url)));
+if (!existsSync(exe) && args.every((a) => a.startsWith("--"))) {
+  console.log("not run: no program is made here (node scripts/build-cli.mjs --bun --addon=FILE makes one)");
+  process.exit(0);
+}
 const windows = process.platform === "win32";
 const dir = mkdtempSync(join(tmpdir(), "sb-exe-")), home = join(dir, "home");
 mkdirSync(home);

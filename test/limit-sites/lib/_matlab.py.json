@@ -24,6 +24,11 @@
   "owner": "matlab",
   "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
  },
+ "lib/_matlab.py ::  :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing: a JavaScript engine that keeps no NaN's sign answers np.signbit(nan) with this error, and signs are then read with NaN counted as positive"
+ },
  "lib/_matlab.py ::  :: for _n in (\"blkdiag\", \"condest\", \"normest\", \"nzmax\", \"spalloc\", \"sparse\", \"spdiags\", \"speye\", \"spfun\", \"spones\", \"sprand\", #0": {
   "class": "none",
   "owner": "MATLAB front end",

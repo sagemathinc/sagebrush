@@ -64,6 +64,11 @@
   "owner": "python",
   "reason": "Firefox's own limit: it keeps the innermost 128 JavaScript frames of a stack whatever Error.stackTraceLimit says. No limit of ours; a traceback that misses frames says so"
  },
+ "src/runtime/index.ts :: from :: captureLimit: Infinity, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
  "src/runtime/index.ts :: interrupted :: if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError); #0": {
   "class": "none",
   "owner": "Python standard library",
@@ -88,11 +93,6 @@
   "class": "none",
   "owner": "Python runtime",
   "reason": "builtins.__build_class__ called directly (not by a class statement) is refused: a Sagebrush gap in a rarely used entry point, not a size or resource limit"
- },
- "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
  },
  "src/runtime/index.ts :: refuse :: if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`); #0": {
   "class": "coverage",
