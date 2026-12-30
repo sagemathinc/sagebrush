@@ -64,21 +64,28 @@ const goLink = () => el("a", { className: "ht-go", target: "_blank", rel: "noope
 const keysAway = (box: HTMLElement, to: HTMLElement) => { if (matchMedia("(pointer: coarse)").matches && box.parentElement?.contains(document.activeElement)) to.focus({ preventScroll: true }); };
 /** The card for this program's sign-in, or null where it has none. */
 export const cardFor = (agent: string, give: (code: string) => string): SignInCard | null => (agent === "claude" ? signInCard("Claude Code", give) : agent === "codex" ? deviceCard("Codex") : null);
+const COPY = "1. Copy the code";
 /** Codex's: its code, with a button that copies it, and its link. That it's signed in the program finds by itself. */
 function deviceCard(agent: string): SignInCard {
   const code = el("code", { className: "ht-show" }), copy = el("button", { type: "button", className: "ht-give" }), link = goLink(), words = el("p", { className: "ht-hint" });
   words.setAttribute("role", "status");
   const box = el("div", { className: "ht-signin", hidden: true }, el("div", { className: "ht-code" }, code, copy), link, words);
-  copy.onclick = () => void navigator.clipboard.writeText(code.textContent!).then(() => { copy.textContent = "Copied"; }, () => { getSelection()?.selectAllChildren(code); words.textContent = "This browser didn't allow copying: the code is selected, copy it from here."; });
+  let hint = "";
+  copy.onclick = async () => {
+    copy.textContent = COPY; words.textContent = hint;
+    // (no clipboard at all where the page isn't on https)
+    try { await navigator.clipboard.writeText(code.textContent!); copy.textContent = "Copied"; }
+    catch { getSelection()?.selectAllChildren(code); words.textContent = "This browser didn't allow copying: the code is selected, copy it from here."; }
+  };
   return {
     box,
     read(out) {
       const its = deviceCode(out, CODE_SITES.codex);
       if (its) {
         const site = new URL(its.url).hostname;
-        code.textContent = its.code; copy.textContent = "1. Copy the code";
+        code.textContent = its.code; copy.textContent = COPY;
         link.href = its.url; link.textContent = `2. Open ${site}`;
-        words.textContent = `Sign in there and enter this code: ${agent} here then goes on by itself. If the code is refused, turn on device code sign-in in ChatGPT's settings, and try again.`;
+        words.textContent = hint = `Sign in there and enter this code: ${agent} here then goes on by itself. If the code is refused, turn on device code sign-in in ChatGPT's settings, and try again.`;
         box.hidden = false;
         keysAway(box, copy);
       }
