@@ -262,11 +262,14 @@ try {
       out.pinOnly = [await start(fake(404, {})), await start(fake(200, { account: e2eAccountOf(hash), entries: [] }))];
       await K.resetDevice(${acct});
       out.reset = [await start(fake(404, {})), await start(fake(200, { account: e2eAccountOf(hash), entries: [] }))];
+      out.held = [];
+      for (const json of [{ error: "not found", reason: "plaintext_log" }, { error: "not found" }]) for (const f of ["load", "standing", "create"]) out.held.push(await K.DeviceKeys[f](...(f === "create" ? ["x"] : []), e2eAccountOf(hash), async () => ({ status: 404, json })).then(() => "ok", (e) => e.code + " " + e.status));
       return out;
     })()`);
     ok(r.same && J(r.after) === J(["blocked:downgraded", "blocked:downgraded"]), "after genesis in this browser, the server answering 404 or an empty chain: no sync (blocked, never plain)", r);
     ok(J(r.pinOnly) === J(["blocked:downgraded", "blocked:downgraded"]), "with only the pin left (no device record), the same: blocked, never plain", r);
     ok(J(r.reset) === J(["blocked", "setup"]), "after Reset this device (no device, no pin): a 404, no sync on this site; an empty chain, an account to set up; never plain sync", r);
+    ok(J(r.held) === J([...Array(3).fill("plaintext_log 404"), ...Array(3).fill("server 404")]), "a 404 that says that the account has files in the notebook page's sync: told apart from a site without key chains, however it is asked", r.held);
     await putBack();
   }
 
@@ -645,6 +648,27 @@ try {
     })()`);
     ok(r.code === "no_crypto" && /update it/.test(r.message), "a browser below the floor: turning encryption on is refused, with what to do", r);
     ok(!r.posted && r.device === null && r.pin === null, "... and nothing was stored here or appended to the chain", r);
+  }
+  // (each of the floor's tests by itself: refused under its name, nothing appended, nothing left in this browser)
+  {
+    const r = await P.ev(`(async () => {
+      const acct = await idOf("ZOK"), S = crypto.subtle, out = {};
+      const flip = (method, alg) => { S[method] = async (...a) => { const out = await SubtleCrypto.prototype[method].apply(S, a); if ((a[0]?.name ?? a[0]) !== alg) return out; if (typeof out === "boolean") return false; new Uint8Array(out)[0] ^= 1; return out; }; return () => { delete S[method]; }; };
+      const lose = (alg) => { const real = IDBObjectStore.prototype.get, result = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "result");
+        IDBObjectStore.prototype.get = function (k) { const r = real.call(this, k); Object.defineProperty(r, "result", { get() { const v = result.get.call(r); return v?.privateKey?.algorithm.name === alg ? null : v; } }); return r; };
+        return () => { IDBObjectStore.prototype.get = real; }; };
+      const cases = { x25519: () => flip("deriveBits", "X25519"), ed25519: () => flip("verify", "Ed25519"), hkdf: () => flip("deriveBits", "HKDF"), hmac: () => flip("sign", "HMAC"), aesGcm: () => flip("encrypt", "AES-GCM"), ed25519Stored: () => lose("Ed25519"), x25519Stored: () => lose("X25519") };
+      const waiting = () => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = () => { const q = r.result.transaction("pending").objectStore("pending").count(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; });
+      const before = await waiting();
+      for (const [name, begin] of Object.entries(cases)) {
+        let posts = 0, got = null;
+        const t = transport("ZOK"), end = begin();
+        try { await K.DeviceKeys.create("z", acct, (m, ...a) => { if (m !== "GET") posts++; return t(m, ...a); }); } catch (e) { got = { code: e.code, tests: e.tests }; } finally { end(); }
+        out[name] = { ...got, posts, device: (await deviceOf(acct)) ?? null, pending: (await waiting()) - before, left: (await indexedDB.databases()).filter((d) => d.name.startsWith("sagebrush-e2e-try")).length };
+      }
+      return out;
+    })()`);
+    for (const [name, v] of Object.entries(r)) ok(v.code === "no_crypto" && J(v.tests) === J([name]) && v.posts === 0 && v.device === null && v.pending === 0 && v.left === 0, `turning encryption on in a browser that fails ${name}: refused under that name, nothing sent, nothing kept`, v);
   }
   // ---- the recovery seed is zeroed once its keys and code are made, on success and on a failed genesis (and the epoch
   // secret too, when genesis fails): every 32-byte buffer the CSPRNG filled during create is watched

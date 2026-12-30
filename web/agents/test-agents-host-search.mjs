@@ -227,9 +227,9 @@ try {
   ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
   await ev(`(document.querySelectorAll(".sb-cs-hit")[1].click(), true)`);
   ok("HS-opens-kept", await seen(`!window.__sbFind.search().open && window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked and the sidebar search closed", await ev(`window.__sbFind.state()`));
-  // Search again while offline. The chat is open now, so both tool outputs are searched too.
+  // Search again while offline: what's kept here. The two tool outputs are only on the host, as their rows weren't opened.
   await key("F", "KeyF", 70, 2 | 8);
-  const offline = await found("goalpost", `s.open && s.sources[1]?.status === "offline, 4 results kept here"`);
+  const offline = await found("goalpost", `s.open && s.sources[1]?.status === "offline, 2 results kept here"`);
   const keptRows = (await search()).rows;
   const scopes = await ev(`[...document.querySelector(".sb-cs select").options].map((x) => x.text)`);
   ok("HS-scopes", scopes.join() === "All chats,In this browser,On lab box", "the host is a place to search by itself", scopes);
@@ -239,8 +239,8 @@ try {
   const back = await found("goalpost", `s.groups.length === 2 && s.sources[1].hits === 5 && !s.sources[1].status.includes("offline")`);
   const joined = await search();
   const asked = calls.slice(before).some(([name, raw]) => name === "chat.search" && raw.query === "goalpost");
-  ok("HS-back", offline && asked && back && joined.open && joined.groups[0].chat === SHORT && joined.groups[0].hits === 4 && joined.groups[1].chat === OTHER
-    && keptRows.length === 4 && keptRows.every((row, i) => joined.rows[i] === row), "the host returns: asked for the open search, its other chat joins below the results already shown", { offline, asked, keptRows, joined });
+  ok("HS-back", offline && asked && back && joined.open && joined.groups[0].chat === SHORT && joined.groups[0].hits === 2 && joined.groups[0].later === 2 && joined.groups[1].chat === OTHER
+    && keptRows.length === 2 && keptRows.every((row, i) => joined.rows[i] === row), "the host returns: asked for the open search, its other chat joins below the results already shown, and what it finds in tool outputs is '2 more' of theirs", { offline, asked, keptRows, joined });
 
   // ---- a chat of its found by name, opened: the chat itself, with no words to find in it
   await key("F", "KeyF", 70, 2 | 8);

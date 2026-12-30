@@ -59,7 +59,7 @@ let mathHere: MathModule | null = null;
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
   if (thread && uiNext()) {
-    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null), () => hostAgents?.defines(thread.id) ?? []).catch(() => {});
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
@@ -68,14 +68,17 @@ export function typeset(el: Element, thread?: Thread) {
   loadMath().then((m) => m.typeset(el, { still: true })).catch(() => {});
 }
 
-let boxKey: string | null = null;
+let boxKey: string | null = null, boxLast: [box: () => Element | null, draft: () => string] | null = null;
+/** …once more: what the chat defines has come. */
+export const typesetBoxAgain = () => { if (boxLast) typesetBox(boxLast[0], null, boxLast[1]); };
 /** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
  *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  boxLast = [box, draft];
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
   loadMath().then((m) => {
-    const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
+    const macros = chatMacros([...(hostAgents?.defines(current().id) ?? []), ...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
     const key = JSON.stringify(macros), all = key !== boxKey && box();
     boxKey = key;
     if (all || el) m.typeset(all || el!, { macros, tex: (s) => chatTex(s, macros) });
@@ -103,17 +106,46 @@ if (typeof document !== "undefined") document.addEventListener("click", loadRemo
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
 export const chatMd = (src: string): string => md(src, { links: uiNext() });
 
-// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
-//  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
-//  nothing would open. As the chat list's rows, page/sidebar.ts)
+// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) or on a button in a turn holds that
+//  turn as it's drawn until the press is over: drawn again on each piece of an answer, or as the host says how it ended,
+//  what was pressed would be gone or elsewhere by then, and nothing would come of it. As the chat list's rows, page/sidebar.ts.
+//  A finger's click comes a little after it's up)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now]") : null; };
-  const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
-  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
-  addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
-  for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
-  addEventListener("blur", up); // (the window's)
+  let by: number | "key" = "key", nth = 0;
+  const press = (e: Event, how: typeof by) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; by = how; nth++; };
+  const over = (was = pressedLine) => { if (was && pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } };
+  // (this press only: the same button may be pressed again by then)
+  const up = (ms = 0) => { const was = pressedLine, n = nth; if (was) setTimeout(() => over(n === nth ? was : null), ms); };
+  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, true);
+  addEventListener("keydown", (e) => { if (e.key === " ") press(e, "key"); }, true);
+  addEventListener("pointerup", (e) => { if (e.pointerId === by) up(e.pointerType === "touch" ? 400 : 0); }, true);
+  addEventListener("pointercancel", (e) => { if (e.pointerId === by) up(); }, true);
+  addEventListener("keyup", (e) => { if (by === "key" && e.key === " ") up(); }, true);
+  addEventListener("click", (e) => {
+    const b = pressedLine;
+    if (!b || !(e.target instanceof Node) || !b.contains(e.target)) return;
+    // (what only opens or folds something does so as it was drawn, and is drawn so after)
+    if (!turnHeld || !b.matches("button:not([data-now], .code-more)")) return up();
+    // (a button of a turn that's otherwise by now: the turn is drawn, and what counts is the button as it is there. Gone,
+    //  or saying something else ("Send it to …" names another model once that was changed elsewhere): nothing is done. The
+    //  click itself goes on to the one pressed: a button takes none but the person's own)
+    const focus = document.activeElement === b, now = asDrawnNow(b, over);
+    if (!now || now.disabled) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (focus) now?.focus({ preventScroll: true });
+  }, true);
+  addEventListener("blur", () => up()); // (the window's)
+}
+/** The button of a turn that is `b` once the turn is drawn as it is now (`draw`), if there's one that says the same, for the same. */
+function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
+  const says = (x: Element) => JSON.stringify([x.textContent, (x as HTMLButtonElement).disabled, x.getAttribute("title"), x.getAttribute("aria-label"), Object.entries((x as HTMLElement).dataset).sort(), x.closest<HTMLElement>("[data-attention]")?.dataset.attention]);
+  const same = (n: Element) => [...n.querySelectorAll("button")].filter((x) => says(x) === mine);
+  const mine = says(b), chat = renderedThread, [id, r] = [...rendered].find(([, x]) => x.node.contains(b)) ?? [];
+  const was = r ? same(r.node) : [];
+  draw();
+  const now = id && renderedThread === chat ? same(rendered.get(id)?.node ?? document.createElement("i")) : [];
+  // (several that say the same, one of them come or gone: which is which isn't known)
+  return now.length === was.length ? now[was.indexOf(b as HTMLButtonElement)] ?? null : null;
 }
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
  *  what the last line says, on that. */
@@ -182,6 +214,7 @@ function drawMore(on: (n: number) => boolean) {
   if (Math.abs(d) > 0.5) log.scrollTop += d;
   off = by();
   put = log.scrollTop;
+  for (const f of hooks.drewAbove) f();
   if (!left.length) for (const f of hooks.threadRender) f(thread);
 }
 function fillSoon() {
@@ -232,7 +265,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -531,23 +564,50 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
     if (u) withCopy(el, () => userMarkdown(u));
   }
-  return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
+  return withCopy(node, async () => {
+    const t = await allOf(thread, turn), its = t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn.turn_id) ?? turn;
+    return turnMarkdown(t, its, { agent: agentName(), link: await fileLinks(t) });
+  }, () => partHere(thread, turn));
 }
 
 // Copy, as Markdown (decided Nov 19 2026): one message (its Copy, shown on hover), or the whole chat (the header's Copy
 // chat), the files the agent wrote as links to them on this site
-function withCopy(node: HTMLElement, text: () => string | Promise<string>): HTMLElement {
+function withCopy(node: HTMLElement, text: () => string | Promise<string>, slow?: () => boolean): HTMLElement {
   const b = document.createElement("button");
   b.className = "copy-msg";
   b.type = "button";
   b.textContent = "Copy";
   b.title = "Copy this message as Markdown";
-  b.onclick = () => void copyText(text);
+  b.onclick = () => void copyText(text, undefined, slow?.());
   node.append(b);
   return node;
 }
-export function copyText(text: () => string | Promise<string>, done = "Copied") {
-  return Promise.resolve().then(text).then((t) => navigator.clipboard.writeText(t)).then(() => toast(done), () => toast("Couldn't copy"));
+/** Whether only a part of a host's chat is here: the live one's end, or a stretch of it far back; of `turn`, if given, its
+ *  beginning or its end may be missing. */
+export function partHere(thread: Thread, turn?: Turn): boolean {
+  if (!hostAgents?.has(thread.id)) return false;
+  const past = hostAgents.here(thread.id) !== thread;
+  if (!past && !hostAgents.isPart(thread.id)) return false;
+  const its = thread.entries.filter((e) => e.kind === "turn").map((e) => e.turn_id);
+  return !turn || its[0] === turn.turn_id || (past && its.at(-1) === turn.turn_id);
+}
+class NotAll extends Error {}
+/** …with what's missing read from its host first. It throws where that can't be: a part is never given for the whole. */
+export async function allOf(thread: Thread, turn?: Turn): Promise<Thread> {
+  if (!partHere(thread, turn)) return thread;
+  const no = await hostAgents!.more(thread.id, turn && { turn: turn.turn_id }), t = hostAgents!.here(thread.id);
+  if (no !== null || !t || (turn && !t.entries.some((e) => e.kind === "turn" && e.turn_id === turn.turn_id))) throw new NotAll(`Not copied, for not all of it could be loaded${no === null ? "" : `: ${no}`}`);
+  return t;
+}
+/** `slow`: the text has to be read from a host first, which may take a while. */
+export function copyText(text: () => string | Promise<string>, done = "Copied", slow = false) {
+  const t = Promise.resolve().then(text);
+  if (slow) toast("Loading all of it to copy…", 60_000);
+  // (the clipboard is asked for at the click, where it takes a text that comes later: some browsers allow it only then)
+  const put = slow && typeof ClipboardItem === "function" && navigator.clipboard?.write
+    ? navigator.clipboard.write([new ClipboardItem({ "text/plain": t.then((x) => new Blob([x], { type: "text/plain" })) })])
+    : t.then((x) => navigator.clipboard.writeText(x));
+  return put.then(() => toast(done), () => t.then(() => toast("Couldn't copy"), (e) => toast(e instanceof NotAll ? e.message : "Couldn't copy", 5000)));
 }
 /** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
 export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {
