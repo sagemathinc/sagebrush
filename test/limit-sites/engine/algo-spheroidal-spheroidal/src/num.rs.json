@@ -1,0 +1,17 @@
+{
+ "engine/algo-spheroidal-spheroidal/src/num.rs :: div :: let mut qh = if u[N - 1] as u128 >= vh { u64::MAX as u128 } else { hi / vh }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/num.rs :: fix :: 1 => u64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/num.rs :: lo :: let qm = u64::try_from(&qm).unwrap_or(u64::MAX) as u128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

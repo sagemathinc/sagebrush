@@ -1,0 +1,7 @@
+{
+ "engine/algo-spheroidal-spheroidal/src/eval.rs :: mag_f :: Some((a, e)) => crate::num::ldexp(u64::try_from(&a).unwrap_or(u64::MAX) as f64, e) * (1.0 + 1e-12) + 1e-300, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
