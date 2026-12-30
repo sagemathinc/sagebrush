@@ -1544,7 +1544,7 @@
     body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 156px); } body.ui-next:not(.has-artifact) .top :is(#new-top, #chat-close) { order: 2; } body.ui-next:not(.has-artifact) .top #chat-close { margin-left: 0; }
     /* (a name longer than its row ends before the arrow, not under it) */
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
-    body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
+    body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer, .ht-open) { order: 3; } body.ui-next .top > .ht-open { order: 3; }
     body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
     /* (two rows, never three: the second name has what the buttons leave of the second) */
     body.ui-next .top #in-project { flex: 1 1 0; width: 0; text-align: left; } #arts-top .arts-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1553,8 +1553,16 @@
   @media (min-width: 481px) { body.ui-next .top .top-actions { min-width: min-content; } body.ui-next .top :is(.top-tools, .ht-open) { flex: none; } }
   /* (between a phone and a wide window: one row, and the name gives way, not the ✕) */
   @media (min-width: 481px) and (max-width: 900px) { body.ui-next .top { flex-wrap: nowrap; } body.ui-next .top #who { display: block; flex: 0 1 auto; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; } }
+  /* (the narrow ones: room for a count of files and of unread turns in the second row; the narrowest have Terminal in the first) */
+  @media (max-width: 390px) {
+    body.ui-next main > .top { column-gap: 4px; padding-inline: 8px; } body.ui-next .top button#who { margin-left: -2px; }
+    body.ui-next .top .rd-toggle button { padding-inline: 5px; } body.ui-next .top #arts-top { padding-inline: 0; }
+  }
+  @media (max-width: 340px) {
+    body.ui-next.chat-on-host .top #who { flex-basis: calc(100% - 172px); } body.ui-next.chat-on-host .top > button.ht-open:not([hidden]) { order: 1; margin-left: 0; }
+  }
   @media (max-width: 360px) { body.ui-next .top #in-project { display: none; } }
-  @media (max-width: 260px) { body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
+  @media (max-width: 280px) { body.ui-next .top .rd-toggle .rd-n { display: none; } body.ui-next .top .rd-toggle button { padding-inline: 3px; } }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
     body.ui-next .top .spacer { display: none; } body.ui-next .top .top-actions, body.ui-next .top .ht-open { margin-left: auto; }

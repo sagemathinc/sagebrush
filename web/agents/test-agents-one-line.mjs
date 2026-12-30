@@ -38,13 +38,16 @@ await hostPage("agents-one-line", { ms: 5 }, async (K) => {
         keep: [".rd-toggle [data-view=turns]", ".rd-toggle [data-view=log]", ".mark-chat", ".sb-find-btn", "#chat-close"].filter((s) => { const e = top.querySelector(s); return !e || !(e.checkVisibility() && r(e).width > 0); }).concat([".rb-back", ".rb-prev", ".rb-next", ".rb-mark"].filter((s) => { const e = bar.querySelector(s); return !e || !(e.checkVisibility() && r(e).width >= 14); })) });
     }
     return out; })()`);
-  // (the widths as they come, then with a wider font than this computer has: the bars hold in both)
-  for (const wide of [false, true]) for (const [w, touch] of [[1600], [1280], [1100], [1000], [901], [900], [800], [700], [600], [481], [390, true], [320, true], [223, true]]) {
+  // (the widths as they come, then with a wider font than this computer has: the bars hold in both. The page keeps the width of
+  //  what the chat runs on as it was: let go of, since no page's font changes while it's open)
+  for (const wide of [false, true]) for (const [w, touch] of [[1600], [1280], [1100], [1000], [901], [900], [800], [700], [600], [481], [390, true], [320, true], [281, true], [277, true], [261, true], [223, true]]) {
     await K.send("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: !!touch }); await K.send("Emulation.setTouchEmulationEnabled", { enabled: !!touch }); await sleep(250);
     const as = `${w}${wide ? "-wide" : ""}`;
-    await ev(`(() => { document.querySelector("#wide-font")?.remove(); if (${wide}) document.head.append(Object.assign(document.createElement("style"), { id: "wide-font", textContent: "body, button, input { letter-spacing: .7px }" })); return true; })()`);
+    await ev(`(() => { document.querySelector("#wide-font")?.remove(); document.querySelector("#who").style.width = ""; if (${wide}) document.head.append(Object.assign(document.createElement("style"), { id: "wide-font", textContent: "body, button, input { letter-spacing: .7px }" })); return true; })()`);
     const l = await all(["tests", "the relay's tests and what they found on the second machine"]), a = l[0], off = l.filter((x) => x.top !== a.top || x.bar !== a.bar || x.log !== a.log);
     ok(`OL-still-${as}`, !off.length, `${w} px: the two bars as tall and the text in its place, whatever the numbers and the names`, { a, off: off.slice(0, 3), n: off.length });
+    // (a window that wide has no ✕ on its chat)
+    if (w > 900) for (const x of l) x.keep = x.keep.filter((s) => s !== "#chat-close");
     const bad = l.filter((x) => x.gone.length || x.keep.length || x.two2 || (!touch && x.two));
     ok(`OL-whole-${as}`, !bad.length, touch ? "…the turn's bar one line, nothing past the edge, the buttons there" : "…each one line, nothing past the edge, the buttons there", { bad: bad.slice(0, 3), n: bad.length });
     ok(`OL-badge-${as}`, new Set(l.map((x) => x.badge).filter((x) => x !== null)).size <= 1, "…the unread number as wide with one, two and more digits", l.map((x) => x.badge));
