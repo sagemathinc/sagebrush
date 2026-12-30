@@ -1,0 +1,17 @@
+x^3 + 10*x + 5 2 [2, 2, 2] True True True
+x^3 + 10*x + 5 2 [2, 2, 2, 2, 2] True True True
+x^3 + 4*x + 6 3 [3, 3] True True True
+x^2 + 3299 3 [3, 3] True True True
+x^2 - 79 3 [3, 3, 3] True True True
+x^2 + 3 3 [3, 3] True True True
+x^3 - 7 3 [3, 3] True True True
+x^3 - 11 2 [2, 2, 2, 2] True True True
+x^3 + 12*x + 3 2 [2, 2, 2, 2] True True True
+x^4 + x^3 + x^2 + x + 1 5 [5, 5, 5] True True True
+x^3 + 10*x + 5 4 [2, 4, 4, 4] True
+x^2 + 2184 6 [2, 2, 6, 6] True
+x^2 + 1 8 [4, 8] True
+x^3 - 43 6 [2, 3, 6, 6, 6] True
+16 1
+ValueError
+ValueError

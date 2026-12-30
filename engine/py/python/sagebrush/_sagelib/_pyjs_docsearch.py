@@ -353,7 +353,7 @@ def search_doc(query, limit=20, mode=None):
 
     EXAMPLES::
 
-        sage: search_doc("selmer")  # sagebrush only
+        sage: search_doc("selmer rank")  # sagebrush only
         EllipticCurve_rational_field.selmer_rank()
             The F_2-dimension of the 2-Selmer group (here for curves without
         ...
