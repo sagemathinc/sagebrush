@@ -55,6 +55,8 @@ FunctionField(GF(5), names=('t',))
 sorted(FunctionField(GF(5),'x').places_finite(1)+FunctionField(GF(5),'x').places_finite(2)[:3]+[FunctionField(GF(5),'x').place_infinite()])
 FunctionField(GF(5),'x').random_element().parent()
 FunctionField(GF(5),'x')(1)/3, FunctionField(GF(5),'x')(1).is_unit(), FunctionField(GF(5),'x')(0).is_zero(), bool(FunctionField(GF(5),'x')(0))
+(lambda K: [E(L) for L in [FunctionField(K, 't')] for t in [L.gen()] for a in [K.gen()] for E in [lambda L: EllipticCurve([t, a]), lambda L: EllipticCurve([a, t]), lambda L: EllipticCurve([a, 0, t, 1, 2*a])]])(NumberField(polygen(QQ)^2 + 1, 'a'))
+(lambda K, S: [EllipticCurve([1/S.gen(), K.gen()]), EllipticCurve([K.gen(), 1/S.gen()])])(NumberField(polygen(QQ)^2 - 3, 'a'), PolynomialRing(NumberField(polygen(QQ)^2 - 3, 'a'), 't'))
 """
 for q in Q.splitlines():
     try:

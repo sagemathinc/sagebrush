@@ -366,6 +366,11 @@ def construct(x, y, j, minimal_twist):
         x = [x, y]
     if hasattr(x, "__iter__") and not isinstance(x, str):
         x = list(x)
+        # (before the number field: an element of K beside one of K(t) is a constant of K(t))
+        for t in x:
+            if type(t).__name__ in ("FunctionFieldElement", "FractionFieldElement"):
+                import _sage_ec_ff
+                return _sage_ec_ff.elliptic_curve(t.parent(), x)
         K = _number_field(x)
         if K is not None:
             # (as in Sage: the coefficients come as one list or tuple, and a real one among them is a curve over RR,
@@ -378,10 +383,6 @@ def construct(x, y, j, minimal_twist):
             import _sage_ec_ff
             return _sage_ec_ff.elliptic_curve(K, x)
     if isinstance(x, (list, tuple)):
-        for t in x:
-            if type(t).__name__ in ("FunctionFieldElement", "FractionFieldElement"):
-                import _sage_ec_ff
-                return _sage_ec_ff.elliptic_curve(t.parent(), x)
         # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
         for t in x:
             if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
