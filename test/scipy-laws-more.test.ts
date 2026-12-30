@@ -33,7 +33,7 @@ print(len(rows), n, bad)
 
 test("densities at the very end of the support are their limits there", () => {
   // (by the documented formulas: pearson3 is x^(A - 1) e^-x moved, A = 4/skew^2; near the end genhalflogistic is
-  // 2 (1 - c x)^(1/c - 1), exponweib a c x^(a c - 1), and kappa4 with h, k < 0 (-h)^(1/h - 1) (1 - k x)^(1/(h k) - 1))
+  // 2 (1 - c x)^(1/c - 1), exponweib a c x^(a c - 1), ncf e^(-nc/2) at dfn = 2, and kappa4 with h, k < 0 (-h)^(1/h - 1) (1 - k x)^(1/(h k) - 1))
   assert.equal(py(`
 import warnings
 import numpy as np
@@ -44,6 +44,7 @@ ROWS = [("pearson3", (2.,), -1., 1.), ("pearson3", (-2.,), 1., 1.), ("pearson3",
         ("pearson3", (2.,), -1.25, 0.), ("pearson3", (0.,), 0., (2 * np.pi) ** -.5),
         ("genhalflogistic", (1.,), 1., 2.), ("genhalflogistic", (.25,), 4., 0.), ("genhalflogistic", (4.,), .25, inf), ("ksone", (1,), 1., 1.), ("ksone", (1,), 0., 1.), ("ksone", (5,), 1., 0.),
         ("exponweib", (.25, 4.), 0., 1.), ("exponweib", (8., .125), 0., 1.), ("exponweib", (.5, 1.5), 0., inf), ("exponweib", (5., .5), 0., 0.),
+        ("ncf", (2., 5., 0.), 0., 1.), ("ncf", (2., 5., 3.), 0., np.exp(-1.5)), ("ncf", (1., 5., 1.), 0., inf), ("ncf", (3., 5., 1.), 0., 0.),
         ("kappa4", (-2., -.5), -2., 2 ** -1.5), ("kappa4", (-.5, -.5), -2., 0.), ("kappa4", (-4., -.5), -2., inf), ("kappa4", (0., -.5), -2., 0.)]
 bad = []
 for law, p, x, want in ROWS:
@@ -54,10 +55,11 @@ for law, p, x, want in ROWS:
     if not all(g == want or abs(g - want) < 1e-14 for g in got):
         bad.append((law, p, x, [float(g) for g in got]))
 print(len(ROWS), bad)
-`), "21 []\n");
+`), "25 []\n");
 });
 
-test("quantiles lead back to their probabilities, from 1e-60 on both sides, together or one by one", () => {
+// (a test for each side, as each takes seconds)
+for (const side of ['("ppf", "logcdf")', '("isf", "logsf")']) test(`quantiles lead back to their probabilities, from 1e-60 on, together or one by one: ${side}`, () => {
   assert.equal(py(`
 import numpy as np
 import scipy.stats as st
@@ -70,7 +72,7 @@ q = np.array([1e-60, 1e-9, .02, .5, .7])
 bad = []
 for name, p in LAWS.items():
     law = getattr(st, name)
-    for inv, f in (("ppf", "logcdf"), ("isf", "logsf")):
+    for inv, f in (${side},):
         x = getattr(law, inv)(q, *p)
         if name in ("argus", "gausshyper", "irwinhall", "ksone", "cosine", "pearson3", "vonmises"):
             keep = (q > 1e-10) if name != "cosine" else q > .01             # (closer to an end of the support than floats are)
@@ -81,6 +83,45 @@ for name, p in LAWS.items():
             bad.append((name, inv, off.tolist()))
 print(bad)
 `), "[]\n");
+});
+
+test("wide and steep laws, far tails and a law's ends in one array: each entry is what it is alone", () => {
+  // (the values from integrals of the documented densities by mpmath at 25 to 40 digits, made for this test; ksone with n = 1 is
+  // uniform, and its P(X <= x) = x (1 + x)^(n - 1) up to 1/n; truncweibull_min and its quantiles, and ncf with nc = 0 at the far ends,
+  // are closed forms)
+  assert.equal(py(`
+import warnings
+import numpy as np
+import scipy.stats as st
+warnings.simplefilter("error")
+inf = np.inf
+S, T = .5 ** 100, .51 ** 100
+ROWS = [("genhyperbolic", "ppf", [.6, 1e-9], (3., .05, .049), [3075.1424172207828, -118.57326261631932]),
+        ("genhyperbolic", "ppf", [.2, .05, .8], (1., 1e-3, 0.), [-916.29417753921512, -2302.5886928962922, 916.29417753921512]),
+        ("ncf", "isf", [1e-100, .5], (520., .5, 0.), [inf, 5.71552195875392116]), ("ncf", "ppf", [1e-100, .5], (.5, .5, 0.), [0., 1.]),
+        ("truncweibull_min", "sf", [1e-4, .9, 1.02], (100., [0., 1e-4, 1e-4], 1.2), [1., .99997343895386324, .00071398677496633337]),
+        ("truncweibull_min", "logsf", [1e-3, 1.01], (110., 0., 1.2), [0., -2.9877972010972282]),
+        ("truncweibull_min", "ppf", [.5, .1], (100., 1e-4, 1.2), [.99634157918202571, .97774764565259074]),
+        ("truncweibull_min", "isf", [1e-100, .5, .999], (100., .5, .51), [.51, (S + (T - S) / 2) ** .01, (S + (T - S) / 1000) ** .01]),
+        ("truncweibull_min", "isf", [1e-160, .5], (1., 0., 1000.), [368.413614879047309, .693147180559945309]),
+        ("truncweibull_min", "logpdf", [1e-8, .5], (50., 1e-20, 1.), [-898.24265830285068, -29.5935136966220931]),
+        ("crystalball", "logcdf", [-9., -6.5, -20., -41., -39.5, -1., 2.], ([10., 7., 40., 40., 40., 8., 8.], [3., 3., 2., 2., 2., 2., 2.]),
+         [-43.628114362162001, -23.921417072837502, -203.91715537109726, -806.95919324448209, -784.72087910200826, -1.8410216450092601, -.023012909328963474]),
+        ("ksone", "ppf", [1e-100, .25, 1e-300], (1,), [1e-100, .25, 1e-300]), ("ksone", "ppf", [1e-300, 1e-300], ([5, 40],), [1e-300, 1e-300]),
+        ("landau", "logcdf", [0., -1., -5.5, -7., -20.], (), [-1.0072041624030191, -2.3417318140622388, -1327.6983207986501, -13966.252253615565, -10312148999624.209]),
+        ("vonmises", "logsf", [3., -4., 2.5], (60.,), [-120.61178442455661, 0., -110.48057019652566])]
+same = lambda got, want: all(g == w or abs(g - w) <= 1e-10 * abs(w) < inf for g, w in zip(got, want, strict=True))
+bad = []
+for law, f, x, p, want in ROWS:
+    f = getattr(getattr(st, law), f)
+    got = f(x, *p)
+    one = [f(v, *[np.broadcast_to(a, len(x))[i] for a in p]) for i, v in enumerate(x)]
+    if not (same(got, want) and same(one, want)):
+        bad.append((law, np.asarray(got).tolist(), np.asarray(one).tolist()))
+print(len(ROWS), bad)
+with np.errstate(all="ignore"):
+    print(st.vonmises.logsf([3., 4.], 60.)[0] == st.vonmises.logsf(3., 60.), st.landau.logcdf(-9.) < -323064)
+`), "15 []\nTrue True\n");
 });
 
 test("moments: exact ones of high order, and nan or inf where there is none", () => {

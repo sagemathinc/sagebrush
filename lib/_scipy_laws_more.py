@@ -248,32 +248,46 @@ def _two_sided(direct, x, upper, want_upper):
 
 def _solve(tail, logq, up, c, w):
     # y = c + w sinh t with tail(y)[0] = logq, tail(y) = (log of the tail, log of the density): Newton's steps on
-    # log(-log tail), which is nearly a straight line in t both for normal and for power tails, inside a bracket
+    # log(-log tail), which is nearly a straight line in t both for normal and for power tails, inside a bracket.  A step that
+    # leaves the bracket, or comes after one that didn't halve the distance from the goal, is a bisection.
     n = len(logq)
     lo, hi, t = np.full(n, -700.), np.full(n, 700.), np.zeros(n)
     goal = np.log(-logq)
-    done = np.zeros(n, dtype=bool)
-    for _ in range(100):
+    done, blind_lo, blind_hi = np.zeros((3, n), dtype=bool)
+    last = np.full(n, np.inf)
+    for _ in range(400):
         y = c + w * np.sinh(t)
         lt, ld = tail(y)
         h = np.log(-lt)
-        above = (h > goal) if up else (h < goal)
+        off = np.abs(h - goal)
+        # (where the tail has no value, too far out, the quantile is nearer to the middle)
+        blind = h != h
+        above = np.where(blind, t > 0, (h > goal) if up else (h < goal))
         hi, lo = np.where(above, t, hi), np.where(above, lo, t)
+        blind_hi, blind_lo = np.where(above, blind, blind_hi), np.where(above, blind_lo, blind)
         slope = np.exp(ld - lt) * w * np.cosh(t) / -lt * (1 if up else -1)
         new = t - (h - goal) / slope
-        same = h == goal
+        # (as near as the rounding of the tail lets it come)
+        same = off <= 2e-15 * np.maximum(np.abs(goal), 1)
         # (far out the slope is rounding: a step too small for how far off the value is isn't one)
-        near = np.abs(h - goal) < 1e-3
-        ok = (new >= lo) & (new <= hi) & (near | (np.abs(new - t) > 1e-6))
+        near = off < 1e-3
+        ok = (new >= lo) & (new <= hi) & (near | (np.abs(new - t) > 1e-6)) & (off <= last / 2)
         # (one that is found stays: a further step, all rounding, could leave its bracket)
         new = np.where(same | done, t, np.where(ok, new, (lo + hi) / 2))
+        last = np.where(ok, off, np.inf)
         step = np.abs(new - t)
         t = new
-        done |= (step <= 1e-9 * np.maximum(np.abs(t), 1e-3) * ((ok & near) | same)) | (hi - lo <= 1e-15 * np.abs(t))
+        shut = hi - lo <= 1e-15 * np.maximum(np.abs(t), 1e-3)
+        done |= (step <= 1e-9 * np.maximum(np.abs(t), 1e-3) * ((ok & near) | same)) | shut
         if np.all(done):
             break
+    # (a bracket that closed where the tail has no value holds no quantile)
+    lost = ~done | (shut & (blind_lo | blind_hi))
+    if np.any(lost):
+        import warnings
+        warnings.warn("a quantile was not found: nan is returned for it", RuntimeWarning, stacklevel=2)
     # (at the ends of the range of floats the quantile itself is beyond them)
-    return np.where(np.abs(t) > 699.9, np.sign(t) * np.inf, c + w * np.sinh(t))
+    return np.where(np.abs(t) > 699.9, np.sign(t) * np.inf, np.where(lost, np.nan, c + w * np.sinh(t)))
 
 
 class _Tails(rv_continuous):
@@ -1068,6 +1082,9 @@ class ncf_gen(_Tails):
 
     def _logpdf(self, x, dfn, dfd, nc):
         def one(x, dfn, dfd, nc):
+            if x == 0:
+                # (near 0 it is e^(-nc/2) times the central law's, a multiple of x^(dfn/2 - 1); for dfn = 2 that is 1 at 0)
+                return np.inf if dfn < 2 else -nc / 2 if dfn == 2 else -np.inf
             if not 0 < dfn * x / dfd < np.inf:
                 return -np.inf
             i, lp, lt = self._terms(x, dfn, dfd, nc, *self._window(x, dfn, dfd, nc, None))
@@ -1102,8 +1119,14 @@ class ncf_gen(_Tails):
         return _two_sided(direct, x, x > middle, up)
 
     def _tail_and_density(self, y, args, up):
-        x = np.exp(y)
-        return self._log_tail(x, args, up), self._logpdf(x, *args) + y
+        # (for dfn x/dfd beyond e^600, or below e^-600, the tail there and the density of log x are powers of x to all digits)
+        dfn, dfd, nc = args
+        k = np.log(dfn) - np.log(dfd)
+        near = np.clip(y + k, -600., 600.) - k
+        x = np.exp(near)
+        more = np.where(y > near, dfd / 2 * (near - y), dfn / 2 * (y - near))
+        own = more * ((y > near) == up)
+        return self._log_tail(x, args, up) + own, self._logpdf(x, *args) + near + more
 
     def _from_line(self, y, *args):
         return np.exp(y)
@@ -1265,6 +1288,15 @@ class exponnorm_gen(_Smooth):
 exponnorm = exponnorm_gen(name="exponnorm", shapes="K")
 
 
+def _mixture_middle(p, a, b):
+    # x = b G + sqrt(G) Z, Z normal and log G's density largest at G = (p + sqrt(p^2 + t^2))/t^2, t^2 = a^2 - b^2
+    with np.errstate(all="ignore"):
+        t = np.sqrt(a + b) * np.sqrt(a - b)
+        r = np.hypot(p, t)
+        g = np.minimum(np.where(p > 0, (p + r) / t / t, 1 / (r - np.minimum(p, 0.))), 1e300)
+        return b * g, np.sqrt(g) + np.abs(b) * g
+
+
 class genhyperbolic_gen(_Smooth):
     def _argcheck(self, p, a, b):
         return ((np.abs(b) < a) & (p >= 0)) | ((np.abs(b) <= a) & (p < 0))
@@ -1280,6 +1312,9 @@ class genhyperbolic_gen(_Smooth):
         bx = np.where(x < 0, -b, b)
         return (c - (p - 0.5) * np.log(a) - _LOG_2PI / 2 + _log_kve(p - 0.5, a * h) + (p - 0.5) * np.log(h)
                 - (a - bx) * np.abs(x) - a / (h + np.abs(x)))
+
+    def _middle(self, p, a, b):
+        return _mixture_middle(p, a, b)
 
     def _rvs(self, p, a, b, size=None, random_state=None):
         t = np.float_power(np.float_power(a, 2) - np.float_power(b, 2), 0.5)
@@ -1347,7 +1382,7 @@ class norminvgauss_gen(_Smooth):
         return (np.log(a / np.pi) + np.log(_sc.k1e(a * h)) - np.log(h) + t - (a - bx) * np.abs(x) - a / (h + np.abs(x)))
 
     def _middle(self, a, b):
-        return 0., 1 / np.sqrt(a) + 1
+        return _mixture_middle(-0.5, a, b)
 
     def _rvs(self, a, b, size=None, random_state=None):
         t = np.sqrt((a + b) * (a - b))
@@ -1445,12 +1480,12 @@ class vonmises_gen(_Smooth):
     def _wrapped(self, x, kappa, name):
         # on the whole line the distribution function goes up by 1 each turn, as SciPy's
         turns = np.round(x / (2 * np.pi))
+        own = getattr(super(), name)
         if self.a == -np.pi or not np.any(turns):
-            return getattr(super(), name)(x, kappa)
-        c = turns + np.exp(super()._logcdf(x - 2 * np.pi * turns, kappa))
-        c = c if name == "_logcdf" else 1 - c
+            return own(x, kappa)
+        t = own(x - 2 * np.pi * turns, kappa)
         with np.errstate(all="ignore"):
-            return np.log(c)
+            return np.where(turns == 0, t, np.log(np.exp(t) + (turns if name == "_logcdf" else -turns)))
 
     def _logcdf(self, x, kappa):
         return self._wrapped(x, kappa, "_logcdf")
@@ -1583,8 +1618,14 @@ class crystalball_gen(rv_continuous):
     def _logcdf(self, x, beta, m):
         r, C, G = self._parts(beta, m)
         y = np.maximum(-beta - x, 0.)
-        return np.where(x > -beta, np.log1p(-self._sf(np.maximum(x, -beta), beta, m)),
-                        np.log(C / (C + G)) + (1 - m) * np.log1p(y / r))
+        # (in logs, as C and the normal tail are too small beside 1, or underflow, for a large beta)
+        lc = np.log(r / (m - 1)) - beta ** 2 / 2
+        up = np.maximum(x, -beta)
+        own = _LOG_2PI / 2 + _log_ndtr(up)
+        with np.errstate(under="ignore"):
+            low = own + np.log1p(np.exp(lc - own) - np.exp(_LOG_2PI / 2 + _log_ndtr(-beta) - own)) - np.log(C + G)
+            sf = self._sf(up, beta, m)
+            return np.where(x > -beta, np.where(sf < 0.5, np.log1p(-np.minimum(sf, 0.5)), low), lc - np.log(C + G) + (1 - m) * np.log1p(y / r))
 
     def _logsf(self, x, beta, m):
         r, C, G = self._parts(beta, m)
@@ -1882,6 +1923,8 @@ class ksone_gen(_Tails):
         from _scipy_stats_py import _smirnov
 
         def one(x, n):
+            if x <= 0:
+                return 0.
             sf = _smirnov(int(n), x)
             if sf < 0.9:
                 return 1 - sf
@@ -1954,7 +1997,8 @@ class landau_gen(_Tails):
         a, b = np.pi * _sc.expit(y), np.pi * _sc.expit(-y)
         s = np.sin(np.minimum(a, b))
         cos = np.where(a < b, 1, -1) * np.cos(np.minimum(a, b))
-        return np.log(2 / np.pi) + np.log(b / s) + b * (cos / s) - np.pi / 2 * x, -_softplus(y) - _softplus(-y)
+        q = np.where(b > 0, b / s, 1.)
+        return np.log(2 / np.pi) + np.log(q) + q * cos - np.pi / 2 * x, -_softplus(y) - _softplus(-y)
 
     def _far(self, x, density):
         s = (np.pi / 2 * x + np.log(np.pi / 2))[:, None]

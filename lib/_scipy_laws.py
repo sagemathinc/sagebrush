@@ -195,7 +195,13 @@ def _power_line(c, s):
 
 def _power_gap(a, b, c):
     # b^c - a^c, 0 <= a <= b, also where they are close
-    return _where(a > 0, (a, b, c), lambda a, b, c: a ** c * np.expm1(c * np.log1p((b - a) / a)), lambda a, b, c: b ** c)
+    def f(a, b, c):
+        A, B = a ** c, b ** c
+        close = _where(a > 0, (a, b, c), lambda a, b, c: np.expm1(c * np.log1p((b - a) / a)), lambda a, b, c: 0 * b)
+        apart = (B > 2 * A) | (A == 0)
+        return np.where(a == b, 0., np.where(apart | (A == np.inf), B, A * close) - np.where(apart, A, 0.))
+    with np.errstate(all="ignore"):
+        return f(*np.broadcast_arrays(a, b, c))
 
 
 class alpha_gen(rv_continuous):
@@ -1895,33 +1901,35 @@ class truncweibull_min_gen(rv_continuous):
         return np.exp(self._logpdf(x, c, a, b))
 
     def _logpdf(self, x, c, a, b):
-        return np.log(c) + _sc.xlogy(c - 1, x) + (a ** c - x ** c) - _log1mexp(a ** c - b ** c)
+        return np.log(c) + _sc.xlogy(c - 1, x) - _power_gap(a, x, c) - _log1mexp(-_power_gap(a, b, c))
 
     def _cdf(self, x, c, a, b):
         return np.exp(self._logcdf(x, c, a, b))
 
     def _logcdf(self, x, c, a, b):
-        return _log1mexp(-_power_gap(a, x, c)) - _log1mexp(a ** c - b ** c)
+        return _log1mexp(-_power_gap(a, x, c)) - _log1mexp(-_power_gap(a, b, c))
 
     def _sf(self, x, c, a, b):
         return np.exp(self._logsf(x, c, a, b))
 
     def _logsf(self, x, c, a, b):
-        return -_power_gap(a, x, c) + _log1mexp(-_power_gap(x, b, c)) - _log1mexp(a ** c - b ** c)
+        return -_power_gap(a, x, c) + _log1mexp(-_power_gap(x, b, c)) - _log1mexp(-_power_gap(a, b, c))
 
     def _ppf(self, q, c, a, b):
-        return self._from(a, -np.log1p(q * np.expm1(a ** c - b ** c)), c, a, b)
+        return self._from(a, -np.log1p(q * np.expm1(-_power_gap(a, b, c))), c, a, b)
 
     def _isf(self, q, c, a, b):
         # (from the nearer end, as a^c + s, or b^c - t)
-        A, B = a ** c, b ** c
-        s = -np.log(q + (1 - q) * np.exp(A - B))
-        t = np.log1p(q * np.expm1(np.minimum(B - A, 700.)))
+        d = _power_gap(a, b, c)
+        s = np.where(d < 1, -np.log1p((1 - q) * np.expm1(-d)), -np.log(q + (1 - q) * np.exp(-d)))
+        t = np.where(d < 700, np.log1p(q * np.expm1(np.minimum(d, 700.))), np.logaddexp(np.log1p(-q), np.log(q) + d))
         return np.where(s < t, self._from(a, s, c, a, b), self._from(b, -t, c, a, b))
 
     def _from(self, x, s, c, a, b):
         # (x^c + s)^(1/c)
-        return np.clip(_where(x > 0, (x, s, c), lambda x, s, c: x * np.exp(np.log1p(np.maximum(s / x ** c, -1.)) / c), lambda x, s, c: np.maximum(s, 0.) ** (1 / c)), a, b)
+        with np.errstate(all="ignore"):
+            return np.clip(_where(x ** c > np.abs(s) / 2, (x, s, c), lambda x, s, c: x * np.exp(np.log1p(np.maximum(s / x ** c, -1.)) / c),
+                                  lambda x, s, c: np.maximum(x ** c + s, 0.) ** (1 / c)), a, b)
 
 truncweibull_min = truncweibull_min_gen(name='truncweibull_min')
 
