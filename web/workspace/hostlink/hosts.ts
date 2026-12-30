@@ -125,13 +125,13 @@ function roomFor(storage: Storage): boolean {
 }
 export type PairResult = { ok: true; record: HostRecord; fingerprint: string } | { ok: false; message: string; reply?: Reply };
 
-const NO_CODE = "This link has no pairing code. Make a new one on the host.";
+const NO_CODE = "This link has no pairing code. Make a new one on your computer.";
 /** Why this link can't pair this browser, however its host is reached; "" when nothing here is in its way. */
 export function cantPair(p: Pairing, storage: Storage = localStorage): string {
   if (!p.code) return NO_CODE;
   const known = hostRecords(storage).find((x) => x.id === p.host);
-  if (known && known.key !== p.key) return "This browser already knows that host with another key. Forget it first, then pair again.";
-  return roomFor(storage) ? "" : "This browser's storage for this site is full, so it couldn't remember the host. Free some space (or clear this site's data), then pair again.";
+  if (known && known.key !== p.key) return "This browser already knows that computer with another key. Forget it first, then pair again.";
+  return roomFor(storage) ? "" : "This browser's storage for this site is full, so it couldn't remember the computer. Free some space (or clear this site's data), then pair again.";
 }
 
 /** Pair with the host a link names: its code at hello, over the first way in that opens; kept on success. A host that has
@@ -140,11 +140,11 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   const storage = o.storage ?? localStorage;
   const epoch = linkEpoch();
   if (!p.code) return { ok: false, message: NO_CODE };
-  if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the host's own site, or on this computer.` };
+  if (p.relay && !allowedRelay(p.relay, o.relays)) return { ok: false, message: `This page doesn't use the relay ${p.relay}. Pair from the site your computer uses, or on the computer itself.` };
   const cant = cantPair(p, storage);
   if (cant) return { ok: false, message: cant };
   const known = hostRecords(storage).find((x) => x.id === p.host);
-  const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the host." };
+  const signedOut: PairResult = { ok: false, message: "Signed out while pairing, so this browser didn't pair with the computer." };
   // (stopped already: no key is looked for, or made)
   if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
   let device: DeviceKey;
@@ -179,8 +179,8 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
       continue;
     }
     const res = r.result as { host?: { id: string; name: string }; device?: { fingerprint: string }; paired?: string } | undefined;
-    if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "The host didn't answer in time, though it may have this browser now. Open the same link again to finish." : "the host refused the pairing"), reply: r }; }
-    const record: HostRecord = { id: p.host, name: String(res.host.name ?? "").slice(0, 80) || "a host", key: p.key, ...(p.relay ? { relay: p.relay } : {}), ...(p.port ? { port: p.port } : {}), paired: (o.now ?? Date.now)() };
+    if (!res?.host || res.host.id !== p.host) { c.client.close(1000, "refused"); return { ok: false, message: r.error?.message ?? (r.closed || r.timeout ? "The computer didn't answer in time, though it may have this browser now. Open the same link again to finish." : "The computer refused the pairing."), reply: r }; }
+    const record: HostRecord = { id: p.host, name: String(res.host.name ?? "").slice(0, 80) || "a computer", key: p.key, ...(p.relay ? { relay: p.relay } : {}), ...(p.port ? { port: p.port } : {}), paired: (o.now ?? Date.now)() };
     let kept = false, why = "";
     try { kept = keepHost(record, storage); } catch (e) { why = String((e as Error)?.message ?? e).slice(0, 200); }
     if (!kept) {
@@ -192,8 +192,8 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
       return {
         ok: false,
         message: known || res.paired === "known"
-          ? `This browser couldn't update what it remembers about the host${where}. It's still paired. Free some space for this site to save the change.`
-          : `The host now knows this browser, but this browser couldn't remember the host${where}. Free some space for this site, then open the same link again to finish.`,
+          ? `This browser couldn't update what it remembers about the computer${where}. It's still paired. Free some space for this site to save the change.`
+          : `The computer now knows this browser, but this browser couldn't remember the computer${where}. Free some space for this site, then open the same link again to finish.`,
       };
     }
     undoOnForget(() => { if (hostRecords(storage).some((x) => x.id === record.id && x.paired === record.paired)) forgetHostRecord(record.id, storage); });

@@ -86,7 +86,7 @@ try {
     const theirs = await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`);
     await new Promise((r) => setTimeout(r, 200));
     const late = await P.ev(`${DLG}?.textContent ?? ""`);
-    ok(theirs && /with a host\?/.test(early) && /with a host\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
+    ok(theirs && /with a computer\?/.test(early) && /with a computer\?/.test(late) && !/lab box/.test(early + late), `${ui}: a link of the first person's host, opened by the second: asked about without its name, before the answer and after`, { early: early.slice(0, 80), late: late.slice(0, 80) });
     // (a page left in the middle of forgetting the first person's, the browser's word that the old key is gone still to come:
     //  it gives its turn back then, since with a busy disk the browser itself took 8 s to, and the next page waits for it)
     await P.ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(JSON.stringify([HOST]))}), localStorage.setItem("sb-hosts-owner", "acct-1"), true)`);

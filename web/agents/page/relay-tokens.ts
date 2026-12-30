@@ -1,4 +1,4 @@
-// The person's relay tokens in "Add a host" (./hosts.ts, which loads this module when it shows that part): one made with
+// The person's relay tokens in "Connect a computer" (./hosts.ts, which loads this module when it shows that part): one made with
 // a press for the host about to be installed, and the ones they have, each with Revoke. Only on a site that serves the
 // hosted relay itself (web/cloud/hostrelay, /api/relay/v1/tokens), and only for an account it admits.
 //
@@ -63,7 +63,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
   const fresh = () => {
     shown = "";
     const b: HTMLButtonElement = button("", "Make a token", () => makeOne(b));
-    row.replaceChildren(el("span", "", line ? "It asks for a relay token:" : "A host needs a relay token, in SB_RELAY_TOKEN:"), b);
+    row.replaceChildren(el("span", "", line ? "It asks for a relay token:" : "On your computer, put the relay token in SB_RELAY_TOKEN:"), b);
     msg.textContent = TOKEN_ONCE;
   };
   const makeOne = async (b: HTMLButtonElement) => {

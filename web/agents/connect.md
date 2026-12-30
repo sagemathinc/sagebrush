@@ -15,7 +15,7 @@ A host is a computer of yours where Claude Code or Codex works for you, with you
 
 - **Where the dialog is:** in the new Agents page, choose **Connect a computer** on Home or beside Files. In the classic one, **Hosts** at the top.
 - **If there is no such button:** the page doesn't offer hosts in this browser yet.
-- **If the dialog says "Hosts can't be added from this site yet":** this site doesn't offer the installer.
+- **If the dialog says "Computers can't be added from this site yet":** this site doesn't offer the installer.
 - **Notebooks:** one you open from a host's files runs in your browser, not on the host. Its file stays on the host.
 
 The older `sagebrush remote` is gone. Run from a current version, it prints one sentence that names hosts.

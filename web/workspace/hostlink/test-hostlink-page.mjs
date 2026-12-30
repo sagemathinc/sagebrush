@@ -136,7 +136,7 @@ try {
     await permit("denied");
     await P.ev(`(window.realQuery = navigator.permissions.query, navigator.permissions.query = () => { throw new TypeError("unknown name"); }, true)`);
     const unsaid = await press(P);
-    ok(/^The host couldn't be reached\./.test(unsaid) && /may not be running, it may not accept this site, or your browser may not be letting/.test(unsaid) && !/is blocking/.test(unsaid), "N-4: a browser that can't say why: couldn't be reached, and what it may be", unsaid);
+    ok(/^The computer couldn't be reached\./.test(unsaid) && /may not be running, it may not accept this site, or your browser may not be letting/.test(unsaid) && !/is blocking/.test(unsaid), "N-4: a browser that can't say why: couldn't be reached, and what it may be", unsaid);
     await P.ev(`(navigator.permissions.query = window.realQuery, true)`);
     const denied = await press(P);
     ok(/is blocking this site/.test(denied) && /Apps on device/.test(denied) && L.sessions.list().devices.length === 0, "N-5: denied in Chrome: the page says it's blocked and where to allow it", denied);
@@ -230,7 +230,7 @@ try {
     ok(await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open]")`, 5000), "P-1: a pairing link: the person is asked first");
     const d = await P.ev(`({ text: document.querySelector("dialog.sb-hosts-dlg").textContent, href: location.href, kept: localStorage.getItem("sb-hosts-v1") })`);
     ok(!d.href.includes(code) && !/pair=|key=/.test(d.href), "P-2: the code left the address bar before anything else (as the page loaded)", d.href);
-    ok(/only use a pairing link from your host's own terminal or panel/i.test(d.text) && /one that someone sent you would give them your browser/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
+    ok(/only use a pairing link from your computer's own terminal or panel/i.test(d.text) && /one that someone sent you would give them your browser/i.test(d.text), "P-3: the dialog says a pairing link comes only from the host's own terminal or panel", d.text);
     ok(d.kept === null, "P-4: nothing paired before the person says so");
     await P.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-yes").click()`);
     ok(await seen(P, `!!localStorage.getItem("sb-hosts-v1")`, 10_000), "P-5: Pair: the page pairs through the relay with the host's code");
@@ -285,7 +285,7 @@ try {
       await P.ev(`document.getElementById(${JSON.stringify(id)}).click()`);
       await seen(P, `!!document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd") && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-wait")`, 5000);
       const d = await P.ev(`(() => { const d = document.querySelector("dialog.sb-hosts-dlg[open]"); return d && { h: d.querySelector("h3").textContent, cmd: d.querySelector(".sb-hosts-cmd code").textContent, text: d.textContent }; })()`);
-      ok(d?.h === "Connect a computer" && d.cmd === LINE && /pairing link/.test(d.text) && /same machine/.test(d.text) && /current pair/.test(d.text) && d.text.includes("Linux computer or Mac"), `W-3: ${id} opens Connect a computer with the install command and pairing instructions for new and existing hosts`, d);
+      ok(d?.h === "Connect a computer" && d.cmd === LINE && /pairing link/.test(d.text) && /same computer/.test(d.text) && /Already installed/.test(d.text) && /current pair/.test(d.text) && d.text.includes("Linux computer or Mac"), `W-3: ${id} opens Connect a computer with the install command and pairing instructions for new and existing hosts`, d);
       await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-close").click()`);
     }
     await P.ev(`document.getElementById("sb-hosts-btn").click()`);

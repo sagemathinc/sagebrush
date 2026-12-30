@@ -50,10 +50,22 @@ try {
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`${DLG}?.querySelector("h3")?.textContent === "Connect a computer"`, 3000), "…and its button opens Connect a computer");
   const how = await P.ev(text(DLG));
-  ok(/Already a host\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
+  ok(/Already installed\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent)`);
   ok(/Linux computer or Mac/.test(how) && names.length === 2 && names.every(n => n === "Connect a computer"), "Home and Files name the same action as the dialog", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
+
+  for (const id of ["sb-hosts-home", "sb-hosts-btn"]) {
+    const words = await P.ev(`(() => {
+      const b = document.getElementById("${id}");
+      b.click();
+      const d = ${DLG};
+      return [b.textContent, d?.querySelector("h3")?.textContent];
+    })()`);
+    ok(words.every(w => w === "Connect a computer"), `${id}: the window title matches the button`, words);
+    await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
+    await P.until(`!${DLG}`);
+  }
 
   // ---- its pairing link in the box for an agent's
   // (offered once the workspace is open)
@@ -66,9 +78,9 @@ try {
     && await P.ev(`document.querySelector(".sbag-dlg").innerText.includes("Needs Node 20 or later, and Claude Code signed in.") && !!document.querySelector('.sbag-dlg a[href="/agents/connect/"]')`),
     "Connect gives this site's command, what it needs and a link to the instructions", command);
   await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
-  ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
+  ok(await seen(`/^Pair this browser with a computer\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
   const ask = await P.ev(text(DLG));
-  ok(/one that someone sent you would give them your browser/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
+  ok(/your computer's own terminal or panel/i.test(ask) && /one that someone sent you would give them your browser/i.test(ask) && H.transport.sessions.list().devices.length === 0, "…with the same warning, and nothing paired until Pair is pressed", ask);
   ok(!/\brelay\b|wss?:/.test(ask) && /on this device, port \d+/.test(ask), "…and says where it is without a relay's address", ask);
   if (!(await P.ev(`!!${DLG}?.querySelector(".sb-yes")`))) await P.navigate(link());
   await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
@@ -96,7 +108,7 @@ try {
   await P.ev(`(location.hash = "host=${"b".repeat(26)}&key=${"A".repeat(43)}&pair=${"C".repeat(26)}&relay=" + encodeURIComponent("wss://relay.sagebrush.example/relay"), true)`);
   await P.until(`!!${DLG}?.querySelector(".sb-yes")`);
   const far = await P.ev(text(DLG));
-  ok(/^Pair this browser with a host\?/.test(far) && /reached through another site, encrypted end to end/.test(far) && !/sagebrush\.example|wss?:/.test(far), "one behind another site's relay: said so, without its address", far);
+  ok(/^Pair this browser with a computer\?/.test(far) && /reached through another site, encrypted end to end/.test(far) && !/sagebrush\.example|wss?:/.test(far), "one behind another site's relay: said so, without its address", far);
   await P.ev(`(${DLG}?.querySelector(".sb-no").click(), true)`);
 
   // ---- it's stopped: why, in words

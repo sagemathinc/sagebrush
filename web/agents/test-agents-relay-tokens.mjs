@@ -78,10 +78,10 @@ try {
   admits = false;
   await open();
   const no = await text(".sb-hosts-add");
-  ok(no === "You're signed in as ada@example.com. Hosts over this site are not open to this account." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
+  ok(no === "You're signed in as ada@example.com. This account can't connect a computer through this site." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
   await shot("closed");
   // (one that lets in whom it has invited: that, and whom to ask)
-  const INVITED = "You're signed in as ada@example.com. Connecting a host through this site is by invitation for now, and this account isn't invited. To be invited, ask the person who told you about Sagebrush.";
+  const INVITED = "You're signed in as ada@example.com. Connecting a computer through this site is by invitation for now, and this account isn't invited. To be invited, ask the person who told you about Sagebrush.";
   byList = true;
   for (const width of [1280, 393]) {
     await P.send("Emulation.setDeviceMetricsOverride", { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 });
@@ -95,7 +95,7 @@ try {
   const MSG = `${D}?.querySelector(".sb-hosts-msg")?.textContent ?? ""`, link = `#pair=${"A".repeat(26)}&host=${HOSTID}&key=${Buffer.from([9, ...Array(31).fill(0)]).toString("base64url")}&relay=${encodeURIComponent(site.replace("http", "ws") + "/relay")}`;
   const pairs = async () => { await P.ev(`(${D}?.querySelector(".sb-close, .sb-no")?.click(), location.hash = ${JSON.stringify(link)}, true)`); await seen(`!!${D}?.querySelector(".sb-yes")`); await P.ev(`(${D}.querySelector(".sb-yes").click(), true)`); await seen(`${D}?.querySelector(".sb-yes")?.textContent === "Try again"`, 10_000); return P.ev(MSG); };
   const refusedPair = await pairs();
-  ok(refusedPair === `The host couldn't be reached: not admitted. ${INVITED}`, "…a pairing link through this site: the same words, and not to sign in", refusedPair);
+  ok(refusedPair === `The computer couldn't be reached: not admitted. ${INVITED}`, "…a pairing link through this site: the same words, and not to sign in", refusedPair);
   await shot("invitation-pair");
   // (the session ends, and another tab of this browser finds that out: nobody is named in either dialog any more)
   {
@@ -108,7 +108,7 @@ try {
     await ended();
     await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000);
     const pair = await P.ev(MSG);
-    ok(pair.trim() === "The host couldn't be reached: not admitted.", "…signed out since: the pairing link's dialog names nobody any more", pair);
+    ok(pair.trim() === "The computer couldn't be reached: not admitted.", "…signed out since: the pairing link's dialog names nobody any more", pair);
     who = "acct-1"; asks401 = false;
     await P.ev(`(${D}?.querySelector(".sb-no")?.click(), true)`);
     await open();
@@ -272,13 +272,13 @@ try {
   // (a site that offers no installer: a host that's there already needs a token as well)
   const N = await B.tab();
   await open(N, "&bare");
-  ok(/Hosts can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
+  ok(/Computers can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
   admits = false;
   await open(N, "&bare");
-  ok(/Hosts can't be added.*not open to this account/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
+  ok(/Computers can't be added.*This account can't connect a computer/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
   admits = true; who = null;
   await open(N, "&bare");
-  ok(/Hosts can't be added.*Sign in to make a relay token/.test(await text(".sb-hosts-add", N)) && (await N.ev(`!!${D}.querySelector(".sb-hosts-signin button")`)), "…nobody signed in: asked to sign in", await text(".sb-hosts-add", N));
+  ok(/Computers can't be added.*Sign in to make a relay token/.test(await text(".sb-hosts-add", N)) && (await N.ev(`!!${D}.querySelector(".sb-hosts-signin button")`)), "…nobody signed in: asked to sign in", await text(".sb-hosts-add", N));
   who = "acct-1";
   await N.ev(`(${D}.querySelector(".sb-close").click(), true)`);
 
