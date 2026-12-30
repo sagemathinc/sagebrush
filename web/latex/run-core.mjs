@@ -494,6 +494,30 @@ export const runIn = (k, code, max) => new Promise((resolve) => {
     skipped() { resolve({ out, stopped: "the session didn't run it" }); },
   });
 });
+/** The modules a code's import statements name ("import a, b.c as d", "from e import f"; not a relative one). */
+const importsOf = (code) => [...String(code ?? "").matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import\b|import[ \t]+([\w., \t]+))/gm)]
+  .flatMap((m) => (m[1] ? [m[1]] : m[2].split(",").map((x) => x.trim().split(/\s/)[0]))).filter((x) => /^[A-Za-z_]\w*(\.\w+)*$/.test(x));
+/** Items of our own, one for each kind there is among a document's, and one importing the modules its code names:
+ *  running them loads what the document's need. */
+export const samples = (items) => {
+  const kind = ({ mode: m, code }) => (/^magma/.test(m) ? "magma" : /^py/.test(m) ? "py" : m === "sage" || m === "plot" ? m : /\binteract\b/.test(code) ? "interact" : "silent");
+  const code = { silent: "1", interact: "@interact\ndef _(n=slider(0, 1)):\n    print(n)", sage: "1/2", plot: "plot(x, (x, 0, 1))", py: "1", magma: "1" };
+  const own = [...new Set(items.map(kind))].map((k) => ({ mode: k === "interact" ? "silent" : k, code: code[k] }));
+  const names = [...new Set(items.filter((x) => !/^magma/.test(x.mode)).flatMap((x) => importsOf(x.code)))];
+  // (one that isn't in the library, a file of the .tex's folder say, is left for the Run)
+  return names.length ? [...own, { mode: "silent", code: `for _m in ${JSON.stringify(names)}:\n    try:\n        __import__(_m)\n    except Exception:\n        pass` }] : own;
+};
+/** A session (sessionOf's get) started, and what a Run of these items needs of Sage's library loaded: a Run of
+ * `samples`, none of the document's code, in its turn: a Run asked for meanwhile comes after it. Only in an interpreter that
+ * has run nothing (usedIn, its generation): the script clears the session, whose names a Run's live interacts use. */
+export async function warmUp(session, items) {
+  const k = await session();
+  await session.serial(async () => {
+    if (k.usedIn === k.generation) return;
+    k.usedIn = k.generation;
+    await runIn(k, driver(samples(items)), MAX_RESULT);
+  });
+}
 
 // ---- a Run, start to results file (the correctness review's LATEX-RUN-1)
 // A Run whose page was closed or replaced, or that a newer Run has superseded (`current()` false), writes nothing:
@@ -601,6 +625,7 @@ function scriptRun(o, k, dir, before) {
     o.stop?.addEventListener("abort", cancel);
     // (the interpreter the script ran in: its generation then, or -1 if it was started again while the script ran, its
     //  interacts gone; a Run's live interacts are that generation's (interact.ts))
+    k.usedIn = k.generation;
     try { const g = k.generation, r = await o.exec(k, driver(runnable(o.items), dir), o.max); return r && { ...r, gen: k.generation === g ? g : -1 }; }
     finally { o.signal?.removeEventListener("abort", cancel); o.stop?.removeEventListener("abort", cancel); }
   };

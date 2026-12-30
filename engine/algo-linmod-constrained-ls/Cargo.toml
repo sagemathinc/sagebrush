@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-linmod-constrained-ls"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Linear least squares with equality, inequality and bound constraints, with a certificate"
+
+[lib]
+name = "sm_constrained_ls"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+tails = { path = "../algo-special-tails", package = "sagebrush-algos-special-tails" }
+
+[lints]
+workspace = true

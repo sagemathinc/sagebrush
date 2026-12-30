@@ -123,13 +123,14 @@ counts = [0, .5, 1, 7, 7.5]
 check("shifted hypergeom cdf", shifted_hg.cdf(counts), 1e-14)
 check("shifted hypergeom sf", shifted_hg.sf(counts), 1e-14)
 
-# Count actual distribution instances within the implemented subset of SciPy.
+# The distribution instances that dir() lists.
 for cls, names in [(stats.rv_continuous, "cauchy chi2 expon f gamma kstwo kstwobign levy norm t truncnorm uniform"),
                    (stats.rv_discrete, "binom hypergeom")]:
     found = [n for n in dir(stats) if isinstance(getattr(stats, n), cls)]
     shared = [n for n in found if n in names.split()]
+    # (Sagebrush has more by now: test_stats_laws*.py compare those)
     oracle_count = 110 if cls is stats.rv_continuous else 21
-    assert len(found) == (len(names.split()) if scipy.__version__.endswith("sagebrush") else oracle_count)
+    assert len(found) == oracle_count or scipy.__version__.endswith("sagebrush") and len(names.split()) <= len(found) < oracle_count
     print(len(shared), shared)
 
 

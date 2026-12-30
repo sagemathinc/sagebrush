@@ -305,6 +305,33 @@ test("lsqcurvefit with bounds: exitflag 3, the bound held, a sum of squares no l
   assert.equal(r.out, "3 1 1 1\n");
 });
 
+test("lsqcurvefit: exitflag 1 only at a minimum, also from a start where an exponential is huge", () => {
+  // (the data are values of the model itself, so the answers are the numbers they were made with)
+  const r = run([
+    "o = optimoptions('lsqcurvefit', 'Display', 'off'); t = (0:10)';",
+    "for s = [0.5 1 2 3 4], [x, rn, ~, fl] = lsqcurvefit(@(c, t) exp(c*t), s, t, exp(0.3*t), [], [], o); fprintf('%.6f %d %d\\n', x, rn < 1e-20, fl); end",
+    "f = @(c, t) c(1)*exp(c(2)*t); big = optimoptions(o, 'MaxFunctionEvaluations', 5000, 'MaxIterations', 2000);",
+    "for s = [1 2 3], [x, rn, ~, fl] = lsqcurvefit(f, [1; s], t, 2*exp(0.3*t), [], [], big); fprintf('%.6f %.6f %d %d\\n', x, rn < 1e-20, fl); end",
+    // (with the default limits it either gets there or says that it was stopped)
+    "for s = [2 3], [x, rn, ~, fl] = lsqcurvefit(f, [1; s], t, 2*exp(0.3*t), [], [], o); fprintf('%d\\n', fl == 0 || rn < 1e-20); end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "0.300000 1 1\n".repeat(5) + "2.000000 0.300000 1 1\n".repeat(3) + "1\n1\n");
+});
+
+test("lsqcurvefit, fsolve and fminunc with a function whose values are single", () => {
+  const r = run([
+    "o = optimoptions('lsqcurvefit', 'Display', 'off'); f = @(c, t) c(1)*exp(-c(2)*t) + c(3); t = (0:0.5:4)'; y = f([3 0.7 0.5], t);",
+    "D = {t, y; single(t), y; t, single(y); single(t), single(y)};",
+    "for k = 1:4, [x, ~, ~, fl] = lsqcurvefit(f, [1 1 0], D{k, :}, [], [], o); fprintf('%d %d\\n', max(abs(x - [3 0.7 0.5])) < 1e-4, fl); end",
+    "[x, ~, fl] = fsolve(@(x) single([x(1) - 3; 2*x(2) + x(1)^2]), [10 10], optimoptions('fsolve', 'Display', 'off')); fprintf('%d %d\\n', max(abs(x - [3 -4.5])) < 1e-5, fl);",
+    "g = @(x) single((x(1) - 3)^2 + 2*(x(2) + 1)^2);",
+    "[x, ~, fl] = fminunc(g, [10 10], optimoptions('fminunc', 'Display', 'off')); fprintf('%d %d\\n', max(abs(x - [3 -1])) < 2e-3, fl > 0);",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "1 1\n".repeat(6));
+});
+
 test("the default Display 'final' texts, as MATLAB prints them", () => {
   const r = run([
     "x = fsolve(@(x) [x(1)^2 + x(2)^2 - 4; x(1) - x(2)], [1; 1]); disp('==')",

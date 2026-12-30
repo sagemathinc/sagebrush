@@ -412,3 +412,9 @@ for name, f, x0, kw in (("the way inside", plain, [.5, 0.], dict(bounds=off, con
     steps = []
     s = minimize(f, x0, method=T, callback=lambda x, state: steps.append(state.nit) and False, **kw)
     print("a new entry,", name, s.success, (s.x.round(3) + 0.).tolist(), s.jac[0].shape, bool(s.constr_violation <= 1e-8), steps == list(range(steps[0], steps[0] + len(steps))))
+# the Hessian by differences, where no constraint is a function: the Jacobian is known then too
+for how in ("2-point", "3-point", "cs"):
+    for low in (-np.inf, 1.):
+        for x0, bounds in (([3., 3.], None), ([3., -1.], [(-9, 9), FREE])):
+            s = minimize(lambda x: ((x - 1) ** 2).sum(), x0, method=T, jac=lambda x: 2 * (x - 1), hess=how, bounds=bounds, constraints=LinearConstraint([[1, 1]], low, 1))
+            print("Hessian", how, low, bounds is not None, s.success, (s.x.round(6) + 0.).tolist())

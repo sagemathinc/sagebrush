@@ -311,7 +311,8 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
   const k = find(area, name), { of } = k;
   const { what, need, base } = needs(k, ns, xs.map((a) => a?.size ?? 0), xs.map((a) => (a === null ? 0 : a.size * a.dt.itemsize)));
   const inst = acquire(of, what, need, fs.length > 0), { x } = inst;
-  let failed: { e: unknown } | null = null, done = false, admitted = need.all;
+  // (stopping: an engine crate below the kernel said that it stops, which it does by a trap; engine/interrupt)
+  let failed: { e: unknown } | null = null, done = false, stopping = false, admitted = need.all;
   open++;
   inst.host = (op, input, length, rows, output, count, extra) => {
     if (op === UNIFORM) return random!.uniform();
@@ -335,7 +336,8 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
         failed = { e };
         return 1;
       }
-    }
+    } else if (extra === 1) stopping = true;
+    else if (extra === 2) return asked() !== 0 ? -1 : ((performance.now() * 1000) >>> 0) & 0x3fffffff;
     return asked();
   };
   try {
@@ -363,6 +365,10 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
     return Obj.tuple(out);
   } catch (e) {
     if (!done && e instanceof WebAssembly.RuntimeError) {
+      if (stopping) {
+        O.pollInterrupt();
+        Obj.raise(Obj.T.KeyboardInterrupt);
+      }
       if (refusedIn(x) > 0) refused(inst, what);
       Obj.raise(Obj.T.SystemError, `${what}: the kernel failed: ${e.message}`);
     }
