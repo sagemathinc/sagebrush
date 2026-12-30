@@ -216,11 +216,13 @@ export function openSensors(o: SensorsOptions) {
   //  (stopped: nothing more is written but the save stop makes, so a run still ending never writes over the next host)
   const apply = (mutate: (s: State) => void) => { if (stopped) throw new Error("the sensors are stopped"); const copy: State = structuredClone(st); mutate(copy); writeState(path, SENSORS_STATE, keep(copy)); mutate(st); st = keep(st); };
   let saveTimer: ReturnType<typeof setTimeout> | null = null, finalSave = false;
+  /** the last write failed: the file still says what was before */
+  let behind = false;
   const flush = (): boolean => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     if (stopped && !finalSave) return false;
-    try { st = keep(st); writeState(path, SENSORS_STATE, st); return true; } catch (e) { log(`[sensors] couldn't save the runs: ${(e as Error).message}`); return false; }
+    try { st = keep(st); writeState(path, SENSORS_STATE, st); behind = false; return true; } catch (e) { behind = true; log(`[sensors] couldn't save the runs: ${(e as Error).message}`); return false; }
   };
   const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
   const running = new Set<string>();
@@ -625,7 +627,7 @@ export function openSensors(o: SensorsOptions) {
     /** What archiving a conversation would stop, by title. */
     stops: (chat: string) => st.sensors.filter((s) => s.chat === chat && s.state !== "ended").map((s) => s.approved?.title ?? s.label?.title ?? s.id),
     /** A conversation removed or archived: its sensors end, and a run of theirs under way with them. */
-    forget(chat: string, why = "its conversation was removed") { const its = st.sensors.filter((s) => s.chat === chat && s.state !== "ended"); for (const s of its) { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; runs.get(s.id)?.(); } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); if (its.length) { flush(); tidy(); changed(); } },
+    forget(chat: string, why = "its conversation was removed") { const its = st.sensors.filter((s) => s.chat === chat && s.state !== "ended"); for (const s of its) { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; runs.get(s.id)?.(); } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); if (its.length || behind) { flush(); tidy(); changed(); } },
     tick,
     /** Tests: wait for every queued and running run to finish. */
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },

@@ -234,6 +234,20 @@ one = await back(d1); two = await back(d2);
   ok(began && went.archived === true && !existsSync(join(home, "mark-2")), "nothing came since: archived, and its sensor's program that ran is stopped", [began, went]);
   await call(one, "chat.unarchive", p);
 }
+// ================= the disk is full as it's archived, and has room again before it's taken back out
+{
+  const c = agent(A, "full"), p = { conversation: c }, stores = ["watches", "sensors"].map((x) => join(home, "a", x, `${x}.json`));
+  person(A, c, "hello"); await quiet(A, c);
+  await tool(A, c, "watch", { kind: "time", every_minutes: 60, note: "not after that" });
+  await tool(A, c, "sensor_propose", { kind: "script", title: "Not after that", language: "sh", schedule: { kind: "daily", times: ["03:00"], timezone: "UTC" }, script: "true" });
+  const kept = () => stores.flatMap((f, i) => JSON.parse(readFileSync(f, "utf8")).data[["watches", "sensors"][i]].filter((x) => (x.chat ?? x.conversation) === c).map((x) => x.state)).join();
+  A.watches.flush(); A.sensors.flush(); const was = kept();
+  for (const f of stores) { renameSync(f, `${f}.kept`); mkdirSync(join(f, "in-its-place"), { recursive: true }); }
+  const r = await call(one, "chat.archive", p), l = A.chats.awayLog(c), { told: _, ...a } = l.meta.archived; l.saveMeta({ ...l.meta, archived: a });
+  for (const f of stores) { rmSync(f, { recursive: true }); renameSync(`${f}.kept`, f); }
+  const then = kept(); await call(one, "chat.unarchive", p); const now = kept();
+  ok(r.archived === true && /^armed,\w+$/.test(was) && then === was && now === "ended,ended", "what couldn't be written as it was archived is written before it's back out", [r, was, then, now]);
+}
 // ================= archived twice, with messages from another host; and who is listed there
 {
   const c = agent(A, "twice"), p = { conversation: c };
