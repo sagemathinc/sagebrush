@@ -69,6 +69,11 @@
   "owner": "matlab",
   "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
  },
+ "lib/_matlab_krylov.py :: _exponential_times :: \"\"\"expm(t*M)*b at each of the times, the exact way where the product's terms cancel or expm(t*M) is too large for double\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
  "lib/_matlab_krylov.py :: _gmres :: def _gmres(op, b, tol, restart, outer, M, x0, n, budget): #0": {
   "class": "none",
   "owner": "matlab",
@@ -343,6 +348,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: expmv_ :: raise _err(\"expmv: the result is too large for double.\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "lib/_matlab_krylov.py :: gmres_ :: \"\"\"[x, flag, relres, iter, resvec] = gmres(A, b, restart, tol, maxit, M1, M2, x0): the generalized minimum #0": {
   "class": "none",

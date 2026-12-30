@@ -1,0 +1,57 @@
+{
+ "engine/algo-delays-dde/tests/numbers.rs :: a_short_first_step_at_0_is_possible_whatever_the_end_is :: assert!(s.status == Status::MaxSteps && s.step_count() > 50, \"{:?} {}\", s.status, s.step_count()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: a_short_first_step_at_0_is_possible_whatever_the_end_is :: let o = Options { max_steps: 200, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: a_step_cut_by_a_break_does_not_shorten_the_next :: let o = Options { initial_step: Some(0.1), max_step: Some(0.1), jumps, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: a_time_just_after_t_is_t :: let ask = |k: f64, declared: bool, max_steps: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: a_time_just_after_t_is_t :: solve(Rhs::Past(&mut f), Problem::new(1, &[], History::Constant(&[3.0]), 1.0, 1.9), &Options { jumps, max_steps, ..Options::default() }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: the_calls_before_a_run_that_cannot_start_ends :: let o = Options { initial_step: first, max_step: longest, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: the_calls_before_a_run_that_cannot_start_ends :: let top = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: the_second_estimate_can_move_much_more_than_the_step :: let (fine, _) = run(&Options { rtol: 1e-6, atol: vec![1e-6], max_step: Some(0.01), ..o }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: the_second_estimate_can_move_much_more_than_the_step :: let o = Options { rtol: 0.0, atol: vec![1.0], max_step: Some(1.0), initial_step: Some(1.0), jumps: vec![Break { t: 4.0, order: 3 }], ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: the_smallest_step_is_8_spacings_at_its_own_start :: let o = Options { jumps, max_steps: 100, ..tiny_steps() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/numbers.rs :: tiny_steps :: Options { max_step: Some(1e-300), ..Options::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -295,7 +295,8 @@
       }
     ],
     "differs": [
-      "Uses dense work arrays for ordinary sizes. Last bits can differ from SciPy."
+      "Last bits can differ from SciPy. From order 200 a Krylov method with an error bound is used where it is faster than the matrix exponential. Above order 5000 the bound is 1e-9 of the result's norm, so entries far smaller than the norm can be less exact.",
+      "A large matrix for which that bound can't be shown (far from normal) needs the dense matrix exponential, and a MemoryError says if that is too large. A LinearOperator is turned into a matrix."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",

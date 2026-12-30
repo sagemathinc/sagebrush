@@ -1,0 +1,27 @@
+{
+ "engine/algo-ode-adams-pece/src/formula.rs ::  :: const M: usize = MAX_ORDER + 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/formula.rs ::  :: let mut g = [0.0; MAX_ORDER + 2]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/formula.rs ::  :: pub const MAX_ORDER: usize = 12; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/formula.rs ::  :: pub(crate) const MOULTON: [f64; MAX_ORDER + 2] = { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/src/formula.rs :: coefficients :: let fine = (1..=MAX_ORDER).contains(&k) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -29,6 +29,8 @@ members = [
     "algos-biology",
     # boundary
     "algos-boundary",
+    "algo-boundary-bvp-collocation",
+    "algo-boundary-bvp-collocation-check",
     # bounded
     "algos-bounded",
     "algo-bounded-nnls-bvls",
@@ -90,6 +92,10 @@ members = [
     "algo-cylinder-kelvin-struve",
     # dates
     "algos-dates",
+    # delays
+    "algos-delays",
+    "algo-delays-dde",
+    "algo-delays-dde-check",
     # denoise
     "algos-denoise",
     "algo-denoise-tv",
@@ -111,6 +117,7 @@ members = [
     "algos-distributions",
     # dynamics
     "algos-dynamics",
+    "algo-dynamics-exponential",
     # eigen
     "algos-eigen",
     # eigs
@@ -155,6 +162,12 @@ members = [
     "algos-hypothesis",
     # image
     "algos-image",
+    # implicit
+    "algos-implicit",
+    "algo-implicit-consistent-ic",
+    "algo-implicit-consistent-ic-check",
+    "algo-implicit-dae-bdf",
+    "algo-implicit-dae-bdf-check",
     # interior
     "algos-interior",
     "algo-interior-interior-filter",
@@ -259,6 +272,12 @@ members = [
     "algo-numerals-number-format",
     # ode
     "algos-ode",
+    "algo-ode-adams-pece",
+    "algo-ode-adams-pece-check",
+    "algo-ode-rosenbrock",
+    "algo-ode-rosenbrock-check",
+    "algo-ode-sdirk",
+    "algo-ode-sdirk-check",
     # optimize
     "algos-optimize",
     "algo-diffevol",

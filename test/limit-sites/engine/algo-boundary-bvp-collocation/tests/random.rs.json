@@ -1,0 +1,37 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: four_hundred_random_problems :: println!(\"estimate/error: min {:.3} 5% {:.3} median {:.4} 95% {:.3} max {:.3}\", est[0], q(&est, 0.05), q(&est, 0.5), q(&est, 0.95), est[est.len() - 1]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: run :: assert!(moved <= 1.1 * e.max_relative + 1e-9, \"seed {seed}: moved {moved:e}, estimate {:e}, distance {worst:e}\", e.max_relative); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: run :: if worst > 0.01 && worst > 10.0 * e.max_relative { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: run :: if worst > 1e-11 { est.push(e.max_relative / worst); } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: run :: let fine = Options { rtol: 1e-10, atol: vec![1e-10], max_nodes: 100_000, ..o.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: run :: o.max_nodes = 20_000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/random.rs :: run :: println!(\"seed {seed} n {} k {} rtol {rtol:e} {:?} newton {} nodes {} residual {:e} max y {:e} p {:?} {:?}\", d.n, d.k, s.status, s.newton_converged, s.x().len(), s.max_residual(), s.y().iter().fold(0.0f64, |a, b| a.max(b.abs())), s.p(), s.counters); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-ode-sdirk-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent checks for ode-sdirk: tableaux in exact rational arithmetic over Q(sqrt 2), trajectories by Radau IIA"
+
+[lib]
+name = "sdirk_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

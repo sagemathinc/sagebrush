@@ -74,10 +74,30 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
  },
- "lib/_matlab_ode_stiff.py :: _solve :: h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01) #0": {
+ "lib/_matlab_ode_stiff.py :: _implicit_steps :: def _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, mass, o): #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the starting step is capped by MaxStep and the interval, as MATLAB's is; not a limit on a computation"
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: _implicit_steps.go :: return stepper, stepper.run(t0, tf, y0, first, maxstep, each) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: _kernel_steps :: None if o(\"MaxStep\") is None else float(_m._scalar(o(\"MaxStep\"))), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: first = stepper.step(tf, maxstep, direction) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: first = stepper.step(tf, maxstep, direction) #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "lib/_matlab_ode_stiff.py :: _solve :: if not 1 <= maxorder <= 5: #0": {
   "class": "none",
@@ -99,15 +119,25 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
  },
- "lib/_matlab_ode_stiff.py :: _solve :: res = stepper.step(tf, maxstep, direction) #0": {
+ "lib/_matlab_ode_stiff.py :: _solve :: res, first = first[0] if first else stepper.step(tf, maxstep, direction), None #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
- "lib/_matlab_ode_stiff.py :: _solve :: stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == \"ode23s\" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n) #0": {
+ "lib/_matlab_ode_stiff.py :: _solve :: stepper = _implicit_steps(fun, given, took, origin, t0, tf, y0, rtol, atol, maxstep, None if Mv is None else M, o) #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve.begin :: h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve.begin :: stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == \"ode23s\" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "lib/_matlab_ode_stiff.py :: _solve.wnorm :: return float(np.max(np.abs(e) / np.maximum(rtol * np.maximum(np.abs(ya), np.abs(yb)), atol))) if n else 0.0 #0": {
   "class": "none",
@@ -129,10 +159,20 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
  },
- "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF.\"\"\" #0": {
+ "lib/_matlab_ode_stiff.py :: ode15i_ :: MinStep, MaxOrder, Refine (1 by default), Stats, Events, OutputFcn, OutputSel and Jacobian ({dfdy, dfdyp} or a function #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15i_ :: are not consistent, and systems of index 2 or more, are refused. Options: RelTol, AbsTol, NormControl, InitialStep, MaxStep, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF. A component that starts far below AbsTol and #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  },
  "lib/_matlab_ode_stiff.py :: ode15s_ :: InitialStep, MaxStep, Refine (1 by default), Stats, Events, Jacobian (a matrix or a function of t and y), Mass #0": {
   "class": "none",
@@ -144,9 +184,14 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
  },
- "lib/_matlab_ode_stiff.py :: ode23s_ :: continuous extension). Options as ode15s's but MaxOrder and BDF.\"\"\" #0": {
+ "lib/_matlab_ode_stiff.py :: ode23s_ :: continuous extension). Options as ode15s's but MaxOrder and BDF. A Jacobian that contradicts the function at the #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_ode_stiff.py :: ode23tb_ :: interpolation), for crude tolerances. Options as ode15s's but MaxOrder and BDF.  A Jacobian that contradicts the function #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
  }
 }

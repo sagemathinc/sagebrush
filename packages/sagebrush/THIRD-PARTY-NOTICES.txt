@@ -1148,7 +1148,11 @@ bessel: nothing.
 
 biology: nothing.
 
-boundary: nothing.
+boundary:
+- `engine/algo-boundary-bvp-collocation`: `solve_newton`, `estimate_rms_residuals`, `estimate_fun_jac`, `estimate_bc_jac`, `modify_mesh` and `solve_bvp` of SciPy
+  1.18.1's `scipy/integrate/_bvp.py` (BSD-3-Clause): the damped Newton iteration, the residual's samples, the difference
+  quotients, the rule that adds nodes and the main loop; and the argument checks, messages and result of `solve_bvp`
+  (`lib/_packs/boundary_bvp_collocation.py`). The elimination, the stopping test and the removal of nodes are our own.
 
 bounded: nothing.
 
@@ -1202,6 +1206,11 @@ curves: nothing.
 cylinder: nothing.
 
 dates: nothing.
+
+delays:
+- `engine/algo-delays-dde`: The numbers of the Runge-Kutta (2,3) pair, the rule for the first step and the step size control of SciPy 1.18.1's
+  `scipy/integrate/_ivp/rk.py` and `common.py` (BSD 3-Clause), rewritten in Rust: see the section SciPy, and
+  engine/algo-delays-dde/LICENSE-SCIPY.txt.
 
 denoise: nothing.
 
@@ -1264,6 +1273,10 @@ hypergeo: nothing.
 hypothesis: nothing.
 
 image: nothing.
+
+implicit:
+- `engine/algo-implicit-dae-bdf`: The step, its error and order control, the Newton iteration, the difference Jacobian and the first step are adapted from
+  DDASSL, DDASTP, DDAJAC, DDAWTS and DDANRM of SLATEC 4.1 (L. R. Petzold; public domain; LICENSE-SLATEC.txt), rewritten in Rust.
 
 interior:
 - `engine/algo-interior-interior-filter`: The crate itself adapts nothing. Beside it, `lib/_packs/interior_interior_filter.py` has the arguments, checks, messages and result
@@ -1374,7 +1387,14 @@ numerals:
   trimmed down to one) of pandas 3.1.2's `pandas/io/formats/format.py` (BSD-3-Clause, `LICENSE-pandas.txt`), written anew
   in Rust on exact digits: `layout` and `ColumnOptions::pandas_style` in `src/column.rs`.
 
-ode: nothing.
+ode:
+- `engine/algo-ode-adams-pece`: The step of `DSTEPS` in SLATEC 4.1's `dsteps.f` (L. F. Shampine and M. K. Gordon's Adams PECE code; a work of the
+  United States Government, in the public domain), rewritten in Rust: the update of the modified divided differences and
+  the choice of order and step.  The rest of the crate is Sagebrush's own (`engine/algo-ode-adams-pece/PROVENANCE.md`).
+- `engine/algo-ode-rosenbrock`: The coefficients and the interpolant of Rodas5P from OrdinaryDiffEq.jl's `rosenbrock_tableaus.jl` and
+  `rosenbrock_interpolants.jl` (MIT); the increments of the difference Jacobian after `num_jac` of SciPy 1.18.1's
+  `scipy/integrate/_ivp/common.py` (BSD 3-Clause); the double-shift QR iteration after `dlahqr` of LAPACK 3.12.0
+  (modified BSD). The licences are beside the source: `LICENSE-ORDINARYDIFFEQ.txt`, `LICENSE-SCIPY.txt`, `LICENSE-LAPACK.txt`.
 
 optimize:
 - `engine/algo-diffevol`: SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.

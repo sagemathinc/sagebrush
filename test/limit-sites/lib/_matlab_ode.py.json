@@ -1,4 +1,9 @@
 {
+ "lib/_matlab_ode.py ::  :: _DDE_FIELDS = [\"AbsTol\", \"Events\", \"InitialStep\", \"InitialY\", \"Jumps\", \"MaxStep\", \"NormControl\", \"OutputFcn\", \"OutputSel\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
  "lib/_matlab_ode.py :: _checked_options :: it, and MinStep is not above MaxStep\"\"\" #0": {
   "class": "none",
   "owner": "MATLAB front end",
