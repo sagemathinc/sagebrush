@@ -327,10 +327,11 @@ export function advance(items: ReaderItem[], st: ReaderState): ReaderState {
   return to > (st.w ?? -Infinity) && to > 0 ? { ...st, w: to } : st;
 }
 
-/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read. */
-export function markRead(items: ReaderItem[], it: ReaderItem, st: ReaderState = {}): ReaderState {
+/** Opened: read at its current stamp (no longer marked unread), and the watermark moved over what's read:
+ *  not where only a `part` of the chat is here, as a turn before that may be unread. */
+export function markRead(items: ReaderItem[], it: ReaderItem, st: ReaderState = {}, part = false): ReaderState {
   const next: ReaderState = { ...st, u: unmarked(it, st.u), o: withKey(st.o, it.id, it.stamp, READER_LIMITS.opened) };
-  return compact(advance(items, next));
+  return compact(part ? next : advance(items, next));
 }
 /** Marked unread again: unread whatever the watermark, until it is opened. */
 export function markUnread(it: ReaderItem, st: ReaderState = {}): ReaderState {

@@ -243,13 +243,15 @@ try {
   for (let i = 0; i < 30; i++) LB.append("chat.message", { id: `big${i}`, author: "person", text: "文".repeat(64_000) });
   const fresh2 = new HostChats(client);
   await fresh2.refresh();
-  const tb = await fresh2.open(bigConv.id);
-  ok(users(tb).length === 30, "a conversation of big events (more than one page's bytes): a fresh page reads all of them, asking until it's caught up", users(tb).length);
+  const tb = await fresh2.open(bigConv.id), some = users(tb).length;
+  ok(some > 0 && some < 30 && users(tb).at(-1).id === "big29" && fresh2.isPart(bigConv.id), "a conversation of big events: a fresh page has its last ones", some);
+  ok(await fresh2.whole(bigConv.id) === null && JSON.stringify(users(tb).map((e) => e.id)) === JSON.stringify(Array.from({ length: 30 }, (_, i) => `big${i}`)) && !fresh2.isPart(bigConv.id), "…and all of them, asked for: a page after the other until its first", users(tb).length);
   // (a page too big for the connection: asked again in smaller pages, never silently empty)
   const small = { call: (m, p, ms) => (m === "chat.events" && p.max > 4 ? Promise.resolve({ error: { code: -32603, message: "a reply too big for the channel" } }) : client.call(m, p, ms)) };
   const fresh3 = new HostChats(small);
   await fresh3.refresh();
-  ok(users(await fresh3.open(bigConv.id)).length === 30 && fresh3.problem(bigConv.id) === undefined, "a page too big for the connection: the page asks again in smaller pages and reads all of them");
+  await fresh3.open(bigConv.id);
+  ok(await fresh3.whole(bigConv.id) === null && users(fresh3.thread(bigConv.id)).length === 30 && fresh3.problem(bigConv.id) === undefined, "a page too big for the connection: the page asks again in smaller pages and reads all of them");
   const broken = new HostChats({ call: (m, p, ms) => (m === "chat.events" ? Promise.resolve({ error: { code: -32000, message: "the log can't be read" } }) : client.call(m, p, ms)) });
   await broken.refresh();
   await broken.open(bigConv.id);
