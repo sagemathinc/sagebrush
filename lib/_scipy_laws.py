@@ -489,7 +489,8 @@ class exponweib_gen(rv_continuous):
         negxc = -x ** c
         exm1c = -np.expm1(negxc)
         logp = np.log(a) + np.log(c) + _sc.xlogy(a - 1.0, exm1c) + negxc + _sc.xlogy(c - 1.0, x)
-        return logp
+        # (near 0 the density is a c x^(a c - 1))
+        return np.where(x == 0, _sc.xlogy(a * c - 1.0, 0.0) + np.log(a * c), logp)
 
     def _cdf(self, x, a, c):
         exm1c = -np.expm1(-x ** c)
@@ -639,7 +640,8 @@ class genhalflogistic_gen(rv_continuous):
     # own:
     def _pdf(self, x, c):
         y = np.log1p(-c * x) / c
-        return 2 * np.exp(y * (1 - c)) / (1 + np.exp(y)) ** 2
+        # (y is -inf at 1/c, the end of the support)
+        return 2 * np.exp(np.where(c == 1, 0., y * (1 - c))) / (1 + np.exp(y)) ** 2
 
     def _cdf(self, x, c):
         return np.tanh(-np.log1p(-c * x) / c / 2)
@@ -1046,14 +1048,18 @@ class kappa4_gen(rv_continuous):
                       1.0 - h*(1.0 - k*x)**(1.0/k))**(1.0/h-1.0)
                logpdf = ...
             """
-            return _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0))
+            out = _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0))
+            # (h, k < 0, at 1/k, the end of the support: near it the pdf is (-h)**(1.0/h - 1.0)*(1.0 - k*x)**(1.0/(h*k) - 1.0))
+            low = (h < 0) & (k < 0) & (1.0 - k * x == 0)
+            return np.where(low, _sc.xlogy(1.0 / h - 1.0, np.abs(h)) + _sc.xlogy(1.0 / np.where(low, h * k, 1.0) - 1.0, 0.0), out)
 
         def f1(x, h, k):
             """pdf = (1.0 - k*x)**(1.0/k - 1.0)*np.exp(-(
                       1.0 - k*x)**(1.0/k))
                logpdf = ...
             """
-            return _sc.xlog1py(1.0 / k - 1.0, -k * x) - (1.0 - k * x) ** (1.0 / k)
+            out = _sc.xlog1py(1.0 / k - 1.0, -k * x) - (1.0 - k * x) ** (1.0 / k)
+            return np.where((k < 0) & (1.0 - k * x == 0), -np.inf, out)
 
         def f2(x, h, k):
             """pdf = np.exp(-x)*(1.0 - h*np.exp(-x))**(1.0/h - 1.0)

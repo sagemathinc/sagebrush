@@ -34,7 +34,7 @@
   "owner": "scipy.stats",
   "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
  },
- "lib/_scipy_laws.py :: kappa4_gen._logpdf.f0 :: return _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0)) #0": {
+ "lib/_scipy_laws.py :: kappa4_gen._logpdf.f0 :: out = _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0)) #0": {
   "class": "none",
   "owner": "scipy.stats",
   "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"

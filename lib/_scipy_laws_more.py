@@ -1697,7 +1697,9 @@ class pearson3_gen(rv_continuous):
             tiny = np.abs(skew) < 1e-150
             A = 1 / np.where(tiny, 1., s2)
             out = A * _log1pmx(u) - np.log1p(u) - _LOG_2PI / 2 - _stirling(A)
-        return np.where(tiny, _log_phi(x), np.where(u > -1, out, -np.inf))
+            # (at the end of the support, u = -1, the density of g^(A - 1) e^-g: 0, 1 or infinite)
+            end = np.where(A > 1, -np.inf, np.where(A < 1, np.inf, 0.))
+        return np.where(tiny, _log_phi(x), np.where(u > -1, out, np.where(u == -1, end, -np.inf)))
 
     def _pdf(self, x, skew):
         return np.exp(self._logpdf(x, skew))
