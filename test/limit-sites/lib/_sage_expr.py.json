@@ -382,11 +382,6 @@
   "owner": "sage kernel",
   "reason": "a constant with no real interval (a non-real one: floor(4*I + 3)) keeps the symbolic floor or ceil, as Sage; it refuses nothing"
  },
- "lib/_sage_expr.py :: _integral_value :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage numerics",
-  "reason": "No certified digits: refused where the ends lose their distance as doubles, else the quadrature in doubles."
- },
  "lib/_sage_expr.py :: _integral_value :: raise NotImplementedError(\"cannot evaluate integrate(%s, %s, %s, %s) in double precision: its parts \" #0": {
   "class": "coverage",
   "owner": "Sage numerics",
@@ -585,6 +580,11 @@
   "class": "coverage",
   "owner": "symbolic engine",
   "reason": "catalan, khinchin, glaisher, twinprime and mertens have no numerical evaluation yet: refused by name instead of a free variable; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _near_value :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "No certified digits: refused where the ends lose their distance as doubles, else the quadrature in doubles."
  },
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",

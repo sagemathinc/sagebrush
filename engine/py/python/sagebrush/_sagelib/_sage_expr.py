@@ -12163,13 +12163,7 @@ def _integral_value(f, x, a, b, bits):
         raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s): in double precision its ends are one number" % (f, x, *ends))
     if a > b:
         return -_integral_value(f, x, *ends[::-1], None)
-    if _narrow(a, b):
-        try:
-            z = complex(_many_digits(f, x, *ends, 64))
-            return z if z.imag else z.real
-        except NotImplementedError:
-            if _apart(*ends):
-                raise
+    near = _narrow(a, b)
     if a > 0 and f._op()[0] == "mul":
         factors = f.operands()
         constants = [t for t in factors if not t._names()]
@@ -12184,6 +12178,8 @@ def _integral_value(f, x, a, b, bits):
                     rate = -Expression(op[2]) / x**2
                     if not rate._names() and float(rate) > 0:
                         v = _log_gaussian(rate, *(_exact_floats(_expr(t)) for t in ends), scale)
+                        if v is None and near:
+                            v = _near_value(f, x, *ends)
                         if v is None:
                             raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) in double precision: its parts "
                                                       "below and above 1 cancel" % (f, x, *ends))
@@ -12192,10 +12188,23 @@ def _integral_value(f, x, a, b, bits):
                     rate = Expression(op[1]) / x**2
                     if not rate._names() and float(rate) > 0:
                         from sage_all import CC
-                        z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
+                        z = _near_value(f, x, *ends) if near else None
+                        if z is None:
+                            z = scale * _quadratic_tail(float(rate), a, b, op[0] == "fun:sin")
                         return CC(z) if z.imag else _real(z.real)
     # A machine float, as Sage's N gives. Unlike numerical_integral, it has no error channel for a failed run.
-    return _held_quadrature(f, x, a, b)
+    v = _near_value(f, x, *ends) if near else None
+    return _held_quadrature(f, x, a, b) if v is None else v
+
+
+def _near_value(f, x, a, b):
+    """The integral between ends near each other, a double from more digits; None if they can't tell and doubles may."""
+    try:
+        z = complex(_many_digits(f, x, a, b, 64))
+        return z if z.imag else z.real
+    except NotImplementedError:
+        if _apart(a, b):
+            raise
 
 
 def _many_digits(f, x, a, b, bits, unsure=None):
