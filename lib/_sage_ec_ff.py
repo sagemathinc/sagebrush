@@ -2280,6 +2280,10 @@ def elliptic_curve(R, ainvs, explicit=True):
         ainvs = [coerce(c) for c in ainvs]
         from _sage_modular import _coefficients
         return _ExtensionCurve(R, _coefficients(ainvs))
+    if type(R).__name__ == "NumberField_absolute":
+        from _sage_ec_nf import EllipticCurve_number_field
+        from _sage_modular import _coefficients
+        return EllipticCurve_number_field(R, _coefficients(list(ainvs)))
     if not _is_modp_ring(R):
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
     from _sage_modular import _coefficients

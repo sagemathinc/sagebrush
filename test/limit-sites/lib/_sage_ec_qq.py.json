@@ -29,6 +29,11 @@
   "owner": "elliptic curves",
   "reason": "EllipticCurve([RR(1), RealField(24)(1)]): in Sage the curve over the real field of less precision; unsupported, not a cap"
  },
+ "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"elliptic curves over a real field from elements of %s are not available in Sagebrush yet\" % (K,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves",
+  "reason": "EllipticCurve([QuadraticField(2).gen(), 1.0]): in Sage a curve over RR by the field's real embedding; unsupported, not a cap"
+ },
  "lib/_sage_ec_qq.py :: construct :: raise NotImplementedError(\"j construction requires QQ, RR or a finite field\") #0": {
   "class": "coverage",
   "owner": "elliptic curves",

@@ -1,0 +1,10 @@
+{
+ "engine/nf/tests/arith.rs :: extreme_coordinates :: let edge = [i64::MIN, i64::MAX, i64::MIN + 1, -1, 1, 0, 1 << 31, 1 << 62]; #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/nf/tests/arith.rs :: extreme_coordinates :: let y = random_elt(&k, &mut rng, i64::MAX / 4); #0": {
+  "class": "none",
+  "owner": "number fields"
+ }
+}

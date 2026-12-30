@@ -143,6 +143,9 @@ export function branchRefusal(c: { op: string; role: string; path: string; entry
   return atRoot ? T.persons : null;
 }
 
+/** A notebook's document as another notebook begins with it: none of the links of the one it's copied from, nor their kinds, nor
+ *  a try of one (share-client/publish.ts ShareRecord). */
+export const withoutLinks = <T>(doc: T): T => (doc && typeof doc === "object" && !Array.isArray(doc) ? Object.fromEntries(Object.entries(doc).filter(([k]) => !k.startsWith("share_"))) as T : doc);
 /** What a branch copy of an entry writes (as Workspace.duplicate copies it: a notebook's document without its id,
  * rev and updated; a board's document; a data file's bytes), its logical size (a data file's bytes; a document's
  * JSON in UTF-8, outputs included), and the text its base hash is of: a data file's bytes; a notebook's cells'
@@ -154,7 +157,7 @@ export function branchCopy(kind: Exclude<Kind, "folder">, content: any): { conte
     return { content: b, size: b.length, canonical: b };
   }
   if (kind === "notebook") {
-    const { id: _i, rev: _r, updated: _u, ...doc } = content ?? {};
+    const { id: _i, rev: _r, updated: _u, ...doc } = withoutLinks(content) ?? {};
     return { content: doc, size: enc.encode(JSON.stringify(doc)).length, canonical: docCanonBytes("notebook", doc, 1) };
   }
   const json = JSON.stringify(content);

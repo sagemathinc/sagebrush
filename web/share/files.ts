@@ -52,7 +52,8 @@ export function parseRange(h: string | null, size: number): { offset: number; le
   return { offset: a, length: b - a + 1 };
 }
 
-/** The files host's answer. `shown`: which collections `c` it serves (SQL). */
+/** The files host's answer. `shown`: which collections `c` it serves, and of them which versions `v` (SQL): a file is
+ * served if any version that has it is. */
 export async function handleFiles(req: Request, env: FilesEnv, shown = OWNER_PUBLIC): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...BASE, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "range", "access-control-max-age": "86400" } });
   if (req.method !== "GET" && req.method !== "HEAD") return plain(405, "method not allowed");
