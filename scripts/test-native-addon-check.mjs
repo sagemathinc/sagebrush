@@ -84,11 +84,11 @@ for (const args of [["linux-x64-gnu"], ["linux-x86", "/nowhere/x"], ["a", "b", "
 const wfText = read(".github/workflows/native-addons.yml"), wf = yaml(".github/workflows/native-addons.yml");
 eq(wf.permissions, { contents: "read" }, "it only reads the repository");
 eq(Object.keys(wf.on).sort(), ["pull_request", "workflow_call", "workflow_dispatch"], "what starts it");
-eq(wf.on.workflow_call ?? null, null, "it asks its caller for no secret and no input");
+eq([Object.keys(wf.on.workflow_call), Object.values(wf.on.workflow_call.inputs).map((i) => [i.type, i.default, "required" in i])], [["inputs"], [["boolean", false, false], ["boolean", false, false]]], "it asks its caller for no secret");
 assert.ok(!/\bsecrets\b|github\.token|GITHUB_TOKEN|id-token|\bwrite\b/.test(wfText.replace(/^\s*#.*$/gm, "").replace(/write down the sha256/g, "")), "no secret and no right to write");
 n++;
 const ACTIONS = ["actions/checkout", "actions/download-artifact", "actions/setup-node", "actions/setup-python", "actions/upload-artifact", "dtolnay/rust-toolchain"];
-const PROGRAM_ACTIONS = ["pnpm/action-setup", "oven-sh/setup-bun"]; // (the one-file programs' jobs, started by hand)
+const PROGRAM_ACTIONS = ["pnpm/action-setup", "oven-sh/setup-bun"]; // (the one-file programs' jobs)
 for (const [name, job] of Object.entries(wf.jobs)) {
   assert.ok(!("permissions" in job) && !("environment" in job) && !("secrets" in job), `${name}: no right of its own`);
   for (const s of job.steps) {
@@ -102,20 +102,30 @@ const platforms = (job) => wf.jobs[job].strategy.matrix.include.map((m) => m.pla
 eq([...platforms("linux"), ...platforms("mac")].sort(), Object.keys(PLATFORMS).sort(), "each platform built");
 eq(platforms("start").sort(), Object.keys(PLATFORMS).sort(), "each platform started");
 eq([wf.jobs.start.needs, wf.jobs.collect.needs], [["linux", "mac"], "start"], "handed over only once all have started");
-eq([wf.jobs.programs.needs, wf.jobs.programs.if, wf.jobs.program.needs], ["collect", "github.event_name == 'workflow_dispatch' && inputs.program", "programs"], "the programs: only by hand, from those addons");
+eq([wf.jobs.programs.needs, wf.jobs.programs.if, wf.jobs.program.needs], ["collect", "inputs.program", "programs"], "the programs: when asked for, from those addons");
 eq(wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort(), ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu"], "each program started on its own platform");
 
 // release.yml: calls it with read only and no secret, and checks the sums before anything is built from the addons
 const release = yaml(".github/workflows/release.yml");
 const { if: _, ...call } = release.jobs["native-addons"];
-eq(call, { permissions: { contents: "read" }, uses: "./.github/workflows/native-addons.yml" }, "release.yml's call");
+eq(call, { permissions: { contents: "read" }, uses: "./.github/workflows/native-addons.yml", with: { program: true, release: true } }, "release.yml's call");
 assert.ok(release.jobs.release.needs.includes("native-addons"), "the release waits for it");
 const steps = release.jobs.release.steps;
 const at = (f) => steps.findIndex(f);
 const got = at((s) => s.uses?.startsWith("actions/download-artifact@") && s.with.name === "native-addons");
 eq(steps[got + 1].run, "cd native && sha256sum --strict -c SHA256SUMS", "the sums, right after the download");
-assert.ok(!steps[got].if && !steps[got + 1].if && got + 1 < at((s) => s.name === "build the bundle and executables"), "always, before the executables are built");
+assert.ok(!steps[got].if && !steps[got + 1].if && got + 1 < at((s) => s.name === "build the bundle, and pack the executables"), "always, before anything is built");
 n++;
+// the job that can publish takes the programs as they were tested, checks them, and starts nothing with the engine in it
+const took = at((s) => s.uses?.startsWith("actions/download-artifact@") && s.with.name === "programs"), pack = at((s) => s.name === "build the bundle, and pack the executables");
+eq(steps[took + 1].run, "cd programs && sha256sum --strict -c SHA256SUMS", "the programs' sums, right after the download");
+assert.ok(!steps[took].if && !steps[took + 1].if && took + 1 < pack, "always, before they're packed");
+eq(steps[pack].env, { SAGEBRUSH_ENGINE: "wasm" }, "the bundle alone");
+for (const s of steps) assert.ok(!/--bun\b|--addon=|test-bun-exe|ways-in|SAGEBRUSH_PROGRAM|SAGEBRUSH_ADDON/.test(String(s.run).replace(/^ *#.*$/gm, "")), `${s.name ?? s.run}: no program is made or started here`);
+eq([...steps[pack].run.matchAll(/^for t in (.*); do cp "programs\/sagebrush-\$t" release\/; done$/gm)].map((m) => m[1].split(" ").sort()), [wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort()], "each tested program, and only those");
+const made = wf.jobs.programs.steps.find((s) => s.name === "the programs that a release publishes").run;
+assert.ok(made.indexOf("cp build/cli/BUN-NOTICES.txt programs/") > 0 && made.indexOf("cp build/cli/BUN-NOTICES.txt programs/") < made.indexOf("sha256sum sagebrush-* BUN-NOTICES.txt | tee SHA256SUMS"), "its notices are summed with them");
+n += 3;
 const packs = steps.find((s) => String(s.run).startsWith("node scripts/native-packages.mjs"));
 eq([...packs.run.matchAll(/--addon (\S+)=native\/(\S+)\/sagebrush\.node/g)].map((m) => (assert.equal(m[1], m[2]), m[1])).sort(), Object.keys(PLATFORMS).sort(), "a package for each platform, from its own folder");
 console.log(`native addon check: ${n} checks pass`);

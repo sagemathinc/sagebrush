@@ -2,12 +2,21 @@
 # on a machine of its own kind, then handed over as one artifact, native-addons:
 #   linux-x64-gnu/sagebrush.node, linux-arm64-gnu/..., darwin-arm64/..., darwin-x64/..., and SHA256SUMS
 # release.yml calls it.  It has no secret and only reads the repository; it publishes nothing.
-# Started by hand with `program`, it also makes the one-file programs as a release does and starts each on its own kind of
-# machine; they are the run's artifact, programs.
+# With `program` (release.yml, or started by hand) it also makes the one-file programs and starts each on its own kind of
+# machine; they are the run's artifact, programs, which a release publishes as they are.
 name: native-addons
 
 on:
   workflow_call:
+    inputs:
+      program:
+        description: "also make the one-file programs and try each on its own platform"
+        type: boolean
+        default: false
+      release:
+        description: "only the published WebAssembly modules, of pins that record this commit's own source"
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       program:
@@ -131,7 +140,7 @@ jobs:
           if-no-files-found: error
 
   programs:
-    if: github.event_name == 'workflow_dispatch' && inputs.program
+    if: inputs.program
     needs: collect
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -148,6 +157,7 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: "false"
+          release: ${{ inputs.release || 'false' }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -159,7 +169,7 @@ jobs:
         with:
           name: native-addons
           path: native
-      - name: the programs, as release.yml makes them
+      - name: the programs that a release publishes
         env:
           SAGEBRUSH_ENGINE: wasm # (the bundle alone: no native engine is beside it)
         run: |
@@ -174,7 +184,8 @@ jobs:
             --target=aarch64-apple-darwin --addon=aarch64-apple-darwin=native/darwin-arm64/sagebrush.node
           mkdir programs
           for f in build/cli/pyjs-bun-*; do mv "$f" "programs/sagebrush-${f#build/cli/pyjs-bun-}"; done
-          cd programs && sha256sum * | tee SHA256SUMS
+          cp build/cli/BUN-NOTICES.txt programs/
+          cd programs && sha256sum sagebrush-* BUN-NOTICES.txt | tee SHA256SUMS
           { echo '```'; cat SHA256SUMS; ls -l; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -119,8 +119,8 @@ export const STEP_REVIEWED = {
     ".github/actions/wasm-modules, fetch the modules: node scripts/wasm-fetch.mjs (REVIEWED), --release added by [ and echo in $( ) when RELEASE is true",
   "ae039083bcb79e22740be026f9375d1f6a26955be096d34012e26e05d2c6b8f5":
     "release.yml release, require green full CI: gh api and [ only",
-  "f1c4c4d322034de593163fc6f98c76a30dee7d912de060627fbe6d7093861287":
-    "release.yml release, build the bundle and executables: node scripts/build-cli.mjs, also with --bun for four targets, each with the native engine this run built (native/, checked by sha256 in the step before), bun web/build.ts, node web/test-cli-assets.mjs, scripts/test-bun-exe.mjs and dist/test/ways-in.test.js (REVIEWED), which start the executable just built, and mkdir, cp, xz, sha256sum, ls",
+  "44995d116b91f719b242f8375463da227d0022349aa86ea133c09ca6506546f7":
+    "release.yml release, build the bundle, and pack the executables: node scripts/build-cli.mjs without --bun, bun web/build.ts, node web/test-cli-assets.mjs, and mkdir, cp, xz, sha256sum, ls on the four executables of this run's native-addons call (checked by sha256 in the step before), which aren't started",
   "842ae4957a435037b77b7e4ebf3c6490569fa691c80a6c921a5471ee305d0cbe":
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "74bc9a877186cf79b5083b0a7d72d38124ec5a4563738b1eae337c589a10d5c1":

@@ -15,13 +15,16 @@ on:
 permissions: {}
 
 jobs:
-  # The native engine's addons for Linux and the Mac (engine/node), built and each started once; a dispatch builds them
-  # without releasing.  packages/sagebrush/bin/native-choice.cjs decides which system runs which.
+  # The native engine's addons for Linux and the Mac (engine/node), and the one-file programs with them inside: built, and
+  # each started and tested on its own kind of machine; a dispatch builds them without releasing.  packages/sagebrush/bin/native-choice.cjs decides which system runs which.
   native-addons:
     if: github.repository == 'sagemathinc/sagebrush'
     permissions:
       contents: read # no write, no OIDC: it runs third-party build tools
     uses: ./.github/workflows/native-addons.yml
+    with:
+      program: true
+      release: true
 
   # The Jupyter kernel, end to end with Jupyter's own client, on the bundle built as the release job builds it.  Its
   # own job, read-only: pip resolves jupyter_client's dependencies at run time, so none of that code runs in the job
@@ -129,27 +132,27 @@ jobs:
           path: native
       - name: the native addons are the ones this run built and started
         run: cd native && sha256sum --strict -c SHA256SUMS
-      - name: build the bundle and executables
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: programs
+          path: programs
+      - name: the programs are the ones this run built and tested, each on its own platform
+        run: cd programs && sha256sum --strict -c SHA256SUMS
+      # (this job can publish: nothing that has the native engine in it is started here)
+      - name: build the bundle, and pack the executables
+        env:
+          SAGEBRUSH_ENGINE: wasm
         run: |
           # the bundle, the notebook page (which needs the bundle), then the
           # bundle again with the page in it; its notebook serves every asset
           node scripts/build-cli.mjs
           bun web/build.ts
           node scripts/build-cli.mjs
-          SAGEBRUSH_ENGINE=wasm node web/test-cli-assets.mjs build/cli/pyjs.cjs
-          # the executables, made with Bun, each with its platform's native engine (native/, above) in it
-          node scripts/build-cli.mjs --bun \
-            --target=x86_64-unknown-linux-gnu --addon=x86_64-unknown-linux-gnu=native/linux-x64-gnu/sagebrush.node \
-            --target=aarch64-unknown-linux-gnu --addon=aarch64-unknown-linux-gnu=native/linux-arm64-gnu/sagebrush.node \
-            --target=x86_64-apple-darwin --addon=x86_64-apple-darwin=native/darwin-x64/sagebrush.node \
-            --target=aarch64-apple-darwin --addon=aarch64-apple-darwin=native/darwin-arm64/sagebrush.node
-          # this platform's, as a person starts it: tracebacks, Ctrl-C, a terminal, the native engine, the licenses
-          node scripts/test-bun-exe.mjs build/cli/pyjs-bun-x86_64-unknown-linux-gnu --native
-          SAGEBRUSH_PROGRAM=build/cli/pyjs-bun-x86_64-unknown-linux-gnu node --test dist/test/ways-in.test.js
+          node web/test-cli-assets.mjs build/cli/pyjs.cjs
           mkdir -p release
-          for f in build/cli/pyjs-bun-*; do cp "$f" "release/sagebrush-${f#build/cli/pyjs-bun-}"; done
+          for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin; do cp "programs/sagebrush-$t" release/; done
           # the licenses and notices beside them (and `sagebrush --licenses`)
-          NOTICES="LICENSE-MIT LICENSE-APACHE cdn/LICENSE-CPython.txt LICENSE-Artistic-2.0.txt packages/sagebrush/THIRD-PARTY-NOTICES.txt build/cli/BUN-NOTICES.txt"
+          NOTICES="LICENSE-MIT LICENSE-APACHE cdn/LICENSE-CPython.txt LICENSE-Artistic-2.0.txt packages/sagebrush/THIRD-PARTY-NOTICES.txt programs/BUN-NOTICES.txt"
           (cd release && for f in *; do xz -T0 -6 "$f"; done && for n in $NOTICES; do cp "../$n" .; done && sha256sum * > SHA256SUMS)
           ls -la release
       # Upload to R2 (served at https://get.sagebrush.space): a tag goes to
