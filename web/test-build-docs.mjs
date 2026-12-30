@@ -49,7 +49,7 @@ try {
   const listed = [...index.matchAll(/<li><a href="\/docs\/([a-z0-9-]+)#([a-z0-9-]+)">/g)].map((m) => `${m[1]}#${m[2]}`);
   const all = Object.entries(ids).flatMap(([t, l]) => l.map((i) => `${t}#${i}`));
   check(JSON.stringify(listed.sort()) === JSON.stringify([...all].sort()), "/docs/ links every section of every topic: " + listed.length);
-  check([index, ...topics.map((t) => readFileSync(join(out, "docs", t + ".html"), "utf8"))].every((h) => /<header class="site">.*Help: <a href="mailto:help@sagemath\.com">help@sagemath\.com<\/a><\/header>/.test(h)), "every docs page names the address for help");
+  check([index, ...topics.map((t) => readFileSync(join(out, "docs", t + ".html"), "utf8"))].every((h) => /<header class="site">.*Help: <a href="mailto:help@sagemath\.com">help@sagemath\.com<\/a>\. Never send your recovery code\.<\/header>/.test(h)), "every docs page names the address for help, and says never to send the recovery code");
   const data = JSON.parse(/<script type="application\/json" id="docs-index">([\s\S]*?)<\/script>/.exec(index)[1]);
   check(data.length === all.length && data.every((s) => s.title && s.text && !/[<>]|&#?\w+;/.test(s.title + s.text)), "…and its search index: each section's words, as plain text");
   check(/<input type="search" id="q"/.test(index) && /addEventListener\("input"/.test(index), "…with the search box and its script");

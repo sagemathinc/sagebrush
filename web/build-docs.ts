@@ -87,7 +87,7 @@ function page(o: { url: string; title: string; description: string; body: string
 <script src="/alpha-banner.js" defer></script>
 </head>
 <body>
-<header class="site"><b><a href="/">Sagebrush</a></b> · <a href="/docs/">Docs</a> · Help: <a href="mailto:help@sagemath.com">help@sagemath.com</a></header>
+<header class="site"><b><a href="/">Sagebrush</a></b> · <a href="/docs/">Docs</a> · Help: <a href="mailto:help@sagemath.com">help@sagemath.com</a>. Never send your recovery code.</header>
 <main>
 ${o.body}
 </main>
