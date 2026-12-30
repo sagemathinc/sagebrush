@@ -9303,13 +9303,19 @@ class MPolynomialIdeal:
         return transformed(self, algorithm, other_ring)
 
     def primary_decomposition(self, algorithm="sy"):
-        """Primary components over QQ or a prime field.
+        """Primary components over QQ, a number field or a finite field.
 
         EXAMPLES::
 
             sage: R.<a,b> = QQ[]
             sage: [J.gens() for J in R.ideal(a^3, a*b).primary_decomposition()]
             [[a], [b, a^3]]
+
+        A line and the curve of the points (t^4, t^5, t^7)::
+
+            sage: R.<x,y,z> = QQ[]
+            sage: sorted([len(J.gens()) for J in R.ideal(x^3 - y*z, y^3 - x^2*z).primary_decomposition()])  # sagebrush only
+            [2, 3]
         """
         from _sage_ideal import primary
         return [q for q, p in primary(self, algorithm, "primary_decomposition")]
@@ -9325,6 +9331,30 @@ class MPolynomialIdeal:
         """
         from _sage_ideal import primary
         return [p for q, p in primary(self, algorithm, "associated_primes")]
+
+    def minimal_associated_primes(self):
+        """The minimal primes that contain the ideal.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: [J.gens() for J in R.ideal(a^3, a*b).minimal_associated_primes()]
+            [[a]]
+        """
+        from _sage_ideal import minimal_primes
+        return minimal_primes(self, "minimal_associated_primes")
+
+    def is_prime(self, **kwds):
+        """Whether the ideal is prime.
+
+        EXAMPLES::
+
+            sage: R.<a,b> = QQ[]
+            sage: R.ideal(a^2 - b^3).is_prime(), R.ideal(a^2 - b^2).is_prime(), R.ideal(1).is_prime()
+            (True, False, False)
+        """
+        from _sage_ideal import is_prime
+        return is_prime(self)
 
     def plot(self, *args, **kwds):
         """Implicit plot of a principal plane ideal's real zero set.

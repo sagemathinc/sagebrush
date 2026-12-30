@@ -4,10 +4,16 @@ from _sage_mpoly import MPolynomial, MPolynomialRing_, PolynomialSequence, _divi
 
 
 def _field(I, method):
+    from _sage_mpoly import _ring_kind
     R = I.ring()
-    if R._base is not _sa().QQ and R._dom.p is None:
-        raise NotImplementedError("%s is implemented over QQ and prime fields" % method)
+    if not R._base.is_field() or _ring_kind(R._base) not in ("QQ", "mod", "ff", "nf"):
+        raise NotImplementedError("%s is implemented over QQ, number fields and finite fields" % method)
     return R
+
+
+def _plain(R):
+    """Whether the coefficients are the rational numbers or a prime field."""
+    return R._base is _sa().QQ or R._dom.p is not None
 
 
 def _primitive(g):
@@ -445,6 +451,8 @@ def _global_components(I, R, method):
         return _monomial_components(R, G)
     if len(G) == 1:
         return [(R.ideal(_primitive(h**m)), R.ideal(_primitive(h))) for h, m in _factors(G[0])]
+    if not _plain(R):
+        return _general_components(I)
     if I.dimension() == 0:
         return _zero_components(I)
     # A polynomial extension of a primary ideal is primary. Drop free
@@ -455,7 +463,277 @@ def _global_components(I, R, method):
         J = S.ideal([S(g) for g in G])
         if J.dimension() == 0:
             return [(q.change_ring(R), p.change_ring(R)) for q, p in _zero_components(J)]
-    raise NotImplementedError("%s for this positive-dimensional ideal is not implemented" % method)
+    return _general_components(I)
+
+
+# ---- any dimension: design/primary-decomposition.md has the steps with their proofs
+
+def _here_in(R, J):
+    """The ideal J of the degrevlex ring, by its reduced basis in R."""
+    I = _component(R.ideal([MPolynomial(R, g._d) for g in J._groebner()]))
+    if _plain(R):
+        return I
+    from _sage_mpoly import _ring_kind
+    if _ring_kind(R._base) == "nf":
+        return R.ideal([g * _sa().lcm([c.denominator() for c in g.coefficients()]) for g in I._gens if g._d])
+    return I
+
+
+def _degrevlex(I):
+    from _sage_mpoly import MPolynomialIdeal, MPolynomialRing
+    R = I._ring
+    S = R if R._order._name == "degrevlex" else MPolynomialRing(R._base, None, R._names, "degrevlex")
+    return MPolynomialIdeal(S, [MPolynomial(S, g._d) for g in I._gens if g._d])
+
+
+def _inside(A, B):
+    """Whether the ideal A lies in the ideal B."""
+    return not any(B.reduce(g)._d for g in A._gens)
+
+
+def _others(P, A):
+    """The intersection of the primes over the radical ideal P that don't
+    contain A, an ideal above P."""
+    from _sage_nthroot import _saturated
+    S = P._ring
+    out = None
+    for a in A._groebner():
+        if not P.reduce(a)._d or (out is not None and all(not P.reduce(a * g)._d for g in out._groebner())):
+            continue
+        Q = _saturated(P._groebner(), a, S)
+        out = Q if out is None else out.intersection(Q)
+    return out
+
+
+def _parted(P, f):
+    """The radical ideal P in two: the primes without f, and those with it.
+    f isn't in P, and a product of it with another such polynomial is."""
+    from _sage_nthroot import _saturated
+    A = _saturated(P._groebner(), f, P._ring)
+    return [A, _others(P, A)]
+
+
+def _at(h, i, t, P):
+    """h, a polynomial in x_i and in variables that t doesn't replace, with t for x_i, modulo P."""
+    S = P._ring
+    parts = {}
+    for e, c in h._d.items():
+        parts.setdefault(e[i], {})[e[:i] + (0,) + e[i+1:]] = c
+    out = S.zero()
+    for k in range(max(parts), -1, -1):
+        out = P.reduce(out * t + MPolynomial(S, parts.get(k, {})))
+    return out
+
+
+def _distinct(h, i):
+    """The distinct irreducible factors of h with x_i in them."""
+    from _sage_mpoly import _deg
+    return [g for g, _ in h.factor() if _deg(g, i) > 0]
+
+
+def _finite_split(P):
+    """A radical ideal of dimension 0 in two, None if it is prime."""
+    import random
+    from _sage_nthroot import _minimal_polynomial
+    S = P._ring
+    n = S._n
+    B = P.normal_basis()
+    finite = S.characteristic() != 0
+    chance = random.Random(1)
+    k = 0
+    while True:
+        # (the coordinates first; then a combination, which has as many
+        # different values as there are points for all but a few)
+        if k < n:
+            t = S.gen(k)
+        elif finite:
+            K = S._base
+            t = sum((S(K.gen())**chance.randrange(int(K.order())) * chance.randrange(int(K.characteristic())) * b for b in B), S.zero())
+        else:
+            t = sum(((k - n + 1)**j * x for j, x in enumerate(S.gens())), S.zero())
+        k += 1
+        if P.reduce(t).is_constant():
+            if len(B) == 1:
+                return None
+            continue
+        h = _minimal_polynomial(P, 0, t)
+        factors = _distinct(h, 0)
+        if len(factors) > 1:
+            return _parted(P, _at(factors[0], 0, t, P))
+        if h.degree() == len(B):
+            return None
+
+
+def _split(P):
+    """A radical ideal, proper and not 0, in two, or None if it is prime."""
+    import itertools
+    from _sage_mpoly import _count_standard, _deg, _primitive_part
+    from _sage_nthroot import _least_alone, _leading_denominator, _lex_basis, _saturated
+    S = P._ring
+    n = S._n
+    G = list(P._groebner())
+    if G[0].is_constant() or all(g.degree() == 1 for g in G):
+        return None
+    for g in G:
+        factors = [h for h, _ in g.factor()]
+        if len(factors) > 1:
+            return _parted(P, factors[0])
+    if len(G) == 1:
+        return None
+    d = int(P.dimension())
+    if not d:
+        return _finite_split(P)
+    p = int(S.characteristic())
+    lms = [frozenset(i for i, k in enumerate(g._leading()[0]) if k) for g in G]
+    sets = sorted(itertools.combinations(range(n), d), key=lambda u: any(m <= set(u) for m in lms))
+    known = {}
+    k = 0
+    while True:
+        for u in sets:
+            rest = [i for i in range(n) if i not in u]
+            if u not in known:
+                B = _lex_basis(G, rest + list(u), S)
+                if any(all(e[i] == 0 for i in rest) for g in B for e in [max(g._d, key=lambda e: tuple(e[i] for i in rest))]):
+                    known[u] = None  # (a relation between them)
+                    continue
+                E = _saturated(G, _leading_denominator(B, rest), S)
+                if E != P:
+                    return [E, _others(P, E)]
+                known[u] = _count_standard([max(tuple(e[i] for i in rest) for e in g._d) for g in B], len(rest))
+            size = known[u]
+            if size is None:
+                continue
+            if size == 1:
+                return None
+            if k:
+                lam = S(k) if not p or k < p else S.gen(u[0])**(k - p + 1)
+                tries = [(rest[-1], sum((lam**j * S.gen(i) for j, i in enumerate(reversed(rest)) if j), S.zero()))]
+            else:
+                tries = [(i, S.zero()) for i in rest]
+            for i, more in tries:
+                # (x_i - more for x_i: then x_i is what x_i + more was)
+                H = G if not k else [g(*[S.gen(j) - more if j == i else S.gen(j) for j in range(n)]) for g in G]
+                others = [j for j in rest if j != i]
+                h = _least_alone(_lex_basis(H, others + [i] + list(u), S), i, others)
+                factors = _distinct(_primitive_part(h, i), i)
+                if len(factors) > 1:
+                    return _parted(P, _at(factors[0], i, S.gen(i) + more, P))
+                if _deg(h, i) == size:
+                    return None
+        k += 1
+
+
+def _minimal_primes(J):
+    """The minimal primes of an ideal of a ring in degrevlex order."""
+    from _sage_nthroot import _radical
+    pending = [_radical(J._groebner(), J._ring)]
+    out = []
+    while pending:
+        P = pending.pop()
+        if not P._groebner():
+            return [P]
+        if P._groebner()[0].is_constant():
+            continue
+        parts = _split(P)
+        if parts is None:
+            out.append(P)
+        else:
+            pending.extend(parts)
+    return out
+
+
+def _least_power(f, Q, J):
+    """The least power of f that takes the ideal Q into J."""
+    s, k = J._ring.one(), 0
+    while any(J.reduce(s * g)._d for g in Q._groebner()):
+        s, k = J.reduce(s * f), k + 1
+    return f**k
+
+
+def _general_components(I):
+    from _sage_nthroot import _cover, _leading_denominator, _lex_basis, _saturated
+    R = I._ring
+    J = _degrevlex(I)
+    S = J._ring
+    found = []
+    have = None
+    pending = [J]
+    while pending:
+        Q = pending.pop(0)
+        if Q.is_one() or (have is not None and _inside(have, Q)):
+            continue
+        primes = _minimal_primes(Q)
+        rest = []
+        for P in primes:
+            # a polynomial in all the other primes and not in P
+            s = S.one()
+            for P2 in primes:
+                if P2 is not P and P2.reduce(s)._d:
+                    s = s * min((g for g in P2._groebner() if P.reduce(g)._d), key=lambda g: (g.degree(), len(g._d)))
+            E = _saturated(Q._groebner(), s, S)
+            if len(primes) > 1:
+                rest.append((s, _least_power(s, E, Q)))
+            # E has only the minimal prime P: its component there
+            lms = [frozenset(i for i, k in enumerate(g._leading()[0]) if k) for g in P._groebner()]
+            u = sorted(_cover(lms, S._n - int(P.dimension())))
+            f = _leading_denominator(_lex_basis(E._groebner(), u + [i for i in range(S._n) if i not in u], S), u)
+            C = _saturated(E._groebner(), f, S)
+            if not _inside(C, E):
+                pending.append(E + S.ideal(_least_power(f, C, E)))
+            if have is None or not _inside(have, C):
+                found.append((C, P))
+                have = C if have is None else have.intersection(C)
+        if rest:
+            # (the powers high enough for the product of two to be in Q)
+            low = [t for _, t in rest]
+            while any(Q.reduce(a * b)._d for i, a in enumerate(low) for b in low[:i]):
+                low = [t * s for t, (s, _) in zip(low, rest)]
+            pending.append(Q + S.ideal(low))
+    if have != J:
+        raise ArithmeticError("the primary components don't intersect in the ideal: please report this")
+    # one component for a prime, and none that the others make superfluous
+    parts = []
+    for C, P in found:
+        for t in parts:
+            if t[1] == P:
+                t[0] = t[0].intersection(C)
+                break
+        else:
+            parts.append([C, P])
+    for t in list(reversed(parts)):
+        if any(s is not t and _inside(s[1], t[1]) for s in parts):
+            have = None
+            for s in parts:
+                if s is not t:
+                    have = s[0] if have is None else have.intersection(s[0])
+            if _inside(have, t[0]):
+                parts.remove(t)
+    depth = lambda t: sum(s is not t and _inside(s[1], t[1]) for s in parts)
+    parts.sort(key=lambda t: (depth(t), -int(t[1].dimension()), len(t[1]._groebner())))
+    return [(_here_in(R, C), _here_in(R, P)) for C, P in parts]
+
+
+def minimal_primes(I, method):
+    """The minimal associated primes."""
+    R = _field(I, method)
+    if not R._order.is_global():
+        pairs = [p for q, p in _local_components(I, R, method)]
+        return [p for p in pairs if not any(q is not p and _inside(q, p) for q in pairs)]
+    return [_here_in(R, P) for P in _minimal_primes(_degrevlex(I))]
+
+
+def is_prime(I):
+    R = _field(I, "is_prime")
+    if I.is_one():
+        return False
+    if not R._order.is_global():
+        pairs = list(_local_components(I, R, "is_prime"))
+        return len(pairs) == 1 and pairs[0][0] == pairs[0][1]
+    J = _degrevlex(I)
+    if not J._groebner():
+        return True
+    from _sage_nthroot import _radical
+    return _inside(_radical(J._groebner(), J._ring), J) and _split(J) is None
 
 
 def _plot_range(f, i):

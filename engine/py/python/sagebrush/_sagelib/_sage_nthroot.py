@@ -695,10 +695,14 @@ def _radical(gens, S):
         if d:
             B = _lex_basis(E._groebner(), rest + u, S)
             E = _saturated(E._groebner(), _leading_denominator(B, rest), S)
-    if f.is_constant() or all(_in_radical(g, J) for g in E._groebner()):
-        return E
-    # J = (J : f^s) meet (J + (f^s)) once the quotients stay the same
-    return E.intersection(_radical(G + [f], S))
+    if not f.is_constant():
+        # E is the intersection of some of the minimal primes. One that
+        # isn't above E misses a g of E's, so it is one of J : g^oo, and the
+        # minimal primes of J : g^oo are those of J without g.
+        for g in list(E._groebner()):
+            if not _in_radical(g, J):
+                E = E.intersection(_radical(_saturated(G, g, S)._groebner(), S))
+    return E
 
 
 def _cover(sets, k):
@@ -750,13 +754,14 @@ def _leading_denominator(B, rest):
     return f
 
 
-def _minimal_polynomial(J, i):
+def _minimal_polynomial(J, i, x=None):
     """The generator of J meet K[x_i], J of dimension 0: the first linear
-    relation among the normal forms of 1, x_i, x_i^2, ..."""
+    relation among the normal forms of 1, x_i, x_i^2, ... (or, for a
+    polynomial x, of x, written in x_i)."""
     import _sage_mpoly as _m
     S = J._ring
     K = S._base
-    x = S.gen(i)
+    x = S.gen(i) if x is None else x
     import _capacity
     limit, size = _capacity.heap_figure() // 4, 0
     rows = []  # (pivot, normal form with coefficient 1 there, combination of powers)
@@ -789,10 +794,18 @@ def _minimal_polynomial(J, i):
 def _saturated(G, f, S):
     """(G) : f^oo.  With a variable h that makes everything homogeneous and
     z = f as the last one, the basis for degrevlex is divided by powers of
-    z; then h = 1 and z = f."""
+    z; then h = 1 and z = f.  S is in degrevlex order."""
     import _sage_mpoly as _m
-    if f.is_constant():
-        return _ideal(G, S)
+    J = _ideal(G, S)
+    # (factor by factor: a basis with z of high degree takes long)
+    for g in [f] if f.degree() < 2 else [g for g, _ in f.factor()]:
+        if not g.is_constant():
+            J = _saturated_by(J, g, S)
+    return J
+
+
+def _saturated_by(J, f, S):
+    import _sage_mpoly as _m
     T = _m.MPolynomialRing(S._base, None, ("_h",) + S._names + ("_z",), "degrevlex")
 
     def homogeneous(g):
@@ -801,13 +814,18 @@ def _saturated(G, f, S):
     d = max(sum(e) for e in f._d)
     z = _m.MPolynomial(T, {(d - 1,) + (0,) * S._n + (1,): S._dom.one})
     out = []
-    for g in _m.groebner_basis([homogeneous(g) for g in G] + [z - homogeneous(f)], T):
+    for g in _m.groebner_basis([homogeneous(g) for g in J._groebner()] + [z - homogeneous(f)], T):
         low = min(e[-1] for e in g._d)
         parts = {}
         for e, c in g._d.items():
             parts.setdefault(e[-1] - low, {})[e[1:-1]] = c
-        out.append(sum((_m.MPolynomial(S, t) * f ** k for k, t in parts.items()), S.zero()))
-    return _ideal(out, S)
+        # (z = f by Horner's rule modulo (G), which is in the result: a power of f can be of high degree)
+        r = S.zero()
+        for k in range(max(parts), -1, -1):
+            r = J.reduce(r * f + _m.MPolynomial(S, parts.get(k, {})))
+        if r._d:
+            out.append(r)
+    return _ideal(list(J._groebner()) + out, S)
 
 
 def _in_radical(g, J):

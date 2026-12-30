@@ -1,0 +1,31 @@
+line and curve True 2
+line, curve, fat point True 3
+no embedded origin True 1
+embedded origin True 2
+square of the curve True 2
+two planes True 2
+conjugate lines True 2
+conjugate planes meet True 2
+conic and a point on it True 2
+True False True False False
+[Ideal (0) of Multivariate Polynomial Ring in a, b over Rational Field] []
+True
+Q(i) 1 True 3
+Q(i) 2 True 4
+False True True
+GF(2) 1 True 2
+GF(2) 2 True 2
+GF(2) points True 4
+GF(3) 1 True 2
+GF(3) 2 True 2
+GF(3) points True 9
+GF(7) 1 True 2
+GF(7) 2 True 2
+GF(4) 1 True 2
+GF(4) 2 True 2
+GF(9) 1 True 2
+GF(9) 2 True 2
+GF(2) not separable True 1
+True
+GF(3) not separable True 1
+True
