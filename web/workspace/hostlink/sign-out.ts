@@ -701,6 +701,8 @@ const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } 
 /** The account this tab's page is of, also while it hasn't heard yet that another one is in, or nobody (ownerNow): whose doing
  *  is what is done there. */
 export const tabOwner = (): string | null => tabOf() || ownerNow();
+/** Whether that account is the one here now, for certain: in this browser and in this tab. */
+export const isHere = (of: string): boolean => !!of && of === ownerNow() && of === tabOwner() && !inDoubt();
 /** What was nobody's is the account's that the hosts are of now. */
 const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
 // (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)

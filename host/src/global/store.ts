@@ -5,13 +5,14 @@
 // The person's word: a record signed by a device paired with this host, or by a browser such a device vouched for, is
 // taken as the person's when it comes, or later, once that device has said its key. It stays taken when the device is
 // removed: what the person decided doesn't go with an old laptop. Nothing that comes after is.
-import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { everTheirs, isWord, wordRoom } from "./hostword.ts";
 import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, goesOnce, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, oldVersions, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, versioned, VERSIONS_MAX, type Went, wordsIn, WORDS_MAX } from "./records.ts";
+import { browserSigned } from "../xchat/signed.ts";
 import { LetGo, openShares, spent, whatWent } from "./shares.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
@@ -30,16 +31,8 @@ const AGES: StateFormat<Ages | null> = {
     return { lived: d.lived, wall: d.wall, had: d.had, gone: Gone.check(d.gone) };
   },
 };
-/** (a P-256 public key's DER, up to its point) */
-const SPKI = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 /** Whether a record's signature is its key's over its text. */
-export function signedRight(r: Rec): boolean {
-  if (!isSigned(r.by) || !r.sig) return false;
-  try {
-    const key = createPublicKey({ key: Buffer.concat([SPKI, Buffer.from(r.by.key, "base64url")]), format: "der", type: "spki" });
-    return verify("sha256", Buffer.from(textOf(r)), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(r.sig, "base64url"));
-  } catch { return false; }
-}
+export const signedRight = (r: Rec): boolean => isSigned(r.by) && !!r.sig && browserSigned(r.by.key, r.sig, textOf(r));
 
 /** What went to make room (shares.ts): not taken again. */
 const GONE: StateFormat<[string, string[]][]> = { name: "global records gone", version: 1, initial: () => [], check: LetGo.check };

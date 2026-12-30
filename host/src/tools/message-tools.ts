@@ -40,7 +40,7 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
         within_minutes: { type: "number", description: "if it can't be delivered within this many minutes (messages paused, its host not connected), discard it" },
         expect_reply: { type: "boolean", description: "true when you need an answer or a result: if that agent's turn ends and it sent you nothing, this host tells you. Leave it out for thanks, notices and answers" },
         tell_after_minutes: { type: "number", description: "if that agent hasn't even begun on it after this many minutes, this host tells you" },
-        person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): this host shows the other agent the person's words, when they were written, and what they answered, from its own record` },
+        person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): this host shows the other agent the person's words, when they were written, and what they answered, from its own record. For an agent on another host only what the person's browser signed can go, and that host checks it` },
       },
       required: ["to", "text"],
       additionalProperties: false,

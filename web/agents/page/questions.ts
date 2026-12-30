@@ -15,6 +15,8 @@ import { BlockEditor } from "../../board/blocks";
 import { mountSmartPaste } from "../../workspace/agent-chat/smart-paste";
 import { inShort, type Question, type ShortQuestion } from "../../workspace/hostlink/host-chats";
 import { marked, markIn } from "../../workspace/hostlink/hidden";
+import type { Pressed } from "../../workspace/hostlink/press";
+import type { Stamp } from "../../workspace/hostlink/signed-words";
 import { HOST_ANSWERS, notOthers, ownerNow, pairedAt, tabOwner, withWhose } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
@@ -34,7 +36,9 @@ export interface Asker {
   waiting(chat: string): ShortQuestion[];
   /** …and whole, asked of the host */
   whole(chat: string): Promise<Question[] | { failed: string }>;
-  answer(chat: string, question: string, text: string, id: string): Promise<{ state: string } | { failed: string; unsure?: true }>;
+  /** `press`: what the page had as the answer was sent, and its signature (hostlink/press.ts) */
+  answer(chat: string, question: string, text: string, id: string, press?: Pressed): Promise<{ state: string } | { failed: string; unsure?: true }>;
+  press(chat: string, q: Question, text: string, id: string, signed?: Stamp): Pressed | undefined;
   dismiss(chat: string, question: string): Promise<{ failed: string; unsure?: true } | null>;
   attach(chat: string): ((name: string, bytes: Uint8Array) => Promise<string>) | null;
   attaching(chat: string, on: boolean): void;
@@ -53,7 +57,7 @@ let A: Asker | null = null;
 
 /** Words for a question, kept: what it asked, in short, so they can still be shown once it's closed; `sent`: the answer
  *  as last tried, with its id (`went`: its host took it; `lost`: its agent never had it, and its question is open again). */
-type Sent = { id: string; text: string; went?: true; lost?: true };
+type Sent = { id: string; text: string; went?: true; lost?: true; /** its signature, the same whenever it goes */ signed?: Stamp };
 type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: Sent; of?: string };
 const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000, OTHERS_MS = 30 * 86_400_000;
 const keyOf = (chat: string, q: string) => `${chat}/${q}`;
@@ -86,7 +90,7 @@ function readKept(raw: string | null): Record<string, Kept> {
     const v = JSON.parse(raw ?? "{}");
     if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v as Record<string, any>)) {
       if (typeof x?.text !== "string" || typeof x.asked !== "string" || typeof x.at !== "number" || !notOthers(x) || early(x) || out[question(k)]?.at > x.at) continue;
-      out[question(k)] = { ...(typeof x.of === "string" ? { of: x.of } : {}), text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}) } } : {}) };
+      out[question(k)] = { ...(typeof x.of === "string" ? { of: x.of } : {}), text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}), ...(x.sent.signed && typeof x.sent.signed === "object" ? { signed: x.sent.signed } : {}) } } : {}) };
     }
   } catch {}
   return out;
@@ -321,11 +325,14 @@ async function send(b: Box) {
   if (!A || !text || b.busy || b.closed) return;
   if (b.sent?.text !== text) b.sent = { id: newId(), text };
   delete b.sent.lost;
+  // (signed as what its card shows: one whose question isn't here whole goes without)
+  const sent = b.sent, press = b.whole || sent.signed ? A.press(b.chat, b.q, text, sent.id, sent.signed) : undefined;
+  void press?.run?.then(() => { if (press.stamp && b.sent === sent && !sent.signed) { sent.signed = press.stamp; if (b.busy) keep(b, true); } });
   // (kept with its id before it goes: after a reload in the middle, it's known if the host has it, and goes again as one)
   keep(b, true);
   const typing = b.el.contains(document.activeElement);
   b.busy = true; b.note = ""; b.draw();
-  const r = await A.answer(b.chat, b.q.id, text, b.sent.id).catch((e): { failed: string; unsure?: true } => ({ failed: String((e as Error)?.message ?? e) }));
+  const r = await A.answer(b.chat, b.q.id, text, b.sent.id, press).catch((e): { failed: string; unsure?: true } => ({ failed: String((e as Error)?.message ?? e) }));
   b.busy = false;
   if (boxes.get(b.key) !== b) return;
   if ("failed" in r) { const back = typing && free(b); b.note = r.unsure ? `No answer from ${A.who(b.chat)?.host ?? "the host"} yet: it may have arrived. Sent again, it still goes once.` : `Not sent: ${r.failed}. It's kept here.`; b.draw(); for (const l of b.late.splice(0)) b.add(l); if (back) b.editor.focus(); return; }

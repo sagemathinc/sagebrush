@@ -76,6 +76,7 @@ import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driv
 import { NOT_SIGNED_IN, type Account, type Emit, type Ended, type Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
 import { AWAY_ID, CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent, type Stopped } from "./log.ts";
+import type { Stamp } from "../../../web/workspace/hostlink/signed-words.ts";
 import { type By, type Word, wordText } from "../xchat/word.ts";
 import { type Again, GOES_ON, type GoesOnTimes, goOnText, leftLine, planOf, unheardText } from "./goes-on.ts";
 import { GO_ON as MANUAL_RETRY, type EndKind, isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -221,6 +222,8 @@ function naming(was: Naming | null, id: string, text: string): Naming | null {
   const says = titleFrom(text).says;
   return was && !says ? was : { id, text: text.slice(0, 8000), says, first: was?.first ?? firstLine(text) };
 }
+/** whether a message came with word of what was open beside the chat: that it did stays in the log, what it was doesn't */
+const hadOpen = (c: unknown) => !!c && (!!(c as { open?: unknown[] }).open?.length || !!(c as { folder?: string }).folder);
 /** Whether two messages are the same in all they were sent with: the words, and what was open beside them. */
 const sameMsg = (a: Msg, b: Msg) => a.text === b.text && JSON.stringify(a.context) === JSON.stringify(b.context);
 /** how many of the host's own wakes are given again */
@@ -1419,7 +1422,7 @@ export class Chats {
    *  that agent's, given to the turn framed as quoted material from it, never as the person's instructions. `id` is
    *  the client's own, so a resend is harmless. No message closes a question but the answer to it (`answers`, from
    *  answer() below). `turn`: the turn a steer is for: into no other, nor one of its own (TurnOver). */
-  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; /** the conversation it's from, on this host */ fromConversation?: string; /** from another host's agent */ away?: { host: string; until?: number }; /** it's for those in this group only */ group?: string; /** the person's own messages it names, as this host shows them (xchat/word.ts) */ word?: Word[]; /** the device it came from, as its connection says */ by?: By; context?: unknown; /** the time zone its browser says (zoneSaid) */ zone?: string; answers?: Question }): SendResult {
+  send(chat: string, m: { id: string; text: string; steer?: boolean; turn?: string; from?: string; /** the conversation it's from, on this host */ fromConversation?: string; /** from another host's agent */ away?: { host: string; until?: number }; /** it's for those in this group only */ group?: string; /** the person's own messages it names, as this host shows them (xchat/word.ts) */ word?: Word[]; /** the device it came from, as its connection says */ by?: By; /** its browser's signature, checked ("wrong": it didn't fit; xchat/signed.ts) */ stamp?: Stamp | "wrong"; /** the id and key this host had as it came: what it was signed for */ stampHost?: [string, string]; context?: unknown; /** the time zone its browser says (zoneSaid) */ zone?: string; answers?: Question }): SendResult {
     if (this.why && this.refuses) throw new Error(this.why);
     const l = this.logs.get(chat);
     if (!l) throw new Error(this.away.has(chat) ? ARCHIVED : "no such conversation");
@@ -1437,7 +1440,7 @@ export class Chats {
     const command = !m.from && !m.answers && l.meta.agent === "claude" && isCommand(text);
     // (known before this message is in the log: it names the conversation only once it's taken)
     const was = m.from || m.answers || l.meta.title ? null : this.named(l), name = m.from || m.answers || l.meta.title ? null : naming(was, m.id, text);
-    const line = { id: m.id, author: m.from ? "agent" : "person", ...(m.from ? { from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) } : {}), ...(m.from && m.away ? { host: m.away.host, ...(m.away.until !== undefined ? { until: m.away.until } : {}) } : {}), ...(m.from && m.group !== undefined ? { group: m.group } : {}), text, ...(m.from && m.word?.length ? { word: m.word } : {}), ...(m.by && !m.from ? { by: m.by } : {}), ...(m.steer && !m.from ? { steer: true } : {}), ...(m.answers ? { answers: m.answers.id } : {}), ...(command ? { command } : {}) };
+    const line = { id: m.id, author: m.from ? "agent" : "person", ...(m.from ? { from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}) } : {}), ...(m.from && m.away ? { host: m.away.host, ...(m.away.until !== undefined ? { until: m.away.until } : {}) } : {}), ...(m.from && m.group !== undefined ? { group: m.group } : {}), text, ...(m.from && m.word?.length ? { word: m.word } : {}), ...(m.by && !m.from ? { by: m.by } : {}), ...(m.stamp && !m.from ? { stamp: m.stamp, ...(m.stampHost ? { stampHost: m.stampHost } : {}) } : {}), ...(!m.from && hadOpen(m.context) ? { beside: true } : {}), ...(m.steer && !m.from ? { steer: true } : {}), ...(m.answers ? { answers: m.answers.id } : {}), ...(command ? { command } : {}) };
     const msg = msgOf(m.id, Date.now(), line, m.answers, m.context);
     // (a message that starts a turn of its own, or one with what waited, names it: its own line, synced, is what says it
     //  was accepted)
@@ -1550,7 +1553,7 @@ export class Chats {
   /** The person's answer to one question: a message that says which one it answers, into the running turn if that takes
    *  it, else like any message. "closed": that question was answered or dismissed already (on another device, say), and
    *  nothing is sent; null: there never was such a question. */
-  answer(chat: string, question: string, m: { id: string; text: string; by?: By; context?: unknown; zone?: string }): SendResult | "closed" | null {
+  answer(chat: string, question: string, m: { id: string; text: string; by?: By; stamp?: Stamp | "wrong"; /** the id and key this host had as it came: what it was signed for */ stampHost?: [string, string]; context?: unknown; zone?: string }): SendResult | "closed" | null {
     const l = this.logs.get(chat);
     if (!l) throw new Error("no such conversation");
     const seen = this.seenIds(l), qs = this.questions.get(chat)!, q = qs.find(question);

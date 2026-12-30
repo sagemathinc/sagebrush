@@ -45,6 +45,7 @@
 //   chat.questions {conversation}                         -> {questions: [{id, text, title?, options?, multiple?, at,
 //                                                             turn?}]}   (its agent's open questions, whole, in the
 //                                                             order asked; chat.list has them in short, `questions`)
+//   (signed?, of both: the browser's signature over it, kept with it if it fits: web/workspace/hostlink/signed-words.ts)
 //   chat.answer {conversation, question, id, text, context?, tz?} -> {state: as chat.send, or closed}  (id: the message's own,
 //                                                             as chat.send; closed: that question was answered or
 //                                                             dismissed already, and nothing was sent)
@@ -140,6 +141,7 @@ import { CHAT_ALL, QUERY_MAX, type ChatIndex } from "../chats/search-index.ts";
 import type { ListChanges } from "../chats/list-changes.ts";
 import type { Models } from "../agents/models.ts";
 import { validateContext } from "../xchat/context-note.ts";
+import { keepStamp } from "../xchat/signed.ts";
 import type { By } from "../xchat/word.ts";
 
 const MSG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -204,7 +206,9 @@ export const listed = (chats: Chats) => {
 };
 
 export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined, lists?: ListChanges,
-  /** what else archiving one stops, and whether it can have its name again */ archive?: { running(chat: string): { watches: number; sensors: number; jobs: number }; returning(chat: string, handle?: string): { ok: true } | { ok: false; why: string } }) {
+  /** what else archiving one stops, and whether it can have its name again */ archive?: { running(chat: string): { watches: number; sensors: number; jobs: number }; returning(chat: string, handle?: string): { ok: true } | { ok: false; why: string } },
+  /** this host, as a browser signs for it, and the signing keys of the device that calls (xchat/signed.ts) */ signing?: { host: string; hostKey: string; keys: (ctx: CallContext) => string[] }) {
+  const stamp = (ctx: CallContext, chat: string, m: { id: string; text: string }, s: unknown) => { const x = signing && s !== undefined ? keepStamp({ host: signing.host, hostKey: signing.hostKey, chat, id: m.id }, m.text, s, signing.keys(ctx)) : undefined; return x ? { stamp: x, ...(x === "wrong" ? {} : { stampHost: [signing!.host, signing!.hostKey] as [string, string] }) } : {}; };
   const known = (c: string) => { const l = chats.get(c); if (!l && chats.archivedAt(c) !== undefined) throw new VerbError(ERR.NOT_ALLOWED, "this chat is archived: take it back out first"); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
@@ -229,12 +233,12 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     params: (raw) => {
       const o = obj(raw);
       if (o.steer !== undefined && typeof o.steer !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "steer: true or false");
-      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), tz: o.tz, m: messageOf(o) };
+      return { conversation: convOf(o), steer: o.steer === true, turn: o.turn === undefined ? undefined : str(o, "turn", { max: 64 }), tz: o.tz, signed: o.signed, m: messageOf(o) };
     },
     handler: (p, ctx) => {
       known(p.conversation);
       if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      try { return { state: chats.send(p.conversation, { ...p.m, by: by(ctx), ...inZone(ctx, p.tz), steer: p.steer, turn: p.turn }) }; }
+      try { return { state: chats.send(p.conversation, { ...p.m, by: by(ctx), ...stamp(ctx, p.conversation, p.m, p.signed), ...inZone(ctx, p.tz), steer: p.steer, turn: p.turn }) }; }
       // (AccountError: the sign-in it would run on is on its way out: the message wasn't taken, and can be sent again)
       catch (e) { if (e instanceof TurnOver || e instanceof AccountError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; }
     },
@@ -252,11 +256,11 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.answer",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o), tz: o.tz, m: messageOf(o) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), question: questionOf(o), tz: o.tz, signed: o.signed, m: messageOf(o) }; },
     handler: (p, ctx) => {
       known(p.conversation);
       if (chats.paused && chats.refuses) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      const state = chats.answer(p.conversation, p.question, { ...p.m, by: by(ctx), ...inZone(ctx, p.tz) });
+      const state = chats.answer(p.conversation, p.question, { ...p.m, by: by(ctx), ...stamp(ctx, p.conversation, p.m, p.signed), ...inZone(ctx, p.tz) });
       if (state === null) throw new VerbError(ERR.BAD_PARAMS, "no such question in this conversation");
       return { state };
     },

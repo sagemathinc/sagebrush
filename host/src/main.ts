@@ -70,7 +70,7 @@ import { awayFrom, command, linkText, siteText, userName } from "./release/advic
 import { plain } from "./release/ask.ts";
 import { choosePort, keepPort, keptPort, portHelp, portTaken, portWhy } from "./link/port.ts";
 import { DEFAULT_ORIGINS, dirOf, runOptions, siteNotAllowed } from "./options.ts";
-import { relayOrigin } from "./relay/wire.ts";
+import { b64u, relayOrigin } from "./relay/wire.ts";
 import { readConfig, relayTokenFile, useStarter } from "./release/service.ts";
 import { RESTART_CODE, Updater, endTrial, keepOlder, markHealthy, onTrial, readFailed, recount, settleMs, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
@@ -105,7 +105,9 @@ import { marksIn, seenIn } from "./global/marks.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
 import { registerXchatTools } from "./tools/xchat-tools.ts";
-import { openWord } from "./xchat/word.ts";
+import { passOn, takeIn } from "./xchat/passed.ts";
+import { visible } from "./xchat/texts.ts";
+import { openWord, type Raw } from "./xchat/word.ts";
 import { registerXchatVerbs } from "./verbs/xchat.ts";
 import { contextNote, validateContext } from "./xchat/context-note.ts";
 import { Checker } from "./checks/checks.ts";
@@ -437,7 +439,7 @@ export function startHost(o: HostOptions) {
     }, lists, {
       running: (chat) => ({ watches: watches?.stops(chat).watches.length ?? 0, sensors: sensors?.stops(chat).length ?? 0, jobs: jobs?.running(chat).length ?? 0 }),
       returning: (chat, handle) => messages!.returning(chat, handle),
-    });
+    }, { host: globalKeys.id, hostKey: b64u(globalKeys.noise.raw), keys: (ctx) => (ctx.conn?.paired && ctx.conn.key === ctx.peer.id ? transport?.sessions.signersOf(ctx.peer.id) ?? [] : []) });
     registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
@@ -465,13 +467,16 @@ export function startHost(o: HostOptions) {
     registerKernelVerbs(verbs, ks);
     // (an open model's agent reads other chats only by the person's choice for that model)
     const mayRead = (chat: string) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); };
-    const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
+    const word = openWord({ me: { host: globalKeys.id, hostKey: b64u(globalKeys.noise.raw) }, get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
     // (what an agent wrote last another sees as it may read that one's chat: the person's setting, and their choice for a rented model)
     ends = openEnds({
       dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
       mayRead: (reader) => mayRead(reader) && !!xchat?.settings().agents, mayTell: () => !!xchat?.settings().agents, others: { list: () => peers.list().hosts, call: peers.call }, place: (h) => messages?.placeOf(h), known: knownSecrets, log, times: o.ends,
     });
     messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: () => lists.tell(), word: (link, from, to) => word.look(link, [from, to]),
+      pass: (link, from) => { let raw: Raw | undefined; const w = word.look(link, [from], (r) => { raw = r; }); return passOn(w, raw); },
+      // (an agent that may not read other chats here isn't given them from another host either)
+      passed: (id, x, to) => !xchat?.settings().agents ? { link: "a message", no: "the person hasn't let agents on this host read other chats" } : !mayRead(to) ? { link: "a message", no: "the person hasn't let this agent's model read chats" } : takeIn(x, { id, key: peers.keyOf(id) ?? "", name: peers.list().hosts.find((h) => h.id === id)?.name ?? id }, peers.whose(), (s) => scrubCredentials(visible(s), knownSecrets())),
       limit: ({ text, key, tags, chat }) => {
         const all = projectsOf(global.all()), its = [...new Set(tags.flatMap((t) => { const x = coordinatorOf(all, t); return x && x.host === globalKeys.id && chats?.get(x.chat) ? [x.chat] : []; }))];
         for (const x of its) watches?.wakeSaved(x, `[messages] ${text} Tell the person if that's in the way, and have fewer messages sent till then.`, `limit:${key}:${Math.floor(Date.now() / 86_400_000)}`, undefined, undefined, true);

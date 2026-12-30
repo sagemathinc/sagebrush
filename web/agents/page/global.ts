@@ -5,7 +5,7 @@
 import { knowOwner } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
-import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
+import { CHAT_MEMORY_OFF, COPY_ASK, COPY_TOLD, COPY_WHOSE, copyHidden, copyOf, copySettled, copyWaits, dropCopy, HOSTS_FORGOTTEN, isHere, ownerNow, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { dropSignKey } from "../../workspace/hostlink/sign-key";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import type { GlobalPart } from "../global/index";
@@ -215,6 +215,7 @@ function carryWith(l: HostLink) {
   const call = async (m: string, x: unknown, still?: () => boolean) => {
     if (give(m)) return { error: { code: 0, message: WAITS } };
     const r = await c!.call(m, x, 30_000, () => !give(m) && (still?.() ?? true));
+    if (m === "global.hello" && r.result) knows.set(id, (x as { key?: string }).key);
     if (m === "global.give") heardGiven(id, (x as { records?: unknown }).records, r);
     return r;
   };
@@ -286,6 +287,12 @@ if (typeof window !== "undefined" && uiNext()) {
 
 /** This browser's copy, if it's open, and it's settled whose it is. */
 export const globalNow = () => (shut() || copyWaits() ? null : part);
+/** the signing key each host has heard of this browser, as this page said it */
+const knows = new Map<string, string | undefined>();
+/** The key to sign a message to `host` with that was sent in `of`'s page (hostlink/press.ts); null, and it goes unsigned:
+ *  that isn't the account here now, it isn't settled whose the copy is, which the key is kept with, or that host hasn't
+ *  heard of this key yet. */
+export const wordsKey = (of: string, host: string) => { const k = isHere(of) ? globalNow()?.words() : null; return k && knows.get(host) === k.key ? k : null; };
 
 // ---- the agents in this page
 /** Whether a chat's agent has the memory and the board (it does, unless the person turned it off for that chat). */
