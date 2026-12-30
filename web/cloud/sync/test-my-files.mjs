@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=49 chrome
+// ci: web-sync.14 order=10 chrome
 // My files (web/workspace/my-files.ts, my-files-ws.ts, my-files-bind.ts): this browser's workspace as the local copy of
 // the account's own volume, against the REAL /api/cloud/v1 in Miniflare (test-harness.mjs startCloud, cloud on), from
 // headless Chromiums (cloud-devices.mjs), each its own profile and session, with the Wasm core when it's here
@@ -141,7 +141,9 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace, registerJournalWriter } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
+  `export { FIRST_FILES } from ${J(join(here, "my-files-first.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON, TAKE_OVER } from ${J(join(here, "my-files-bind.ts"))};`,
+  `export * as other from ${J(join(here, "my-files-other.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
   `export { download, DOWNLOAD_MAX } from ${J(join(here, "place-download.ts"))};`,
   `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
@@ -176,6 +178,7 @@ rmSync(dir, { recursive: true, force: true });
 const PAGE = `<!doctype html><title>my files</title><script type="module">
 import * as m from "/m.js";
 Object.assign(window, { m });
+m.FIRST_FILES.on = false; // (files from before are held here, as in a browser that had another account: test-my-files-first.mjs has the others)
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
 window.core = core;
 window.inflight = new Map();
@@ -255,7 +258,7 @@ try {
   const tab = async (i) => { const P = await devices[i].tab(); await open(P, origins[i].origin + "/"); return P; };
   const reload = async (P, i) => { await open(P, origins[i].origin + "/?r=" + Date.now()); };
   let a = await tab(0);
-  const b = await tab(1);
+  let b = await tab(1);
   const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
   const headOf = async (vid) => { const o = await bucket.get(`v/${vid}/HEAD`); return o ? JSON.parse(await o.text()).generation : null; };
   const settle = (P, ms) => P.until(`settled()`, ms).catch(async (e) => { throw new Error(`not settled: ${J(await P.ev(`view()`).catch(() => null))} in flight ${J(await P.ev(`[...inflight.values()]`).catch(() => null))} now ${await P.ev(`Math.round(performance.now())`).catch(() => null)}: ${e.message}`); });
@@ -288,7 +291,8 @@ try {
 
   // ---- 3. Move them to Cloud: the held files go up; the other browser gets them, a notebook as a notebook
   ok((await a.ev(`mf.moveHeld()`)) === 2, "3: Move them to Cloud: the two files from before");
-  await a.until(`settled() && view().held === 0`);
+  // (counted anew too: a count begun just before the move can say "nothing waits" for a moment, with neither sent)
+  await a.until(`settled() && view().held === 0 && mf.pendingNow().then((n) => n === 0)`);
   await b.ev(`mf.flush()`);
   ok((await b.ev(`get("/old.txt")`)) === "from before" && J(await b.ev(`get("/old.ipynb")`)) === J({ kind: "notebook", cells: ["x = 1"] }), "3: …the other browser gets them, the notebook as a notebook, its cells as they were");
   ok((await b.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === null && (await a.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === "a DEV drive's", "3: …never the DEV drive's folder (one sync on any file), which stays as it was");
@@ -344,6 +348,74 @@ try {
       "6: back online: both versions of each kept on both browsers (a conflict copy each, the notebook's a notebook)", { ta, tb });
     const lines = [await a.ev(`view().line`), await b.ev(`view().line`)];
     ok(lines.some((l) => /conflict: both versions kept \(2 copies\)/.test(l)), "6: …and the browser that made the copies says so", lines);
+    // (the files counted while the sync that made a copy still runs, which finds it by its name)
+    await a.ev(`put("/told.txt", "base")`);
+    await send(a);
+    await b.ev(`mf.flush()`);
+    await offline(b, true);
+    await b.ev(`put("/told.txt", "from b")`);
+    await a.ev(`put("/told.txt", "from a")`);
+    await send(a);
+    await b.ev(`(window.told = [], mf.onCopied = (p) => told.push(...p), gate(), true)`);
+    await offline(b, false);
+    await b.until(`window.atGate === true`, 30000);
+    await b.ev(`(mf.recount(), true)`);
+    const early = await b.until(`view().conflicts.includes("told (conflict, dev-b).txt")`, 10000).then(() => true, () => false), before = await b.ev(`told`);
+    await b.ev(`(release(), true)`);
+    await b.until(`settled()`, 30000);
+    await b.ev(`mf.flush()`);
+    ok(early && J(before) === "[]" && J(await b.ev(`told`)) === J(["told (conflict, dev-b).txt"]), "6: a copy that a count of the files finds before its sync is done: told once, as it is", { early, before, told: await b.ev(`told`) });
+    // (both write `name` apart; b's sync, which makes the copy, held before its commit)
+    const LISTEN = `(window.told = [], mf.onCopied = (p) => told.push(...p), true)`, copyOf = (name) => name + " (conflict, dev-b).txt", UNTOLD = `JSON.parse(localStorage.getItem("sagebrush-myfiles-untold:" + view().vid) ?? "[]")`;
+    const apart = async (P, name) => {
+      await a.ev(`put("/${name}.txt", "base")`);
+      await send(a);
+      await P.ev(`mf.flush()`);
+      await offline(P, true);
+      await P.ev(`put("/${name}.txt", "from b")`);
+      await a.ev(`put("/${name}.txt", "from a")`);
+      await send(a);
+      await P.ev(`(gate(), true)`);
+      await offline(P, false);
+      await P.until(`window.atGate === true`, 30000);
+    };
+    // (the page loaded again after the count, before the commit)
+    await apart(b, "again");
+    await b.ev(`(mf.recount(), true)`);
+    await b.until(`view().conflicts.includes(${J(copyOf("again"))})`, 10000);
+    await reload(b, 1);
+    await b.ev(`(() => { window.told = []; const t = setInterval(() => { if (!window.mf) return; clearInterval(t); mf.onCopied = (p) => told.push(...p); }, 0); return boot({ device: "dev-b" }); })()`);
+    await b.ev(`mf.flush()`);
+    await b.until(`settled()`, 30000);
+    await b.ev(`mf.flush()`);
+    ok(J(await b.ev(`told`)) === J([copyOf("again")]) && J(await b.ev(UNTOLD)) === "[]", "6: …and the page loaded again before that sync is done: told once, after it", [await b.ev(`told`), await b.ev(UNTOLD)]);
+    // (a second tab counts it first, is told by the one that syncs, and syncs itself once that one is gone)
+    const b2 = await devices[1].tab();
+    await open(b2, origins[1].origin + "/");
+    await b2.ev(`boot({ device: "dev-b" })`);
+    await b2.ev(LISTEN);
+    await b2.until(`view().state !== "starting" && !view().holder`);
+    await apart(b, "next");
+    await b2.ev(`(mf.recount(), true)`);
+    await b2.until(`view().conflicts.includes(${J(copyOf("next"))})`, 10000);
+    // (another change waits already, and is on its way as the tab goes)
+    await b.ev(`put("/more.txt", "one more")`);
+    await b.ev(`(void mf.sync.sync(), release(), gate(), true)`); // (a second round of the same sync)
+    await b2.until(`told.length > 0`, 30000);
+    await b.until(`window.atGate === true`, 30000);
+    await b.send("Page.close").catch(() => {});
+    await b2.until(`view().holder === true`, 20000);
+    await send(b2);
+    await b2.ev(`mf.flush()`);
+    ok(J(await b2.ev(`told`)) === J([copyOf("next")]), "6: …counted first in a tab that doesn't sync, which then takes over: told once there", await b2.ev(`told`));
+    b = b2;
+    // (one a count finds and no sync speaks of, given another name: nothing is kept of it)
+    await b.ev(`put("/${copyOf("past")}", "found by its name")`);
+    await b.until(`${UNTOLD}.length === 1`, 10000);
+    await b.ev(`ws.rename("/${copyOf("past")}", "/past-resolved.txt").then(() => true)`);
+    await send(b);
+    await b.until(`!view().conflicts.includes(${J(copyOf("past"))})`, 10000);
+    ok(J(await b.ev(UNTOLD)) === "[]", "6: …one that has another name now isn't waited for any more", await b.ev(UNTOLD));
   }
 
   // ---- 7. a reload in the middle of a sync; a tab killed there
@@ -1438,7 +1510,7 @@ try {
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-64" }))`); await trySend(p);
     await p.ev(`(() => { const f = window.fetch; window.room = null; window.fetch = async (u, o) => {
       if (!/\\/pushes$/.test(String(u?.url ?? u)) || !window.room) return f(u, o);
-      if (window.room === "none") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: 50e9 } } }), { status: 507 });
+      if (window.room === "none" || window.room === "never") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: window.room === "none" ? 50e9 : 0 } } }), { status: 507 });
       const r = await f(u, o);
       return new Response(JSON.stringify({ ...(await r.json()), stored: 43e9, stored_max: 50e9 }), { status: r.status });
     }; })()`);
@@ -1446,6 +1518,9 @@ try {
     await quiet(p.until(`view().state === "error"`, 20000));
     const v = await p.ev(`view()`);
     ok(v.state === "error" && v.pending === 1 && /the 50 GB this account has in Cloud are used up: what changes here stays here\. Nothing was lost/.test(v.line) && /1 change waiting to sync/.test(v.line) && !/couldn't sync/.test(v.line), "64: no room in Cloud: said, with what waits", v);
+    await p.ev(`(window.room = "never", put("/full-64.txt", "waits"))`); await quiet(p.ev(`mf.flush()`)); await quiet(p.until(`/no room in Cloud now/.test(view().line)`, 20000));
+    const x = await p.ev(`view()`);
+    ok(x.state === "error" && x.pending === 1 && /this account has no room in Cloud now: what is there stays, to open, download or delete, and what changes here stays here\. Nothing was lost/.test(x.line), "64: …and an account with none at all is told so", x);
     await p.ev(`(window.room = "some", true)`); await trySend(p); await trySend(a);
     const w = await p.ev(`view()`);
     ok(w.state === "saved" && w.pending === 0 && /saved · Cloud is 86 % full/.test(w.line) && (await a.ev(`get("/full-64.txt")`)) === "waits", "64: …with room again it goes up; and nearly full is said", w);
@@ -1729,22 +1804,23 @@ try {
     const r1 = await p.ev(reads);
     await p.ev(`mf.flush().then(() => mf.flush())`);
     ok((await p.ev(`get(${J(way)})`)) === "a file on a" && (await p.ev(reads)) === r1, "41: the folder put in Trash: the file comes in its place; and a look that finds nothing new reads nothing again", { r0, r1, r2: await p.ev(reads) });
+    // (never settled here: what has no room for its name goes on waiting)
+    const looked = async () => { await p.ev(`mf.flush()`); await quiet(p.until(`view().state !== "syncing"`, 5000)); };
     // (one of another account's making at such a path)
     await p.ev(`signAs(${J(B)}).then(() => put(${J(deep + "/away.txt")}, "someone else's"))`);
     await p.ev(`signAs(${J(A)})`); await unlock(p);
-    await quiet(p.until(`view().tooLong?.some((x) => x.endsWith("/away.txt"))`, 10000));
     await p.ev(`mf.flush()`); await a.ev(`mf.flush()`);
     const away41 = { inCloud: await a.ev(`get(${J(deep + "/away.txt")})`), sent: await hasText(a, "someone else's"), here: await p.ev(`get(${J(deep + "/away.txt")})`), view: await p.ev(`view()`) };
     ok(away41.inCloud === "as agreed" && !away41.sent && away41.here === "someone else's" && away41.view.state !== "error", "41: one changed there while another account was signed in: never sent, kept here, the sync goes on", away41);
     // (one Cloud has in a form this browser can't read, with one made here at its path)
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put(${J((deep + "/b.ipynb").slice(1))}, "{ not a notebook"); return (await t.sync()).state; })`);
-    await trySend(p, 5000);
+    await looked();
     await p.ev(`nb(${J(deep + "/b.ipynb")}, ["made here"]).then(() => put("/after-41.txt", "goes up too"))`);
-    await trySend(p, 5000); await a.ev(`mf.flush()`);
+    await looked(); await a.ev(`mf.flush()`);
     ok((await a.ev(`get("/after-41.txt")`)) === "goes up too" && J(await p.ev(`get(${J(deep + "/b.ipynb")})`)) === J({ kind: "notebook", cells: ["made here"] }) && (await a.ev(`t.sync().then(() => t.text(${J((deep + "/b.ipynb").slice(1))}))`)) === "{ not a notebook", "41: …and one Cloud has in a form this browser can't read: both stay where they are, the others sync", await p.ev(`view()`));
     // (renamed: both go)
     await p.ev(`ws.rename(${J(deep + "/note.txt")}, "/note-41.txt").then(() => true)`);
-    await trySend(p, 5000); await a.ev(`mf.flush()`);
+    await looked(); await a.ev(`mf.flush()`);
     ok((await a.ev(`get("/note-41.txt")`)) === "p's note" && (await p.ev(`get(${J(deep + "/note.txt")})`)) === "a's note" && !(await p.ev(`mf.view.tooLong`))?.some((x) => x.endsWith("/note.txt")), "41: the file here renamed: both versions on both devices", await p.ev(`view()`));
     await closeTab(p);
   }
@@ -2057,6 +2133,10 @@ try {
     // (My files of another volume opened later in the same page: the note is each volume's own)
     const noted = await q.ev(`(async () => { const now = Date.now(), was = mf.sync, at = async () => { mf.pastNow(now); await sleep(100); return (await m.readPast(ws, mf.sync.vid)).length > 0; }, r = [await at()]; try { mf.sync = { vid: "another-66" }; r.push(await at()); } finally { mf.sync = was; } return r; })()`);
     ok(J(noted) === "[true,true]", "66: …and what a copy has seen to is noted for each volume, also for one opened later in the same page", noted);
+    // (a sync that left a file out hasn't seen to everything: what another account's turn may have changed of that one still counts)
+    const left = await q.ev(`(async () => { const was = mf.sync, vid = "third-66", r = [], idle = async (more) => { mf.askedAt = Date.now(); mf.onSyncState({ state: "idle", generation: mf.at, snapshot: null, conflicts: [], ...more }); await sleep(100); r.push((await m.readPast(ws, vid)).length > 0); };
+      try { mf.sync = Object.assign(Object.create(was), { vid }); await idle({ trouble: { "x.txt": "the disk failed" } }); await idle({}); } finally { mf.sync = was; } return r; })()`);
+    ok(J(left) === "[false,true]", "66: …only once a sync has left no file out", left);
     await closeTab(p); await closeTab(q);
   }
 
@@ -2269,6 +2349,11 @@ try {
     const ON = `const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device; await change("meta", (s) => { s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO_UNSEALED, "sync:proto"); });`;
     const START = `giveKey(${J(PASS)}); m.TAKE_OVER.on = true; const change = (store, f, db = ws.ws) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"); f(tx.objectStore(store)); tx.oncomplete = () => ok(true); tx.onerror = () => no(tx.error); });
       const ran = async (p, out) => { const e = await ws.stat(p), content = { mode: "python", cells: [{ id: "c0", code: "f()", outputs: [{ output_type: "stream", name: "stdout", text: out }], n: 1 }] }; if (e) await ws.write(p, { ...(await ws.read(p)).content, cells: content.cells }, { base: (await ws.read(p)).rev }); else await ws.create(p, { content }); };`;
+    // (notebooks as that sync leaves one that arrived: its synced history, and no record)
+    const ARRIVED = `for (const k of ["notebooks", "boards"]) m.registerJournalWriter(k); await ws.activateJournal(); m.hist.DOC_SYNC.on = true;
+      let fails = null; const load = async () => ({ ...m.hist, journalClasses: (s) => { const { JournalStore, ...rest } = m.hist.journalClasses(s); return { ...rest, JournalStore: class extends JournalStore { async load() { if (this.id === fails) throw new Error("a test's"); return super.load(); } } }; } });
+      m.installAgentHistory({ load, db: () => m.openHistoryDb(), IdbPatchStore: m.IdbPatchStore, IdbStore: m.IdbStore });
+      const arrived = async (p, code) => { await nb(p, [code]); const e = await ws.stat(p), made = await ws.fromHistory(e.ref); await change("notebooks", (s) => s.delete(e.ref), ws.main); await change("entries", (s) => s.put({ ...e, remote: true })); return made ? e.ref : null; };`;
     const show = (P) => P.ev(`(async () => { const o = {}; for (const e of await ws.list("/t72", { recursive: true })) { const c = e.remote ? null : await ws.read(e.path).catch(() => null); o[e.path.slice(4)] = !c ? "(not here)" : e.kind === "notebook" ? c.content.cells.map((x) => x.code + (x.outputs?.length ? ">" + x.outputs[0].text : "")).join() : new TextDecoder().decode(c.content); } return o; })()`);
     const x = await newTab("mf-72x");
     await x.ev(`(async () => { ${START} await ws.mkdir("/t72"); await ran("/t72/ran.ipynb", "old"); await nb("/t72/brought.ipynb", ["of x"]); await put("/t72/newer.txt", "newest, in Cloud"); ${ON} await boot({ device: "dev-72x" }); return true; })()`);
@@ -2276,11 +2361,7 @@ try {
     await x.ev(`(async () => { ${START} await ran("/t72/ran.ipynb", "NEW"); return true; })()`); await trySend(x); await trySend(x);
     const y = await newTab("mf-72y");
     const seen = await y.ev(`(async () => { ${START} await ws.mkdir("/t72"); await ran("/t72/ran.ipynb", "old");
-      // (notebooks as that sync leaves one that arrived: its synced history, and no record)
-      for (const k of ["notebooks", "boards"]) m.registerJournalWriter(k); await ws.activateJournal(); m.hist.DOC_SYNC.on = true;
-      let fails = null; const load = async () => ({ ...m.hist, journalClasses: (s) => { const { JournalStore, ...rest } = m.hist.journalClasses(s); return { ...rest, JournalStore: class extends JournalStore { async load() { if (this.id === fails) throw new Error("a test's"); return super.load(); } } }; } });
-      m.installAgentHistory({ load, db: () => m.openHistoryDb(), IdbPatchStore: m.IdbPatchStore, IdbStore: m.IdbStore });
-      const arrived = async (p, code) => { await nb(p, [code]); const e = await ws.stat(p), made = await ws.fromHistory(e.ref); await change("notebooks", (s) => s.delete(e.ref), ws.main); await change("entries", (s) => s.put({ ...e, remote: true })); return made ? e.ref : null; };
+      ${ARRIVED}
       const refs = [await arrived("/t72/brought.ipynb", "of y"), await arrived("/t72/only.ipynb", "only y"), await arrived("/t72/fails.ipynb", "not made")]; fails = refs[2];
       // (data files as it leaves one whose newer version can't be had, or has no room)
       const older = async (p, t, more) => { await put(p, t); const e = await ws.stat(p); await change("entries", (s) => s.put({ ...e, had: e.size, sha256: "0".repeat(64), size: 99, rev: (e.rev ?? 0) + 1, remote: true, ...more })); };
@@ -2300,6 +2381,48 @@ try {
     await y.ev(`mf.moveHeld()`); await trySend(y); await trySend(x);
     ok(Object.values(await show(x)).filter((t) => /^older/.test(t)).length === 2, "72: …and then it does", await show(x));
     await closeTab(x); await closeTab(y);
+    // (what goes is what the question said: one that sync brought and nobody opened here goes, where its history is here. One
+    //  started with no version yet isn't said and stays; nor does one go whose history came between the question and the yes)
+    const f = await newTab("mf-72f");
+    const f0 = await f.ev(`(async () => { ${START} ${ARRIVED} await ws.mkdir("/t72"); await put("/t72/first.txt", "a");
+      const ids = {}; for (const n of ["here", "empty", "late"]) ids[n] = await arrived("/t72/" + n + ".ipynb", n);
+      for (const e of await ws.list("/", { recursive: true })) await change("entries", (s) => s.put({ ...e, created: 1 }));
+      const db = await m.openHistoryDb(), rows = await new Promise((ok) => { const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => ok(q.result); });
+      const of = (id) => { const reg = rows.find((r) => r.time === "d:local:" + id); return { m: rows.find((r) => r.nb === reg.nb + reg.v.h && r.time === "m"), j: rows.find((r) => r.nb === reg.nb + reg.v.h && r.time === "j"), all: rows.filter((r) => r.nb === id + ":s1") }; };
+      const empty = of(ids.empty), late = of(ids.late); await change("history", (s) => { for (const r of [empty.j, ...empty.all, late.m]) s.delete([r.nb, r.time]); }, db);
+      ${ON} await boot({ device: "dev-72f" }); const shown = await mf.lookOther();
+      await change("history", (s) => { s.put(late.m); }, db); db.close(); const now = (await mf.lookOther()).other;
+      await mf.useHere(shown); return { versions: empty.all.length, said: shown.other.earlyNames, away: shown.other.away, now: now.earlyNames }; })()`);
+    await quiet(f.until(`!!mf.sync`, 15000)); await trySend(f); await trySend(f);
+    const fk = await f.ev(`mf.heldFiles()`), fu = await f.ev(`Object.keys(mf.sync?.loadBase()?.files ?? {}).filter((p) => /^t72.*(first.txt|here|empty|late)/.test(p)).sort()`);
+    ok(f0.versions > 0 && J(f0.said) === J(["/t72/first.txt", "/t72/here.ipynb"]) && f0.away === 1 && f0.now.includes("/t72/late.ipynb"), "72: the question names a notebook nobody opened here whose history is here, not one with none of its history", f0);
+    ok(fu.includes("t72/first.txt") && fu.includes("t72/here.ipynb") && !fu.some((p) => /empty|late/.test(p)), "72: …and just those go", { fu, fk });
+    ok(fk.includes("/t72/empty.ipynb") && fk.includes("/t72/late.ipynb") && !fk.includes("/t72/here.ipynb") && !fk.includes("/t72/first.txt"), "72: …the one without, and one whose history came after the question, stay here, held", { fu, fk });
+    await closeTab(f);
+    // (files made before this browser kept who was signed in go too: the question counts those, and none that stays)
+    const e = await newTab("mf-72e");
+    const n = await e.ev(`(async () => { ${START} const cells = [{ id: "w0", code: "welcome" }]; m.MADE.Welcome = { mode: "python", sha256: await m.madeDigest(cells) };
+      await ws.mkdir("/t72"); await put("/t72/a.txt", "a"); await nb("/t72/b.ipynb", ["b"]); await put("/t72/since.txt", "since"); await put("/t72/older.txt", "older");
+      const w = await ws.create("/Welcome.ipynb", { content: { mode: "python", cells } }), db = await m.openHistoryDb(); await change("history", (s) => { s.put({ nb: w.ref, time: "v1" }); }, db); db.close();
+      const o = await ws.stat("/t72/older.txt"); await change("entries", (s) => s.put({ ...o, had: o.size, sha256: "0".repeat(64), size: 99, rev: (o.rev ?? 0) + 1, remote: true, fetchFailed: { why: "not to be had", at: Date.now(), final: true } }));
+      ${ARRIVED} await arrived("/t72/c.ipynb", "nobody opened it here");
+      ${ON} await boot({ device: "dev-72e" }); const all = async () => { const { early, earlyNames, older, others } = (await mf.lookOther()).other; return [early, older, others, earlyNames.join()]; }, out = [await all()];
+      for (const p of ["/t72", "/t72/a.txt", "/t72/b.ipynb", "/t72/c.ipynb", "/t72/older.txt", "/Welcome.ipynb"]) { const x = await ws.stat(p); await change("entries", (s) => s.put({ ...x, created: 1 })); }
+      out.push(await all()); return out; })()`);
+    ok(J(n) === J([[0, 1, 0, ""], [3, 1, 0, "/t72/a.txt,/t72/b.ipynb,/t72/c.ipynb"]]), "72: files from before this browser kept who was signed in: the question counts those that go, one that sync brought and nobody opened here too, not a first visit's notebook nor an older version, which stay", n);
+    // (a yes to files that stay in this browser is none to files that go to Cloud, nor the other way round)
+    const yes = await e.ev(`(async () => { const out = [], me = await m.accountHash(${J(A)}), X = m.other;
+      for (const [said, now] of [[false, true], [true, false], [true, true], [false, false]]) { m.TAKE_OVER.on = said; const o = await X.otherSync(ws, me); await X.sayInstead(ws, me, o, () => false); m.TAKE_OVER.on = now; out.push((await X.otherSync(ws, me)).yes, (await X.otherSync(ws, me)).yes); }
+      m.TAKE_OVER.on = true; return out; })()`);
+    ok(J(yes) === J([false, false, false, false, true, true, true, true]), "72: a yes given to a version that keeps these files in this browser: asked anew by one that sends them to Cloud", yes);
+    // (not known whose, and another account has been signed in here since: theirs, perhaps. Those stay; a first visit's
+    //  notebook is counted with them)
+    const turned = await e.ev(`(async () => { await signAs(${J(B)}); await sleep(20); await signAs(${J(A)}); await sleep(20); await put("/t72/mine.txt", "since then");
+      const { early, others } = (await mf.lookOther()).other; await mf.lookOther().then((o) => mf.useHere(o)); return [early, others]; })()`);
+    await quiet(e.until(`!!mf.sync`, 15000)); await trySend(e); await trySend(e);
+    const kept = await e.ev(`mf.heldFiles()`), up = await e.ev(`Object.keys(mf.sync?.loadBase()?.files ?? {}).filter((p) => /^t72/.test(p)).sort()`);
+    ok(J(turned) === "[0,4]" && kept.includes("/t72/a.txt") && kept.includes("/t72/b.ipynb") && !up.includes("t72/a.txt") && !up.includes("t72/b.ipynb") && up.includes("t72/mine.txt"), "72: …but not where another account has been signed in since: whose they are isn't known, they stay held, and this account's own go", { turned, kept, up });
+    await closeTab(e);
   }
 
   // ---- 73. taken over: names in a folder where Cloud has a file, contents that came after the binding, a first visit's notebook
@@ -2317,8 +2440,8 @@ try {
     const over = async (P) => { await P.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(P.until(`!!mf.sync`, 15000)); await trySend(P); await trySend(P); };
 
     const x = await newTab("mf-73x");
-    const off = await x.ev(`m.TAKE_OVER.on`);
-    ok(off === false, "73: the switch is off in this version", off);
+    const is = await x.ev(`m.TAKE_OVER.on`);
+    ok(is === true, "73: the switch is on in this version", is);
     await run(x, `await welcome(); await ws.mkdir("/t73"); await put("/t73/e", "a file"); await put("/t73/k", "k of x"); await put("/t73/x.txt", "of x"); ${ON} await boot({ device: "dev-73x" }); return true;`);
     await over(x);
     const wx = await who(x);
@@ -2456,15 +2579,18 @@ try {
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`);
     for (const P of [u, v]) { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); }
     const others = (P) => P.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSince(seen0, me))`);
-    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
+    // (what one tab writes in localStorage is there for another a few ms later: asked once it is, and red if it never is)
+    const COUNT = `localStorage.getItem("sagebrush-signed-in-count")`, missing = [];
+    const seen = async (n, ...tabs) => { for (const P of tabs) await P.until(`${COUNT} === ${J(n)}`, 5000).catch(async () => { missing.push([n, await P.ev(COUNT)]); }); };
+    await seen(await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => ${COUNT})`), v, p); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
     const first = [await others(u), await others(v)];
-    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    await seen(await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => ${COUNT})`), u, v);
     const then = [await others(u), await others(v)];
     // (one that was B's, signed out, then A's)
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`); await open(u, origins[1].origin + "/");
     await u.ev(`(window.seen0 = m.signedIn.accountsSeen(), m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(null)).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true))`);
     then.push(await others(u));
-    ok(early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then });
+    ok(!missing.length && early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then, missing });
     // (its first answer is another account: what it has open of this one's isn't its to write, nor what it keeps for later)
     const as = (P, who, at = "") => P.ev(`m.signedIn.setSignedInHere(${J(who)}${at && ", " + at}).then(() => sleep(5))`);
     const fresh = async (P) => { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); };

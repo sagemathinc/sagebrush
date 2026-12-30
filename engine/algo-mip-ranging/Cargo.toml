@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-mip-ranging"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Sensitivity analysis and ranging for an optimal linear programming basis"
+
+[lib]
+name = "nu_lp_ranging"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

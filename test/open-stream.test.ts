@@ -201,7 +201,9 @@ print(f.read(1), f.read1(1), f.raw.read(1))
 print("ready", flush=True)
 while (d := f.read(2)) is None:
     time.sleep(0.02)
-print(d, f.read())
+while (rest := f.read()) is None:  # (the writer has not closed yet)
+    time.sleep(0.02)
+print(d, rest)
 `, "a", "nonblock");
 });
 

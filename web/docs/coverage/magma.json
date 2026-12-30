@@ -262,6 +262,7 @@
       "title": "Groups and other structures",
       "catalog": {
         "files": [
+          "permutation-groups.json",
           "structures.json"
         ],
         "tags": []

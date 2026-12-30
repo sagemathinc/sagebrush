@@ -222,6 +222,25 @@ try {
     const g = await gone(id);
     ok(open ? "DH-written-nb-off" : "DH-written-nb-closed-off", (await at("notebook", id)) === null && !g.nb && !g.history, "…deleted there, and Trash emptied: gone, with its history", [await at("notebook", id), g]);
   }
+  // (typed in just before its page goes, so neither saved nor noted in Trash: kept apart (cells-kept.ts), it counts as written if it was typed after the deletion)
+  for (const [what, p0, dir] of [["", "/k.ipynb", "/k.ipynb"], ["-folder", "/kd/k.ipynb", "/kd"]]) for (const after of [true, false]) {
+    const id = await make(p0, "nb", "k = 1"), its = "window.sagebrush.notebook.store";
+    await nb(id);
+    if (after) { await trash(dir); await P.until(`!!${BAR} && !!${its}.typing`); }
+    await P.ev(`(${its}.typing = null, ${its}.${after ? "typing" : "save"} = () => new Promise(() => {}), true)`);
+    await caret(); await P.type("2"); await away();
+    const had = (await gone(id)).kept.length;
+    if (!after) await trash(dir);
+    await empty();
+    const p = await at("notebook", id), g = await gone(id);
+    if (!after) { ok("DH-kept-before" + what, had === 1 && !p && !g.nb && !g.history, "a notebook with text typed before it was deleted, and never saved: gone once Trash is emptied", [had, p, g]); continue; }
+    const there = p === "/Recovered/k.ipynb" && g.nb && g.history > 0;
+    if (there) await nb(id);
+    const back = there && await settled(() => text(p), "k = 12") === "k = 12" && await P.ev(`document.querySelector("#cells .cell textarea").value`) === "k = 12", left = await settled(async () => (await gone(id)).kept.length, 0);
+    ok("DH-kept-after" + what, had === 1 && back && left === 0, "one typed in after it was deleted, its page gone before the save, and Trash emptied: in Recovered with its history, and opened again it has that text, saved", [had, p, g, back, left]);
+    await away(); if (p) { await trash(p); await empty(); }
+    ok("DH-kept-off" + what, !(await at("notebook", id)) && !(await gone(id)).nb, "…deleted there, and Trash emptied: gone", [await at("notebook", id), await gone(id)]);
+  }
   {
     // (opened in Trash and only looked at; and written in there, put back, and deleted again)
     const a = await make("/a1.ipynb", "nb", "a = 1"), b = await make("/b1.ipynb", "nb", "b = 1");

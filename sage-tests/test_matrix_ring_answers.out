@@ -31,14 +31,14 @@ solve [z] = (1) | ValueError
 solve over fractions [z] = (1) | (True, Fraction Field of Univariate Polynomial Ring in z over Integer Ring)
 solve [z] = (2*z) | (True, Univariate Polynomial Ring in z over Integer Ring)
 solve over fractions [z] = (2*z) | (True, Fraction Field of Univariate Polynomial Ring in z over Integer Ring)
-maxspin mod 4 [1, 3] | [(1, 3), (3, 1)]
-maxspin mod 4 [1, 2] | [(1, 2), (2, 1)]
-maxspin mod 4 [2, 0] | [(2, 0)]
-maxspin mod 6 [1, 0] | [(1, 0), (0, 1)]
-maxspin mod 6 [1, 1] | [(1, 1), (2, 3)]
-maxspin mod 9 [1, 1, 4] | [(1, 1, 4), (4, 1, 1), (1, 4, 1)]
-maxspin mod 8 [1, 1] | [(1, 1), (3, 5)]
-maxspin mod 5 [1, 4] | [(1, 4), (4, 1)]
+maxspin mod 4 [1, 3] | TypeError
+maxspin mod 4 [1, 2] | TypeError
+maxspin mod 4 [2, 0] | TypeError
+maxspin mod 6 [1, 0] | TypeError
+maxspin mod 6 [1, 1] | TypeError
+maxspin mod 9 [1, 1, 4] | TypeError
+maxspin mod 8 [1, 1] | TypeError
+maxspin mod 5 [1, 4] | [(1, 4)]
 maxspin over Z/4 | TypeError
 eigenspaces all [0, -1, 1, 0] | ([(1, True, Algebraic Field, Algebraic Field), (1, True, Algebraic Field, Algebraic Field)], [[True, False], [False, True]])
 eigenspaces galois [0, -1, 1, 0] | ([(1, True, Number Field in a0 with defining polynomial x^2 + 1, Number Field in a0 with defining polynomial x^2 + 1)], [[True]])

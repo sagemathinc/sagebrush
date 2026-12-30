@@ -225,6 +225,14 @@ try {
     const waited = await other.until(`waited`, 10000).then(() => true, () => false), right = await other.until(settled, 10000).then(() => true, () => false);
     ok(waited && right, "1b: what was agreed with Cloud seen late by another tab: the changes it takes for waiting are counted again, and it says saved", { waited, stale: await other.ev(`stale`), view: await other.ev(`view()`) });
     await other.ev(`late()`);
+    // (what the tab that syncs says comes just as this one has counted, before it shows it)
+    await other.until(settled, 30000);
+    const said = await other.ev(`(async () => { const f = mf.unowned; let came = 0;
+      mf.unowned = async (x) => { const r = await f.call(mf, x); delete mf.unowned; void (async () => { for (let i = 0; i < 50; i++) await null; came++; mf.set({ state: "saved" }); })(); return r; };
+      mf.set({ state: "syncing" }); mf.recount();
+      for (let i = 0; i < 200 && (mf.counting || !came); i++) await new Promise((r) => setTimeout(r, 20));
+      return [came, view().state]; })()`);
+    ok(J(said) === J([1, "saved"]), "1b: …told that all is saved while it counts, it says so", said);
     a3.go();
     await a3.send("Page.close").catch(() => {});
   }

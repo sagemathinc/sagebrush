@@ -89,7 +89,9 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/system-text.ts` | what every agent on the host is told as it starts |
 | `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
-| `src/agentfile/` | an agent as one file: `agent export` makes one, `agent import` takes one in ([docs/agent-file.md](docs/agent-file.md)) |
+| `src/agentfile/` | an agent as one file: `agent export` makes one, `agent import` takes one in, and `agent from-cocalc`, which makes one from a CoCalc chat ([docs/agent-file.md](docs/agent-file.md)) |
+| `src/agents/make-agents.ts`, `make-agents-cli.ts` | agents made from a list, one or many at once: `agent new` and `agent list` ([docs/new-agents.md](docs/new-agents.md)) |
+| `src/messages/from-program.ts`, `from-program-cli.ts` | a script's message to an agent here: `agent send` ([docs/new-agents.md](docs/new-agents.md)) |
 | `src/board/store.ts`, `person.ts` | the message board: threads the agents post to, one agent's claim at a time, and the person's posts, which are instructions ([docs/board.md](docs/board.md)) |
 | `src/watches/watches.ts`, `budget.ts`, `src/verbs/sensor.ts`, `src/tools/watch-tools.ts` | watches: what can wake an agent (a PR, a repo, a reminder, a file), read through the checks module; wakes as the host's messages; the person's pause, the wake budget, one overview ([docs/sensors.md](docs/sensors.md)) |
 | `src/sensors/sensors.ts`, `schedule.ts`, `src/tools/sensor-tools.ts` | sensors: scripts and prompts on a schedule, proposed by an agent, approved by the person by their exact sha, only the host's approved copy run ([docs/sensors.md](docs/sensors.md)) |
@@ -121,6 +123,7 @@ encrypted:
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/link/vouch.ts` | what a browser signs for a host: whose its channel key is, and a voucher for another browser |
+| `src/link/account-lists.ts` | the list of an account's browsers as one of them brings it: checked against the account's key chain, the last one kept |
 | `src/verbs/device.ts` | `hello`, `device.identify`, `ping`, `device.add`, `device.remove`, `device.refuse`, `device.list` |
 | `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
@@ -152,6 +155,19 @@ local (on a shared computer every agent and every user is local).
   browsers and the app can vouch or be vouched for.
 - **Browsers removed from the account** are said by the remaining ones (`device.refuse`) and refused from then on, also
   with a voucher; `device.remove` does the same for that browser, unless the host itself is being forgotten (`forget`).
+  What such a browser let in here goes with it, at any remove, but for the caller and the account's browsers. The host
+  knows those by the account's signed list (`list`), which it checks by itself: every signature from the first entry
+  on, for the account the caller is of, and never an older one than it took before (`account-lists.json`). The first
+  list of an account is taken only from a browser let in by a code typed at the host, and never refused there, since a
+  first one may be true but old; until then only the browsers named go, and all they let in stays. By a list that
+  doesn't hold, or without one, the last list taken still counts, and a device that never said who it is stays. The
+  answer names those that went and those that stay; with `ask` it only says what would go. Another of the account's
+  browsers can vouch for one that went so. A browser that was refused and is let in again by code vouches for nobody
+  here. Once a list was taken, a browser that's on the last one can be removed only by another that is, by itself, or
+  on the host: `device.refuse` leaves it, though it names it. Whom each one came by is known also once those between
+  are gone from here (at most 60 names of each, in `sessions.json`); for one that was let in again, whoever let it in
+  last counts. With `ask`, or when the call is refused, the list brought isn't kept either. `device.remove` takes only
+  the one named, and says what it had let in; so does `browsers remove`.
   A new link from the host lets one in again.
 - **Older hosts and pages:** a host from before this reads past `identity` and has no `device.refuse` (unknown method);
   one that takes it says `identities: 1` in `hello`'s answer or refusal. An older page never says it and works as before.

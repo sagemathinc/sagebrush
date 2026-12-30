@@ -5,12 +5,13 @@
 // that's given up, one stopped, and one still running after a reload. The programs are stand-ins on the PATH.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-signin.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { asksAgain, CODE_SITES, signInLink } from "./page/sign-in-card.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,12 +34,26 @@ mkdirSync(own);
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ ", STUB_LOG: join(home, "stub.log"), CLAUDE_CONFIG_DIR: own });
 // (a stand-in for Claude Code: signed in where its folder has a file "secret"; its sign-in asks for a code, and takes "good")
-const SECRET = "sk-canary-0123456789abcdef";
+const SECRET = "sk-canary-0123456789abcdef", GOOD = "made-up-code-0123456789#made-up-state-0123456789";
 writeFileSync(join(bin, "claude"), `#!/bin/sh
 D="$CLAUDE_CONFIG_DIR"
 if [ "$1 $2" = "auth status" ]; then
+  if [ -e "$D/secret" ] && [ -e "$D/unnamed" ]; then echo '{"loggedIn":true}'; exit 0; fi
   if [ -e "$D/secret" ]; then echo '{"loggedIn":true,"email":"person@example.com","subscriptionType":"max"}'; exit 0; fi
   echo '{"loggedIn":false}'; exit 1
+fi
+if [ "$1 $2 $3" = "auth login --claudeai" ] && [ -e "${home}/linked" ]; then
+  U="https://claude.ai/oauth/authorize?code=true&state=made-up-state-0123456789"
+  printf 'If the browser did not open, visit:\\n\\033]8;;%s\\007%s\\033]8;;\\007\\n\\nPaste code here if prompted > ' "$U" "$U"; read code
+  # (one that asks again in the same run: "twice"; with a link of its own, "anew"; or says nothing and waits for another, "silent")
+  while [ "$code" != "${GOOD}" ]; do
+    if [ -e "${home}/silent" ]; then read code; continue; fi
+    echo "That code wasn't accepted: $code"
+    [ -e "${home}/anew" ] && echo "Visit: $U-anew"
+    [ -e "${home}/twice" ] || exit 1
+    printf 'Paste code here if prompted > '; read code
+  done
+  echo ${SECRET} > "$D/secret"; echo "Done"; exit 0
 fi
 if [ "$1 $2 $3" = "auth login --claudeai" ]; then
   echo "Open https://example.com/sign-in-here"; printf "Paste the code: "; read code
@@ -48,9 +63,18 @@ fi
 [ -e "$D/secret" ] || export STUB_OUT="$0"
 exec ${join(STUBS, "claude")} "$@"
 `, { mode: 0o755 });
-writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec ${join(STUBS, "codex")} "$@"\n`, { mode: 0o755 });
+writeFileSync(join(bin, "codex"), `#!/bin/sh\nexport STUB_SIGNED_IN=0\nexec ${join(STUBS, "codex")} "$@"\n`, { mode: 0o755 });
 const logs = [];
-const H = startHost({ dir: join(home, ".host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, port: 0, programs: { which: (n) => join(bin, n), platform: "none-none" }, log: (s) => logs.push(s) });
+const hostOpts = { name: "lab box", home, origins: [origin], site: origin, port: 0, programs: { which: (n) => join(bin, n), platform: "none-none" }, log: (s) => logs.push(s) };
+let H = startHost({ ...hostOpts, dir: join(home, ".host"), work: join(home, "work") });
+let H2;
+// (the way to it from the page, cut and refused while `down`)
+const link = { down: false, socks: new Set() };
+const pass = (s) => { if (!s.up || !s.q?.length) return; const n = s.write(s.q); s.q = s.q.subarray(Math.max(0, n)); };
+const to = (s, d) => { s.q = Buffer.concat([s.q ?? Buffer.alloc(0), d]); pass(s); };
+const way = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: {
+  open(c) { if (link.down) { c.end(); return; } link.socks.add(c); c.up = true; c.early = []; void Bun.connect({ hostname: "127.0.0.1", port: H.transport.loopbackPort, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) to(h, d); }, data(h, d) { to(c, d); }, drain: pass, close() { c.end(); } } }).catch(() => c.end()); },
+  data(c, d) { if (c.peer) to(c.peer, d); else c.early?.push(Buffer.from(d)); }, drain: pass, close(c) { link.socks.delete(c); c.peer?.end(); } } });
 
 let code = 1;
 try {
@@ -97,7 +121,9 @@ try {
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
   exceptions = [];
-  await go(`${origin}/agents/?speed=19#${H.transport.pairing().query}`);
+  const pair = new URLSearchParams(H.transport.pairing().query);
+  for (const [k, v] of [...pair]) if (v === String(H.transport.loopbackPort)) pair.set(k, String(way.port));
+  await go(`${origin}/agents/?speed=19#${pair}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`);
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   const heading = `document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .thost-name')`, P = `document.querySelector("dialog.host-page-dlg[open]")`;
@@ -108,9 +134,32 @@ try {
   // (what a click there would reach: a dialog over it would take it)
   const reached = () => seen(`(() => { const r = ${D}?.querySelector('.ht-body:not([hidden])')?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#host-term'); })()`);
 
+  // ---- a chat with nothing in it yet: said before anything is written, with the way to it; and in its settings
+  // (pressed once it stays where it is: a message just drawn still moves what's under it)
+  const at = (sel) => ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const real = async (sel) => { let p = await at(sel); for (let i = 0; i < 20; i++) { await sleep(150); const q = await at(sel), same = q.x === p.x && q.y === p.y; p = q; if (same) break; } for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 }); };
+  const start = `document.querySelector("#empty-start")`, inStart = `[...${start}.querySelectorAll("button")].find((b) => b.offsetParent)`;
+  // (one just made with New chat, which its host doesn't know yet: Claude Code's, as Codex isn't signed in there either;
+  //  before any other chat there was shown)
+  await real(`document.querySelector("#new")`);
+  await until(`!!document.querySelector(".new-menu .on-host")`, 5000);
+  await real(`[...document.querySelectorAll(".new-menu .on-host")].find((b) => /lab box/.test(b.textContent))`);
+  await until(`!document.querySelector(".new-menu")`, 5000);
+  ok("HS-draft-says", await seen(`${start}.offsetParent && ${start}.innerText === "Claude Code isn't signed in on lab box. Sign in"`, 5000) && H.chats.list().length === 0, "a chat just made says so too, before its host has it", await ev(`${start}.innerText`));
+  await real(inStart);
+  ok("HS-draft-opens", await has(/Paste the code:/, 15000) && H.terms.list({ key: "" }).length === 1, "…and its Sign in opens the sign-in", await ev(text));
+  await more("Stop the sign-in"); for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
+  const c0 = H.chats.create("claude").id;
+  await go(`${origin}/agents/?speed=20&chat=${c0}`);
+  await until(`/not signed in/.test(document.querySelector("#who").innerText)`, 15000);
+  ok("HS-new-says", await seen(`${start}.offsetParent && ${start}.innerText === "Claude Code isn't signed in on lab box. Sign in"`, 5000) && await ev(`!document.querySelector("#who .conn.on")`), "a chat with nothing in it yet, whose program isn't signed in, says so, with no green dot", await ev(`[${start}.innerText, document.querySelector("#who").innerHTML]`));
+  await real(inStart);
+  ok("HS-new-opens", await has(/Paste the code:/, 15000), "…its Sign in opens the program's own sign-in", await ev(text));
+  await more("Stop the sign-in"); for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
+
   // ---- a chat with it before that
   const c = H.chats.create("claude").id, log = `document.querySelector("#log").innerText`, inLog = (words) => `[...document.querySelectorAll("#log button")].find((b) => b.textContent === ${JSON.stringify(words)})`;
-  const real = async (sel) => { const p = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 }); };
+
   H.chats.send(c, { id: "s1", text: "words that wait" });
   await go(`${origin}/agents/?speed=20&chat=${c}`);
   const SAYS = "Claude Code isn't signed in on lab box. Your message waits until it is.";
@@ -122,6 +171,12 @@ try {
   await line("good");
   ok("HS-done", await seen(`/^Signed in\\./.test(${said})`), "the code pasted: it says so", await ev(said));
   ok("HS-chat-goes-on", await seen(`/stub reply to: words that wait/.test(${log})`) && await ev(`!${inLog("Sign in")} && !${log}.includes("waits until")`), "…and the chat's message runs by itself", await ev(log));
+  // (in that chat it's gone, and the settings say whose it is)
+  await go(`${origin}/agents/?speed=20&chat=${c0}`);
+  ok("HS-new-in", await seen(`!${start}.offsetParent && !!document.querySelector("#who .conn.on") && !document.querySelector("#log .turn")`, 8000), "signed in: that chat says nothing of it, its dot green", await ev(`document.querySelector("#who").innerHTML`));
+  await press(`document.querySelector("#who")`); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000);
+  ok("HS-settings-who", await seen(`document.querySelector("dialog.host-chat-dlg .hcs-who")?.textContent === "Runs as person@example.com, max."`, 5000), "…and its settings say which account it runs as", await ev(`document.querySelector("dialog.host-chat-dlg").innerText`));
+  await press(btn("Cancel", `document.querySelector("dialog.host-chat-dlg")`));
   await page();
   ok("HS-who", await seen(`/person@example\\.com, max/.test(${row("claude/default")})`) && existsSync(join(own, "secret")), "the host's list says who, without being asked again", await ev(row("claude/default")));
 
@@ -147,6 +202,73 @@ try {
   ok("HS-second-done", await seen(`/^Signed in\\./.test(${said})`), "…the code pasted there: it says so", { said: await ev(said), shown: (await ev(text)).trim().slice(-160), keyboard: await ev(`document.activeElement?.className`), running: H.terms.list({ key: "" }).map((t) => t.kind) });
   await page();
   ok("HS-second", await seen(`/person@example\\.com, max/.test(${row("claude/work")})`), "…and it signs that one in", await ev(row("claude/work")));
+
+  // ---- a sign-in that prints a link of the program's own site: a button for it, and one field for the code
+  {
+    const U = "https://claude.ai/oauth/authorize?code=true&state=made-up", C = CODE_SITES.claude, ask = "Paste code here if prompted > ", osc = (u) => `\x1b]8;;${u}\x07${u.slice(0, 20)}\r\n${u.slice(20)}\x1b]8;;\x07`;
+    const is = (id, out, want, msg) => ok(id, signInLink(out, C) === want, msg, signInLink(out, C));
+    is("HS-link-marked", `visit:\n${osc(U)}\n${ask}`, U, "the link as the program marks it is whole, though it's drawn on two lines");
+    is("HS-link-plain", `visit:\r\n\x1b[2m${U}\x1b[0m\r\n${ask}`, U, "…and one that isn't marked, on a line of its own");
+    is("HS-link-early", `visit:\r\n${U}\r\n`, undefined, "none before it asks for the code");
+    is("HS-link-broken", `visit:\r\n${U.slice(0, 40)}\r\n${U.slice(40)}\r\n${ask}`, null, "none where the program broke it over two lines");
+    for (const [i, u] of ["https://example.com/oauth?state=1", "https://claude.ai.example.com/?state=1", "https://claude.ai@example.com/", "http://claude.ai/oauth"].entries()) is(`HS-link-else-${i}`, `visit:\n${osc(u)}\r\n${u}\r\n${ask}`, null, `none for ${u}`);
+
+    const asks = (...parts) => { const f = asksAgain(); return parts.map((p) => f(new TextEncoder().encode(p))).join(); };
+    const again = [asks("my-code\r\nNot accepted.\r\nPaste co", "de here > "), asks("Paste code here > my-code", "\r\n"), asks("x\r\nVisit: https://claude.ai/", "\r\nPaste the code: "), asks("x\r\nSigning in\r\nppaste code")];
+    ok("HS-asks", again.join("|") === ",again|,|,new link|again", "asked again: known also where the words come in two parts, not from the line the code is on, and with a new link", again);
+
+    writeFileSync(join(home, "linked"), "");
+    const had = readdirSync(home, { recursive: true }).map(String).filter((p) => /(^|\/)secret$/.test(p));
+    const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint")?.textContent`;
+    const begun = () => H.terms.list({ key: "" }).length;
+    await press(btn("Add a sign-in", P));
+    await until(`!!${P}.querySelector('[data-key="add-name"]')`);
+    await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
+    await line("linked");
+    ok("HS-card", await seen(`${card}?.querySelector("a")?.textContent === "1. Open claude.ai"`, 15000) && await ev(`(() => { const a = ${card}.querySelector("a"); return a.href === "https://claude.ai/oauth/authorize?code=true&state=made-up-state-0123456789" && a.target === "_blank" && /noopener/.test(a.rel) && ${field}.autocomplete === "off"; })()`), "a button that opens the link, and a field for the code", await ev(`${card}?.outerHTML`));
+    ok("HS-card-seen", await ev(`[...${card}.querySelectorAll("a, input, button")].every((e) => { const r = e.getBoundingClientRect(); return r.height >= 40 && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`) && await has(/Paste code here/), "both in sight, with the terminal below them");
+    const give = async (words) => { await ev(`(${field}.focus(), true)`); await line(words); };
+    await give("not a code");
+    ok("HS-card-not-it", await seen(`/doesn't look like the code/.test(${hint})`, 3000) && begun() === 1, "words that are no code aren't sent", await ev(hint));
+    await ev(`(Object.assign(${field}, { value: "" }), true)`);
+    await give("made-up-wrong-0123456789#made-up");
+    ok("HS-card-wrong", await seen(`/ended without signing in/.test(${said})`) && await ev(`!${card}`) && await seen(`!!${btn("Try again", D)}`, 3000), "a code that doesn't fit: it ends, with Try again", await ev(said));
+    await press(btn("Try again", D));
+    ok("HS-card-again", await seen(`!!${field} && ${field}.value === "" && !${field}.disabled`, 15000) && begun() === 1, "…which begins another, its field empty");
+    // (a phone's width)
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
+    ok("HS-card-phone", await seen(`(() => { const w = ${D}.getBoundingClientRect(); return [...${card}.querySelectorAll("a, input, button")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= w.left && r.right <= w.right && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }); })()`, 5000), "on a phone's width all of it is in sight", await ev(`[...${card}.querySelectorAll("a, input, button")].map((e) => JSON.stringify(e.getBoundingClientRect()))`));
+    if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    // (not connected)
+    link.down = true; for (const s of link.socks) { s.peer?.terminate?.(); s.terminate?.(); }
+    await until(`/reconnecting/.test(${said})`);
+    await give(GOOD);
+    ok("HS-card-away", await seen(`/^Not sent: lab box isn't connected now/.test(${hint})`, 3000) && await ev(`${field}.value === ${JSON.stringify(GOOD)} && !${field}.disabled`), "not connected: the code isn't taken, it says so, and the code stays in the field", await ev(hint));
+    link.down = false;
+    ok("HS-card-back", await seen(`!/reconnecting/.test(${said})`, 25000) && (await sleep(500), begun() === 1) && !/code-0123/.test(await ev(text)) && await ev(`${field}.value === ${JSON.stringify(GOOD)}`), "connected again: it's still in the field, and wasn't sent by itself", await ev(text));
+    await ev(`(Object.assign(${field}, { value: "" }), true)`);
+
+    // (a program that asks again in the same run)
+    writeFileSync(join(home, "twice"), "");
+    await give("made-up-wrong-0123456789#made-up");
+    ok("HS-card-twice", await seen(`/^It asks for a code again\\. Copy all of it/.test(${hint})`, 5000) && await ev(`!${field}.disabled && ${field}.value === "" && !!${card}.querySelector("a:not([hidden])")`) && begun() === 1, "refused, and asked again in the same run: the field is open and empty, and the link still there", await ev(`${card}?.outerHTML`));
+    writeFileSync(join(home, "anew"), "");
+    await give("made-up-older-0123456789#made-up");
+    ok("HS-card-anew", await seen(`/^It asks for a code again\\. There is a new link in the terminal/.test(${hint})`, 5000) && await ev(`!${field}.disabled && ${card}.querySelector("a").offsetParent === null`), "…with a new link: the button of the old one is gone, and it says where the new one is", await ev(hint));
+    writeFileSync(join(home, "silent"), "");
+    await give("made-up-slow-0123456789#made-up");
+    const shut = await seen(`${hint} === "Signing in…" && ${field}.disabled`, 3000);
+    ok("HS-card-slow", shut && await seen(`/^No answer yet/.test(${hint}) && !${field}.disabled`, 25000) && begun() === 1, "no answer at all: after 20 seconds another code can be given", await ev(hint));
+    for (const f of ["twice", "anew", "silent"]) rmSync(join(home, f));
+    await give(GOOD);
+    ok("HS-card-done", await seen(`/^Signed in\\./.test(${said})`) && await ev(`!${card}`), "the code that fits: signed in, and the card is gone", await ev(said));
+    ok("HS-card-kept-nowhere", !(await ev(`JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + [...document.querySelectorAll("input, textarea")].map((e) => e.value).join()`)).includes("made-up-code") && !logs.join().includes("made-up-code"), "the code is in no field, storage or log");
+    rmSync(join(home, "linked"));
+    await page();
+    // (signed in no more: the rows below count who is)
+    for (const p of readdirSync(home, { recursive: true }).map(String)) if (/(^|\/)secret$/.test(p) && !had.includes(p)) rmSync(join(home, p));
+  }
 
   // ---- stopped
   await press(btn("Add a sign-in", P));
@@ -208,6 +330,38 @@ try {
     ok("HS-stop-joining", joined === 1 && H.terms.list({ key: "" }).length === 0, "Stop as the page joins it again after a reload: it ends", { joined, now: H.terms.list({ key: "" }) });
   }
 
+  // ---- one added by a name, whose program doesn't say whose it is; then nobody signed in, on two hosts of one name
+  const secrets = () => readdirSync(home, { recursive: true }).map(String).filter((p) => /(^|\/)secret$/.test(p)).map((p) => join(home, p));
+  rmSync(join(own, "secret"));
+  const left = secrets();
+  for (const s of left) writeFileSync(join(dirname(s), "unnamed"), "");
+  // (its host started anew, so that it asks them again)
+  const again = async () => { const port = H.transport.loopbackPort; H.stop(); H = startHost({ ...hostOpts, dir: join(home, ".host"), work: join(home, "work"), port }); await sleep(300); };
+  await again();
+  await go(`${origin}/agents/?speed=21&chat=${c0}`);
+  await until(`!!document.querySelector("#who .conn.on")`, 25000);
+  await press(`document.querySelector("#who")`); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000);
+  ok("HS-settings-name", left.length === 1 && await seen(`document.querySelector("dialog.host-chat-dlg .hcs-who")?.textContent === "Runs as work."`, 8000), "a sign-in whose program doesn't say whose it is: the settings have the name it was added under", [left.length, await ev(`document.querySelector("dialog.host-chat-dlg").innerText`)]);
+  await press(btn("Cancel", `document.querySelector("dialog.host-chat-dlg")`));
+  for (const s of left) rmSync(s);
+  await again();
+  H2 = startHost({ ...hostOpts, dir: join(home, ".host2"), work: join(home, "work2") });
+  const there = H2.chats.create("claude", "There").id, item = (id) => `document.querySelector('#threads .thread[data-thread="${id}"]')`;
+  await go(`${origin}/agents/?speed=19#${H2.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`);
+  await press(`document.querySelector('dialog[open] .sb-yes')`);
+  await until(`!!${item(there)}`, 15000);
+  const lacks = `${start}.offsetParent && ${start}.innerText === "Claude Code isn't signed in on lab box. Sign in"`;
+  await go(`${origin}/agents/?speed=20&chat=${there}`);
+  await until(lacks, 15000);
+  await go(`${origin}/agents/?speed=21&chat=${c0}`);
+  await until(`${lacks} && !!${item(there)}`, 15000);
+  await real(item(there));
+  await until(`location.search.includes(${JSON.stringify(there)}) && ${lacks}`, 8000);
+  await real(inStart);
+  const one = await has(/Paste the code:/, 15000), where = [H.terms.list({ key: "" }).length, H2.terms.list({ key: "" }).length];
+  ok("HS-two-hosts", one && where[0] === 0 && where[1] === 1, "two hosts of one name: Sign in opens on the one of the chat that's shown", where);
+
   const seenAll = await ev(`document.documentElement.outerHTML + JSON.stringify(localStorage) + JSON.stringify(sessionStorage)`);
   ok("HS-secret", !seenAll.includes(SECRET) && !logs.join().includes(SECRET) && !/sign-in-here|good|Paste/.test(logs.join()), "the credential is in no page, and it and what was typed in no log");
   ok("HS-errors", exceptions.length === 0, "no error in the page", exceptions);
@@ -218,7 +372,7 @@ try {
   code = 1;
 } finally {
   console.log(fails || code ? `host sign-in page: ${fails} of ${checks} FAILED${code && !fails ? " (stopped early)" : ""}` : `host sign-in page: all ${checks} passed`);
-  H.stop(); chrome.kill(); server.kill();
+  way.stop(true); H.stop(); H2?.stop(); chrome.kill(); server.kill();
   for (const d of [home, profile]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   process.exit(code);
 }

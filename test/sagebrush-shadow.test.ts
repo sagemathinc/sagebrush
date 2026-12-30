@@ -8,7 +8,8 @@ import * as path from "node:path";
 // The library imports its own sagebrush package by a private name, _sagebrush_lib, which the runtime binds to the
 // library's files before any search (src/compile.ts libraryPackage): a user's sagebrush.py or sagebrush/ folder, in
 // the program's folder or elsewhere on sys.path, never stands in for it, at Sage mode's start or at any call later;
-// and the user's own `import sagebrush` gets their file.  Without one, sagebrush and _sagebrush_lib are one module.
+// and the user's own `import sagebrush` gets their file in plain Python; in Sage mode the library comes before the
+// program's folder, so it gives the library's.  Without one, sagebrush and _sagebrush_lib are one module.
 const CLI = path.join(__dirname, "../src/cli.js");
 const ROOT = path.join(__dirname, "../..");
 
@@ -39,12 +40,12 @@ for (const [label, plant] of [
   ["a sagebrush.py in the program's folder", (d: string) => writeFileSync(path.join(d, "sagebrush.py"), "MINE = 'mine'\n")],
   ["a sagebrush/ package in the program's folder", (d: string) => { mkdirSync(path.join(d, "sagebrush")); writeFileSync(path.join(d, "sagebrush", "__init__.py"), "MINE = 'mine'\n"); }],
 ] as const) {
-  test(`${label}: Sage mode and the library work, at its start and later; the user's import gets theirs`, () => {
+  test(`${label}: Sage mode and the library work, at its start and later; import sagebrush gives the library's`, () => {
     const d = folder();
     try {
       plant(d);
       writeFileSync(path.join(d, "p.sage"), PROGRAM);
-      assert.deepEqual(run(d, ["p.sage"]), [...EXPECT, "mine", "sagebrush"]);
+      assert.deepEqual(run(d, ["p.sage"]), [...EXPECT, "library's", "sagebrush"]);
     } finally {
       rmSync(d, { recursive: true, force: true });
     }

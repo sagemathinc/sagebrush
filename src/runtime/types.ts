@@ -5275,10 +5275,12 @@ export class ReversedIter {
     this.$size = () => 0;
   }
 }
+const storedReversed = (a: any[]) => new ((a as any).$t ? ReversedIter : ListRevIter)(a, a.length - 1, (index) => (index < a.length ? a[index] : PAST_END), () => a.length);
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
   // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
-  if (Array.isArray(sequence)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
+  // (a subclass is asked for its __reversed__, below: its own, or list's)
+  if (Array.isArray(sequence) && ((sequence as any).$cls === undefined || lookupType(typeOf(sequence), "__reversed__") === undefined)) return fresh(storedReversed(sequence));
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");
@@ -5299,6 +5301,7 @@ iteratorType("reversed", ReversedIter, (sequence: any) => {
   const getitem = O.specialOf(sequence, gi, "__getitem__");
   return fresh(new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence)));
 });
+method(list, "__reversed__", storedReversed);
 // (CPython's reversed_len and listreviter_len: the index taken first; 0
 // once ended, without asking the sequence; else the items left, the
 // sequence's current length asked each time, 0 if it is now shorter)

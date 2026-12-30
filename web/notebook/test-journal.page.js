@@ -490,6 +490,14 @@ async function budgetsAndDrop() {
   await w.dropContents([{ kind: "notebook", ref: id4 }]);
   const c3 = await recount(hdb), left4 = (await syncRows(hdb)).filter((r) => r.nb === R.SYNC_NB + reg4.v.h || r.time === "d:local:" + id4);
   check(reg4 && left4.length === 0 && (await histRows(hdb, id4)).length === 0 && (await rawGet(w.main, "notebooks", id4)) === undefined && c3.counted.meta === c2.counted.meta - reg4.v.meta && c3.meta === c3.counted.meta, "the workspace's dropContents deletes a notebook's journal rows too, releasing their charge");
+  // (a file's, put in Trash and Trash emptied)
+  const f5 = await w.create("/gone.ipynb", { content: doc([["a", "1"]]) }), st5 = store(w, hdb, f5.ref);
+  await st5.load();
+  await close(st5);
+  const c5 = await recount(hdb), reg5 = (await syncRows(hdb)).find((r) => r.time === "d:local:" + f5.ref);
+  await w.remove(f5.path);
+  const went5 = await w.emptyTrash(), c6 = await recount(hdb), left5 = (await syncRows(hdb)).filter((r) => r.nb === R.SYNC_NB + reg5?.v.h || r.time === "d:local:" + f5.ref);
+  check(reg5 && went5 === 1 && left5.length === 0 && (await histRows(hdb, f5.ref)).length === 0 && (await rawGet(w.main, "notebooks", f5.ref)) === undefined && c6.counted.meta === c5.counted.meta - reg5.v.meta && c6.meta === c6.counted.meta && c6.pend === c6.counted.pend, "a notebook deleted and Trash emptied: its record, history and journal rows go, their charge released: " + J({ went5, left: left5.length, before: c5.counted, after: c6.counted, its: reg5?.v.meta }));
   // a clear keeps the journal's j: the next save is at a later j
   const { id: id3, st: st3, d: d3 } = await loadNew(w, hdb, [["a", "1"]]);
   await st3.history.clear();

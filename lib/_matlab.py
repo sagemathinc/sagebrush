@@ -1164,7 +1164,7 @@ def _lu_factors(A):
 
 
 def _tri_solve(T, b, lower, transpose=False):
-    """T x = b (or T' x = b, conjugated) for triangular T"""
+    """T x = b (or T' x = b, conjugated) for triangular T; its sums in order, as the engine's lu_tri adds them"""
     n = T.shape[0]
     M = np.conj(T.T) if transpose else T
     low = lower != transpose
@@ -1172,9 +1172,9 @@ def _tri_solve(T, b, lower, transpose=False):
     order = range(n) if low else range(n - 1, -1, -1)
     for i in order:
         if low:
-            s_ = x[i] - np.dot(M[i, :i], x[:i])
+            s_ = x[i] - _matmul(M[i, :i], x[:i])
         else:
-            s_ = x[i] - np.dot(M[i, i + 1:], x[i + 1:])
+            s_ = x[i] - _matmul(M[i, i + 1:], x[i + 1:])
         x[i] = s_ / M[i, i]
     return x
 
@@ -15201,10 +15201,11 @@ _lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "val
            "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"))
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
-_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram"))
+_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram", "sinc", "diric"))
 
-# (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
+# (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox's solvers)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "fmincon", "lsqcurvefit", "lsqlin", "linprog", "intlinprog",
+                               "quadprog", "coneprog", "secondordercone"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
 _lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))

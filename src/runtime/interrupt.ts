@@ -9,6 +9,7 @@
 // up to that id.  (In Node, where shared memory is always available, it is
 // shared too: the Jupyter kernel interrupts its worker thread through it.)
 import { fullGc } from "./gc";
+import { JS_ENGINE } from "./js-engine";
 
 const g = globalThis as any;
 // Bytes 8 to 23 of the shared buffer are the native engine's control words
@@ -20,6 +21,13 @@ export const INTR: Int32Array =
   typeof SharedArrayBuffer === "function" && (g.crossOriginIsolated || (typeof g.process === "object" && !!g.process.versions?.node && typeof g.window === "undefined" && typeof g.importScripts !== "function"))
     ? new Int32Array(new SharedArrayBuffer(NATIVE_CONTROL_BYTE + 16), 0, 2)
     : new Int32Array(2);
+
+// #26771: in hot loops SpiderMonkey can keep seeing the old word for
+// seconds after Stop. Pick the read once. V8 pays heavily for an atomic
+// load on every pass, and SpiderMonkey for an indexed getter. Both can
+// inline a function. The embedding and all writers keep the original array.
+export const atomicPoll = JS_ENGINE === "spidermonkey" && typeof SharedArrayBuffer === "function" && INTR.buffer instanceof SharedArrayBuffer;
+export const readIntr = atomicPoll ? () => Atomics.load(INTR, 0) : () => INTR[0];
 
 // INTR[0] is a word of named bits, each with its own producer and consumer
 // (plan-prompt-worker r3 §6).  Nothing stores to the word: a producer sets

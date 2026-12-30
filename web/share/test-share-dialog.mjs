@@ -312,8 +312,10 @@ try {
   const clickRow = (name, shift = false) => ev(`(() => { const r = [...document.querySelectorAll('#sharelist .sharerow')].find((r) => r.querySelector('.name').title === ${JSON.stringify(name)}); r.querySelector('input').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: ${shift} })); })()`);
   if (part("1")) {
     await openDialog();
+    const saidBefore = await ev("document.querySelector('#sharewho').textContent.trim()");
     const link = await shareNow("Defaults");
     ok(/\/s\/[a-z2-7]{12}$/.test(link), "shared with the defaults: " + link);
+    ok(saidBefore.startsWith("Once published, anyone with the link can view, run and copy it, and Sagebrush can read it."), `who can read it, said before the first Publish: ${saidBefore}`);
     const m = await lastManifest();
     ok(JSON.stringify(m.files) === JSON.stringify(["Untitled.ipynb", "a.csv", "helper.py", "table.csv"]), `the manifest is exactly the checked files: ${JSON.stringify(m.files)}`);
     const seen = await viewerFiles(link);
@@ -731,7 +733,10 @@ try {
   if (part("1")) {
     await ev(HOLD);
     await openDialog({ wait: false });
-    ok(/^Finding the files this notebook uses: \d+ parsed, \d+ checked…$/.test(await status()), `while analyzing: parsed and checked (${await status()})`);
+    // (said a moment after the dialog opens: waited for, and read once)
+    let says = "";
+    for (let i = 0; i < 100 && !/^Finding .* \d+ parsed/.test(says = await status()); i++) await sleep(50);
+    ok(/^Finding the files this notebook uses: \d+ parsed, \d+ checked…$/.test(says), `while analyzing: parsed and checked (${says})`);
     await clickRow("c.html");
     await ev("window.sagebrush.shareTest.onRead = () => Promise.reject(new Error('gone'))");
     await ev("document.querySelector('#shareupload').click()");

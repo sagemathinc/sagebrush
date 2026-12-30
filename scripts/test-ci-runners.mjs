@@ -22,7 +22,7 @@
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -370,6 +370,56 @@ for (const job of spec.jobs) for (const [label, [ev]] of Object.entries(EVENTS))
 }
 // (the publisher and the platforms stay where they are)
 const ci = parse(join(dir, "ci.yml"));
+// ---- a checkout whose fetch hangs: every job that ci waits for has the one guard, just before its checkout
+const STALL_GUARD = "a fetch that hangs is stopped, so that checkout tries again";
+{
+  const guard = ci.jobs.changes.steps[0], checkout = (s) => /^actions\/checkout@/.test(s.uses ?? "");
+  assert.equal(guard.name, STALL_GUARD);
+  assert.deepEqual(Object.keys(guard).sort(), ["name", "run", "shell"], "the stall guard has no condition, and its failure isn't let pass");
+  // (engine-nd-neon is on macOS, which has no timeout command)
+  const jobs = ci.jobs.ci.needs.filter((name) => ci.jobs[name]["runs-on"] !== "macos-15");
+  assert.deepEqual(ci.jobs.ci.needs.filter((name) => !jobs.includes(name)), ["engine-nd-neon"]);
+  for (const name of jobs) {
+    const steps = ci.jobs[name].steps, at = steps.findIndex(checkout);
+    assert.ok(at === 1 && steps.filter(checkout).length === 1, `${name}: one checkout, its second step`);
+    assert.deepEqual(steps[0], guard, `${name}: write "- *stall-guard" before its checkout`);
+  }
+  n += 3 + 2 * jobs.length;
+  // (the step as it is but for its 150 s, with a git that hangs in its first fetch, fails in its second, then works)
+  const d = mkdtempSync(join(tmpdir(), "stall-guard-")), path = join(d, "path");
+  try {
+    mkdirSync(join(d, "bin"));
+    writeFileSync(join(d, "bin", "git"), `#!/bin/sh\nfor a in "$@"; do printf '[%s]' "$a"; done\necho\n[ "$3" = fetch ] || exit 7\necho >> "${d}/n"\ncase $(wc -l < "${d}/n") in *1) sleep 30;; *2) exit 128;; esac\n`, { mode: 0o755 });
+    const PATH = `${join(d, "bin")}:${process.env.PATH}`, short = guard.run.replace("timeout -k 10 150", "timeout -k 1 1");
+    assert.notEqual(short, guard.run, "the limit is 150 s");
+    const step = (env) => spawnSync("bash", ["-e", "-c", short], { env: { PATH, RUNNER_TEMP: d, ...env }, encoding: "utf8", timeout: 20000 });
+    assert.ok(step({}).status === 0 && !existsSync(join(d, "stall-guard")), "without GITHUB_PATH (ci-local) git stays as it is");
+    writeFileSync(path, "");
+    const none = spawnSync("bash", ["-e", "-c", `PATH='${join(d, "bin")}'\n${short}`], { env: { PATH, RUNNER_TEMP: d, GITHUB_PATH: path }, encoding: "utf8", timeout: 20000 });
+    assert.ok(none.status === 0 && /git stays as it is/.test(none.stdout) && !existsSync(join(d, "stall-guard")) && readFileSync(path, "utf8") === "", "without a timeout command (macOS) git stays as it is");
+    n += 3;
+    // (the rest runs the timeout command, which a Mac may not have; GitHub's runners must)
+    const timed = spawnSync("sh", ["-c", "command -v timeout"], { env: { PATH } }).status === 0;
+    assert.ok(timed || !process.env.GITHUB_ACTIONS, "a CI runner has the timeout command");
+    if (timed) {
+      assert.equal(step({ GITHUB_PATH: path }).status, 0);
+      const first = readFileSync(path, "utf8").trim(), git = (...args) => spawnSync("git", args, { env: { PATH: `${first}:${PATH}` }, encoding: "utf8", timeout: 20000 });
+      const fetch = ["-c", "protocol.version=2", "fetch", "a b"], said = "[-c][protocol.version=2][fetch][a b]\n";
+      let r = git("log", "a b", "");
+      assert.deepEqual([r.status, r.stdout], [7, "[log][a b][]\n"], "any other command: the real git's, with its arguments and its exit status");
+      r = git(...fetch);
+      assert.deepEqual([r.status, r.stdout, /no end after 150 s, stopped/.test(r.stderr)], [124, said, true], "a fetch that hangs is stopped and fails, so that checkout tries again");
+      r = git(...fetch);
+      assert.deepEqual([r.status, r.stdout, r.stderr], [128, said, ""], "a fetch that fails keeps its exit status");
+      r = git(...fetch);
+      assert.deepEqual([r.status, r.stdout], [0, said]);
+      assert.equal(readlinkSync(join(first, "git")), join(d, "bin", "git"), "after a fetch that worked, git is the real one");
+      n += 7;
+    }
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+}
 // (web-sync's shards: hosted-portable on GitHub's runner for every event, in this repository or a fork, whatever the
 //  variables say, a train's pull request and master's push included; every other shard exactly where a job under the
 //  default rule runs)
@@ -377,7 +427,7 @@ const ci = parse(join(dir, "ci.yml"));
   const on = String(ci.jobs["web-sync"]["runs-on"]);
   const pinned = spec.github_shards["web-sync"];
   const VALUES = ["", "sagebrush-spot", "sagebrush-spot-pr", "ubuntu-24.04"];
-  const other = ["core", "core-b", "client", "pwa", "share-dialog-2", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "lti", "lti-b", "hosted-portable-2", "portable", ""];
+  const other = ["core", "core-b", "client", "pwa", "share-dialog-2", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "lti", "lti-b", "hosted-portable-2", "portable", ""];
   for (const s of pinned) assert.ok(ci.jobs["web-sync"].steps.some((x) => x.if === `matrix.shard == '${s}'`), `web-sync: ${s} is a shard with a step of its own`);
   for (const [label, [ev0]] of Object.entries(EVENTS)) for (const repository of ["sagemathinc/sagebrush", "someone/sagebrush"]) {
     for (const a of VALUES) for (const b of VALUES) for (const c of VALUES) for (const d of ["", "other"]) {
@@ -765,7 +815,7 @@ for (const w of ["ci", "app"]) {
   assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined), "checks: no part's or step's failure is let pass");
   // (each step is every part's, the setup, or one part's; the schedule's alarm is one part's too)
   const own = job.steps.flatMap((s) => {
-    if (s.if === undefined) { assert.ok(s.uses || ["scripts/ci-cpus.sh", "pnpm install --frozen-lockfile", "pnpm run build"].includes(s.run), `checks: a step for every part is setup: ${s.name ?? s.run}`); return []; }
+    if (s.if === undefined) { assert.ok(s.uses || s.name === STALL_GUARD || ["scripts/ci-cpus.sh", "pnpm install --frozen-lockfile", "pnpm run build"].includes(s.run), `checks: a step for every part is setup: ${s.name ?? s.run}`); return []; }
     const m = /^(?:\$\{\{ !cancelled\(\) && github\.event_name == 'schedule' && )?matrix\.part == '([a-z0-9-]+)'(?: \}\})?$/.exec(s.if);
     assert.ok(m && parts.includes(m[1]), `checks: a step's part: ${s.if}`);
     return [[m[1], s]];
@@ -841,6 +891,22 @@ for (const w of ["ci", "app"]) {
     assert.equal(spawnSync("bash", ["-e", "-c", last.run], { env: { PATH: process.env.PATH, CHANGES: "success", RESULTS: last.env.RESULTS.replace(/\$\{\{ needs\.checks\.result \}\}/, result).replace(/\$\{\{[^}]*\}\}/g, "success") } }).status, code, `ci, with checks ${result}: exit ${code}`);
   n += 18;
 }
+// ---- web-hosts' and web-artifacts' parts: every suite of the job in exactly one
+for (const [name, onePart] of [["web-hosts", {}], ["web-artifacts", { "web-artifacts.3": "1", "web-artifacts.2": "2" }]]) {
+  const job = ci.jobs[name];
+  assert.deepEqual(job.strategy, { "fail-fast": false, matrix: { part: [1, 2] } }, `${name}: its parts, nothing included or excluded, none cancelling another`);
+  assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined), `${name}: no part's or step's failure is let pass`);
+  // (the halves in a step without a condition; a target of the long tier's whole, in one part's own step)
+  const runs = job.steps.flatMap((s) => [...(s.run ?? "").matchAll(/^.*web-tests\.mjs.*$/gm)].map((m) => [m[0].trim(), s.if]));
+  assert.deepEqual(runs, [[`node scripts/web-tests.mjs run ${name}.1 --shard \${{ matrix.part }}/2`, undefined],
+    ...Object.entries(onePart).map(([t, k]) => [`node scripts/web-tests.mjs run ${t}`, `needs.changes.outputs.long == 'true' && matrix.part == '${k}'`])], `${name}: each part runs its own half of the suites`);
+  const plan = (...a) => execFileSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "plan", ...a], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const halves = job.strategy.matrix.part.map((k) => plan(`${name}.1`, "--shard", `${k}/2`));
+  assert.ok(halves.every((h) => h.length > 0), `${name}: no part is empty`);
+  assert.deepEqual([...halves.flat(), ...Object.keys(onePart).flatMap((t) => plan(t))].sort(), plan().filter((l) => l.startsWith(`${name}.`)).sort(), `${name}: every suite of the job, each in one part`);
+  assert.ok(ci.jobs.ci.needs.includes(name) && ci.jobs.ci.steps.some((s) => s.env?.RESULTS?.includes(`\${{ needs.${name}.result }}`)), `ci waits for ${name}'s parts and reads their result`);
+  n += 6;
+}
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
@@ -893,7 +959,7 @@ n += 2;
   const CLOUD_NODE = {
     "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
     "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
-    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "site-changes": "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "dev-probe": "24.21.0", "record-stop": "24.21.0" },
+    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "site-changes": "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "dev-probe": "24.21.0", "delete-trial": "24.21.0", "delete-trial-refused": "24.21.0", "record-stop": "24.21.0" },
     "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
     "cloud-guard.yml": { environments: "24.21.0" },
     "cloud-prod-d1.yml": { d1: "24.21.0" },

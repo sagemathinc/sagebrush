@@ -1,0 +1,12 @@
+{
+ "engine/algo-bounded-nnls-bvls/tests/common/mod.rs :: judge :: let size = |j: usize| self.a[j * self.m..(j + 1) * self.m].iter().map(|v| v.abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-bounded-nnls-bvls/tests/common/mod.rs :: judge :: let terms = self.b.iter().map(|v| v.abs()).fold(0.0, f64::max) + (0..self.n).map(|j| size(j) * s.x[j].abs()).sum::<f64>(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

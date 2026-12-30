@@ -98,7 +98,7 @@ export interface Notebook {
   load(doc: NotebookDoc): void;
   snapshot(): NotebookDoc;
   /** As saved in the current store, for equality and revision checks. */
-  storeSnapshot(): NotebookDoc;
+  storeSnapshot(storedCounts?: boolean): NotebookDoc;
   /** Every image file the Markdown cells refer to, loaded: before an export (#1872). */
   imagesReady(): Promise<void>;
   /** A document with its file images embedded for export, and the attachment names that couldn't be. */
@@ -124,3 +124,17 @@ export interface Notebook {
   resize(): void;
   destroy(): void;
 }
+
+/** The interpreter of a notebook of the Agents page (page-kernel.ts). */
+export type PageKernel = {
+  kernel: any;
+  /** the person's Run, before it runs: a permission given since this interpreter started takes effect in a new one */
+  beforeRun(): void;
+  /** what it wrote so far is kept (or was refused) */
+  settled(): Promise<void>;
+  /** it isn't in view any more: a question it has open closes, unanswered */
+  hidden(): void;
+  /** File's Permissions…, for a notebook of this browser */
+  permissions: (() => void) | null;
+  dispose(): void;
+};

@@ -1,0 +1,25 @@
+[package]
+name = "sagebrush-algos-airy-airy"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Airy functions Ai, Bi and their derivatives for real and complex arguments, scaled forms, zeros and integrals, with error bounds"
+
+[lib]
+name = "spf_airy"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[dev-dependencies]
+airy_check = { path = "../algo-airy-airy-check", package = "sagebrush-algos-airy-airy-check" }
+
+[lints]
+workspace = true

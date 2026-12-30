@@ -1,13 +1,13 @@
 // Another agent's message, while the agent it's for works (host/src/chats/chats.ts, tell and feed): it goes into the
 // running turn (Claude Code, Codex, an open model), quoted and said to be that agent's; those that come before it was read
 // go in at once too, in their order; never while the agent waits for the person's permission; a turn that ends before it was
-// read gives it to the next, which says so, and the person's Stop drops it; and the host killed around it gives one that
-// may not have been read once more, saying the same.
+// read gives it to the next, which says so, and the person's Stop drops it; and the host killed around it gives it once:
+// again where its agent's record doesn't have it (test-hand-over.mjs: where that can't be told).
 //   bun host/test/test-told-at-once.mjs
 // ci: checks.1 order=101 runner=bun
 import "../../web/own-home.mjs";
 import { createHmac } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentFolders } from "../src/agents/folder.ts";
 import { Chats } from "../src/chats/chats.ts";
@@ -22,9 +22,12 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAYBE = /This may have reached you already: it went into your last turn/;
 const REQ = join(home, "req.log"), LOG = join(home, "stub.log");
 Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "cc") });
-const jsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const jsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** everything the stand-ins were given, as they had it */
 const given = () => [...jsonl(REQ).map((x) => x.text), ...jsonl(LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])];
+
+/** how often the agents' own records say that they were given these words */
+const recordedIn = (words) => [...new Set([home, process.env.HOME].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))))].filter((f) => /(cc|projects|sessions)\/.*\.jsonl$/.test(f) && !f.endsWith("live.jsonl")).flatMap(jsonl).filter((l) => (l.type === "user" || l.payload?.role === "user") && JSON.stringify(l).includes(words)).length;
 
 /** whether its running turn takes something now */
 const takes = (C, id) => !!C.running.get(id)?.canSteer();
@@ -55,17 +58,74 @@ function open(name, event, more = {}) {
   return h;
 }
 
+// ---- Codex has it in the conversation, by its own word, and its turn ends with none of its own: read, and not given again
+for (const [what, refused] of [["took it into its turn", false], ["refused it, that turn just over, and began the next with it", true]]) await part(`codex ${what}, and says nothing`, async () => {
+  const h = open(`mute-${refused}`), [id, a] = h.three("codex"), n = (text) => given().filter((x) => x.includes(text)).length;
+  if (refused) process.env.STUB_STEER_HOLD = "1";
+  const mine = refused ? "slow" : "mute";
+  h.C.send(id, { id: "m1", text: mine }); await h.takes(id); h.M.send(a, "kay", `mute one ${refused}`);
+  await h.idle(id); delete process.env.STUB_STEER_HOLD;
+  const m = h.of(id, `mute one ${refused}`);
+  ok(h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read" && n(`mute one ${refused}`) === 1, "another agent's message: read, and it begins no other turn", [h.turns(id), h.states(id, m), n(`mute one ${refused}`)]);
+  h.stop();
+});
+
+await part("codex confirms two messages before the host restarts", async () => {
+  const h = open("confirmed"), [id, a] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "confirm then wait" }); await h.takes(id);
+  h.C.send(id, { id: "m2", text: "please check again", steer: true });
+  h.M.send(a, "kay", "also confirmed");
+  const peer = h.of(id, "also confirmed");
+  await until(() => h.states(id, peer).endsWith(",read"), 5000);
+  h.stop();
+  const b = open("confirmed"); await b.idle(id);
+  const mine = b.states(id, "m2"), theirs = b.states(id, peer);
+  ok(mine === "dispatching,delivered,queued,started" && theirs === "dispatching,delivered,read" && b.turns(id) === 2, "after confirmation alone only the person's message goes in again", [mine, theirs, b.turns(id)]);
+  b.stop();
+});
+
+await part("codex starts a single prompt with the steers it refused", async () => {
+  const h = open("mixed"), [id, a] = h.three("codex"), text = "mute together";
+  process.env.STUB_STEER_HOLD = "1";
+  h.C.send(id, { id: "m1", text: "slow" }); await h.takes(id);
+  h.M.send(a, "kay", text);
+  h.C.send(id, { id: "m2", text: "mine too", steer: true });
+  await h.idle(id); delete process.env.STUB_STEER_HOLD;
+  const mine = h.states(id, "m2"), theirs = h.states(id, h.of(id, text));
+  ok(given().some((s) => s.includes(text) && s.includes("mine too")) && mine === "dispatching,delivered" && theirs === "dispatching,delivered,read", "the same prompt confirms the other agent's message alone", [mine, theirs]);
+  h.stop();
+});
+
+await part("codex works before replying to turn/steer", async () => {
+  const h = open("answered"), [id] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "answer then exit" }); await h.takes(id);
+  h.C.send(id, { id: "m2", text: "read before exit", steer: true }); await h.idle(id);
+  const states = h.states(id, "m2");
+  ok(h.reply(id).includes("working") && states === "dispatching,delivered,read", "the person's message was answered before the process exited", [states, h.reply(id)]);
+  h.stop();
+});
+
+await part("codex exits before replying to turn/steer", async () => {
+  const h = open("early"), [id, a] = h.three("codex"), text = "confirmed before exit";
+  h.C.send(id, { id: "m1", text: "confirm then exit" }); await h.takes(id);
+  h.M.send(a, "kay", text); await h.idle(id);
+  const states = h.states(id, h.of(id, text)), count = given().filter((s) => s.includes(text)).length;
+  ok(states === "dispatching,delivered,read" && h.turns(id) === 1 && count === 1, "another agent's message confirmed before the reply is read just once", [states, h.turns(id), count]);
+  h.stop();
+});
+
 for (const agent of ["claude", "codex"]) {
   await part(`${agent}: into its turn`, async () => {
     const h = open(`into-${agent}`), [id, a, b] = h.three(agent);
-    // (Claude Code's reply to the first one waits till the others went in)
-    const hold = process.env.STUB_HOLD = join(home, "reply-waits"); writeFileSync(hold, "> one");
+    // (Claude Code's reply to the first one waits till the others went in, and so does Codex's next command)
+    const hold = process.env.STUB_HOLD = process.env.STUB_STEPS_HOLD = join(home, "reply-waits"); writeFileSync(hold, "> one");
     h.C.send(id, { id: "m1", text: agent === "codex" ? "steps on" : "hold the build" });
     await h.takes(id); await nap(100);
     const said = [h.M.send(a, "kay", "one"), h.M.send(b, "kay", "two"), h.M.send(a, "kay", "three")];
     ok(said.every((s) => s === "Delivered to @kay.") && h.C.isRunning(id) && h.states(id, h.of(id, "one")) === "dispatching,delivered", "a message while it works goes into that turn at once", [said, h.states(id, h.of(id, "one"))]);
     ok(["one", "two", "three"].every((x) => h.states(id, h.of(id, x)) === "dispatching,delivered") && !h.C.queued.get(id), "…those that come before it was read too, each at once", ["two", "three"].map((x) => h.states(id, h.of(id, x))));
     ok(/already waits/.test(h.M.send(a, "kay", "one")) && h.theirs(id).length === 3, "…and the same one sent again, not read yet, isn't a second one", h.theirs(id).length);
+    if (agent === "codex") await until(() => jsonl(LOG).filter((x) => /> (one|two|three)$/m.test(x.turnSteer?.text ?? "")).length === 3, 15_000);
     rmSync(hold);
     await h.idle(id);
     const s = ["one", "two", "three"].map((x) => h.states(id, h.of(id, x)));
@@ -123,6 +183,50 @@ await part("while an update waits for the turn", async () => {
   c.stop();
 });
 
+await part("the person's Stop, when its agent has it and hasn't shown that yet", async () => {
+  // (the stand-in takes a message, says so in its own record, and then thinks for a while)
+  process.env.STUB_THINK_MS = "1500";
+  const h = open("stop-had"), [id, a] = h.three("claude"), has = (x) => given().some((g) => g.includes(x));
+  h.C.send(id, { id: "m1", text: "go" });
+  await h.takes(id); await until(() => has("go"), 5000);
+  h.M.send(a, "kay", "had by now"); await until(() => has("> had by now"), 10_000);
+  h.C.interrupt(id); await h.idle(id); delete process.env.STUB_THINK_MS;
+  const m = h.of(id, "had by now"), s = h.states(id, m), l = h.evs(id), at = (f) => l.findIndex(f);
+  ok(h.turns(id) === 1 && s === "dispatching,delivered,read", "its own record has it: read, not dropped", [h.turns(id), s]);
+  ok(at((e) => e.params.id === m && e.params.state === "read") < at((e) => e.params.event?.type === "turn_finished"), "…and that's said before the turn's end is, so its sender is told of that", l.slice(-6).map((e) => e.params.state ?? e.params.event?.type));
+  h.C.send(id, { id: "m2", text: "and now" }); await h.idle(id);
+  ok(given().filter((x) => x.includes("> had by now")).length === 1, "…and it isn't given again", given().slice(-3));
+  h.stop();
+});
+
+for (const agent of ["claude", "codex"]) await part(`${agent}: an update ends the turn, when its agent has what went into it and hasn't shown that yet`, async () => {
+  const name = `update-had-${agent}`, words = `had at the update, ${agent}`;
+  let h = open(name); const [id, a] = h.three(agent), took = jsonl(LOG).filter((x) => x.tookIn).length, times = (x) => given().filter((g) => g.includes(x)).length;
+  if (agent === "claude") process.env.STUB_THINK_MS = "1500";
+  h.C.send(id, { id: "m1", text: agent === "codex" ? "takes and thinks" : "go" }); await h.takes(id); if (agent === "claude") await until(() => given().at(-1)?.endsWith("go"), 5000);
+  h.M.send(a, "kay", words);
+  await until(() => agent === "codex" ? jsonl(LOG).filter((x) => x.tookIn).length > took : times(`> ${words}`), 10_000, 5);
+  const m = h.of(id, words), before = h.states(id, m); h.C.paused = "restarting"; h.C.interruptAll(); await until(() => !h.C.isRunning(id), 10_000); delete process.env.STUB_THINK_MS;
+  const s = h.states(id, m); h.stop();
+  h = open(name); await h.idle(id);
+  ok(before === "dispatching,delivered" && s === "dispatching,delivered,read", "its own record has it: read", [before, s]);
+  ok(h.turns(id) === 2 && times(words) === 1 && given().at(-1).includes("[after the host's update] Go on") && !given().at(-1).includes("here it is again"), "…and the turn that goes on after the update isn't given it again, nor what it was for", [h.turns(id), times(words), given().at(-1)]);
+  h.stop();
+});
+
+for (const agent of ["claude", "codex"]) await part(`${agent}: an update ends the turn before its agent has what it's for`, async () => {
+  const name = `update-hadnt-${agent}`, words = `not had at the update, ${agent}`, recorded = () => recordedIn(words);
+  let h = open(name); const [id] = h.three(agent);
+  process.env.STUB_TAKE_MS = "3000";
+  h.C.send(id, { id: "m1", text: words }); await until(() => h.evs(id).some((e) => e.method === "chat.given"), 10_000);
+  h.C.paused = "restarting"; h.C.interruptAll(); await until(() => !h.C.isRunning(id), 10_000); delete process.env.STUB_TAKE_MS;
+  const before = recorded(); h.stop();
+  h = open(name); await until(() => h.turns(id) === 2, 10_000); await h.idle(id);
+  ok(before === 0 && recorded() === 1 && h.turns(id) === 2 && given().at(-1).includes("here it is again"), "the turn that goes on after it has it, once", [before, recorded(), h.turns(id), given().at(-1)]);
+  h.stop(); h = open(name); await nap(300);
+  ok(h.turns(id) === 2 && recorded() === 1, "…and no later start gives it again", h.turns(id)); h.stop();
+});
+
 await part("those that wait, beside one still on its way", async () => {
   const hold = process.env.STUB_HOLD; writeFileSync(process.env.STUB_HOLD = join(home, "size-hold"), "> markA");
   const h = open("size"), [id, a] = h.three("claude"), texts = [20_000, 29_000, 14_000, 20_000].map((n, i) => `mark${"ABCD"[i]} ${"abcd"[i].repeat(n)}`);
@@ -134,6 +238,38 @@ await part("those that wait, beside one still on its way", async () => {
   rmSync(process.env.STUB_HOLD); await h.idle(id);
   ok(given().join(" ").match(/mark[A-D]/g)?.join() === "markA,markB,markC,markD", "…all of them once, in their order");
   if (hold === undefined) delete process.env.STUB_HOLD; else process.env.STUB_HOLD = hold; h.stop();
+});
+
+await part("codex: the person's Stop, when its agent has it and hasn't shown that yet", async () => {
+  // (its program goes on running after a Stop)
+  const h = open("stop-had-codex"), [id, a] = h.three("codex");
+  h.C.send(id, { id: "m1", text: "takes and thinks" }); await h.takes(id);
+  h.M.send(a, "kay", "had by now"); await until(() => jsonl(LOG).some((x) => x.tookIn), 10_000, 5);
+  const m = h.of(id, "had by now"), before = h.states(id, m); h.C.interrupt(id); await h.idle(id);
+  ok(before === "dispatching,delivered" && h.turns(id) === 1 && h.states(id, m) === "dispatching,delivered,read", "its own record has it: read, not dropped", [before, h.turns(id), h.states(id, m)]);
+  h.stop();
+});
+
+for (const agent of ["claude", "codex"]) for (const has of [true, false]) await part(`${agent}: the person's Stop, and the host gone before that is settled; its agent ${has ? "has it" : "doesn't have it"}`, async () => {
+  // (a copy as the Stop is written, which a host then starts from: nothing after it was)
+  const name = `stop-down-${agent}-${has}`; let cut = false;
+  if (agent === "claude") process.env.STUB_THINK_MS = "1500";
+  const h = open(name, (root, e) => { if (!cut && e.method === "chat.stop") { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } }), [id, a] = h.three(agent), words = has ? `had ${agent}` : `not had ${agent}`;
+  const took = jsonl(LOG).filter((x) => x.tookIn).length;
+  h.C.send(id, { id: "m1", text: agent === "codex" ? "takes and thinks" : "go" }); await h.takes(id);
+  if (agent === "claude") await until(() => given().some((g) => g.endsWith("go")), 5000);
+  h.M.send(a, "kay", words);
+  if (has) await until(() => agent === "codex" ? jsonl(LOG).filter((x) => x.tookIn).length > took : given().some((g) => g.includes(`> ${words}`)), 10_000, 5);
+  const m = h.of(id, words), before = h.states(id, m); h.C.interrupt(id); await h.idle(id); h.stop(); delete process.env.STUB_THINK_MS;
+  // (sent just before the Stop, Claude Code's stand-in may take it in all the same: what's right is what the record says)
+  const recs = [process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME ?? join(process.env.HOME, ".codex")].flatMap((d) => existsSync(d) ? readdirSync(d, { recursive: true }).map(String).filter((x) => x.endsWith(".jsonl")).map((x) => join(d, x)) : []);
+  const there = recs.some((x) => readFileSync(x, "utf8").includes(`> ${words}`));
+  const b = open(`${name}-after`); await b.idle(id);
+  const s = b.states(id, m), l = b.evs(id), at = (f) => l.findIndex(f), end = at((e) => e.params.event?.type === "turn_finished" && e.params.event.ended?.by === "person");
+  ok(cut && before === "dispatching,delivered" && b.turns(id) === 1 && s === `dispatching,delivered,${there ? "read" : "dropped"}` && (there || !has), there ? "its own record has it: read, not dropped" : "its record doesn't: dropped, as a Stop does", [cut, before, b.turns(id), s, there]);
+  if (there) ok(at((e) => e.params.id === m && e.params.state === "read") < end, "…and that's said before the turn's end is", l.slice(-6).map((e) => e.params.state ?? e.params.event?.type));
+  b.stop();
+  const c = open(`${name}-after`); await c.idle(id); ok(c.states(id, m) === s && c.turns(id) === 1, "…and the start after that says nothing more", c.states(id, m)); c.stop();
 });
 
 await part("the person's permission", async () => {
@@ -183,11 +319,13 @@ await part("the person's own message, their pause, and a full disk", async () =>
 await part("from another host, and as the turn begins", async () => {
   const secret = Buffer.alloc(32, 7), far = "f".repeat(26), tag = createHmac("sha256", secret).update("t").digest("hex").slice(0, 32);
   const h = open("far", undefined, { others: { place: "here", list: () => [{ id: far, name: "far", connected: true }], secret: () => secret, call: async () => ({ closed: { code: 4404, reason: "" } }) } }), [id, a] = h.three("codex");
+  const hold = process.env.STUB_STEPS_HOLD = join(home, "command-waits"); writeFileSync(hold, "");
   h.C.send(id, { id: "m1", text: "steps on" });
   h.M.send(a, "kay", "early"); // (its program isn't up yet)
-  await until(() => /delivered$/.test(h.states(id, h.of(id, "early"))), 5000);
+  await until(() => /delivered$/.test(h.states(id, h.of(id, "early"))), 20_000);
   const bring = () => h.M.receive(far, { id: "x1", from: "remote", tags: [tag], to: "kay", text: "from far" }), one = bring(), two = bring();
   const early = h.states(id, h.of(id, "early"));
+  await until(() => jsonl(LOG).filter((x) => /> (early|from far)$/m.test(x.turnSteer?.text ?? "")).length === 2, 15_000); rmSync(hold);
   await h.idle(id);
   ok(early === "queued,dispatching,delivered" && h.states(id, h.of(id, "early")).endsWith("read"), "sent as the turn began: it goes in once the turn takes it", early);
   ok(["queued", "starting"].includes(one.state) && two.state === one.state && h.theirs(id).filter((m) => m.text === "from far").length === 1, "another host's agent's: here, not read yet, and brought again it's the same one", [one, two]);
@@ -222,15 +360,34 @@ await part("the host killed around it", async () => {
     const b = open(`${name}-after`); await b.idle(id);
     const its = (x) => b.evs(id).filter((e) => e.params.event?.type === "turn_started" && e.params.messages?.includes(b.of(id, x))).length;
     const r = b.reply(id), again = r.split("> news").length - 1, warned = b.evs(id).filter((e) => e.method === "chat.notice" && /may not have been read/.test(e.params.text)).length;
-    // (how many it's given with a word that they may have come already)
-    const maybes = r.split("may have reached you already").length - 1, inOrder = (x, y) => its(x) === 1 && its(y) === 1 && r.split(`> ${x}`).length === 2 && r.split(`> ${y}`).length === 2 && r.indexOf(`> ${x}`) < r.indexOf(`> ${y}`);
-    const good = { two: inOrder("2nd", "3rd") && maybes === 2, again: its("news") === 1 && again === 1 && maybes === 1, never: !its("news") && !maybes, waits: inOrder("news", "more news") && maybes === 2 }[then];
-    ok(cut && good && !warned, `${agent}, killed ${when}: ${{ two: "the next turn has both, once, in their order, and says that they may have come already", again: "the next turn has it, once, and says that it may have come already", never: "nothing more", waits: "both, once, in their order, each said to have maybe come already" }[then]}`, { its: its("news"), warned, maybes, s: b.states(id, b.of(id, "news")), r });
+    // (on a busy machine its program may have the first in its record by then)
+    const had = !its("news") && b.states(id, b.of(id, "news")) === "dispatching,delivered,read";
+    const good = { two: its("2nd") === 1 && its("3rd") === 1 && r.indexOf("> 2nd") < r.indexOf("> 3rd") && !MAYBE.test(r) && !warned, again: its("news") === 1 && again === 1 && !MAYBE.test(r) && !warned, never: !its("news") && !warned,
+      waits: (its("news") === 1 ? r.indexOf("> news") < r.indexOf("> more news") : had) && its("more news") === 1 && r.split("> more news").length === 2 && !MAYBE.test(r) }[then];
+    ok(cut && good, `${agent}, killed ${when}: ${{ two: "neither came to be in its record: both given, once, in their order", again: "it never came to be in its record: the next turn has it, once", never: "nothing more", waits: "both, once, in their order" }[then]}`, { its: its("news"), warned, s: b.states(id, b.of(id, "news")), r });
     const turns = b.turns(id); b.stop();
     const c = open(`${name}-after`); await c.idle(id);
     ok(c.turns(id) === turns, "…and the start after that gives nothing more", [turns, c.turns(id)]);
     c.stop();
   })));
+});
+
+for (const agent of ["claude", "codex"]) for (const busy of [true, false]) await part(`${agent}: it can't be told whether its agent got a message, ${busy ? "into a turn that ran" : "which began a turn"}, as the computer went down; its sender sends it again`, async () => {
+  const name = `unsure-${agent}-${busy}`, h = open(name), [id, a] = h.three(agent);
+  if (busy) { h.C.send(id, { id: "m1", text: "slower work" }); await h.takes(id); await nap(300); }
+  // (its program is slow to take it: not in its record yet)
+  else process.env.STUB_TAKE_MS = "2500";
+  await h.M.send(a, "kay", "check the lamp"); await until(() => h.evs(id).some((e) => busy ? e.params.state === "delivered" : e.method === "chat.given"), 5000, 1);
+  // (the disk as it is now; its program ends with the host, and the computer is started anew)
+  cpSync(h.root, join(home, `${name}-after`), { recursive: true });
+  try { process.kill(h.pid, "SIGKILL"); } catch {} h.stop(); delete process.env.STUB_TAKE_MS;
+  for (const f of readdirSync(join(home, `${name}-after`), { recursive: true }).map(String).filter((x) => x.endsWith(".jsonl"))) { const at = join(home, `${name}-after`, f); writeFileSync(at, readFileSync(at, "utf8").replaceAll(/"boot":"[0-9a-f]+"/g, '"boot":"0000000000000000"')); }
+  const b = open(`${name}-after`); await b.idle(id);
+  const first = b.of(id, "check the lamp"), was = b.C.became(id, first), said = await b.M.send(a, "kay", "check the lamp"); await b.idle(id);
+  const both = b.theirs(id).filter((m) => m.text === "check the lamp").map((m) => m.id), twice = await b.M.send(a, "kay", "check the lamp");
+  ok(was === "unsure" && /^Delivered to @kay\.?/.test(said) && !/already/.test(said) && both.length === 2 && both[0] === first && b.C.became(id, both[1]) === "had", "the same words at once: they go, once", [was, said, both.length, b.states(id, both[1])]);
+  ok(/already/.test(twice), "…and a third time right after that they don't, as ever", twice);
+  b.stop();
 });
 
 await part("the host stops, or an update ends the turn, before it was read; one from another host too", async () => {
@@ -246,9 +403,8 @@ await part("the host stops, or an update ends the turn, before it was read; one 
     h = open(`down-${how}`, undefined, { others }); const again = bring(); await h.idle(id);
     const g = given().filter((x) => x.includes(`as it ${how}`)).at(-1) ?? "", at = [`> near, as it ${how}`, `> far, as it ${how}`].map((x) => g.indexOf(x));
     ok(before.every((x) => x === "dispatching,delivered") && came.state === "starting" && ["queued", "starting"].includes(again.state), `it ${how}: both went into the turn; the other host, asking again, hears that its message waits here`, [before, came, again]);
-    // (the turn that the update cut off goes on first, as one of its own)
-    const onward = given().findIndex((x) => x.includes("[after the host's update] Go on") && x.includes("slower work")), both = given().findLastIndex((x) => x === g);
-    ok((how === "updates" ? h.turns(id) === 3 && onward >= 0 && onward < both : h.turns(id) === 2) && at[0] >= 0 && at[0] < at[1] && g.split("may have reached you already").length === 3, "…the next turn has both, once, in their order, and says that they may have come already", [h.turns(id), onward, both, g]);
+    // (after an update too: its agent has what the turn cut off was for, so these begin the next one)
+    ok(h.turns(id) === 2 && at[0] >= 0 && at[0] < at[1] && g.split("may have reached you already").length === (how === "updates" ? 3 : 1), `…the next turn has both, once, in their order${how === "updates" ? ", and says that they may have come already" : ": they never came to be in its record"}`, [h.turns(id), g]);
     ok(bring().state === "started" && h.theirs(id).length === 2, "…and then it hears that its agent had it", [bring(), h.theirs(id).length]);
     h.stop();
   }
