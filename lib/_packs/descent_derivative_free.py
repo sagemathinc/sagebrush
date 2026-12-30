@@ -8,6 +8,13 @@ Powell takes SciPy's steps, but never moves to a higher value, and in a box make
 SciPy's and not the same steps: linear and quadratic models of the values, so x agrees to the tolerance and nfev and
 nit are others.  Where SciPy says success and nothing was shown (no finite value beside x, a direction that was not
 searched) the result has success=False.
+
+SciPy's _optimize.py has this notice at its head:
+
+    optimize.py module by Travis E. Oliphant
+
+    You may copy and use this module as you see fit with no
+    guarantee implied provided you keep this notice in all copies.
 """
 import warnings
 

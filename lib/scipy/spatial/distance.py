@@ -3,6 +3,9 @@
 Adapted from SciPy 1.18.1 spatial (see NOTICE.md). The individual functions
 use array reductions. Named pairwise metrics use a separate serial reduction,
 as in distance_metrics.h and distance_impl.h, to preserve rounding.
+distance_impl.h: Copyright (c) 2007, 2008, Damian Eads. All rights reserved.
+distance_wrap.c: Copyright (c) 2007, Damian Eads. All rights reserved.
+(BSD 3-Clause; the notice is in NOTICE.md.)
 """
 
 import math
