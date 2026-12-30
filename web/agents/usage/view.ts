@@ -6,6 +6,7 @@ import { PRICE_PAGES } from "../../workspace/agent-chat/prices";
 import { modelWords, usdWords } from "../../workspace/agent-chat/use-box";
 import { el, type Kid, makeWindow, plural } from "../window/window";
 import { add, apiNone, apiOf, bars, csv, dayAt, dayOf, type Range, stretch, summed, type Sums, ticks, tokens, type Usage, zero } from "./data";
+import { limits, type Used, wordsOf } from "./limits";
 import css from "./usage.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -13,7 +14,12 @@ export type ViewOptions = {
   /** a chat's title, where it's known; its place's id with it */
   title: (place: string, chat: string) => string | null;
   openChat: (id: string) => void;
+  /** the subscriptions signed in to on the person's computers, with how much of each is used */
+  subs: () => Sub[];
+  /** the window was closed */
+  closed?: () => void;
 };
+export type Sub = { place: string; where: string; program: string; name: string; /** its computer's own, whose name says which computer */ own: boolean; who: string; usage: Used };
 export type View = { open(): void; pricesChanged(): void; changed(): void; gone(): void };
 
 const RANGES: [Range, string][] = [["today", "Today"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["all", "All"]];
@@ -51,9 +57,10 @@ export function mountUsage(o: ViewOptions): View {
   // Refresh every minute, or at the start of the next local day if that's sooner.
   function refresh(dial = false) {
     const now = Date.now();
-    timer = setTimeout(() => refresh(), Math.min(EVERY_MS, stretch("today", now).to - now));
+    timer = setTimeout(() => { refresh(); win.draw(); }, Math.min(EVERY_MS, stretch("today", now).to - now));
     usage.refresh(dial);
   }
+  const subs = () => { const l = places(); return o.subs().filter((s) => l.some((p) => p.id === s.place)); };
   const places = () => { const l = usage.places(); return l.some((p) => p.id === only) ? l.filter((p) => p.id === only) : l; };
   function choose(r: Range) { at = -1; all = false; said = ""; usage.set(r); win.draw(); }
   async function save() {
@@ -158,6 +165,8 @@ export function mountUsage(o: ViewOptions): View {
 
     return [row, head,
       ...(not.length || reading.length || torn.length ? [el("div", "use-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.answer ? `${p.no}: what it last said is counted.` : `Not counted: ${p.no}.`)), ...reading.map((p) => el("div", "", {}, `${p.name} is still adding up its older chats (${p.answer!.reading!.done} of ${p.answer!.reading!.total}).`)), ...torn.map((p) => el("div", "", {}, unreadWords(p.name, p.answer!.unread!.map((c) => o.title(p.id, c))))))] : []),
+      subs().length > 0 && el("section", "use-subs", {}, el("h4", "", {}, "Subscriptions"), ...subs().map((s) => el("div", "use-subscription", {},
+        el("div", "", {}, el("b", "", {}, s.program), ` ${s.who || s.name}`, el("small", "", {}, [s.who ? s.name : "", s.own || new Set(subs().map((x) => x.place)).size < 2 ? "" : `on ${s.where}`].filter(Boolean).join(" · "))), limits(s.usage).el))),
       (total > 0 || sum.usd > 0) && chart(bars(days, from, to), sum.usd > 0 ? "usd" : "tokens"),
       any && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Paid", "API price"], byModel.map((m) => [
         withPayment(el("span", "", { title: m.model }, m.model ? modelWords(m.model) : "Not recorded", m.src && el("small", "", {}, ` ${SRC[m.src] ?? m.src}`)), m.sums),
@@ -169,10 +178,10 @@ export function mountUsage(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Usage",
-    sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))])]),
+    sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
     title: () => [el("span", "", {}, "Usage")],
     body, said: () => said,
-    closed: () => { clearTimeout(timer); usage.stop(); said = ""; at = -1; all = false; },
+    closed: () => { o.closed?.(); clearTimeout(timer); usage.stop(); said = ""; at = -1; all = false; },
   });
   return {
     open() { if (!win.shown) refresh(true); win.open(); },

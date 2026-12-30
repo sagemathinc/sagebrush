@@ -108,6 +108,7 @@ jobs:
       web_groups: ${{ steps.paths.outputs.web_groups }}
       web_matrix: ${{ steps.paths.outputs.web_matrix }}
       web_runner: ${{ steps.paths.outputs.web_runner }}
+      web_runner_shards: ${{ steps.paths.outputs.web_runner_shards }}
       web_export: ${{ steps.paths.outputs.web_export }}
       web_lookalike: ${{ steps.paths.outputs.web_lookalike }}
       web_share: ${{ steps.paths.outputs.web_share }}
@@ -186,6 +187,10 @@ jobs:
       # (on every run, so the pull request that adds a module crate's edge to engine/py, or a read of it, fails here)
       - name: no wasm module is built from what the wasm source leaves out (scripts/test-wasm-source-excluded.mjs)
         run: node scripts/test-wasm-source-excluded.mjs
+      # (half a second, and no install: on every run, since a pull request's fast run leaves out web-runner, whose
+      # jobs run it; a new writer first failed in a train)
+      - name: every readwrite transaction in web/ is classified (web/history/test-history-census.mjs)
+        run: bun web/history/test-history-census.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
@@ -1139,7 +1144,7 @@ jobs:
     # and .6 until core-b took it, Dec 5 2026), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2,
     # the try-it flow and .4), about 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
-    # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
+    # (and on every master push, its eight hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true'))) }}
     # (hosted-portable always on GitHub's runner: the self-hosting suite's disk tests need an ext4 with a journal, and
     # our machines' job disk has none)
@@ -1307,6 +1312,12 @@ jobs:
         if: matrix.shard == 'hosted-tiered'
         timeout-minutes: 30
         run: node scripts/web-tests.mjs run web-sync.13
+      # (two of the longest suites, side by side with the parts they come from, hosted-sync and hosted-ui, which took 31
+      # and 32 minutes of the job's 40 on Dec 29 2026)
+      - name: My files in several browsers, and its keys on the Agents page (web-sync.14)
+        if: matrix.shard == 'hosted-long'
+        timeout-minutes: 37
+        run: node scripts/web-tests.mjs run web-sync.14
       # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
       # web/cloud/ci-portable.sh)
       - name: the portable server's suites and built-in sign-in's (hosted-portable)
@@ -1368,7 +1379,13 @@ jobs:
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_runner == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (one job, the CI capacity ruling, Nov 22 2026: its three shards were about 4-6 min each, mostly setup)
+    # (two shards, side by side, dealt by the suites' times (scripts/web-tests.mjs SECONDS): one job took 34 to 39 of its 40
+    # minutes in Dec 2026.  A fast pull request, which runs only the suites it changes, has one.  The matrix keeps the
+    # job's id: ci's needs.web-runner.result is success only when every shard's is)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.web_runner_shards) }}
     # (35 until Dec 25 2026: its slowest green run that day took 34.2 min, 5 of them in a stalled checkout; 31.2 without)
     timeout-minutes: 40
     steps:
@@ -1425,7 +1442,7 @@ jobs:
           # static census of every readwrite site.  The workspace suites re-run under the guard are nightly-ready only:
           # scripts/nightly-history-guard.sh, not wired (the CI-speed ruling, Nov 2))
           # (the board journal's store, Workspace.journalWrite and the kind)
-          node scripts/web-tests.mjs run web-runner
+          node scripts/web-tests.mjs run web-runner --shard ${{ matrix.shard }}
 
   # (the Storage panel's lookalike report, split from web-runner; its controls, which rebuild the site once
   # each, run in the long tier (lookalike-controls); the same setup and server)
@@ -3173,7 +3190,16 @@ jobs:
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          STACKS_KEEP: ${{ runner.temp }}/native-stacks
         run: sh scripts/native-ci.sh ${{ matrix.part }}
+      # (every crash's stacks, as text; no core dump, which would hold the process's memory)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: native-stacks-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-stacks/stacks-*.txt
+          retention-days: 7
+          if-no-files-found: ignore
 
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)

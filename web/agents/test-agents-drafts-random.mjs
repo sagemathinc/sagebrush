@@ -14,7 +14,7 @@ const STUBS = {
   "./composer-size": `export const fitComposer = () => {};`,
   "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = null; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
   "../../workspace/agent-chat/thread-store": `export const INDEX_KEY = "i";`,
-  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
+  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", DRAFTS_AT_KEY = "drafts-at", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
 };
 const out = await Bun.build({
   entrypoints: [DRAFTS_TS], format: "cjs", target: "browser",
@@ -113,7 +113,7 @@ async function run(seed, scene) {
   if (scene) {
     const say = (T, chat, text) => { T.state.current = chat; T.m.showDraft(); T.editor.value = text; T.m.putDraft(chat, text); }, write = async (T) => { T.m.flushDrafts(); await tick(); };
     const all = async () => { for (let n = 0; n < 60 && tabs.some((o) => o.inbox.length || o.timers.size); n++) for (const o of tabs) { await hear(o); await due(o); } };
-    return scene({ tabs, store, say, write, all, again: async (T) => { leave(T); await start(T, at(T)); return box(T); }, open: async (name) => { const T = { name }; tabs.push(T); await start(T, "a"); return T; } });
+    return scene({ tabs, store, say, write, all, wait, now: () => now, again: async (T) => { leave(T); await start(T, at(T)); return box(T); }, open: async (name) => { const T = { name }; tabs.push(T); await start(T, "a"); return T; } });
   }
   const late = seed % 3 === 0;
   for (let i = 0; i < 26; i++) {
@@ -208,6 +208,24 @@ for (const [what, scene] of Object.entries(SCENES)) {
   await run(2, async (x) => { want = await scene(x); await x.all(); const d = JSON.parse(x.store.get("drafts") ?? "{}"); got = [d.a, d.b, d.c, await x.again(x.tabs[0])]; }).catch((e) => { got = String(e?.stack); });
   const good = JSON.stringify(got) === JSON.stringify([...(want ?? []), "apple"]);
   console.log(good ? `ok   ${what}: all are kept` : `FAIL ${what}: all are kept  ${JSON.stringify({ got, want })}`);
+  if (!good) bad++;
+}
+// ---- when a chat was typed in last: two tabs' words put together later were typed when the later of them was, also for the
+// pages after that one; words typed since count as they're typed
+{
+  let got = null;
+  await run(2, async ({ tabs: [A, B], store, say, write, all, wait, now, again }) => {
+    const at = () => JSON.parse(store.get("drafts-at") ?? "{}").a ?? 0;
+    say(A, "a", "apple"); await write(A); await all(); wait(60_000);
+    const t0 = now(); say(B, "a", "berry"); await write(B); await all(); const t1 = now(); wait(60_000);
+    const early = JSON.parse(store.get("early") ?? "[]").length;
+    await again(B); await all(); const both = B.editor.value, one = [B.m.typedAt("a"), at()]; wait(60_000);
+    await again(B); await all(); const two = [B.m.typedAt("a"), at()]; wait(60_000);
+    const t2 = now(); say(B, "a", `${both} cherry`); await write(B); await all();
+    got = { early, both, then: [...one, ...two].map((t) => t >= t0 && t <= t1), since: [B.m.typedAt("a"), at()].map((t) => t >= t2) };
+  }).catch((e) => { got = String(e?.stack); });
+  const good = got.early === 1 && /apple/.test(got.both) && /berry/.test(got.both) && got.then.every(Boolean) && got.since.every(Boolean);
+  console.log(good ? "ok   two tabs' words put together: typed when the later of them was, after two reloads too, till more is typed" : `FAIL two tabs' words put together: typed when the later of them was  ${JSON.stringify(got)}`);
   if (!good) bad++;
 }
 const kinds = {}, t0 = Date.now();

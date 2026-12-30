@@ -51,8 +51,8 @@ export const UNANSWERED = "Your browser's question about this device was closed 
 export function askNote(p: Pairing, loc: Loc | undefined = here()): string {
   if (!mayAsk(loc)) return "";
   const asks = "ask whether this site may access other apps and services on this device.";
-  if (p.relay ? onThisDevice({ relay: p.relay }) : p.port) return `Your browser may ${asks} Choose Allow, so this page can reach the host.`;
-  return p.port ? `If the relay can't be reached, this page tries this device instead. Your browser may then ${asks} Choose Allow if the host runs on this device.` : "";
+  if (p.relay ? onThisDevice({ relay: p.relay }) : p.port) return `Your browser may ${asks} Choose Allow, so this page can reach Sagebrush on this computer.`;
+  return p.port ? `If the relay can't be reached, this page tries this device instead. Your browser may then ${asks} Choose Allow if Sagebrush runs on this computer.` : "";
 }
 
 /** A way in that failed. */
@@ -63,19 +63,19 @@ export async function blockedHere(fails: Failure[], state: () => Promise<Loopbac
 }
 const BLOCKED = "Your browser is blocking this site from reaching apps on this device. Allow it in the site's settings (in Chrome: the icon to the left of the address, then Apps on device), then try again.";
 
-const NEVER = "This browser doesn't let an https site connect to a host on this device. Open the host's pairing link in Chrome, Edge or Firefox on this device, or connect the host to a relay.";
+const NEVER = "This browser doesn't let an https site connect to Sagebrush on this computer. Open the pairing link in Chrome, Edge or Firefox on this computer, or connect through a relay.";
 
 /** Why no way in worked, for the person: a cause only when the browser says it, and nothing of a socket to this device
  *  that never opened (its code and our time limit say nothing about the host). */
 export async function whyNot(fails: Failure[], state: () => Promise<LoopbackState> = loopbackState, loc: Loc | undefined = here()): Promise<string> {
   const unopened = fails.filter((f) => f.unopened && onThisDevice(f.way)), only = unopened.length === fails.length;
   const said = fails.filter((f) => !unopened.includes(f)).map((f) => `${fails.length < 2 ? "" : "port" in f.way ? "on this device, " : "through the relay, "}${f.reason || `closed (${f.code})`}`);
-  const base = `The host couldn't be reached${said.length ? `: ${said.join("; ")}` : ""}.`;
+  const base = `The computer couldn't be reached${said.length ? `: ${said.join("; ")}` : ""}.`;
   if (!unopened.length) return base;
   const because = (cause: string) => (only ? cause : `${base} ${cause}`);
   if (loc?.protocol === "https:" && unopened.some((f) => f.silent)) return because(NEVER);
   const s = await state();
   if (s === "denied") return because(BLOCKED);
-  if (s === "granted") return `${base} The host may not be running, or it may not accept this site.`;
-  return `${base} The host may not be running, it may not accept this site, or your browser may not be letting this site reach apps on this device. If your browser asks, choose Allow, then try again.`;
+  if (s === "granted") return `${base} Sagebrush may not be running, or it may not accept this site.`;
+  return `${base} Sagebrush may not be running, it may not accept this site, or your browser may not be letting this site reach apps on this device. If your browser asks, choose Allow, then try again.`;
 }

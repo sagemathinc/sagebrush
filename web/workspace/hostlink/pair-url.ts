@@ -87,24 +87,24 @@ export function pageRelays(named: readonly string[], selfHosts: readonly string[
 export function readPairing(href: string, loc: Loc | undefined = here()): { pairing: Pairing } | { none: true } | { refused: string } {
   let u: URL;
   try { u = new URL(href); } catch { return { none: true }; }
-  if (HOST_ONLY.some((f) => u.searchParams.has(f))) return { refused: "This pairing link puts its code where servers can log it. Make a new link on the host: a current host puts it after the #." };
+  if (HOST_ONLY.some((f) => u.searchParams.has(f))) return { refused: "This pairing link puts its code where servers can log it. Make a new link on your computer. Current versions of Sagebrush put the code after the #." };
   const h = new URLSearchParams(u.hash.replace(/^#/, ""));
   if (!h.has("host") && !h.has("pair")) return { none: true };
   const host = h.get("host") ?? "", key = h.get("key") ?? "", code = h.get("pair") ?? undefined, relay = h.get("relay") ?? undefined, port = h.get("port") ?? undefined;
-  if (!HOST_ID.test(host) || !NOISE_KEY.test(key)) return { refused: "This pairing link isn't complete. Copy the whole link from the host's terminal or panel." };
-  if (code !== undefined && !CODE.test(code)) return { refused: "This pairing link's code isn't one a host makes." };
+  if (!HOST_ID.test(host) || !NOISE_KEY.test(key)) return { refused: "This pairing link isn't complete. Copy the whole link from your computer's terminal or panel." };
+  if (code !== undefined && !CODE.test(code)) return { refused: "This pairing link's code isn't one Sagebrush makes." };
   // (this computer's 127.x.x.x written as IPv6, over ws:: no page dials it, but it's no reason to refuse the link's port)
   const mapped = (() => { try { const b = relayBase(relay!), v = new URL(b); return new URL(relay!).protocol === "ws:" && v.hostname.startsWith("[") && onThisDevice({ relay: b }) ? b : null; } catch { return null; } })();
   if (relay !== undefined && !relayAddress(relay, loc) && !mapped) return { refused: "This pairing link's relay isn't a secure (wss:) address." };
   let p: number | undefined;
   if (port !== undefined) { p = Number(port); if (!/^\d{1,5}$/.test(port) || p < 1 || p > 65535) return { refused: "This pairing link's port isn't one." }; }
-  if (relay === undefined && p === undefined) return { refused: "This pairing link names no way to reach the host." };
+  if (relay === undefined && p === undefined) return { refused: "This pairing link names no way to reach the computer." };
   // (a policy's source can't be an IPv6 address: Chrome drops one from connect-src, and only ws: whole, to every host, would
   //  let it through. So this page reaches such a relay on its own origin ('self') alone; another is left out, not dialed)
   // (the same origin: the scheme too, for a default port isn't in either's host)
   const fit = relay ? relayAddress(relay, loc) : null, base = fit ?? mapped ?? undefined, at = fit && new URL(fit);
   const there = !!at && (!at.hostname.startsWith("[") || (at.host === loc?.host && at.protocol === (loc.protocol === "https:" ? "wss:" : "ws:")));
-  if (base && !there && p === undefined) return { refused: `This pairing link's relay (${base}) is at an IPv6 address, which this site's pages can't connect to. Give the host its relay by name (localhost for one on this computer), then open its new link.` };
+  if (base && !there && p === undefined) return { refused: `This pairing link's relay (${base}) is at an IPv6 address, which this site's pages can't connect to. Give Sagebrush the relay by name and open the new pairing link. Use localhost only if Sagebrush, the relay and this browser all run on the same computer.` };
   return { pairing: { host, key, ...(code ? { code } : {}), ...(there ? { relay: base! } : {}), ...(p !== undefined ? { port: p } : {}) } };
 }
 

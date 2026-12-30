@@ -116,6 +116,8 @@ for (const [site, origin] of [["dev", "https://dev.sagebrush.space"], ["prod", "
   // (each site with its list where it has it: DEV's in the config, production's in the secret)
   const S = site === "prod" ? await start(origin, "", { secret: lists.prod }) : await start(origin, lists.dev);
   try {
+    const out = await S.ask("/api/relay/v1/tokens");
+    ok(out.status === 401 && (await out.json()).invitation === true, `${site}: the sign-in prompt can say that connecting a computer is by invitation`);
     let mine = null;
     for (const account of lists[site].split(",").map((x) => x.trim())) {
       const cookie = await S.session(account), r = await S.post("/api/relay/v1/tokens", { label: "box" }, { cookie }), t = await r.json();
@@ -144,11 +146,15 @@ for (const [site, origin] of [["dev", "https://dev.sagebrush.space"], ["prod", "
 // ---- nobody is let in by a value of the list that names no account, and everybody only by the binding for that
 // (missing or empty, it fails closed: nobody. Each entry is compared whole: one that isn't an account's id lets in nobody,
 // also not somebody whose id is a part of it; the entries beside it count as they are)
-for (const [secret, admit, status] of [["", undefined, 403], ["*", undefined, 403], ["all", undefined, 403], ["*", "*", 403], ["", "all", 200], [undefined, undefined, 403],
+for (const [secret, admit, status] of [["", undefined, 403], ["*", undefined, 403], ["all", undefined, 403], ["*", "*", 403], ["", "all", 200], [SYNTHETIC, "all", 200], [undefined, undefined, 403],
   [" , ,\n", undefined, 403], [JSON.stringify([UNLISTED]), undefined, 403], [`${UNLISTED};${SYNTHETIC}`, undefined, 403], [`${UNLISTED} ${SYNTHETIC}`, undefined, 403], [`"${UNLISTED}"`, undefined, 403], [UNLISTED.slice(0, -1), undefined, 403], [`${SYNTHETIC},`, undefined, 403],
   [`${UNLISTED},`, undefined, 200], [`${SYNTHETIC};x, ${UNLISTED} `, undefined, 200], [`${SYNTHETIC},${UNLISTED};x`, undefined, 403]]) {
   const S = await start("https://sagebrush.space", secret === "*" ? "*" : "", { admit, secret });
   try {
+    if (!secret || admit === "all") {
+      const out = await S.ask("/api/relay/v1/tokens");
+      ok(out.status === 401 && !("invitation" in await out.json()), "no invitation notice when the site is closed or open to everyone");
+    }
     const r = await S.post("/api/relay/v1/tokens", { label: "box" }, { cookie: await S.session(UNLISTED) });
     ok(r.status === status, `HOST_RELAY_ACCOUNTS_PRIVATE ${secret === undefined ? "not bound" : JSON.stringify(secret)}, HOST_RELAY_ADMIT ${admit ? JSON.stringify(admit) : "not bound"}: the account ${UNLISTED.slice(0, 8)}… gets ${status}`, r.status);
   } finally { await S.mf.dispose(); }

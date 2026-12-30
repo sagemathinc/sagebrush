@@ -81,16 +81,23 @@ function iconButton(cls: string, title: string, label: string): HTMLButtonElemen
 
 // ======== find in this chat
 
+/** Older hosts reading a newer log count only the person's guidance when numbering pieces of a reply. */
+type Piece = { piece?: number; beforeWakes?: boolean };
+
 /** Where to go once the chat is drawn: a hit of a message, part and field (a result of Search chats). */
-export type FindTarget = FieldRef & { /** that field or nothing: never another match of its entry */ exact?: boolean; /** which part of a message a steer split, where its host found it */ piece?: number };
+export type FindTarget = FieldRef & Piece & { /** that field or nothing: never another match of its entry */ exact?: boolean };
 
 /** A field of a chat with matches (`n`), by its event's number in the chat's log. `piece`: of a message the person steered
  *  into, which part (0: before the first steer). */
-export interface FarHit { seq: number; entry: string; field: Field; key: string; piece: number; n: number }
-/** A chat of which only a part is loaded, searched whole. */
+export interface FarHit extends Piece { seq: number; entry: string; field: Field; key: string; piece: number; n: number }
+/** A chat of which not all is loaded yet, or not all that its tools gave. `load`: null once it is, or why not. */
+export interface Lacking { /** whether its host can be asked now */ there(): boolean; load(): Promise<string | null> }
+/** A chat looked at far back, with only a part of it loaded: searched whole, by its host. */
 export interface WholeChat {
   /** every field with a match, in the chat's order (`more`: there are more); null: it couldn't be searched */
   find(query: string, o: SearchOptions): Promise<{ hits: FarHit[]; more: boolean } | null>;
+  /** whether its host can be asked now */
+  there(): boolean;
   /** the last event before the part shown */
   at(): number;
   /** the part around an event, loaded and drawn if it isn't; false: it couldn't be (and that was said) */
@@ -108,6 +115,8 @@ export interface FindBarOptions {
   thread(): Thread | null;
   /** the whole chat, when `thread` is only a part of it */
   whole?(): WholeChat | null;
+  /** what loads the rest of `thread`, when it's a chat of which not all is here: find then looks in all of it */
+  lacking?(): Lacking | null;
   /** the node the page drew for an entry (a person's message by its id, a turn by its turn_id), if it drew one */
   node(entry: string): HTMLElement | null;
   /** whether an entry not drawn is further up than all that is */
@@ -262,28 +271,65 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 
   // ---- a chat of which only a part is loaded
   type Far = { hits: FarHit[]; starts: number[]; total: number; more: boolean };
-  /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched) */
-  let far: { key: string; got?: Far | null } | null = null, going = 0, lost = false;
+  /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched; then `up`:
+   *  whether its host was there, `tries`: how often it was asked again all the same) */
+  type Asked = { key: string; got?: Far | null; asking?: boolean; go?: boolean; up?: boolean; tries: number };
+  let far: Asked | null = null, going = 0, lost = false;
+  const there = () => o.lacking?.() ?? o.whole?.() ?? null;
   const askFar = (go: boolean) => {
-    const w = query ? o.whole?.() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
+    const w = query ? there() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
     if (!w) { far = null; return; }
-    if (far?.key === key) return;
-    const mine: typeof far = (far = { key });
+    if (far?.key === key) { if (go && far.got === null) ask(far, true); return; }
+    ask((far = { key, tries: 0 }), go);
+  };
+  const ask = (mine: Asked, go: boolean) => {
+    // (asked for by the person while it's on its way: gone to as it comes)
+    if (go) mine.go = true;
+    if (mine.asking) return;
+    mine.asking = true;
+    // (as it loads, matches come one by one: which is the one to go to is known once it's all here)
+    if (!hits.length && o.lacking?.()) lost = true;
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
-      const r = far === mine ? await w.find(query, { ...opts }).catch(() => null) : null;
+      const all = far === mine ? o.lacking?.() : null, no = await all?.load().catch(() => "it failed");
+      const r = far === mine && !all ? await o.whole?.()?.find(query, { ...opts }).catch(() => null) : null;
+      const go = mine.go;
+      mine.asking = mine.go = false;
       if (far !== mine || bar.hidden) return;
+      // (all of it is here now: searched as any other; what came by itself is counted, not gone to)
+      if (no === null) { far = null; if (go && lost) run("new", true); else run("keep"); return; }
       let total = 0;
-      mine.got = r && { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total };
+      mine.got = r ? { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total } : null;
+      if (!r) { mine.up = !!there()?.there(); later(mine); }
       label();
       // (none in the part shown: the first one below it, else the last above it, as in a chat that's all here)
       if (go && !hits.length && mine.got?.hits.length) { const at = o.whole?.()?.at() ?? 0, k = mine.got.hits.findIndex((h) => h.seq > at); void goFar(mine.got.hits.at(k)!, k < 0 ? -1 : 1); }
     }, 120);
   };
+  /** One that couldn't be: again once its host is back, or a few times if it's there. */
+  const later = (mine: Asked) => void setTimeout(() => {
+    if (far !== mine || bar.hidden || mine.got || mine.asking) return;
+    const was = mine.up;
+    mine.up = !!there()?.there();
+    if (mine.up && (!was || mine.tries++ < 3)) ask(mine, false); else later(mine);
+  }, 1000);
   /** Which part of its message a hit is in, as a steer split it. */
-  const pieceOf = (h: Hit): number => {
+  const pieceOf = (h: Hit, beforeWakes = false): number => {
     const e = h.kind === "turn" && h.field === "text" ? o.thread()?.entries.find((x) => x.kind === "turn" && x.turn_id === h.entry) : undefined;
-    return e?.kind === "turn" ? e.parts.slice(0, h.part).filter((p) => p.kind === "message" && p.id === h.key).length : 0;
+    if (e?.kind !== "turn") return 0;
+    let piece = 0, wake = false, person = false;
+    for (let i = h.part - 1; i >= 0; i--) {
+      const p = e.parts[i];
+      if (beforeWakes && p.kind === "steer") {
+        if (o.thread()?.entries.some((u) => u.kind === "user" && u.id === p.id && u.marker === "woken")) wake = true;
+        else person = true;
+      }
+      if (p.kind === "message" && p.id === h.key) {
+        if (!wake || person) piece++;
+        wake = person = false;
+      }
+    }
+    return piece;
   };
   /** The chat's loaded only from inside this result's turn on, and has one part of its message: which, isn't known; it's
    *  the result's own, whose beginning is loaded. */
@@ -291,7 +337,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     const e = o.whole?.()?.at() ? o.thread()?.entries.find((x) => x.kind === "turn") : undefined;
     return e?.kind === "turn" && e.turn_id === g.entry && e.parts.filter((p) => p.kind === "message" && p.id === g.key).length === 1;
   };
-  const isAt = (f: FarHit, h: Hit) => f.entry === h.entry && f.field === h.field && f.key === h.key && f.piece === pieceOf(h);
+  const isAt = (f: FarHit, h: Hit) => f.entry === h.entry && f.field === h.field && f.key === h.key && f.piece === pieceOf(h, f.beforeWakes);
   /** The next field with a match past the last one here (`d` 1) or the first (-1), if that's one that isn't here. */
   const beyond = (d: number): FarHit | null => {
     const l = far?.got?.hits, p = l && idx >= 0 ? l.findIndex((f) => isAt(f, hits[idx])) : -1;
@@ -302,20 +348,21 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const goFar = async (f: FarHit, d: number) => {
     const mine = ++going, key = far?.key;
     if (!(await o.whole?.()?.go(f.seq)) || mine !== going || bar.hidden || (far && far.key !== key)) return;
-    target = { entry: f.entry, field: f.field, key: f.key, piece: f.piece, last: d < 0, exact: true, until: Date.now() + 15_000 };
+    target = { entry: f.entry, field: f.field, key: f.key, piece: f.piece, beforeWakes: f.beforeWakes, last: d < 0, exact: true, until: Date.now() + 15_000 };
     run("new", true);
   };
 
   const label = () => {
     if (query && far) {
       const { got } = far, k = got && idx >= 0 ? got.hits.findIndex((f) => isAt(f, hits[idx])) : -1;
-      count.textContent = got === undefined ? "…" : !got ? (hits.length ? `${idx + 1} of ${hits.length} here` : "None here")
+      count.textContent = got === undefined ? (!o.lacking?.() ? "…" : idx >= 0 ? `${idx + 1} of ${hits.length}…` : "Loading…") : !got ? (hits.length ? `${idx < 0 ? "" : `${idx + 1} of `}${hits.length} here` : "None here")
         : !got.total && !hits.length ? "No results" : `${k >= 0 ? `${got.starts[k] + hits[idx].nth + 1} of ` : ""}${Math.max(got.total, hits.length)}${got.more ? "+" : ""}${k >= 0 ? "" : " found"}`;
-      prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < 2;
+      // (the only one can be gone to while it isn't the one shown)
+      prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < (idx < 0 ? 1 : 2);
       return;
     }
     count.textContent = !query ? "" : target?.exact ? "…" : !hits.length ? "No results" : idx < 0 ? `${total}${capped ? "+" : ""} found` : `${hits[idx].ord + 1} of ${total}${capped ? "+" : ""}`;
-    prevB.disabled = nextB.disabled = hits.length < 2;
+    prevB.disabled = nextB.disabled = hits.length < (idx < 0 ? 1 : 2);
   };
   const unflash = () => { flashEl?.classList.remove("sb-find-flash"); flashEl = null; };
   /** Draw the hits. `go`: the person went to this one (typed, stepped, opened a result), so a turn the Turns view isn't
@@ -390,23 +437,24 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     else { const r = searchThread(t, query, { ...opts, reach: target ?? (how === "keep" && was ? was : undefined) }); hits = r.hits; capped = r.capped; total = r.total; }
     ms = performance.now() - t0;
     threadId = t?.id ?? null;
+    if (go) lost = false;
     askFar(go && !target);
     let scroll = go;
     if (target && hits.length) {
       // (its own field; else, the chat changed since, the same message or tool row; else its entry)
       const g = target, on = (h: Hit) => h.entry === g.entry || h.turn === g.entry;
       const field = (h: Hit) => on(h) && (!g.field || h.field === g.field) && (g.key === undefined || h.key === g.key);
-      const part = (h: Hit) => field(h) && (g.part === undefined || h.part === g.part) && (g.piece === undefined || pieceOf(h) === g.piece);
+      const part = (h: Hit) => field(h) && (g.part === undefined || h.part === g.part) && (g.piece === undefined || pieceOf(h, g.beforeWakes) === g.piece);
       let k = g.last ? hits.findLastIndex(part) : hits.findIndex(part);
       // (never the other side of a steer for an exact one)
       if (k < 0 && (!g.exact || g.piece === undefined || onlyPart(g))) k = g.last ? hits.findLastIndex(field) : hits.findIndex(field);
       if (k < 0 && !g.exact) k = hits.findIndex(on);
-      if (k >= 0) { idx = k; target = null; paint(true, true); return; }
+      if (k >= 0) { idx = k; target = null; lost = false; paint(true, true); return; }
     }
     if (target?.exact && query) {
       // (not there: nothing else is taken for it. It may still come; else that's said, and its entry shown, if it's there)
       idx = -1; owed = 0;
-      if (Date.now() < target.until && o.reading?.()) { paint(false); return; }
+      if ((far?.got === undefined && o.lacking?.()) || (Date.now() < target.until && o.reading?.())) { paint(false); return; }
       const n = o.node(target.entry);
       target = null; lost = true;
       paint(false);
@@ -415,9 +463,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       return;
     }
     if (target && Date.now() > target.until) target = null;
-    // (what was to be shown isn't there: none is, till the person asks for one)
-    if (go) lost = false;
-    if (lost) { idx = -1; paint(false); return; }
+    // (what was to be shown isn't there, or not yet: none is, till the person asks for one)
+    if (lost) { idx = -1; owed = 0; paint(false); return; }
     if (!hits.length) { idx = -1; owed = 0; }
     else if (how === "keep" && was) {
       let k = hits.findIndex((h) => same(h, was));
@@ -432,6 +479,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   };
   const step = (d: number) => {
     target = null; lost = false;
+    // (the whole chat couldn't be searched: once more, as the person asks; or it's on its way)
+    if (far && !far.got && (far.got === null || !hits.length)) ask(far, true);
     const next = !hits.length ? far?.got?.hits.at(d > 0 ? 0 : -1) : idx + d < 0 || idx + d >= hits.length ? beyond(d) : null;
     going++;
     if (next) { void goFar(next, d); return; }
@@ -535,8 +584,8 @@ type ChatField = SearchField | { kind: "title"; field: "title"; text: string; en
 /** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). `part`:
  *  where this browser has the chat; `piece`: which part of a message a steer split (0: the first); `seq`: its event's
  *  number in its host's log, where the host found it. */
-export type ChatHit = { chat: string; title: string; t: number; entry: string; kind: ChatField["kind"]; part?: number; piece?: number; field: ChatField["field"]; key?: string; seq?: number; snippet: { text: string; start: number; end: number }; n: number; more?: true };
-export type OpenHit = { source: string; chat: string; entry: string; part?: number; piece?: number; field: ChatField["field"]; key?: string; seq?: number; query: string; matchCase: boolean; wholeWord: boolean };
+export type ChatHit = Piece & { chat: string; title: string; t: number; entry: string; kind: ChatField["kind"]; part?: number; field: ChatField["field"]; key?: string; seq?: number; snippet: { text: string; start: number; end: number }; n: number; more?: true };
+export type OpenHit = Piece & { source: string; chat: string; entry: string; part?: number; field: ChatField["field"]; key?: string; seq?: number; query: string; matchCase: boolean; wholeWord: boolean };
 /** What a search of one place found. `cut`: the chats with more results than these; `more`: there are more. */
 export type Found = { hits: ChatHit[]; cut: Set<string>; more: boolean };
 
@@ -684,7 +733,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       b.setAttribute("aria-busy", "true");
       // Closing or running another search changes asked. The input can change before its search runs.
       const mine = asked, closeSearch = () => { if (mine === asked && input.value === query) api.close(); };
-      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }, closeSearch); } finally { b.removeAttribute("aria-busy"); }
+      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, beforeWakes: h.beforeWakes, field: h.field, key: h.key, seq: h.seq, query, ...opts }, closeSearch); } finally { b.removeAttribute("aria-busy"); }
     };
     return b;
   };
