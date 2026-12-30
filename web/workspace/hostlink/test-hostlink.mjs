@@ -552,6 +552,7 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
   let r; try { r = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: full }); } catch (e) { r = { threw: e.message }; }
   ok(r?.ok === false && /full/.test(r.message) && devices() === n0, "C8: storage full: refused before pairing, with why, and the host has no new device", r);
+  ok(r?.ok === false && r.message.endsWith("Try pairing in another browser on this device.") && !/clear|delete|erase/i.test(r.message), "C8: another browser is an option when storage is full", r);
   // (a storage that takes the room check, then fails the record's own write: the room left between confirming and saving)
   const failing = (m) => { let writes = 0; return { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } }; };
   // (a NEW pairing whose record can't be written: the host keeps the key, the person is told, and the same link,
@@ -606,13 +607,13 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const why = async (link, s, over = {}) => (await pairFromLink(link, { ...opts, storage: memStorage(), loopback: async () => s, ...over })).message;
   const m = { denied: await why(only, "denied"), prompt: await why(only, "prompt"), unknown: await why(only, undefined), granted: await why(only, "granted") };
   ok(/is blocking this site/.test(m.denied) && /Apps on device/.test(m.denied) && !/couldn't be reached/.test(m.denied), "N-5: the browser says it's denied: blocked, and where to allow it", m.denied);
-  ok([m.prompt, m.unknown].every((x) => /^The host couldn't be reached\. The host may not be running, it may not accept this site, or your browser may not be letting/.test(x) && !/is blocking/.test(x)), "N-6: not denied, or the browser doesn't say: couldn't be reached, and what it may be", m);
-  ok(m.granted === "The host couldn't be reached. The host may not be running, or it may not accept this site.", "N-7: allowed: nothing about the browser, and that the host may refuse this site", m.granted);
+  ok([m.prompt, m.unknown].every((x) => /^The computer couldn't be reached\. Sagebrush may not be running, it may not accept this site, or your browser may not be letting/.test(x) && !/is blocking/.test(x)), "N-6: not denied, or the browser doesn't say: couldn't be reached, and what it may be", m);
+  ok(m.granted === "The computer couldn't be reached. Sagebrush may not be running, or it may not accept this site.", "N-7: allowed: nothing about the browser, and that the host may refuse this site", m.granted);
   const down = async () => { throw new Error("offline"); };
   const b = await why(both, "denied", { token: down });
-  ok(/^The host couldn't be reached: through the relay, .*offline\. Your browser is blocking/.test(b), "N-8: a link with both ways: why the relay failed is still said", b);
+  ok(/^The computer couldn't be reached: through the relay, .*offline\. Your browser is blocking/.test(b), "N-8: a link with both ways: why the relay failed is still said", b);
   const shut = async () => ({ failed: { code: 4403, reason: "origin refused" } });
-  ok((await why(only, "denied", { connect: shut })) === "The host couldn't be reached: origin refused.", "N-9: a socket that did open: no guess about the browser or the host");
+  ok((await why(only, "denied", { connect: shut })) === "The computer couldn't be reached: origin refused.", "N-9: a socket that did open: no guess about the browser or the host");
   const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ ...loop, port: only.port }]));
   const f = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: st, loopback: async () => "denied" });
   const g = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: memStorage(), loopback: async () => "prompt" });
@@ -728,7 +729,8 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const quick = await connectHost(loopWay, { ...opts });
   globalThis.setTimeout = real;
   if ("client" in quick) quick.client.close();
-  ok(ASK_MS >= 60_000 && waits[0] === ASK_MS, "N-24: by default the person has a minute to answer the browser", waits);
+  // (the host runs in this process too: its own timers may come first)
+  ok(ASK_MS >= 60_000 && waits.includes(ASK_MS), "N-24: by default the person has a minute to answer the browser", waits);
   const t1 = Date.now();
   const late2 = await within(connectHost({ ...loopWay, way: { port: dead.port } }, { ...opts, askMs: 700, handshakeMs: 600, WebSocketImpl: slow(500) }), 5000);
   ok(late2.failed?.code === 4408 && Date.now() - t1 >= 1000, "N-25: a socket that opens late still has the handshake's whole limit", { late2, ms: Date.now() - t1 });
@@ -822,11 +824,12 @@ dead.stop(true);
   // (a pairing under way when the sign-out comes: no socket, nothing kept)
   const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
   const m = memStorage();
-  const count = () => H.sessions.list().devices.length, n0 = count();
+  // (by their keys: the browser signed out just before may still be leaving)
+  const hadKeys = H.sessions.list().devices.map((d) => d.key), added = () => H.sessions.list().devices.filter((d) => !hadKeys.includes(d.key)).length;
   const under = pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: m });
   await forgetHosts();
   const r = await under;
-  ok(!r.ok && /Signed out while pairing/.test(r.message) && hostRecords(m).length === 0 && count() === n0, "S: a pairing under way at a sign-out keeps nothing, and the host isn't given the code", r);
+  ok(!r.ok && /Signed out while pairing/.test(r.message) && hostRecords(m).length === 0 && added() === 0, "S: a pairing under way at a sign-out keeps nothing, and the host isn't given the code", r);
   // (a connection whose relay sign-in is waiting when the sign-out comes: its other way in isn't tried either)
   {
     let free; let sockets = 0;
@@ -901,6 +904,14 @@ dead.stop(true);
   ok(/pair it with a new link/.test(no.failed ?? "") && e.ok && codes === 1 && k5 !== k4 && has(H, k5) && !has(H, k4), "removed at the host: told so, and a new link pairs this browser with a new key, once the code is sent whatever is pressed", { no, e, codes });
   const old = H.sessions.hello(k4, { code: H.sessions.newCode().code, kind: "browser" });
   ok(old.reason === "removed", "…while the key it removed stays refused, even with a good code", old);
+  // (its key can't be read here any more: said, with nothing sent; a new link pairs this browser with a new one)
+  {
+    const real = all.get(id), n = H.sessions.list().devices.length, k = await keyOf(id); let cleared = 0;
+    all.set(id, { ...real, get: async () => (cleared ? real.get() : null), clear: async (was) => { cleared++; await real.clear(was ?? undefined); } });
+    const lost = await openHost(hostRecords(m).find((r) => r.id === id), o), kept = cleared;
+    const anew = await pairFromLink(link(H), o), k7 = await keyOf(id);
+    ok(/pair it again/.test(lost.failed ?? "") && kept === 0 && anew.ok && cleared === 1 && k7 !== k && has(H, k7) && H.sessions.list().devices.length === n + 1, "a key that can't be read any more: opening the host says to pair it again and makes no other; a new link pairs with a new key", { lost, anew, cleared });
+  }
   // (a host paired before each had a key of its own: the shared key goes on for the others)
   const shared = memStore(); all.set("", shared);
   const s = await deviceKey(shared), sk = b64u(s.publicRaw), m2 = memStorage(), o2 = { ...o, storage: m2 };

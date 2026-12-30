@@ -359,9 +359,11 @@ try {
   ok("HM-phone-keyboard", tight.box <= 380 && tight.buttons.every(Boolean) && tight.words >= 36 && tight.wide <= 360, "…over a small phone's keyboard too: what it asks, every answer and the message box", tight);
   // (the line of its model, and the room kept for it as a chat opens, take none of that; both are there in a high window)
   const LINE = `(() => { const o = document.querySelector("#agent-opts"), h = () => Math.round(o.getBoundingClientRect().height), was = o.hidden, line = h(); o.hidden = true; document.body.classList.add("line-room"); const room = h(); o.hidden = was; document.body.classList.remove("line-room"); return [line, room]; })()`;
-  const lowLine = await ev(LINE);
+  const hint = () => ev(`document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder`);
+  const lowLine = await ev(LINE), smallHint = await hint();
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
-  const highLine = await ev(LINE);
+  const highLine = await ev(LINE), largeHint = await hint();
+  ok("HM-phone-hint", smallHint === "Message Claude Code on lab box…" && largeHint === smallHint + " Shift+Enter to send", "at 360 × 380 the box keeps the host name and leaves the shortcut for a wider window", [smallHint, largeHint]);
   // (by keyboard alone)
   await ev(`([...document.querySelectorAll("#host-approvals button")].find((b) => b.textContent === "Deny").focus(), true)`); await sleep(500);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
