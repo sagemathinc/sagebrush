@@ -12,9 +12,9 @@ Tools: `sage` (Sage syntax in a persistent session), `python`, `reset`,
 `guide`, the shortcuts `factor`, `number_field` and `newforms`, the runs
 (`run_status`, `run_result`, `run_cancel`, `run_list`, `run_keep`), and the
 person's workspace through their paired Sagebrush page, `workspace_list`
-... `workspace_version` (sagebrush/workspace_tools.py).
+... `workspace_version`.
 
-A `sage` or `python` call is a run (sagebrush/runner.py): the call waits up
+A `sage` or `python` call is a run: the call waits up
 to `wait` seconds (60 by default) and, if the computation hasn't ended,
 returns a ticket, the run's handle, while it keeps running; nothing stops it
 but a `run_deadline` the caller gave or a cancel.  Every result carries
@@ -67,7 +67,7 @@ R.<x> = QQ[], 1/3 is exact); variables persist between calls. Call `guide`
 for what is implemented, and for Magma, MATLAB, R, LaTeX and sharing. Class
 groups and unit groups use the Riemann hypothesis for the number field's
 L-functions, proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/;
-without it: proof=True, unconditional=True.
+without it, in the `sage` tool: K.class_group(proof=True, unconditional=True).
 
 The workspace_* tools act in the person's Sagebrush workspace (their
 notebooks, boards and files) through a page of theirs paired with this
@@ -121,13 +121,14 @@ units, unit_group and regulator.
 inverse, charpoly, kernel, right_kernel, solve_right, solve_left,
 hermite_form, smith_form, elementary_divisors, LLL; vector([...]).
 
-**Polynomial systems and finite fields:** R.<x,y,z> = QQ[] or GF(7)[];
-I = ideal(f, g); I.groebner_basis(), I.vector_space_dimension(),
-I.variety(AA), I.elimination_ideal([y]); GF(7), k.<a> = GF(2^8).
+**Polynomial systems and finite fields:** R.<x,y> = QQ[] (or GF(7)[]);
+I = ideal(x^2 + y^2 - 5, x*y - 2); I.groebner_basis(), I.dimension(),
+I.elimination_ideal([y]), and with finitely many solutions (dimension 0)
+I.vector_space_dimension(), I.variety(AA); GF(7), k.<a> = GF(2^8).
 
 **Permutation groups:** G = PermutationGroup(['(1,2,3)(4,5)', '(3,4)']),
 SymmetricGroup(n); G.order(), G.is_abelian(), G.is_solvable(), G.center(),
-G.conjugacy_classes(), G.derived_subgroup(), G.stabilizer(p), G.orbits(),
+G.conjugacy_classes(), G.commutator(), G.stabilizer(p), G.orbits(),
 G.is_isomorphic(H).
 
 **Modular forms:** ModularSymbols(N, k, sign), CuspForms(N, k),
@@ -337,7 +338,7 @@ TOOLS = [
     {
         "name": "number_field",
         "description": "Invariants of the number field Q[x]/(f): degree, signature, discriminant, integral basis, class group, class number, regulator, unit rank and torsion. "
-        "The class group and regulator are proven by default, with the Riemann hypothesis for the field's L-functions (the answer says where its proof is, and the way without it). Each invariant reports certified and assumes.",
+        "The class group and regulator are proven by default, with the Riemann hypothesis for the field's L-functions (the answer says where its proof is, and which method of the `sage` tool does without it). Each invariant reports certified and assumes.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -717,7 +718,7 @@ def _number_field_data(coeffs, proof=True):
         # (the whole result's status, from the same assumptions as the
         # structured status: never more than the data, Codex review of #14319)
         "status: %s" % _status(assumes),
-    ] + (["ERH: " + ERH_NOTE] if len(unproven(assumes)) < len(assumes) else []) + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
+    ] + (["ERH: " + ERH_NOTE, "without it, in the `sage` tool: K.<a> = NumberField(%s); K.class_number(proof=True, unconditional=True), and the same for class_group, units, unit_group and regulator" % K.polynomial()] if len(unproven(assumes)) < len(assumes) else []) + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
     return {"result": res, "text": text, "status": _status(assumes), "assumes": assumes}
 
 

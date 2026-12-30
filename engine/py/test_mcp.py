@@ -306,10 +306,12 @@ def structured():
     assert r["class_group"]["certified"] and r["class_group"]["assumes"] == ["GRH"] and r["regulator"]["assumes"] == r["class_group"]["assumes"], r
     assert r["discriminant"]["certified"] and sc["status"] == "proven (ERH)" and sc["assumes"] == ["GRH"], sc
     assert r["not_certified_because"] is None and sc["text"].count("(proven (ERH))") == 2, sc
-    # (what it uses, where the proof is, the way without it: in one line, and no file of ours)
-    assert [l for l in sc["text"].split("\n") if l.startswith("ERH: ")] == [
-        "ERH: uses the Riemann hypothesis for the number field's L-functions, proven at "
-        "https://www.math.uwaterloo.ca/~mrubinst/openai_erh/; without it: proof=True, unconditional=True"], sc["text"]
+    # (what it uses, where the proof is, and what to write in the `sage` tool to do without it; no file of ours)
+    said = sc["text"].split("\n")[-2:]
+    assert said[0] == "ERH: uses the Riemann hypothesis for the number field's L-functions, proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/", said
+    way = "K.<a> = NumberField(%s); K.class_number(proof=True, unconditional=True)" % r["polynomial"]
+    assert said[1] == "without it, in the `sage` tool: " + way + ", and the same for class_group, units, unit_group and regulator", said
+    assert call("sage", {"code": way})["result"] == str(r["class_group"]["value"]["order"]), way
     assert "lib/" not in sc["text"], sc["text"]
     # proof=false on a quadratic field: the quadratic algorithms without their
     # certificate, labelled by the same data (the estimate in assumes)
@@ -632,19 +634,24 @@ def words():
         if os.path.exists(os.path.join(here, f)):  # (not where a wheel is tested on its own)
             assert line in open(os.path.join(here, f), encoding="utf-8").read().split("\n"), f
     for said in (m.__doc__, m.INSTRUCTIONS, m.GUIDE, json.dumps(m.TOOLS)):
-        assert "lib/_" not in said, said[:200]
+        named = [w for w in re.findall(r"[\w/.-]+\.(?:py|rs|ts|mjs)\b", said) if w != "FILE.py"]
+        assert "lib/_" not in said and not named, (named, said[:200])
+    for f in ("NumberField_absolute.units", "NumberField_absolute.class_group"):
+        found = m.search_docs(f, limit=1, full=True)
+        assert f in found and not re.search(r"\w\.(?:py|rs|ts)\b", found), found
     for name in ("--magma", "--matlab", "--r ", "sagebrush latex", "PermutationGroup", "File > Share", "mpmath", "unconditional=True"):
         assert name in m.GUIDE, name
-    # what the guide names is there
+    # what the guide names is there, and its polynomial system has finitely many solutions
+    assert "R.<x,y> = QQ[] (or GF(7)[]);\nI = ideal(x^2 + y^2 - 5, x*y - 2);" in m.GUIDE
     ns = {}
     exec("from sagebrush.sage import *", ns)
     from sagebrush.preparse import preparse
     for code, out in (
         ("G = PermutationGroup(['(1,2,3)(4,5)', '(3,4)']); (G.order(), G.is_abelian(), G.is_solvable(), G.center().order(), "
-         "len(G.conjugacy_classes()), G.derived_subgroup().order(), G.stabilizer(1).order(), G.orbits(), G.is_isomorphic(SymmetricGroup(5)))",
+         "len(G.conjugacy_classes()), G.commutator().order(), G.stabilizer(1).order(), G.orbits(), G.is_isomorphic(SymmetricGroup(5)))",
          "(120, False, False, 1, 7, 60, 24, ((1, 2, 3, 4, 5),), True)"),
-        ("R.<x,y> = QQ[]; I = ideal(x^2 + y^2 - 5, x*y - 2); (I.groebner_basis(), I.vector_space_dimension(), len(I.variety(AA)), I.elimination_ideal([y]).gens())",
-         "([y^3 + 2*x - 5*y, x^2 + y^2 - 5, x*y - 2], 4, 4, [x^4 - 5*x^2 + 4])"),
+        ("R.<x,y> = QQ[]; I = ideal(x^2 + y^2 - 5, x*y - 2); (I.groebner_basis(), I.dimension(), I.vector_space_dimension(), len(I.variety(AA)), I.elimination_ideal([y]).gens())",
+         "([y^3 + 2*x - 5*y, x^2 + y^2 - 5, x*y - 2], 0, 4, 4, [x^4 - 5*x^2 + 4])"),
         ("k.<a> = GF(2^8); (a^255, GF(7)(3)^-1)", "(1, 5)"),
         ("N(pi, digits=50)", "3.1415926535897932384626433832795028841971693993751"),
         ("x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 + 23); (K.class_group(proof=True, unconditional=True).order(), K.class_number(proof=True, unconditional=True), "

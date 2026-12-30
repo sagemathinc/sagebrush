@@ -1422,7 +1422,7 @@ class NumberField_absolute(_ParentMethods):
         Sage, the generator is determined only up to sign and inversion.
         Other fields get a basis whose index is proven to be 1: its
         regulator, enclosed by interval arithmetic, is less than twice the
-        field's (lib/_sage_nf_classgroup.py, _general_units). It is reduced
+        field's. It is reduced
         in log space and may differ from Sage's by a change of basis of
         determinant +-1. Fields with large regulators (thousands) may be
         refused.
@@ -1689,7 +1689,7 @@ class NumberField_absolute(_ParentMethods):
         default poly.work places no bound on the work for these proofs.
 
         With proof=True and unconditional=True the independent certificate
-        (engine/classgroup/src/nf/proof.rs, sagebrush.nf.bnf_certify) shows
+        (sagebrush.nf.bnf_certify) shows
         three things:
           * the prime ideals of norm at most M, the smaller of Minkowski's
             bound and Zimmert's (Invent. Math. 62 (1981), Satz 2), lie in

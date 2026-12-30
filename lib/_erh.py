@@ -31,10 +31,10 @@ from the following separate results (natural logarithms).
 
 import re
 
-# (what an answer says of a result whose only assumption is GRH: what it uses, where the proof is, the way without it)
+# (what an answer says of a result whose only assumption is GRH: what it uses, and where the proof is)
 ERH_NOTE = (
     "uses the Riemann hypothesis for the number field's L-functions, proven at "
-    "%s; without it: proof=True, unconditional=True" % "https://www.math.uwaterloo.ca/~mrubinst/openai_erh/"
+    "https://www.math.uwaterloo.ca/~mrubinst/openai_erh/"
 )
 
 PROVEN_HYPOTHESES = frozenset({"GRH"})
