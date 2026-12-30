@@ -1104,7 +1104,7 @@
   #home-open button { font: inherit; border: 0; background: none; padding: 2px 0; color: light-dark(#4a6b49, #96b495); cursor: pointer; overflow-wrap: anywhere; text-align: left; } #home-open button:hover { text-decoration: underline; }
   /* (one mode: a file from the sidebar in the main area, where the chat was, at full width; the sidebar as it is) */
   body.file-main main, body.file-main #sep-pane { display: none !important; }
-  body.file-main.has-artifact #artifacts { flex: 1 1 auto; width: auto !important; border-left: 0; }
+  body.file-main.has-artifact #artifacts { flex: 1 1 auto; min-width: 0; width: auto !important; border-left: 0; }
   #pane-side { display: none; }
   body.file-main.side-hidden #pane-side, body.file-main.side-collapsed #pane-side { display: inline-grid; }
   /* (Home with no file open has no pane header, and file mode hides the top bar: its own corner button, shown whenever
