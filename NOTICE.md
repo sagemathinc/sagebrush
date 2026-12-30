@@ -780,6 +780,31 @@ The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
 
+The 58 continuous distributions in `lib/_scipy_laws.py` (`alpha`, `burr`,
+`laplace`, `pareto`, `triang` and the others named there) are adapted from
+SciPy 1.18.1's `scipy/stats/_continuous_distns.py` (by Travis Oliphant
+2002-2011 with contributions from SciPy Developers 2004-2011), class by class;
+many of their tails, quantiles and draws are Sagebrush's own, marked so there.
+`lib/_scipy_laws_fit.py` has the `fit` methods of seven of them from the same
+file, with `_check_fit_input_parameters`, and `_get_fixed_fit_value` from
+`_distn_infrastructure.py`. The R law's draws follow `legacy_beta` in NumPy's
+`numpy/random/src/legacy/legacy-distributions.c` (BSD 3-Clause, NumPy's
+license above).
+
+The 24 in `lib/_scipy_laws_more.py` (`argus`, `invgauss`, `nct`, `vonmises`
+and the others named there) follow the same file in their shapes, checks,
+supports, moments' formulas and draws; their densities, tails and quantiles are
+Sagebrush's own. `lib/_scipy_laws_more_fit.py` has the `fit` methods of four of
+them from that file. The draws of the inverse Gaussian, von Mises, beta and
+noncentral F numbers there follow NumPy's `legacy-distributions.c`.
+
+The 15 discrete ones in `lib/_scipy_laws_discrete.py` (`bernoulli`, `zipf`,
+`skellam` and the others named there) follow SciPy 1.18.1's
+`scipy/stats/_discrete_distns.py` in their shapes, checks, supports, moments'
+formulas and draws; their probabilities, tails and quantiles are Sagebrush's
+own. The draws of the geometric, logarithmic, Zipf, beta and negative binomial
+numbers there follow NumPy's `legacy-distributions.c`.
+
 `lib/scipy/_lsq.py` follows SciPy 1.18.1's dense least-squares driver,
 losses and trust-region reflective algorithm (`scipy/optimize/_lsq`).
 `lib/scipy/_minpack.py` follows its `_root.py` and `_minpack_py.py`
@@ -2300,6 +2325,8 @@ frames: nothing.
 
 glm: nothing.
 
+graphcore: nothing.
+
 hazards: nothing.
 
 hulls: nothing.
@@ -2485,7 +2512,10 @@ repeated: nothing.
 
 resample: nothing.
 
-resistant: nothing.
+resistant:
+- `engine/algo-resistant-base-stats`: The slopes of `pchip`, `makima` and `spline` (`src/fill.rs`, `derivatives` and `pchip_end`) are adapted from SciPy 1.18.1's
+  `scipy/interpolate/_cubic.py` (BSD 3-Clause), rewritten in Rust: see the section SciPy, and
+  engine/algo-resistant-base-stats/LICENSE-SCIPY.txt.
 
 risks: nothing.
 

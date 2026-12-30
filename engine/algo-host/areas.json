@@ -131,5 +131,6 @@
  "quality": "control charts, small statistics",
  "latent": "latent variables",
  "survey": "survey statistics",
- "spatial": "spatial statistics"
+ "spatial": "spatial statistics",
+ "graphcore": "operations on graphs"
 }

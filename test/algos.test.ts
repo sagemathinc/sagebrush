@@ -18,11 +18,11 @@ const { requestCtrlC } = require(DIST + "/src/runtime/interrupt.js");
 c.R.importModule("sys").path.push(c.libDir());
 
 // (`polled` is called at every callback of a kernel, whichever test made its instance)
-let polled = () => {};
+let polled: (...a: number[]) => void = () => {};
 const S = require(DIST + "/src/runtime/skltree.js"), algoInstance = S.algoInstance;
 const made: WebAssembly.Instance[] = [];
 S.algoInstance = (of: any, host: any, beside: bigint) => {
-  const inst = algoInstance(of, (...a: number[]) => (polled(), host(...a)), beside);
+  const inst = algoInstance(of, (...a: number[]) => (polled(...a), host(...a)), beside);
   made.push(inst);
   return inst;
 };
@@ -380,6 +380,80 @@ raises(KeyboardInterrupt, lambda: hierarchy.linkage(X, "ward"))
 X = np.random.default_rng(0).normal(size=(300, 2))
 assert hierarchy.linkage(X, "ward").shape == (299, 4)
 `);
+});
+
+test("Stop in an engine crate below a kernel: KeyboardInterrupt, and a failure stays a SystemError; the next call is right", () => {
+  // (the first to ask is the loop over the zeros of Ai, by sagebrush_interrupt::check, before it asks for itself: the crate says that it stops,
+  // the last number of a poll, and traps)
+  const zeros = `
+from scipy.special import ai_zeros
+def right():
+    a, ap, ai, aip = ai_zeros(200)
+    assert abs(a[0] + 2.338107410459767) < 1e-14 and len(a) == 200 and (np.diff(a) < 0).all()
+right()
+`;
+  let polls = -1, said = 0;
+  c.R.importModule("sys").stop_at_once = Obj.builtin(() => ((polls = 0), null), "stop_at_once");
+  polled = (op, _i, _l, _r, _o, _c, extra) => {
+    if (op !== 0) return;
+    if (extra === 1) said++;
+    else if (polls >= 0 && ++polls === 1) requestCtrlC();
+  };
+  try {
+    run(zeros + `
+import sys
+sys.stop_at_once()
+raises(KeyboardInterrupt, lambda: ai_zeros(100000))
+right()
+right()
+`);
+  } finally {
+    polled = () => {};
+  }
+  assert.equal(said, 1);
+  // (a trap that nobody announced)
+  let fails = true;
+  polled = () => {
+    if (!fails) return;
+    fails = false;
+    throw new WebAssembly.RuntimeError("unreachable");
+  };
+  try {
+    run(zeros.replace(/\nright\(\)\n$/, "\n") + `
+assert "the kernel failed: unreachable" in raises(SystemError, lambda: ai_zeros(100))
+right()
+`);
+    assert.equal(fails, false);
+  } finally {
+    polled = () => {};
+  }
+});
+
+test("Stop that a kernel hears through the crate's flag and returns from: its instance is used again, without that Stop", () => {
+  // (exact linear programs ask for themselves and then by sagebrush_interrupt::requested: the request comes between the two)
+  let polls = -1, said = 0;
+  c.R.importModule("sys").stop_at_second = Obj.builtin(() => ((polls = 0), null), "stop_at_second");
+  polled = (op, _i, _l, _r, _o, _c, extra) => {
+    if (op !== 0) return;
+    if (extra === 1) said++;
+    else if (polls >= 0 && ++polls === 2) requestCtrlC();
+  };
+  try {
+    const right = `
+from _packs import certify_certify as K
+import sys
+p = K.Program([1, 1], [[1, 2], [3, 1]], [4, 6], None, [0, 0])
+def right():
+    assert [str(x) for x in K.solve(p).x] == ["8/5", "6/5"]
+right()
+`;
+    run(right + "sys.stop_at_second()\nraises(KeyboardInterrupt, right)");
+    const before = made.length;
+    run(right);
+    assert.deepEqual([said, made.length], [0, before]);
+  } finally {
+    polled = () => {};
+  }
 });
 
 test("Stop answers within a second on inputs above the kernels' former size caps, whenever it is asked", () => {

@@ -1,0 +1,142 @@
+{
+ "lib/_scipy_laws_more.py :: _drop :: i = np.maximum(np.sum(np.cumprod(inside, axis=1), axis=1) - 1, 0) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _log1p_square :: return np.where(t > 1e8, 2 * np.log(np.maximum(t, 1.)), np.log1p(np.minimum(t, 1e8) ** 2)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _log_mills :: big = np.maximum(z, 4.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _log_ndtr :: low = np.maximum(z, -4.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _log_ndtr :: return np.where(z < -4, _log_phi(z) + _log_mills(np.maximum(-z, 4.)), near) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _solve :: done |= (step <= 1e-9 * np.maximum(np.abs(t), 1e-3) * ((ok & near) | same)) | (hi - lo <= 1e-15 * np.abs(t)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _stirling :: big = np.maximum(a, 10.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _tilted :: _log_ndtr(np.maximum(z - k, 0.)) + k * (k / 2 - z)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: _tilted :: return np.where(z < k, _log_phi(z) + _log_mills(np.maximum(k - z, 0.)), #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: cosine_gen._ppf :: step = (self._gap(t) - 2 * np.pi * low) / np.maximum(2 * np.sin(t / 2) ** 2, 1e-300) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._cdf :: up = np.maximum(x, -beta) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._cdf :: y = np.maximum(-beta - x, 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._logcdf :: return np.where(x > -beta, np.log1p(-self._sf(np.maximum(x, -beta), beta, m)), #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._logcdf :: y = np.maximum(-beta - x, 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._logpdf :: y = np.maximum(-beta - x, 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._ppf :: w = _sc.ndtr(-beta) + np.maximum(q * (C + G) - C, 0.) / _SQRT_2PI #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: crystalball_gen._sf :: y = np.maximum(-beta - x, 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: genexpon_gen._root :: x = np.maximum(x - step, 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: genhyperbolic_gen._logpdf :: edge = np.where(p < 0, (1 + np.minimum(p, 0.)) * np.log(2) - _sc.gammaln(np.maximum(-p, 1e-300)), np.nan) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: geninvgauss_gen._draw :: u = umax * rs.uniform(size=k) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: geninvgauss_gen._draw :: umax = np.exp(0.5 * self._quasi(m, p, b)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: geninvgauss_gen._draw :: umax, shift = 1., m #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: geninvgauss_gen._draw :: v = vmin + (vmax - vmin) * rs.uniform(size=k) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: geninvgauss_gen._draw :: vmax = (root2 - m) * np.exp(0.5 * (self._quasi(root2, p, b) - lm)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: geninvgauss_gen._draw :: vmin, vmax = 0., xplus * np.exp(0.5 * self._quasi(xplus, p, b)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: irwinhall_gen.fit :: raise NotImplementedError(\"The generic `fit` implementation is unreliable for this distribution, and no custom \" #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: pearson3_gen._tail :: y = np.maximum(A * (1 + x * s / 2), 0.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ },
+ "lib/_scipy_laws_more.py :: pearson3_gen.fit :: raise NotImplementedError(\"Fit `method='MM'` is not available for the Pearson3 distribution. Please try the default \" #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant, a bound inside a formula or an iteration's bracket of a distribution; no resource refusal"
+ }
+}

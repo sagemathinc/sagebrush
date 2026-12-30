@@ -21,6 +21,7 @@ dependencies = [
 name = "algohost"
 version = "0.1.0"
 dependencies = [
+ "sagebrush-interrupt",
  "sagebrush-wasmheap",
 ]
 
@@ -1344,6 +1345,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-graphcore"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-graphcore-graph-core",
+]
+
+[[package]]
+name = "sagebrush-algos-graphcore-graph-core"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-hazards"
 version = "0.1.0"
 dependencies = [
@@ -1538,6 +1551,15 @@ name = "sagebrush-algos-linmod"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-linmod-constrained-ls",
+]
+
+[[package]]
+name = "sagebrush-algos-linmod-constrained-ls"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+ "sagebrush-nd",
 ]
 
 [[package]]
@@ -2145,7 +2167,12 @@ name = "sagebrush-algos-resistant"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-resistant-base-stats",
 ]
+
+[[package]]
+name = "sagebrush-algos-resistant-base-stats"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-risks"

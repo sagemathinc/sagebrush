@@ -187,6 +187,11 @@ pub fn entry(table: &[Kernel], op: u32, kernel: u32) -> i32 {
         put(0, Array::U8(k.what.as_bytes().to_vec()));
         return 0;
     }
+    // (the engine's crates below a kernel ask by sagebrush_interrupt::check)
+    sagebrush_interrupt::begin_in_module(|stopping| {
+        let said = host(POLL, &[], 0, &mut [], if stopping { 1.0 } else { 2.0 });
+        (said >= 0.0).then_some(said as u32)
+    });
     let mut call = Call { numbers, results: 0, shapes: Vec::new() };
     match (k.run)(&mut call) {
         Ok(()) => {
@@ -282,7 +287,8 @@ extern "C" {
     fn algo_host(op: u32, input: *const f64, input_len: u32, rows: u32, output: *mut f64, output_len: u32, extra: f64) -> f64;
 }
 
-// what algo_host is asked for (from CALLBACK on: a function of the caller's)
+// what algo_host is asked for (from CALLBACK on: a function of the caller's); POLL with `extra` = 1: the kernel stops now, by a
+// trap; with 2, whether to stop (-1) or else the host's clock, in microseconds modulo 2^30
 const POLL: u32 = 0;
 const UNIFORM: u32 = 1;
 const BELOW: u32 = 2;
