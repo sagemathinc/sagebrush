@@ -30,6 +30,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(q) {
   if (!b?.messages) return new Response("{}", { status: 404 });
   const said = b.messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text ?? "").join("")));
   asked.push(said);
+  for (const gate = /^do:(gate-\w+)/.exec(said.at(-1) ?? "")?.[1]; gate && !existsSync(join(home, gate));) await sleep(25);
   if (existsSync(process.env.STUB_DOWN)) return Response.json({ error: { message: "busy" } }, { status: 503 });
   if (said.some((s) => /(^|\n(> )?)poison\b/.test(s))) return Response.json({ error: { code: 403, message: "flagged: violence", metadata: { provider_name: "X" } } }, { status: 403 });
   const fruit = said.flatMap((s) => /remember (\w+)/.exec(s)?.[1] ?? []).at(-1) ?? "unknown";
@@ -130,6 +131,41 @@ for (const agent of ["claude", "codex", "open"]) {
   });
 }
 
+for (const agent of ["claude", "codex", "open"]) await part(`${agent}: pressed while the next message runs, and others wait`, async () => {
+  const C = open(`behind-${agent}`), c = make(C, agent), gate = (x) => writeFileSync(join(home, `gate-${agent}${x}`), ""), runs = () => until(() => C.isRunning(c), 5000), row = () => its(C, c);
+  await turn(C, c, "remember pear"); const good = evs(C, c).findLast((e) => e.params.turn_id).params.turn_id;
+  await turn(C, c, "poison one"); const s = row().stopped, at = s.back.at;
+  say(C, c, `do:gate-${agent}1`); await runs(); say(C, c, "what fruit"); say(C, c, "is it raining");
+  ok(row().running && row().queued === 2 && !row().stopped && JSON.stringify(row().refused) === JSON.stringify({ turn: s.turn, back: { turn: good, at } }), "the list says that the agent can go back, though a turn runs", row());
+  ok(await C.backTo(c, "another") === false && await C.backTo(c, s.turn) === "soon" && await C.backTo(c, s.turn) === "soon" && row().refused.soon === true && !evs(C, c, "chat.back").length, "pressed: it says that it will once that turn has ended, and nothing is cut off", row());
+  const k = ends(C, c).length; gate(1);
+  await until(() => ends(C, c).length >= k + 2 && !C.isRunning(c) && !row().queued, 20_000);
+  const all = evs(C, c), back = all.findIndex((e) => e.method === "chat.back"), next = all.findIndex((e) => e.method === "chat.receipt" && e.params.state === "started" && all.find((x) => x.method === "chat.message" && x.params.id === e.params.id)?.params.text === "what fruit");
+  ok(ends(C, c)[k].kind === "filter" && back > 0 && next > back && all[back].params.to === good && evs(C, c, "chat.back").length === 1, "that turn is refused as well: the agent goes back once, before it's given what waits", [back, next, ends(C, c)]);
+  ok(ends(C, c).slice(k + 1).every((e) => e.outcome === "completed") && evs(C, c).some((e) => e.params.event?.type === "text_delta" && /pear/.test(e.params.event.text)) && !row().refused && !row().stopped, "…which is answered, with what it knew before the refusal", [ends(C, c), C.said]);
+  await turn(C, c, "remember fig");
+  // (it can't go back after all: said, and what waits is given to it all the same)
+  await turn(C, c, "poison two"); const s2 = row().stopped, n0 = evs(C, c, "chat.notice").length, d = agent === "open" ? C.openModels : C[agent], real = d.back;
+  say(C, c, `do:gate-${agent}2`); await runs(); say(C, c, "is it raining"); await C.backTo(c, s2.turn);
+  d.back = async () => { throw new Error("no such place"); }; const k2 = ends(C, c).length; gate(2);
+  await until(() => ends(C, c).length >= k2 + 2 && !C.isRunning(c), 20_000); d.back = real;
+  ok(evs(C, c, "chat.notice").slice(n0).some((e) => /^The agent didn't go back: no such place/.test(e.params.text)) && ends(C, c).length === k2 + 2 && !row().queued && row().stopped?.back?.turn === s2.back.turn, "it can't go back: the chat says so, what waited is given to it, and it can be pressed again", [evs(C, c, "chat.notice").slice(n0), row()]);
+  // (cleared, or stopped by the person, while it's to go back)
+  say(C, c, `do:gate-${agent}3`); await runs(); const s3 = row().refused; await C.backTo(c, s3.turn); C.interrupt(c);
+  await until(() => evs(C, c, "chat.back").length === 2 && !C.isRunning(c), 20_000);
+  ok(evs(C, c, "chat.back").length === 2 && await knows(C, c) === "fig", "the turn that ran is stopped by the person: it goes back then", [evs(C, c, "chat.back"), C.said]);
+  await turn(C, c, "poison three"); say(C, c, `do:gate-${agent}4`); await runs(); await C.backTo(c, row().refused.turn); await C.clear(c, true);
+  ok(!row().refused && evs(C, c, "chat.back").length === 2 && await knows(C, c) !== "fig", "cleared meanwhile: there's nothing to go back to any more", row());
+  if (agent === "claude") {
+    // (that turn ends well after all)
+    await turn(C, c, "remember plum"); await turn(C, c, "poison four"); const f = join(C.folder, "acc-one"), files = [...new Bun.Glob("**/*.jsonl").scanSync(f)].map((x) => join(f, x)).filter((x) => readFileSync(x, "utf8").includes('{"poison":true}'));
+    for (const x of files) writeFileSync(x, readFileSync(x, "utf8").replaceAll('{"poison":true}\n', ""));
+    say(C, c, `do:gate-${agent}5`); await runs(); const r = await C.backTo(c, row().refused.turn), k5 = ends(C, c).length; say(C, c, "what fruit"); gate(5);
+    await until(() => ends(C, c).length >= k5 + 2 && !C.isRunning(c), 20_000);
+    ok(files.length > 0 && r === "soon" && ends(C, c)[k5].outcome === "completed" && evs(C, c, "chat.back").length === 2 && !row().refused, "that turn ends well: nothing is refused any more, so the agent stays where it is", [files, r, ends(C, c).slice(k5), row()]);
+  }
+  C.stopAll();
+});
 await part("never beyond a Clear, nor to another agent's place", async () => {
   const C = open("clear"), c = make(C, "claude"), x = make(C, "codex");
   await turn(C, c, "remember pear"); await C.clear(c); await turn(C, c, "poison one");

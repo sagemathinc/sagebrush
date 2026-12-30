@@ -97,9 +97,11 @@
 //                                                             agent asked to go on. turn: that stopped one, as the person
 //                                                             saw it; again: with the messages it had; false: it's no
 //                                                             longer so)
-//   chat.back {conversation, turn}                          -> {back}   (one whose `stopped` has `back`: its agent's context
-//                                                             is that of the end of that earlier turn again. turn, false:
-//                                                             as chat.afresh)
+//   chat.back {conversation, turn}                          -> {back, soon?}   (one whose `stopped`, or `refused`, has `back`:
+//                                                             its agent's context is that of the end of that earlier turn
+//                                                             again. turn, false: as chat.afresh. soon: once the turn that
+//                                                             runs has ended, before the next message is given; it doesn't
+//                                                             if that one ends well)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
@@ -382,7 +384,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     },
     handler: async (p) => {
       known(p.conversation);
-      try { return { back: await chats.backTo(p.conversation, p.turn) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
+      try { return (await chats.backTo(p.conversation, p.turn).then((r) => (r === "soon" ? { back: true, soon: true } : { back: r }))); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
   });
   t.register({
