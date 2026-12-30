@@ -221,6 +221,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     if (!m) return;
     const marked = !!m.whose && !m.whose.startsWith("?");
     const now = !st.signedIn ? undefined : st.mark ?? `?${st.who ?? ""}`;
+    // (it was asked how much is used before it was known whose it is: that's who it was, or nobody)
+    const last = limitsLast.get(placeOf(s));
+    if (last && last.whose === undefined) last.whose = now ?? "";
     const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
     if (!other && (now === undefined || now === m.whose)) return;
     if (other) another(placeOf(s));

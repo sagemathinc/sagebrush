@@ -16,6 +16,9 @@ import { VerbTable } from "../src/verbs.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
+// (a key or another service in whoever runs this: the host then goes by none of what a sign-in's use is, agents/programs.ts)
+for (const k of Object.keys(process.env)) if (/^(ANTHROPIC_|CLAUDE_CODE_(USE_|OAUTH_TOKEN))/.test(k)) delete process.env[k];
+
 const { ok, done } = check("accounts");
 // (a step that never comes back ends the program with nothing left to do: that's a failure, not a pass)
 process.exitCode = 1;
@@ -644,6 +647,19 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   writeFileSync(join(d, "silent"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo '2.1.354 (Claude Code)'; exit 0; }\nexec sleep 60\n", { mode: 0o755 });
   const t0 = clock(); ok(await agentPrograms({ dir: d, log: () => {}, which: () => join(d, "silent"), platform: "none-none", limitsMs: 300 }).limitsAsync() === null && clock() - t0 < 20_000, "a program that never answers is ended, and says nothing");
   ok(await agentPrograms({ dir: d, log: () => {}, which: () => "/bin/false", platform: "none-none" }).limitsAsync() === null, "a program that can't say: null");
+}
+
+// ---- as the host starts for the first time: whose each is isn't known yet as it's asked, and learning that is no change
+for (const marked of [true, false]) {
+  const d = join(home, `cold-${marked}`), id = (e) => basename(e.CLAUDE_CONFIG_DIR), tick = () => new Promise((r) => setTimeout(r, 30)); mkdirSync(d); for (const x of ["one", "two"]) mkdirSync(join(d, x));
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: ["one", "two"].map((x) => ({ id: x, agent: "claude", configDir: join(d, x) })) });
+  const asks = [], off = new Set(), programs = { find: () => ({ how: "path" }), findAsync: async () => ({ how: "path" }), signInCommand: () => ["x"], signOutAsync: async (k, e) => { off.add(id(e)); return true; },
+    statusAsync: async (k, e) => (off.has(id(e)) ? { signedIn: false } : { signedIn: true, who: id(e), ...(marked ? { mark: `mark-${id(e)}` } : {}) }), limitsAsync: async (e) => { asks.push(id(e)); return { seven_day: { utilization: 20, resets_at: new Date(Date.now() + 86_400_000).toISOString() } }; } };
+  const A = accountChoice(d, () => {}, { programs }); await tick(); const at = asks.length;
+  for (let i = 0; i < 3; i++) { await A.refresh("claude", "one"); await tick(); }
+  ok(at === 2 && asks.length === 2, `a first start, ${marked ? "each account by its mark" : "no marks"}: each is asked once, and the same one signed in again right after isn't`, asks);
+  await A.signOut("claude", "one"); off.delete("one"); await A.refresh("claude", "one"); await tick();
+  ok(asks.length === 2, "…nor signed out and in again", asks);
 }
 
 // ---- a question about a sign-in that's another one by the time it's answered; and one that waited till there's nobody to ask

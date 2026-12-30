@@ -80,7 +80,7 @@ minute, so a host killed outright loses little of it; the last one counts, never
   room, to one whose week has 3 times as much to lose, or 1.2 times once it was idle for an hour, and never while
   something its agent began still runs, nor when its sign-in was chosen as it was made. The chat says when it moved, and
   why; a chat made into a file leaves that line out. How much each Claude subscription is used is asked of Claude Code,
-  without a turn (its `get_usage`, an experimental question of Anthropic's SDK that may change; any other answer is "not
+  without a turn (in half a second as measured; one that takes 30 is ended. It's its `get_usage`, an experimental question of Anthropic's SDK that may change; any other answer is "not
   known"): as the host starts, after a sign-in, every 10 minutes while agents work, and hourly that day; never the same
   account twice within 10 minutes. `{ask: false}` turns that off, and the host goes by what turns report.
   The two are kept in subscriptions.json.
