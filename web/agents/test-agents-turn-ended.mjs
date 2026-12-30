@@ -169,6 +169,8 @@ await rig("agents-turn-ended", async (K) => {
     await DOWN.space(null, more); await say(H1, id, "Another"); await sleep(300); await UP.space();
     const folded = await seen(`/^Show all/.test(${focus})`, 2000); await DOWN.space(null, more); await UP.space();
     ok(folded && await seen(`${focus} === "Show less"`, 2000), "TP-focus: another turn meanwhile leaves the keyboard where it is", await P.ev(focus));
+    // (what follows is looked at in the chat that was shown before)
+    await shown(docs);
   }
   // ---- a host that isn't connected; the person's own Stop
   await say(H2, far, "do:network Fetch them"); ok(await seen(`${mark(far)} === "Stopped: couldn't reach the provider"`), "TE-kinds: another reason, in its words", await P.ev(mark(far)));
