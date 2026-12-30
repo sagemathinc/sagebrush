@@ -6,6 +6,7 @@ import * as SP from "./strpos";
 import * as SU from "./str-unicode";
 import { T, PyBytes, PyByteArray, PyDict, StrLayout, raise, raiseExc, typeName, tuple, objectType, callObj, dictSet, isinstance, sig, lookupType, typeOf, getattr } from "./object";
 import * as Shape from "./re-shape";
+import { JS_ENGINE } from "./js-engine";
 import * as O from "./ops";
 import * as Ty from "./types";
 import { asciiValue, repr, str } from "./format";
@@ -670,7 +671,7 @@ export class PyPattern {
     }
     const t = j === 0 ? s : s.slice(j);
     rx.lastIndex = i - j;
-    const m = rx.exec(t);
+    const m = ran(rx, t);
     if (m === null) return null;
     if (j === 0) return midPair(s, m.index + m[0].length) ? null : m;
     // (the match on s: its indices shifted back by where the slice starts)
@@ -720,7 +721,7 @@ export class PyPattern {
     const s = e < s0.length ? s0.slice(0, e) : s0;
     const rx = kind === "search" ? this.rx : kind === "match" ? this.sticky : this.full;
     rx.lastIndex = p;
-    const m = kind === "search" ? execAt(rx, s) : rx.exec(s);
+    const m = kind === "search" ? execAt(rx, s) : ran(rx, s);
     return m === null ? null : new PyMatch(this, string, s0, m, p, e);
   }
 }
@@ -1103,15 +1104,33 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
   return [p.out(SP.checkSeams(out, seams)), k];
 }
 const advance = (s: string, i: number) => (i < s.length && s.charCodeAt(i) >= 0xd800 && s.charCodeAt(i) < 0xdc00 ? i + 2 : i + 1);
-// rx.exec(s), skipping a match V8 finds inside a surrogate pair (its scan
+// ran(rx, s), skipping a match V8 finds inside a surrogate pair (its scan
 // tries zero-width matches between a pair's halves, where lookarounds see
 // neither: \B in 'a😀b', CORR-BD8-3); the search goes on after the pair
 const midPair = (s: string, i: number) => i > 0 && i < s.length && (s.charCodeAt(i) & 0xfc00) === 0xdc00 && (s.charCodeAt(i - 1) & 0xfc00) === 0xd800;
+// rx.exec(s). JavaScriptCore (Safari, Bun) stops a match after 100 million steps back, or when it has too much to
+// remember, and says null, as where there is no match. So a null that took long is asked about again, with one more
+// alternative that matches wherever the pattern doesn't: null then says that it was given up.
+export const JSC_STEPS_MS = 20; // (100 million steps, or filling that memory, take longer than this)
+export function ran(rx: RegExp, s: string, jsc = JS_ENGINE === "jsc", now = () => performance.now()): RegExpExecArray | null {
+  if (!jsc) return rx.exec(s);
+  const at = rx.lastIndex, from = now(), m = rx.exec(s);
+  if (m !== null || now() - from < JSC_STEPS_MS) return m;
+  const again = new RegExp(`(?:${rx.source})|${rx.sticky ? "" : "(?![^])"}()`, rx.flags);
+  again.lastIndex = at;
+  const r = again.exec(s);
+  if (r !== null) {
+    // (its last group is that alternative's)
+    r.indices?.pop();
+    return r.pop() === undefined ? r : null;
+  }
+  return raise(T.RuntimeError, "whether this pattern matches isn't known: on this text it has more ways to try, or more to remember, than the JavaScript engine here takes. Try a pattern with fewer repeats inside or beside each other, as a* for (a|a)*, or a shorter text");
+}
 function execAt(rx: RegExp, s: string): RegExpExecArray | null {
-  let m = rx.exec(s);
+  let m = ran(rx, s);
   while (m !== null && (midPair(s, m.index) || midPair(s, m.index + m[0].length))) {
     rx.lastIndex = advance(s, m.index);
-    m = rx.exec(s);
+    m = ran(rx, s);
   }
   return m;
 }
