@@ -117,7 +117,7 @@ try {
   ok("HC-section", await seen(`/On lab box/.test(${side}) && !!document.querySelector("#threads .thost .conn.on")`, 15000), "paired: a section for the host, connected", await ev(side));
   ok("HC-here", await ev(`/In this browser/.test(${side})`), "…and one for this browser's own chats", await ev(side));
   ok("HC-new", await seen(`/Claude Code/.test(${who}) && /on lab box/.test(${who})`), "…and on to a new chat there", await ev(who));
-  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "+ Host"`), "…and + Host by the Files heading");
+  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "Connect a computer"`), "…and Connect a computer by the Files heading");
 
   // ---- its first message
   await say("hello host");
@@ -214,7 +214,7 @@ try {
   ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   const hint = `(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`;
-  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
+  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box… Shift+Enter to send"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
 
   // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });
@@ -222,8 +222,11 @@ try {
   await ev(`(document.querySelector("#log").dispatchEvent(new WheelEvent("wheel")), document.querySelector("#log").scrollTop = 200, true)`); await sleep(400); // (as the person's wheel moves it)
   const readAt = () => ev(`(() => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, all = [...l.querySelectorAll(".user, .turn")], i = all.findIndex((e) => e.getBoundingClientRect().bottom > top); return [i, Math.round(all[i]?.getBoundingClientRect().top - top), l.scrollHeight - l.clientHeight - l.scrollTop > 80]; })()`), readWas = await readAt();
   const backAt = async () => { let r; for (let i = 0; i < 160; i++) { r = await readAt(); if (r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3) { await sleep(700); r = await readAt(); return r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3; } await sleep(50); } return r; };
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await go(await ev("location.href"));
   const first = await backAt();
+  ok("HC-box-touch", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000), "a touch screen omits the keyboard shortcut", await ev(hint));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   ok("HC-read-place", readWas[2] && first === true, "loaded again: the chat is where it was being read", [readWas, first]);
   await ev(`(async () => { for (const d of await indexedDB.databases()) if (/host-chats/.test(d.name)) indexedDB.deleteDatabase(d.name); return true; })()`);
   await go(await ev("location.href"));
