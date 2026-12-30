@@ -225,6 +225,11 @@ if (!runsProgram(argv)) {
     last = now;
     Atomics.or(intr, 0, 1); // (bit 0, Ctrl-C: the word's other bits left, src/runtime/interrupt.ts)
     Atomics.notify(intr, 0); // (a time.sleep waits on the flag)
+    // (…and the native engine's current call ends: its control words, src/runtime/interrupt.ts stopNativeRun)
+    if (intr.buffer.byteLength >= 24) {
+      const c = new Uint32Array(intr.buffer, 8, 4);
+      if (Atomics.load(c, 0) === 1) Atomics.store(c, 1, Atomics.load(c, 2));
+    }
   });
   // (the worker turns on the compile cache before it loads the bundle, as
   // this thread does: a Worker started on the file itself compiles it anew
