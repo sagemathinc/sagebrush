@@ -1480,7 +1480,7 @@ export function wokenBy(text: string, fresh = false, into = false): string {
   return !said.length ? (into ? "Its computer told it something while it worked" : "Woken by its computer") : `${into ? "Came in while it worked:" : fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;
 }
 /** What another agent wrote to this chat's, in a line. */
-const wroteTo = (from: string, text: string): string => { const s = text.replace(/\s+/g, " ").trim(); return `Message from @${from.slice(0, 100)}: “${s.length > 240 ? `${s.slice(0, 239)}…` : s}”`; };
+const wroteTo = (from: string, text: string): string => { const s = text.replace(/\s+/g, " ").trim(); return `Message from @${from.slice(0, 100)}: “${s.length > 240 ? `${s.slice(0, 239).replace(/[\uD800-\uDBFF]$/, "")}…` : s}”`; };
 const begunIn = (events: readonly LogEvent[]) => new Set(events.map((e) => (e.method === "turn.event" && (e.params.event as { type?: unknown } | undefined)?.type === "turn_started" ? e.params.turn_id : "")));
 /** Words whose message began before what's here, too long ago to be among what that's about: it begins with them, and says so. */
 function cutOff(t: Thread, e: LogEvent): LogEvent[] {
