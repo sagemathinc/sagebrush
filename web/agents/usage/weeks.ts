@@ -8,7 +8,7 @@ import { type Rate, type Sub, weekRate } from "../../workspace/agent-chat/week-r
 import { asker, type Computers } from "../window/computers";
 
 const PROGRAMS: [string, string][] = [["claude", "Claude"], ["codex", "Codex"]];
-type Its = { agent: string; id: string; sub: Sub };
+export type Its = { agent: string; id: string; sub: Sub };
 type Place = { name: string; asking?: true; its?: Its[]; no?: true };
 const time = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v < 8.64e15;
 
@@ -23,6 +23,14 @@ export function weeksFrom(a: any, name: string, now = Date.now()): Its[] {
   });
 }
 
+/** A sign-in's number as it's told, in the window and in the menu's line (line.ts): of all the sign-ins of its subscription,
+ *  on whatever computers. `its`: what each computer said last. */
+export function numberOf(its: ReadonlyMap<string, readonly Its[]>, at: At, now = Date.now()) {
+  const mine = its.get(at.place)?.find((x) => x.agent === at.agent && x.id === at.id && !x.sub.gone)?.sub;
+  if (!mine) return undefined;
+  const all = mine.who === undefined ? [mine] : [...its.values()].flat().filter((x) => x.agent === at.agent && x.sub.who === mine.who).map((x) => x.sub);
+  return weekRate(all, now).subs[0];
+}
 export type Week = { program: string; /** none: nothing has been said yet */ rate?: Rate; /** which of its subscriptions (SubNow.i) the one asked for is */ here?: number };
 /** A sign-in on a computer, by its id there; the subscription may be signed in on others too. */
 export type At = { place: string; agent: string; id?: string };

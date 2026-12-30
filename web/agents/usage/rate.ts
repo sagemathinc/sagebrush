@@ -35,12 +35,12 @@ const forecast = (out: number, now: number, latest?: boolean) => { const step = 
 /** The answer, in a few words. When they run out is a forecast: to the hour, to the minute in the last two; and of those with
  *  a number alone, where some have none. Where more was used, perhaps, than is known (`least`): only probably, or by then. */
 export const headline = (r: Rate, now: number) => r.state === "more" ? (r.least || r.old ? "Probably room to use more" : "Room to use more") : r.state === "right" ? (r.least || r.old ? "Probably about right" : "About right")
-  : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? "Not reported yet" : `Measuring since ${soon(r.since, now)}`;
+  : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? "Not reported yet" : r.perDay !== null && !r.least && r.recorded > 12 * HOUR ? "Too close to say" : `Measuring since ${soon(r.since, now)}`;
 
 /** One program's block. `open`: what the person opened of it, kept by who draws it anew; `redraw` once that changed. */
 export function pace(program: string, r: Rate, now: number, open: { how?: boolean; all?: boolean }, redraw: () => void, here?: number): HTMLElement {
   const key = program.toLowerCase(), used = r.perDay, over = r.old ? `over ${Math.round(r.recorded / HOUR)} h` : r.recorded > 23.5 * HOUR ? "last 24 h" : `last ${Math.round(r.recorded / HOUR)} h`;
-  const by = r.under !== undefined ? "" : r.old ? "about " : r.least ? "at least " : "", told = r.state !== "measuring";
+  const by = r.under !== undefined ? "" : r.least ? "at least " : r.old ? "about " : "", told = r.state !== "measuring";
   const tile = (label: string, value: Kid[]) => el("div", "", {}, el("dt", "", {}, label), el("dd", "", {}, ...value));
   const shown = ratesShown(r), a = (x: string) => [x, el("small", "", {}, " a day")];
   const tiles = r.known > 0 && el("dl", "pace-tiles", {},
@@ -58,8 +58,8 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
     // (over the bar's far end where the mark is too near its beginning)
     const scale = el("span", at < 25 ? "pace-far" : "", {}, "used a day");
     if (at < 25) scale.style.right = `${100 - (used / top) * 100}%`;
-    // (its name ends at the mark where there's no room after it)
-    if (at > 50) name.style.right = `${100 - at}%`; else name.style.left = `${at}%`;
+    // (its name ends at the mark where there's no room after it; never past an end of a very narrow one)
+    name.style[at > 50 ? "right" : "left"] = `min(${at > 50 ? 100 - at : at}%, 100% - 8.5em)`;
     const says = `Used a day: ${by}${shown.perDay}. What would last the week: ${shown.lasts} a day.`;
     gauge = el("div", "pace-gauge", { role: "img", "aria-label": says, title: says }, el("div", "pace-scale", {}, scale, name), el("div", "pace-track", {}, bar, over, tick));
   }
@@ -88,7 +88,7 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
 
   return el("section", `pace ${r.state}`, { "aria-label": `${program} subscriptions` },
     el("header", "pace-head", {}, el("h4", "", {}, program), el("p", "pace-state", {}, icon(r.state), headline(r, now)), r.known > 0 && how),
-    open.how && r.known > 0 && el("p", "pace-note", {}, `1 is one subscription's whole week. Used is counted since ${soon(r.since, now)}${r.at ? `; the oldest number here is from ${soon(r.at, now)}` : ""}. “Renewed” is what resets in a week, by the day. “Would last the week” is the most that can be used a day without running out.${r.least ? " “At least”: some of the use isn't known, as a subscription has only just begun to be noted, or gave no number before its reset." : ""}${r.old ? " “About”: a number here is over an hour old, and the time since isn't counted." : ""}${told ? "" : " The numbers come in whole percents: until more is noted, that leaves open whether it lasts."}`),
+    open.how && r.known > 0 && el("p", "pace-note", {}, `1 is one subscription's whole week. Used is counted since ${soon(r.since, now)}${r.at ? `; the oldest number here is from ${soon(r.at, now)}` : ""}. “Renewed” is what resets in a week, by the day. “Would last the week” is the most that can be used a day without running out.${r.least ? " “At least”: some of the use isn't known, as a subscription has only just begun to be noted, or gave no number before its reset." : ""}${r.old ? " “About”: a number here is over an hour old, and the time since isn't counted." : ""}${told ? "" : !r.least ? " The numbers come in whole percents, and one more or less decides whether it lasts." : ""}`),
     tiles, gauge,
     subs.length > 0 && el("ul", "pace-subs", {}, ...(open.all ? subs : subs.slice(0, FEW)).map(row)), subs.length > FEW && more);
 }

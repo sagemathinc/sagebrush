@@ -108,7 +108,7 @@ try {
 
   // ---- more is heard with the window open
   const asked = asks; labNow = lab.map((s) => (s.id === "work" ? sub("claude", "work", "c2", 0.55, 9, 0.25) : s)); await clock(NOW + 10_000);
-  hosts[0].accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: Math.floor(NOW / 1000) + 900 });
+  hosts[0].accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: Math.floor(Date.now() / 1000) + 900 });
   ok("UR-told", (await seen(`${block("Claude")}?.innerText.includes("55% left")`)) && asks > asked, "a subscription's use changes: the window has it without being opened again", await rows("Claude"));
 
   // ---- many of them; one that takes no turn for now
@@ -152,8 +152,8 @@ try {
   // ---- some of the use isn't known: a reset with no number for hours before it
   const gap = (agent, of, used) => ({ agent, id: "default", of, samples: [[NOW - 24 * HOUR, 0.6, NOW - 10 * HOUR], [NOW - 60_000, used, NOW + 158 * HOUR]] });
   await shut(); labNow = [gap("claude", "c1", 0.05), gap("codex", "x1", 0.22)]; await open();
-  ok("UR-least", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Probably room to use more"`)) && (await tiles("Claude"))[1] === "used, last 24 h: at least 0.05 a day" && /^Used a day: at least 0\.05\./.test(await ev(`${block("Claude")}.querySelector(".pace-gauge").getAttribute("aria-label")`)) && /, up to 6\d% unused then$/.test((await rows("Claude"))[0]), "the rate is said as at least that, and what follows from it as less sure", [await words("Claude", ".pace-state"), await tiles("Claude"), await rows("Claude")]);
-  ok("UR-by", (await words("Codex", ".pace-state")) === "Runs out by Sat 10 AM", "…and when it runs out as the latest it can be", await words("Codex", ".pace-state"));
+  ok("UR-least", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Measuring since Mon 8 PM"`)) && (await tiles("Claude"))[1] === "used, last 24 h: at least 0.03 a day" && /^Used a day: at least 0\.03\./.test(await ev(`${block("Claude")}.querySelector(".pace-gauge").getAttribute("aria-label")`)) && !/unused then/.test((await rows("Claude"))[0]), "the rate is said as at least that, and nothing follows from it that it leaves open", [await words("Claude", ".pace-state"), await tiles("Claude"), await rows("Claude")]);
+  ok("UR-by", (await words("Codex", ".pace-state")) === "Runs out by Sat 4 PM", "…and when it runs out as the latest it can be", await words("Codex", ".pace-state"));
   await press("pace how claude");
   ok("UR-why", await seen(`/some of the use isn't known/.test(${block("Claude")}?.querySelector(".pace-note")?.innerText ?? "")`), "…why, where it says how it's counted");
   await press("pace how claude"); await shot("rate-least");
@@ -213,10 +213,15 @@ try {
   ok("UL-narrow", box.every(Boolean), "a phone at 175%: all of it is there", box); await shot("line-223");
   await key("Escape"); await size(1280, 900);
   const only = async (samples) => { labNow = [{ agent: "claude", id: "default", of: "c1", samples }]; await menu(); }, R2 = NOW + 25 * HOUR;
+  // (the other one with this subscription says nothing of it for now)
+  weeks["far box"] = () => ({ now: NOW, since, subs: [] });
   await chat("claude"); await only([[NOW - 40 * 60_000, 0.76, R2]]);
   ok("UL-old", await says("Claude: 24% of this week left (40 min ago), resets Wed 9 PM"), "an older number says how old it is", await its()); await key("Escape");
   await only([[NOW - 2 * HOUR, 0.6, R2], [NOW - HOUR, 0.65, R2], [NOW - 60_000, 0.64, R2]]); ok("UL-same", await says("Claude: 35% of this week left, resets Wed 9 PM"), "one percent less than before is the same number, as in the window", await its()); await key("Escape");
-  await only([[NOW - 24 * HOUR, 0.5, R2], [NOW - 6 * HOUR, 0.6, R2], [NOW, 0.55, R2]]); ok("UL-late", await says("Claude: 40% of this week left (6 h ago), resets Wed 9 PM"), "one heard late isn't taken: the number and its age are the window's", await its()); await key("Escape");
+  await only([[NOW - 24 * HOUR, 0.5, R2], [NOW - 6 * HOUR, 0.6, R2], [NOW, 0.55, R2]]); ok("UL-lower", await says("Claude: 45% of this week left, resets Wed 9 PM"), "five percent less is the truth, here as in the window", await its()); await key("Escape");
+  weeks["far box"] = () => ({ now: NOW, since, subs: [{ agent: "claude", id: "x", of: "c1", samples: [[NOW - 60_000, 0.8, R2]] }] });
+  await only([[NOW - 3 * HOUR, 0.6, R2]]); ok("UL-elsewhere", await says("Claude: 20% of this week left, resets Wed 9 PM"), "another computer with the same subscription heard of it since: that number, as in the window", await its());
+  await key("End"); await key("Enter"); ok("UL-same-there", await seen(`document.querySelector("${D} .pace-sub.here")?.innerText.includes("20% left")`), "…which it opens", await rows("Claude")); await key("Escape"); await until(`!document.querySelector("${D}")`); weeks["far box"] = () => ({ now: NOW, since, subs: [] });
   await only([[NOW - 60_000, 1, R2]]); ok("UL-out", await says("Claude: this week is used up, resets Wed 9 PM"), "nothing left", await its()); await key("Escape");
   await only([[NOW - 30 * HOUR, 0.6, NOW - HOUR]]); ok("UL-over", await says("Show usage"), "its week is over, and nothing is heard of the new one: no number", await its()); await key("Escape");
   await only([]); ok("UL-none", await says("Show usage"), "nothing known: only that it shows the usage", await its()); await key("End"); await key("Enter");

@@ -180,6 +180,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const asksNow = new Map<string, { off: AbortController; done: Promise<unknown> }>(), tried = new Map<string, { at: number; fails: number; /** of the first of those in a row that failed */ since?: number }>();
   /** the most each said of its 5 hours, and when that last rose */
   const fives = new Map<string, { used: number; resets: number; rose?: number }>();
+  /** What was said of this sign-in is no longer of the account it has: its week begins anew, and its 5 hours. */
+  const weekLeft = (id: string) => { weeks.left(id); fives.delete(id); };
   /** Being signed out or removed (places): no new turn starts on it. */
   const leaving = new Set<string>();
   /** Ask the program (one question at a time per sign-in). An answer about one changed meanwhile isn't kept. */
@@ -214,8 +216,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
     if (!other && (now === undefined || now === m.whose)) return;
     const was = shown(s.agent, s.id);
-    if (other) { asksNow.get(placeOf(s))?.off.abort(); for (const x of same(s)) { tried.delete(kid(x)); fives.delete(kid(x)); } }
-    saving(kid(s), () => { if (other) { pool.reset(s.id); weeks.left(kid(s)); } const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
+    if (other) { asksNow.get(placeOf(s))?.off.abort(); for (const x of same(s)) tried.delete(kid(x)); }
+    saving(kid(s), () => { if (other) { pool.reset(s.id); weekLeft(kid(s)); } const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
     if (shown(s.agent, s.id) !== was) tellUsed([[s.agent, s.id]]);
   }
   /** What was heard, or is on its way, is no longer so. */
@@ -317,7 +319,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     for (const x of same(s)) tried.set(kid(x), { at: Date.now(), fails: said ? 0 : (t?.fails ?? 0) + 1, ...(said ? {} : { since: t?.since ?? now }) });
     if (!said || !may()) return;
     // (another account's than before: nothing that was said of that one is this one's)
-    if (r!.mark && weeks.marked(id, r!.mark)) for (const x of same(s)) saving(kid(x), () => poolOf(s.agent).reset(x.id));
+    if (r!.mark && weeks.marked(id, r!.mark)) for (const x of same(s)) { saving(kid(x), () => poolOf(s.agent).reset(x.id)); fives.delete(kid(x)); }
     for (const x of r!.infos) reported(s.agent, s.id, x);
     if (r!.mark) weeks.marked(id, r!.mark);
   }
@@ -409,7 +411,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     if (!done) refuse(`${agentName(s.agent)} couldn't sign "${s.id}" out: nothing was changed`);
     const pool = poolOf(s.agent);
     // (whoever signs in here next has limits of their own)
-    for (const x of all) { known.set(kid(x), { signedIn: false, at: Date.now() }); saving(kid(x), () => pool.reset(x.id)); weeks.left(kid(x)); }
+    for (const x of all) { known.set(kid(x), { signedIn: false, at: Date.now() }); saving(kid(x), () => pool.reset(x.id)); weekLeft(kid(x)); }
     o.changed?.();
   }
   /** (its folder's name is random; a hash of it says nothing of where it is) */
@@ -610,7 +612,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         for (const [c, x] of [...current]) if (x === id && c.startsWith(`${agent}/`)) current.delete(c);
         keepCurrent();
         const pool = pools.get(agent);
-        weeks.left(kid(s));
+        weekLeft(kid(s));
         if (specs.some((x) => x.agent === agent)) saving(kid(s), () => pool!.remove(id)); else pools.delete(agent);
         try { if (only && folderOf(s) === "ours") rmSync(s.configDir!, { recursive: true, force: true }); } catch { folderLeft = true; }
       });

@@ -12,7 +12,8 @@ import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { factsOf, text } from "./host-facts";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
-import { heardOf, leftLine, paidLine } from "../usage/line";
+import { leftLine, paidLine } from "../usage/line";
+import { type Its, numberOf, weeksFrom } from "../usage/weeks";
 import { openPricesSoon } from "./open-models";
 import { drawAnew } from "./render";
 import { current, state } from "./session";
@@ -67,21 +68,22 @@ async function show(for_?: import("../usage/weeks").At) {
   if (v) { v.open(for_); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
-/** What was last heard for that line, by computer and sign-in or model; nothing of it is kept. */
-const lines = new Map<string, { heard?: ReturnType<typeof heardOf>; paid?: string | null }>();
+/** What was last heard for that line, by computer, and what an open model cost, by computer and model; nothing of it is kept. */
+const lines = { its: new Map<string, Its[]>(), paid: new Map<string, string | null>(), clear() { this.its.clear(); this.paid.clear(); } };
 hooks.usageLine = ({ record, agent, signIn, model }) => {
-  const program = agent === "claude" ? "Claude" : "Codex", open = agent === "open", k = JSON.stringify([record.id, agent, open ? model?.id : signIn]);
-  const words = () => { const x = lines.get(k); return (open ? x?.paid : leftLine(program, x?.heard ?? null)) ?? "Show usage"; };
+  const open = agent === "open", k = JSON.stringify([record.id, model?.id]);
+  const words = () => (open ? lines.paid.get(k) : leftLine(agent === "claude" ? "Claude" : "Codex", numberOf(lines.its, { place: record.id, agent, id: signIn }))) ?? "Show usage";
   return {
     t: words(),
     live(say) {
-      const client = linkOf(record).client, at = forgotten;
-      if (!client || (open ? !model : signIn === undefined)) return;
+      const at = forgotten;
+      if (open ? !model : signIn === undefined) return;
       const d = new Date(), day = (by: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + by).getTime();
-      void (open ? client.call("usage.get", { from: day(-6), to: day(1), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, 30_000) : client.call("usage.weeks", {}, 30_000)).then((r) => {
+      // (its subscription may be signed in on others too, and heard of there since: as the window has it, all that are connected)
+      for (const r of open ? [record] : ourHosts() ?? [record]) void (open ? linkOf(r).client?.call("usage.get", { from: day(-6), to: day(1), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, 30_000) : linkOf(r).client?.call("usage.weeks", {}, 30_000))?.then((x) => {
         // (signed out meanwhile: it's nobody's here)
-        if (at !== forgotten || !r.result) return;
-        lines.set(k, open ? { paid: paidLine(model!.name, r.result, model!.id) } : { heard: heardOf(r.result, agent, signIn!) });
+        if (at !== forgotten || !x.result) return;
+        if (open) lines.paid.set(k, paidLine(model!.name, x.result, model!.id)); else lines.its.set(r.id, weeksFrom(x.result, r.name));
         say(words());
       });
     },
