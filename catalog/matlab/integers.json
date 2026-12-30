@@ -7,12 +7,12 @@
     "doc": "A is an integer array, or a double array read as 'uint64' unless assumedtype names another integer class (its values must then be integers in that class's range). For an integer A, assumedtype must be its own class.",
     "examples": [
       {
-        "code": "bitcmp(int8(-11))",
-        "expected": "\nans =\n\n  int8\n\n   10\n\n"
+        "code": "bitcmp(int8(100))",
+        "expected": "\nans =\n\n  int8\n\n   -101\n\n"
       },
       {
-        "code": "bitcmp(64, 'uint8')",
-        "expected": "\nans =\n\n   191\n\n"
+        "code": "bitcmp(15, 'uint16')",
+        "expected": "\nans =\n\n       65520\n\n"
       }
     ],
     "differs": [
@@ -37,12 +37,12 @@
     "doc": "A is an integer array, or a double array read as 'uint64' unless assumedtype names another integer class (its values must then be integers in that class's range; a signed class is read in two's complement). For an integer A, assumedtype must be its own class. bit runs from 1 to the class's width.",
     "examples": [
       {
-        "code": "bitget(intmax('int8'), 8:-1:1)",
-        "expected": "\nans =\n\n  1×8 int8 row vector\n\n   0   1   1   1   1   1   1   1\n\n"
+        "code": "bitget(uint8(90), 8:-1:1)",
+        "expected": "\nans =\n\n  1×8 uint8 row vector\n\n   0   1   0   1   1   0   1   0\n\n"
       },
       {
-        "code": "bitget(-29, 8:-1:1, 'int8')",
-        "expected": "\nans =\n\n     1     1     1     0     0     0     1     1\n\n"
+        "code": "bitget(-100, 8:-1:1, 'int8')",
+        "expected": "\nans =\n\n     1     0     0     1     1     1     0     0\n\n"
       }
     ],
     "differs": [
@@ -69,12 +69,12 @@
     "doc": "A is an integer array, or a double array read as 'uint64' unless assumedtype names another integer class (its values must then be integers in that class's range; a signed class is in two's complement). bit runs from 1 to the class's width.",
     "examples": [
       {
-        "code": "bitset(4, 4:6)",
-        "expected": "\nans =\n\n    12    20    36\n\n"
+        "code": "bitset(17, [2 4 8])",
+        "expected": "\nans =\n\n    19    25   145\n\n"
       },
       {
-        "code": "bitset(0, 2:6, [1 0 0 1 1], 'int8')",
-        "expected": "\nans =\n\n     2     0     0    16    32\n\n"
+        "code": "bitset(7, 1:4, [0 1 0 1], 'int8')",
+        "expected": "\nans =\n\n     6     7     3    15\n\n"
       }
     ],
     "differs": [
