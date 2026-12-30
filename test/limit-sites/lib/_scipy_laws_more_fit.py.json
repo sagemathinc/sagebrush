@@ -1,0 +1,12 @@
+{
+ "lib/_scipy_laws_more_fit.py :: skewnorm :: s = np.clip(s, -s_max, s_max) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the largest skewness of a skew normal law, the end of a clip: mathematics, not a cap"
+ },
+ "lib/_scipy_laws_more_fit.py :: skewnorm :: s_max = skew_d(1) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "the largest skewness of a skew normal law, the end of a clip: mathematics, not a cap"
+ }
+}

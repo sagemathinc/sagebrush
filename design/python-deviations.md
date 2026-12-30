@@ -649,11 +649,14 @@ there, rounded, or its limit at an infinite argument.  Each value below was chec
 | `binom(-0.5, 1e300)`, `binom(0, 1e300)` | `-5.09e-151`, `-2.87e-301` | `5.6418958354775615e-151`, `0.0` |
 | `poch(0, -1e5)`, `poch(-1e5, 1e5)`, `poch(inf, -3)` | `nan`, `nan`, `nan` | `0.0`, `inf`, `0.0` |
 | `eval_legendre(3.0, inf)`, `eval_legendre(2.0, -inf)` | `nan`, `-inf` | `inf`, `inf` |
+| `gamma.pdf(inf, 2)`, `f.pdf(inf, 3, 7.5)`, `chi2.pdf(inf, 4)`, and the `pdf` of 28 more continuous laws at $\pm\infty$ | `nan` | `0.0`; `logpdf`: `-inf` |
 | `erf(1e-310 + 27j)`, `erfc(1e-310 + 27j)` | `inf+infj`, `inf-infj` | `4499169.622955824+infj`, `-4499168.622955824-infj` |
 
 - $e^{y^2}$ is past the doubles at $y = 27$, but its product with $x = 10^{-310}$ is not: the real part of the error
   function is about $2 x e^{y^2} / \sqrt{\pi}$ beside the imaginary axis.  The imaginary part, $8.3 \cdot 10^{314}$, is
   past them.
+- These densities go to 0 at an infinite argument: each is monotone far out, and its integral is finite. SciPy's formulas
+  take the difference of two infinities there. `vonmises` has a period on the whole line, so no limit: NaN in both.
 - `poch(0, nan)` is NaN; SciPy gives 0.
 
 Pinned by `test/scipy-deviations.test.ts`.
