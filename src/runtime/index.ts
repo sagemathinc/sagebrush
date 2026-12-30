@@ -1479,8 +1479,8 @@ export interface ScriptInfo {
   filename: string;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line
-  // (its compiled code, kept where the engine gives its stacks as text, which doesn't tell where a frame's function
-  // starts: enclosingFunction; and what that found)
+  // (its compiled code, kept where the engine's stacks don't tell where a frame's function starts (startsUntold):
+  // enclosingFunction; and what that found)
   code?: string;
   functions?: { lines: number[]; spans: [number, number][] };
   // (the namespace this script's one run executes in, its compiled code's $g:
@@ -1584,7 +1584,7 @@ export function textSites(stack: string): any[] {
 // Whether this engine gives a stack as text; and how many JavaScript frames it keeps: Firefox the innermost 128, whatever
 // Error.stackTraceLimit says (Firefox 162).
 let textStacks: boolean | undefined, firefoxStacks = false;
-export function stacksAreText(): boolean {
+function stacksAreText(): boolean {
   if (textStacks === undefined) {
     const prev = (Error as any).prepareStackTrace;
     (Error as any).prepareStackTrace = (_: any, cs: any[]) => cs;
@@ -1598,6 +1598,20 @@ export function stacksAreText(): boolean {
     firefoxStacks = textStacks && /^[^@\n]*@.+:\d+:\d+$/m.test(String(s));
   }
   return textStacks;
+}
+// Whether this engine's stacks don't say where a frame's function starts: text, or call sites without V8's
+// getEnclosingLineNumber (Bun).
+let untold: boolean | undefined;
+export const startsUntold = (): boolean => (untold ??= stacksAreText() || withSites((cs) => typeof cs[0]?.getEnclosingLineNumber !== "function", false));
+/** Where the function of a call site in `info`'s compiled code starts: line (from 1) and column; undefined: not known. */
+function startOf(cs: any, info: ScriptInfo): [number, number] | undefined {
+  const at = cs.getEnclosingLineNumber?.();
+  if (at !== undefined) return [at, cs.getEnclosingColumnNumber?.()];
+  if (info.code === undefined) return undefined;
+  const from = Math.max(0, enclosingFunction(info, cs.getLineNumber(), cs.getColumnNumber?.() ?? 1)), { lines } = info.functions!;
+  let lo = 0, hi = lines.length;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lines[mid] <= from) lo = mid; else hi = mid; }
+  return [lo + 1, from - lines[lo] + 1];
 }
 const FIREFOX_FRAMES = 128;
 const framesKept = (): number => (stacksAreText() && firefoxStacks ? Math.min(FIREFOX_FRAMES, Error.stackTraceLimit) : Error.stackTraceLimit);
@@ -1663,10 +1677,11 @@ function pyFrames(sites: any[]): Frame[] {
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
-    const at = cs.getEnclosingLineNumber?.();
-    const fn = at === undefined ? `${info.filename}:${name}:${info.code === undefined ? "" : enclosingFunction(info, cs.getLineNumber(), cs.getColumnNumber?.() ?? 1)}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
+    // (where its function starts: looked for in the compiled code only when it's asked for, where the engine doesn't say)
+    let start: [number, number] | null | undefined = null;
+    const from = () => (start === null ? (start = startOf(cs, info)) : start);
     // (its line's text only when a traceback shows it: a library module's source is read then, src/compile.ts sourceOnUse)
-    frames.push({ file: info.filename, line: pyLine, name, get text() { return Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true); }, fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
+    frames.push({ file: info.filename, line: pyLine, name, get text() { return Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true); }, get fn() { const at = from(); return at === undefined ? `${info.filename}:${name}:` : `${info.filename}:${at[0]}:${at[1]}`; }, kind, info, get first() { const at = from(); return at === undefined ? undefined : info.lineMap[at[0]]; }, marked });
   }
   return frames.reverse();
 }
@@ -1938,8 +1953,7 @@ function fakeOwnMiss(fake: Ty.FakeRun): boolean | null {
 // (whether the function at the call site `inner` has its text strictly inside the text of `f`, at the site `own`: V8's
 // positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
 function within(own: any, f: any, inner: any): boolean {
-  const line = own.getEnclosingLineNumber?.(), col = own.getEnclosingColumnNumber?.();
-  const l = inner.getEnclosingLineNumber?.(), c = inner.getEnclosingColumnNumber?.();
+  const info = scripts.get(siteFile(own)), [line, col] = (info && startOf(own, info)) ?? [], [l, c] = (info && startOf(inner, info)) ?? [];
   if (typeof line !== "number" || typeof col !== "number" || typeof l !== "number" || typeof c !== "number" || siteFile(inner) !== siteFile(own)) return false;
   const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
   const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;

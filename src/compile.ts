@@ -14,7 +14,7 @@ import { PyScanner } from "./py-scan";
 import { analyze, closureNames, Scope, SyntaxErr } from "./scope";
 import { Emitter, Compiled, cleanDoc } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
-import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo, stacksAreText } from "./runtime/index";
+import { R, ENTRY_FILE, ENTRY_NAME, frameState, type ScriptInfo, startsUntold } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
@@ -549,7 +549,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   }
   // (its lines: read when a traceback, a warning or the loop compiler asks for them)
   let lines: string[] | undefined;
-  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split(/\r\n|\r|\n/)); }, lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split(/\r\n|\r|\n/)); }, lineMap: compiled.lineMap, code: startsUntold() ? compiled.code : undefined, globals: new WeakRef(m), sage, module: true, get library() { return libRelPath(filename); }, stamped: compiled.stamped, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
@@ -699,7 +699,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return compiled.future ?? 0;
   const jsName = `py:<exec-${++execCounter}>`; // no spaces: it may become a //# sourceURL
-  const info: ScriptInfo = { filename, lines: src.split(/\r\n|\r|\n/), lineMap: compiled.lineMap, code: stacksAreText() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
+  const info: ScriptInfo = { filename, lines: src.split(/\r\n|\r|\n/), lineMap: compiled.lineMap, code: startsUntold() ? compiled.code : undefined, globals: new WeakRef(ns), sage: copts.sage, stamped: true, optimize: copts.optimize, future: compiled.future ?? 0 };
   R.scripts.set(jsName, info);
   return pyEntry(runInThisContext(compiled.code, { filename: jsName }), ns, R, frameState, info);
 };

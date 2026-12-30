@@ -4582,10 +4582,10 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
     try {
       return new Uint8Array(Number(n));
     } catch (e: any) {
-      // (the engine's own largest byte array, below JavaScript's limit: no memory ran out; else its refusal to allocate,
+      // (the engine's own largest byte array, below JavaScript's limit (JavaScriptCore's: 4 GiB, and "Out of memory"): no memory ran out; else its refusal to allocate,
       //  as V8's "Array buffer allocation failed" and other engines' words for it; never a call stack's RangeError,
       //  which is a RecursionError (object.ts toPyExc))
-      if (e instanceof RangeError && /Invalid typed array length|invalid array length/i.test(e.message)) raise(T.MemoryError, `${what}: past the largest byte array this JavaScript engine makes`);
+      if (e instanceof RangeError && (/Invalid typed array length|invalid array length/i.test(e.message) || (e.message === "Out of memory" && n > 2n ** 32n))) raise(T.MemoryError, `${what}: past the largest byte array this JavaScript engine makes`);
       if (e instanceof RangeError && !/call stack/.test(e.message)) raise(T.MemoryError, `${what}: the computer couldn't give the ${n} bytes it needed`);
       throw e;
     }
