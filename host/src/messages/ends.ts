@@ -40,6 +40,11 @@ type Due = { id: string; host: string; orig: string; from: string; by?: string; 
 /** What another host is told of its agents' messages: those a turn had, or (never) that weren't given to their agent. */
 export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too */ stuck?: true; /** nobody can say whether its agent got them */ unsure?: true; /** when it goes on by itself */ again?: number; ids: string[]; answered?: string[] };
 type Out = { host: string; at: number; end: EndReport };
+/** …in parts of what a host takes at once: the first by the turn's name. (One from before 0.1.31 kept up to 500 messages in one) */
+const parts = (x: Out): Out[] => (x.end.ids.length <= TOGETHER ? [x] : Array.from({ length: Math.ceil(x.end.ids.length / TOGETHER) }, (_, i) => {
+  const { answered: all, ...end } = x.end, ids = end.ids.slice(i * TOGETHER, (i + 1) * TOGETHER), answered = all?.filter((id) => ids.includes(id));
+  return { ...x, end: { ...end, turn: i ? `${end.turn}-${i * TOGETHER}` : end.turn, ids, ...(answered?.length ? { answered } : {}) } };
+}));
 type Debt = { chat: string; at: number };
 type State = { asked: Asked[]; due: Due[]; out: Out[]; /** the messages from here that an agent's turn had and it didn't answer, by its conversation here, or is@host */ owed: Record<string, Debt[]>; /** those of which it was said that nobody knows whether they came: the latest */ unsure: string[]; /** those whose turn on another host failed (or may never have had them): the latest */ lost?: string[] };
 const MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, TOGETHER = 100;
@@ -147,7 +152,7 @@ export function openEnds(o: EndsOptions) {
       if (path === second) throw e;
       const was = readState(first, ENDS_BEFORE);
       // (no host may have looked at that file for a while: whether what ended well since was answered isn't known, so nothing is said of it)
-      const open = (chat: string, id: string) => { const f = o.chats.fateOf(chat, id); return !(f?.is === "ended" && !f.end.kind); }, next = { ...was, asked: was.asked.filter((x) => x.to === undefined || open(x.to, x.id)), due: was.due.filter((x) => open(x.chat, x.id)) };
+      const open = (chat: string, id: string) => { const f = o.chats.fateOf(chat, id); return !(f?.is === "ended" && !f.end.kind); }, next = { ...was, asked: was.asked.filter((x) => x.to === undefined || open(x.to, x.id)), due: was.due.filter((x) => open(x.chat, x.id)), out: was.out.flatMap(parts) };
       writeState(second, ENDS_STATE, next);
       st = next; path = second;
       log("[messages] who waits for whom was read from an older kind of ends.json, and is kept in ends-2.json from now on");
@@ -266,6 +271,12 @@ export function openEnds(o: EndsOptions) {
         // (news: a host from before 0.1.31 takes nothing without that list, nor a turn whose name has a colon in it)
         const r = o.others?.list().some((h) => h.id === host) ? await o.others.call(host, "peer.ended", { ends: l.map((x) => x.end), news: [] }, 60_000) : null;
         if (stopped) return;
+        // (…such a name, given by 0.1.31 to 0.1.34, stays as it is, so that nothing is said twice, until a host refuses it for that:
+        //  then it has taken none of these, and they go by the new name from then on)
+        if (r?.error?.code === ERR.BAD_PARAMS && /^turn\b/.test(r.error.message) && l.some((x) => x.end.turn.includes(":"))) {
+          commit({ out: st.out.map((x) => (l.includes(x) ? { ...x, end: { ...x.end, turn: x.end.turn.replaceAll(":", "-") } } : x)) });
+          continue;
+        }
         // (one too old to be told, or that doesn't work with this one any more, isn't told; nor is one after a week)
         if (r && !r.result && r.error?.code !== ERR.UNKNOWN_METHOD && !l.every((x) => now() - x.at > OUT_MS)) return;
         commit({ out: st.out.filter((x) => !l.includes(x)) });

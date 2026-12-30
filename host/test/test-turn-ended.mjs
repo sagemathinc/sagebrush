@@ -296,6 +296,40 @@ await part("two that wait for each other", async () => {
     ok(D.said().length === 2 && /about m3/.test(D.said()[1]) && left().asked.map((x) => x.id).join() === "m4,m5" && readFileSync(first, "utf8") === was, "…kept over a restart in a file of its own, and the older one left as it is", [D.said(), left()]);
     D.E.stop();
   }
+  // (a host from before 0.1.31 on the other side: what it takes, as it's released)
+  {
+    const D = desk("s5", [{ id: X, connected: true }]), first = join(home, "s5", "ends.json"), second = join(home, "s5", "ends-2.json"); D.E.stop();
+    const no = (p) => { for (const e of p.ends) { if (!/^[\w-]{1,60}$/.test(e.turn)) return "turn: not as they are"; for (const k of ["ids", "answered"]) if (e[k] !== undefined && !(Array.isArray(e[k]) && e[k].length <= 500)) return `${k}: not as they are`; } return Array.isArray(p.news) ? "" : "news: at most 100"; };
+    const names = () => D.calls.filter((c) => c[1] === "peer.ended").map((c) => c[2].ends.map((e) => e.turn).join()), end = (t, ids, more = {}) => ({ host: X, at, end: { turn: t, at, kind: "limit", ids, ...more } }), out = (p) => JSON.parse(readFileSync(p, "utf8")).data.out;
+    let sees = () => ({ result: {} });
+    const open = (path, data) => { D.E.stop(); rmSync(second, { force: true }); writeFileSync(path, JSON.stringify({ v: 1, data })); D.calls.length = 0; D.says = () => sees(D.calls.at(-1)[2]); D.open(); };
+    const now = (l) => ({ asked: [], due: [], out: l, owed: {}, unsure: [] }), before = (l) => ({ asked: [], due: [], out: l, box: [], had: [], noted: {}, owed: {} });
+    // names with a colon, as 0.1.31 to 0.1.34 kept them
+    sees = (p) => (no(p) ? { error: { code: ERR.BAD_PARAMS, message: no(p) } } : { result: {} });
+    open(first, now([end("t1", ["a"]), end("t2:unsure", ["b"]), end("t3:unsure:100", ["c"]), end("t4", ["d"])])); D.E.start(); await until(() => !out(first).length);
+    ok(!out(first).length && names().join(" ") === "t1,t2:unsure,t3:unsure:100,t4 t1,t2-unsure,t3-unsure-100,t4", "one that waits under a name such a host refuses: refused once, then by a name it takes, and what's behind it goes too", names());
+    let n = 0; sees = (p) => (no(p) ? { error: { code: ERR.BAD_PARAMS, message: no(p) } } : n++ ? { result: {} } : { closed: {} });
+    open(first, now([end("t2:unsure", ["b"]), end("t4", ["d"])])); D.E.start(); await until(() => n === 1); await sleep(30); const kept = out(first).map((x) => x.end.turn).join(); D.E.stop(); D.open(); D.E.start(); await until(() => !out(first).length);
+    ok(kept === "t2-unsure,t4" && names().join(" ") === "t2:unsure,t4 t2-unsure,t4 t2-unsure,t4", "…the new name is on disk before it's sent, and stays over a restart", [kept, names()]);
+    for (const [what, r] of [["its host is away", { closed: {} }], ["another refusal", { error: { code: ERR.BAD_PARAMS, message: "ids: at most 100" } }], ["a fault there", { error: { code: -32603, message: "turn" } }]]) {
+      sees = () => r; open(first, now([end("t2:unsure", ["b"])])); D.E.start(); await until(() => D.calls.length); await sleep(30); D.E.start(); await until(() => D.calls.length > 1); await sleep(30);
+      ok(names().join(" ") === "t2:unsure t2:unsure" && out(first)[0].end.turn === "t2:unsure", `…and for nothing else: ${what}`, names());
+    }
+    // one of more messages than a host takes at once, as one from before 0.1.31 kept it
+    sees = (p) => (p.ends.some((e) => e.ids.length > 100 || (e.answered?.length ?? 0) > 100) ? { error: { code: ERR.BAD_PARAMS, message: "ids: at most 100" } } : { result: {} });
+    const ids = Array.from({ length: 250 }, (_, i) => `o${i}`), few = ids.slice(0, 101);
+    open(first, before([end("t1", ids, { answered: ["o0", "o249"], says: "x" }), end("t2", few), end("t3", few.slice(1)), end("t4", ["z"])])); D.E.start(); await until(() => existsSync(second) && !out(second).length);
+    const l = D.calls.flatMap((c) => c[2].ends);
+    ok(l.map((e) => `${e.turn} ${e.ids.length}`).join() === "t1 100,t1-100 100,t1-200 50,t2 100,t2-100 1,t3 100,t4 1" && l.slice(0, 3).flatMap((e) => e.ids).join() === ids.join() && l.slice(0, 3).map((e) => e.answered?.join() ?? "").join("|") === "o0||o249" && l.slice(0, 3).every((e) => e.kind === "limit" && e.says === "x") && l.every((e) => !no({ ends: [e], news: [] })), "one of very many messages, kept by an older host: told in parts, each with its own answers, and what's behind it goes too", l.map((e) => [e.turn, e.ids.length, e.answered]));
+    // …and one that such a host sends itself
+    const { registerPeerVerbs } = await import("../src/verbs/peer.ts");
+    const verbs = new Map(); registerPeerVerbs({ register: (v) => verbs.set(v.name, v) }, { peers: { host: () => ({ id: X }) }, messages: {}, ends: { receive: (h, e) => D.E.receive(h, e) } });
+    const all = Array.from({ length: 500 }, (_, i) => `q${i}`), v = verbs.get("peer.ended"); D.lines.length = 0; for (const id of all) D.ask(id, {}, { host: X });
+    const p = v.params({ ends: [{ turn: "t1", at, kind: "limit", ids: all, answered: all }], news: [] }); v.handler(p, { peer: { id: X } }); v.handler(p, { peer: { id: X } });
+    let more = ""; try { v.params({ ends: [{ turn: "t1", at, kind: "limit", ids: [...all, "r"] }] }); } catch (e) { more = e.message; }
+    ok(D.lines.length === 1 && /and 499 more of yours/.test(D.said()[0]) && !JSON.parse(readFileSync(second, "utf8")).data.asked.length && /at most 500/.test(more), "one of 500 messages that an older host sends is taken whole, and said once; more than any host sends isn't", [D.said(), more]);
+    D.E.stop();
+  }
   {
     const D = desk("s2"); D.ask("m1"); D.fate.set("m1", turn("t1", "limit")); D.deaf = true; D.E.ended(B); const kept = D.left().asked.length; D.deaf = false; D.E.start(); D.E.start();
     ok(kept === 1 && D.said().length === 1 && !D.left().asked.length, "its sender can't be told now: it's kept, and told later, once", [kept, D.said()]);
