@@ -128,7 +128,7 @@ test("moments: exact ones of high order, and nan or inf where there is none", ()
   assert.equal(py(`
 import numpy as np
 import scipy.stats as st
-# (sums and integrals at 30 digits)
+# (sums and integrals at 30 digits; crystalball has its power on the left only: a mean of -inf)
 for name, p, k, want in (("ncf", (5., 13., 2.), 6, 114369.832770684367), ("ksone", (7,), 1, 0.215581335765103), ("ksone", (7,), 6, 0.00147241467221852),
                          ("norminvgauss", (1.5, .4), 5, 11.6335928089654), ("norminvgauss", (1.5, .4), 6, 56.5145272799426), ("invgauss", (.5,), 3, .5 ** 3 * (1 + 3 * .5 + 3 * .25)),
                          ("exponnorm", (2.,), 5, 5 * 3 * 2 + 10 * 48 + 3840.), ("irwinhall", (2,), 5, 3.)):
@@ -143,7 +143,7 @@ for n, want in ((7, (0.21558133576510273, 0.014687481204729145, 0.57793660623794
     print(np.max(np.abs(np.array(st.ksone.stats(n, moments="mvsk")) / want - 1)) < 1e-11)
 `), [
     ...["ncf 6", "ksone 1", "ksone 6", "norminvgauss 5", "norminvgauss 6", "invgauss 3", "exponnorm 5", "irwinhall 5"].map((s) => s + " True"),
-    "[nan, nan, nan, nan, nan, inf, inf, nan, inf]",
+    "[nan, nan, nan, nan, nan, inf, inf, nan, -inf]",
     "True",
     "True",
     "True",

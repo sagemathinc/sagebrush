@@ -29,6 +29,25 @@ LAWS = dict(alpha=[(1.5,),(3.6,)], anglit=[()], arcsine=[()], bradford=[(0.3,),(
 # (SciPy's moments of these come from integrals of its own, good to fewer digits than the tolerance: its kurtosis of
 # powerlognorm(0.6, 1.2) is 11754.1, the true one, by a 40-digit integral, 12308.8; chi's cancel for many degrees)
 ROUGH = {"powerlognorm", "powernorm", "kappa4", "chi"}
+# (these too are SciPy's integrals or cancelling raw moments, off by 1e-8 to 1e-6; near them the exact values are compared, by mpmath from the
+# documented densities at 40 digits)
+EXACT = {"exponpow(2.7,) stats": {2: -0.348239084485477997, 3: -0.420248517239963008}, "gompertz(20.0,) stats": {3: 4.27948475344118253},
+         "johnsonsb(4.3, 3.2) stats": {3: 0.334604451838247471}, "exponweib(0.4, 0.8) entropy": {0: -0.413853376899308542}}
+
+# (a third moment and a mean that are infinite: inf here, nan in SciPy)
+INFINITE = {"burr12(1.3, 2.2) stats", "kappa3(1.0,) stats"}
+
+
+def near(lab, values):
+    values = [float(v) for v in np.ravel(values)]
+    if lab in INFINITE:
+        values = [np.nan if v == np.inf else v for v in values]
+    for i, exact in EXACT.get(lab, {}).items():
+        if abs(values[i] - exact) < 2e-6:
+            values[i] = exact
+    return values
+
+
 q = np.array([1e-3, 0.03, 0.2, 0.45, 0.7, 0.9, 0.999])
 
 for name, shapes in LAWS.items():
@@ -47,8 +66,8 @@ for name, shapes in LAWS.items():
         check(lab + " cdf, loc and scale", law.cdf(2 * x + 1, *p, loc=1, scale=2), 1e-9)
         check(lab + " outside", [law.cdf(-np.inf, *p), law.sf(np.inf, *p), law.pdf(np.nan, *p)], 0)
         if name not in ROUGH:
-            check(lab + " stats", law.stats(*p, moments="mvsk"), 1e-7, 1e-10)
-        check(lab + " entropy", law.entropy(*p), 1e-8, 1e-10)
+            check(lab + " stats", near(lab + " stats", law.stats(*p, moments="mvsk")), 1e-7, 1e-10)
+        check(lab + " entropy", near(lab + " entropy", law.entropy(*p)), 1e-8, 1e-10)
 
 u = np.sort(np.random.default_rng(7).random(40))
 FITS = [
