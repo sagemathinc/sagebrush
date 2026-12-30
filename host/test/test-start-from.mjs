@@ -17,7 +17,8 @@ if (process.platform !== "linux") { ok(true, "(only Linux has it)"); done(); pro
 const h = join(tempHome("sbkeep-"), "ho\\t me'"), dir = join(h, ".sagebrush-host"), S = `${dir}-start`, keep = join(S, "keep"), F = join(h, "init.sh");
 mkdirSync(h);
 // ---- the stand-in host: a program of its own (keep knows the host's processes by the program they run)
-const src = join(h, "stub.ts"), exe = join(h, "stub");
+// (compiled in a folder with a plain name: bun build takes a backslash for a slash)
+const plain = tempHome("sbkeep-build-"), src = join(plain, "stub.ts"), exe = join(plain, "stub");
 writeFileSync(src, `
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 const a = process.argv.slice(2), d = a[a.indexOf("--dir") + 1], H = process.env.HOME, up = d + "/up";
@@ -37,7 +38,7 @@ else if (a[0] === "run") {
   setInterval(() => {}, 1000);
 }
 `);
-const built = Bun.spawnSync([process.execPath, "build", "--compile", src, "--outfile", exe], { cwd: h, stdout: "pipe", stderr: "pipe" });
+const built = Bun.spawnSync([process.execPath, "build", "--compile", src, "--outfile", exe], { cwd: plain, stdout: "pipe", stderr: "pipe" });
 if (built.exitCode !== 0) throw new Error(built.stderr.toString());
 const keyOf = () => { const { privateKey, publicKey } = generateKeyPairSync("ed25519"); return { privateKey, raw: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("base64") }; };
 const K = keyOf(), R = keyOf(), body = readFileSync(exe), plat = `linux-${process.arch}`, E = `sagebrush-host-${plat}`;
