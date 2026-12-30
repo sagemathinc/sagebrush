@@ -127,7 +127,8 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
                 # (at a Python number a Python one; in CDF at a float when the field is complex)
                 return y if k == "sage" or type(b) is float and _sage_rpoly._info(y.parent())[1] else type(b)(y)
         F = _sage_rpoly._inexact_parent(b)
-        g = a if op == "call" else _sage_rpoly.at_place(a, F)
+        scale = k == "sage" and (op == "*" or op == "/" and not rev)
+        g = a if op == "call" else _sage_rpoly.at_place(a, F, scale=scale)
         if g is not a:
             if op == "/" and not rev:
                 # (times the inverse in b's own field: a real b stays real beside complex coefficients, and

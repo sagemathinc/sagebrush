@@ -268,7 +268,7 @@ def field_order(a, b, op):
 def mixed_polynomial(a, b, op):
     """Keep exact coefficients alongside the represented floating values."""
     from _sage_ff import _inexact
-    from _sage_rpoly import PolynomialInexact
+    from _sage_rpoly import PolynomialInexact, apart
     from sage_all import AA, QQbar, QQ, ZZ, CDF, RDF
     A = a.base_ring()
     if type(b) in (float, complex) and (A in (AA, QQbar, QQ, ZZ) or model._has_embedding(A)):
@@ -280,6 +280,8 @@ def mixed_polynomial(a, b, op):
         return op(1, 0) if a.degree() > 0 else op(a[0], b)
     if not model._is_a(b, model._POLYNOMIALS) or a.variable_name() != b.variable_name():
         return None
+    if op in (operator.eq, operator.ne) and apart(A, b.base_ring()):
+        return op is operator.ne
     if not (A in (AA, QQbar) and isinstance(b, PolynomialInexact)
             or b.base_ring() in (AA, QQbar) and isinstance(a, PolynomialInexact)):
         return None

@@ -25,3 +25,8 @@ for nm, f in {'w,w+1': lambda: w.quo_rem(w + 1), 'w,2': lambda: w.quo_rem(2), 'w
               'RR,RR': lambda: RR(2).quo_rem(RR(3)), 'RR,3': lambda: RR(2).quo_rem(3), 'RR,0': lambda: RR(2).quo_rem(RR(0)), 'RDF,RDF': lambda: RDF(2).quo_rem(RDF(3)), 'RR,j': lambda: RR(2).quo_rem(J.gen()), 'divmod RR,j': lambda: divmod(RR(2), J.gen()), 'RR,K(3)': lambda: divmod(RR(2), K(3)), 'RR,K(0)': lambda: divmod(RR(2), K(0)), 'R30,w': lambda: divmod(RealField(30)(2), w), 'CC,K(4)': lambda: divmod(CC(2), K(4)), 'RDF,K(4)': lambda: divmod(RDF(2), K(4)), 'CDF,K(4)': lambda: divmod(CDF(2), K(4)), 'RR,n': lambda: divmod(RR(2), n)}.items(): r(nm, f)
 z = PolynomialRing(RR, 't', sparse=True).gen(); u = K['t'].gen(); s = PolynomialRing(K, 't', sparse=True).gen()
 for nm, f in {'u/z': lambda: u/z, 'z/u': lambda: z/u, '(u^2-2)/z': lambda: (u^2 - 2)/z, 's/t': lambda: s/t, 't/s': lambda: t/s, 'u/t': lambda: u/t, 's/u': lambda: s/u, 'z/K(2)': lambda: z/K(2), 's/RR(2)': lambda: s/RR(2)}.items(): r(nm, f)
+# A real root selected in CC, evaluated off the real axis: (1 + sqrt(3)) + 2*sqrt(3)*I.
+L = NumberField(x^2 - 3, 'r', embedding=CC(1.73))
+h = L.gen()*L['t'].gen() + 1
+r("real root in CC", lambda: h(CC(1, 2)))
+r("real root in CC, subs", lambda: h.subs(t=CC(1, 2)))

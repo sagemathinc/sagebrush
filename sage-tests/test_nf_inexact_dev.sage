@@ -38,3 +38,15 @@ for n, f in {'divmod(w, t)': lambda: divmod(w, t), 'w.quo_rem(t)': lambda: w.quo
              'RDF(2).quo_rem(u)': lambda: RDF(2).quo_rem(u), 'CC(2).quo_rem(u)': lambda: CC(2).quo_rem(u), 'CDF(2).quo_rem(u)': lambda: CDF(2).quo_rem(u), 'R30(2).quo_rem(u)': lambda: RealField(30)(2).quo_rem(u), 'divmod(RR(2), w)': lambda: divmod(RR(2), w), 'divmod(n, t)': lambda: divmod(N.gen(), t), 'A divmod(a, t)': lambda: divmod(A.gen(), t)}.items(): r(n, f)
 # a field without a place beside a real field: refused in a fraction as in a polynomial; other variables; a float beside a field without an embedding
 for n, f in {'A u(1/t)': lambda: A['t'].gen()(1/t), 'u // s': lambda: u // RR['s'].gen(), 'float % n[t]': lambda: float(1.5) % N['t'].gen(), 'float // n[t]': lambda: float(1.5) // N['t'].gen()}.items(): r(n, f)
+# A real root specified exactly in QQbar. Scaling works even though there is no common polynomial ring for comparison.
+E = NumberField(x^2 - 2, 'e', embedding=QQbar(2).sqrt())
+s = E['t'].gen(); p = E.gen()*s + 1
+r("p*RR(2)", lambda: p*RR(2))
+r("RR(2)*p", lambda: RR(2)*p)
+r("p/RR(2)", lambda: p/RR(2))
+r("p*RDF(2)", lambda: p*RDF(2))
+r("p == p*RR(1)", lambda: p == p*RR(1))
+r("p*RR(1) == p", lambda: p*RR(1) == p)
+r("s == s*RR(1)", lambda: s == s*RR(1))
+r("s*RR(1) == s", lambda: s*RR(1) == s)
+r("p == sqrt(2)*t + 1", lambda: p == RR(2).sqrt()*RR['t'].gen() + 1)

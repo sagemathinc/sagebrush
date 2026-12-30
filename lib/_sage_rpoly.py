@@ -329,7 +329,7 @@ def _rounded_sum(u, v, F):
     if not v:
         return image(u, F)
     K = u._K
-    if K._real_embedding():
+    if K._real_embedding() or K._chosen_root()._is_real():
         return F(image(u, F).real(), image(v, F).real())
     # (a complex embedding mixes the parts: Re(u) - Im(v) and Im(u) + Re(v))
     d, _, p = _info(F)
@@ -464,11 +464,12 @@ def _parent_repr(x, foreign):
     return r
 
 
-def at_place(x, F):
+def at_place(x, F, *, scale=False):
     """x, an element of or a polynomial over a number field, by the field's embedding
     where it meets the inexact field F: over F, or over the complex numbers of F's
     precision when the embedding is not a real one. x itself for anything else, and
-    where the two do not meet.
+    where the two do not meet. When scaling a polynomial by a real number,
+    a real root given exactly in QQbar also allows the coefficients to go to F.
 
     EXAMPLES::
 
@@ -487,9 +488,14 @@ def at_place(x, F):
         return x
     is_poly, B = f
     B = B if is_poly else getattr(x, "_K", B)  # (an element of an order: its field)
-    F = _place_beside(B, F)
-    if F is None:
+    target = _place_beside(B, F)
+    if target is None and scale and is_poly and _embedded(B):
+        # Only a real image in a complex field can be apart from F here.
+        if B._embedding_key and B._embedding_key[0] == "AlgebraicNumber":
+            target = F
+    if target is None:
         return x
+    F = target
     if is_poly:
         P = PolynomialRing_inexact(F, x.variable_name(), x.parent().is_sparse())
         return PolynomialInexact(P, [image(c, F) for c in x._c])

@@ -36,3 +36,8 @@ Refused in words, where Sage has a number:
 Refused in both, with another error: `float(1.5) % v` and `float(1.5) // v` over a field without an embedding are an `AttributeError` in Sage and a `TypeError` here.
 
 Not changed here: a fraction, a matrix or a polynomial in two variables over `A` and one over `RR` are added and multiplied over `CC` (`s + 1/t`, `matrix(A, [[1]])*matrix(RR, [[2]])`), where Sage has a `TypeError`.
+
+For `E = NumberField(x^2 - 2, 'e', embedding=QQbar(2).sqrt())` and `p = E.gen()*E['t'].gen() + 1`, Sage 10.9 prints
+`2.82842712474618` for the leading coefficient of `p*RR(2)` and `RR(2)*p`, `0.707106781186545` for `p/RR(2)`
+and `2.82842712474619` for `p*RDF(2)`. Sagebrush rounds the root to the nearest number in the scalar's field,
+as for `w*t` above. The coefficients print as `2.82842712474619`, `0.707106781186548` and `2.8284271247461903`.

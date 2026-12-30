@@ -369,3 +369,5 @@ u/t | t/t | Fraction Field of Univariate Polynomial Ring in t over Real Field wi
 s/u | 1 | Fraction Field of Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
 z/K(2) | 0.500000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 s/RR(2) | 0.500000000000000*t | Sparse Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+real root in CC | 2.73205080756888 + 3.46410161513775*I | Complex Field with 53 bits of precision
+real root in CC, subs | 2.73205080756888 + 3.46410161513775*I | Complex Field with 53 bits of precision
