@@ -724,7 +724,8 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   // (the time itself: a minute to answer, and the handshake's whole limit after that)
   const waits = [], real = globalThis.setTimeout;
   const loopWay = { host: rec.id, key: rec.key, way: { port: H.loopbackPort } };
-  globalThis.setTimeout = (f, ms, ...x) => { waits.push(ms); return real(f, ms, ...x); };
+  // (host-client.ts's own only: a timer of the server's or the runtime's may fall between)
+  globalThis.setTimeout = (f, ms, ...x) => { if (/host-client\.ts/.test(new Error().stack)) waits.push(ms); return real(f, ms, ...x); };
   const quick = await connectHost(loopWay, { ...opts });
   globalThis.setTimeout = real;
   if ("client" in quick) quick.client.close();
