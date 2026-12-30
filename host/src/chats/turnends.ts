@@ -197,7 +197,7 @@ export class TurnEnds {
       const n = this.now, kind = ev.outcome === "completed" ? null : isEndKind(ev.kind) ? ev.kind : "unknown";
       // (the host stopped, or couldn't write, before its agent had it: it's as if it never began. But not for ever)
       if (n.goes && this.plan) {
-        if (kind === "host" && ++this.tries < TRIES) { this.now = null; this.work.delete(turn); return false; }
+        if (kind === "host" && ++this.tries < TRIES) { this.now = null; this.work.delete(turn); this.tells.back(turn); return false; }
         this.begins(turn, true);
       }
       const says = kind && kind !== "stopped" && kind !== "host" && n.error ? sentence(scrubCredentials(n.error.says)) : "";

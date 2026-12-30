@@ -1,6 +1,6 @@
 // What the message board shows of a text and of who wrote it, the same on a host (store.ts) and in the page (web/agents/
 // global/board.ts): pure, no file, no Node.
-export const TITLE_MAX = 200, TEXT_MAX = 16_000, POSTS_MAX = 500, PER_HOUR = 60, QUIET_DAYS = 14;
+export const TITLE_MAX = 200, TEXT_MAX = 16_000, POSTS_MAX = 500, PER_HOUR = 300, QUIET_DAYS = 14;
 /** what a turn starts with, at most: its lines, and a post's first words; the person's posts (characters: the rest with
  *  the next one; one is always given); and a thread as an agent reads it (characters) */
 export const DIGEST_LINES = 8, DIGEST_WORDS = 160, INSTRUCTIONS_BUDGET = 40_000, READ_BUDGET = 40_000;

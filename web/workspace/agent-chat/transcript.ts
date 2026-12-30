@@ -81,10 +81,10 @@ export function handoffMarkdown(thread: Thread, o: TranscriptOptions): string {
   return threadMarkdown({ ...thread, title: "Conversation so far", entries }, o);
 }
 
-/** The whole chat, as Markdown: its title, then each entry in order. */
+/** The whole chat, as Markdown: its title, then each entry in order, but for what its host said of the person's sign-ins. */
 export function threadMarkdown(thread: Thread, o: TranscriptOptions): string {
   // (a steer shown inside its turn isn't said again on its own)
   const inline = new Set(thread.entries.flatMap((e) => (e.kind === "turn" ? e.parts.filter((p) => p.kind === "steer").map((p) => (p as { id: string }).id) : [])));
-  const entries = thread.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userMarkdown(e) : turnMarkdown(thread, e, o)));
+  const entries = thread.entries.filter((e) => !(e.kind === "user" && (inline.has(e.id) || e.signIns))).map((e) => (e.kind === "user" ? userMarkdown(e) : turnMarkdown(thread, e, o)));
   return [`# ${oneLine(thread.title) || "Chat"}`, ...entries].join("\n\n") + "\n";
 }

@@ -348,7 +348,8 @@ export function openKernels(o: KernelsOptions) {
       if (kernels.has(id)) throw new KernelError("a kernel with that id is already running", "exists");
       const abs = absOf(path), no = o.place.whyNot(abs);
       if (no) throw new FsError(no, "denied");
-      if (!/[^/]\.ipynb$/i.test(abs)) throw new KernelError("not a notebook: its name ends in .ipynb", "not_a_notebook");
+      // (a LaTeX document's code runs as a notebook's cells do)
+      if (!/[^/]\.(ipynb|tex)$/i.test(abs)) throw new KernelError("neither a notebook nor a LaTeX document: its name ends in .ipynb or .tex", "not_a_notebook");
       // (the notebook itself may not be written yet; its folder is there)
       const folder = realpathSync(dirname(abs));
       if (!statSync(folder).isDirectory()) throw new FsError("its folder isn't a folder", "not_a_folder");

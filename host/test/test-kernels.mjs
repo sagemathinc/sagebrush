@@ -75,9 +75,14 @@ ok(H.tools.names().length > 5 && H.tools.names().filter((n) => /kernel|notebook/
 
 // what's refused
 symlinkSync(dir, join(home, "sneaky"));
-for (const [path, why] of [[join(dir, "x.ipynb"), "denied"], [join(home, "sneaky", "x.ipynb"), "denied"], ["a.ipynb", "refused"], [join(home, "a\u0007.ipynb"), "refused"], [join(home, "none", "x.ipynb"), "not_found"], [join(home, "work dir", "notes.txt", "x.ipynb"), "not_a_folder"], [join(home, "work dir", "notes.txt"), "not_a_notebook"], [join(home, ".ipynb"), "not_a_notebook"]]) {
+for (const [path, why] of [[join(dir, "x.ipynb"), "denied"], [join(home, "sneaky", "x.ipynb"), "denied"], ["a.ipynb", "refused"], [join(home, "a\u0007.ipynb"), "refused"], [join(home, "none", "x.ipynb"), "not_found"], [join(home, "work dir", "notes.txt", "x.ipynb"), "not_a_folder"], [join(home, "work dir", "notes.txt"), "not_a_notebook"], [join(home, ".ipynb"), "not_a_notebook"], [join(home, ".tex"), "not_a_notebook"], [join(home, "work dir", "a.tex.txt"), "not_a_notebook"], [join(dir, "x.tex"), "denied"]]) {
   const r = await A.call("kernel.start", { id: "bad", path });
   ok(reason(r) === why, `a kernel for ${JSON.stringify(path.replace(root, ""))}: ${why}`, r);
+}
+{ // a LaTeX document's code runs as a notebook's does: in its folder, in a kernel of its own
+  const tex = join(home, "work dir", "paper.tex"), r = await A.call("kernel.start", { id: "t1", path: tex }), at = JSON.parse(await run(A, "t1", 1, "where"));
+  ok(r.result?.path === tex && at.cwd === join(home, "work dir") && at.pid !== w.pid && (await A.call("kernel.list", {})).result.kernels.some((k) => k.id === "t1" && k.path === tex), "a .tex: its code runs in its folder, apart from the notebooks', and it's listed", [r, at]);
+  await A.call("kernel.stop", { id: "t1" });
 }
 for (const [m, p] of [["kernel.start", { id: "a b", path: nb }], ["kernel.start", { id: "x" }], ["kernel.send", { id: "k1", m: [1] }], ["kernel.interrupt", { id: "k1", upTo: -1 }], ["kernel.attach", { id: "k1" }]]) ok((await A.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} ${JSON.stringify(p).slice(0, 50)}: BAD_PARAMS`);
 ok(reason(await A.call("kernel.send", { id: "k1", m: { id: 3, code: "x".repeat(3000) } })) === "too_large", "a message over the limit: too_large");

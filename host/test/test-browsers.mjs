@@ -134,6 +134,12 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
     ok(r2.code === 0 && r2.out.trim() === `Removed signed out (${c[2]}): what it said of your other hosts no longer counts here.` && r3.out.trim() === `Removed used (${c[0]}): it's disconnected, and has to be paired again to come back.`, "…and of each that's removed, what comes of that: one signed out is no more disconnected", [r2, r3]);
     S.removeHere(its[1]);
   }
+  {
+    // (the switches for its subscriptions, over the same way: release/subscriptions.ts)
+    const subs = async (...a) => { const p = Bun.spawn(["bun", new URL("../src/cli.ts", import.meta.url).pathname, "subscriptions", ...a, "--dir", dir], { stdout: "pipe", stderr: "pipe" }), [out, err] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]; return { code: await p.exited, out, err }; }, now = () => H.accounts.choice();
+    const s0 = await subs(), s1 = await subs("move", "on"), n1 = now(), s2 = await subs("move", "yes"), s3 = await subs("ask", "off"), n3 = now(); await subs("ask", "on"); await subs("move", "off");
+    ok(/^move off/.test(s0.out) && /ordinary, individual usage/.test(s0.out) && /^move on/.test(s1.out) && n1.move && n1.ask && s2.code !== 0 && /doesn't know move yes/.test(s2.err) && /ask off/.test(s3.out) && !n3.ask && n3.move && !now().move && now().ask, "whether chats move between subscriptions, and whether their use is asked: shown and changed from the command line", [s0, s1, s2, s3]);
+  }
   const raw = await adminCall(dir, "remove", { code: "x" });
   ok(raw?.ok === false, "the endpoint refuses what isn't a code it has", raw);
   H.stop();
