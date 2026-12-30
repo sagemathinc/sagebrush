@@ -141,11 +141,11 @@ pub(crate) fn svd64<T: Num<Real = f64>>(p: usize, k: usize, z: Vec<T>, vectors: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// MathWorks' mldivide page: [1 2 0; 0 4 3] \ [8; 18] = [0; 4; 0.6667], a basic solution. The second column has the largest norm, then the third what is left.
+    /// [1 3 -2; 0 4 2] x = [8; 6] by hand: the basic solution [0; 2; -1]. The second column has the largest norm, then the third what is left (14/5 against 4/5).
     #[test]
-    fn documented_basic_solution() {
-        let a = vec![1.0, 0.0, 2.0, 4.0, 0.0, 3.0]; let f = qr::<f64>(2, 3, a, &[8.0, 18.0], 2, 1e-12, Some(&[0; 3]), 1, &Poll::new(&|| false)).unwrap(); let x = back(&f.r, f.rank, 2, &f.qb); let mut full = [0.0; 3]; for i in 0..2 { full[f.perm[i]] = x[i]; }
-        assert_eq!(f.perm[..2], [1, 2]); assert!(full[0] == 0.0 && (full[1] - 4.0).abs() < 1e-14 && (full[2] - 2.0 / 3.0).abs() < 1e-14);
+    fn basic_solution() {
+        let a = vec![1.0, 0.0, 3.0, 4.0, -2.0, 2.0]; let f = qr::<f64>(2, 3, a, &[8.0, 6.0], 2, 1e-12, Some(&[0; 3]), 1, &Poll::new(&|| false)).unwrap(); let x = back(&f.r, f.rank, 2, &f.qb); let mut full = [0.0; 3]; for i in 0..2 { full[f.perm[i]] = x[i]; }
+        assert_eq!(f.perm[..2], [1, 2]); assert!(full[0] == 0.0 && (full[1] - 2.0).abs() < 1e-14 && (full[2] + 1.0).abs() < 1e-14);
     }
     /// U diag(s) V* gives the matrix back, with orthonormal U and V, for a graded complex matrix.
     #[test]

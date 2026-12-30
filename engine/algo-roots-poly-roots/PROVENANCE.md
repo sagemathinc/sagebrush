@@ -107,7 +107,7 @@ the others are powers of 2 or tolerances explained where they stand. There are n
 
 ## Documentation
 
-MathWorks' page for `roots` (R2026b): its algorithm and two examples. R's page for `polyroot` (4.7.0).
+MathWorks' page for `roots` (R2026b): its algorithm. The tests' polynomials are our own. R's page for `polyroot` (4.7.0).
 
 ## Black boxes asked
 

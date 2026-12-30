@@ -11,13 +11,13 @@ long array: 467.19093 0 900 0
 many intervals: 1.99936e-05 0
 too few: Warning: quadgk: more than the limit of 20 subintervals would be needed. The error bound is 1.9e-01. Check that the integral exists; splitting the interval at hard points can help.
 too steep: Warning: integral: the subintervals are as short as the numbers there allow, and the tolerances are not met. The error bound is 5.7e-04. 1
-triangle: 0.2854 0 0.2854 0 0.2854 0
-polar: 0.28539816 0
+triangle: 1.3005 0 1.3005 0 1.3005 0
+polar: 2.5141574 0
 bound: 1 single
 matrices: 1 0
 quarter plane: 0.5 0
 complex: 0.49675145 0.77364454 0.49675145 0.77364454
-solid: 2 0
+solid: 6.0341381 0
 cancelling: 111 0
 kink inside: 0.75461 0
 too few calls: Warning: Reached the maximum number of function evaluations (20). The result fails the global error test.

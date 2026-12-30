@@ -9,7 +9,7 @@
 - J. O. Smith, "Mathematics of the Discrete Fourier Transform", appendix, "Bluestein's FFT Algorithm" (ccrma.stanford.edu/~jos/dft): the transform for any length by a convolution. The paper by Rabiner, Schafer and Rader (1969) could not be had.
 
 ## Documentation
-- MathWorks, `trapz` and `cumtrapz`, R2026b: the arguments' meaning, dimensions, and the numbers of the examples (tests/rules.rs, `matlab_documentation`). No .m file was opened.
+- MathWorks, `trapz` and `cumtrapz`, R2026b: the arguments' meaning and dimensions. The numbers in tests/rules.rs are our own, worked out by hand. No .m file was opened.
 - SciPy 1.18.1's docstring of `fixed_quad` (two values in tests/rules.rs).
 
 ## Permissively licensed source

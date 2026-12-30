@@ -17,22 +17,22 @@ fn near(a: f64, b: f64, rel: f64) {
 }
 
 #[test]
-fn matlab_documentation() {
-    // MathWorks, documentation of trapz and cumtrapz, R2026b: the examples
-    let y = [1.0, 4.0, 9.0, 16.0, 25.0];
-    assert_eq!(matlab::trapz(None, &y, &[1, 5], None, NO).unwrap(), (vec![42.0], vec![1, 1]));
-    assert_eq!(matlab::cumtrapz(None, &y, &[1, 5], None, NO).unwrap(), (vec![0.0, 2.5, 9.0, 21.5, 42.0], vec![1, 5]));
-    let x = [1.0, 2.5, 7.0, 10.0];
-    let rows = [[5.2, 7.7, 9.6, 13.2], [4.8, 7.0, 10.5, 14.5], [4.9, 6.5, 10.2, 13.8]];
-    let y: Vec<f64> = (0..4).flat_map(|j| (0..3).map(move |i| rows[i][j])).collect();
-    let (q, size) = matlab::trapz(Some(&x), &y, &[3, 4], Some(2), NO).unwrap();
-    assert_eq!(size, [3, 1]);
-    for (q, w) in q.iter().zip([82.8, 85.725, 82.125]) {
+fn matlab_trapz_and_cumtrapz() {
+    // our own numbers, the sums by hand
+    let y = [2.0, 3.0, 5.0, 8.0, 12.0, -4.0];
+    assert_eq!(matlab::trapz(None, &y, &[1, 6], None, NO).unwrap(), (vec![27.0], vec![1, 1]));
+    assert_eq!(matlab::cumtrapz(None, &y, &[1, 6], None, NO).unwrap(), (vec![0.0, 2.5, 6.5, 13.0, 23.0, 27.0], vec![1, 6]));
+    let x = [-3.0, -1.0, 0.0, 4.0, 9.0];
+    let rows = [[2.0, -4.0, 6.0, 1.0, 3.0], [5.0, 7.0, -1.0, 0.0, 8.0]];
+    let y: Vec<f64> = (0..5).flat_map(|j| (0..2).map(move |i| rows[i][j])).collect();
+    let (q, size) = matlab::trapz(Some(&x), &y, &[2, 5], Some(2), NO).unwrap();
+    assert_eq!(size, [2, 1]);
+    for (q, w) in q.iter().zip([23.0, 33.0]) {
         near(*q, w, 3e-16);
     }
-    let (q, size) = matlab::cumtrapz(Some(&x), &y, &[3, 4], Some(2), NO).unwrap();
-    assert_eq!(size, [3, 4]);
-    for (q, w) in q.iter().zip([0.0, 0.0, 0.0, 9.675, 8.85, 8.55, 48.6, 48.225, 46.125, 82.8, 85.725, 82.125]) {
+    let (q, size) = matlab::cumtrapz(Some(&x), &y, &[2, 5], Some(2), NO).unwrap();
+    assert_eq!(size, [2, 5]);
+    for (q, w) in q.iter().zip([0.0, 0.0, -2.0, 12.0, -1.0, 15.0, 13.0, 13.0, 23.0, 33.0]) {
         near(*q, w, 3e-16);
     }
 }

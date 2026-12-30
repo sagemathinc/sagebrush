@@ -87,11 +87,16 @@ fn extreme_ranges() {
 }
 #[test]
 fn numpy_and_matlab_order() {
-    // MathWorks' documented examples of roots
-    let r = matlab_roots(&re(&[1.0, 0.0, 0.0, 0.0, -1.0]), None).unwrap();
-    assert_eq!(r.roots, [C64::new(-1.0, 0.0), C64::new(0.0, 1.0), C64::new(0.0, -1.0), C64::new(1.0, 0.0)]);
-    let r = matlab_roots(&re(&[3.0, -2.0, -4.0]), None).unwrap();
-    assert!((r.roots[0].re - 1.5352).abs() < 5e-5 && (r.roots[1].re + 0.8685).abs() < 5e-5);
+    // our own polynomials: values by mpmath at 50 digits, the order that of numpy.roots 2.6.0, run
+    let r = matlab_roots(&re(&[1.0, -2.0, 3.0, -4.0, 5.0]), None).unwrap();
+    for (z, (a, b)) in r.roots.iter().zip([(1.2878154795576479889, 0.85789675832849028642), (1.2878154795576479889, -0.85789675832849028642), (-0.28781547955764798887, 1.4160930801719079387), (-0.28781547955764798887, -1.4160930801719079387)]) {
+        assert!((z.re - a).abs() < 1e-15 && (z.im - b).abs() < 1e-15, "{z:?}");
+    }
+    assert_eq!(r.roots.len(), 4);
+    let r = matlab_roots(&re(&[2.0, -3.0, -7.0]), None).unwrap();
+    for (z, a) in vals(&r).iter().zip([2.7655644370746374131, -1.2655644370746374131]) {
+        assert!((z - a).abs() < 1e-15, "{z:?}");
+    }
     // numpy 2.5.1
     let r = numpy_roots(&re(&[1.0, -6.0, 11.0, -6.0]), None).unwrap();
     assert_eq!(vals(&r), [3.0, 2.0, 1.0]);

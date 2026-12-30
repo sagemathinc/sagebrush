@@ -181,7 +181,7 @@ twice the time of round 2 (RESULTS.md), with the same answer. `cancel` is polled
 | call | here | convention |
 |---|---|---|
 | `numpy.roots(p)` | `numpy_roots` | highest power first; order of LAPACK's eigenvalues as far as §7.5 says; roots at 0 last |
-| MATLAB `roots(p)` | `matlab_roots` | as above. MathWorks documents no order, and nothing about zero or empty input; the two outputs on its page are reproduced |
+| MATLAB `roots(p)` | `matlab_roots` | as above. MathWorks documents no order, and nothing about zero or empty input |
 | `numpy.polynomial.polynomial.polyroots(c)` | `numpy_polyroots` | lowest power first; sorted by real, then imaginary part; zeros sorted in place |
 | R `polyroot(z)` | `r_polyroot` | lowest power first; increasing modulus. R documents no order |
 | `numpy.poly`, MATLAB `poly` (of roots) | `poly_from_roots` | highest power first, monic, products in double-word arithmetic; real if the roots are closed under conjugation. O(n^2). Coefficients beyond binary64 are returned as infinities (or 0), in an `Ok`. Accuracy (tests, not proved): the error of a coefficient of prod(x - r) is about 1.1e-16 times that of prod(x + \|r\|) |
@@ -227,7 +227,7 @@ NumPy returns a real array when every imaginary part is 0: `Roots::all_real`.
      NumPy documents no order. `Method::Dense` keeps the small-matrix order at any degree, also not NumPy's.
    - If the eigenvalues were useless and the polygon start was used, the order is by decreasing modulus of the circles.
      `method` says so.
-   - MATLAB: only the two outputs on MathWorks' page (roots of [3 -2 -4] and [1 0 0 0 -1]) are known to agree.
+   - MATLAB: its order is not documented, and was not compared.
    - R: increasing modulus. `polyroot` itself mostly does not: for random polynomials of degree 8 the moduli
      increased in 55 of 1000 in my probe (to 1e-9), and in 18 of 1000 in the check review.
 6. **Real roots.** A pair of close real roots, or a close conjugate pair, is told apart by the exact coefficients **when the discs

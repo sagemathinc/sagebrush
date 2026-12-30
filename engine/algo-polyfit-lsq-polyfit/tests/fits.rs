@@ -1,4 +1,4 @@
-//! The pack against the independent exact solver in check/, documented and black-box reference values, and the special inputs of SPEC.md.
+//! The pack against the independent exact solver in check/, black-box reference values, and the special inputs of SPEC.md.
 use lsq_polyfit::*;
 use lsq_polyfit_check as ck;
 const GO: &dyn Fn() -> bool = &|| false;
@@ -99,14 +99,13 @@ fn complex_nodes_numpy_refuses() {
     let c = |a, b| C64::new(a, b); let x = [c(1.0, 0.0), c(0.0, 1.0)]; let y = [c(1.0, 0.0), c(2.0, 0.0)]; let f = numpy_polyfit(&x, &y, 1, 1, &Options { cov: Cov::Unscaled, ..Default::default() }, GO).unwrap(); // slope 1/(i-1) = -(1+i)/2
     assert_eq!(f.coef, [c(-0.5, -0.5), c(1.5, 0.5)]); let v = f.cov.unwrap().base; assert!(v[0].im == 0.0 && v[3].im == 0.0 && v[1].re == v[2].re && v[1].im == -v[2].im && (v[0].re - 1.0).abs() < 1e-15);
 }
-/// MathWorks' polyfit page: erf on 0:0.1:2.5, degree 6, the coefficients and the table of residuals.
+/// 1/(1 + x^2) on 0:1/8:3, degree 5: coefficients, residuals and their norm from the normal equations in exact fractions, for the data as doubles.
 #[test]
-fn matlab_erf_example() {
-    let erf = |x: f64| { let (mut t, mut s, mut k) = (x, x, 0.0); while t.abs() > 1e-18 { k += 1.0; t *= -x * x / k; s += t / (2.0 * k + 1.0); } s * 2.0 / std::f64::consts::PI.sqrt() };
-    let x: Vec<f64> = (0..26).map(|i| i as f64 * 0.1).collect(); let y: Vec<f64> = x.iter().map(|&v| erf(v)).collect(); let f = matlab_polyfit(&x, &y, 6, false, RankDeficient::Basic, GO).unwrap();
-    for (a, b) in f.p.iter().zip([0.0084, -0.0983, 0.4217, -0.7435, 0.1471, 1.1064, 0.0004]) { assert!((a - b).abs() <= 0.5001e-4, "{a} {b}"); }
-    let v = polyval(&f.p, &x, (0.0, 1.0), GO).unwrap(); for (i, e) in [(0, -0.00044117), (1, 0.00060836), (5, -0.00042568), (10, 0.0003164), (15, -0.00028097)] { assert!((y[i] - v[i] - e).abs() < 0.51e-8 * 10.0, "{i}"); }
-    assert_eq!(f.s.df, 19); let nr = y.iter().zip(&v).map(|(a, b)| (a - b) * (a - b)).sum::<f64>().sqrt(); assert!((f.s.normr / nr - 1.0).abs() < 1e-11);
+fn matlab_fit_and_residuals() {
+    let x: Vec<f64> = (0..25).map(|i| i as f64 / 8.0).collect(); let y: Vec<f64> = x.iter().map(|&v| 1.0 / (1.0 + v * v)).collect(); let f = matlab_polyfit(&x, &y, 5, false, RankDeficient::Basic, GO).unwrap();
+    for (a, b) in f.p.iter().zip([0.03293504389500226, -0.29004495359464166, 0.9169611068474419, -1.1137605388768919, -0.04773588582406621, 1.00434937116421]) { assert!((a - b).abs() <= 1e-13, "{a} {b}"); }
+    let v = polyval(&f.p, &x, (0.0, 1.0), GO).unwrap(); for (i, e) in [(0, -0.004349371164210011), (3, 0.004022633194383756), (8, -0.0027041436110543647), (14, 0.0016342157274624835), (24, -0.004821174000489309)] { assert!((y[i] - v[i] - e).abs() < 1e-14, "{i}"); }
+    assert_eq!(f.s.df, 19); assert!((f.s.normr / 0.017249039755435003 - 1.0).abs() < 1e-12);
 }
 /// S, mu, polyval and delta by their definitions, on a line that can be done by hand: y = 1, 3, 2, 5 at 0..3.
 #[test]
@@ -117,8 +116,8 @@ fn matlab_statistics() {
     let (v, d, e) = polyval_delta(&f.p, &q, &f.s.r, f.s.df, f.s.normr, f.mu, GO).unwrap(); assert!(e.iter().zip(&d).all(|(e, d)| *e < 1e-13 * d)); near(&v, &[1.1, 2.75, 12.1], 1e-15); near(&d, &want, 1e-14);
     // centred and scaled: the same fit and the same delta
     let g = matlab_polyfit(x, &y, 1, true, RankDeficient::Basic, GO).unwrap(); near(&[g.mu.0, g.mu.1], &[1.5, (5.0 / 3.0f64).sqrt()], 1e-16); near(&g.p, &[1.1 * g.mu.1, 2.75], 1e-15); let (v, d, _, _) = g.predict(&q, GO).unwrap(); near(&v, &[1.1, 2.75, 12.1], 1e-15); near(&d, &want, 1e-15); near(&polyval(&g.p, &q, g.mu, GO).unwrap(), &[1.1, 2.75, 12.1], 1e-15);
-    // documented polyval values
-    assert_eq!(polyval(&[3.0, 2.0, 1.0], &[5.0, 7.0, 9.0], (0.0, 1.0), GO).unwrap(), [86.0, 162.0, 262.0]); assert_eq!(polyval::<f64>(&[], &[1.0], (0.0, 1.0), GO).unwrap(), [0.0]); assert_eq!(polyval(&[1.0, 0.0], &[f64::INFINITY], (0.0, 1.0), GO).unwrap(), [f64::INFINITY]);
+    // polyval by hand
+    assert_eq!(polyval(&[2.0, -3.0, 4.0], &[-1.0, 3.0, 6.0], (0.0, 1.0), GO).unwrap(), [9.0, 13.0, 58.0]); assert_eq!(polyval::<f64>(&[], &[1.0], (0.0, 1.0), GO).unwrap(), [0.0]); assert_eq!(polyval(&[1.0, 0.0], &[f64::INFINITY], (0.0, 1.0), GO).unwrap(), [f64::INFINITY]);
     // (x - 1)^20 near 1, where plain Horner has no correct digit
     let mut p = vec![1.0]; for _ in 0..12 { let mut q = p.clone(); q.push(0.0); for i in 0..p.len() { q[i + 1] -= p[i]; } p = q; } let t: f64 = 1.03125; near(&[polyval(&p, &[t], (0.0, 1.0), GO).unwrap()[0] / (t - 1.0).powi(12)], &[1.0], 1e-10);
 }

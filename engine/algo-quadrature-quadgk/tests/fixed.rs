@@ -1,4 +1,5 @@
-//! Fixed numbers. [doc]: printed in MathWorks' documentation; [1D], [2D]: printed in Shampine's papers (values, errors and
+//! Fixed numbers. [doc]: a default named in MathWorks' documentation; [2nd]: our own integrand, the numbers by a second program written from
+//! SPEC.md's rules alone (Python, nodes by mpmath); [1D], [2D]: printed in Shampine's papers (values, errors and
 //! counts of calls); [ref]: computed by check/check.py --refs with 30 digits; [closed]: elementary closed form;
 //! [own]: this pack's own output, which check/check.py compares with a second implementation, or which pins our own choices
 use quad_quadgk::*;
@@ -55,32 +56,33 @@ fn defaults() {
 
 #[test]
 fn oscillating() {
-    // [doc] Q = -0.0082, errbnd = 0.5723, "MaxIntervalCount to 1272"
-    let f = |x: f64| (2e4 * PI * x).sin();
-    let r = line(f, 0.0, PI, &Options::quadgk()).unwrap();
-    near(r.q[0], -0.0082, 5e-5);
-    near(r.err, 0.5723, 5e-5);
-    assert_eq!(r.status, Status::IntervalLimit { needed: 1272 });
+    // [2nd] Q, its estimate, and how many subintervals the next step needs
+    let f = |x: f64| (31000.0 * x).cos();
+    let r = line(f, 0.0, 2.0, &Options::quadgk()).unwrap();
+    near(r.q[0], 0.0072225188246, 1e-10);
+    near(r.err, 0.2240971312619, 1e-9);
+    assert_eq!(r.status, Status::IntervalLimit { needed: 1248 });
     assert_eq!((r.calls, r.evals), (7, 15 * r.intervals));
-    // 7 steps: 1272 allows one more, 1271 doesn't
-    let more = |n| line(f, 0.0, PI, &Options { max_intervals: n, ..Options::quadgk() }).unwrap();
-    assert_eq!(more(1271).calls, 7);
-    assert_eq!(more(1272).calls, 8);
-    // [doc] 1.6656e-06 with 1e5 intervals
-    near(more(100_000).q[0], 1.6656e-6, 5e-11);
+    // 7 steps: 1248 allows one more, 1247 doesn't
+    let more = |n| line(f, 0.0, 2.0, &Options { max_intervals: n, ..Options::quadgk() }).unwrap();
+    assert_eq!(more(1247).calls, 7);
+    assert_eq!(more(1248).calls, 8);
+    // sin(62000)/31000 [closed], with room for 1e5 subintervals
+    near(more(100_000).q[0], -2.0006040920482632e-5, 1e-12);
 }
 
 #[test]
-fn logarithm() {
-    // [doc] -1.000000010959678; -1.000000000000010
-    let r = line(f64::ln, 0.0, 1.0, &Options::integral()).unwrap();
-    near(r.q[0], -1.000000010959678, 1e-15);
-    near(r.err, 5.9711007e-7, 1e-13); // [own]
-    assert_eq!((r.calls, r.intervals, r.evals, r.status), (3, 14, 210, Status::Converged)); // [own]
+fn singular_end() {
+    // x^(-1/4): 4/3 [closed]; what the rule gives for it, its estimate and the counts [2nd]
+    let f = |x: f64| x.powf(-0.25);
+    let r = line(f, 0.0, 1.0, &Options::integral()).unwrap();
+    near(r.q[0], 1.333333363651492, 1e-15);
+    near(r.err, 5.24815081e-7, 1e-13);
+    assert_eq!((r.calls, r.intervals, r.evals, r.status), (5, 18, 270, Status::Converged));
     assert_eq!(r.errs, [r.err]);
-    let r = line(f64::ln, 0.0, 1.0, &tols(1e-12, 0.0)).unwrap();
-    near(r.q[0], -1.000000000000010, 1.5e-15);
-    assert_eq!(r.calls, 13); // [own]
+    let r = line(f, 0.0, 1.0, &tols(1e-12, 0.0)).unwrap();
+    near(r.q[0], 1.3333333333333741, 1.5e-15);
+    assert_eq!(r.calls, 18);
     assert!(r.err < 1e-12);
 }
 
@@ -117,13 +119,13 @@ fn shampine_1d() {
 #[test]
 fn maps() {
     // [ref]
-    near(line(|x| x.powi(5) * (-x).exp() * x.sin(), 0.0, INF, &tols(1e-13, 1e-8)).unwrap().q[0], -15.0, 2e-12); // [doc] example
+    near(line(|x| x.powi(3) * (-2.0 * x).exp() * x.cos(), 0.0, INF, &tols(1e-13, 1e-8)).unwrap().q[0], -0.0672, 1e-15); // Re 6/(2 - i)^4 [closed]
     near(line(|x| x.exp() * x.cos(), -INF, 0.5, &tols(0.0, 1e-10)).unwrap().q[0], 1.1186640598988920349, 1e-14);
     let r = line(|x| 1.0 / (x - 0.25).cosh(), -INF, INF, &tols(0.0, 1e-9)).unwrap();
     near(r.q[0], PI, 1e-14);
     assert_eq!((r.calls, r.intervals), (4, 22)); // [own]
     near(line(|x| x.exp() * x.ln(), 1.0, 0.0, &tols(1e-13, 0.0)).unwrap().q[0], 1.3179021514544038949, 2e-13);
-    near(line(|x| 1.0 / (x.powi(3) - 2.0 * x - 5.0), 0.0, 2.0, &Options::quadgk()).unwrap().q[0], -0.460501533846732891, 1e-15);
+    near(line(|x| 1.0 / (x * x + 2.0 * x + 5.0), 0.0, 3.0, &Options::quadgk()).unwrap().q[0], (2f64.atan() - 0.5f64.atan()) / 2.0, 1e-15); // [closed]
     // singular at both ends: [closed] pi, pi
     near(line(|x| 1.0 / (x.sqrt() * (1.0 + x)), 0.0, INF, &Options::quadgk()).unwrap().q[0], PI, 1e-15);
     near(line(|x| 1.0 / (1.0 + x * x), INF, -INF, &Options::quadgk()).unwrap().q[0], -PI, 1e-14);
@@ -182,18 +184,18 @@ fn tolerances() {
 
 #[test]
 fn arrays() {
-    // [doc] sin(k x), k = 1 .. 5: 0.4597 0.7081 0.6633 0.4134 0.1433 ([ref] digits); a sixth component with a kink
+    // e^(-k x/2), k = 1 .. 5: (1 - e^(-k/2)) 2/k [closed], by mpmath; a sixth component with a kink
     let kink = 0.29; // integral of |x - 0.3| [closed]
     let run = |dim: usize| {
         let mut g = |x: &[f64], y: &mut [f64]| {
             for (y, x) in y.chunks_mut(dim).zip(x) {
-                (0..dim).for_each(|k| y[k] = if k < 5 { ((k + 1) as f64 * x).sin() } else { (x - 0.3).abs() });
+                (0..dim).for_each(|k| y[k] = if k < 5 { ((k + 1) as f64 * x / -2.0).exp() } else { (x - 0.3).abs() });
             }
             Ok(())
         };
         integral(&mut g, 0.0, 1.0, &Options { dim, ..Options::integral() }, GO).unwrap()
     };
-    let exact = [0.4596976941318602826, 0.7080734182735711935, 0.66333083220014848576, 0.41341090521590297866, 0.14326756290735474711];
+    let exact = [0.78693868057473315279, 0.6321205588285576784, 0.51791322656771344738, 0.43233235838169365405, 0.36716600055044048193];
     let r = run(5);
     assert_eq!((r.q.len(), r.errs.len(), r.calls), (5, 5, 1));
     (0..5).for_each(|k| near(r.q[k], exact[k], 1e-15));
@@ -208,17 +210,17 @@ fn contours() {
     let z = C64::new;
     let inverse = |p: &[C64], y: &mut [C64]| {
         for (y, p) in y.iter_mut().zip(p) {
-            let (a, b) = (2.0 * p.re - 1.0, 2.0 * p.im);
+            let (a, b) = (3.0 * p.re, 3.0 * p.im - 1.0);
             *y = C64::new(a / (a * a + b * b), -b / (a * a + b * b));
         }
         Ok(())
     };
     let go = |a: C64, w: &[C64]| integral(&mut { inverse }, a, a, &Options { waypoints: w.to_vec(), abs_tol: 1e-12, rel_tol: 0.0, ..Options::quadgk() }, GO).unwrap();
-    // [doc] 3.1416i around the pole of 1/(2z - 1), and -3.1416i the other way round
-    let r = go(z(1.0, 0.0), &[z(1.0, 1.0), z(0.0, 1.0), z(0.0, -1.0), z(1.0, -1.0)]);
+    // 2 pi i/3 around the pole i/3 of 1/(3z - i), and -2 pi i/3 the other way round [closed]
+    let r = go(z(1.0, 0.0), &[z(1.0, 2.0), z(-1.0, 1.0), z(-1.0, -1.0), z(1.0, -1.0)]);
     near(r.q[0].re, 0.0, 1e-14);
-    near(r.q[0].im, PI, 1e-13);
-    near(go(z(0.0, 0.0), &[z(1.0, 1.0), z(1.0, -1.0)]).q[0].im, -PI, 1e-13);
+    near(r.q[0].im, 2.0 * PI / 3.0, 1e-13);
+    near(go(z(-1.0, -1.0), &[z(-1.0, 2.0), z(1.5, 1.0), z(1.0, -1.0)]).q[0].im, -2.0 * PI / 3.0, 1e-13);
     // z^2 along 0, 1 + 2i, 3 - i: (3 - i)^3/3 = 6 - 26i/3 [closed]
     let mut square = |p: &[C64], y: &mut [C64]| {
         y.iter_mut().zip(p).for_each(|(y, p)| *y = C64::new(p.re * p.re - p.im * p.im, 2.0 * p.re * p.im));
@@ -369,46 +371,48 @@ fn shampine_2d() {
 }
 
 #[test]
-fn documented_2d() {
-    // [doc] quad2d: -9.8696; 0.2854 = pi/4 - 1/2
-    let r = tile(|x, y| y * x.sin() + x * y.cos(), PI, 2.0 * PI, |_| 0.0, |_| PI, &Options2::quad2d());
-    near(r.q, -PI * PI, 1e-9);
-    let f = |x: f64, y: f64| 1.0 / ((x + y).sqrt() * (1.0 + x + y).powi(2));
-    near(tile(f, 0.0, 1.0, |_| 0.0, |x| 1.0 - x, &Options2::quad2d()).q, PI / 4.0 - 0.5, 1e-6);
+fn quad2d_values() {
+    // x^2 cos y + y e^-x over [0, 1] x [0, 2]; log(x^2 + y^2) over 0 < y < x < 2: 6 log 2 + pi - 6 [closed]
+    let r = tile(|x, y| x * x * y.cos() + y * (-x).exp(), 0.0, 1.0, |_| 0.0, |_| 2.0, &Options2::quad2d());
+    near(r.q, 2f64.sin() / 3.0 + 2.0 - 2.0 * (-1f64).exp(), 1e-9);
+    let exact = 6.0 * 2f64.ln() + PI - 6.0;
+    let f = |x: f64, y: f64| (x * x + y * y).ln();
+    near(tile(f, 0.0, 2.0, |_| 0.0, |x| x, &Options2::quad2d()).q, exact, 1e-6);
     // reversed limits, a = b, relative tolerance only
-    near(tile(f, 1.0, 0.0, |_| 0.0, |x| 1.0 - x, &Options2::quad2d()).q, 0.5 - PI / 4.0, 1e-6);
-    near(tile(f, 1.0, 0.0, |x| 1.0 - x, |_| 0.0, &Options2::quad2d()).q, PI / 4.0 - 0.5, 1e-6);
+    near(tile(f, 2.0, 0.0, |_| 0.0, |x| x, &Options2::quad2d()).q, -exact, 1e-6);
+    near(tile(f, 2.0, 0.0, |x| x, |_| 0.0, &Options2::quad2d()).q, exact, 1e-6);
     let r = tile(f, 1.0, 1.0, |_| 0.0, |_| 1.0, &Options2::quad2d());
     assert_eq!((r.q, r.calls), (0.0, 0));
-    let tight = tile(f, 0.0, 1.0, |_| 0.0, |x| 1.0 - x, &Options2 { abs_tol: 0.0, rel_tol: 1e-10, ..Options2::quad2d() });
-    near(tight.q, PI / 4.0 - 0.5, 1e-10);
-    assert!(tight.calls > r.calls && tight.err <= 0.2854e-10);
+    let tight = tile(f, 0.0, 2.0, |_| 0.0, |x| x, &Options2 { abs_tol: 0.0, rel_tol: 1e-10, ..Options2::quad2d() });
+    near(tight.q, exact, 1e-10);
+    assert!(tight.calls > r.calls && tight.err <= 1.3005e-10);
     // the floor of the class single
-    let single = tile(f, 0.0, 1.0, |_| 0.0, |x| 1.0 - x, &Options2 { abs_tol: 0.0, rel_tol: 1e-10, single: true, ..Options2::quad2d() });
+    let single = tile(f, 0.0, 2.0, |_| 0.0, |x| x, &Options2 { abs_tol: 0.0, rel_tol: 1e-10, single: true, ..Options2::quad2d() });
     assert!(single.calls < tight.calls && single.err > 1e-10);
 }
 
 #[test]
 fn integral2_and_3() {
     let o = Options2::integral2();
-    let f = |x: f64, y: f64| 1.0 / ((x + y).sqrt() * (1.0 + x + y).powi(2));
+    let f = |x: f64, y: f64| (x * x + y * y).ln();
     let tri = |m, o: &Options2| {
-        let mut top = |x: &[&[f64]], y: &mut [f64]| each(y, x[0], |x| 1.0 - x);
-        integral2(&mut plane(f), 0.0, 1.0, (Limit::Const(0.0), Limit::Fn(&mut top)), m, o, GO).unwrap()
+        let mut top = |x: &[&[f64]], y: &mut [f64]| each(y, x[0], |x| x);
+        integral2(&mut plane(f), 0.0, 2.0, (Limit::Const(0.0), Limit::Fn(&mut top)), m, o, GO).unwrap()
     };
-    // [doc] 0.2854
+    // 6 log 2 + pi - 6 [closed]; the counts and the estimate [2nd]
+    let exact = 6.0 * 2f64.ln() + PI - 6.0;
     let (t, i) = (tri(Method::Tiled, &o), tri(Method::Iterated, &o));
-    assert_eq!((t.calls, t.evals, t.inner_failures, t.status), (10, 1960, 0, Status::Converged)); // [own]
-    near(t.q, PI / 4.0 - 0.5, 2e-8);
+    assert_eq!((t.calls, t.evals, t.inner_failures, t.status), (5, 980, 0, Status::Converged));
+    near(t.q, exact, 3e-8);
     assert_eq!(tri(Method::Auto, &o), t);
-    near(i.q, PI / 4.0 - 0.5, 1e-13);
-    assert_eq!((i.calls, i.evals, i.inner_failures, i.status), (163, 22890, 0, Status::Converged)); // [own]
-    near(i.err, 1.1533678e-9, 1e-14); // [own]: outer estimate plus integrated inner ones
-    assert!(tri(Method::Iterated, &Options2 { abs_tol: 0.0, rel_tol: 1e-12, ..o.clone() }).err < 0.2854e-12);
-    // [doc] 3 x^2 + 5 y^2, iterated, RelTol 1e-10: 1.666666666666667e+03
+    near(i.q, exact, 1e-11);
+    assert_eq!((i.calls, i.evals, i.inner_failures, i.status), (150, 22500, 0, Status::Converged));
+    near(i.err, 2.99313617e-9, 1e-14); // outer estimate plus integrated inner ones
+    assert!(tri(Method::Iterated, &Options2 { abs_tol: 0.0, rel_tol: 1e-12, ..o.clone() }).err < 1.3005e-12);
+    // 2 x + 6 x y^2 over [1, 3] x [-2, 1], iterated: 24 + 72 [closed]
     let go = |a, b, c, d, f: fn(f64, f64) -> f64, m, o: &Options2| integral2(&mut plane(f), a, b, (Limit::Const(c), Limit::Const(d)), m, o, GO);
-    let r = go(0.0, 5.0, -5.0, 0.0, |x, y| 3.0 * x * x + 5.0 * y * y, Method::Iterated, &Options2 { abs_tol: 0.0, rel_tol: 1e-10, ..o.clone() }).unwrap();
-    near(r.q, 5000.0 / 3.0, 1e-12);
+    let r = go(1.0, 3.0, -2.0, 1.0, |x, y| 2.0 * x + 6.0 * x * y * y, Method::Iterated, &Options2 { abs_tol: 0.0, rel_tol: 1e-10, ..o.clone() }).unwrap();
+    near(r.q, 96.0, 1e-13);
     assert_eq!((r.calls, r.evals), (150, 22500));
     // the plane, by auto: pi [closed]
     let r = go(-INF, INF, -INF, INF, |x, y| (1.0 + x * x + y * y).powi(-2), Method::Auto, &o).unwrap();
@@ -440,15 +444,15 @@ fn integral2_and_3() {
         let l: Lim = &mut |_, _| Err(Stop);
         assert_eq!(integral2(&mut plane(f), 0.0, 1.0, (Limit::Const(0.0), Limit::Fn(l)), m, &o, GO), Err(Error::Stopped));
     }
-    // [doc] integral3 over the ball: 0.7796 ([ref] digits)
+    // (x + y)^2 e^z over the unit ball: pi (4 e - 28/e) [closed], by mpmath; asked to 1e-6 of it
     let s = |x: f64| x.max(0.0).sqrt();
     let mut y0 = |x: &[&[f64]], y: &mut [f64]| each(y, x[0], |x| -s(1.0 - x * x));
     let mut y1 = |x: &[&[f64]], y: &mut [f64]| each(y, x[0], |x| s(1.0 - x * x));
     let mut z0 = plane(|x, y| -s(1.0 - x * x - y * y));
     let mut z1 = plane(|x, y| s(1.0 - x * x - y * y));
     let (y, z) = ((Limit::Fn(&mut y0), Limit::Fn(&mut y1)), (Limit::Fn(&mut z0), Limit::Fn(&mut z1)));
-    let r = integral3(&mut space(|x, y, z| x * y.cos() + x * x * z.cos()), -1.0, 1.0, y, z, Method::Tiled, &o, GO).unwrap();
-    near(r.q, 0.7795554546559713948, 1e-11);
+    let r = integral3(&mut space(|x, y, z| (x + y) * (x + y) * z.exp()), -1.0, 1.0, y, z, Method::Tiled, &o, GO).unwrap();
+    near(r.q, 1.7985710965484601604, 1e-9);
     assert_eq!((r.evals, r.inner_failures, r.status), (196 * r.calls, 0, Status::Converged));
     // iterated, coarse: x over a half line, different limits everywhere: integral of e^-x y^2 z = 7/3 * 3/2 = 3.5 [closed]
     let f = |x: f64, y: f64, z: f64| (-x).exp() * y * y * z;
@@ -595,10 +599,10 @@ fn limits_of_the_methods() {
     let r = line(|x| (x - 0.02).abs() + (x - 0.09).abs(), 0.0, 1.0, &Options { waypoints: vec![0.01], ..tols(1e-13, 0.0) }).unwrap();
     near(r.q[0], 0.8985, 1e-15);
     assert_eq!(r.calls, 1);
-    // [doc] 1272 subintervals again, now as the outer integral of a double one: the limit there is the documented 650
-    let r = integral2(&mut plane(|x, _| (2e4 * PI * x).sin()), 0.0, PI, (Limit::Const(0.0), Limit::Const(1.0)), Method::Iterated, &Options2::integral2(), GO).unwrap();
-    assert_eq!((r.status, r.inner_failures), (Status::IntervalLimit { needed: 1272 }, 0));
-    near(r.q, -0.0082, 5e-5);
+    // [2nd] 1248 subintervals again, now as the outer integral of a double one: the limit there is the documented 650
+    let r = integral2(&mut plane(|x, _| (31000.0 * x).cos()), 0.0, 2.0, (Limit::Const(0.0), Limit::Const(1.0)), Method::Iterated, &Options2::integral2(), GO).unwrap();
+    assert_eq!((r.status, r.inner_failures), (Status::IntervalLimit { needed: 1248 }, 0));
+    near(r.q, 0.0072225188246, 1e-10);
     // triple, tiled: |x - 0.3| y z over [0, 1] x [0, 2] x [0, 1]: 0.29 [closed]; half of the tolerance for the outer integral
     let l = |a, b| (Limit::Const(a), Limit::Const(b));
     let o = Options2 { abs_tol: 6e-6, rel_tol: 0.0, singular: false, ..Options2::integral2() };
@@ -798,9 +802,10 @@ fn complex_is_measured_whole() {
         };
         integral(&mut g, 0.0, 1.0, o, GO)
     };
-    // i ln x: the numbers of ln x, [doc] -1.000000010959678 included
-    let (a, b) = (line(f64::ln, 0.0, 1.0, &Options::integral()).unwrap(), turned(f64::ln, &Options::integral()).unwrap());
-    near(b.q[0].im, -1.000000010959678, 1e-15);
+    // i x^(-1/4): the numbers of x^(-1/4), as in singular_end
+    let f = |x: f64| x.powf(-0.25);
+    let (a, b) = (line(f, 0.0, 1.0, &Options::integral()).unwrap(), turned(f, &Options::integral()).unwrap());
+    near(b.q[0].im, 1.333333363651492, 1e-15);
     assert_eq!((b.q[0], b.err, b.calls, b.evals), (C64::new(0.0, a.q[0]), a.err, a.calls, a.evals));
     // one part NaN is enough, and `at` is the first such point
     let r = turned(|x| if x > 0.5 { f64::NAN } else { 1.0 }, &Options::integral());

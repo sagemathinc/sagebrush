@@ -89,7 +89,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-quadrature-quadgk/tests/fixed.rs :: integral2_and_3 :: integral2(&mut plane(f), 0.0, 1.0, (Limit::Const(0.0), Limit::Fn(&mut top)), m, o, GO).unwrap() #0": {
+ "engine/algo-quadrature-quadgk/tests/fixed.rs :: integral2_and_3 :: integral2(&mut plane(f), 0.0, 2.0, (Limit::Const(0.0), Limit::Fn(&mut top)), m, o, GO).unwrap() #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
@@ -114,7 +114,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-quadrature-quadgk/tests/fixed.rs :: limits_of_the_methods :: assert_eq!((r.status, r.inner_failures), (Status::IntervalLimit { needed: 1272 }, 0)); #0": {
+ "engine/algo-quadrature-quadgk/tests/fixed.rs :: limits_of_the_methods :: assert_eq!((r.status, r.inner_failures), (Status::IntervalLimit { needed: 1248 }, 0)); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
@@ -129,7 +129,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-quadrature-quadgk/tests/fixed.rs :: limits_of_the_methods :: let r = integral2(&mut plane(|x, _| (2e4 * PI * x).sin()), 0.0, PI, (Limit::Const(0.0), Limit::Const(1.0)), Method::Iterated, &Options2::integral2(), GO).unwrap(); #0": {
+ "engine/algo-quadrature-quadgk/tests/fixed.rs :: limits_of_the_methods :: let r = integral2(&mut plane(|x, _| (31000.0 * x).cos()), 0.0, 2.0, (Limit::Const(0.0), Limit::Const(1.0)), Method::Iterated, &Options2::integral2(), GO).unwrap(); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
@@ -149,12 +149,12 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-quadrature-quadgk/tests/fixed.rs :: oscillating :: assert_eq!(r.status, Status::IntervalLimit { needed: 1272 }); #0": {
+ "engine/algo-quadrature-quadgk/tests/fixed.rs :: oscillating :: assert_eq!(r.status, Status::IntervalLimit { needed: 1248 }); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-quadrature-quadgk/tests/fixed.rs :: oscillating :: let more = |n| line(f, 0.0, PI, &Options { max_intervals: n, ..Options::quadgk() }).unwrap(); #0": {
+ "engine/algo-quadrature-quadgk/tests/fixed.rs :: oscillating :: let more = |n| line(f, 0.0, 2.0, &Options { max_intervals: n, ..Options::quadgk() }).unwrap(); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"

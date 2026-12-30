@@ -52,18 +52,18 @@ fn interp2_takes_x_as_columns() {
 }
 
 #[test]
-fn interp3_order_and_documented_example() {
+fn interp3_order_outside_and_sizes() {
     let (x, y, z) = (axis(4), axis(3), axis(2));
     let mut v = Vec::new();
     for k in 0..2 { for i in 0..4 { for j in 0..3 { v.push((100 * j + 10 * i + k) as f64); } } }
     let r = matlab::interp3([&x, &y, &z], &v, [&[2.5], &[1.0], &[0.5]], false, matlab::Method::Linear, None, &no).unwrap();
     assert_eq!(r.v, [125.5]);
-    // MathWorks' interp3 and interpn pages: three points outside, extrapval -1
-    let r = matlab::interp3([&x, &y, &z], &v, [&[-1., 0., 0.], &[0., 101., 0.], &[0., 0., 102.]], false, matlab::Method::Linear, Some(-1.0), &no).unwrap();
-    assert_eq!(r.v, [-1., -1., -1.]);
-    // sizes from the page: interp3(V,3) for 10x12x5 is 73x89x33; interp2(V,2) for 10x20 is 37x77
-    assert_eq!([10, 12, 5].map(|n| matlab::refine(n, 3).unwrap().len()), [73, 89, 33]);
-    assert_eq!([10, 20].map(|n| matlab::refine(n, 2).unwrap().len()), [37, 77]);
+    // three points, each outside in one direction only
+    let r = matlab::interp3([&x, &y, &z], &v, [&[7., 1., 0.5], &[2., -4., 1.], &[1., 1., 2.5]], false, matlab::Method::Linear, Some(-7.5), &no).unwrap();
+    assert_eq!(r.v, [-7.5, -7.5, -7.5]);
+    // k halvings of n - 1 steps: 2^k (n - 1) + 1 points
+    assert_eq!([7, 9, 4].map(|n| matlab::refine(n, 3).unwrap().len()), [49, 65, 25]);
+    assert_eq!([6, 15].map(|n| matlab::refine(n, 2).unwrap().len()), [21, 57]);
     assert_eq!(matlab::refine(2, 1).unwrap(), [1.0, 1.5, 2.0]);
     assert_eq!(matlab::refine(3, 0).unwrap(), [1.0, 2.0, 3.0]);
     assert_eq!(matlab::refine(3, 60), Err(Error::TooLarge));
@@ -172,28 +172,29 @@ fn matlab_defaults() {
 #[test]
 fn gridded_interpolant() {
     use matlab::Method::*;
-    // the documented example: x = 1..5, v = [12 16 31 10 6], 'pchip', extrapolated by 'nearest'
-    let x = [1., 2., 3., 4., 5.];
-    let v = [12., 16., 31., 10., 6.];
+    // 'pchip' inside, 'nearest' outside; pchip stays between its neighbours
+    let x = [0., 1., 4., 6., 7., 10.];
+    let v = [5., -1., 2., 8., 3., 6.];
     let f = GriddedInterpolant::new(&[&x], &v, 1, Pchip, Some(Extrapolation::By(Nearest)), &no).unwrap();
-    let r = f.call(Queries::Points(&[&[0., 3., 7., 2.5]]), &no).unwrap();
-    assert_eq!(r[..3], [12., 31., 6.]);
-    assert!(r[3] > 16. && r[3] < 31.);
+    let r = f.call(Queries::Points(&[&[-2., 4., 12., 2.]]), &no).unwrap();
+    assert_eq!(r[..3], [5., 2., 6.]);
+    assert!(r[3] > -1. && r[3] < 2.);
     // 2-D: outside in one coordinate, the nearest grid point counts in both
-    let v: Vec<f64> = (0..25).map(f64::from).collect();
-    let f = GriddedInterpolant::new(&[&x, &x], &v, 1, Linear, Some(Extrapolation::By(Nearest)), &no).unwrap();
-    assert_eq!(f.call(Queries::Points(&[&[1.2, 1.2], &[6.0, 5.0]]), &no).unwrap(), [20.0, 20.2]);
-    let g = f.call(Queries::Grid(&[&[1.2, 9.0], &[6.0, 5.0, 1.0]]), &no).unwrap();
-    assert!(g.iter().zip([20.0, 24.0, 20.2, 24.0, 0.2, 4.0]).all(|(a, b)| (a - b).abs() < 1e-14), "{g:?}");
-    let f = GriddedInterpolant::new(&[&x, &x], &v, 1, Linear, Some(Extrapolation::None), &no).unwrap();
-    assert!(f.call(Queries::Points(&[&[1.2], &[6.0]]), &no).unwrap()[0].is_nan());
-    let f = GriddedInterpolant::new(&[&x, &x], &v, 1, Linear, None, &no).unwrap();
-    assert_eq!(f.call(Queries::Points(&[&[1.0], &[6.0]]), &no).unwrap(), [25.0]);
+    let y = [0., 2., 3.];
+    let v: Vec<f64> = (0..18).map(f64::from).collect();
+    let f = GriddedInterpolant::new(&[&x, &y], &v, 1, Linear, Some(Extrapolation::By(Nearest)), &no).unwrap();
+    assert_eq!(f.call(Queries::Points(&[&[3.0, 0.25], &[5.0, 3.0]]), &no).unwrap(), [14.0, 12.25]);
+    let g = f.call(Queries::Grid(&[&[0.25, 11.0], &[5.0, 3.0, 0.0]]), &no).unwrap();
+    assert!(g.iter().zip([12.0, 17.0, 12.25, 17.0, 0.25, 5.0]).all(|(a, b)| (a - b).abs() < 1e-14), "{g:?}");
+    let f = GriddedInterpolant::new(&[&x, &y], &v, 1, Linear, Some(Extrapolation::None), &no).unwrap();
+    assert!(f.call(Queries::Points(&[&[0.25], &[5.0]]), &no).unwrap()[0].is_nan());
+    let f = GriddedInterpolant::new(&[&x, &y], &v, 1, Linear, None, &no).unwrap();
+    assert_eq!(f.call(Queries::Points(&[&[1.0], &[4.0]]), &no).unwrap(), [19.0]);
     // 'cubic' becomes 'spline' in either method, and the caller is told
-    let u = [1., 2., 3., 4., 6.];
+    let (e, u) = ([0., 3., 6., 9., 12.], [0., 1., 4., 6., 7.]);
     let told = |x: &[f64], m, e| GriddedInterpolant::new(&[x], &v[..5], 1, m, e, &no).unwrap().switched();
     assert!(told(&u, Linear, Some(Extrapolation::By(Cubic))) && told(&u, Cubic, Some(Extrapolation::By(Linear))) && told(&u, Cubic, None));
-    assert!(!told(&x, Linear, Some(Extrapolation::By(Cubic))) && !told(&x, Cubic, None) && !told(&u, Linear, Some(Extrapolation::By(Spline))));
+    assert!(!told(&e, Linear, Some(Extrapolation::By(Cubic))) && !told(&e, Cubic, None) && !told(&u, Linear, Some(Extrapolation::By(Spline))));
 }
 
 #[test]

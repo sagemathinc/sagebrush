@@ -562,8 +562,8 @@
         "expected": "\nans =\n\n    3.4366\n\n"
       },
       {
-        "code": "quad2d(@(x,y) 1./(sqrt(x + y).*(1 + x + y).^2), 0, 1, 0, @(x) 1 - x)",
-        "expected": "\nans =\n\n    0.2854\n\n"
+        "code": "quad2d(@(x,y) log(x.^2 + y.^2), 0, 2, 0, @(x) x)",
+        "expected": "\nans =\n\n    1.3005\n\n"
       }
     ],
     "differs": [

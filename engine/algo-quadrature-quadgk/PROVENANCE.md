@@ -7,7 +7,7 @@
 Both papers show a few lines of MATLAB as part of their text. They were read as part of the papers; the code here has another structure (legs, a heap, reopening).
 
 ## Documentation
-MathWorks' public pages for `quadgk`, `integral`, `quad2d` (copies of 2024) and `integral2`, `integral3` (2022), from web.archive.org: options, defaults, when `auto` is `tiled`, and the printed results of the examples used as test values. No text is copied. The live site refused our program (403) and wasn't asked again.
+MathWorks' public pages for `quadgk`, `integral`, `quad2d` (copies of 2024) and `integral2`, `integral3` (2022), from web.archive.org: options, defaults, when `auto` is `tiled`. The tests have integrands of our own; none of the pages' examples. No text is copied. The live site refused our program (403) and wasn't asked again.
 
 ## Our own code
 - `lib/_matlab_funfun.py` of Sagebrush was read (quadgk, integral, iterated integral2 and integral3). From it: x = t/(1 - t^2) for the whole line; cuts at 1, 8, 64, .. times a length beside waypoints; x reckoned from the nearer end; sharing the tolerances between nested levels. The Rust code was written anew.

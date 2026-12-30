@@ -5,7 +5,7 @@ Papers and books read for this pack:
   directly in SPEC.md, not quoted.
 - H. Akima, *A new method of interpolation and smooth curve fitting based on local procedures*, J. ACM 17 (1970) 589-602: section 2.1 (the slope, and the convention (m2+m3)/2 when it is undefined), 2.2 (the cubic), 2.3 (the two added points, (7)-(9)).
 - C. Moler, *Numerical Computing with MATLAB*, chapter 3 (the author's PDF): 3.4 (the weighted harmonic mean), 3.5 (the spline's equations, not-a-knot), 3.6 (the end-slope rule of `pchiptx`).
-- C. Ionita, *Makima piecewise cubic interpolation*, Cleve's Corner blog, MathWorks, 29 April 2019: makima's weights, its rule for 0/0, the example x = 1:8.
+- C. Ionita, *Makima piecewise cubic interpolation*, Cleve's Corner blog, MathWorks, 29 April 2019: makima's weights, its rule for 0/0.
 - R. G. Keys, *Cubic convolution interpolation for digital image processing*, IEEE Trans. ASSP 29 (1981) 1153-1160: (15), (19), (20), (25).
 - F. Aràndiga, A. Baeza, D. F. Yáñez, *Monotone cubic spline interpolation for functions with a strong gradient*, arXiv 2102.11564: (39), Brodlie's formula, attributed there to Fritsch and Butland.
 - T. Ogita, S. M. Rump, S. Oishi, *Accurate sum and dot product*, SIAM J. Sci. Comput. 26 (2005): Algorithms 1.1 (FastTwoSum) and 3.1 (TwoSum), section 1 (the compensated sums of Kahan, Babuska, Neumaier).
@@ -31,7 +31,7 @@ Added by us, with derivations: scaling near the ends of the range, the division 
 Earlier versions of this pack had their own sum, product and quotient of pairs (`Dd`), written from memory before any paper on it was read; that it was remembered from the QD library couldn't be excluded. It has been removed. `dd.rs` was not made from it.
 
 Documentation: MathWorks' public pages for `interp1`, `pchip`, `makima`, `griddedInterpolant` (R2026b); the MATLAB Answers threads 1905746 and 2037906 for the errors on non-finite and repeated sample points.
-The numeric examples in `tests/edge.rs`, `matlab_examples`, are the outputs printed on the `interp1` page.
+The numeric examples in `tests/edge.rs` are our own data, their values by exact fractions from SPEC.md's definitions; none is from those pages.
 The numbers in `tests/numbers/mod.rs` are computed by `check/fixed_numbers.py` in exact rational arithmetic from the definitions in SPEC.md.
 
 Black boxes: SciPy 1.18.1 and NumPy 2.5.1 (`tools/compare_scipy.py`). No MATLAB was available.

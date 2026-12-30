@@ -1,4 +1,4 @@
-//! Edge cases with answers known without a computer, the documented MATLAB examples, and errors.
+//! Edge cases with answers known without a computer, small examples of our own by exact fractions, and errors.
 use pwcubic::*;
 use Outside::*;
 
@@ -24,32 +24,32 @@ const AK: Slopes = Slopes::Akima { tie: AKIMA_TIE };
 const SMOOTH: [Method; 5] = [Method::Pchip, Method::Cubic, Method::Makima, Method::Akima, Method::Spline];
 const STEPS: [Step; 4] = [Step::Nearest, Step::NearestDown, Step::Next, Step::Previous];
 
-/// The outputs printed on MathWorks' interp1 page.
+/// Our own data; pchip's values by exact fractions from the definition in SPEC.md, the lines' by hand.
 #[test]
-fn matlab_examples() {
-    let (x, v, q) = ([1., 2., 3., 4., 5.], [12., 16., 31., 10., 6.], [0., 0.5, 1.5, 5.5, 6.]);
-    near(&i1(&x, &v, &q, Method::Pchip, None), &[19.3684, 13.6316, 13.2105, 7.4800, 12.5600], 5.1e-5);
-    same(&i1(&x, &v, &q, Method::Linear, None), &[N, N, 14., N, N]);
-    same(&i1(&x, &v, &q, Method::Linear, Some(Extrapolate)), &[8., 10., 14., 4., 2.]);
-    let x: Vec<f64> = (-3..=3).map(f64::from).collect();
-    let v: Vec<f64> = x.iter().map(|t| 3.0 * t * t).collect();
-    near(&i1(&x, &v, &[-4., -2.5, -0.5, 0.5, 2.5, 4.], Method::Pchip, Some(Constant(27.))), &[27., 18.6562, 0.9375, 0.9375, 18.6562, 27.], 5.1e-5);
+fn interp1_inside_and_outside() {
+    let (x, v, q) = ([0., 1., 3., 4., 6.], [2., 5., 11., 4., 1.], [-1., 0.5, 2., 5., 7.]);
+    near(&i1(&x, &v, &q, Method::Pchip, None), &[-1., 3.5, 8.75, 521. / 284., 569. / 284.], 1e-14);
+    same(&i1(&x, &v, &q, Method::Linear, None), &[N, 3.5, 8., 2.5, N]);
+    same(&i1(&x, &v, &q, Method::Linear, Some(Extrapolate)), &[-1., 3.5, 8., 2.5, -0.5]);
+    let x: Vec<f64> = (-2..=2).map(f64::from).collect();
+    let v: Vec<f64> = x.iter().map(|t| t * t * t + t).collect();
+    near(&i1(&x, &v, &[-3., -1.5, -0.5, 0.25, 1.75, 2.5], Method::Pchip, Some(Constant(-7.))), &[-7., -5.025, -0.85, 0.44375, 7.353125, -7.], 1e-14);
 }
 
-/// The example of the MathWorks blog post on makima: x = 1:8, v = [-1 -1 -1 0 1 1 1 1] and its perturbation.
+/// Slopes 2 2 6 6 6 -3 -3: at the knots 2 and 5 both of Akima's weights are 0. Then one value moved by its last place.
 #[test]
 fn akima_undefined_case() {
-    let x: Vec<f64> = (1..=8).map(f64::from).collect();
-    let mut v = [-1., -1., -1., 0., 1., 1., 1., 1.];
+    let x: Vec<f64> = (0..8).map(f64::from).collect();
+    let mut v = [0., 2., 4., 10., 16., 22., 19., 16.];
     for tie in [0.0, AKIMA_TIE] {
-        assert_eq!(d(&x, &v, Slopes::Akima { tie })[4], 0.5);
-        assert_eq!(d(&x, &v, Slopes::Akima { tie })[2], 0.5);
+        assert_eq!(d(&x, &v, Slopes::Akima { tie })[5], 1.5);
+        assert_eq!(d(&x, &v, Slopes::Akima { tie })[2], 4.0);
     }
-    assert_eq!(d(&x, &v, Slopes::Makima)[4], 0.0);
-    assert_eq!(d(&x, &v, Slopes::Makima)[2], 0.0);
-    v[5] = 1.0 + f64::EPSILON;
-    assert_eq!(d(&x, &v, Slopes::Akima { tie: 0.0 })[4], 1.0);
-    near(&d(&x, &v, AK)[4..5], &[0.5], 1e-15);
+    assert_eq!(d(&x, &v, Slopes::Makima)[5], 0.0);
+    assert_eq!(d(&x, &v, Slopes::Makima)[2], 3.0);
+    v[6] = 19f64.next_up();
+    assert_eq!(d(&x, &v, Slopes::Akima { tie: 0.0 })[5], 6.0);
+    near(&d(&x, &v, AK)[5..6], &[1.5], 1e-14);
     // a corner on a decimal grid: slopes 1, 1, 3, 3 but for rounding
     let x: Vec<f64> = (0..5).map(|i| 0.1 * i as f64).collect();
     let v: Vec<f64> = x.iter().map(|t| if *t < x[2] { t - x[2] } else { 3.0 * (t - x[2]) }).collect();
@@ -575,7 +575,7 @@ fn cancel_is_asked_often() {
     assert!(n.get() >= 5 * (x.len() >> 17), "{}", n.get());
 }
 
-/// Three collinear points and makima: MathWorks' page says a straight line joins them; the weights it prints give other slopes.
+/// Three collinear points and makima: its weights do not make a straight line of them (SPEC.md).
 #[test]
 fn makima_and_collinear_points() {
     let v = d(&[0., 1., 2., 3., 4., 5.], &[0., 5., 6., 7., 8., 20.], Slopes::Makima);
