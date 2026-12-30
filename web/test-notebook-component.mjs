@@ -48,6 +48,27 @@ try {
   await a.ev("demo.nb.setInput(demo.nb.cells()[1], 'factor(2^32 + 1)')");
   await a.until("demo.store.doc.cells[1].code === 'factor(2^32 + 1)'", 3000);
   ok(true, "an edit reaches the store");
+  // (the only cell deleted by D D: the empty one there is then goes at Z, unless it has something of its own by now)
+  {
+    const press = async (key, text = key) => { const e = { key, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) }; await a.send("Input.dispatchKeyEvent", { type: "keyDown", text, ...e }); await a.send("Input.dispatchKeyEvent", { type: "keyUp", ...e }); };
+    await a.ev("(window.__before = structuredClone(demo.nb.snapshot()), 1)");
+    const HOW = {
+      "nothing": ["1", 1],
+      "a result, its text erased since": ["demo.nb.setInput(x, 'print(42)'), demo.nb.run(x).then(() => (demo.nb.setInput(x, ''), 1))", 2, "x.out.textContent.includes('42')"],
+      "an attachment and no text": ["demo.nb.applyEdits({ set: [{ id: x.id, code: '', type: 'markdown' }] }, { run: false }).then(() => (x.attachments = { 'a.png': { 'image/png': 'iVBORw0KGgo=' } }, 1))", 2, "!!x.attachments?.['a.png']"],
+      "metadata and no text": ["(x.metadata = { tags: ['mine'] }, 1)", 2, "x.metadata?.tags?.[0] === 'mine'"],
+    };
+    for (const [how, [set, count, still = "true"]] of Object.entries(HOW)) {
+      await a.ev("(demo.nb.flush(), 1)"); await sleep(300);
+      await a.ev("(demo.store.push({ ...structuredClone(__before), cells: [{ id: 'sole' + Math.random().toString(36).slice(2), code: 'only' }] }), demo.nb.cells()[0].el.focus(), 1)");
+      await press("d"); await press("d");
+      await a.ev(`(async () => { const x = window.__x = demo.nb.cells()[0]; await (${set}); x.el.focus(); return 1; })()`);
+      await press("z");
+      const got = await a.ev(`(() => { const x = __x, l = demo.nb.cells(); return { cells: l.map((c) => c.ta.value), there: l.includes(x), still: ${still} }; })()`);
+      ok(got.cells.length === count && got.cells.includes("only") && got.there === (count > 1) && got.still, `...the only cell deleted by D D and back by Z, the empty one instead of it with ${how}: ${count > 1 ? "that stays" : "that goes"}: ${JSON.stringify(got)}`);
+    }
+    await a.ev("(demo.nb.flush(), 1)"); await sleep(700); await a.ev("(demo.store.push(__before), 1)"); await sleep(700);
+  }
   // a change made elsewhere: a new first cell, the second edited, the third deleted
   const r = await a.ev(`(() => {
     const nb = demo.nb, c = nb.cells(), ta = c[1].ta;
