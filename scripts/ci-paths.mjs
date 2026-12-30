@@ -137,10 +137,10 @@ const latexBudgetPaths = [
   /^web\/workspace\/about-url\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
-  // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu and split, and the classes its
+  // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu, look and split, and the classes its
   // Run starts Sage with)
-  /^web\/(?:docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
-  /^web\/workspace\/(?:filemenu|resize)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
+  /^web\/(?:cocalc-blob|docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
+  /^web\/workspace\/(?:filemenu|resize|theme)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
   // the coordinator's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
   // request in six: a bun or node bump carries the full-ci label instead)
@@ -554,11 +554,11 @@ const outputs = {
   long,
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
-  // (web-sync's shards: core and core-b, web-sync.1 and .6 (one shard until Dec 5 2026); lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
-  // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
+  // (web-sync's shards: core and core-b, web-sync.1 and .6 (one shard until Dec 5 2026); lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui, -tiered
+  // and -long, the hosted sync server, site and files Worker's, web-sync.10 to .14; hosted-portable, the portable
   // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,
@@ -611,12 +611,12 @@ if (queueTested || pinCommitPush || pinGroup) {
 outputs.queue_tested = queueTested;
 outputs.pin_commit = pinCommitPush;
 outputs.pin_group = pinGroup;
-// The DEV deploy's gate: the cloud's deploy planner takes only a master commit whose own push run has these seven
+// The DEV deploy's gate: the cloud's deploy planner takes only a master commit whose own push run has these eight
 // web-sync shards green (its REQUIRED_JOBS; the planner's test checks that the two lists agree).  So a master push runs
 // them even where the rest of web-sync is off: a commit the merge queue tested, the pin commit, or one changing no web
 // path.  Only these shards: every other selection stays as it was.  (A queue-tested head skipped all of web-sync, so the
 // cutover's first plan found no commit to deploy, Dec 2 2026)
-const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "hosted-portable", "lti", "lti-b"];
 outputs.deploy_gate = event === "push" && ref === "refs/heads/master" && !(outputs.web === true && outputs.full === true);
 if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SHARDS);
 // PR CI light (the checked-in switch .github/pr-ci-light, exactly "true", set by William while the merge queue is starved

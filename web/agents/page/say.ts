@@ -3,8 +3,9 @@
 // What a chat has as it's opened, or while it's still being read, is there to be read: nothing of it is said; nor is
 // what happens in it while Home or the board is shown.
 import { errorLine } from "../../workspace/agent-chat/events";
+import { creditWords } from "../../workspace/agent-chat/credit-help";
 import type { Thread, Turn } from "../../workspace/agent-chat/events";
-import { boardPlace, fileMode } from "./home";
+import { fileMode, overPlace } from "./home";
 import { hooks } from "./hooks";
 import { agentName, current } from "./session";
 
@@ -12,7 +13,7 @@ let log: HTMLElement | null = null;
 let first: string[] | null = null; // (what waits for it to be there, in the order it was said)
 /** Said politely, after what is being read: a line of its own for each, so the same words again are said again. */
 function say(text: string) {
-  if (fileMode || boardPlace.on) return;
+  if (fileMode || overPlace()) return;
   if (!log) {
     log = document.createElement("div");
     log.id = "said"; log.className = "vh";
@@ -59,7 +60,7 @@ function drawn(thread: Thread) {
       if (!quiet && !asked.has(k)) say(stop(`${agent} asks: ${a.title}`));
     }
     if (quiet || runs || e.left || !now) return;
-    say(e.error ? stop(errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
+    say(e.error ? stop(creditWords(e.error) || errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
   });
 }
 // (all of the chat, not what is drawn: a part far back is given to this one turn by turn, as it is read)

@@ -137,7 +137,8 @@ try {
     await until(`!document.querySelector('.sb-find').hidden && document.activeElement === document.querySelector('.sb-find input')`, 5000);
     await send("Input.insertText", { text: "Fourier" });
     await until(`window.__sbFind.state().count >= 1`, 5000).catch(notYet);
-    await sleep(100);
+    // (the chat's other messages may still be drawn, each with more matches: counted once the number has held for half a second)
+    for (let n = -1, held = 0, i = 0; held < 5 && i < 100; i++) { const c = await ev(`window.__sbFind.state().count`); held = c === n ? held + 1 : 0; n = c; await sleep(100); }
     const f1 = await findState();
     ok("SM-next-find", f1.shown && f1.count >= 1 && f1.label === `${f1.index + 1} of ${f1.count}` && f1.cur && f1.thread === first, "Ctrl+F: the find bar, its count (\"i of n\"), the current match highlighted", f1);
     if (f1.count >= 2) { await key("Enter", "Enter", 13); await sleep(50); }
@@ -178,7 +179,6 @@ try {
     await sleep(200);
     const fo = await findState();
     ok("SM-next-search-open", fo.shown && fo.thread === second && fo.query === "can you do" && fo.count >= 1 && fo.current?.kind === "user" && fo.cur, "…a result opens its chat, the find bar at the hit", fo);
-    await click(".sb-cs button[aria-label='Close search']");
     await ev(`document.querySelector('.sb-find input').focus()`);
     await key("Escape", "Escape", 27);
     ok("SM-next-search-closed", await ev(`document.querySelector('.sb-cs').hidden && !document.getElementById('threads').hidden && document.querySelector('.sb-find').hidden`), "…closed: the chat list back");
@@ -374,13 +374,13 @@ try {
     await click("#home [data-home=chat]");
     await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);
     const c = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { search: location.search, main: document.querySelector('main').getBoundingClientRect().width, x: ${vis("#chat-close")}, howto: ${vis("#howto")}, connect: ${vis("#connect")}, wordmark: d('.top .wordmark'), tasks: d('#tasks'), on: !!document.querySelector('#threads .thread.on') }; })()`);
-    ok("N1-new-agent", c.main > 600 && c.x && c.on, "Home's New agent: a chat shown, its ✕ in the header, its row marked in the list", c);
+    ok("N1-new-agent", c.main > 600 && !c.x && c.on, "Home's New agent: a chat shown, no ✕ in its header, its row marked in the list", c);
     ok("N1-header-clean", !c.howto && !c.connect && c.wordmark === "none" && c.tasks === "none", "the next UI's header: no Use your own Claude, no Connect Claude, no wordmark; no Tasks heading", c);
     const chatUrl = c.search;
-    // (the chat's ✕: Home, a new history entry; Back: the chat; Forward: Home)
-    await click("#chat-close");
+    // (the brand: Home, a new history entry; Back: the chat; Forward: Home)
+    await click("#brand");
     await until(`document.body.classList.contains('file-main') && /^\\?home/.test(location.search)`, 5000);
-    ok("N1-close", true, "the chat's ✕ goes Home, the address ?home");
+    ok("N1-close", true, "from a chat the brand goes Home, the address ?home");
     await ev(`(history.back(), true)`);
     await until(`!document.body.classList.contains('file-main') && location.search === ${JSON.stringify(chatUrl)}`, 5000).catch(notYet);
     const back = await place();
@@ -419,7 +419,7 @@ try {
     await click(rowSel);
     await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(notYet);
     const bc = await ev(`({ home: document.body.classList.contains('file-main'), main: document.querySelector('main').getBoundingClientRect().width, pane: document.getElementById('artifacts').getBoundingClientRect().width, search: location.search, toHome: !!document.querySelector('#artifacts #to-home'), x: ${vis("#chat-close")} })`);
-    ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the chat's ✕ giving way to the pane's", bc);
+    ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the only ✕ the pane's", bc);
     // (N1b: "☰ Artifacts (n)" follows the file just opened from the tree, without the chat being drawn again)
     const at = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, tabs: document.querySelectorAll('#artifacts [data-tab]').length }; })()`);
     ok("N1b-arts-top-tree", at.shown && at.text === `☰ Artifacts (${at.tabs})` && at.tabs >= 1, "a file opened from the Files tree beside a chat: ☰ Artifacts (n) shows it at once", at);
@@ -570,7 +570,7 @@ try {
     //  checked as it is, then turned off here, so the page is as on a computer with a mouse)
     const other = `[...document.querySelectorAll('#threads .trow')].find((r) => !r.querySelector('.thread.on'))`;
     const touch = await ev(`[...document.querySelectorAll('#threads .trow .thread-more')].map((b) => getComputedStyle(b).visibility)`);
-    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads/.test(r.cssText) && /thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
+    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads .trow .thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
     const turnedOff = await mouseOnly(true);
     // (a row not selected: its ⋯ hidden, then shown under the pointer and with the focus in its row)
     const moreVis = () => ev(`getComputedStyle(${other}.querySelector('.thread-more')).visibility`);

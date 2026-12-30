@@ -69,6 +69,26 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
+ "lib/_matlab_funfun.py :: _nonneg :: \"\"\"lib/_matlab_nnls.py's answer; for a problem too large for its exact arithmetic the compiled kernel's #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _nonneg :: def _nonneg(C, d, tolx, maxiter): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _nonneg :: if maxiter is None and (tolx is None or 0 < tolx < _math.inf) and d.size == m and m * n * (n + 3) // 2 > _matlab_nnls.EXACT_WORK: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
+ "lib/_matlab_funfun.py :: _nonneg :: return _matlab_nnls.nonneg(C, d, tolx, maxiter) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
+ },
  "lib/_matlab_funfun.py :: _quality :: \"integral exists; splitting the interval at hard points can help.\" % (solver, maxcount, bound)) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -99,7 +119,7 @@
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"
  },
- "lib/_matlab_funfun.py :: lsqnonneg_ :: r = _matlab_nnls.nonneg(A, _real_matrix(d, \"d\").reshape(-1), limit(\"TolX\"), limit(\"MaxIter\")) #0": {
+ "lib/_matlab_funfun.py :: lsqnonneg_ :: r = _nonneg(A, _real_matrix(d, \"d\").reshape(-1), limit(\"TolX\"), limit(\"MaxIter\")) #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
   "reason": "the documented options and limits of integration of the function functions, passed on to the methods, and their messages at a user's or documented count; no size limit of ours"

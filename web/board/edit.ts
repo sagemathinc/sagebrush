@@ -334,6 +334,7 @@ export class Editor {
     return this.pending > 0 || !!this.failed;
   }
   /** Whether something is being written where it is. */
+  get noteChanged() { return !!this.inplace?.typed; }
   get writing() {
     return !!this.inplace;
   }

@@ -104,6 +104,7 @@ export class IndexStore implements IndexKeep {
     }
   }
   put(id: string, bytes: Bytes) {
+    if (this.named === "") this.named = null; // (`only` none, said before, is to be done anew)
     // (with the time this volume was used: it is what says when they go)
     this.then(() => this.tx(async (parts, used) => { parts.put(bytes, [this.vid, id]); await asked(used.put(this.now(), this.vid)); }));
   }

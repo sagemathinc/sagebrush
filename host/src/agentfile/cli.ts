@@ -30,6 +30,9 @@ function said(l: Look): string {
 }
 
 export async function agentCli(argv: string[]): Promise<void> {
+  if (argv[0] === "from-cocalc") { const { fromCocalcCli } = await import("./from-cocalc.ts"); return fromCocalcCli(argv.slice(1)); }
+  if (argv[0] === "send") { const { fromProgramCli } = await import("../messages/from-program-cli.ts"); return fromProgramCli(argv); }
+  if (argv[0] === "new" || argv[0] === "list") { const { makeAgentsCli } = await import("../agents/make-agents-cli.ts"); return makeAgentsCli(argv); }
   const { got, rest: [what, ...rest] } = takeOpts(argv, ["--dir", "--name"], ["--mine", "--theirs", "--copy", "--moved", "--as-mine", "--again", "--for-other", "--context"]);
   const dir = expand(String(got["--dir"] ?? defaultDir())), file = resolve(expand(what === "export" ? rest[1] ?? nameFor(rest[0] ?? "") : rest.at(-1) ?? ""));
   const ask = async (body: unknown) => {

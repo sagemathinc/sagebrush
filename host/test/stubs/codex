@@ -6,10 +6,20 @@
 //   "fail …"   the turn fails, with an error
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
 //   "hold …"   a command runs for 1.5 s, then completes, before the reply
+//   "hold until interrupted" starts a command and leaves the turn open for an interrupt
 //   "sh CMD"   a command that runs CMD, and is waited for; "shbg CMD": left running. Each has a session of its own, and an
 //              interrupt leaves it running, as Codex does
+//   "takes and thinks"  it takes in the first steer, which its rollout has then, and says nothing for 3 s
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
+//   "mute …"   in the person's message, or another agent's (quoted): it says that this is in the conversation, and nothing of its own;
+//              one of the person's waits for a steer, which it says too
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
+//   "do:X,Y…"   each in turn, X being NxW-MS (or W-MS): N of W one after the other, each MS ms long, W being run (a command), edit
+//               (a change to a file), think or say (words); then it replies
+//   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
+//               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
+//               compact (its compaction refused): the turn ends so, in Codex's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
+//               there, every message ends as "overloaded", or as the file says (before start: the turn is refused)
 //   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
 //              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
 //              "patchlate P" with one that grows while it waits,
@@ -33,17 +43,20 @@
 // STUB_EAT_AT: a file with a method's name: asked that, it takes memory until it's ended for it.
 // STUB_CONFIG: what its config.toml sets (JSON: model, model_reasoning_effort).
 // STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STRICT_RESUME=1: resuming a thread with no
-// rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_STEER_HOLD=1: steers are answered only after
+// rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_TAKE_MS: it takes a message that long after
+// it came; STUB_THINK_MS: and says or does nothing for that long then. STUB_STEER_HOLD=1: steers are answered only after
 // the turn ends, refused, the last one first. STUB_INTERRUPT_REFUSE_MS: turn/interrupt is refused ("no active turn")
 // after that long, and the turn goes on.
 // Every turn reports token use and the rate limits (42% of the 5-hour window used), and writes the thread's rollout
 // under $CODEX_HOME/sessions.
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const argv = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** "slow …" and "hold …" that end with "till F" wait, for as long as it takes, until the file F is beside $STUB_LOG, in place of their time. */
+const till = async (text, ms, over = () => false) => { const f = /^(?:slow|hold).* till (\S+)$/.exec(text)?.[1]; if (!f) return sleep(ms); while (!over() && !existsSync(join(dirname(process.env.STUB_LOG), f))) await sleep(25); };
 if (argv[0] === "--version") { console.log("codex-cli 0.171.0"); process.exit(0); }
 if (argv[0] === "login" && argv[1] === "status") { console.error(process.env.STUB_SIGNED_IN === "0" ? "Not logged in" : "Logged in using ChatGPT"); process.exit(0); }
 if (argv[0] === "logout") process.exit(0);
@@ -67,6 +80,7 @@ if (process.env.STUB_SLOW_END === "1") Bun.spawn(["sleep", "5"], { stdin: "ignor
 const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"); } catch { return ""; } };
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
+let acts = 0;
 let thread = null, turnN = 0;
 const signIn = () => { try { return readFileSync(join(process.env.CODEX_HOME, "stub-signin"), "utf8"); } catch { return ""; } }, signedInAs = signIn();
 // (what each thread used in all; what this conversation's runs on: kept in its rollout)
@@ -79,18 +93,26 @@ let history = [];
 const turns = new Map();
 function rolloutFile(id) {
   const walk = (dir) => { let out = null; try { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) out = walk(f) ?? out; else if (e.name.endsWith(`${id}.jsonl`)) out = f; } } catch {} return out; };
-  return process.env.CODEX_HOME ? walk(join(process.env.CODEX_HOME, "sessions")) : null;
+  return walk(join(HOME, "sessions"));
 }
+const HOME = process.env.CODEX_HOME ?? join(process.env.HOME, ".codex");
+/** a line of the thread's rollout, begun with its first */
+function wrote(x) {
+  try {
+    const d = join(HOME, "sessions", "2026", "12", "21");
+    mkdirSync(d, { recursive: true });
+    appendFileSync(rolloutFile(thread) ?? join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify(x) + "\n");
+  } catch {}
+}
+/** …as Codex takes a message: its own words for one of the person's */
+const took = (text) => wrote({ timestamp: new Date().toISOString(), type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
+/** …and what a thread that goes on needs, last said */
+const lastOf = (id) => readFileSync(rolloutFile(id), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.thread).at(-1) ?? {};
 function readHistory(id) {
-  const f = rolloutFile(id);
-  try { const h = f ? JSON.parse(readFileSync(f, "utf8").trim().split("\n").at(-1)).history : null; return Array.isArray(h) ? h : []; } catch { return []; }
+  try { const h = lastOf(id).history; return Array.isArray(h) ? h : []; } catch { return []; }
 }
 function rollout() {
-  try {
-    const d = join(process.env.CODEX_HOME, "sessions", "2026", "12", "21");
-    mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history, used: used[thread], lastUse, lastTurn, on }) + "\n");
-  } catch {}
+  wrote({ thread, history, used: used[thread], lastUse, lastTurn, on });
 }
 // (what it says it holds to: as Codex has it from its config overrides; STUB_LOOSE: something added to it all the same)
 const saysMay = (p) => {
@@ -112,7 +134,7 @@ async function want(turnId, itemId, what, x) {
   const grown = (diff) => note("item/fileChange/patchUpdated", { threadId: thread, turnId, itemId, changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff }] });
   if (what.startsWith("patch")) grown("made\nwhole\n");
   if (what.startsWith("patch")) { send({ id, method: "item/fileChange/requestApproval", params: { ...on, reason: null, grantRoot: null } }); grown("made\nwhole\n"); if (what === "patchlate") setTimeout(() => grown("made\nwhole\nand more\n"), 700); }
-  else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
+  else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush_host", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
   else if (what === "perms") send({ id, method: "item/permissions/requestApproval", params: { ...on, cwd: "/w", reason: "more", permissions: { network: { enabled: true } } } });
   else send({ id, method: "item/commandExecution/requestApproval", params: { ...on, kind: "command", command: x, cwd: "/w", reason: "a stub's reason" } });
   const a = await said;
@@ -128,6 +150,12 @@ async function runTurn(id, given) {
   const t = turns.get(id);
   lastTurn = id;
   note("turn/started", { threadId: thread, turn: { id, status: "inProgress" } });
+  // Confirm a steer in the conversation with or without doing work on it.
+  if (["confirm then fail", "confirm then wait", "confirm then exit", "answer then exit"].includes(text)) {
+    t.confirm = text;
+    note("item/completed", { turnId: id, item: { type: "userMessage", id: `${id}-u0`, content: [{ type: "text", text }] } });
+    return;
+  }
   if (text === "tellcut") { if (used[thread]) uses(thread, id, null); return; }
   if (text.startsWith("cmd")) {
     note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
@@ -144,10 +172,41 @@ async function runTurn(id, given) {
   if (text.startsWith("hold")) {
     const item = { type: "commandExecution", id: `${id}-h`, command: "make" };
     note("item/started", { turnId: id, item });
-    await sleep(1500);
+    if (text.startsWith("hold until interrupted")) return;
+    await till(text, 1500, () => t.interrupted);
     if (t.interrupted) return;
     note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
     await sleep(300);
+  }
+  const cut = (httpStatusCode) => ({ responseStreamDisconnected: { httpStatusCode } }), ends = {
+    full: ["Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.", "contextWindowExceeded"],
+    filter: ["This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.", "cyberPolicy"], limit: ["You've hit your usage limit. Try again at 7:05 PM.", "usageLimitExceeded"],
+    compact: ["Error running remote compact task: This content was flagged for possible cybersecurity risk.", "other"],
+    credit: ["You've reached your spend limit.", "apiKeySpendLimitExceeded"], overloaded: ["Selected model is at capacity. Please try a different model.", "serverOverloaded"], network: ["stream disconnected before completion: error sending request", cut(null)], odd: ["Something nobody has seen", "aKindOfTomorrow"],
+  };
+  for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? [readFileSync(process.env.STUB_DOWN, "utf8") || "overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
+    if (/^(run|edit|think|say)-/.test(x)) {
+      const [what, ms] = x.split("-"), k = ++acts, item = { id: `${id}-a${k}`, ...(what === "run" ? { type: "commandExecution", command: `cd ~/w/project && grep -rln "part ${k}" src --include=*.ts | sort | head -40` } : what === "edit" ? { type: "fileChange", status: "inProgress", changes: [{ path: `/w/src/part${k}.ts`, kind: { type: "update" }, diff: "@@ -1 +1 @@\n-a\n+b\n" }] } : what === "think" ? { type: "reasoning", summary: [`**Thought ${k}**`] } : { type: "agentMessage", text: `Words ${k}: what was done so far, and what comes next.` }) };
+      note("item/started", { turnId: id, item });
+      await sleep(Number(ms));
+      if (t.interrupted) return;
+      note("item/completed", { turnId: id, item: { ...item, ...(what === "run" ? { aggregatedOutput: "made\n".repeat(5), exitCode: 0 } : {}), ...(what === "run" || what === "edit" ? { status: "completed" } : {}) } });
+      await sleep(30);
+      continue;
+    }
+    if (x.startsWith("gate-")) while (!t.interrupted && !existsSync(join(dirname(process.env.STUB_LOG), x))) await sleep(25);
+    if (t.interrupted) return;
+    if (x.startsWith("gate-")) continue;
+    if (x === "die") { process.stderr.write("stub: out of cheese\n"); process.exit(5); }
+    if (x === "step") {
+      const item = { type: "commandExecution", id: `${id}-d${Math.random()}`, command: "make" };
+      note("item/started", { turnId: id, item }); note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
+      continue;
+    }
+    const [message, codexErrorInfo] = ends[x] ?? [`exceeded retry limit, last status: ${x.slice(7)}`, cut(Number(x.slice(7)))], error = { message, codexErrorInfo, additionalDetails: null };
+    note("error", { turnId: id, willRetry: false, error });
+    note("turn/completed", { turn: { id, status: "failed", error } });
+    t.done = true; return;
   }
   const asked = /^(ask|patchlate|patch|usetool|perms)(?: (.*))?$/s.exec(text);
   if (asked) {
@@ -161,20 +220,32 @@ async function runTurn(id, given) {
     item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }, "c");
     item({ type: "reasoning", summary: ["**Thought three**"] }, "three");
   }
-  if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
+  if (text.startsWith("slow")) await till(text, text.startsWith("slower") ? 5000 : 1500, () => t.interrupted);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
+  // (what was steered goes into the conversation with the next request: into its record, and said, as Codex does)
+  const takeIn = () => { for (const s of t.steers) if (!s.took) { s.took = true; took(s.text); note("item/completed", { turnId: id, item: { type: "userMessage", id: `${id}-t${s.n}`, content: [{ type: "text", text: s.text }] } }); } };
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
   if (text.startsWith("steps")) {
     await sleep(400);
     const item = (x) => note("item/completed", { turnId: id, item: { id: `${id}-${x.type}${Math.random()}`, ...x } });
     item({ type: "webSearch", query: "x" }); item({ type: "agentMessage", text: "found it" });
     await sleep(400);
+    // (held here while the file STUB_STEPS_HOLD names is there, however long the machine takes over what's steered)
+    const holds = async (f) => { for (let i = 0; i < 800 && process.env.STUB_STEPS_HOLD && existsSync(f) && !t.interrupted; i++) await sleep(25); };
+    await holds(process.env.STUB_STEPS_HOLD);
     if (t.interrupted) return;
-    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and so" });
+    item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); takeIn(); item({ type: "agentMessage", text: "and so" });
     await sleep(600);
     // ("steps on": one more of both)
-    if (text === "steps on" && !t.interrupted) { item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); item({ type: "agentMessage", text: "and on" }); await sleep(400); }
+    if (text === "steps on") await holds(`${process.env.STUB_STEPS_HOLD}.on`); // (…and here, before its second command ends)
+    if (text === "steps on" && !t.interrupted) { item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }); takeIn(); item({ type: "agentMessage", text: "and on" }); await sleep(400); }
+  }
+  // (the first steer taken in, and nothing said of it for a while)
+  if (text === "takes and thinks") {
+    while (!t.steers.length && !t.interrupted) await sleep(10);
+    for (const x of t.steers) { took(x.text); x.took = true; }
+    log({ tookIn: true }); await sleep(3000);
   }
   // (a steer taken into the conversation, as Codex says it, and a command in answer to it, with no word)
   if (text.startsWith("quiet")) {
@@ -182,10 +253,18 @@ async function runTurn(id, given) {
     say(text, 0);
     // (the two its test sends, however long the machine takes over them)
     for (let i = 0; i < 400 && t.steers.length < 2 && !t.interrupted; i++) await sleep(25);
-    t.steers.slice(0, text.startsWith("quiet one") ? 1 : 9).forEach((s, i) => say(s.text, i + 1));
+    t.steers.slice(0, text.startsWith("quiet one") ? 1 : 9).forEach((s, i) => { took(s.text); s.took = true; say(s.text, i + 1); });
     const c = { type: "commandExecution", id: `${id}-c`, command: "true" };
     item("item/started", c); item("item/completed", { ...c, aggregatedOutput: "", exitCode: 0, status: "completed" });
     await sleep(1000);
+  }
+  if (/(?:^|\n> )mute\b/.test(text)) {
+    const say = (s, i) => note("item/completed", { turnId: id, item: { type: "userMessage", id: `${id}-u${i}`, content: [{ type: "text", text: s }] } });
+    say(text, 0);
+    for (let i = 0; text.startsWith("mute") && i < 400 && !t.steers.length && !t.interrupted; i++) await sleep(25);
+    if (t.interrupted) return;
+    await sleep(100); t.steers.forEach((s, i) => say(s.text, i + 1));
+    t.done = true; note("turn/completed", { turn: { id, status: "completed" } }); return;
   }
   if (t.interrupted) return;
   if (text === "ratelimited") {
@@ -205,6 +284,7 @@ async function runTurn(id, given) {
     note("turn/completed", { turn: { id, status: "failed" } });
     t.done = true; return;
   }
+  takeIn();
   for (const s of t.steers) note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-s${s.n}`, text: `steered: ${s.text}` } });
   if (text.startsWith("sub")) {
     const kid = `${thread}-kid`;
@@ -252,7 +332,10 @@ for await (const chunk of process.stdin) {
     if (m.id === undefined) continue;
     const p = m.params ?? {};
     if (process.env.STUB_EAT_AT && readAt() === m.method) for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
-    if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
+    if (m.method === "initialize") {
+      while (process.env.STUB_BEFORE_TAKE && existsSync(process.env.STUB_BEFORE_TAKE)) await sleep(10);
+      const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } });
+    }
     else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } }); }
     else if (m.method === "thread/resume") { may = p;
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
@@ -260,7 +343,7 @@ for await (const chunk of process.stdin) {
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
       else {
         thread = p.threadId; history = readHistory(thread);
-        try { const k = JSON.parse(readFileSync(rolloutFile(thread), "utf8").trim().split("\n").at(-1)); if (k.on) on = k.on; if (k.used) { used[thread] = k.used; lastUse = k.lastUse; lastTurn = k.lastTurn; } } catch {}
+        try { const k = lastOf(thread); if (k.on) on = k.on; if (k.used) { used[thread] = k.used; lastUse = k.lastUse; lastTurn = k.lastTurn; } } catch {}
         send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } });
         if (used[thread]) uses(thread, lastTurn, null);
       }
@@ -278,13 +361,32 @@ for await (const chunk of process.stdin) {
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n");
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
+      if (/^reject before start /m.test(text) || process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) && readFileSync(process.env.STUB_DOWN, "utf8") === "before start") {
+        send({ id: m.id, error: { code: -32000, message: "Server busy", data: { codexErrorInfo: "serverOverloaded" } } });
+        continue;
+      }
       turns.set(id, { steers: [], interrupted: false, done: false });
+      if (process.env.STUB_TAKE_MS) await sleep(Number(process.env.STUB_TAKE_MS));
+      took(whole);
+      if (process.env.STUB_THINK_MS) await sleep(Number(process.env.STUB_THINK_MS));
       send({ id: m.id, result: { turn: { id } } });
       // (what the host puts first when the last turn was cut off isn't part of what's asked)
       void runTurn(id, text.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, ""));
     } else if (m.method === "turn/steer") {
       const t = turns.get(p.expectedTurnId);
-      if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);
+      if (t?.confirm) {
+        const id = p.expectedTurnId, text = p.input[0].text;
+        log({ turnSteer: { text } });
+        const exits = t.confirm.endsWith("then exit");
+        if (!exits) send({ id: m.id, result: {} });
+        note("item/completed", { turnId: id, item: { type: "userMessage", id: `${id}-u${m.id}`, content: [{ type: "text", text }] } });
+        if (t.confirm === "answer then exit") note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-a`, text: "working" } });
+        if (exits) process.stdout.write("", () => process.exit(0));
+        if (t.confirm === "confirm then fail") {
+          t.done = true;
+          note("turn/completed", { turn: { id, status: "failed", error: { message: "failed before work" } } });
+        }
+      } else if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);
       else if (!t || t.done) send({ id: m.id, error: { code: -32000, message: "no active turn" } });
       else { log({ turnSteer: { text: String(p.input?.[0]?.text ?? "") } }); t.steers.push({ n: t.steers.length + 1, text: String(p.input?.[0]?.text ?? "") }); send({ id: m.id, result: {} }); }
     } else if (m.method === "turn/interrupt" && process.env.STUB_INTERRUPT_REFUSE_MS) {

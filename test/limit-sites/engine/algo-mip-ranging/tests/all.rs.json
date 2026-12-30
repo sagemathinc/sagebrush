@@ -1,0 +1,82 @@
+{
+ "engine/algo-mip-ranging/tests/all.rs :: errors :: for ptr in [vec![], vec![0], vec![0, 4, 2], vec![0, 9, 4], vec![1, 2, 4], vec![0, 2, usize::MAX]] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits :: assert_eq!(r.param_cost(&[z(-1), z(0)], &z(0), &z(10), false).err(), Some(Error::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits :: let o = Options { max_fill: 3, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits :: let o = Options { max_pivots: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: assert_eq!(Ranging::new(&lp, &b, o(0), &never).unwrap().unique().err(), Some(Error::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: assert_eq!(Ranging::new(&lp, &b, o(1), &never).unwrap().unique().err(), Some(Error::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: assert_eq!(Ranging::new(&lp3, &b3, o(1), &never).unwrap().derivatives(Param::Cost(0)).err(), Some(Error::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: assert_eq!(curve(40, 82 * 80), Err(Error::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: assert_eq!(curve(79, 82 * 80), Err(Error::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: fn limits_of_a_whole_call() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: let curve = |max_pivots, max_fill| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: let o = Options { max_pivots, max_fill, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: limits_of_a_whole_call :: let o = |max_pivots| Options { max_pivots, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: rational_arithmetic :: for x in [0.1, -1.5, 5e-324, f64::MAX, f64::MIN_POSITIVE, 1e22, -3e-200] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-mip-ranging/tests/all.rs :: rational_arithmetic :: let edge = [0, 1, -1, 2, 3, -7, 1 << 31, (1 << 32) + 1, i64::MAX, i64::MAX - 1, -i64::MAX, i64::MIN, i64::MIN + 2, 6_700_417]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

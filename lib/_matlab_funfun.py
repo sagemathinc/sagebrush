@@ -912,12 +912,29 @@ def _real_matrix(v, what):
     return np.array(a, dtype=float)
 
 
+def _nonneg(C, d, tolx, maxiter):
+    """lib/_matlab_nnls.py's answer; for a problem too large for its exact arithmetic the compiled kernel's
+    (lib/_packs/bounded_nnls_bvls.py), the minimum to rounding whatever tolx is, unless rounding hides whether it is one"""
+    import _matlab_nnls
+    m, n = C.shape
+    if maxiter is None and (tolx is None or 0 < tolx < _math.inf) and d.size == m and m * n * (n + 3) // 2 > _matlab_nnls.EXACT_WORK:
+        try:
+            from _packs import bounded_nnls_bvls as _bounded
+            r = _bounded.lsqnonneg(C, d)
+        except (ImportError, MemoryError, RuntimeError, ValueError):
+            r = None  # (no kernel here, no room for it, or numbers too far apart for it)
+        if r is not None:
+            return r
+    return _matlab_nnls.nonneg(C, d, tolx, maxiter)
+
+
 @_bi("lsqnonneg")
 def lsqnonneg_(nargout, *args):
     """lsqnonneg as its documentation page describes it: lsqnonneg(C, d),
     lsqnonneg(C, d, options) and lsqnonneg(problem), with outputs
     [x, resnorm, residual, exitflag, output, lambda].  The method, its
-    sources and its own rules are lib/_matlab_nnls.py's.  The options are
+    sources and its own rules are lib/_matlab_nnls.py's; a large problem goes
+    to a compiled kernel (_nonneg).  The options are
     Display ('notify', 'final', 'off' or 'none') and TolX; MaxIter, which the
     page does not list, limits the iterations if set (exitflag 0).  A sparse
     C is used as a full matrix"""
@@ -937,7 +954,7 @@ def lsqnonneg_(nargout, *args):
         v = _opt(options, name)
         return None if v is None else float(_m._scalar(v))
     try:
-        r = _matlab_nnls.nonneg(A, _real_matrix(d, "d").reshape(-1), limit("TolX"), limit("MaxIter"))
+        r = _nonneg(A, _real_matrix(d, "d").reshape(-1), limit("TolX"), limit("MaxIter"))
     except _matlab_nnls.Refusal as e:
         raise _err("lsqnonneg: %s." % e)
     msg = "lsqnonneg: %s." % r.reason

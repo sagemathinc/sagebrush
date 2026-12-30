@@ -36,6 +36,7 @@
 // Where the workspace can't be opened, boards are kept in localStorage as
 // before.  window.sagebrush.workspace is the workspace as an agent sees it
 // (§8.2), its changes credited to agent:page.
+import { notebookPage } from "../notebook-page";
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
 import { ITEM_MODES, anyCode, carryFields, cleanDoc, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
@@ -719,7 +720,11 @@ if (fromParent) {
       if (first) {
         // (its channel: the port given with it, to a frame given a nonce; name and revision echoed as posted)
         const port = e.ports?.[0], revision = m.revision === undefined || m.revision === null ? null : typeof m.revision === "string" && m.revision.length <= 200 ? m.revision : undefined;
-        if (port && given && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
+        if (port && given && typeof m.page === "string") {
+          let id = m.page;
+          host.page = { id, show: (page) => { if (id !== page) port.postMessage({ sagebrush: "page", version: 1, page: (id = page) }); } };
+        }
+        if (port && given && !m.pageOnly && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
         host.answers = answers;
         // (editing granted: a revision, a port given with a nonce, and a board an editable one's size)
         if (port && given && m.edit === true && typeof revision === "string" && utf8Length(m.text) <= EDIT_BOUNDS.boardBytes) {
@@ -728,10 +733,11 @@ if (fromParent) {
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
             // (whether something is being written, not an edit yet, or kept here to download: the host asks before its page is left)
-            let writing = false, keeps = false;
+            let writing = false, keeps = false, changed = false;
             const sayWriting = () => {
               const on = mountedYet ? mounted.writing() : false, kept = !!editCh && unsavedKept(editCh);
-              if (on !== writing || kept !== keeps) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept) });
+              const dirty = on && mounted.noteChanged();
+              if (on !== writing || kept !== keeps || dirty !== changed) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept), changed: (changed = dirty) });
             };
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)
@@ -1286,7 +1292,7 @@ function openEntry(e: Entry, how: "here" | "tab") {
   // (a file: in the LaTeX editor or the code page, as the file panel opens one (openFile below); a gallery's LaTeX copy
   //  is one, #18167. Neither: nothing to open it in here)
   if (e.kind === "file") return void (openTex(e, how === "tab") || openCode(e, how === "tab"));
-  const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
+  const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : notebookPage(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)
   if (how === "tab" && desktopApp) return void TAURI!.core.invoke("window_open", { at: "/?wsopen=" + encodeURIComponent(e.path), doc: e.path }).catch((err: any) => alert(`${e.path} didn't open in a new window: ${err?.message ?? err}`));

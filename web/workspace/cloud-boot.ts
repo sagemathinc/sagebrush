@@ -86,7 +86,10 @@ function words(s: SyncState): string {
     case "idle":
       return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
         (s.too_large?.length ? ` — not synced, over 64 MiB, kept here: ${named(s.too_large)}` : "") +
-        (s.name_taken?.length ? ` — not synced, the name is in use here by something else: ${named(s.name_taken)}` : "");
+        (s.name_taken?.length ? ` — not synced, the name is in use here by something else: ${named(s.name_taken)}` : "") +
+        (s.trouble ? ` — couldn't be synced, tried again: ${named(Object.keys(s.trouble))}` : "") +
+        (s.deletions ? ` — deletions that wait for that: ${s.deletions}` : "") +
+        (s.replaced ? ` — replaced here, and that waits for it too: ${named(s.replaced)}` : "");
     case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
     case "volume-missing": return "Cloud: this volume no longer exists on the server; every file in its folder is kept here";
     case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";
@@ -286,14 +289,14 @@ export async function bootAsker(hash: string): Promise<Asker | null> {
 /** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
  *  browser's workspace as its copy, and what the person is asked about its keys (`ui`). Started here, in the Cloud chunk, so
  *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
-export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; device?: string; leave?: MyFilesHost["leave"]; open?: MyFilesHost["open"] }): { mf: MyFiles; ui: KeysUI } {
+export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; chats?: MyFilesHost["chats"]; device?: string; leave?: MyFilesHost["leave"]; open?: MyFilesHost["open"] }): { mf: MyFiles; ui: KeysUI } {
   const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ account: o.account, core: CORE, client });
   const host: MyFilesHost = {
     ws, account: o.account, client, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
     removed: (r) => ui.removed(r),
     leave: (over) => { ui.clearing(over); return o.leave?.(over) ?? { files: [], left: Promise.resolve([]) }; },
     ...(o.open ? { open: o.open } : {}), bring: (e) => bringFile(ws, e, () => {}),
-    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
+    ...(o.chats ? { chats: o.chats } : {}), ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
   };
   const mf = new MyFiles(host), ui: KeysUI = new KeysUI(mf, keys, o.email);
   void mf.start().catch((e) => console.warn("my files:", e));

@@ -6,8 +6,8 @@ x^2 - 2/3*x + 500000000009/4500000000000 | 1000001/1000000*q + 1/3 | 1/1000000*q
 x^2 - 2/3*x + 500000000009/4500000000000 | 999999/1000000*q + 1/3 | -1/1000000*q + 1/3 | False
 x^2 + 2/3*x + 500000000009/4500000000000 | 1000001/1000000*q - 1/3 | 1/1000000*q - 1/3 | True
 x^2 + 2/3*x + 500000000009/4500000000000 | 999999/1000000*q - 1/3 | -1/1000000*q - 1/3 | False
--3*x^2 + x - 5 | TypeError | TypeError | True
--3*x^2 + x - 5 | TypeError | TypeError | False
+-3*x^2 + x - 5 | TypeError | ValueError | True
+-3*x^2 + x - 5 | TypeError | ValueError | False
 True True False 2 False  True True
 True True False 2 False  True True
 True True False 2 False  True True

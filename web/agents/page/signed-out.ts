@@ -13,7 +13,7 @@
 //   stays, without the chats (host-agents.ts putAway).
 // - What was typed and not sent stays to be seen and copied, in the notice at the top. The notice has a way to sign in, and
 //   one to take the computers' chats out of this browser for good.
-import { ACCOUNT_READ, askSite, lookUp } from "../../workspace/account";
+import { ACCOUNT_READ, askSite, loadAgain, lookUp, STAYS } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { DOUBT_EVENT, DOUBT_KEY, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
@@ -98,9 +98,10 @@ async function ask(ms: number, behind = false) {
 }
 /** What is open over the page, or said at its foot, may name a computer or a file of one: as the chats go all of it is
  *  closed, whatever it is, and what their going has said is not. `link`: but for the question whether to pair with a link
- *  just opened, which is for whoever is here, signed in or not. */
+ *  just opened, which is for whoever is here, signed in or not. The dialog that says the account was deleted stays till the
+ *  person closes it (account.ts STAYS). */
 function closeAll(link = false) {
-  for (const d of document.querySelectorAll("dialog")) { if (link && d.querySelector("#sb-pair-t")) continue; if (d.open) d.close(); if (!d.id) d.remove(); }
+  for (const d of document.querySelectorAll("dialog")) { if (d.classList.contains(STAYS) || (link && d.querySelector("#sb-pair-t"))) continue; if (d.open) d.close(); if (!d.id) d.remove(); }
   for (const m of document.querySelectorAll(".tmenu, .ft-menu, .ft-trash, .ht-menu, .new-menu")) m.remove();
   dispatchEvent(new Event(CLOSE_MENUS));
   hushToasts(HUSH_MS);
@@ -117,11 +118,11 @@ function keepTyped() {
 }
 async function remove(b: HTMLButtonElement) {
   b.disabled = true;
-  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your notes and board posts. Any that are only here are deleted too.";
+  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";
   b.disabled = false;
   if (!b.isConnected || !hidden()) return;
   const alone = !paired(), what = here === false ? "Each of them is on a computer of yours too, and stays there." : here ? "Some of them are only in this browser: none of your computers has them. They are deleted for good." : "This browser can't tell now whether your computers have all of them. Any that are only here are deleted for good.";
-  if (!confirm(alone ? `Remove your notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
+  if (!confirm(alone ? `Remove your bookmarks, notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
   text.set([]);
@@ -148,7 +149,7 @@ function draw() {
   if (was && was.dataset.why === why) return;
   was?.remove();
   if (why === "asked") {
-    const n = el("div", { id: "signed-out" }, el("p", {}, el("b", { textContent: "Checking who is signed in here." }), ` Your ${chats ? "computers' chats" : "notes and board posts"} are hidden until the site answers.`));
+    const n = el("div", { id: "signed-out" }, el("p", {}, el("b", { textContent: "Checking who is signed in here." }), ` Your ${chats ? "computers' chats" : "bookmarks, notes and board posts"} are hidden until the site answers.`));
     n.dataset.why = why; n.setAttribute("role", "status");
     main.prepend(n);
     return;
@@ -162,7 +163,7 @@ function draw() {
   const gone = el("button", { type: "button", className: "so-remove", textContent: chats ? "Remove these chats from this browser" : "Remove them from this browser" });
   gone.onclick = () => void remove(gone);
   const n = el("div", { id: "signed-out" },
-    el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
+    el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your bookmarks, notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
     el("div", { className: "row" },
       el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));
@@ -220,7 +221,7 @@ function follow() {
     shutGlobal(); shut = true;
     had = letGoOfHosts() || opened || (!!was && had);
     draw();
-    if (now === "out" && had && !state.threads.some((t) => session.isRunning(t)) && !asks()) { location.reload(); return; }
+    if (now === "out" && had && !state.threads.some((t) => session.isRunning(t)) && !asks() && loadAgain()) return;
     sideNow(true);
   }, 50);
 }
