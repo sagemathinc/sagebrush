@@ -3,7 +3,7 @@
 // ci: checks.1 order=51 runner=bun
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { availableAt, pick, Pool, score, turnCost } from "../src/pool.ts";
+import { availableAt, limitedUntil, nearlyFull, pick, Pool, score, turnCost, usedOf } from "../src/pool.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("pool");
@@ -28,7 +28,7 @@ const a = { id: "a", seven_day: { utilization: 0.5, resets_at: s(now + 40 * H) }
 const b = { id: "b", seven_day: { utilization: 0.5, resets_at: s(now + 20 * H) } };
 const c8 = { id: "c", seven_day: { utilization: 0.5, resets_at: s(now + 5 * H) } };
 ok(eq(pick([a, b], cost, "a", now), { id: "a" }), "sticky: the conversation's own subscription is kept against one 2x better");
-ok(eq(pick([a, c8], cost, "a", now), { id: "c" }), "sticky: but not against one 8x better");
+ok(eq(pick([a, c8], cost, "a", now), { id: "a" }) && eq(pick([a, c8], cost, undefined, now), { id: "c" }), "sticky: against one 8x better too; that one is for a conversation that has none yet");
 const la = { id: "a", limited_until: now + 3 * H }, lb = { id: "b", limited_until: now + 1 * H };
 ok(eq(pick([la, lb], cost, "a", now), { hold_until: now + H, next: "b" }), "none eligible: hold until the earliest, naming it");
 ok(eq(pick([], cost, undefined, now), {}), "no subscriptions: nothing to pick");
@@ -68,6 +68,19 @@ q.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: s(now +
 ok(q.members[0].limited_until === s(now + 30 * H) * 1000, "…but an \"allowed\" for the five-hour window doesn't clear a weekly limit");
 q.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 0.1 }, now + 2000);
 ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week clears the weekly limit (review #12)");
+
+// ---- what the person's clients are told of it (usedOf)
+{
+  const p = new Pool(null, ["a", "b"]), at = s(now + 2 * H) * 1000, wk = s(now + 30 * H) * 1000;
+  ok(eq(usedOf(p.members[0], now), {}), "nothing reported yet: nothing is said, not 0", usedOf(p.members[0], now));
+  p.report("a", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at / 1000 }, now); p.report("a", { rateLimitType: "seven_day", utilization: 0.07, resetsAt: wk / 1000 }, now + 5);
+  ok(eq(usedOf(p.members[0], now), { five: { used: 0.42, resets: at }, week: { used: 0.07, resets: wk }, at: now + 5 }), "both windows, their resets, and when that was heard", usedOf(p.members[0], now));
+  p.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: at / 1000 }, now + 60_000);
+  ok(usedOf(p.members[0], now).at === now + 5, "a report that says no utilization isn't news of it", usedOf(p.members[0], now));
+  p.report("a", { status: "rejected", rateLimitType: "seven_day_opus", resetsAt: wk / 1000 }, now + 10); p.report("a", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: wk / 1000 }, now + 20);
+  ok(usedOf(p.members[0], now).limited === wk && usedOf(p.members[0], now).week.used === 0.37, "one model's week is full while the week isn't: how much is used, said without a status, doesn't lift the limit", usedOf(p.members[0], now));
+  ok(usedOf(p.members[0], wk + 1).limited === undefined && eq(usedOf(p.members[1], now), {}), "a limit that has ended isn't told, nor another subscription's");
+}
 {
   // (a month, by its length; and a week kept as "5 hours" by a host that read Codex's so)
   const r = new Pool(null, ["a", "b", "c"]), at = (id) => r.members.find((m) => m.id === id), month = "minutes_43200", D = 24 * H;
@@ -84,12 +97,41 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   ok(at("c").limited_until === s(now + 4 * D) * 1000, "a limit that nothing names stays till its reset", at("c"));
 }
 {
+  // a refusal that didn't say until when, or of what; then an answer of any kind that says when a window all used resets
+  const kinds = { "Claude Code's numbers": {}, "allowed": { status: "allowed" }, "a warning": { status: "allowed_warning" }, "Codex's": { status: "rejected", place: 1 } };
+  for (const type of ["five_hour", "seven_day"]) for (const [kind, k] of Object.entries(kinds)) {
+    const till = now + (type === "five_hour" ? 2 * H : 50 * H), says = (p, u) => { const { place, ...x } = k; p.report("a", { ...x, ...(place ? { place: type, status: u < 1 ? "allowed" : "rejected" } : {}), rateLimitType: type, utilization: u, resetsAt: s(till) }, now + 1000); }, m = (p) => p.members[0], at = now + 2000;
+    const right = (p) => usedOf(m(p), at).limited === s(till) * 1000 && !usedOf(m(p), at).unsaid && (m(p).limited_until === undefined || p.resetAt(m(p), at) === s(till) * 1000);
+    for (const [what, first] of [["", { status: "rejected" }], [", of that window", { status: "rejected", rateLimitType: type }]]) {
+      const p = new Pool(null, ["a"]); p.report("a", first, now); says(p, 1);
+      ok(right(p), `a limit guessed at${what}, then ${kind}: all of ${type} is used, and when it resets: till then, no guess`, [m(p), usedOf(m(p), at)]);
+    }
+    if (kind === "Claude Code's numbers") {
+      const r = new Pool(null, ["a"]); r.report("a", { status: "rejected", rateLimitType: type, resetsAt: s(till) }, now); r.report("a", { status: "rejected", rateLimitType: type }, now + 1000);
+      ok(r.resetAt(m(r), at) === undefined, `…refused again for ${type}, and no reset said this time: the one said before is no promise`, m(r));
+      const p = new Pool(null, ["a"]); p.report("a", { status: "rejected" }, now); says(p, 0.9);
+      ok(usedOf(m(p), at).limited === now + 5 * H && usedOf(m(p), at).unsaid === true, `…not all of ${type} used: the guess stays`, m(p));
+      const q = new Pool(null, ["a"]); says(q, 1); q.report("a", { status: "rejected" }, now + 1500);
+      ok(right(q), "…and none is made beside one that's used up", m(q));
+    }
+  }
+}
+{
   // (each window by itself, as Codex says them (codex.ts): "place" is where the window came in its update)
   const D = 24 * H, five = "five_hour", week = "seven_day", month = "minutes_43200", f = (n) => join(home, `windows-${n}.json`);
   const say = (p, place, type, used, reset, t = now) => p.report("a", { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type ?? place, place, ...(type ? {} : { unsaid: true }), utilization: used, resetsAt: reset === null ? null : s(reset) }, t);
-  const held = (p, t) => { const r = p.pick(undefined, t); return "id" in r ? 0 : r.hold_until; }, sec = (t) => s(t) * 1000;
+  const held = (p, t) => { const at = availableAt(p.members[0], cost, t); return at > t ? at : 0; }, sec = (t) => s(t) * 1000;
   const saved = (n, m) => { writeFileSync(f(n), JSON.stringify({ v: 1, data: { members: [{ id: "a", ...m }], samples: [] } })); return new Pool(f(n), ["a"]); };
 
+  // (kept by a host from before the guesses were marked: never said as the limit's end, nor gone by)
+  for (const [n, m, said] of [
+    ["a limit nothing was said of", { limited: { guess: now + 5 * H }, limited_until: now + 5 * H }, undefined],
+    ["the five hours refused, no reset said", { limited: { five_hour: now + 5 * H }, limited_until: now + 5 * H, limited_by: "five_hour" }, undefined],
+    ["the five hours refused, with their reset", { five_hour: { utilization: 1, resets_at: s(now + 2 * H) }, limited: { five_hour: now + 2 * H }, limited_until: now + 2 * H, limited_by: "five_hour" }, now + 2 * H],
+  ]) {
+    const q = saved(`older-${n.replace(/\W/g, "")}`, m), x = q.members[0];
+    ok(q.resetAt(x, now) === said && q.reportedReset(x, now) === said && !!usedOf(x, now).unsaid === !said && limitedUntil(x, now) === m.limited_until, `kept by an older host: ${n}`, [q.resetAt(x, now), q.reportedReset(x, now), usedOf(x, now), x]);
+  }
   let p = new Pool(f("month"), ["a"]);
   say(p, five, week, 0.15, now + 5 * D); say(p, week, month, 1, now + 20 * D);
   ok(held(new Pool(f("month"), ["a"]), now + 8 * D) === sec(now + 20 * D), "a month used up, read back on day 8: held until its reset on day 20");
@@ -160,11 +202,63 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   p = new Pool(f("guess"), ["a"]); p.report("a", { status: "rejected" }, now + H); say(p, five, week, 0, now + 9 * D, now + 2 * H);
   ok(held(p, now + 2 * H) === 0, "the week used up, a restart, a refusal that says nothing, a new week: free", p.members[0]);
 }
+// ---- what's shown is what the picker goes by, and no more than the program said
+{
+  const f = join(home, "shown.json"), p = new Pool(f, ["a", "b"]), m = () => p.members[0], say = (o, t = now) => p.report("a", o, t), wk = s(now + 96 * H), soon = s(now + 2 * H);
+  say({ rateLimitType: "seven_day", utilization: 0.37, resetsAt: wk });
+  say({ status: "rejected", rateLimitType: "seven_day_opus", resetsAt: s(now + 30 * H) });
+  let u = usedOf(m(), now);
+  ok(u.week.used === 0.37 && u.week.resets === wk * 1000 && u.limited === s(now + 30 * H) * 1000 && u.model === "opus" && availableAt(m(), cost, now) === u.limited, "one model's week is used up: the whole week's percentage and reset stay, the limit is beside them with the model's name", u);
+  say({ status: "allowed", rateLimitType: "seven_day", utilization: 0.38, resetsAt: wk });
+  ok(usedOf(m(), now).model === "opus", "…and stays as more of the whole week is used", usedOf(m(), now));
+  say({ status: "allowed", rateLimitType: "seven_day_opus" });
+  ok(!usedOf(m(), now).limited && availableAt(m(), cost, now) === now, "…till that model is allowed again", m());
+  say({ status: "rejected", rateLimitType: "seven_day_opus", resetsAt: s(now + 30 * H) }); say({ status: "allowed", rateLimitType: "seven_day", utilization: 0, resetsAt: s(now + 7 * 24 * H) });
+  ok(!usedOf(m(), now).limited, "…or a new week begins early", m());
+
+  say({ status: "rejected", rateLimitType: "seven_day", resetsAt: wk }); say({ status: "rejected", rateLimitType: "five_hour", resetsAt: soon });
+  ok(usedOf(m(), now).limited === wk * 1000 && usedOf(m(), now + 3 * H).limited === wk * 1000 && availableAt(m(), cost, now + 3 * H) === wk * 1000, "the week used up, then the 5 hours: the limit shown is the week's, before the 5 hours reset and after", usedOf(m(), now));
+  say({ status: "allowed", rateLimitType: "five_hour", utilization: 0.1, resetsAt: soon }); say({ status: "allowed", rateLimitType: "seven_day", utilization: 1, resetsAt: wk });
+  ok(usedOf(m(), now).limited === wk * 1000 && limitedUntil(m(), now) === wk * 1000, "a week that's all used though nothing was refused: shown as the limit it is", usedOf(m(), now));
+
+  p.reset("a"); say({ status: "rejected" });
+  ok(usedOf(m(), now).unsaid === true && p.resetAt(m(), now) === undefined, "a limit whose end the program didn't say: that it's a guess is told", usedOf(m(), now));
+  { const again = new Pool(f, ["a", "b"]); ok(usedOf(again.members[0], now).unsaid === true && again.resetAt(again.members[0], now) === undefined, "…after a restart too", again.members[0]); }
+  say({ status: "rejected", rateLimitType: "seven_day", resetsAt: wk });
+  ok(usedOf(m(), now).limited === wk * 1000 && !usedOf(m(), now).unsaid, "…and one that ends later, as it was said, is no guess", usedOf(m(), now));
+  p.reset("a"); say({ status: "rejected", rateLimitType: "five_hour", resetsAt: s(now + 30_000) });
+  ok(usedOf(m(), now).limited === s(now + 30_000) * 1000 && !usedOf(m(), now).unsaid && availableAt(m(), cost, now + 31_000) === now + 31_000, "a reset half a minute ahead: shown and kept as it was said, not longer", usedOf(m(), now));
+  { const again = new Pool(f, ["a", "b"]); ok(again.resetAt(again.members[0], now) === s(now + 30_000) * 1000, "…known after a restart", again.members[0]); }
+  p.reset("a"); say({ status: "allowed", rateLimitType: "minutes_43200", utilization: 0.99, resetsAt: s(now + 480 * H) });
+  ok(nearlyFull(m(), cost, now)?.of === "other" && !limitedUntil(m(), now), "a month that's nearly full is that, not a limit", m());
+}
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
 ok(q.samples.length === before, "samples outside 0..1 (and not numbers) are dropped");
 q.sample(0); q.sample(1);
 ok(q.samples.length === before + 2, "samples of exactly 0 and 1 are kept");
+// ---- what's used of a window only grows until its reset: however long ago it was heard, it counts till then
+{
+  const MIN = 60_000, W = 72 * H;
+  // (what was reported of each: [5 hours, week, minutes ago])
+  const of = (said) => { const p = new Pool(null, Object.keys(said)); for (const [id, [five, week, ago]] of Object.entries(said)) for (const [type, u, at] of [["five_hour", five, now + 4 * H], ["seven_day", week, now + W]]) if (u !== null) p.report(id, { rateLimitType: type, utilization: u, resetsAt: s(at) }, now - ago * MIN); return p; };
+  const none = (x) => x.id === undefined;
+  ok(of({ a: [0.92, null, 0], b: [0.99, null, 31] }).pick("a", now).id === "a", "on one at 92%, the other's 99% heard 31 minutes ago: that one isn't taken for empty, and what's left of its own is used");
+  ok(of({ a: [1, null, 0], b: [0.92, null, 0] }).pick("a", now).id === "b" && of({ a: [null, 1, 0], b: [null, 0.99, 0] }).pick("a", now).id === "b", "its own at its limit, the other nearly full: the other, before anybody waits");
+  ok(none(of({ a: [1, null, 0], b: [null, 1, 0] }).pick("a", now)), "both at their limit: hold");
+  ok(of({ a: [0.4, 0.5, 0], b: [null, 1, 60] }).pick(undefined, now).id === "a", "a new conversation: not the one whose week was full an hour ago");
+  ok(of({ a: [0.5, 0.7, 0], b: [null, 0.95, 120] }).pick("a", now).id === "a", "the other's week at 95%, heard two hours ago: the conversation stays");
+  ok(of({ a: [0.97, null, 40], b: [0.1, null, 40] }).pick("a", now).id === "b", "both heard 40 minutes ago, its own at 97% and the other at 10%: the other");
+  {
+    const p = of({ a: [0.95, null, 0], b: [0.95, null, 0] }), on = [];
+    let mine = "a";
+    for (let i = 0; i < 6; i++) { const at = now + i * 16 * MIN; mine = p.pick(mine, at).id ?? mine; on.push(mine); p.report(mine, { rateLimitType: "five_hour", utilization: 0.95, resetsAt: s(now + 4 * H) }, at); }
+    ok(on.join("") === "aaaaaa", "both nearly full, a turn every 16 minutes: it doesn't go back and forth", on);
+  }
+  ok(of({ a: [1, null, 300], b: [0.5, null, 0] }).pick("a", now).id === "b" && of({ a: [1, null, 0], b: [0.5, null, 0] }).pick("a", now + 4 * H + MIN).id === "a", "a full window holds till its reset, and no longer");
+  const f = join(home, "kept.json"); writeFileSync(f, JSON.stringify({ v: 1, data: { members: [{ id: "a", five_hour: { utilization: 1, resets_at: s(now + 2 * H) } }, { id: "b" }], samples: [] } }));
+  ok(new Pool(f, ["a", "b"]).pick("a", now).id === "b", "…also one kept over a restart");
+}
 // (review #11: turns reserved hold until the window's reset when that comes first)
 {
   const A = { id: "a", five_hour: { utilization: 0.85, resets_at: s(now + 60_000) }, reserved: 0.1 }, B = { id: "b", limited_until: now + 120_000 };
