@@ -1,0 +1,19 @@
+{
+ "lib/_sage_conic.py :: _Conic._find :: raise NotImplementedError(\"rational points of conics over %r\" % self._field) #0": {
+  "class": "coverage",
+  "owner": "Sage conics"
+ },
+ "lib/_sage_conic.py :: _Conic._singular :: raise NotImplementedError(\"singular points of a conic without mixed terms over %r\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage conics"
+ },
+ "lib/_sage_conic.py :: _algorithm :: raise NotImplementedError(\"Magma isn't part of Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "Sage conics"
+ },
+ "lib/_sage_conic.py :: _field_of :: except (AttributeError, NotImplementedError, TypeError): #0": {
+  "class": "none",
+  "owner": "Sage conics",
+  "reason": "a ring without a fraction field: turned into a TypeError with its own words; refuses nothing for size"
+ }
+}

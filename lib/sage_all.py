@@ -44,6 +44,7 @@ __all__ = [
     "TransitiveGroup",
     "TransitiveGroups",
     "AffineSpace",
+    "Conic",
     "Curve",
     "ModularSymbols",
     "ModularForms",

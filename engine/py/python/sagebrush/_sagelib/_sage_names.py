@@ -34,6 +34,7 @@ NAMES = {
     'ComplexNumber': '_sage_real',
     'Composition': '_sage_combinat',
     'Compositions': '_sage_combinat',
+    'Conic': '_sage_conic',
     'Curve': '_sage_mpoly',
     'Cusp': '_sage_modular',
     'CuspForms': '_sage_modular',
@@ -379,6 +380,7 @@ NAMES = {
 DEPS = {
     '_sage_additive_groups': ('_sage_groups',),
     '_sage_characters': ('_sage_nf', 'sage_permgroup'),
+    '_sage_conic': ('_sage_mpoly',),
     '_sage_crystals': ('_sage_lie',),
     '_sage_dirichlet': ('_sage_modular',),
     '_sage_enumerated': ('_sage_combinat',),
@@ -454,6 +456,7 @@ ALL = (
     'ComplexNumber',
     'Composition',
     'Compositions',
+    'Conic',
     'Curve',
     'Cusp',
     'CuspForms',
