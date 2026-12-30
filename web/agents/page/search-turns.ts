@@ -4,10 +4,12 @@
 // runs.
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
+import type { Thread } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
+import { mountLeftOut } from "./left-out";
 import { lastOpen, mayLeaveThread, renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
@@ -68,7 +70,8 @@ async function openHit(hit: OpenHit, closeSearch: () => void) {
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
   if (!(await there())) { lost(); return; }
-  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq) : null;
+  // (0: found in what this browser keeps of the chat; its name is no place in it)
+  const at = h.source !== "browser" && (h.seq !== undefined || h.field !== "title") ? await hostAgents!.past.open(h.chat, h.seq ?? 0, h.field === "title" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
   // (nor once the person has gone to another chat meanwhile)
   if (mine !== pressed || state.current !== was) return;
   if (!(await there())) { lost(); return; }
@@ -95,12 +98,15 @@ function showChats() {
   if (matchMedia("(max-width: 900px)").matches || is("side-collapsed")) document.body.classList.add("nav-open");
 }
 
+/** Of a host's chat of which only the end is here: what loads more. */
+const earlierTurns = (t: Thread) => (hostAgents?.isPart(t.id) ? async (all: boolean) => { const no = await hostAgents!.more(t.id, all ? undefined : "some"); if (no !== null) toast(`Couldn't load earlier turns: ${no}`, 5000); } : null);
 function start({ headerTools }: PageSlots) {
   // (the header's search icon, then the Turns | Chat toggle)
   findBar = mountFindBar({
     header: $(".top"), actions: headerTools, log: $("#log"),
     thread: shown,
     whole: () => (taskShown() ? null : hostAgents?.past.whole() ?? null),
+    lacking: () => (taskShown() ? null : hostAgents?.past.lacking() ?? null),
     reading: () => !hostAgents?.past.thread() && !!hostAgents?.reading(current().id),
     missing: () => toast("That match isn't shown in this chat.", 4000),
     node: renderedNode,
@@ -115,7 +121,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
@@ -124,6 +130,7 @@ function start({ headerTools }: PageSlots) {
     show: showChats,
     open: openHit,
   });
+  mountLeftOut();
   setStays(() => reader!.turns(current()));
   hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)

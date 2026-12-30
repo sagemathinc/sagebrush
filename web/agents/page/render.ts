@@ -59,7 +59,7 @@ let mathHere: MathModule | null = null;
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
   if (thread && uiNext()) {
-    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null)).catch(() => {});
+    typesetChat(loadMath, el, thread, () => (thread.id === current().id ? document.getElementById("log") : null), () => hostAgents?.defines(thread.id) ?? []).catch(() => {});
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
@@ -68,14 +68,17 @@ export function typeset(el: Element, thread?: Thread) {
   loadMath().then((m) => m.typeset(el, { still: true })).catch(() => {});
 }
 
-let boxKey: string | null = null;
+let boxKey: string | null = null, boxLast: [box: () => Element | null, draft: () => string] | null = null;
+/** …once more: what the chat defines has come. */
+export const typesetBoxAgain = () => { if (boxLast) typesetBox(boxLast[0], null, boxLast[1]); };
 /** Math in the message box (`box`), typeset as it will be in the chat once sent: with the chat's macros and the ones the
  *  draft defines itself. `el`: the formula just drawn; null: the draft or the chat is another now. The box's other
  *  formulas are typeset again when what's defined has changed. */
 export function typesetBox(box: () => Element | null, el: Element | null, draft: () => string) {
+  boxLast = [box, draft];
   if (!(el ?? box())?.querySelector(".math[data-tex]")) return;
   loadMath().then((m) => {
-    const macros = chatMacros([...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
+    const macros = chatMacros([...(hostAgents?.defines(current().id) ?? []), ...chatTexts(current()), draft()], typeof m.defines === "function" ? m.defines : undefined);
     const key = JSON.stringify(macros), all = key !== boxKey && box();
     boxKey = key;
     if (all || el) m.typeset(all || el!, { macros, tex: (s) => chatTex(s, macros) });
@@ -182,6 +185,7 @@ function drawMore(on: (n: number) => boolean) {
   if (Math.abs(d) > 0.5) log.scrollTop += d;
   off = by();
   put = log.scrollTop;
+  for (const f of hooks.drewAbove) f();
   if (!left.length) for (const f of hooks.threadRender) f(thread);
 }
 function fillSoon() {
@@ -232,7 +236,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -531,23 +535,50 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === el.dataset.steer);
     if (u) withCopy(el, () => userMarkdown(u));
   }
-  return withCopy(node, async () => turnMarkdown(thread, turn, { agent: agentName(), link: await fileLinks(thread) }));
+  return withCopy(node, async () => {
+    const t = await allOf(thread, turn), its = t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn.turn_id) ?? turn;
+    return turnMarkdown(t, its, { agent: agentName(), link: await fileLinks(t) });
+  }, () => partHere(thread, turn));
 }
 
 // Copy, as Markdown (decided Nov 19 2026): one message (its Copy, shown on hover), or the whole chat (the header's Copy
 // chat), the files the agent wrote as links to them on this site
-function withCopy(node: HTMLElement, text: () => string | Promise<string>): HTMLElement {
+function withCopy(node: HTMLElement, text: () => string | Promise<string>, slow?: () => boolean): HTMLElement {
   const b = document.createElement("button");
   b.className = "copy-msg";
   b.type = "button";
   b.textContent = "Copy";
   b.title = "Copy this message as Markdown";
-  b.onclick = () => void copyText(text);
+  b.onclick = () => void copyText(text, undefined, slow?.());
   node.append(b);
   return node;
 }
-export function copyText(text: () => string | Promise<string>, done = "Copied") {
-  return Promise.resolve().then(text).then((t) => navigator.clipboard.writeText(t)).then(() => toast(done), () => toast("Couldn't copy"));
+/** Whether only a part of a host's chat is here: the live one's end, or a stretch of it far back; of `turn`, if given, its
+ *  beginning or its end may be missing. */
+export function partHere(thread: Thread, turn?: Turn): boolean {
+  if (!hostAgents?.has(thread.id)) return false;
+  const past = hostAgents.here(thread.id) !== thread;
+  if (!past && !hostAgents.isPart(thread.id)) return false;
+  const its = thread.entries.filter((e) => e.kind === "turn").map((e) => e.turn_id);
+  return !turn || its[0] === turn.turn_id || (past && its.at(-1) === turn.turn_id);
+}
+class NotAll extends Error {}
+/** …with what's missing read from its host first. It throws where that can't be: a part is never given for the whole. */
+export async function allOf(thread: Thread, turn?: Turn): Promise<Thread> {
+  if (!partHere(thread, turn)) return thread;
+  const no = await hostAgents!.more(thread.id, turn && { turn: turn.turn_id }), t = hostAgents!.here(thread.id);
+  if (no !== null || !t || (turn && !t.entries.some((e) => e.kind === "turn" && e.turn_id === turn.turn_id))) throw new NotAll(`Not copied, for not all of it could be loaded${no === null ? "" : `: ${no}`}`);
+  return t;
+}
+/** `slow`: the text has to be read from a host first, which may take a while. */
+export function copyText(text: () => string | Promise<string>, done = "Copied", slow = false) {
+  const t = Promise.resolve().then(text);
+  if (slow) toast("Loading all of it to copy…", 60_000);
+  // (the clipboard is asked for at the click, where it takes a text that comes later: some browsers allow it only then)
+  const put = slow && typeof ClipboardItem === "function" && navigator.clipboard?.write
+    ? navigator.clipboard.write([new ClipboardItem({ "text/plain": t.then((x) => new Blob([x], { type: "text/plain" })) })])
+    : t.then((x) => navigator.clipboard.writeText(x));
+  return put.then(() => toast(done), () => t.then(() => toast("Couldn't copy"), (e) => toast(e instanceof NotAll ? e.message : "Couldn't copy", 5000)));
 }
 /** The files the chat's agent wrote: their addresses on this site, where the workspace has them. */
 export async function fileLinks(thread: Thread): Promise<(path: string) => string | null> {

@@ -94,6 +94,9 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(M.isRead(items[2], st) && !M.isRead(items[1], st) && (st.w === undefined || st.w < items[1].last), "opened out of order: read, and the watermark never passes an unread one", st);
   st = M.markRead(items, items[1], st);
   check(items.every((it) => M.isRead(it, st)) && st.w === items[2].last, "all opened: the watermark at the newest", st);
+  // (of a chat of which only the end is here: a turn before that may be unread)
+  const end = M.markRead(items, items[2], { w: 150 }, true);
+  check(M.isRead(items[2], end) && !M.isRead(items[1], end) && end.w === 150 && M.markRead(items.slice(2), items[2], { w: 150 }, true).w === 150, "opened with only the chat's end here: read, and the watermark stays", end);
   // (a new reply: the item's stamp changes, unread)
   t.entries.push(user("d", "four", { time: 400 }));
   items = M.readerItems(t);
