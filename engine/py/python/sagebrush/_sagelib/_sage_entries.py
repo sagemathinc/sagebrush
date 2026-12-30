@@ -532,8 +532,8 @@ def beside_none(a, o, op, left):
     elif not both and type(N).__name__ == "RealIntervalField_" and ff._num_kind(M) is not None:
         if "Complex" in type(M).__name__:
             # (Sage: over CIF)
-            raise NotImplementedError("a matrix over the Complex Interval Field with %d bits of precision is not available in sagebrush yet" % N.precision())
-        P = N if ff._ring_class(M) == "num" and "Real" in type(M).__name__ else None
+            raise NotImplementedError("a matrix over the Complex Interval Field with %d bits of precision is not available in sagebrush yet" % _lower(M, N).precision())
+        P = _lower(M, N) if ff._ring_class(M) == "num" and "Real" in type(M).__name__ else None
     else:
         P = _ring_of_none(M, N, not both)
     if P is None:
@@ -543,6 +543,59 @@ def beside_none(a, o, op, left):
         return sa.vector(P, [0]*(m if n is None else n))
     ff._admit_size(P, m, n)
     return over_held(P, [[0]*n for _ in range(m)], n) if _sm._takes_entries(P) else sa.matrix(P, m, n)
+
+
+def _lower(R, S):
+    """The intervals of the lower precision of R, of numbers with a precision or of intervals, and S, of intervals."""
+    return S if R.precision() >= S.precision() else _sm._sa().RealIntervalField(R.precision())
+
+
+def by_interval(M, a, op, left):
+    """M*a, a*M (left) or M/a for a matrix or vector M and an interval a, where the entries of M go into intervals as numbers;
+    None where they don't, for M*a and M/a. A quotient is the product with 1/a.
+
+    TESTS::
+
+        sage: a = RIF(1/3); K = QuadraticField(5, 's')
+        sage: L = [(R, make(R)) for R in (ZZ, QQ, RR, RDF, RealField(100), AA, K, RIF) for make in (lambda R: matrix(R, [[2, 3]]), lambda R: vector(R, [2, 3]))]
+        sage: all((x.base_ring() is RIF, [y.endpoints() for y in x.list()]) == (True, [(RIF(n)*b).endpoints() for n in (2, 3)]) for R, M in L for x, b in ((M*a, a), (a*M, a), (M/a, 1/a)))
+        True
+        sage: b = RealIntervalField(90)(1/3); L = [M*c for R, c in ((RealField(20), a), (RealField(20), b), (RR, b), (RDF, b), (RealIntervalField(90), a), (RIF, b)) for M in (matrix(R, [[3]]), vector(R, [3]), matrix(R, 1, 0))]
+        sage: [x.base_ring().precision() for x in L]
+        [20, 20, 20, 20, 20, 20, 53, 53, 53, 53, 53, 53, 53, 53, 53, 53, 53, 53]
+        sage: [tuple(str(e) for e in L[k][0, 0].endpoints()) for k in (0, 6)], (b*matrix(RR, [[3]])).base_ring() is RIF
+        ([('0.99999', '1.0001'), ('0.999999999999999', '1.00000000000001')], True)
+        sage: x = RR(1/3); (matrix([[x]])*RIF(3))[0, 0].endpoints() == (RIF(x)*3).endpoints()
+        True
+        sage: a*matrix(K, [[K.gen()]]), a*vector(AA, [AA(2).sqrt()]), RIF(2)*matrix(RealField(100), [[1/3]])
+        ([0.745355992499930?], (0.471404520791032?), [0.6666666666666667?])
+        sage: def refused(f):
+        ....:     try: return f() and False
+        ....:     except (TypeError, NotImplementedError) as e: return type(e).__name__
+        sage: [{refused(f) for M in (matrix(R, 1, 1, [1]), vector(R, [1])) for f in (lambda: M*a, lambda: a*M, lambda: M/a)} for R in (CC, CDF, GF(5))]
+        [{'NotImplementedError'}, {'NotImplementedError'}, {'TypeError'}]
+        sage: matrix(CC, [[1]])*a
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a matrix over the Complex Interval Field with 53 bits of precision is not available in sagebrush yet
+    """
+    ff, sa, R, S = _sm._ffmat(), _sm._sa(), M.base_ring(), a.parent()
+    if "Complex" in type(R).__name__ and ff._num_kind(R) is not None:
+        raise NotImplementedError("a %s over the Complex Interval Field with %d bits of precision is not available in sagebrush yet" % ("matrix" if hasattr(M, "nrows") else "vector", _lower(R, S).precision()))
+    if R is sa.SR or type(R).__name__ == "SeriesRing_" or type(R).__name__ in _QUOTIENTS or _sm._polynomials_ring(M) is not None:
+        if left:
+            raise NotImplementedError("the product of an interval and a matrix or vector over %s is not available in sagebrush yet" % (R,))
+        return None
+    if ff._num_kind(R) is not None or type(R).__name__ == "RealIntervalField_":
+        S = _lower(R, S)
+        a = S(a)
+    elif common(R, S) is not S:
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, *((S, M.parent()) if left else (M.parent(), S))))
+    if op == "/":
+        a = 1/a
+    if hasattr(M, "nrows"):
+        return over_held(S, [[S(x)*a for x in r] for r in M.rows()], M.ncols())
+    return sa.vector(S, [S(x)*a for x in M])
 
 
 def ring_beside_numbers(A, B, product):

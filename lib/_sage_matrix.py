@@ -6713,6 +6713,8 @@ def _over_one(f, op, left=False):
             return _sage_padic.vector_times(self, o)
         if op in _ARITHMETIC and (_no_entries(self) or _no_entries(o)) and (r := _entries().beside_none(self, o, op, left)) is not None:
             return r
+        if type(o).__name__ == "RealIntervalElement" and op in "*/" and (r := _entries().by_interval(self, o, op, left)) is not None:
+            return r
         if op in _ARITHMETIC and ((R := _apart_ring(self)) is not None or (R := _apart_ring(o)) is not None):
             kind = type(self)
             self, o = _entries().met(self, o, op, left, R)
