@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-// bitget, bitset and bitcmp: the pages' examples, two's complement for signed classes, doubles read as 'uint64' or an
+// bitget, bitset and bitcmp: values worked out in binary, two's complement for signed classes, doubles read as 'uint64' or an
 // assumed class, classes, sizes, empties, and the refusals. MATLAB's own outputs for the cases the pages leave open
 // aren't recorded yet (the oracle job is queued).
 
@@ -31,19 +31,19 @@ const field = (got: Map<string, string>, id: string) => {
 };
 const S = (name: string, expr: string) => `x = ${expr}; fprintf('${name}|%s|%s|%s\\n', class(x), mat2str(size(x)), strtrim(sprintf('%.17g ', double(x))));`;
 
-test("bitget, bitset, bitcmp: the pages' examples, two's complement, doubles and classes", () => {
+test("bitget, bitset, bitcmp: values worked out in binary, two's complement, doubles and classes", () => {
   const got = run([
-    S("g_int8max", "bitget(intmax('int8'), 8:-1:1)"),
-    S("g_uint8max", "bitget(intmax('uint8'), 8:-1:1)"),
-    S("g_neg", "bitget(-29, 8:-1:1, 'int8')"),
+    S("g_int8", "bitget(int8(90), 8:-1:1)"),
+    S("g_uint8", "bitget(uint8(203), 8:-1:1)"),
+    S("g_neg", "bitget(-77, 8:-1:1, 'int8')"),
     S("g_dbl", "bitget(5, 1:4)"),
     S("g_top", "bitget(2^63, 64)"),
     S("g_mat", "bitget([1 2; 3 4], 1)"),
     S("g_bits", "bitget(7, [1 2; 3 4])"),
     S("g_int16neg", "bitget(int16(-1), [1 16])"),
-    S("s_page", "bitset(4, 4:6)"),
-    S("s_int8", "bitset(75, 5, 'int8')"),
-    S("s_val", "bitset(0, 2:6, [1 0 0 1 1], 'int8')"),
+    S("s_several", "bitset(19, [3 7 9])"),
+    S("s_int8", "bitset(42, 3, 'int8')"),
+    S("s_val", "bitset(3, 1:4, [0 1 0 1], 'int8')"),
     S("s_clear", "bitset(uint8(255), 8, 0)"),
     S("s_negclear", "bitset(int8(-1), 8, 0)"),
     S("s_negset", "bitset(int8(5), 8)"),
@@ -51,8 +51,8 @@ test("bitget, bitset, bitcmp: the pages' examples, two's complement, doubles and
     S("s_valnz", "bitset(0, 1, 7)"),
     S("s_logical", "bitset(0, 1, true)"),
     S("s_dblneg", "bitset(-1, 8, 0, 'int8')"),
-    S("c_page", "bitcmp(int8(-11))"),
-    S("c_uint8", "bitcmp(64, 'uint8')"),
+    S("c_int8", "bitcmp(int8(-38))"),
+    S("c_uint8", "bitcmp(77, 'uint8')"),
     S("c_uint16", "bitcmp(uint16([0 1 65535]))"),
     S("c_int32", "bitcmp(int32([0 -1 2147483647]))"),
     S("c_dblint8", "bitcmp(-5, 'int8')"),
@@ -60,15 +60,17 @@ test("bitget, bitset, bitcmp: the pages' examples, two's complement, doubles and
     S("e_get", "bitget(zeros(0, 3), 1)"),
     S("e_cmp", "bitcmp(zeros(0, 3))"),
   ]);
-  // (the pages' examples)
-  assert.deepEqual(field(got, "g_int8max"), ["int8", "[1 8]", "0 1 1 1 1 1 1 1"]);
-  assert.deepEqual(field(got, "g_uint8max"), ["uint8", "[1 8]", "1 1 1 1 1 1 1 1"]);
-  assert.deepEqual(field(got, "g_neg"), ["double", "[1 8]", "1 1 1 0 0 0 1 1"]);
-  assert.deepEqual(field(got, "s_page"), ["double", "[1 3]", "12 20 36"]);
-  assert.deepEqual(field(got, "s_int8"), ["double", "[1 1]", "91"]);
-  assert.deepEqual(field(got, "s_val"), ["double", "[1 5]", "2 0 0 16 32"]);
-  assert.deepEqual(field(got, "c_page"), ["int8", "[1 1]", "10"]);
-  assert.deepEqual(field(got, "c_uint8"), ["double", "[1 1]", "191"]);
+  // (90 = 01011010; 203 = 11001011; -77 is 256 - 77 = 179 = 10110011)
+  assert.deepEqual(field(got, "g_int8"), ["int8", "[1 8]", "0 1 0 1 1 0 1 0"]);
+  assert.deepEqual(field(got, "g_uint8"), ["uint8", "[1 8]", "1 1 0 0 1 0 1 1"]);
+  assert.deepEqual(field(got, "g_neg"), ["double", "[1 8]", "1 0 1 1 0 0 1 1"]);
+  // (19 = 10011 with 4, 64 or 256 added; 42 = 101010 gets the 4; 3 = 0011: bit 1 off, bit 2 on already, bit 3 off already, bit 4 on)
+  assert.deepEqual(field(got, "s_several"), ["double", "[1 3]", "23 83 275"]);
+  assert.deepEqual(field(got, "s_int8"), ["double", "[1 1]", "46"]);
+  assert.deepEqual(field(got, "s_val"), ["double", "[1 4]", "2 3 3 11"]);
+  // (-(-38) - 1 = 37; 255 - 77 = 178)
+  assert.deepEqual(field(got, "c_int8"), ["int8", "[1 1]", "37"]);
+  assert.deepEqual(field(got, "c_uint8"), ["double", "[1 1]", "178"]);
   // (5 is 101; 2^63 has bit 64 set in 'uint64'; elementwise and with a matrix of positions, 7 is 111)
   assert.deepEqual(field(got, "g_dbl"), ["double", "[1 4]", "1 0 1 0"]);
   assert.deepEqual(field(got, "g_top"), ["double", "[1 1]", "1"]);

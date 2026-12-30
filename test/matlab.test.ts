@@ -507,7 +507,7 @@ test("data functions: prctile in p's orientation, mov* padding with a numeric En
   assert.deepEqual(out.trim().split("\n"), ["[1 8.1]", "[7 7 7]", "[8 8 8 8 6 -1 3 4 5 5]", "47663 47663", "1 1", "-0.6250 -0.3750", "[NaN 1 NaN]", "NaN"]);
 });
 
-test("normest, the power method for the 2-norm with MATLAB's documented stopping rule: a loose tolerance, agreement with the published examples' four digits, complex matrices, a matrix that annihilates the start", () => {
+test("normest, the power method for the 2-norm with MATLAB's documented stopping rule: a loose tolerance, closed forms, complex matrices, a matrix that annihilates the start", () => {
   const { execFileSync } = require("node:child_process");
   const { mkdtempSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
@@ -515,13 +515,13 @@ test("normest, the power method for the 2-norm with MATLAB's documented stopping
   const dir = mkdtempSync(join(tmpdir(), "normest-"));
   writeFileSync(join(dir, "t.m"), [
     "[n, c] = normest(diag([10 1]), 1); fprintf('%.15g %d\\n', n, c >= 1);",
-    "d = sqrt((1:6).*(6:-1:1)); S = diag(d,1) + diag(d,-1); fprintf('%.4f\\n', normest(S));",
-    "fprintf('%.4f\\n', normest(sparse(1:5,1:5,1:5))); rng default; S = rand(1000); fprintf('%.4f\\n', normest(S, 1e-4));",
+    "S = 2*eye(9) - diag(ones(8,1),1) - diag(ones(8,1),-1); fprintf('%.4f\\n', normest(S));",
+    "fprintf('%.4f\\n', normest(sparse(1:4,[2 3 4 1],[7 2 5 3]))); fprintf('%.4f\\n', normest(3*ones(40), 1e-4));",
     "fprintf('%.6f %.4f %.4f\\n', normest([1 2i; 3 4]), normest(sparse([1 -1; 1 -1])), normest(zeros(3)));",
   ].join("\n") + "\n");
   const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", join(dir, "t.m")], { encoding: "utf8", timeout: 120000 });
   // (the start and the count are Sagebrush's own, and no number of it is asked for; the norm is 10)
-  assert.deepEqual(out.trim().split("\n"), ["10 1", "6.0000", "5.0000", "500.4856", "5.305935 2.0000 0.0000"]);
+  assert.deepEqual(out.trim().split("\n"), ["10 1", "3.9021" /* 2 + 2 cos(pi/10) */, "7.0000", "120.0000" /* 3*40, of rank 1 */, "5.305935 2.0000 0.0000"]);
 });
 
 test("histcounts, histogram and discretize take only edges that are fully determined; automatic edges are refused", () => {
@@ -553,25 +553,26 @@ test("histcounts, histogram and discretize take only edges that are fully determ
   ]);
 });
 
-test("a range's elements are a + k*d: no element of 0:0.1:1 is 0.3, as the documentation of find prints, and the last one is b", () => {
+test("a range's elements are a + k*d: no element of -1:0.15:0.8 is 0.05, and the last one is b", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "y = 0:0.1:1; fprintf('%d %d %d\\n', size(find(y == 0.3)), find(abs(y - 0.3) < 0.001)); " +
+    "y = -1:0.15:0.8; fprintf('%d %d %d\\n', size(find(y == 0.05)), find(abs(y - 0.05) < 1e-6)); " +
     // (a known difference: element 4 of this range is exactly 0.3 in output recorded from MATLAB, matlab-tests/run.py's KNOWN.
     //  Here it is 0 + 3*0.1 = 0.30000000000000004: the documentation gives no rule for the last digit, so the rule is our own)
     "x = 0:0.1:0.5; fprintf('%d %d %d\\n', x(4) == 3 * 0.1, x(end) == 0.5, numel(x));"], { encoding: "utf8" });
-  assert.equal(out.trim(), "1 0 4\n1 1 6");
+  assert.equal(out.trim(), "1 0 8\n1 1 6");
 });
 
-test("rank-deficient least squares: the published examples' tolerances and basic solutions", () => {
+test("rank-deficient least squares: the tolerance max(m, n)*eps*abs(R(1,1)), and basic solutions", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "A = magic(8); A = A(:,1:6); lastwarn(''); x = A \\ (260*ones(8,1)); disp(lastwarn); disp(mat2str(round(x' * 1e4) / 1e4));",
-    "C = [1 0; 2 0; 1 0]; D = [1 2]; lastwarn(''); x = D/C; disp(lastwarn); disp(mat2str(x));",
+    "A = [1 0 1; 0 1 1; 1 1 2; 2 1 3; 0 3 3]; lastwarn(''); x = A \\ [2; 2; 4; 6; 6]; disp(lastwarn); disp(mat2str(round(x' * 1e4) / 1e4));",
+    "C = [2 0; 3 0; 1 0; 1 0]; D = [6 5]; lastwarn(''); x = D/C; disp(lastwarn); disp(mat2str(x));",
   ].join(" ")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), [
-    "Rank deficient, rank = 3, tol =  1.882938e-13.", "[3 4 0 0 1 0]",
-    "Rank deficient, rank = 1, tol =  1.332268e-15.", "[0 0.5 0]",
+    // (the third column, the longest, is the sum of the others: R(1,1)^2 = 24, and b is twice it)
+    "Rank deficient, rank = 2, tol =  5.438960e-15.", "[0 0 2]",
+    "Rank deficient, rank = 1, tol =  2.664535e-15.", "[0 2 0 0]",
   ]);
 });
 
@@ -597,7 +598,7 @@ test("magic(8) \\ ones(8,1): MATLAB's singular-matrix warning, on stderr, and it
   assert.deepEqual(v.stdout.trim().split("\n"), ["Matrix is singular to working precision.|MATLAB:singularMatrix", "11111", "1 1", "1"]);
 });
 
-test("linspace as MATLAB documents it: n <= 0, n = 1, a non-integer n, NaN, complex ends, single, and the published examples", () => {
+test("linspace as MATLAB documents it: n <= 0, n = 1, a non-integer n, NaN, complex ends, and single", () => {
   const { execFileSync } = require("node:child_process");
   const run = (e: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", `x = ${e}; disp(mat2str(x, 5))`], { encoding: "utf8" }).trim();
   assert.equal(run("linspace(1, 2, 0)"), "zeros(1,0)");
@@ -606,37 +607,37 @@ test("linspace as MATLAB documents it: n <= 0, n = 1, a non-integer n, NaN, comp
   assert.equal(run("linspace(1, 2, 3.7)"), "[1 1.5 2]");
   assert.equal(run("linspace(1, 2, NaN)"), "NaN");
   assert.equal(run("size(linspace(0, 1))"), "[1 100]");
-  assert.equal(run("linspace(-5, 5, 7)"), "[-5 -3.3333 -1.6667 0 1.6667 3.3333 5]");
-  assert.equal(run("linspace(1+2i, 10+10i, 8)"), "[1+2i 2.2857+3.1429i 3.5714+4.2857i 4.8571+5.4286i 6.1429+6.5714i 7.4286+7.7143i 8.7143+8.8571i 10+10i]");
+  assert.equal(run("linspace(-4, 4, 6)"), "[-4 -2.4 -0.8 0.8 2.4 4]");
+  assert.equal(run("linspace(2-1i, 5+8i, 4)"), "[2-1i 3+2i 4+5i 5+8i]");
   assert.equal(run("class(linspace(single(0), 1, 3))"), "'single'");
 });
 
-test("the close-to-singular warning prints Higham's estimated RCOND, as the published magic(4) example shows", () => {
+test("the close-to-singular warning prints Higham's estimated RCOND, exact for a 2 by 2 matrix", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "lastwarn(''); x = magic(4) \\ [34; 34; 34; 34]; disp(lastwarn)"], { encoding: "utf8" });
-  // (two spaces before the value, as every published copy of the warning shows: RCOND =  1.30614...)
-  assert.equal(out.trim(), "Matrix is close to singular or badly scaled. Results may be inaccurate. RCOND =  1.306145e-17.");
+    "lastwarn(''); x = [1 3; 1 3+2^-50] \\ [4; 4]; disp(lastwarn)"], { encoding: "utf8" });
+  // (norm(A,1) = 6 + d and norm(inv(A),1) = (4 + d)/d with d = 2^-50, so rcond is d/24 to the digits shown; two spaces before the value)
+  assert.equal(out.trim(), "Matrix is close to singular or badly scaled. Results may be inaccurate. RCOND =  3.700743e-17.");
 });
 
 test("deconv as documented: long division, least squares for each shape (the least-norm solution), regularization, orientation and the refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "[x, r] = deconv([2 7 4 9], [1 0 1]); disp(mat2str(x)); disp(mat2str(r));",
-    "[x, r] = deconv([2 7 4 9]', [1 0 1]); disp(mat2str(size(x))); disp(mat2str(size(r)));",
+    "[x, r] = deconv([6 8 -7 7 6 -4], [2 4 4]); disp(mat2str(x)); disp(mat2str(r));",
+    "[x, r] = deconv([6 8 -7 7 6 -4]', [2 4 4]); disp(mat2str(size(x))); disp(mat2str(size(r)));",
     "[x, r] = deconv([1 2], [1 2 3]); disp(mat2str(x)); disp(mat2str(r));",
-    "y = conv([-1 2], [2 5], 'valid'); [x, r] = deconv(y, [2 5], 'valid', Method='least-squares'); disp(mat2str(x, 4)); disp(abs(r) < 1e-14);",
-    "disp(mat2str(conv(x, [2 5]), 4));",
-    "xin = [-1 2 3 -2 0 1 2]; h = [2 4 -1 1]; y = conv(xin, h, 'same'); [x, r] = deconv(y, h, 'same', Method='least-squares'); disp(max(abs(x - xin)) < 1e-12); disp(max(abs(r)) < 1e-12);",
+    "y = conv([-3 2 1 -5], [1 1 5], 'valid'); [x, r] = deconv(y, [1 1 5], 'valid', Method='least-squares'); disp(mat2str(x, 4)); disp(max(abs(r)) < 1e-13);",
+    "disp(mat2str(conv(x, [1 1 5]), 4));",
+    "xin = [3 8 0 6 7 -4 9 5 -9]; h = [3 -1 2]; y = conv(xin, h, 'same'); [x, r] = deconv(y, h, 'same', Method='least-squares'); disp(max(abs(x - xin)) < 1e-12); disp(max(abs(r)) < 1e-12);",
     "y = conv([1 2 3], [1 -1 2]); x = deconv(y, [1 -1 2], Method='least-squares'); disp(max(abs(x - [1 2 3])) < 1e-12);",
     "x = deconv(y, [1 -1 2], Method='least-squares', RegularizationFactor=1); disp(norm(x) < norm([1 2 3]));",
-    "disp(class(deconv(single([2 7 4 9]), [1 0 1])));",
+    "disp(class(deconv(single([6 8 -7 7 6 -4]), [2 4 4])));",
     "try, deconv([1 2 3], [1 1], 'same'), catch e, disp(e.message), end",
     "try, deconv([1 2 3], [0 1]), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[2 7]", "[0 0 2 2]", "[2 1]", "[4 1]", "0", "[1 2]",
-    "[-0.1724 -0.06897]", "1", "[-0.3448 -1 -0.3448]", "1", "1", "1", "1", "single",
+    "[3 -2 -5.5 18.5]", "[0 0 0 0 -46 -78]", "[4 1]", "[6 1]", "0", "[1 2]",
+    "[-2.597 1.169 -0.1818 0.3377]" /* [-200 90 -14 26]/77, the shortest x with 5*x(1) + x(2) + x(3) = -12 and 5*x(2) + x(3) + x(4) = 6 */, "1", "[-2.597 -1.429 -12 6 -0.5714 1.688]", "1", "1", "1", "1", "single",
     "The shape must be \"full\" when Method is \"long-division\".", "First coefficient of h must be non-zero.",
   ]);
 });
@@ -679,11 +680,11 @@ test("grouped bars by Sagebrush's rule (a group 0.8 of the spacing, BarWidth of 
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), ["[0.733333 1.73333 2.73333]", "[1.26667 2.26667 3.26667]", "[1.4 3.4 5.4]", "67% 33% 0%", "1", "99% 0%"]);
 });
 
-test("contour's automatic levels: round multiples of a step near a seventh of the span (the published fcontour example's 0.2:0.2:1.4), and a filled contour's minimum", () => {
+test("contour's automatic levels: round multiples of a step near a seventh of the span, and a filled contour's minimum", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "f = figure('visible', 'off');",
-    "v = linspace(-5, 5, 71); [X, Y] = meshgrid(v); Z = exp(-(X/3).^2-(Y/3).^2) + exp(-(X+2).^2-(Y+2).^2);",
+    "v = linspace(-4, 4, 65); [X, Y] = meshgrid(v); Z = 1.5*exp(-X.^2/6 - Y.^2/4);",
     "[C, h] = contour(X, Y, Z); disp(mat2str(h.LevelList, 4));",
     "[C, h] = contour(peaks); disp(mat2str(h.LevelList));",
     "[C, h] = contour(magic(5)/3); disp(mat2str(h.LevelList));",
@@ -731,14 +732,14 @@ test("repelem takes a string scalar and string arrays, and only numeric scalar o
     "Replication factors must be scalars or vectors.", "Replication factors must be numeric.", "Replication factors must be numeric."]);
 });
 
-test("optimset and optimget as documented: their pages' examples, solver defaults, partial names, merging and refusals", () => {
+test("optimset and optimget as documented: solver defaults, partial names, merging and refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "o = optimset('fzero'); disp(o.TolX == eps); disp(o.Display);",
     "disp(strjoin(fieldnames(optimset())', ','));",
-    // (the page's merging examples, with MaxIter in place of PlotFcns, which Sagebrush refuses)
-    "oldopts = optimset(TolFun=1e-6); options = optimset(oldopts, MaxIter=40, TolX=1e-6); disp(mat2str([options.TolFun options.TolX options.MaxIter]));",
-    "oldopts = optimset(Display='iter', TolX=1e-6); newopts = optimset(MaxIter=40, Display='off'); options = optimset(oldopts, newopts); disp(options.Display); disp(options.TolX);",
+    // (merging: a later value replaces an earlier one, and the others stay)
+    "oldopts = optimset(TolFun=3e-5); options = optimset(oldopts, MaxIter=25, TolX=2e-7); disp(mat2str([options.TolFun options.TolX options.MaxIter]));",
+    "oldopts = optimset(Display='final', TolX=5e-3); newopts = optimset(MaxIter=12, Display='none'); options = optimset(oldopts, newopts); disp(options.Display); disp(options.TolX);",
     "o = optimset(@fminbnd); disp(mat2str([o.MaxFunEvals o.MaxIter o.TolX])); o = optimset('fminsearch'); disp(isempty(o.MaxIter)); disp(o.TolFun);",
     "disp(optimget(optimset('tolx', 3), 'TolX')); disp(optimget(optimset(), 'MaxIter', 7)); disp(optimget(optimset('Display', 'iter'), 'disp'));",
     "try, optimset('Bogus', 1), catch e, disp(e.message), end",
@@ -755,7 +756,7 @@ test("optimset and optimget as documented: their pages' examples, solver default
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "1", "notify", "Display,FunValCheck,MaxFunEvals,MaxIter,OutputFcn,PlotFcns,TolFun,TolX",
-    "[1e-06 1e-06 40]", "off", "1.0000e-06", "[500 500 0.0001]", "1", "1.0000e-04",
+    "[3e-05 2e-07 25]", "none", "0.0050", "[500 500 0.0001]", "1", "1.0000e-04",
     "3", "7", "iter",
     "optimset: unrecognized parameter name 'Bogus'.", "optimset: ambiguous parameter name 'Max' (MaxFunEvals, MaxIter).",
     "optimset: Display must be 'notify', 'final', 'off', 'none' or 'iter'.",
@@ -766,70 +767,70 @@ test("optimset and optimget as documented: their pages' examples, solver default
   ]);
 });
 
-test("fzero reproduces its published examples: results, output structures and iterative displays", () => {
+test("fzero follows Brent's method: results, output structures and iterative displays", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
-  // (the doc page's single, interval and double examples: counts and messages)
+  // (f rises, with one zero, at 1.2554.  The counts and the rows below are those of Brent's method written a second time from Forsythe,
+  // Malcolm and Moler's book, in Python with NumPy's single and double numbers)
   const counts = run([
-    "f = @(x)cosh(x)-2*sinh(x);",
-    "[x,fval,exitflag,output] = fzero(f,single(1)); disp(class(x)); disp(class(exitflag)); fprintf('%.4f %d %d\\n', x, exitflag, output.intervaliterations); disp(output.message);",
-    "[x2,fval2,exitflag2,output2] = fzero(f,single([-1,1])); fprintf('%.4f %d %d %d\\n', x2, output2.intervaliterations, output2.iterations, output2.funcCount); disp(output2.message);",
-    "[x3,fval3,exitflag3,output3] = fzero(f,[-1,1]); fprintf('%.4f %.4e %d %d %d\\n', x3, fval3, output3.intervaliterations, output3.iterations, output3.funcCount); disp(output3.algorithm);",
-    "fun = @(x) exp(-exp(-x)) - x; [x fval exitflag output] = fzero(fun,[0 1]); fprintf('%.4f %g %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount);",
+    "f = @(x) x.*(x.*x + 4) - 7;",
+    "[x,fval,exitflag,output] = fzero(f,single(1.7)); disp(class(x)); disp(class(exitflag)); fprintf('%.4f %d %d\\n', x, exitflag, output.intervaliterations); disp(output.message);",
+    "[x2,fval2,exitflag2,output2] = fzero(f,single([-1,3])); fprintf('%.4f %d %d %d\\n', x2, output2.intervaliterations, output2.iterations, output2.funcCount); disp(output2.message);",
+    "[x3,fval3,exitflag3,output3] = fzero(f,[-1,3]); fprintf('%.4f %.4e %d %d %d\\n', x3, fval3, output3.intervaliterations, output3.iterations, output3.funcCount); disp(output3.algorithm);",
+    "g = @(x) x.*(x.*(2*x - 1) + 3) - 5; [x fval exitflag output] = fzero(g,[0 3]); fprintf('%.4f %d %d\\n', x, abs(fval) < 1e-14, exitflag);",
   ].join("\n"));
-  assert.deepEqual(counts, ["single", "single", "0.5493 1 9", "Zero found in the interval [0.547452, 1.32]",
-    "0.5493 0 5 7", "Zero found in the interval [-1, 1]",
-    "0.5493 -2.2204e-16 0 7 9", "bisection, interpolation", "0.5671 0 1 5 7"]);
-  // (the published displays of humps from an interval and from a point, to the digit)
-  const humps = "h = @(x) 1./((x-0.3).^2+0.01) + 1./((x-0.9).^2+0.04) - 6; options = optimset('Display','iter');";
-  assert.deepEqual(run(humps + " a = fzero(h,[-1 1],options);"), [
+  assert.deepEqual(counts, ["single", "single", "1.2554 1 8", "Zero found in the interval [1.156, 2.08467]",
+    "1.2554 0 6 8", "Zero found in the interval [-1, 3]",
+    "1.2554 0.0000e+00 0 7 9", "bisection, interpolation", "1.1301 1 1"]);
+  // (the display from an interval, with bisections, and from a point)
+  assert.deepEqual(run("h = @(x) 1./((x-1.5).^2+0.02) - 8; options = optimset('Display','iter'); a = fzero(h,[-2 1.4],options);"), [
     " Func-count    x          f(x)             Procedure",
-    "    2              -1      -5.13779        initial",
-    "    3       -0.513876      -4.02235        interpolation",
-    "    4       -0.513876      -4.02235        bisection",
-    "    5       -0.473635      -3.83767        interpolation",
-    "    6       -0.115287      0.414441        bisection",
-    "    7       -0.115287      0.414441        interpolation",
-    "    8       -0.132562    -0.0226907        interpolation",
-    "    9       -0.131666    -0.0011492        interpolation",
-    "   10       -0.131618   1.88371e-07        interpolation",
-    "   11       -0.131618   -2.7935e-11        interpolation",
-    "   12       -0.131618   8.88178e-16        interpolation",
-    "   13       -0.131618   8.88178e-16        interpolation",
-    "Zero found in the interval [-1, 1]"]);
-  assert.deepEqual(run(humps + " a = fzero(h,-0.2,options);"), [
-    "Search for an interval around -0.2 containing a sign change:",
+    "    2              -2       -7.9185        initial",
+    "    3        -1.19033      -7.86222        interpolation",
+    "    4        0.104833      -7.49148        bisection",
+    "    5        0.752417      -6.27253        bisection",
+    "    6         1.07621      -2.98996        bisection",
+    "    7         1.07621      -2.98996        bisection",
+    "    8         1.15331     -0.866918        interpolation",
+    "    9         1.17823     0.0947486        interpolation",
+    "   10         1.17577   -0.00784402        interpolation",
+    "   11         1.17596  -6.46705e-05        interpolation",
+    "   12         1.17596   4.32932e-10        interpolation",
+    "   13         1.17596  -5.32907e-15        interpolation",
+    "   14         1.17596  -5.32907e-15        interpolation",
+    "Zero found in the interval [-2, 1.4]"]);
+  // (TolX = 1e-4: it stops before f(x) is mere rounding, whose digits depend on the order of the operations)
+  assert.deepEqual(run("h = @(x) x.*(x.*x + x) - 9; options = optimset('Display','iter','TolX',1e-4); a = fzero(h,3.1,options);"), [
+    "Search for an interval around 3.1 containing a sign change:",
     " Func-count    a          f(a)             b          f(b)                    Procedure",
-    "    1            -0.2      -1.35385          -0.2      -1.35385               initial interval",
-    "    3       -0.194343      -1.26077     -0.205657      -1.44411               search",
-    "    5          -0.192      -1.22137        -0.208       -1.4807               search",
-    "    7       -0.188686      -1.16477     -0.211314      -1.53167               search",
-    "    9          -0.184      -1.08293        -0.216      -1.60224               search",
-    "   11       -0.177373     -0.963455     -0.222627      -1.69911               search",
-    "   13          -0.168     -0.786636        -0.232      -1.83055               search",
-    "   15       -0.154745      -0.51962     -0.245255      -2.00602               search",
-    "   17          -0.136     -0.104165        -0.264      -2.23521               search",
-    "   18        -0.10949      0.572246        -0.264      -2.23521               search",
-    "Search for a zero in the interval [-0.10949, -0.264]:",
+    "    1             3.1        30.401           3.1        30.401               initial interval",
+    "    3         3.01232        27.408       3.18768       33.5523               search",
+    "    5           2.976       26.2137         3.224        34.905               search",
+    "    7         2.92464       24.5694       3.27536       36.8661               search",
+    "    9           2.852       22.3318         3.348       39.7372               search",
+    "   11         2.74928       19.3389       3.45072        43.997               search",
+    "   13           2.604       15.4381         3.596       50.4319               search",
+    "   15         2.39855        10.552       3.80145       60.3859               search",
+    "   17           2.108       4.81091         4.092       76.2628               search",
+    "   18          1.6971      -1.23195         4.092       76.2628               search",
+    "Search for a zero in the interval [1.6971, 4.092]:",
     " Func-count    x          f(x)             Procedure",
-    "   18        -0.10949      0.572246        initial",
-    "   19       -0.140984     -0.219277        interpolation",
-    "   20       -0.132259    -0.0154224        interpolation",
-    "   21       -0.131617   3.40729e-05        interpolation",
-    "   22       -0.131618  -6.79505e-08        interpolation",
-    "   23       -0.131618  -2.98428e-13        interpolation",
-    "   24       -0.131618   8.88178e-16        interpolation",
-    "   25       -0.131618   8.88178e-16        interpolation",
-    "Zero found in the interval [-0.10949, -0.264]"]);
+    "   18          1.6971      -1.23195        initial",
+    "   19         1.73517      -0.76488        interpolation",
+    "   20          1.7969     0.0307798        interpolation",
+    "   21         1.79451  -0.000896488        interpolation",
+    "   22         1.79458  -1.00142e-06        interpolation",
+    "   23         1.79458  -1.00142e-06        interpolation",
+    "Zero found in the interval [1.6971, 4.092]"]);
   // (the problem structure, the Display levels and an output function)
   assert.deepEqual(run([
-    "problem.objective = @(x)sin(cosh(x)); problem.x0 = 1; problem.solver = 'fzero'; problem.options = optimset(@fzero);",
+    "problem.objective = @(x) sin(x.^2); problem.x0 = 1.6; problem.solver = 'fzero'; problem.options = optimset(@fzero);",
     "fprintf('%.4f\\n', fzero(problem));",
     "x = fzero(@(x) x - 2, [0 4], optimset('Display', 'final')); x = fzero(@(x) x - 2, [0 4]); x = fzero(@(x) x - 2, [0 4], optimset('Display', 'off'));",
-    "[x,f,e,o] = fzero(@cos, [1 2], optimset('OutputFcn', @(x, v, s) v.iteration >= 2, 'Display', 'off')); fprintf('%d %d\\n', e, o.iterations);",
-  ].join("\n")), ["1.8115", "Zero found in the interval [0, 4]", "-1 2"]);
-  // (from x0 = 0: Octave's scale for a zero start, 0.1, in the published step, dx = 0.1/50 times sqrt(2)^k)
+    "[x,f,e,o] = fzero(@(x) x.^3 - 5, [1 2], optimset('OutputFcn', @(x, v, s) v.iteration >= 2, 'Display', 'off')); fprintf('%d %d\\n', e, o.iterations);",
+  ].join("\n")), ["1.7725" /* sqrt(pi) */, "Zero found in the interval [0, 4]", "-1 2"]);
+  // (from x0 = 0: Octave's scale for a zero start, 0.1, in the same steps, dx = 0.1/50 times sqrt(2)^k)
   const zero = run("x = fzero(@(x) x - 1, 0, optimset('Display', 'iter'));");
   assert.ok(zero.includes("    3     -0.00282843      -1.00283    0.00282843     -0.997172               search"), zero.slice(0, 5).join("\n"));
   assert.ok(zero.includes("    5          -0.004        -1.004         0.004        -0.996               search"));
@@ -874,52 +875,55 @@ test("fzero's other exits: no sign change, overflow, a sign change at a pole (-5
   ]);
 });
 
-test("fminbnd reproduces its published examples, and its exits and refusals", () => {
+test("fminbnd follows Brent's method, and its exits and refusals", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
   const done = ["Optimization terminated:", " the current x satisfies the termination criteria using OPTIONS.TolX of 1.000000e-04"];
-  assert.deepEqual(run("options = optimset(Display=\"iter\"); x = fminbnd(@sin,0,2*pi,options);"), [
+  // (the rows are those of Brent's localmin written a second time, in Python, from Forsythe, Malcolm and Moler's book)
+  assert.deepEqual(run("options = optimset(Display=\"iter\"); x = fminbnd(@(x) x.*(x.*x.*(x - 3) + 1),0,3,options);"), [
     " Func-count     x          f(x)         Procedure",
-    "    1        2.39996      0.67549        initial",
-    "    2        3.88322     -0.67549        golden",
-    "    3        4.79993    -0.996171        golden",
-    "    4        5.08984    -0.929607        parabolic",
-    "    5        4.70582    -0.999978        parabolic",
-    "    6         4.7118           -1        parabolic",
-    "    7        4.71239           -1        parabolic",
-    "    8        4.71236           -1        parabolic",
-    "    9        4.71242           -1        parabolic", ...done]);
-  assert.deepEqual(run("h = @(x) 1./((x-0.3).^2+0.01) + 1./((x-0.9).^2+0.04) - 6; x = fminbnd(h,0.3,1,optimset('Display','iter'));"), [
+    "    1         1.1459     -1.64389        initial",
+    "    2         1.8541     -5.44966        golden",
+    "    3         2.2918     -6.23304        golden",
+    "    4        2.35907     -6.05553        parabolic",
+    "    5        2.17499     -6.31351        parabolic",
+    "    6        2.20088     -6.31836        parabolic",
+    "    7        2.19766     -6.31842        parabolic",
+    "    8        2.19825     -6.31843        parabolic",
+    "    9        2.19828     -6.31843        parabolic",
+    "   10        2.19822     -6.31843        parabolic", ...done]);
+  assert.deepEqual(run("x = fminbnd(@(x) x + 4./x,1,5,optimset('Display','iter'));"), [
     " Func-count     x          f(x)         Procedure",
-    "    1       0.567376      12.9098        initial",
-    "    2       0.732624      13.7746        golden",
-    "    3       0.465248      25.1714        golden",
-    "    4       0.644416      11.2693        parabolic",
-    "    5         0.6413      11.2583        parabolic",
-    "    6       0.637618      11.2529        parabolic",
-    "    7       0.636985      11.2528        parabolic",
-    "    8       0.637019      11.2528        parabolic",
-    "    9       0.637052      11.2528        parabolic", ...done]);
+    "    1        2.52786      4.11023        initial",
+    "    2        3.47214      4.62416        golden",
+    "    3        1.94427       4.0016        golden",
+    "    4        1.83901      4.01409        parabolic",
+    "    5        2.02577      4.00033        parabolic",
+    "    6        1.99912            4        parabolic",
+    "    7        2.00035            4        parabolic",
+    "    8              2            4        parabolic",
+    "    9        1.99997            4        parabolic",
+    "   10        2.00004            4        parabolic", ...done]);
   assert.deepEqual(run([
-    "[x,fval,exitflag,output] = fminbnd(@sin,0,2*pi); fprintf('%.4f %.4f %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount); disp(output.algorithm); disp(output.message); disp(double(output.message(end)));",
-    "fprintf('%.4f\\n', fminbnd(@(x)sin(x-9/7),1,2*pi)); [x fval] = fminbnd(@(x)-tan(cos(x)),3,8); fprintf('%.4f %.4f\\n', x, fval);",
+    "h = @(x) x.*(x.*x.*(x - 3) + 1); [x,fval,exitflag,output] = fminbnd(h,0,3); fprintf('%.4f %.4f %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount); disp(output.algorithm); disp(output.message); disp(double(output.message(end)));",
+    "fprintf('%.4f\\n', fminbnd(@(x) cos(x + 0.5),0,5)); [x fval] = fminbnd(@(x) x.*log(x) - x/2 + cos(x),0.5,4); fprintf('%.4f %.4f\\n', x, fval);",
     "o = optimset('Display', 'off');",
     "[x,f,e,o2] = fminbnd(@sin, 2, 1, o); disp(mat2str([x f e o2.funcCount]));",
-    "[x,f,e,o2] = fminbnd(@sin, 0, 2*pi, optimset(o, 'MaxFunEvals', 4)); disp(mat2str([e o2.funcCount o2.iterations]));",
-    "[x,f,e,o2] = fminbnd(@sin, 0, 2*pi, optimset(o, 'MaxIter', 4)); disp(mat2str([e o2.funcCount o2.iterations]));",
-    "[x,f,e,o2] = fminbnd(@sin, 0, 2*pi, optimset(o, 'OutputFcn', @(x,v,s) v.iteration >= 3)); disp(mat2str([e o2.iterations]));",
-    "p.objective = @sin; p.x1 = 0; p.x2 = 2*pi; p.solver = 'fminbnd'; fprintf('%.4f\\n', fminbnd(p));",
-    "x = fminbnd(@sin, 0, 2*pi, optimset('MaxIter', 2));",
+    "[x,f,e,o2] = fminbnd(h, 0, 3, optimset(o, 'MaxFunEvals', 4)); disp(mat2str([e o2.funcCount o2.iterations]));",
+    "[x,f,e,o2] = fminbnd(h, 0, 3, optimset(o, 'MaxIter', 4)); disp(mat2str([e o2.funcCount o2.iterations]));",
+    "[x,f,e,o2] = fminbnd(h, 0, 3, optimset(o, 'OutputFcn', @(x,v,s) v.iteration >= 3)); disp(mat2str([e o2.iterations]));",
+    "p.objective = h; p.x1 = 0; p.x2 = 3; p.solver = 'fminbnd'; fprintf('%.4f\\n', fminbnd(p));",
+    "x = fminbnd(h, 0, 3, optimset('MaxIter', 2));",
     "try, fminbnd(@(x) sqrt(x - 2), 0, 1), catch err, disp(err.message), end",
     "try, fminbnd(@(x) x, 0, Inf), catch err, disp(err.message), end",
     "try, fminbnd(@(x) x, single(0), 1), catch err, disp(err.message), end",
     "try, fminbnd(@(x) NaN, 0, 1, optimset('FunValCheck', 'on')), catch err, disp(err.message), end",
     "p = optimset(); p.PlotFcns = @optimplotfval; try, fminbnd(@sin, 0, 1, p), catch err, disp(err.message), end",
   ].join("\n")), [
-    "4.7124 -1.0000 1 8 9", "golden section search, parabolic interpolation", ...done, "    32",
-    "5.9981", "6.2832 -1.5574",
-    "[NaN NaN -2 0]", "[0 4 3]", "[0 5 4]", "[-1 3]", "4.7124",
+    "2.1983 -6.3184 1 9 10", "golden section search, parabolic interpolation", ...done, "    32",
+    "2.6416" /* pi - 1/2 */, "1.6443 -0.0779",
+    "[NaN NaN -2 0]", "[0 4 3]", "[0 5 4]", "[-1 3]", "2.1983",
     "fminbnd stopped: it reached the MaxIter limit of 2 before meeting TolX.",
     "fminbnd: the objective function returned a complex value; only real values can be minimized.",
     "fminbnd: the bounds x1 and x2 must be finite.",
@@ -929,58 +933,58 @@ test("fminbnd reproduces its published examples, and its exits and refusals", ()
   ]);
 });
 
-test("fminsearch reproduces its published examples: the iterative display, results, and an output function's history", () => {
+test("fminsearch follows the simplex method of Lagarias and others: the iterative display, results, and an output function's history", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
-  const objectivefcn1 = "\nfunction f = objectivefcn1(x)\nf = 0;\nfor k = -10:10\n    f = f + exp(-(x(1)-x(2))^2 - 2*x(1)^2)*cos(x(2))*sin(2*x(2));\nend\nend";
+  // (the rows are those of the simplex method written a second time, in Python, from section 2 of Lagarias, Reeds, Wright and Wright)
+  const valley = "\nfunction f = valley(x)\nf = 0;\nfor k = 1:4\n    f = f + (k*x(1) - x(2) - k)^2;\nend\nf = f + 2*x(2)^2 + x(1)*x(2);\nend";
   const rows = [
-    [0, 1, "-6.70447", ""], [1, 3, "-6.89837", "initial simplex"], [2, 5, "-7.34101", "expand"], [3, 7, "-7.91894", "expand"],
-    [4, 9, "-9.07939", "expand"], [5, 11, "-10.5047", "expand"], [6, 13, "-12.4957", "expand"], [7, 15, "-12.6957", "reflect"],
-    [8, 17, "-12.8052", "contract outside"], [9, 19, "-12.8052", "contract inside"], [10, 21, "-13.0189", "expand"],
-    [11, 23, "-13.0189", "contract inside"], [12, 25, "-13.0374", "reflect"], [13, 27, "-13.122", "reflect"],
-    [14, 28, "-13.122", "reflect"], [15, 29, "-13.122", "reflect"], [16, 31, "-13.122", "contract outside"],
-    [17, 33, "-13.1279", "contract inside"], [18, 35, "-13.1279", "contract inside"], [19, 37, "-13.1296", "contract inside"],
-    [20, 39, "-13.1301", "contract inside"], [21, 41, "-13.1305", "reflect"], [22, 43, "-13.1306", "contract inside"],
-    [23, 45, "-13.1309", "contract inside"], [24, 47, "-13.1309", "contract inside"], [25, 49, "-13.131", "reflect"],
-    [26, 51, "-13.131", "contract inside"], [27, 53, "-13.131", "contract inside"], [28, 55, "-13.131", "contract inside"],
-    [29, 57, "-13.131", "contract outside"], [30, 59, "-13.131", "contract inside"], [31, 61, "-13.131", "contract inside"],
-    [32, 63, "-13.131", "contract inside"], [33, 65, "-13.131", "contract outside"], [34, 67, "-13.131", "contract inside"],
-    [35, 69, "-13.131", "contract inside"],
+    [0, 1, "40.5", ""], [1, 3, "40.5", "initial simplex"], [2, 5, "28.5659", "expand"], [3, 7, "22.4646", "expand"],
+    [4, 9, "5.91568", "expand"], [5, 11, "0.317671", "expand"], [6, 13, "0.317671", "contract outside"], [7, 15, "0.317671", "contract inside"],
+    [8, 17, "0.317671", "contract inside"], [9, 19, "0.317671", "contract inside"], [10, 21, "0.317671", "contract inside"], [11, 23, "0.317671", "contract outside"],
+    [12, 25, "0.246431", "expand"], [13, 26, "0.246431", "reflect"], [14, 28, "0.191319", "expand"], [15, 30, "0.0768086", "expand"],
+    [16, 32, "0.0477489", "reflect"], [17, 34, "-0.030015", "reflect"], [18, 36, "-0.0330226", "reflect"], [19, 38, "-0.0740397", "reflect"],
+    [20, 39, "-0.0740397", "reflect"], [21, 40, "-0.0740397", "reflect"], [22, 42, "-0.0796704", "contract inside"], [23, 44, "-0.0796704", "contract outside"],
+    [24, 46, "-0.0820184", "contract inside"], [25, 48, "-0.0828396", "contract inside"], [26, 50, "-0.0832233", "contract inside"], [27, 52, "-0.0832289", "contract inside"],
+    [28, 54, "-0.0834708", "contract outside"], [29, 56, "-0.0835258", "contract inside"], [30, 58, "-0.0835318", "contract inside"], [31, 60, "-0.0835419", "contract inside"],
+    [32, 62, "-0.0835586", "contract inside"], [33, 64, "-0.0835625", "contract inside"], [34, 66, "-0.0835645", "contract outside"], [35, 68, "-0.0835648", "contract inside"],
+    [36, 70, "-0.0835648", "contract outside"], [37, 72, "-0.0835654", "contract inside"], [38, 74, "-0.0835654", "contract inside"], [39, 75, "-0.0835654", "reflect"],
+    [40, 77, "-0.0835654", "contract inside"], [41, 79, "-0.0835654", "contract inside"], [42, 81, "-0.0835654", "contract inside"],
   ].map(([i, n, f, p]) => (String(i).padStart(6) + String(n).padStart(13) + String(f).padStart(17) + "         " + p).trimEnd());
-  assert.deepEqual(run("options = optimset(Display=\"iter\"); [x,fval,exitflag,output] = fminsearch(@objectivefcn1,[0.25,-0.25],options);"
-    + " fprintf('%.4f %.4f %.4f %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount); disp(output.algorithm);" + objectivefcn1), [
+  assert.deepEqual(run("options = optimset(Display=\"iter\"); [x,fval,exitflag,output] = fminsearch(@valley,[2,-0.5],options);"
+    + " fprintf('%.4f %.4f %.4f %d %d %d\\n', x, fval, exitflag, output.iterations, output.funcCount); disp(output.algorithm);" + valley), [
     " Iteration   Func-count         f(x)         Procedure", ...rows,
     "Optimization terminated:",
     " the current x satisfies the termination criteria using OPTIONS.TolX of 1.000000e-04",
     " and F(X) satisfies the convergence criteria using OPTIONS.TolFun of 1.000000e-04",
-    "-0.1696 -0.5086 -13.1310 1 35 69", "Nelder-Mead simplex direct search"]);
+    "0.9471 -0.1672 -0.0836 1 42 81", "Nelder-Mead simplex direct search"]);
   assert.deepEqual(run([
-    "fun = @(x)100*(x(2) - x(1)^2)^2 + (1 - x(1))^2; fprintf('%.4f %.4f\\n', fminsearch(fun,[-1.2,1]));",
-    "f = @(x,a)100*(x(2) - x(1)^2)^2 + (a-x(1))^2; a = 3; fprintf('%.4f %.4f\\n', fminsearch(@(x)f(x,a),[-1,1.9]));",
-    "x0 = [1,2,3]; fun = @(x)-norm(x+x0)^2*exp(-norm(x-x0)^2 + sum(x)); [x,fval] = fminsearch(fun,x0); fprintf('%.4f %.4f %.4f %.4e\\n', x, fval);",
-    "a = fminsearch(@(v) v(1).^2 + 2.5*sin(v(2)) - v(3)^2*v(1)^2*v(2)^2, [-0.6,-1.2,0.135]); fprintf('%.4f %.4f %.4f\\n', abs(a(1)), a(2:3));",
-    // (the nested output function's recorded history: its first four points and the solution)
+    "fun = @(x) (x(1)^2 + x(2) - 3)^2 + (x(1) - x(2) + 1)^2; fprintf('%.4f %.4f\\n', fminsearch(fun,[2,-1]));",
+    "f = @(x,a) (x(1) - a)^2 + 2*(x(2) + x(1))^2; c = 1.7; fprintf('%.4f %.4f\\n', fminsearch(@(x) f(x,c),[-0.4,2.3]));",
+    "g = @(x) (x(1) - 1)^2 + (x(1)*x(2) - 6)^2 + (x(3) - x(2))^2 + x(3)^2/2; [x,fval] = fminsearch(g,[0.5,4,2]); fprintf('%.4f %.4f %.4f %.4f\\n', x, fval);",
+    "a = fminsearch(@(v) cos(v(1)) + (v(2) - v(1))^2 + (v(3) + 2)^2/4, [2.2,3.6,-0.7]); fprintf('%.4f %.4f %.4f\\n', a);",
+    // (an output function's history: its first four points and the last)
     "o = optimset('OutputFcn', @(x,v,s) isequal(s, 'iter') && isempty(fprintf('%.4f %.4f\\n', x)));",
-    "objfun = @(x) exp(x(1))*(4*x(1)^2+2*x(2)^2+x(1)*x(2)+2*x(2)); [x fval] = fminsearch(objfun, [-1 1], o); fprintf('= %.4f %.4f %.4f\\n', x, fval);",
+    "[x fval] = fminsearch(fun, [2 -1], o); fprintf('= %.4f %.4f %.4f\\n', x, fval);",
   ].join("\n")).filter((s: string, i: number, all: string[]) => i < 8 || s.startsWith("=") || all[i + 1]?.startsWith("=")), [
-    "1.0000 1.0000", "3.0000 9.0000", "1.5359 2.5645 3.5932 -5.9565e+04", "0.0000 -1.5708 0.1803",
-    "-1.0000 1.0000", "-1.0000 1.0000", "-1.0750 0.9000", "-1.0125 0.8500", "0.1290 -0.5323", "= 0.1290 -0.5323 -0.5689"]);
+    "1.0000 2.0000", "1.7000 -1.7000", "2.1082 2.6474 1.7650 3.7397", "3.1416 3.1416 -2.0000",
+    "2.0000 -1.0000", "2.0000 -1.0000", "1.8000 -1.0750", "1.7000 -1.0125", "1.0000 2.0000", "= 1.0000 2.0000 0.0000"]);
 });
 
 test("fminsearch's limits, x0's shape, the problem structure and its refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "r = @(x)100*(x(2) - x(1)^2)^2 + (1 - x(1))^2; o = optimset('Display', 'off');",
-    "[x,f,e,s] = fminsearch(r, [-1.2 1], optimset(o, 'MaxIter', 10)); disp(mat2str([e s.iterations s.funcCount]));",
-    "[x,f,e,s] = fminsearch(r, [-1.2 1], optimset(o, 'MaxFunEvals', 10)); disp(mat2str([e s.iterations s.funcCount]));",
-    "[x,f,e,s] = fminsearch(r, [-1.2 1], optimset(o, 'OutputFcn', @(x,v,s) v.iteration >= 5)); disp(mat2str([e s.iterations]));",
+    "r = @(x) (x(1)^2 + x(2) - 3)^2 + (x(1) - x(2) + 1)^2; o = optimset('Display', 'off');",
+    "[x,f,e,s] = fminsearch(r, [2 -1], optimset(o, 'MaxIter', 10)); disp(mat2str([e s.iterations s.funcCount]));",
+    "[x,f,e,s] = fminsearch(r, [2 -1], optimset(o, 'MaxFunEvals', 10)); disp(mat2str([e s.iterations s.funcCount]));",
+    "[x,f,e,s] = fminsearch(r, [2 -1], optimset(o, 'OutputFcn', @(x,v,s) v.iteration >= 5)); disp(mat2str([e s.iterations]));",
     "x = fminsearch(@(x) sum((x - [1 2; 3 4]).^2, 'all'), zeros(2)); disp(mat2str(round(x * 1e3) / 1e3));",
     "x = fminsearch(@(x) abs(x(1)) + abs(x(2) - 1), [1; 3]); disp(mat2str(size(x)));",
     // (the initial simplex takes x0's components in linear-index order)
     "x = fminsearch(@(x) numel(fprintf('%s\\n', mat2str(x))), [1 2; 3 4], optimset(o, 'MaxFunEvals', 3));",
     "p.objective = @(x) (x-1)^2; p.x0 = 5; p.solver = 'fminsearch'; disp(round(fminsearch(p) * 1e3) / 1e3);",
-    "x = fminsearch(r, [-1.2 1], optimset('MaxIter', 3));",
+    "x = fminsearch(r, [2 -1], optimset('MaxIter', 3));",
     "try, fminsearch(@(x) sqrt(x), -1), catch err, disp(err.message), end",
     "try, fminsearch(@(x) x, []), catch err, disp(err.message), end",
     "try, fminsearch(@(x) x, int8(1)), catch err, disp(err.message), end",
@@ -989,7 +993,7 @@ test("fminsearch's limits, x0's shape, the problem structure and its refusals", 
     "p = optimset(); p.PlotFcns = @optimplotfval; try, fminsearch(@(x) x, 1, p), catch err, disp(err.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[0 10 21]", "[0 5 11]", "[-1 5]", "[1 2;3 4]", "[2 1]", "[1 2;3 4]", "[1.05 2;3 4]", "[1 2;3.15 4]", "[1 2.1;3 4]", "[1 2;3 4.2]", "1",
+    "[0 10 20]", "[0 5 11]", "[-1 5]", "[1 2;3 4]", "[2 1]", "[1 2;3 4]", "[1.05 2;3 4]", "[1 2;3.15 4]", "[1 2.1;3 4]", "[1 2;3 4.2]", "1",
     "fminsearch stopped: it reached the MaxIter limit of 3 before meeting TolX and TolFun.",
     "fminsearch: the objective function returned a complex value; only real values can be minimized.",
     "fminsearch: x0 must be a nonempty double array.", "fminsearch: x0 must be a nonempty double array.",
@@ -999,12 +1003,12 @@ test("fminsearch's limits, x0's shape, the problem structure and its refusals", 
   ]);
 });
 
-test("lsqnonneg reproduces its published examples, and its limit, problem structure and refusals", () => {
+test("lsqnonneg: a problem solved by hand, and its limit, problem structure and refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "C = [0.0372 0.2869; 0.6861 0.7071; 0.6233 0.6245; 0.6344 0.6170]; d = [0.8587; 0.1781; 0.0747; 0.8405];",
+    "C = [1 2; 3 1; -1 2; 1 1]; d = [4; -2; 4; 1];",
     "[x,resnorm,residual,exitflag,output,lambda] = lsqnonneg(C,d);",
-    "fprintf('%.4f ', x, resnorm, residual, exitflag, output.iterations, lambda); fprintf('\\n'); disp(output.algorithm); disp(output.message);",
+    "fprintf('%.4f ', x, resnorm, residual, exitflag, output.iterations, round(lambda, 12) + 0); fprintf('\\n'); disp(output.algorithm); disp(output.message);",
     "fprintf('%.4f %.4f\\n', norm(C*x - d), norm(residual)^2);",
     "x = lsqnonneg(C,d,optimset(Display='final'));",
     "x = lsqnonneg(C,d);",
@@ -1019,10 +1023,10 @@ test("lsqnonneg reproduces its published examples, and its limit, problem struct
     "try, lsqnonneg([1 2; 3 4], [1; 2], optimset('Display', 'iter')), catch err, disp(err.message), end",
     "try, lsqnonneg([1 NaN; 3 4], [1; 2]), catch err, disp(err.message), end",
   ].join("\n")], { encoding: "utf8" });
-  assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    // (the page prints -0.0000 for the last, a multiplier that is 0 but for rounding, and "Optimization terminated.")
-    "0.0000 0.6929 0.8315 0.6599 -0.3119 -0.3580 0.4130 1.0000 1.0000 -0.1506 0.0000",
-    "active-set", "lsqnonneg: the optimality conditions hold.", "0.9118 0.8315",
+  assert.deepEqual(out.replaceAll("-0.0000", "0.0000").trim().split("\n").map((s: string) => s.trim()), [
+    // (x = (0, 15/10), from the second column alone; the residual (1, -3.5, 1, -0.5) is orthogonal to it and gives the first one -11; the other is 0 but for rounding)
+    "0.0000 1.5000 14.5000 1.0000 -3.5000 1.0000 -0.5000 1.0000 1.0000 -11.0000 0.0000",
+    "active-set", "lsqnonneg: the optimality conditions hold.", "3.8079 14.5000",
     "lsqnonneg: the optimality conditions hold.",
     "[0 1 1]", "lsqnonneg: iteration limit reached.",
     "[0 1 2]", "[3 0]",
@@ -1035,10 +1039,10 @@ test("lsqnonneg reproduces its published examples, and its limit, problem struct
   ]);
 });
 
-test("quad: its published example, the evaluation count, trace, warnings and refusals", () => {
+test("quad: the evaluation count, trace, warnings and refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "myfun = @(x) 1./(x.^3-2*x-5); fprintf('%.4f\\n', quad(myfun,0,2));",
+    "fprintf('%.4f\\n', quad(@(x) 1./(1 + x.^2),0,1));",
     // (Simpson's rule is exact for a cubic: Sagebrush's three first pieces, of 5 values and 2 more each, two of them
     // shared, are accepted)
     "[q, n] = quad(@(x) x.^3 - x, 0, 2); disp(mat2str([q n]));",
@@ -1052,7 +1056,7 @@ test("quad: its published example, the evaluation count, trace, warnings and ref
     "try, quad(@(x) x, 0, 1, -1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "-0.4605", "[2 19]",
+    "0.7854" /* pi/4 */, "[2 19]",
     "13                0   3.81966011e-01       0.01857603", "13     0.3819660113   2.36067977e-01    0.06011329583",
     "13     0.6180339887   3.81966011e-01     0.2546440075",
     "1", "0", "-0.5000", "single", "0.000000 2.000000", "1", "1",
@@ -1062,28 +1066,26 @@ test("quad: its published example, the evaluation count, trace, warnings and ref
   ]);
 });
 
-test("integral and quadgk reproduce their published examples", () => {
+test("integral and quadgk: integrals known in closed form, tolerances, parameters, waypoints around a pole, and too few intervals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "fprintf('%.15f\\n', integral(@(x) log(x),0,1));",
-    // (published: -1.000000000000010; the exact value is -1, and Sagebrush's last digit differs)
-    "fprintf('%.14f\\n', integral(@(x) log(x),0,1,AbsoluteTolerance=1e-12,RelativeTolerance=0));",
-    // (published: -14.999999999998360; Sagebrush's last digits differ)
-    "q = integral(@(x) x.^5.*exp(-x).*sin(x),0,Inf,AbsoluteTolerance=1e-13,RelativeTolerance=1e-8); fprintf('%.12f\\n', q);",
-    "fprintf('%.4f\\n', integral(@(x) exp(-x.^2).*log(x).^2,0,Inf));",
-    "fun = @(x,c) 1./(x.^3-2*x-c); fprintf('%.4f\\n', integral(@(x) fun(x,5),0,2));",
-    "q = integral(@(z) 1./(2*z-1),0,0,Waypoints=[1+1i,1-1i]); fprintf('%.4f %.4f\\n', abs(real(q)), imag(q));",
-    "fprintf('%.4f ', integral(@(x) sin((1:5)*x),0,1,ArrayValued=true)); fprintf('\\n');",
-    "fprintf('%.4f\\n', integral(@(x) 2*x-x^2,0,1,Vectorized=false));",
-    "fprintf('%.4f\\n', quadgk(@(x) exp(x).*log(x),0,1));",
-    "q = quadgk(@(z) 1./(2.*z-1),1,1,'Waypoints',[1+1i 0+1i 0-1i 1-1i]); fprintf('%.4f %.4f\\n', abs(real(q)), imag(q));",
-    "[Q,errbnd] = quadgk(@(x) sin(2e4*pi*x),0,pi); fprintf('%.4f %.4f\\n', Q, errbnd);",
-    // (published: errbnd 2.6323e-12; Sagebrush's estimate is 2.5e-11, below the tolerance too)
-    "[Q,errbnd] = quadgk(@(x) sin(2e4*pi*x),0,pi,'MaxIntervalCount',1e5); fprintf('%.4e %d\\n', Q, errbnd < 1e-10);",
+    "fprintf('%.6f\\n', integral(@(x) sqrt(x).*log(x),0,1));",
+    "fprintf('%.11f\\n', integral(@(x) sqrt(x).*log(x),0,1,AbsoluteTolerance=1e-12,RelativeTolerance=0));",
+    "q = integral(@(x) 1./(1+x.^4),-Inf,Inf,AbsoluteTolerance=1e-12,RelativeTolerance=1e-9); fprintf('%.10f\\n', q);",
+    "fprintf('%.4f\\n', integral(@(x) log(x)./(x.^2+4),0,Inf));",
+    "fun = @(x,c) 1./(x.^2+c); fprintf('%.4f\\n', integral(@(x) fun(x,3),0,1));",
+    "q = integral(@(z) 1./(z.^2+4),1,1,Waypoints=[1+3i,-1+3i,-1]); fprintf('%.4f %.4f\\n', real(q), abs(imag(q)));",
+    "fprintf('%.4f ', integral(@(x) x.^[0.5 1.5 3],0,4,ArrayValued=true)); fprintf('\\n');",
+    "fprintf('%.4f\\n', integral(@(x) 3*x^2-x,0,1,Vectorized=false));",
+    "fprintf('%.4f\\n', quadgk(@(x) x.*log(x),0,2));",
+    "q = quadgk(@(z) exp(z)./z.^2,-1,-1,'Waypoints',[-2i 3 2i]); fprintf('%.4f %.4f\\n', abs(real(q)), imag(q));",
+    "[Q,errbnd] = quadgk(@(x) cos(6e4*x),0,1); disp(errbnd > 1e-3);",
+    "[Q,errbnd] = quadgk(@(x) cos(6e4*x),0,1,'MaxIntervalCount',1e5); fprintf('%.4e %d\\n', Q, errbnd < 1e-10);",
   ].join("\n")], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
-  assert.deepEqual(out.trim().split("\n"), [
-    "-1.000000010959678", "-1.00000000000001", "-14.999999999998", "1.9475", "-0.4605", "0.0000 -3.1416",
-    "0.4597 0.7081 0.6633 0.4134 0.1433 ", "0.6667", "-1.3179", "0.0000 3.1416", "-0.0082 0.5723", "1.6656e-06 1"]);
+  assert.deepEqual(out.trim().split("\n").map((l: string) => l.trim()), [
+    "-0.444444" /* -4/9 */, "-0.44444444444", "2.2214414691" /* pi/sqrt(2) */, "0.5444" /* pi*log(2)/4 */,
+    "0.3023" /* atan(1/sqrt(3))/sqrt(3) */, "1.5708 0.0000" /* 2 pi i/(4i): once around 2i */, "5.3333 12.8000 64.0000" /* 4^(p+1)/(p+1) */, "0.5000",
+    "0.3863" /* 2 log(2) - 1 */, "0.0000 6.2832" /* 2 pi: the residue at 0 is 1 */, "1", "1.5958e-05 1" /* sin(6e4)/6e4 */]);
 });
 
 test("integral: an array-valued integrand's components each meet their own tolerance; a large one does not hide a small one's error", () => {
@@ -1103,8 +1105,9 @@ test("integral and quadgk: infinite and reversed limits, waypoints, warnings and
     "disp(abs(integral(@(x) exp(x), -Inf, 2, 'Waypoints', [-5 0]) - exp(2)) < 1e-9);",
     "disp(abs(integral(@(x) exp(x), 1, 0) + (exp(1) - 1)) < 1e-12);",
     "disp(integral(@(x) x, 2, 2)); disp(class(quadgk(@(x) x, single(0), 1)));",
-    "lastwarn(''); [q, e] = quadgk(@(x) sin(2e4*pi*x), 0, pi); disp(lastwarn);",
-    "lastwarn(''); q = integral(@(x) sin(2e4*pi*x), 0, pi); disp(lastwarn);",
+    // (the bound is given back as the second result, and it covers the true error: the integral is sin(6e4)/6e4)
+    "lastwarn(''); [q, e] = quadgk(@(x) cos(6e4*x), 0, 1); disp(strrep(lastwarn, sprintf('%.1e', e), 'E')); disp(e >= abs(q - sin(6e4)/6e4));",
+    "lastwarn(''); q = integral(@(x) cos(6e4*x), 0, 1); disp(strrep(lastwarn, sprintf('%.1e', e), 'E'));",
     "try, integral(@(x) 1, 0, 1), catch err, disp(err.message), end",
     "try, integral(@(x) x, 0, 1, 'MaxIntervalCount', 10), catch err, disp(err.message), end",
     "try, quadgk(@(x) x, 0, 1, 'ArrayValued', true), catch err, disp(err.message), end",
@@ -1117,8 +1120,9 @@ test("integral and quadgk: infinite and reversed limits, waypoints, warnings and
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(r.stdout.trim().split("\n").map((s: string) => s.trim()), [
     "1", "1", "1", "0", "single",
-    "quadgk: more than the limit of 650 subintervals would be needed. The error bound is 5.7e-01. Check that the integral exists; splitting the interval at hard points can help.",
-    "integral: more than the limit of 650 subintervals would be needed. The error bound is 5.7e-01. Check that the integral exists; splitting the interval at hard points can help.",
+    "quadgk: more than the limit of 650 subintervals would be needed. The error bound is E. Check that the integral exists; splitting the interval at hard points can help.",
+    "1",
+    "integral: more than the limit of 650 subintervals would be needed. The error bound is E. Check that the integral exists; splitting the interval at hard points can help.",
     "integral: the integrand must return an array the size of its input; use array operators (.*, ./, .^) or set ArrayValued.",
     "integral: unknown option 'MaxIntervalCount'.",
     "quadgk: unknown option 'ArrayValued'.",
@@ -1129,16 +1133,16 @@ test("integral and quadgk: infinite and reversed limits, waypoints, warnings and
   ]);
 });
 
-test("ode45, ode23, odeset, odeget and deval: the pages' published examples, events, output functions and refusals", () => {
+test("ode45, ode23, odeset, odeget and deval: a cubic solution, events, output functions and refusals", () => {
   const r = require("node:child_process").spawnSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    // (deval's published example: ode23's cubic interpolant is exact for t^3/3)
-    "sol = ode23(@(t,y) t^2, [0 3], 0); x = linspace(0,3,7); [y,yp] = deval(sol,x); disp(mat2str(round(y * 1e4) / 1e4)); disp(mat2str(round(yp * 1e4) / 1e4));",
-    // (the solution structure's fields, as the ode45 page's example shows them)
-    "vdp1 = @(t,y) [y(2); (1-y(1)^2)*y(2)-y(1)]; sol = ode45(vdp1,[0 20],[2 0]); disp(strjoin(fieldnames(sol)', ' ')); disp(mat2str(size(sol.y, 1)));",
-    "y = deval(sol, [5 10], 1); disp(mat2str(size(y)));",
-    // (odeset's published structure: its 23 fields in order, \"on\" stored as 'on')
-    "o = odeset(RelTol=1e-8,AbsTol=1e-10); o = odeset(o,AbsTol=1e-9); f = fieldnames(o); disp(numel(f)); disp([f{1} ' ' f{end}]); disp(o.AbsTol); disp(o.RelTol);",
-    "o = odeset(RelTol=1e-8,AbsTol=1e-9,Stats=\"on\"); disp(class(o.Stats)); disp(odeget(o, 'Stats')); disp(odeget(o, 'MaxStep', 0.5));",
+    // (ode23's cubic interpolant is exact for y = t^3 - t^2)
+    "sol = ode23(@(t,y) 3*t^2 - 2*t, [0 2], 0); x = linspace(0,2,5); [y,yp] = deval(sol,x); disp(mat2str(round(y * 1e4) / 1e4)); disp(mat2str(round(yp * 1e4) / 1e4));",
+    // (the solution structure's fields; a pendulum)
+    "swing = @(t,y) [y(2); -sin(y(1))]; sol = ode45(swing,[0 9],[1 0]); disp(strjoin(fieldnames(sol)', ' ')); disp(mat2str(size(sol.y, 1)));",
+    "y = deval(sol, [3 7], 1); disp(mat2str(size(y)));",
+    // (odeset's structure: its 23 fields in order, \"on\" stored as 'on')
+    "o = odeset(RelTol=2e-5,AbsTol=1e-7); o = odeset(o,AbsTol=3e-6); f = fieldnames(o); disp(numel(f)); disp([f{1} ' ' f{end}]); disp(o.AbsTol); disp(o.RelTol);",
+    "o = odeset(RelTol=2e-5,AbsTol=3e-6,Stats=\"on\"); disp(class(o.Stats)); disp(odeget(o, 'Stats')); disp(odeget(o, 'MaxStep', 0.5));",
     // (Refine: 4 by default for ode45, 1 for ode23, the points between each step's ends)
     "[t,y] = ode45(@(t,y) -y, [0 1], 1); [t1,y1] = ode45(@(t,y) -y, [0 1], 1, odeset('Refine', 1)); disp(numel(t) - 1 == 4 * (numel(t1) - 1));",
     "[t,y] = ode45(@(t,y) -y, [0 0.5 1], 1); disp(mat2str(t')); disp(max(abs(y - exp(-t))) < 1e-5);",
@@ -1158,9 +1162,9 @@ test("ode45, ode23, odeset, odeget and deval: the pages' published examples, eve
   ].join("\n")], { encoding: "utf8" });
   const lines = r.stdout.trim().split("\n").map((s: string) => s.trim());
   assert.deepEqual(lines.slice(0, 13), [
-    "[0 0.0417 0.3333 1.125 2.6667 5.2083 9]", "[0 0.25 1 2.25 4 6.25 9]",
+    "[0 -0.125 0 1.125 4]", "[0 -0.25 1 3.75 8]",
     "solver extdata x y stats idata", "2", "[1 2]",
-    "23", "AbsTol InitialSlope", "1.0000e-09", "1.0000e-08", "char", "on", "0.5000", "1",
+    "23", "AbsTol InitialSlope", "3.0000e-06", "2.0000e-05", "char", "on", "0.5000", "1",
   ]);
   assert.deepEqual(lines.slice(13, 18), ["[0 0.5 1]", "1", "1", "1", "1"]);
   assert.match(lines[18], /^\d+ successful steps$/);
@@ -1177,23 +1181,23 @@ test("ode45, ode23, odeset, odeget and deval: the pages' published examples, eve
   ]);
 });
 
-test("integral2 and integral3 reproduce their published examples by the iterated method, and the tiled one where it is asked for", () => {
+test("integral2 and integral3: integrals known in closed form by the iterated method, and the tiled one where it is asked for", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "fun = @(x,y) 1./(sqrt(x+y).*(1+x+y).^2); fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x));",
-    "polarfun = @(theta,r) fun(r.*cos(theta),r.*sin(theta)).*r; fprintf('%.4f\\n', integral2(polarfun,0,pi/2,0,@(theta) 1./(sin(theta)+cos(theta))));",
-    "a = 3; b = 5; fprintf('%.15e\\n', integral2(@(x,y) a*x.^2+b*y.^2,0,5,-5,0,Method=\"iterated\",AbsoluteTolerance=0,RelativeTolerance=1e-10));",
-    "fprintf('%.4f\\n', integral2(@(x,y) log(x^2+y^2),0,2,0,2,Vectorized=false));",
-    "fprintf('%.4f\\n', integral3(@(x,y,z) y.*sin(x)+z.*cos(x),0,pi,0,1,-1,1));",
-    "fprintf('%.4f\\n', integral3(@(x,y,z) x.*cos(y)+x.^2.*cos(z),-1,1,@(x)-sqrt(1-x.^2),@(x) sqrt(1-x.^2),@(x,y)-sqrt(1-x.^2-y.^2),@(x,y) sqrt(1-x.^2-y.^2)));",
-    "fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x,Method=\"tiled\"));",
+    "fun = @(x,y) (x.^2+y.^2).^(-1/4); fprintf('%.4f\\n', integral2(fun,0,2,0,@(x) sqrt(4 - x.^2)));",
+    "polarfun = @(theta,r) fun(r.*cos(theta),r.*sin(theta)).*r; fprintf('%.4f\\n', integral2(polarfun,0,pi/2,0,2));",
+    "s = 0.5; fprintf('%.8f\\n', integral2(@(x,y) exp(x - s*y),-1,2,0,3,Method=\"iterated\",AbsoluteTolerance=1e-11,RelativeTolerance=1e-6));",
+    "fprintf('%.4f\\n', integral2(@(x,y) sqrt(x^2+y^2),0,1,0,1,Vectorized=false));",
+    "fprintf('%.4f\\n', integral3(@(x,y,z) x./(1+y.^2)+z,1,3,0,1,2,5));",
+    "fprintf('%.4f\\n', integral3(@(x,y,z) x.*z,0,2,0,@(x) 2 - x,0,@(x,y) x + y));",
+    "fprintf('%.4f\\n', integral2(fun,0,2,0,@(x) sqrt(4 - x.^2),Method=\"tiled\"));",
     "try, integral2(@(x,y) x.*y,0,Inf,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
     "try, integral2(@(x,y) x.*y,0,1,0,1,Waypoints={0.5, 0.5}), catch e, disp(e.message), end",
     "try, integral2(@(x,y) 1,0,1,0,1), catch e, disp(e.message), end",
     "try, integral3(@(x,y,z) x,0,1,0,1,0,1,'Bogus',1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "0.2854", "0.2854", "1.666666666666667e+03", "2.6010", "2.0000", "0.7796", "0.2854",
+    "2.9619" /* (pi/2)(2/3)2^1.5 */, "2.9619", "10.90908077" /* 2(e^2 - 1/e)(1 - e^-1.5) */, "0.7652" /* (sqrt(2) + log(1 + sqrt(2)))/3 */, "30.4248" /* 3 pi + 21 */, "1.6000" /* the integral of s^4/4 over s = x + y from 0 to 2 */, "2.9619",
     "integral2: the \"tiled\" method needs finite limits; use \"iterated\".",
     "integral2: Waypoints are not supported in Sagebrush.",
     "integral2: the integrand and limit functions must return arrays the size of their inputs; use array operators (.*, ./, .^) or set Vectorized to false.",
@@ -1255,7 +1259,7 @@ test("lsqnonneg keeps a solution of any scale: positivity tested exactly, as Law
     // (mixed active and passive variables, at two scales: the same x, the duals scaled, optimality held)
     "[x,r,res,e,o,l] = lsqnonneg(eye(2), [1;-2]); fprintf('%.15g %.15g %.15g %d %.15g %.15g\\n', x, r, e, l);",
     "[x,r,res,e,o,l] = lsqnonneg(1e8*eye(2), 1e8*[1;-2]); fprintf('%.15g %.15g %.15g %d %.15g %.15g\\n', x, r, e, l);",
-    "C = [0.0372 0.2869; 0.6861 0.7071; 0.6233 0.6245; 0.6344 0.6170]; d = [0.8587; 0.1781; 0.0747; 0.8405];",
+    "C = [1 2; 3 1; -1 2; 1 1]; d = [4; -2; 4; 1];",
     "[x1,r1] = lsqnonneg(C, d); [x2,r2,~,e2,~,l2] = lsqnonneg(1e-6*C, d);",
     "fprintf('%d %d %d\\n', abs(x2(2)*1e-6 - x1(2)) < 1e-12, abs(r2 - r1) < 1e-12, e2); disp(all(x2 >= 0) && all(l2 <= 1e-10) && abs(l2(2)) < 1e-10);",
   ].join("\n")], { encoding: "utf8" });
@@ -1356,20 +1360,20 @@ test("eigs: a complex Afun refused; complex pairs through real solves; CholeskyP
   ]);
 });
 
-test("numgrid and delsq reproduce the published L-shaped grids, counts and nonzeros, and refuse the regions nothing pins", () => {
+test("numgrid and delsq: L-shaped grids, counts and nonzeros, counted one by one, and refuse the regions nothing pins", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "g = numgrid('L',10); disp(mat2str(g(2:9, 2:9)));",
-    "G = numgrid('L',32); disp(sum(G(:)>0));",
-    "A = delsq(numgrid('L',65)); disp(mat2str(size(A))); disp(nnz(A)); disp(issparse(A));",
-    "disp(size(delsq(numgrid('L',12)), 1)); disp(nnz(delsq(numgrid('S',200))));",
+    "g = numgrid('L',8); disp(mat2str(g(2:7, 2:7)));",
+    "G = numgrid('L',24); disp(sum(G(:)>0));",
+    "A = delsq(numgrid('L',41)); disp(mat2str(size(A))); disp(nnz(A)); disp(issparse(A));",
+    "disp(size(delsq(numgrid('L',16)), 1)); disp(nnz(delsq(numgrid('S',90))));",
     "disp(mat2str(full(delsq(numgrid('S',4)))));",
     "try, numgrid('C', 10), catch e, disp(e.message), end",
     "try, numgrid('Q', 10), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[1 5 9 13 17 25 33 41;2 6 10 14 18 26 34 42;3 7 11 15 19 27 35 43;4 8 12 16 20 28 36 44;0 0 0 0 21 29 37 45;0 0 0 0 22 30 38 46;0 0 0 0 23 31 39 47;0 0 0 0 24 32 40 48]",
-    "675", "[2945 2945]", "14473", "1", "75", "195228",
+    "[1 4 7 10 16 22;2 5 8 11 17 23;3 6 9 12 18 24;0 0 0 13 19 25;0 0 0 14 20 26;0 0 0 15 21 27]",
+    "363", "[1121 1121]", "5449", "1", "147", "38368",
     "[4 -1 -1 0;-1 4 0 -1;-1 0 4 -1;0 -1 -1 4]",
     "numgrid: the region 'C' is not supported in Sagebrush (only 'S' and 'L').",
     "numgrid: unknown region 'Q'.",
@@ -1379,9 +1383,9 @@ test("numgrid and delsq reproduce the published L-shaped grids, counts and nonze
 test("eig uses B, its options and the left eigenvectors as documented, and refuses what it cannot do", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    // (the page's examples: left eigenvectors, a generalized pair with complex eigenvalues)
-    "A = [1 7 3; 2 9 12; 5 22 7]; [V,D,W] = eig(A); disp(mat2str(round(sort(diag(D))' * 1e4) / 1e4)); disp(max(max(abs(W'*A - D*W'))) < 1e-12);",
-    "A = [1/sqrt(2) 0; 0 1]; B = [0 1; -1/sqrt(2) 0]; [V,D] = eig(A,B); disp(mat2str(round(imag(diag(D))'))); disp(max(max(abs(A*V - B*V*D))) < 1e-12);",
+    // (left eigenvectors: det(A - x) = -(x + 1)(x^2 - 13x + 13); a generalized pair with the eigenvalues i and -i)
+    "A = [2 5 1; 3 1 4; 6 2 9]; [V,D,W] = eig(A); disp(mat2str(round(sort(diag(D))' * 1e4) / 1e4)); disp(max(max(abs(W'*A - D*W'))) < 1e-12);",
+    "A = [1 0; 0 2]; B = [0 1; -2 0]; [V,D] = eig(A,B); disp(mat2str(round(imag(diag(D))'))); disp(max(max(abs(A*V - B*V*D))) < 1e-12);",
     "T = [2 -1 0; -1 2 -1; 0 -1 2]; Bs = [4 1 0; 1 4 1; 0 1 4]; [V, D, W] = eig(T, Bs); disp(max(max(abs(V'*Bs*V - eye(3)))) < 1e-12); disp(isequal(V, W));",
     "disp(mat2str(size(eig(T, 'matrix')))); [V, D] = eig(T, 'vector'); disp(mat2str(size(D)));",
     "try, eig(eye(2), [3 6; 4 8]), catch e, disp(e.message), end",
@@ -1389,7 +1393,7 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "try, eig([1 1i; 2 3]), catch e, disp(e.message), end",
     "try, eig(eye(2), 'bogus'), catch e, disp(e.message), end",
     "try, eig(eye(2), 'chol'), catch e, disp(e.message), end",
-    // (one output: NaN for each eigenvalue, the page's result for an Inf or NaN since R2021b; eigenvectors are refused)
+    // (one output: NaN for each eigenvalue, as documented since R2021b; eigenvectors are refused)
     "disp(mat2str(eig([1 NaN; 0 1]))); disp(mat2str(eig([Inf 0; 0 1])));", "try, [V, D] = eig([1 NaN; 0 1]); catch e, disp(e.message), end",
     "try, eig([1 2;3 4],[1 1;1 1+1e-12]), catch e, disp(e.message), end",
     // (single inputs give single outputs; a symmetric but indefinite pencil's W is not V)
@@ -1401,7 +1405,7 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "try, eig(eye(2), diag([1 -1]), 'chol'), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "[-7.9759 -0.5789 25.5548]", "1", "[1 -1]", "1", "1", "1", "[3 3]", "[3 1]",
+    "[-1 1.0917 11.9083]", "1", "[1 -1]", "1", "1", "1", "[3 3]", "[3 1]",
     "eig: B is singular, so the pencil may have infinite eigenvalues, which need the QZ algorithm; it is not supported in Sagebrush.",
     "eig: the QZ algorithm is not supported in Sagebrush.",
     "eig: complex matrices are not supported in Sagebrush.",
@@ -1958,38 +1962,38 @@ test("asec, acsc, acot, asech, acsch and acoth: the base inverse function of 1./
   ].join("\n")), ["1.0472 0.5236 0.7854 1.5708 1.3170 0.8814 0.5493", "[true true true true true]", "[true true]", "single", "[2 3]", "refused", "refused"]);
 });
 
-test("asin, acos, atanh and the reciprocal inverses on the real axis outside the domain, as the pages' examples; the poles of atanh and atan (CORR-EB2-1, -2, -3)", () => {
+test("asin, acos, atanh and the reciprocal inverses on the real axis outside the domain; the poles of atanh and atan (CORR-EB2-1, -2, -3)", () => {
   const { execFileSync } = require("node:child_process");
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trimEnd()).filter((s: string) => s !== "");
   // (+ 0 turns a negative zero into 0, as MATLAB's display shows it)
   const z = (e: string) => `z = ${e}; fprintf('%.4f%+.4fi ', [real(z(:)).' + 0; imag(z(:)).' + 0]); fprintf('\\n')`;
   assert.deepEqual(run([
-    // (the functions' own examples: real elements, in a real or a complex array)
-    z("acos([2 -3 1+2i])"), z("asin([2 -3 1+2i])"), z("atanh([2 -3 1+2i])"),
-    z("acos([2 -3])"), z("asin([2 -3])"),
-    // (the reciprocal inverses: asec(0.5) is acos(2), acsc(0.5) asin(2), asech's example)
-    z("[asec(0.5) acsc(0.5) asec(-0.5)]"), z("asech([2 -3 1+2i])"), z("asech(single([2 -3]))"),
-    // (atanh's poles in a complex array, and acoth's example; atan's poles)
-    z("acoth([-pi/2 -1 0 1/2 1 pi/2])"), z("acoth([1 0.5])"), z("[atan(1i) atan(-1i) acot(1i)]"),
-    // (a complex zero as a real zero: acsch's numeric example, and each reciprocal inverse at complex(0, 0))
-    z("acsch([-2i 0 2i/sqrt(3) 1/2 1i 3])"),
+    // (real elements, in a real or a complex array)
+    z("acos([0.5 -1.5 0.25+2i 4])"), z("asin([0.5 -1.5 0.25+2i 4])"), z("atanh([0.5 -1.5 0.25+2i 4])"),
+    z("acos([-1.5 4])"), z("asin([-1.5 4])"),
+    // (the reciprocal inverses: asec(0.25) is acos(4), acsc(0.25) asin(4), and asech)
+    z("[asec(0.25) acsc(0.25) asec(-0.25)]"), z("asech([0.5 -1.5 0.25+2i 4])"), z("asech(single([-1.5 4]))"),
+    // (atanh's poles in a complex array, and acoth's; atan's poles)
+    z("acoth([3 0 -1 1/3 -2.5 1])"), z("acoth([1 0.25])"), z("[atan(1i) atan(-1i) acot(1i)]"),
+    // (a complex zero as a real zero: acsch among other values, and each reciprocal inverse at complex(0, 0))
+    z("acsch([0.4 -1i 0 5 -1.25i])"),
     z("[acsch(complex(0, 0)) acot(complex(0, 0)) acoth(complex(0, 0)) asech(complex(0, 0))]"),
     // (atan of a complex array with an infinite entry, so acot with a zero one: pi/2, as for a scalar)
     z("atan([Inf 1i])"), z("acot([0 1i])"), z("acot(single([0 1+2i]))"),
   ].join("\n")), [
-    "0.0000+1.3170i 3.1416-1.7627i 1.1437-1.5286i",
-    "1.5708-1.3170i -1.5708+1.7627i 0.4271+1.5286i",
-    "0.5493+1.5708i -0.3466-1.5708i 0.1733+1.1781i",
-    "0.0000+1.3170i 3.1416-1.7627i",
-    "1.5708-1.3170i -1.5708+1.7627i",
-    "0.0000+1.3170i 1.5708-1.3170i 3.1416-1.3170i",
-    "0.0000+1.0472i 0.0000+1.9106i 0.3966-1.3845i",
-    "0.0000+1.0472i 0.0000+1.9106i",
-    "-0.7525+0.0000i -Inf+0.0000i 0.0000+1.5708i 0.5493+1.5708i Inf+0.0000i 0.7525+0.0000i",
-    "Inf+0.0000i 0.5493+1.5708i",
+    "1.0472+0.0000i 3.1416-0.9624i 1.4593-1.4492i 0.0000+2.0634i",
+    "0.5236+0.0000i -1.5708+0.9624i 0.1115+1.4492i 1.5708-2.0634i",
+    "0.5493+0.0000i -0.8047-1.5708i 0.0495+1.1121i 0.2554+1.5708i",
+    "3.1416-0.9624i 0.0000+2.0634i",
+    "-1.5708+0.9624i 1.5708-2.0634i",
+    "0.0000+2.0634i 1.5708-2.0634i 3.1416-2.0634i",
+    "1.3170+0.0000i 0.0000+2.3005i 0.4750-1.5156i 0.0000+1.3181i",
+    "0.0000+2.3005i 0.0000+1.3181i",
+    "0.3466+0.0000i 0.0000+1.5708i -Inf+0.0000i 0.3466+1.5708i -0.4236+0.0000i Inf+0.0000i",
+    "Inf+0.0000i 0.2554+1.5708i",
     "0.0000+Infi 0.0000-Infi 0.0000-Infi",
-    "0.0000+0.5236i Inf+0.0000i 0.0000-1.0472i 1.4436+0.0000i 0.0000-1.5708i 0.3275+0.0000i",
+    "1.6472+0.0000i 0.0000+1.5708i Inf+0.0000i 0.1987+0.0000i 0.0000+0.9273i",
     "Inf+0.0000i 1.5708+0.0000i 0.0000+1.5708i Inf+0.0000i",
     "1.5708+0.0000i 0.0000+Infi",
     "1.5708+0.0000i 0.0000-Infi",
@@ -2013,8 +2017,8 @@ test("asind, acosd, atand, asecd, acscd, acotd, secd, cscd and cotd: the radian 
     tryIt("asind(int8(1))"), tryIt("acosd({1})"),
     // (complex results with an infinite part: each part in degrees on its own, no NaN)
     z("[asind(Inf) asecd(0) atand(1i)]"),
-    // (the angle reduced exactly in degrees: near a pole, and large angles; cotd's page example)
-    "fprintf('%.4e ', cotd([180-eps(180) 180 180+eps(180)])); fprintf('\\n')",
+    // (the angle reduced exactly in degrees: near a pole, and large angles)
+    "fprintf('%.4e ', cotd([360-eps(360) 360 360+eps(360)])); fprintf('\\n')",
     "fprintf('%.4f ', [secd(1e10) cscd(1e10) cotd(1e10) sind(1e10) sind(30) cosd(60)]); fprintf('\\n')",
     "disp(mat2str([sind(30) cosd(60) tand(45) sind(180) cosd(90) tand(-90)]))",
     // (tand near a pole, against 50-digit values: the complement keeps the distance; tand(60) as Octave's)
@@ -2029,7 +2033,7 @@ test("asind, acosd, atand, asecd, acscd, acotd, secd, cscd and cotd: the radian 
     "90.0000-75.4561i 0.0000+75.4561i 0.0000+75.4561i 90.0000-75.4561i",
     "single", "single", "[2 3]", "refused", "refused",
     "90.0000-Infi 0.0000+Infi 0.0000+Infi",
-    "-2.0159e+15 -Inf 2.0159e+15",
+    "-1.0080e+15 Inf 1.0080e+15",
     "5.7588 -1.0154 -0.1763 -0.9848 0.5000 0.5000",
     "[0.5 0.5 1 0 0 -Inf]",
     "[true true true true true]",
@@ -2565,7 +2569,7 @@ test("interp1's pchip and spline methods with single values are refused (their s
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [msg("pchip"), msg("spline"), "single", "4"]);
 });
 
-test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded only for data the kernels don't take, and makima gives its page's value", () => {
+test("polyval, conv and interp1 in single: a double query distance stays double, the work is capped before the loops start (a large double interp1 is not), cubic setups are bounded only for data the kernels don't take, and makima gives its documented formula's value", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "y = interp1([0 2], single([0 3]), 1+2^-24); disp(sprintf('%s %.17g', class(y), y))",
@@ -2586,7 +2590,7 @@ test("polyval, conv and interp1 in single: a double query distance stays double,
     "conv of single vectors of 5000 and 5000 elements is not supported in Sagebrush: too much work.",
     "polyval of a single polynomial with 5000 coefficients at 5000 points is not supported in Sagebrush: too much work.",
     "1" /* a large linear interp1, single as double, is computed */,
-    "[1001 1000 1 1]", "4.384375"  /* the page's formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
+    "[1001 1000 1 1]", "4.384375"  /* the documented formula: slopes 0.375 and 1.3, so 4.5 + (0.375 - 1.3)/8 */,
     "interp1's 'spline' method with 1001 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "interp1's 'spline' method with 1000 sample points for 1 column of values is not supported in Sagebrush: its dense solve would be too much work.",
     "2.5000",
