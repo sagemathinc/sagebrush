@@ -1,0 +1,17 @@
+{
+ "engine/algo-quadprog-ipm-check/src/fixed.rs :: single_products :: assert_eq!(sum(&[&[f64::MAX, 2.0]]), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/fixed.rs :: single_products :: assert_eq!(sum(&[&[f64::MAX, f64::MAX, -f64::MAX]]), f64::NEG_INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/fixed.rs :: single_products :: for v in [1.0, -1.0, 0.1, -3e-7, 5e-324, 1e308, f64::MAX, f64::MIN_POSITIVE, 0.0, 1.0 / 3.0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

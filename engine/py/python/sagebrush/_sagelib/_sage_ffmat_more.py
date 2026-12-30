@@ -442,19 +442,8 @@ class FFMatrixMethods:
         return FFMatrix(self._base, [[r[j] for j in idx] for r in self._rows], len(idx))
 
     def matrix_from_rows_and_columns(self, rows, columns):
-        """The submatrix of the given rows and columns, in those orders.
-
-        EXAMPLES::
-
-            sage: matrix(GF(101), [[1, 2, 3], [4, 5, 6]]).matrix_from_rows_and_columns([1], [2, 0])
-            [6 4]
-        """
-        from _sage_matrix import _bounded_list
-        from _sage_ffmat import _admit_size
-        ri = self._checked_indices(_bounded_list(rows), self.nrows())
-        ci = self._checked_indices(_bounded_list(columns), self._ncols)
-        _admit_size(self._base, len(ri), len(ci))
-        return FFMatrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
+        from _sage_matrix import _extract_block
+        return _extract_block(self, rows, columns)
 
     def antitranspose(self):
         """The transpose about the anti-diagonal.
@@ -863,21 +852,6 @@ class FFMatrixMethods:
         import _sage_eigen
         return _sage_eigen.eigenvectors(self, "left", *args, **kwds)
 
-    def _eigenspaces(self, side, format, multiplicity):
-        if format not in (None, "all", "galois"):
-            raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % (format,))
-        self._square_for(side)
-        ev = self._split_eigenvalues("eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
-        n = self.nrows()
-        out = []
-        for lam, e in ev:
-            M = self - lam * identity_matrix(self._base, n)
-            if side == "left":
-                M = M.transpose()
-            E = _UserSubspace(self._base, n, M._kernel_basis())
-            out.append((lam, E, _sa().Integer(e)) if multiplicity else (lam, E))
-        return _Sequence(out)
-
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, right eigenspace)], each space with its echelon basis
         as the user basis (Sage's printing).
@@ -896,7 +870,10 @@ class FFMatrixMethods:
             sage: len(matrix(GF(5), [[1]]).eigenspaces_right(algebraic_multiplicity=True)[0])
             3
         """
-        return self._eigenspaces("right", format, algebraic_multiplicity)
+        import _sage_eigen
+        return _sage_eigen.eigenspaces(self, "right", format, var, algebraic_multiplicity)
+
+    right_eigenspaces = eigenspaces_right
 
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, left eigenspace)].
@@ -913,7 +890,10 @@ class FFMatrixMethods:
             [  1 100])
             ]
         """
-        return self._eigenspaces("left", format, algebraic_multiplicity)
+        import _sage_eigen
+        return _sage_eigen.eigenspaces(self, "left", format, var, algebraic_multiplicity)
+
+    left_eigenspaces = eigenspaces_left
 
     def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon

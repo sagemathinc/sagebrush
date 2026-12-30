@@ -20,8 +20,8 @@ const person = (H, chat, text) => H.chats.send(chat, { id: `p${++n}`, text });
 const log = (H, chat) => H.chats.get(chat).after(0, 100_000);
 const ends = (H, chat) => log(H, chat).filter((e) => e.params.event?.type === "turn_finished").map((e) => ({ t: e.t, turn: e.params.turn_id, ...e.params.event }));
 const ended = (H, chat, k) => until(() => ends(H, chat).length >= k && !H.chats.isRunning(chat), 15_000);
-/** What the agents' programs were given, in order. */
-const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l).text);
+/** What the agents' programs were given, in order; `c`: that conversation's alone. */
+const told = (H, c) => { const of = c && H.chats.get(c).meta; return readFileSync(`${process.env.STUB_LOG}.told`, "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l)).filter((x) => !of || x.id === of.session || x.id === of.thread).map((x) => x.text); };
 const once = (s, words) => s.split(words).length === 2;
 const five = { waits: [80, 80, 80, 80, 80] };
 
@@ -46,10 +46,10 @@ await part("Codex after five retries", async () => {
       else person(H, c, follow);
       await ended(H, c, 7);
       const input = told()[before] ?? "", tries = ends(H, c).slice(0, 6).map((e) => e.again?.n);
-      const missed = input.includes("didn't reach you"), made = input.includes("make (done)");
+      const missed = input.includes("is still unanswered: the turn it was given to failed"), made = input.includes("make (done)");
       ok(tries.join() === "1,2,3,4,5," && once(input, "build the bridge") && once(input, follow) &&
         (step ? !missed && made && input.includes("commands may have run") : missed && !made),
-        "Codex" + (step ? " sees the completed command and a caution about repeating it" : " hears that the request never reached it") +
+        "Codex" + (step ? " sees the completed command and a caution about repeating it" : " hears that the request is still unanswered") +
         " when the " + by + " writes" + (restart ? " after restart" : ""), { tries, input: input.slice(-550) });
     } finally { up(); H.stop(); }
   }
@@ -179,11 +179,11 @@ for (const kind of ["claude", "codex", "open"]) await part(kind + " and the last
     await send(H, peer, "reader", "check the tables");
     await ended(H, c, 7);
     const waiting = H.chats.goesOnAt(c);
-    const peerInput = (requests ?? told()).at(-1) ?? "";
+    const peerInput = (requests ?? told(H, c)).at(-1) ?? "";
     person(H, c, "count the stools");
     await ended(H, c, 8);
     if (kind !== "claude") {
-      const input = (requests ?? told()).at(-1) ?? "";
+      const input = (requests ?? told(H, c)).at(-1) ?? "";
       ok(once(peerInput, "count the chairs") && once(peerInput, "check the tables") &&
         once(input, "count the chairs") && once(input, "check the tables") && once(input, "count the stools"),
         kind + " carries both unanswered requests into the person's next turn" + (reboot ? " after restart" : ""),
@@ -250,17 +250,17 @@ for (const kind of ["codex", "open"]) await part(kind + " and group posts", asyn
         person(H, c, "check the garden");
       }
       await ended(H, c, 1);
-      const input = () => (requests ?? told()).at(-1) ?? "";
+      const input = () => (requests ?? told(H, c)).at(-1) ?? "";
       const sent = input().includes(before);
       if (!H.messages.setAgent(c, { tags: ["others"] }).ok) throw new Error("couldn't leave the group");
       if (how === "edited" && !H.board.personChange(post.id, { text: after }, device).ok) throw new Error("couldn't edit the post");
       if (reboot) H = restart();
       if (model) reply(200);
       else up();
-      const count = model ? 0 : told().length;
+      const count = model ? 0 : told(H, c).length;
       if (H.chats.goesOnAt(c)) due(H, c);
       const settled = await until(() => !H.chats.isRunning(c) && !H.chats.goesOnAt(c), 5000);
-      const next = (requests ?? told()).slice(count);
+      const next = (requests ?? told(H, c)).slice(count);
       ok(sent && settled && !next.some((s) => s.includes(before) || s.includes(after)) &&
         (how === "agent" || next.some((s) => s.includes("check the garden"))),
         kind + " leaves the group's post out after the reader leaves the group, " + how + (reboot ? " with restart" : ""),
