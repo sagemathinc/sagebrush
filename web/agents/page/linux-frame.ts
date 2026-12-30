@@ -20,6 +20,7 @@ import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
 import { linuxProgress } from "./linux-progress";
 import { uiNext } from "./ui-flag";
+import { learnMore } from "../../docs-link";
 import { withTime, zoneHere } from "../../workspace/person-time";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
@@ -148,7 +149,7 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid light-dark(#cfd6cb, #41463f);background:light-dark(#fff, #1e211f);cursor:pointer}
 .lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
 .lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}@media (pointer:coarse){.lp-trust:not([hidden])+iframe{min-height:190px}}
-.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
+.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}.lp-mem a{margin-left:auto;color:inherit}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload,#lp-tab{border:1px solid var(--line,#d9dfd6);border-radius:12px;padding:18px 20px;box-sizing:border-box;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px/1.45 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1d241a)}:is(#lp-reload,#lp-tab)::backdrop{background:rgba(0,0,0,.35)}:is(#lp-reload,#lp-tab) p{margin:0 0 14px}:is(#lp-reload,#lp-tab) form{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}:is(#lp-reload,#lp-tab) button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cfd6cb);background:var(--card,#fff);color:inherit;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
@@ -207,7 +208,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let ran = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
-  // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
+  // (Linux's memory, and the way to what it's made of: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
   //  only with a frame that knows of sizes)
   let sized: FrameMemory | null = null;
   /** whose sign-in the terminal shows now ("": nobody's) */
@@ -216,7 +217,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let lasts = true;
   const toldNot = new Set<string>();
   const sizes: HTMLSelectElement = el("select"), sizeSays = el("span", { role: "status" });
-  const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays);
+  const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays, learnMore("linux-in-a-tab-licenses", "Licenses and source"));
   const mb = (n: number) => `${n.toLocaleString("en-US")} MB`;
   let offers = "";
   // (changed in place: this comes also as the person comes back to the tab, with the menu open or the keyboard on it)
