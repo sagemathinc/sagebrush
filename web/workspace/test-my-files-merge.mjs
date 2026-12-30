@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=55 runner=bun
+// ci: web-sync.9 order=255 runner=bun
 // A file of My files changed in two browsers since both had it alike (merge-both.ts, cloud-volume.ts's `merge`):
 //   - rows: what is put together, for text and notebooks, and what is left as two files;
 //   - lines drawn from a few texts, so that many are alike: against every one of the shortest ways to see each side's change,
@@ -14,13 +14,15 @@
 import { VolumeSync, sha256 } from "./cloud-volume.ts";
 import { CloudError } from "./cloud-client.ts";
 import { mockCore } from "./cloud-core-mock.ts";
-import { mergeBoth } from "./merge-both.ts";
+import { lacking, mergeBoth } from "./merge-both.ts";
 import { RecordStore } from "./record-store.ts";
 import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { mergeLines } from "./merge-lines.ts";
 import { mergeText } from "./review/merge3.ts";
 import { canonical } from "../board/doc.ts";
+// (what cuts a sync short here: an error of the whole device. One of a single file only leaves that file out, and the sync goes on)
+const diskFull = () => new DOMException("the disk is full", "QuotaExceededError");
 
 globalThis.IDBKeyRange = KeyRange;
 const J = JSON.stringify, enc = new TextEncoder(), dec = new TextDecoder();
@@ -79,9 +81,19 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
   ok(both("n.ipynb", base, book([cell("p", "other"), cell("q", "book")]), book([cell("a", "x = 11"), b])) === null && both("n.ipynb", base, book([cell("p", "other")]), book([a, b, cell("t", "theirs")])) === null
     && both("n.ipynb", base, book([a, b, cell("t", "theirs")]), book([cell("p", "other")])) === null, "a notebook that is another one as a whole on one side: two files");
   ok(both("n.ipynb", base, "{", book([a])) === null, "a notebook that can't be read: two files");
-  // (a run that prints nothing, by a kernel that gives no time: only its count)
-  const x1 = book([cell("a", "x = 1"), b]), x3 = book([cell("a", "x = 3"), b]), run1 = book([cell("a", "x = 1", { n: 1 }), b]);
-  ok(both("n.ipynb", x1, x3, run1) === null && both("n.ipynb", x1, run1, x3) === null, "a notebook: a cell changed on one side, and run without a word on the other: two files");
+  // (what both were made from isn't known: each came by another way)
+  const ran = (x, y) => book([cell("a", "x = 1", { out: x, n: x ? 1 : null }), cell("b", "y = 2", { out: y, n: y ? 2 : null })]);
+  ok(brief(both("n.ipynb", null, ran("mine", ""), ran("theirs", "also"))) === "a:x = 1:mine / b:y = 2:also", "nothing known of before, a notebook with the same cells: one, this browser's results, and the other's where it has none");
+  ok([book([b, a]), book([a]), book([cell("a", "x = 2"), b]), book([a, b], { mode: "sage" })].every((x) => both("n.ipynb", null, base, x) === null) && both("a.txt", null, "1\n", "1\n2\n") === null, "…other cells, another order or another kernel, or no notebook: two files");
+  const was = (mine, x) => !!lacking("n.ipynb", enc.encode(mine))?.(enc.encode(x));
+  const failed = book([{ ...cell("a", "x = 1"), metadata: { sagebrush: { failed: true } } }, cell("b", "y = 2")]);
+  ok(was(ran("", ""), ran("1", "2")) && was(ran("", ""), ran("", "")), "a notebook without results is an earlier one with them");
+  ok(!was(ran("1", ""), ran("1", "2")) && !was(failed, ran("1", "2")) && !was(ran("", ""), book([cell("a", "x = 9"), cell("b", "y = 2")])) && !lacking("a.txt", enc.encode("1")), "…not one with a result of its own, or a run that failed, nor of other cells");
+  // (a run that prints nothing, by a kernel that gives no time: only its count. One that is the cell's place, where there was
+  //  none, is what opening a notebook leaves)
+  const x1 = (n) => book([cell("a", "x = 1", { n }), b]), x3 = (n) => book([cell("a", "x = 3", { n }), b]);
+  for (const [was, now] of [[null, 7], [5, 1], [5, 6]]) ok(both("n.ipynb", x1(was), x3(was), x1(now)) === null && both("n.ipynb", x1(was), x1(now), x3(was)) === null, "a notebook: a cell changed on one side, and run without a word on the other: two files", [was, now]);
+  ok([[x3(null), x1(1)], [x1(1), x3(null)]].every((two) => brief(both("n.ipynb", x1(null), ...two)) === "a:x = 3: / b:y = 2:2"), "…only opened on the other, which numbers its cells by their places: the change");
   ok(brief(both("n.ipynb", book([cell("a", "x = 1", { n: 1 }), cell("b", "y = 2", { n: 2 })]), book([cell("m", "mine", { n: 1 }), cell("a", "x = 1", { n: 2 }), cell("b", "y = 2", { n: 3 })]), book([cell("a", "x = 1", { n: 1 }), cell("b", "y = 20", { n: 2 })]))) === "m:mine: / a:x = 1: / b:y = 20:", "…but cells numbered by their places, one added above: both");
   const meta = (more) => J({ ...JSON.parse(base), metadata: { ...JSON.parse(base).metadata, ...more } }), md = (x) => x && JSON.parse(x).metadata;
   { const ab = both("n.ipynb", base, meta({ title: "trial" }), meta({ tag: null })), ba = both("n.ipynb", base, meta({ tag: null }), meta({ title: "trial" }));
@@ -301,7 +313,7 @@ const cutShort = async (then, { note = true, full = false, anew = false } = {}) 
     const own = {
       async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
       sha: is, async read(p) { return files.get(p); },
-      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); if (broken && full && p === "a.txt") refuses = true; return true; },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw diskFull(); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); if (broken && full && p === "a.txt") refuses = true; return true; },
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
       async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
     };
@@ -382,6 +394,61 @@ for (const typed of [false, true]) {
   ok(s.state === "idle" && J(s.conflicts) === J([copy]) && /conflict/.test(copy) && J(all(b)) === want && J(all(a)) === want, "one cell edited in both" + (typed ? ", and here once more as it's written" : "") + ": as one in both browsers, with this one's own notebook as a conflict copy, said", [s, all(a), all(b)]);
   ok(b.puts.includes(copy) && b.puts.includes("n.ipynb"), "…and neither taken for one read from Cloud", b.puts);
   ok(t.state === "idle" && !t.conflicts.length && r.state === "idle" && !r.conflicts.length && b.files.size === 2, "…said once, and at rest", [t, r]);
+}
+// ---- …and one cut short as it met Cloud's files for the first time: nothing is noted then of what it put together
+//      (`closed`: the page closed too, what is noted from its first file on, or from that one, lost)
+const firstCut = async (then, { closed = false, gone = false } = {}) => {
+  const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
+  let broken = false, lost = false;
+  for (const name of ["a", "b"]) {
+    const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
+    const own = {
+      async list(...[, , , , , empty]) { if (!files.has("z.txt")) empty?.add("z.txt"); /* (an empty folder there: so it comes last) */ const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
+      sha: is, async read(p) { return files.get(p); },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw diskFull(); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost ||= broken && (closed === true || closed === p); return true; },
+      async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
+      async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
+    };
+    const put = (p, t) => void (t === null ? files.delete(p) : files.set(p, typeof t === "string" ? enc.encode(t) : t)), txt = (p) => (p.endsWith(".ipynb") ? brief(dec.decode(files.get(p))) : dec.decode(files.get(p)).trimEnd());
+    const open = async () => new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set: (k, v) => void (lost || m.set(k, v)) } });
+    two.push({ files, put, all: () => [...files.keys()].map((p) => (/conflict/.test(p) ? "copy" : p) + ": " + txt(p)).sort().join("; "), open, sync: await open() });
+  }
+  const [a, b] = two;
+  a.put("t.txt", "old\n"); a.put("z.txt", "z\n");
+  await a.sync.sync();
+  if (gone) { a.put("t.txt", null); await a.sync.sync(); }
+  a.put("n.ipynb", book([cell("p", "1"), cell("q", "2", { out: "two", n: 2 })])); a.put("t.txt", "new\n");
+  await a.sync.sync();
+  b.put("n.ipynb", book([cell("p", "1", { out: "one", n: 1 }), cell("q", "2")])); b.put("t.txt", "old\n");
+  broken = true;
+  const s = await b.sync.sync(), was = b.all();
+  broken = lost = false;
+  if (s.state !== "error" || was !== (gone ? "copy: old; " : "") + "n.ipynb: p:1:one / q:2:two; t.txt: new") return "not as this test needs it: " + s.state + " " + was;
+  if (closed) b.sync = await b.open();
+  await then(a, b);
+  for (let i = 0; i < 2; i++) for (const x of [b, a]) { const r = await x.sync.sync(); if (r.state !== "idle") return "not at rest: " + J(r); }
+  return a.all() === b.all() ? a.all() : "not the same: " + a.all() + " / " + b.all();
+};
+{
+  const N = "n.ipynb: p:1:one / q:2:two", Z = "z.txt: z";
+  let r = await firstCut(() => {});
+  ok(r === `${N}; t.txt: new; ${Z}`, "a first sync, put together and cut short: the next one goes on, and makes no copy", r);
+  r = await firstCut((_a, b) => { b.put("t.txt", "mine\n"); b.put("n.ipynb", book([cell("p", "1+1"), cell("q", "2")])); });
+  ok(r === `n.ipynb: p:1+1: / q:2:; t.txt: mine; ${Z}`, "…both edited here before the next one: edits of what was put together, so no copy", r);
+  r = await firstCut((_a, b) => { b.put("t.txt", "mine\n"); b.put("n.ipynb", book([cell("p", "1+1"), cell("q", "2")])); }, { closed: true });
+  ok(r === `copy: mine; copy: p:1+1: / q:2:; n.ipynb: p:1: / q:2:two; t.txt: new; ${Z}`, "…closed before it was known to be written, and both edited: Cloud's, and the person's beside it", r);
+  r = await firstCut((_a, b) => b.put("t.txt", "old\n"), { closed: "t.txt" });
+  ok(r === `copy: old; ${N}; t.txt: new; ${Z}`, "…closed there, and the text put back as it was: that is the person's, and stays", r);
+  r = await firstCut(() => {}, { closed: true });
+  ok(r === `${N}; t.txt: new; ${Z}`, "…closed there, and nothing edited: no copy", r);
+  r = await firstCut(async (a) => { a.put("t.txt", "newer\n"); await a.sync.sync(); });
+  ok(r === `${N}; t.txt: newer; ${Z}`, "…one edited again in the other browser: that one", r);
+  r = await firstCut(async (a) => { a.put("t.txt", null); a.put("n.ipynb", null); await a.sync.sync(); });
+  ok(r === `${N}; ${Z}`, "…both deleted in the other browser: the notebook with this one's own result stays", r);
+  r = await firstCut((_a, b) => { b.put("t.txt", null); b.put("n.ipynb", null); });
+  ok(r === Z, "…both deleted here: they stay deleted", r);
+  r = await firstCut(() => {}, { gone: true });
+  ok(r === `copy: old; ${N}; t.txt: new; ${Z}`, "a text Cloud had there before that file was deleted, and another made: another file, so both", r);
 }
 // ---- what both were made from is no longer in the volume: two files, and the sync comes to rest. And what is kept of a file
 //      put together goes with the record of the volume (forget)

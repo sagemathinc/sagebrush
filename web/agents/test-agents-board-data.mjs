@@ -3,8 +3,9 @@
 // for as one connects and as a thread changes; a first reading that failed, asked for again by itself; a change that comes
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
-import { needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
+import { asksOf, needs, openBoards } from "./board/data.ts";
+import { answered } from "./page/answered.ts";
+import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_ANSWERED, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -18,7 +19,7 @@ globalThis.setTimeout = (f, ms = 0, ...a) => { waits.push(ms); return real(f, ms
 
 const head = (id, x = {}) => ({ id, title: id, scope: "host", created: 1, updated: 1, state: "open", by: { conversation: "c" }, ...x });
 function computer(id) {
-  const said = [], link = { client: null, gen: 0, down: "off", state: new Set(), notify: new Set() };
+  const said = [], link = { client: null, gen: 0, down: "off", state: new Set(), notify: new Set(), tried: new Set() };
   const c = {
     r: { id, name: id }, link, said, threads: [head("t1")], mine: [], proposals: [], posts: [], answer: null,
     on() { link.client = { call: async (m, p) => { said.push(m); open++; try { await sleep(1); return (await c.answer?.(m, p)) ?? { result: m === "board.list" ? { threads: c.threads.slice(), more: false } : m === "board.mine" ? { posts: c.mine, trouble: null, limit: "L" } : m === "board.proposals" ? { proposals: c.proposals } : { thread: c.threads.find((t) => t.id === p.thread) ?? head(p.thread, { state: "done" }), posts: c.posts } }; } finally { open--; last = performance.now(); } } }; link.gen++; for (const f of [...link.state]) f(); },
@@ -35,15 +36,15 @@ ok(boards.get("a").on === false && !boards.get("a").loaded && a.said.length === 
 a.on(); await calm(20);
 ok(boards.get("a").has && boards.get("a").threads.has("t1") && a.said.length === 3, "connected: its board is read", a.said);
 
-a.said.length = 0; a.threads = [head("t1", { waiting: true }), head("t2")];
+a.said.length = 0; a.threads = [head("t1", { asks: "waits" }), head("t2")];
 a.tell("t2"); a.tell("t1"); a.tell("t2"); await calm(20);
 ok(a.said.filter((m) => m === "board.thread").length === 2 && !a.said.includes("board.list") && boards.get("a").threads.has("t2"), "threads changed: each is asked for once, never the whole list", a.said);
-ok(boards.need() === 1, "a question that waits counts");
+ok(boards.need() === 0 && asksOf(boards.get("a").threads.get("t1")) === "waits" && asksOf(head("x", { waiting: true })) === "waits" && asksOf(head("x", { waiting: false })) === undefined && asksOf(head("x", { asks: "answered" })) === "answered", "an agent's question waits for an agent, also as an older host says it: it isn't counted as the person's");
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(`t${i}`); await calm(20);
 ok(a.said.join() === "board.list,board.mine,board.proposals", "many at once: the board is read again instead", a.said);
 a.threads = [head("t1", { waiting: true, state: "done" })]; a.tell("t1"); a.tell("t2"); await calm(20);
 ok(boards.get("a").threads.size === 0 && boards.need() === 0, "done: out of the list, and nothing waits", [...boards.get("a").threads.keys()]);
-ok(needs({ threads: new Map([["t", head("t", { waiting: true, state: "done" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not a question whose thread is done");
+ok(needs({ threads: new Map([["t", head("t", { asks: "waits" })]]), proposals: [], mine: [] }).size === 0 && [...needs({ threads: new Map(), proposals: [{ thread: head("t"), post: {} }, { thread: head("t"), post: {} }], mine: [{ thread: "u", doubt: true }, { thread: "v" }] })].map(([k, v]) => k + JSON.stringify(v)).join() === 't{"rules":2},u{"doubt":true}', "what needs the person: a rule, one in doubt; not an agent's question");
 a.posts = [{ id: "p1", by: { person: true } }]; a.mine = [{ id: "p1", thread: "t3", holds: true }]; a.threads = [head("t3")]; a.said.length = 0; a.tell("t3"); await calm(20);
 ok(boards.get("a").mine.length === 1 && a.said.includes("board.mine") && !a.said.includes("board.proposals"), "a post of the person's in it: theirs are asked for again", a.said);
 a.off(); ok(!boards.get("a").on && boards.get("a").failed === "off" && boards.get("a").threads.size === 1, "gone: what was read stays, and why it's off is said");
@@ -101,6 +102,10 @@ ok(!two.get("c") && c.said.length === 0 && c.link.notify.size === 0 && c.link.st
   ok(!b3.get("global").threads.size && !b3.get("global").loaded && b3.get("e").threads.has("t1"), "signed out: nothing of the page's own is left at once");
 }
 
+// (what the view asks of a computer besides its board: whether something waits for its answer, and whether it let this browser go)
+{ const k = computer("k"), b5 = openBoards({ hosts: () => [k.r], link: () => k.link, open: async () => false, changed: () => {} }); b5.sync(); const off = b5.waiting("k"); k.on(); k.link.client.waiting = 3; const n = b5.waiting("k"), was = b5.get("k").removed; k.link.quiet = true; const quiet = b5.waiting("k"); k.link.quiet = false; k.link.removed = true; k.off();
+  ok(off === Infinity && n === 3 && quiet === Infinity && b5.waiting("nobody") === Infinity && !was && b5.get("k").removed === true, "how many calls wait for a computer's answer, and that it let this browser go", [off, n, quiet, was]); await sleep(20); }
+
 // (what's typed for the boards, in the tab: one computer forgotten takes its own, and a form for it)
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 globalThis.localStorage = mem(); globalThis.sessionStorage = mem();
@@ -126,6 +131,18 @@ ok(notes() === "{}", "a sign-out: all of it goes", sessionStorage.getItem(NOTE_D
   // (where the Files list was, in the tab: a row of one's goes with it)
   const left = (...x) => { sessionStorage.setItem(FILES_AT_KEY, JSON.stringify({ key: "machine:a\u0000/x", dy: 0 })); forgetKept(...x); return sessionStorage.getItem(FILES_AT_KEY); };
   ok(left("a") === "{}" && left(undefined, true) === "{}" && /machine:a/.test(left("b")), "…and where the Files list was", [left("a"), left("b")]);
+}
+
+// (the chats with an answer nobody has seen: page/answered.ts)
+{
+  localStorage.setItem(HOST_ANSWERED, JSON.stringify({ x: [2, "a"], y: [2, "b"], z: [2, ""] })); forgetKept("a");
+  ok(localStorage.getItem(HOST_ANSWERED) === '{"y":[2,"b"],"z":[2,""]}', "a computer forgotten: what its chats answered goes, also of a chat that's in no list any more", localStorage.getItem(HOST_ANSWERED));
+  localStorage.removeItem(HOST_ANSWERED);
+  const all = Array.from({ length: 301 }, (_, i) => `c${i}`), chats = (l, running) => l.map((id) => ({ id, host: "h", said: true, running, byPerson: false })), on = new Set(["h"]), now = (l, running, told = on) => answered(chats(l, running), told, "", () => false).size;
+  now(all, true); const many = now(all, false), fewer = now(all.slice(1), false), kept = Object.keys(JSON.parse(localStorage.getItem(HOST_ANSWERED))).length;
+  ok(many === 301 && fewer === 300 && kept === 300, "however many: each stays till it's opened, and one deleted there goes", [many, fewer, kept]);
+  localStorage.setItem(HOST_ANSWERED, JSON.stringify({ gone: [2, "h"], away: [2, "k"] })); now([], false);
+  ok(localStorage.getItem(HOST_ANSWERED) === '{"away":[2,"k"]}', "one deleted while this page was closed goes too, once its computer has said which it has", localStorage.getItem(HOST_ANSWERED));
 }
 
 // (what's kept of text typed in the computers' files, also of one that is in this browser since: its computer's still)

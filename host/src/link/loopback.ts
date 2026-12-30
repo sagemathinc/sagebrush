@@ -6,6 +6,7 @@
 // the handshake, where its key decides).
 import type { Server } from "bun";
 import { DEFAULTS } from "../defaults.ts";
+import { HELD_MAX } from "../relay/paced.ts";
 import { noiseServer, type ConnHandlers } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 import { originOf } from "../options.ts";
@@ -21,7 +22,11 @@ export type LoopbackOptions = {
   maxConns?: number;
 };
 
-type Data = { h?: ReturnType<typeof noiseServer> };
+/** the socket is given no more while it holds this much: well below where Bun drops what it's given (16 MB) */
+const SOCKET_HOLDS = 4 << 20;
+/** a connection that is being closed is ended this long after, whatever its page has read by then */
+const CLOSING_MS = 5_000;
+type Data = { h?: ReturnType<typeof noiseServer>; /** what waits for the page, sent as the socket can take it */ go?: () => void; /** …and let go of, for the connection is over */ over?: () => void };
 
 /** pages refused that the log names, at most (each once): any program here can say it's any page */
 const SAID_MAX = 20;
@@ -59,10 +64,31 @@ export function startLoopback(o: LoopbackOptions) {
       sendPings: true,
       open(ws) {
         n++;
-        ws.data.h = noiseServer(o.keys, "loopback", { send: (b) => { ws.send(b); }, close: (code, reason) => { try { ws.close(code, reason); } catch {} } }, o.handlers, o.log);
+        // (what doesn't fit the socket while the page stands still waits here, in order: Bun drops it, and after a message
+        //  that's missing none can be read)
+        const held: Uint8Array[] = [];
+        let waits = 0, over = false, last: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+        const takes = (b: Uint8Array) => ws.getBufferedAmount() < SOCKET_HOLDS && ws.send(b) !== 0;
+        ws.data.over = () => { over = true; held.length = 0; last = null; clearTimeout(timer); };
+        // (closed: nothing more is taken, and what waits already goes first, for a page that reads on)
+        const stop = (code?: number, reason?: string) => {
+          if (over) return;
+          over = true;
+          timer = setTimeout(() => ws.terminate(), CLOSING_MS);
+          last = () => { last = null; try { ws.close(code, reason); } catch {} };
+          if (!held.length) last();
+        };
+        ws.data.go = () => { while (held.length && takes(held[0])) waits -= held.shift()!.length; if (!held.length) last?.(); };
+        const send = (b: Uint8Array) => {
+          if (over || (!held.length && takes(b))) return;
+          held.push(b); waits += b.length;
+          if (waits > HELD_MAX) { held.length = 0; stop(4413, "too much waiting for a reader"); }
+        };
+        ws.data.h = noiseServer(o.keys, "loopback", { send, close: stop }, o.handlers, o.log);
       },
       message(ws, m) { ws.data.h?.message(typeof m === "string" ? m : new Uint8Array(m)); },
-      close(ws) { n--; ws.data.h?.closed(); },
+      drain(ws) { ws.data.go?.(); },
+      close(ws) { n--; ws.data.over?.(); ws.data.h?.closed(); },
     },
   });
   return { port: server.port as number, /** whether the page a paired browser is on may connect here (if not, the log says how to allow it) */ takes: (page: string) => { const yes = o.origins.includes(page); if (!yes) refused(page, "named"); return yes; }, stop: () => server.stop(true) };

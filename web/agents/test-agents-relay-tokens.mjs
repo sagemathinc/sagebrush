@@ -23,11 +23,16 @@ const styles = [...readFileSync(join(here, "index.html"), "utf8").matchAll(/<sty
 const page = (entry) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}</head><body><div class="top"><span class="top-actions"></span><span id="acct"></span></div><div id="side-files"><div class="sec-hrow"></div></div><div id="home"><div class="start"></div></div><div id="toast" hidden></div><script type="module" src="${entry}"></script></body></html>`;
 
 // (the site: who is signed in, whom its relay admits, and each account's tokens)
-let who = "acct-1", admits = true, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
+let who = "acct-1", asks401 = false, admits = true, byList = false, silent = false, slow = null, refuse = 0, held = null, late = null, paged = 0, n = 0;
 const kept = { "acct-1": [], "acct-2": [] }, made = [], posts = [];
-const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
+// (its relay's own word to whoever it doesn't let in, signed in or not: web/cloud/hostrelay/relay.ts)
+const websocket = { message(ws) { ws.close(4403, "not admitted: sign in"); } };
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", websocket, fetch: async (r, s) => {
   const u = new URL(r.url), nostore = { headers: { "cache-control": "no-store" } }, me = who;
+  if (u.pathname === "/relay/v1/connect") return s.upgrade(r) ? undefined : new Response("no", { status: 426 });
   if (js[u.pathname]) return new Response(js[u.pathname], { headers: { "content-type": "text/javascript" } });
+  // (asks401: a site that answers nobody, so says to nobody that it has a relay)
+  if (u.pathname === "/api/share/me" && !me && asks401) return Response.json({ error: "sign in first" }, { status: 401, ...nostore });
   if (u.pathname === "/api/share/me") return Response.json({ account_id: me, name: "Ada", email: "ada@example.com", usage: 0, limits: null, relay: "self" }, nostore);
   if (u.pathname === "/auth/logout") { who = null; return Response.json({ ok: true }); }
   if (u.pathname.startsWith("/api/relay/v1/tokens")) {
@@ -36,7 +41,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (r) => {
     const body = r.method === "POST" ? await r.json() : null;
     if (body) posts.push({ path: u.pathname, body, origin: r.headers.get("origin") });
     if (!me) return Response.json({ error: "not signed in" }, { status: 401 });
-    if (!admits) return Response.json({ error: "the relay isn't enabled for this account" }, { status: 403 });
+    if (!admits) return Response.json({ error: "the relay isn't enabled for this account", ...(byList ? { invitation: true } : {}) }, { status: 403 });
     // (late: the list as it is now, on its way for a while)
     if (!body) { const a = Response.json({ tokens: [...kept[me]].reverse() }, nostore); await late; return a; }
     await held;
@@ -73,9 +78,51 @@ try {
   admits = false;
   await open();
   const no = await text(".sb-hosts-add");
-  ok(no === "Hosts over this site are not open to your account yet." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
+  ok(no === "You're signed in as ada@example.com. Hosts over this site are not open to this account." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
   await shot("closed");
+  // (one that lets in whom it has invited: that, and whom to ask)
+  const INVITED = "You're signed in as ada@example.com. Connecting a host through this site is by invitation for now, and this account isn't invited. To be invited, ask the person who told you about Sagebrush.";
+  byList = true;
+  for (const width of [1280, 393]) {
+    await P.send("Emulation.setDeviceMetricsOverride", { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 });
+    await open();
+    const why = await text(".sb-hosts-add");
+    ok(why === INVITED && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)) && (await P.ev(`${D}.scrollWidth <= ${D}.clientWidth && document.documentElement.scrollWidth <= innerWidth`)), `an account that isn't invited, ${width} px wide: as whom they're signed in, that it's by invitation, and whom to ask`, why);
+    await shot(`invitation-${width}`);
+  }
+  await P.send("Emulation.clearDeviceMetricsOverride", {});
+  // (a pairing link through this site's relay, pressed: the relay says only to sign in)
+  const MSG = `${D}?.querySelector(".sb-hosts-msg")?.textContent ?? ""`, link = `#pair=${"A".repeat(26)}&host=${HOSTID}&key=${Buffer.from([9, ...Array(31).fill(0)]).toString("base64url")}&relay=${encodeURIComponent(site.replace("http", "ws") + "/relay")}`;
+  const pairs = async () => { await P.ev(`(${D}?.querySelector(".sb-close, .sb-no")?.click(), location.hash = ${JSON.stringify(link)}, true)`); await seen(`!!${D}?.querySelector(".sb-yes")`); await P.ev(`(${D}.querySelector(".sb-yes").click(), true)`); await seen(`${D}?.querySelector(".sb-yes")?.textContent === "Try again"`, 10_000); return P.ev(MSG); };
+  const refusedPair = await pairs();
+  ok(refusedPair === `The host couldn't be reached: not admitted. ${INVITED}`, "…a pairing link through this site: the same words, and not to sign in", refusedPair);
+  await shot("invitation-pair");
+  // (the session ends, and another tab of this browser finds that out: nobody is named in either dialog any more)
+  {
+    const S = await B.tab(), ended = async () => {
+      who = null; asks401 = true;
+      const l = S.loads; await S.send("Page.navigate", { url: `${site}/agents/?ui=classic&n=${Math.random()}` });
+      for (const t = Date.now(); S.loads === l && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 30));
+      await S.until(`window.ready === true && localStorage.getItem("sagebrush-signed-in") === ""`, 10_000);
+    };
+    await ended();
+    await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000);
+    const pair = await P.ev(MSG);
+    ok(pair.trim() === "The host couldn't be reached: not admitted.", "…signed out since: the pairing link's dialog names nobody any more", pair);
+    who = "acct-1"; asks401 = false;
+    await P.ev(`(${D}?.querySelector(".sb-no")?.click(), true)`);
+    await open();
+    const before = await text(".sb-hosts-add");
+    await ended();
+    ok(before === INVITED && await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000) && await seen(`!!${D}?.querySelector(".sb-hosts-add")?.textContent && !${D}.querySelector(".sb-hosts-wait")`), "…nor does Add a host, which says anew how one is added", { before, now: await text(".sb-hosts-add") });
+    who = "acct-1"; asks401 = false;
+    await S.send("Page.navigate", { url: "about:blank" });
+    await P.send("Page.bringToFront");
+  }
   admits = true;
+  const other = await pairs();
+  ok(/not admitted: sign in/.test(other) && !/invit/.test(other), "…one that is invited and refused all the same: nothing of invitations", other);
+  byList = false;
   who = null;
   await open();
   const out = await text(".sb-hosts-add");
@@ -205,7 +252,7 @@ try {
   ok(/Hosts can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
   admits = false;
   await open(N, "&bare");
-  ok(/Hosts can't be added.*not open to your account yet/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
+  ok(/Hosts can't be added.*not open to this account/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
   admits = true; who = null;
   await open(N, "&bare");
   ok(/Hosts can't be added.*Sign in to make a relay token/.test(await text(".sb-hosts-add", N)) && (await N.ev(`!!${D}.querySelector(".sb-hosts-signin button")`)), "…nobody signed in: asked to sign in", await text(".sb-hosts-add", N));
@@ -252,9 +299,50 @@ try {
   come2(); held = null;
   for (const t = Date.now(); made.length === had && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 20));
   await new Promise((r) => setTimeout(r, 300));
-  ok(made.length === had + 1 && !(await P.ev(`(document.documentElement.outerHTML + window.was.outerHTML).includes("sbr_")`)) && (await P.ev(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in while one was made: it's shown nowhere", await text(".sb-hosts-add"));
+  ok(made.length === had + 1 && !(await P.ev(`(document.documentElement.outerHTML + window.was.outerHTML).includes("sbr_")`)) && (await seen(`!!${D}.querySelector(".sb-relay-row button")`)), "somebody else signed in while one was made: it's shown nowhere", await text(".sb-hosts-add"));
+
+  // (the same where what this tab had open goes as at a sign-out, for it was somebody else's till now: the site's answer says so
+  //  to this tab, with the hosts kept as the next one's by another tab already; and another tab says who it is)
+  const theirs = `!!${D}.querySelector(".sb-relay-row button") && ![...${D}.querySelectorAll(".sb-relay-one b")].some((x) => x.textContent === "theirs")`;
+  who = "acct-1";
+  await P.ev(`(window.whys = [], addEventListener("sb-hosts-forgotten", (e) => window.whys.push(e.detail)), true)`);
+  await P.ev(`h.seen("acct-2", true).then(() => { localStorage.setItem("sb-hosts-owner", "acct-1"); window.whys = []; return h.seen("acct-1", true); })`);
+  const why1 = await P.ev(`window.whys.join()`);
+  ok(why1 === "taken over" && await seen(theirs), "…or learnt from the site by this tab: their own tokens, not asked to sign in", [why1, await text(".sb-hosts-add")]);
+  await P.ev(`h.seen("acct-2", true).then(() => { window.whys = []; new BroadcastChannel("sagebrush-hosts-forget").postMessage("other 3 acct-1"); return true; })`);
+  ok(await seen(`window.whys[0] === "taken over"`) && await seen(theirs), "…or said by another tab: the same", [await P.ev(`window.whys`), await text(".sb-hosts-add")]);
+
+  // (signed out in the end, and then somebody signs in, in another tab or as this one learns it: the open dialog says what it
+  //  would say opened now)
+  const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`;
+  await Q.send("Page.navigate", { url: `${site}/agents/?ui=classic&other` });
+  await Q.until(`window.ready === true`, 10_000);
+  const local = `!!${D}.querySelector(".sb-hosts-reach") && !${D}.querySelector(".sb-relay-row button")`, all = [];
+  for (const how of ["signed out with it open", "opened signed out"]) for (const told of [true, false]) all.push(["acct-2", how, told, "in another tab", Q, `localStorage.setItem("${KEY}", "h2")`], ["acct-1", how, told, "as this tab learns it", P, `(localStorage.setItem("${KEY}", "h1"), dispatchEvent(new Event("sagebrush:signed-in")))`]);
+  for (const [as, how, told, name, T, say] of all) {
+    asks401 = !told;
+    await Q.ev(`(localStorage.setItem("${KEY}", ""), true)`);
+    if (how === "opened signed out") { who = null; await open(); } else { who = as; await open(); await P.ev(`h.forget()`); who = null; }
+    // (a relay the page knows of only from the account's answer: with nobody there, the line for this computer's own)
+    const before = await seen(told || how !== "opened signed out" ? `${asks} || ${local}` : local);
+    await Q.ev(`(localStorage.removeItem("${KEY}"), true)`);
+    await new Promise((r) => setTimeout(r, 200));
+    const still = !(await P.ev(`!!${D}.querySelector(".sb-relay-row button")`));
+    who = as;
+    await T.ev(`(${say}, true)`);
+    ok(before && still && await seen(`!!${D}.querySelector(".sb-relay-row button") && /--relay/.test(${D}.querySelector(".sb-hosts-add").textContent) && ${as === "acct-2" ? "" : "!"}[...${D}.querySelectorAll(".sb-relay-one b")].some((x) => x.textContent === "theirs")`), `${how}${told ? "" : ", at a site that says nothing of its relay to nobody"}, then somebody signs in ${name}: the open dialog has the line and their own tokens`, [before, still, await text(".sb-hosts-add")]);
+  }
+  asks401 = false;
+  // (…while a token of theirs is on the screen: it stays)
+  await press("Make a token");
+  await seen(`!!${D}.querySelector(".sb-relay-row code")`);
+  const shown = await text(".sb-relay-row code");
+  await P.ev(`(dispatchEvent(new Event("sagebrush:signed-in")), true)`);
+  await new Promise((r) => setTimeout(r, 300));
+  ok(!!shown && (await text(".sb-relay-row code")) === shown, "…and a token of theirs on the screen stays there when the page reads the same account again", [shown, await text(".sb-relay-row code")]);
 
   // (a phone: one row, no wider than the dialog)
+  await open();
   await P.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
   await press("Make a token");
   await seen(`!!${D}.querySelector(".sb-relay-row code")`);

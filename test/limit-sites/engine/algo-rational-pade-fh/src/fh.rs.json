@@ -1,0 +1,17 @@
+{
+ "engine/algo-rational-pade-fh/src/fh.rs ::  :: const MAX_RATIO: f64 = 16.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/src/fh.rs :: bounded :: if s <= MAX_RATIO * d { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/src/fh.rs :: derivative :: if ratio <= if k == 0 { MAX_RATIO } else { 4.0 * MAX_RATIO } { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,162 @@
+{
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: a_huge_value_taken_back :: assert!(r.status == Status::Limit && !r.extrapolated && (r.abserr - e).abs() < 1e-14 * e && e > 0.12, \"{r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: a_huge_value_taken_back :: assert!(r.status == Status::Limit && r.abserr == r.elist[0] + r.elist[1] && r.abserr > 0.5, \"{r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: a_narrow_peak_is_not_a_lost_sum :: for (c, w, eps, limit) in [(0.25, 7.943282347242822e-7, 1e-6, 100), (0.25, 8e-7, 1e-6, 100), (0.75, 2e-6, 1e-3, 50), (0.5, 5.011872336272715e-9, 1e-10, 200)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: a_narrow_peak_is_not_a_lost_sum :: near(s(|x| 1.0 + peak(x, c, w), 0.0, 1.0, &opt(0.0, eps, limit)), 1.0 + whole(c, w), eps); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: epsilon_before_three_estimates :: assert!((value - w).abs() < 1e-14 && error == f64::MAX, \"{n} {value} {error}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: epsilon_before_three_estimates :: assert_eq!([e.push(3.0), e.push(3.0), e.push(3.0)], [(3.0, f64::MAX), (3.0, f64::MAX), (3.0, 15.0 * f64::EPSILON)]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: errors :: assert!(all(0.0, 1.0, &opt(1.0, 1.0, limit)).iter().all(|r| *r == Err(Error::BadLimit))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: errors :: assert_eq!(LIMIT_MAX, 2147483647); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: errors :: for limit in [0, LIMIT_MAX + 1, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: assert!(r.last() <= limit && !(r.abserr < 0.0) && r.neval == 42 * r.last() as u64 - 21); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: assert!(r.last() <= limit && !(r.abserr < 0.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: assert!(r.last() <= limit + 3 && !(r.abserr < 0.0) && r.neval == 42 * r.last() as u64 - 21); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: for f in [|x: f64| x, |x: f64| 1.0 / x, |x: f64| 1.0 / x.sqrt(), |_| f64::MAX, |x: f64| (1e9 * x).sin(), |_| f64::INFINITY] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: for limit in [1, 2, 3, 77, 300] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: let (o, big) = (Options::default(), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: let r = i(f, g, &opt(0.0, 1e-13, limit)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: let r = p(f, a, b, &[a, b, a], &opt(0.0, 1e-13, limit + 3)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: let r = s(f, a, b, &opt(0.0, 1e-13, limit)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: extremes :: let r = s(|x| x, 0.0, 1.0, &opt(1.0, 0.0, LIMIT_MAX)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: limit_one :: assert_eq!((r.status, r.last(), r.value), (Status::Limit, 1, r.rlist[0])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: limit_one :: assert_eq!(s(|x| x, 0.0, 1.0, &opt(1e-8, 1e-8, 1)).unwrap().status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: limit_one :: fn limit_one() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: nan_values :: for x in [0.0, 1.0, f64::MAX, f64::INFINITY, 5e-324] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: no_points_or_an_empty_list :: assert_eq!((n.status, e.status), (Status::Limit, Status::Converged)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: opt :: Options { epsabs, epsrel, limit } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: opt :: fn opt(epsabs: f64, epsrel: f64, limit: usize) -> Options { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: sums_after_nan :: assert!(r.abserr >= 0.5 * r.elist.iter().sum::<f64>() && r.abserr < big && r.nonfinite == 0 && r.status == Status::Limit, \"{r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: sums_after_nan :: assert_eq!((r.status, r.last(), r.nonfinite), (if limit == 2 { Status::Limit } else { Status::Converged }, 2, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: sums_after_nan :: assert_eq!(e.push(1.0), (1.0, f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: sums_after_nan :: for limit in [2, 50] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: sums_after_nan :: let big = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/behaviour.rs :: sums_after_nan :: let r = s(sinc, -1.0, 1.0, &opt(1.49e-8, 1.49e-8, limit)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

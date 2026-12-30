@@ -245,5 +245,9 @@ if (uiNext()) {
   hooks.composerExtras.push(start);
   // (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
   //  rows alike)
-  hooks.entryNode.push((node, t) => { attached(node, t.id); if (node instanceof Element && node.matches(".marker")) chipQuoted(node, chipPlaces); chipify(node, chipPlaces); });
+  hooks.entryNode.push((node, t) => {
+    attached(node, t.id);
+    for (const m of node.matches(".marker") ? [node] : node.querySelectorAll(".marker")) chipQuoted(m, chipPlaces);
+    chipify(node, chipPlaces);
+  });
 }

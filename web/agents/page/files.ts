@@ -1,5 +1,7 @@
 // The Agents page (web/agents/page.ts): a workspace file in the pane, a .tex in the LaTeX editor's frame, and (the next
 // UI) the Files tree in the sidebar.
+import { tabOwner } from "../../workspace/hostlink/sign-out";
+import { followChoice, paneTab, pickTab, tabKey, trashing } from "./pane-tab";
 import { BlockEditor } from "../../board/blocks";
 import { blockLang } from "../code-color";
 import { drawTokens, tokensOf } from "../../code/tokens";
@@ -13,19 +15,21 @@ import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
-import { FILES, homeRenamed, paneOf, saveHome } from "./home";
-import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, type Host } from "./pane";
+import { FILES, fileBehind, homeRenamed, paneOf, saveHome } from "./home";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, shownHost, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
 import { movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
-import { isQuiet, onQuiet } from "./host-live";
+import { isQuiet, linkOf, onQuiet, onTried } from "./host-live";
+import { comingWords } from "./host-state";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
-import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
+import { earlyWords } from "./early-words";
+import { type OpenInto, openInto, pinTab, stillThere, type TabHow, threadOfKey } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace, sizeText } from "../../workspace/files-tree";
 import { placeIOOf } from "../../workspace/place-io";
@@ -35,14 +39,17 @@ import { locations, onLocations, registerLocation, type FileLocation, type Locat
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
 import { openVersions } from "./host-versions";
+import { downloadAll } from "./download-all";
 import { agoWords } from "../../workspace/copied";
 import { hostRecords } from "../../workspace/hostlink/hosts";
+import { bySideOrder, moveSection, onSideOrder } from "./side-order";
+import { openMyFiles } from "./my-files-window";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { joinTexts } from "../../workspace/merge-both";
 import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
-import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
+import { accountEmail, deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, mySpace, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -58,7 +65,7 @@ export const LATEX_URL = new URL("../sagebrush-latex.js", import.meta.url).href;
 // edit; writes are tracked, so flush waits for them. A change made elsewhere meanwhile (another tab, another of the
 // person's browsers, an agent) is put together with what was typed here, by lines, and the typing goes on; the same
 // lines changed on both sides, or lines next to each other (merge-lines.ts), the text here is a copy beside the file from then on, and what is typed goes there. (The
-// classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text (the LaTeX editor's own debounce included), then destroys it.
+// classic page: after a conflict nothing more is written, and the text stays here.) dispose saves the editor's latest text, or keeps it in a copy, or offers it as a file, then destroys it.
 /** A text file's copy beside it, never over another: "name (copy).ext", "name (copy 2).ext", ...: the file, as it was made. */
 async function keepFileCopy(path: string, text: string, signal?: AbortSignal): Promise<Entry> {
   for (let i = 1; ; i++) {
@@ -71,11 +78,13 @@ async function keepFileCopy(path: string, text: string, signal?: AbortSignal): P
   }
 }
 export type Released = { ok: true } | { ok: false; why: string };
-type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: () => Promise<void>; download: () => { name: string; text: string; type: string } | null };
+type FileHost = { text: () => string; flush: () => Promise<void>; leave: () => Promise<boolean>; saved?: () => Promise<boolean>; unsaved?: () => boolean; release: () => Promise<Released>; dispose: (unkept?: boolean) => Promise<void>; goesAlong: () => boolean; moved: (to: string) => boolean; download: () => { name: string; text: string; type: string } | null };
 // (a code or text file's colours, as the code page's (web/code/tokens.ts): up to this many characters; plain above)
 const FILE_COLOR_MAX = 256 * 1024;
-export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved: HTMLElement): FileHost {
-  const path = a.path!;
+/** `elsewhere`: called where the file shown was found at another path, and another file has its name: its tab is to go along
+ *  (`moved` is called then). */
+export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved: HTMLElement, elsewhere?: (from: string, to: string) => void): FileHost {
+  let path = a.path!;
   if (a.kind === "markdown") void mdComing();
   let at = path; // (where what is typed here is written: the copy beside it, once there is one)
   // (✎ Edit / View, before the status: shown for a code or text file, below)
@@ -112,7 +121,13 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
   let why = ""; // (…and why there)
   // (a name; where the folder is another and the name isn't, the folder too)
   const called = () => (at.split("/").pop() === path.split("/").pop() ? at.slice(1) : at.split("/").pop());
-  const said = () => (at === path ? "Saved" : `Saved in ${called()}: ${why}`);
+  let along = ""; // (said on, once its tab went there too: the person didn't choose that name)
+  const said = () => (at === path ? along || "Saved" : `Saved in ${called()}: ${why}`);
+  /** Where this very file is by now; undefined: it is gone. */
+  const whereNow = async () => (await workspace!.list("/", { recursive: true })).find((e) => e.kind === "file" && !e.trashed && e.fid === fid)?.path;
+  let going: string | null = null; // (where it was found by then, under another name: its tab goes along once what was typed is written)
+  const goesAlong = () => alive && open && !stopped && guard === "open" && rev >= 0;
+  let named = () => {}; // (what goes by the file's path, told that it's another)
   /** The file was changed elsewhere, or is gone, since the text shown here: `now` (what the editor gave as `raw`) and what
    *  the file has are put together, and shown; or `now` is a copy beside it, where the typing goes on. */
   const together = async (raw: string, now: string) => {
@@ -121,11 +136,12 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
     // (this file under another name: moved by the person, or by the sync, which keeps both of two versions of it: its
     //  identity says so. Moved in another of the person's browsers, it is gone here, and nothing tells the one that came
     //  from any other with the same text: what was typed is kept beside where it was)
-    const own = fid === undefined ? at : (await workspace!.list("/", { recursive: true })).find((e) => e.kind === "file" && !e.trashed && e.fid === fid)?.path;
+    const own = fid === undefined ? at : await whereNow();
     why = `${name} was deleted, moved or replaced elsewhere`;
     if (own && own !== at) {
       why = (await workspace!.stat(path)) ? `${name} was changed elsewhere too` : `${name} was moved`;
       at = own;
+      going = own;
       const w = await workspace!.write(at, now, { base: rev, ...(fid ? { fid } : {}), admit }).catch((e) => { if ((e as { code?: string }).code === "conflict") return null; throw e; });
       if (w) { rev = w.rev; savedText = now; drawn = raw; return; }
     }
@@ -190,7 +206,11 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         stopped = true;
         say((e as { code?: string }).code === "conflict" ? "Not saved: changed or replaced elsewhere since (your text stays here; reopen to see that version)" : `Not saved: ${(e as Error).message}`);
       }
-    }).finally(() => { writes--; asksFirst(unsaved()); });
+    }).finally(() => {
+      writes--;
+      asksFirst(unsaved());
+      if (going && going === at && going !== path && alive && open && !stopped && !writes && !unsaved()) elsewhere?.(path, going);
+    });
     return inflight;
   };
   const changed = (value: string) => {
@@ -241,7 +261,19 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         again = false;
         await inflight;
         if (!draw || !clean()) return;
-        const r = await workspace!.read(path);
+        const p = path, r = await workspace!.read(p);
+        if (p !== path) { again = true; continue; }
+        // (another file has its name, and this one is elsewhere: moved, and that one put there. This one stays, and its tab
+        //  goes along: what is typed next is never put in the other)
+        if (fid !== undefined && !(r.entry.kind === "file" && r.entry.fid === fid)) {
+          const own = await whereNow();
+          if (own) {
+            if (p === path && own !== p && alive && open) elsewhere?.(p, own);
+            if (p === path && own !== p) return;
+            again = true;
+            continue;
+          }
+        }
         if (!clean() || (r.rev === rev && r.entry.kind === "file" && r.entry.fid === fid)) continue;
         const t = textOf(r.content);
         if (t === null) return;
@@ -270,9 +302,10 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         const key = fid ? modeKey("file", fid) : null, format = mdButtons(toggle, () => ed);
         let mode: DocMode = key ? modeOf(key) : "view", ed: MdFile | null = null;
         const view = document.createElement("div"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); };
-        const pictures = picturesOf(locations().find((l) => l.id === "browser"), path, () => { if (ed) ed.refresh(); else read(); });
+        const pictures = picturesOf(locations().find((l) => l.id === "browser"), () => path, () => { if (ed) ed.refresh(); else read(); });
         view.className = "doc board-text place-view";
-        fileLinks(box, () => locations().find((l) => l.id === "browser"), path);
+        fileLinks(box, () => locations().find((l) => l.id === "browser"), () => path);
+        named = () => pictures.again();
         // (`tried`: its editor was waited for: as it is now, whichever is here)
         const show = (focus = false, tried = false) => {
           const wait = mode === "edit" && !tried ? mdComing() : null;
@@ -281,7 +314,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
           toggle.title = mode === "edit" ? "Back to reading it" : "Edit it here (saved as you type)";
           if (mode === "edit" && !wait) {
-            const f = (ed = mdFile(text, { label: path, scroller: box, pictures, changed, turned: () => format.show() }));
+            const f = (ed = mdFile(text, { label: path, scroller: box, pictures, changed: (t) => { changed(t); const c = threadOfKey(hostKey(threadId, a.id)); if (c) pinTab(c, a.id); }, turned: () => format.show() }));
             inPlace(box, f.el, was, f, focus);
           } else {
             read();
@@ -354,7 +387,9 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         const resized = new ResizeObserver(fit);
         resized.observe(ta);
         // (let go with the editor, when the pane lets this file go)
-        const lines = lineView(threadId, "browser", path, () => (mode === "edit" ? ta : view));
+        const seen = () => lineView(threadId, "browser", path, () => (mode === "edit" ? ta : view));
+        let lines = seen();
+        named = () => { lines.off(); lines = seen(); ta.setAttribute("aria-label", path); };
         destroyEditor = () => { resized.disconnect(); lines.off(); };
         const show = () => {
           // (its label says what it does: no aria-pressed beside it, which would say the opposite)
@@ -404,7 +439,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       box.append(pre);
     },
   );
-  const dispose = async () => {
+  const end = () => {
     if (!alive) return;
     open = false;
     alive = false;
@@ -462,10 +497,23 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           clearTimeout(t);
         }
       }
-      await dispose();
+      end();
       return { ok: true };
     }
   };
+  /** Whoever lets it go: text the file doesn't have is saved, kept in a copy, or offered as a file, and that said. `unkept`:
+   *  without keeping anything, as the person said. */
+  const dispose = async (unkept = false) => {
+    if (!unkept && unsaved()) {
+      const r = await release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) }));
+      if (!("why" in r)) return;
+      const file = download();
+      if (file) toastKept(r.why, () => saveDownload(file), "Download a copy"); else toastKept(r.why);
+    }
+    end();
+  };
+  const release = () => (releasing ??= doRelease().finally(() => (releasing = null)));
+  const download = () => (keptText === null ? null : { name: copyPath(path.split("/").pop()!), text: keptText, type: "text/plain;charset=utf-8" });
   return {
     text: () => value(),
     flush: () => (open && unsaved() ? write() : inflight),
@@ -482,23 +530,35 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
       return !unsaved();
     },
     // (one at a time: a Close, a thread switch and a Try again share the one under way)
-    release: () => (releasing ??= doRelease().finally(() => (releasing = null))),
+    release,
     dispose,
-    download: () => (keptText === null ? null : { name: copyPath(path.split("/").pop()!), text: keptText, type: "text/plain;charset=utf-8" }),
+    // (its writes go by the file's identity too, so one on its way is no other file's. A view that isn't drawn yet, or
+    //  doesn't save any more, is let go of, as before)
+    goesAlong,
+    moved(to) {
+      if (!goesAlong()) return false;
+      along = at === to && going === to ? said() : "";
+      if (at === path) at = to;
+      path = to;
+      named();
+      if (!unsaved()) say(said());
+      return true;
+    },
+    download,
   };
 }
 
-// A .tex in the pane: the LaTeX editor's own page, /?tex=<fid>&latex=1&embed=1, in a frame of this site (its page's
-// frame-ancestors 'self'): no header, Agent or pairing of its own there, the document alone by default. Made only when
-// its tab is opened (mountHost), dropped with it. The pane asks it before closing, {t: "may-close", id}, and the
-// editor's leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only from that frame,
-// of this very origin. The file is the editor's to write: nothing here writes it.
+// The LaTeX editor and a board are pages of their own, in a frame in the pane. The pane asks one before closing,
+// {t: "may-close", id}, and its leave guard answers, its edit written or the person asked ({t: "may-close", id, ok}); only
+// from that frame, of this very origin.
 const TEX_CLOSE_MS = 30_000;
+export const TEX_READY = ".tex-page[data-view] .tex-main";
 /** Whether the page in `frame` (the LaTeX editor's, a board's) has everything kept, asked of it once `ready` is there
  * (before that there is nothing in it to keep: nor in a page that never loaded, the network gone, say, whose document is
  * the browser's own, null here); no answer within 30 seconds counts as no, and so does another page of this site there
- * than the one it was given: nothing says what that one has. */
-export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promise<boolean> => new Promise((done) => {
+ * than the one it was given: nothing says what that one has. `t`: the question; "saved": only whether its file has all of
+ * it (a .tex's; a board's own answer is that). */
+export const askFrame = (frame: HTMLIFrameElement | null, ready: string, t: "may-close" | "saved" = "may-close"): Promise<boolean> => new Promise((done) => {
   const w = frame?.contentWindow;
   if (!w) return done(true);
   const d = frame!.contentDocument;
@@ -506,65 +566,16 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
   const at = d.location.href;
   if (!d.querySelector(ready)) return done(at === "about:blank" || new URL(at).searchParams.get("embed") === "1");
   const id = crypto.randomUUID();
-  const t = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
+  const late = setTimeout(() => { removeEventListener("message", on); done(false); }, TEX_CLOSE_MS);
   const on = (e: MessageEvent) => {
-    if (e.source !== w || e.origin !== location.origin || e.data?.t !== "may-close" || e.data.id !== id) return;
-    clearTimeout(t);
+    if (e.source !== w || e.origin !== location.origin || e.data?.t !== t || e.data.id !== id) return;
+    clearTimeout(late);
     removeEventListener("message", on);
     done(e.data.ok === true);
   };
   addEventListener("message", on);
-  w.postMessage({ t: "may-close", id }, location.origin);
+  w.postMessage({ t, id }, location.origin);
 });
-export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
-  let alive = true;
-  let frame: HTMLIFrameElement | null = null;
-  let text = "";
-  const host = document.createElement("div");
-  host.className = "tex-host";
-  box.append(host);
-  void workspace!.stat(path).then(
-    (e) => {
-      if (!alive) return;
-      if (!e || e.kind !== "file" || !e.fid) return void (host.textContent = "(not in this browser's workspace)");
-      frame = document.createElement("iframe");
-      frame.className = "tex-frame";
-      frame.title = path.split("/").pop()!;
-      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
-      // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
-      frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
-      host.append(frame);
-    },
-    () => alive && (host.textContent = "(not in this browser's workspace)"),
-  );
-  // (Copy: the file as read at open; the editor in the frame has the latest)
-  void workspace!.read(path).then((r) => { if (typeof r.content === "string") text = r.content; else if (r.content instanceof Uint8Array) text = new TextDecoder().decode(r.content); }, () => {});
-  // (no editor in the frame yet: nothing typed there to keep. Its parts are there before it has read the file; it can
-  //  be typed in, and hears this question, from when its view is set (data-view), in one step with both)
-  const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => {
-    alive = false;
-    frame?.remove();
-    frame = null;
-  };
-  let releasing: Promise<Released> | null = null;
-  return {
-    text: () => (frame?.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? text),
-    flush: async () => {},
-    // (asked as before a close: its edit written, or the person asked in the frame)
-    leave: mayClose,
-    // (renamed next: its last edit written first)
-    settle: async () => { if (!(await mayClose())) throw new Error(`${path.split("/").pop()}'s last edit isn't written yet`); },
-    stay: () => frame?.contentWindow?.postMessage({ t: "stay" }, location.origin),
-    release: () => (releasing ??= mayClose().then(async (ok): Promise<Released> => {
-      if (!ok) return { ok: false, why: `${path}: the LaTeX editor didn't confirm it could close (its last edit isn't written yet, you chose to stay, or it didn't answer within 30 seconds).` };
-      await dispose();
-      return { ok: true };
-    }).finally(() => (releasing = null))),
-    dispose,
-    download: () => null,
-  };
-}
 
 // ---- the next UI's Files tree (?ui=next, page landing N3): the prototype's tree (web/workspace/files-tree.ts) over every
 //      registered Files location (locations.ts: This browser, a Cloud volume, a machine), each seen through
@@ -579,9 +590,12 @@ export const filesTree = () => tree;
 const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 /** a host that's connected, but hasn't answered just now (page/host-live.ts) */
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
+/** what a host that isn't connected is doing: "connecting…", "restarting…"; "": nothing, it's offline (page/host-state.ts) */
+const comes = (loc: FileLocation) => { const r = loc.kind === "machine" && loc.status() === "offline" && !loc.copied?.() && hostRecords().find((x) => `machine:${x.id}` === loc.id); return r ? comingWords(linkOf(r)) : ""; };
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status(), c = loc.copied?.();
+  if (comes(loc)) return comes(loc);
   if (st === "offline") return c ? `offline · read only copy, ${agoWords(c.time)}` : "offline";
   if (st === "locked") return "locked: sign in to read it";
   if (silentHost(loc)) return "not answering…";
@@ -592,7 +606,7 @@ function placeLine(loc: FileLocation): string {
 /** the lines that say a place is as it should be: a dot is enough */
 const QUIET = new Set(["connected", "on this device"]);
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
-const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
+const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near, true);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
  *  this browser's files: a folder's (Home's Explore in 3D is the top's), or a notebook's, its cells laid out by what
  *  each one reads. Only where this build and host offer it (space3dHere). */
@@ -606,22 +620,20 @@ export async function open3d(path: string, kind: "folder" | "notebook") {
   } catch (e) { toast(`Couldn't open the 3D view: ${String((e as Error)?.message ?? e)}`, 6000); }
 }
 
-/** A moved file's view: what it hasn't written goes to the one opened for it now; this browser's own Markdown and code view
- *  keeps what a refused save left as a copy, as its close does. */
-const letGo = async (h: Host, a: Artifact, place: string, path: string) => {
-  if (h.handOver) return h.handOver(place, path);
-  if (!a.location && (a.kind === "markdown" || a.kind === "code") && h.release) { const r = await h.release(); if (!r.ok) treeToast(r.why, { ms: 8000 }); }
-  await h.dispose?.();
-};
+/** A moved file's view: what it hasn't written goes to the one opened for it now; this browser's own views keep what a refused
+ *  save left as a copy (their dispose). */
+const letGo = async (h: Host, place: string, path: string) => { await (h.handOver ? h.handOver(place, path) : h.dispose?.()); };
 /** What has a file or folder open that was moved, in a chat (or Home): its tabs go with it. True: one did. `shut`: a copy
- *  of the chat that nothing is open of. */
-export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true) => boolean {
+ *  of the chat that nothing is open of. `only`: the tab of this view alone. `stays`: whether a view goes on as it is, finding
+ *  its file by itself, and only its tab goes along. */
+export function following(from: TreeAddr, to: TreeAddr, only?: Host, elsewhere = false, stays?: (h: Host, a: Artifact) => boolean): (t: Thread, shut?: true) => boolean {
   const under = (p: string) => p === from.path || p.startsWith(from.path === "/" ? "/" : from.path + "/");
   return (t: Thread, shut?: true) => {
     let changed = false;
     for (const art of [...t.artifacts]) {
       if (!t.artifacts.includes(art) || !art.path || (art.location ?? "browser") !== from.place || !under(art.path)) continue;
-      const now = to.path + art.path.slice(from.path.length), was = art.id;
+      const now = to.path + art.path.slice(from.path.length), was = art.id, choice = tabKey(art);
+      if (only && hosts.get(hostKey(t.id, was)) !== only) continue;
       // (in another place, or named as another kind of file (.txt to .md): the tab that file has there)
       const next = placeArtifact(to.place, now);
       const there = from.place !== to.place || next.kind !== art.kind || !next.location !== !art.location ? next : null;
@@ -629,6 +641,9 @@ export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true
       const its = from.place === to.place && (art.location ? !art.id.startsWith("loc:") : art.id !== art.path);
       const id = its ? art.id : there ? there.id : art.location ? `loc:${art.location}:${now}` : now;
       const k = hostKey(t.id, was), h = shut ? undefined : hosts.get(k);
+      // (a view goes along as it is, where it can: somebody may be about to type in it. Else one with work in progress handles
+      //  the move itself, and so does the LaTeX editor, which any other name closes: it writes first (renamedElsewhere))
+      if (elsewhere && h && (there || !h.goesAlong?.()) && (h.unsaved?.() || goesOn(h) || (h.follow && !/\.tex$/i.test(now)))) continue;
       // (a tab of an earlier file of that name)
       const old = t.artifacts.find((x) => x.id === id && x !== art), shutTab = (x: string) => closedOf(t).has(x);
       if (old) {
@@ -644,23 +659,120 @@ export function following(from: TreeAddr, to: TreeAddr): (t: Thread, shut?: true
         if (o) { hosts.delete(o.key); o.el.remove(); void o.dispose?.(); }
       }
       // (a notebook with a kernel goes on as it is, under its new name)
-      if (h && from.place === to.place && !there && h.moved?.(now)) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
-      else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, art, to.place, now); }
+      if (h && from.place === to.place && !there && (h.moved?.(now) || stays?.(h, art))) { hosts.delete(k); h.key = hostKey(t.id, id); hosts.set(h.key, h); h.el.inert = false; }
+      else if (h) { hosts.delete(k); h.el.remove(); void letGo(h, to.place, now); }
       if (there) { delete art.location; delete art.lang; Object.assign(art, there, { turn_id: art.turn_id, ...(its ? { body: art.body } : {}) }); }
       else if (next.lang && next.path!.split(".").pop() !== art.path.split(".").pop()) art.lang = next.lang;
       art.id = id; art.path = now; art.title = now.split("/").pop() || now;
       if (Array.isArray(t.closed)) t.closed = t.closed.map((x) => (x === was ? id : x));
       if (!shut && openArtifact === was && paneOf() === t) setOpenArtifact(id);
       if (t === FILES) homeRenamed(was, id);
+      else if (paneTab(t.id) === choice) pickTab(t.id, tabKey(art));
       changed = true;
     }
     return changed;
+  };
+}
+/** The file in `h` (its editor has it by its id) was renamed or moved elsewhere: another tab, the sync, an agent. Its tab goes
+ *  with it, the editor as it is, so another file put at the name it had is opened in a tab of its own. (Moved in Files here:
+ *  that sees to its tabs itself.) */
+export function renamedElsewhere(h: Host, from: string, to: string) {
+  const go = () => void goAlong(h, from, to);
+  // (another kind of file by its name now, so in another editor: what's typed written first)
+  if (/\.tex$/i.test(to) || !h.settle) go(); else void h.settle().then(go, () => h.stay?.());
+}
+
+/** …at once. Whether its tab went. */
+export function goAlong(h: Host, from: string, to: string): boolean {
+  const t = threadOfKey(h.key);
+  if (!t || h.el.inert || hosts.get(h.key) !== h || !following({ place: "browser", path: from }, { place: "browser", path: to }, h)(t)) return false;
+  if (t === FILES) saveHome(); else save();
+  setHeadKey("");
+  renderArtifacts();
+  return true;
+}
+
+/** (a board's page has it by its id, so it stays as it is) */
+const byId = (_h: Host, a: Artifact) => a.kind === "board";
+let tellTabs = (_from: TreeAddr, _to: TreeAddr) => {}; // (once the tree is there: mountFilesTree)
+/** This browser's file or folder `from` is about to be moved, not in Files by the person, who may be typing in it (what was made
+ *  before signing in, into its folder: workspace/my-files-first.ts). What can be typed in goes on as it is, and each tab of it
+ *  has its new path. Called with where it is by then, or null: it wasn't moved. */
+export function goingAlong(from: string): (to: string | null) => void {
+  const open = () => [...hosts.entries()].filter(([key, h]) => { const f = h.along && fileOfHost(key); return !!f && f.place === "browser" && !!f.path && (f.path === from || f.path.startsWith(from + "/")); }).map(([, h]) => h);
+  const were = open();
+  for (const h of were) h.along!();
+  return (to) => {
+    if (to === null) { for (const h of were) h.stay?.(); return; }
+    // (one opened meanwhile too)
+    for (const h of open()) h.along!();
+    const [a, b] = [from, to].map((path) => ({ place: "browser", path })), follow = following(a, b, undefined, false, byId);
+    // (this browser's other tabs too: one that has it open would save its tab again where the file was)
+    tellTabs(a, b);
+    for (const f of hooks.fileMoved) f(a, b);
+    if (follow(FILES)) saveHome();
+    if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+    // (beside a host's chats too: those open at once, the kept ones of the others after)
+    void hostAgents?.follow(from, follow).catch((e) => console.warn("following a moved file:", e));
+    // (and what didn't go along is let go on where it is: nothing stays held)
+    for (const h of open()) h.stay?.();
+    setHeadKey("");
+    renderArtifacts();
   };
 }
 
 /** The Files tree in `container`, over this browser's workspace and the other registered locations. */
 export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   if (tree || !workspace) return;
+  // Each tab owns its selection. Tell the others only which file moved.
+  // Update their live chats too, so a save on reload cannot put the old path back.
+  const moves = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("sb-pane-files");
+  // Clearing the choice alone would still open a deleted file if it was
+  // the last tab. Leave the current editor and any work in progress alone.
+  const trashed = (from: TreeAddr, liveOnly: boolean) => {
+    let redraw = false;
+    const close = (t: Thread) => {
+      const closed = closedOf(t), count = closed.size;
+      for (const a of t.artifacts) {
+        if (!a.path || (a.location ?? "browser") !== from.place || !(a.path === from.path || a.path.startsWith(from.path + "/"))) continue;
+        if (paneOf() === t && openArtifact === a.id) continue;
+        const h = hosts.get(hostKey(t.id, a.id));
+        if (h && (h.unsaved?.() || goesOn(h))) continue;
+        closed.add(a.id);
+      }
+      if (closed.size === count) return false;
+      t.closed = [...closed];
+      if (liveOnly && paneOf() === t) redraw = true;
+      return true;
+    };
+    if (state.threads.map(t => close(t)).some(Boolean) && !liveOnly) save();
+    void hostAgents?.follow(from.path, close, liveOnly).catch(e => console.warn("closing deleted tabs:", e));
+    if (redraw) renderArtifacts(true);
+  };
+  const paneFileChanged = (from: TreeAddr, to?: TreeAddr) => {
+    followChoice(from, to);
+    if (!to) trashed(from, false);
+    moves?.postMessage({ from, to, owner: tabOwner() });
+  };
+  tellTabs = paneFileChanged;
+  if (moves) moves.onmessage = ({ data }) => {
+    const address = (a: TreeAddr) => typeof a?.place === "string" && typeof a?.path === "string" && a.path.startsWith("/");
+    if (data?.owner !== tabOwner() || !address(data.from) || (data.to && !address(data.to))) return;
+    const { from, to } = data;
+    followChoice(from, to);
+    if (!to) return trashed(from, true);
+    const move = following(from, to, undefined, true, byId);
+    let redraw = false;
+    const follow = (t: Thread) => {
+      const changed = move(t);
+      if (changed && paneOf() === t) redraw = true;
+      return changed;
+    };
+    // (Home's files too, or a link in one would lead where that name leads now. Not saved: the tab that moved it did)
+    for (const t of [FILES, ...state.threads]) follow(t);
+    void hostAgents?.follow(from.path, follow, true);
+    if (redraw) renderArtifacts(true);
+  };
   const ws = workspace;
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser", () => !!myFilesView()?.recent));
@@ -674,21 +786,30 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
   };
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
-  // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
+  // (as the person dragged them, the hosts in Agents' order: page/side-order.ts. Those never dragged: the hosts by
+  //  name, as Agents has them, this browser's files last, whichever was known first: the same order after a reload)
+  const MACHINE = "machine:", keyOf = (id: string) => (id.startsWith(MACHINE) ? `host:${id.slice(MACHINE.length)}` : `files:${id}`);
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
+  const inOrder = () => locations().sort((a, b) => bySideOrder(keyOf(a.id), keyOf(b.id)) || rank(a) - rank(b) || (a.kind === "machine" ? a.label.localeCompare(b.label) : 0));
   // (this browser's files, where My files is on: "My files", its status line; the same files, the same place id, so
   //  every address and open file stays as it was: this browser's storage is My files' copy, never a place of its own.
   //  Offline it stays usable (local first): only its line says offline)
   // (…its dot is green only while its files are in Cloud, or on their way there; "(empty)" is said only of what Cloud was asked for)
   const WAITS = new Set(["starting", "locked", "offline", "error", "missing", "compaction", "other-account"]);
-  const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => {
+  const places = (): TreePlace[] => inOrder().map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : comes(loc) ? "connecting" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
   tree = createFiles({
     places,
+    arrange: (place, to) => moveSection(keyOf(place), keyOf(to), inOrder().map((l) => keyOf(l.id))),
+    about: (place) => {
+      const id = place.startsWith(MACHINE) ? place.slice(MACHINE.length) : "";
+      if (id) return hostAgents && hostRecords().some((r) => r.id === id) ? { hint: "Click for this host's page", open: () => hostAgents!.panel(id) } : null;
+      return place === "browser" && myFilesView() ? { hint: "Click for how it is", open: openMyFiles } : null;
+    },
     open: (a, o) => {
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
@@ -700,6 +821,21 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       //  any other file as a place's file, shown as it is)
       if (loc.kind === "browser") void ws.stat(a.path).then((e) => !stillThere(into) ? undefined : !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab, into) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
       else asPlace(loc);
+    },
+    // (what's typed from its Enter on goes into its first cell, with the cursor)
+    writes: () => {
+      const early = earlyWords("New notebook");
+      return {
+        not: early.lost,
+        into: (a) => void (async () => {
+          const its = () => [...hosts.entries()].find(([key, h]) => { const f = fileOfHost(key); return h.nb && f?.place === a.place && f.path === a.path; })?.[1].nb;
+          for (const till = Date.now() + 20_000; !its() && Date.now() < till; ) await new Promise((r) => setTimeout(r, 30));
+          const nb = its();
+          await (nb?.drawn ?? nb?.ready);
+          const first = nb?.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+          if (first) await early.into(first, shownHost()?.nb !== nb); else early.lost();
+        })().catch(early.lost),
+      };
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a, to) => {
@@ -714,7 +850,10 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:
     //  its new place, path, title and view (read again from where it is now), what wasn't written yet with it)
+    trashing,
+    trashed: (at) => paneFileChanged(at),
     moved: (from, to) => {
+      paneFileChanged(from, to);
       movedKept(from, to);
       movedKernels(from.place, from.path, from.place === to.place ? to.path : null);
       for (const f of hooks.fileMoved) f(from, to);
@@ -739,16 +878,20 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),
-    // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
-    //  folder: as it was before, page/host-versions.ts)
+    // (this browser's files: all of them as one .zip, page/download-all.ts; a host, or a folder of one while none is
+    //  saved: its saving in Cloud, page/host-drive.ts; a file in the saved folder: as it was before, page/host-versions.ts)
     acts: (a, kind) => {
+      if (a.place === "browser") return kind !== "place" ? [] : [{ label: "Download everything…", ext: ".zip", run: () => downloadAll(ws, async () => {
+        const open = [...hosts.entries()].flatMap(([key, h]) => { const f = fileOfHost(key); return f?.place === "browser" && f.path ? [{ h, path: f.path }] : []; });
+        return (await Promise.all(open.map(async ({ h, path }) => { try { return (await (h.saved ?? h.leave)?.()) === false ? path : ""; } catch { return path; } }))).filter(Boolean);
+      }) }];
       const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && hostRecords().find((r) => r.id === id);
       if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
       if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
     },
     // (the file shown beside the chat: its row highlighted)
-    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    shown: () => fileOf(fileBehind() ? undefined : paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
     //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
     ...(space3dHere() ? {
@@ -766,6 +909,12 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
+  // (…and as one is tried, or that ends: its line says so. Drawn only where a line is another then: one that's off is
+  //  tried again and again)
+  const lines = () => locations().map(comes).join();
+  let said = lines();
+  onTried.add(() => { if (said !== (said = lines())) tree?.redraw(); });
+  onSideOrder(() => tree?.redraw());
   onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
   onMyFiles(() => { tree?.redraw(); myFilesNotice(); });
@@ -789,7 +938,7 @@ function myFilesNotice() {
   // (drawn again only when what it says changes: a button being reached with the keyboard keeps its focus)
   let notNowKey = "";
   try { notNowKey = sessionStorage.getItem(NOT_NOW) ?? ""; } catch {}
-  const key = J([v?.state, v?.held, myFilesKeys()?.key, !!m, notNowKey]);
+  const key = J([v?.state, v?.held, v?.brought, myFilesKeys()?.key, !!m, notNowKey]);
   if (key === noticeKey) return;
   noticeKey = key;
   const el = (tag: string, props: Record<string, unknown>): HTMLElement => Object.assign(document.createElement(tag), props);
@@ -803,6 +952,27 @@ function myFilesNotice() {
   const keys = m && myFilesKeys();
   if (keys) {
     box.replaceChildren(el("span", { textContent: keys.text }), acts(...keys.acts.map((a) => { const b = button(a.label, a.title, a.primary); b.onclick = a.run; return b; })));
+    tree.notice(box);
+    return;
+  }
+  // (made here before the account came in, and its own now: said till the person has seen it, with the way back)
+  if (v && m && v.brought) {
+    const { n, into, chats } = v.brought, who = accountEmail();
+    const keep = button("OK", `${n === 1 ? "It stays" : "They stay"} in My files`, true);
+    const undo = button("Undo", `Only in this browser again; what is in Cloud goes to Trash there`);
+    const run = (f: () => Promise<unknown>) => async () => {
+      noticeBusy = true;
+      keep.disabled = undo.disabled = true;
+      try { await f(); } catch (e) { treeToast(`Not done: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was lost; try again.`, { ms: 8000 }); }
+      finally { noticeBusy = false; noticeKey = ""; myFilesNotice(); }
+    };
+    keep.onclick = run(() => m.keepBrought());
+    undo.onclick = run(async () => {
+      const back = await m.undoBrought();
+      try { sessionStorage.setItem(NOT_NOW, String((v.held ?? 0) + back)); } catch {}
+      treeToast(`${back} file${back === 1 ? " is" : "s are"} only in this browser again.`, { ms: 8000 });
+    });
+    box.replaceChildren(el("span", { textContent: `${n} file${n === 1 ? "" : "s"} you made here before signing in ${n === 1 ? "is" : "are"} in ${who ? `${who}'s` : "your"} My files now${into ? `, in the folder “${into}”${chats ? ` (${chats} in Agents, where your chats have ${chats === 1 ? "it" : "them"})` : ""}` : ""}, so ${n === 1 ? "it goes" : "they go"} with your account.` }), acts(keep, undo));
     tree.notice(box);
     return;
   }

@@ -262,6 +262,36 @@ for bad in (float("nan"), 0, -5, True, "\${{ vars.T }}", "\${{ 'abc' }}"):
         res.append("refused")
 print(json.dumps(res))`);
   ok(to.stdout.trim() === '[20.0, 20.0, "refused", "refused", "refused", "refused", "refused", "refused"]', `a falsy timeout falls through to the second, and a timeout that isn't a positive number is refused (${to.stdout.trim()})`);
+  // (a matrix by the long tier's choice, as web-runner-sync's parts: a list or refused, never another context's guess)
+  const lc = py(`res = []
+for long in (False, True):
+    cl.LONG = long
+    res.append(cl.values_of("\${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2]' || '[1]') }}"))
+for bad in ("\${{ fromJSON(vars.T == 'x' && '[1, 2]' || '[1]') }}", "\${{ fromJSON('[]') }}", "\${{ fromJSON('3') }}", "\${{ needs.changes.outputs.long }}", "x"):
+    try:
+        cl.values_of(bad); res.append("accepted")
+    except cl.Unsupported:
+        res.append("refused")
+print(json.dumps(res))`);
+  ok(lc.stdout.trim() === '[[1], [1, 2], "refused", "refused", "refused", "refused", "refused"]', `a matrix by the long tier's choice is read as GitHub reads it, and nothing else is guessed (${lc.stdout.trim()}${lc.stderr.split("\n").slice(-2).join(" ")})`);
+  // (what GitHub alone knows is refused in both tiers, in words: app-mobile-selftest.yml's matrix by the event would
+  //  otherwise lose a part and end green, and a commit's name isn't known here)
+  const evt = py(`res = []
+for long in (False, True):
+    cl.LONG = long
+    for bad in ("\${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[\\"image\\", \\"current\\"]' || '[\\"image\\"]') }}",
+                "\${{ fromJSON(format('[\\"{0}\\"]', github.sha)) }}", "\${{ fromJSON(format('[{0}]', 1)) }}", "\${{ fromJSON(github.sha) }}",
+                "\${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2]' || github.event_name == 'push' && '[1]' || '[3]') }}"):
+        try:
+            cl.values_of(bad); res.append("accepted")
+        except cl.Unsupported as e:
+            res.append("refused" if "a matrix value that isn't" in str(e) and bad in str(e) else str(e))
+    try:
+        cl.job_timeout({"timeout-minutes": "\${{ github.event_name == 'schedule' && 60 || 20 }}"}); res.append("accepted")
+    except cl.Unsupported:
+        res.append("refused")
+print(json.dumps(res))`);
+  ok(evt.stdout.trim() === JSON.stringify(Array(12).fill("refused")).replaceAll(",", ", "), `a matrix or timeout by the event, the commit or format() is refused in words (${evt.stdout.trim()}${evt.stderr.split("\n").slice(-2).join(" ")})`);
   const inc = py(`res = []
 for v in ([], {}, None, [1], [{"a": 1}]):
     cl.values_of = lambda _v, v=v: v

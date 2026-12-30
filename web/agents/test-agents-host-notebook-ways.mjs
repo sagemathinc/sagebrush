@@ -6,7 +6,7 @@
 // pressed; one kernel has them all, and nothing is said about it.
 //   pnpm run build && SAGEBRUSH_AGENTS=1 bun web/build.ts && node scripts/build-cli.mjs
 //   CHROME=google-chrome bun web/agents/test-agents-host-notebook-ways.mjs
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,11 +50,20 @@ await hostPage("host-notebook-ways page", { ms: 100 }, async (K) => {
   const run = (k) => press(`${cell(k)}.querySelector('.runb')`), file = (f) => { try { return readFileSync(join(proj, f), "utf8"); } catch { return ""; } };
   const whole = (n) => Array.from({ length: 60 }, (_, i) => `${"abc"[n]}${i};`).join("");
 
+  // (one with a formula and a picture-less Markdown cell, whose drawing touches the notebook as it opens)
+  const at = join(proj, "still.ipynb"), first = JSON.stringify({ cells: Array.from({ length: 60 }, (_, i) => (i % 2 ? { cell_type: "code", id: `c${i}`, metadata: {}, source: `x${i} = ${i}`, execution_count: 200 - i, outputs: [{ output_type: "stream", name: "stdout", text: `${i}\n` }] } : { cell_type: "markdown", id: `m${i}`, metadata: {}, source: `# Part ${i}\n\n$x^{${i}}$ and \`\`x\`\`` })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
+  writeFileSync(at, first); const made = statSync(at);
+
   near.hold(true);
   const paired = await K.pair(H);
   await until(`!!${row("proj")}`, 15000);
   await press(row("proj"));
   await until(`!!${row("run.ipynb")}`, 10000);
+  await until(`!!${row("still.ipynb")}`, 10000);
+  await ev(`(window.__said = [], window.__watchSaved = new MutationObserver(() => { for (const e of document.querySelectorAll("#artifacts *")) if (!e.children.length && /^(Saving|Saved)/.test(e.textContent) && window.__said.at(-1) !== e.textContent) window.__said.push(e.textContent); }), window.__watchSaved.observe(document.body, { subtree: true, childList: true, characterData: true }), true)`);
+  await press(row("still.ipynb")); await until(`${nb}?.querySelectorAll(".cell").length >= 60`, 15000); await sleep(3000);
+  const words = await ev(`(window.__watchSaved.disconnect(), window.__said)`), kept = statSync(at);
+  ok("NW-still", words.some((t) => t.startsWith("Saved")) && !words.some((t) => t.startsWith("Saving")) && readFileSync(at, "utf8") === first && kept.mtimeMs === made.mtimeMs && kept.ino === made.ino, "a notebook only opened says Saved all along, and its file isn't written", words);
   await press(row("run.ipynb"));
   await until(`!!${nb} && !!${cell("first")}`);
   await run("first");

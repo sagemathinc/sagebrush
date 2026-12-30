@@ -55,6 +55,8 @@ def _kind(B):
         return "algebraic"
     if _s._number_field(B):
         return "nf"
+    if _s._over_number_field(B):
+        return "tower"
     if _s._is_padic(B):
         return "padic"
     if _s._finite(B):
@@ -71,12 +73,12 @@ def _missing(A, B):
 def _embedded_real(K):
     """Whether the generator of the number field K is embedded as a real number; None when K has no
     embedding."""
-    n = getattr(K, "_cyclotomic_order", None)
-    if n is not None:
-        return n <= 2
     e = getattr(K, "_emb", None)
     if not e:
         return None
+    n = getattr(K, "_cyclotomic_order", None)
+    if n is not None:
+        return n <= 2
     # (the text of the image can be another field's generator, named I or i)
     return "I" not in str(e) if K._embedding_key is None else K._real_embedding()
 
@@ -97,6 +99,9 @@ def _embedding_ring(A, B):
     sa = _s._sa()
     if _kind(A) == "inexact" or _kind(B) == "nf":
         A, B = B, A
+    if _kind(A) == "nf" and _kind(B) == "inexact":
+        from _sage_nf_numeric import meeting_field
+        return meeting_field(A, B)
     real = _embedded_real(A) if _kind(A) == "nf" else A is sa.AA
     if real is None:
         return None
@@ -117,10 +122,7 @@ def _quadratic(K):
     d = lcm(*[int(t.denominator) for t in K._uf])
     c, b, a = (int(t * d) for t in K._uf)
     D = b * b - 4 * a * c
-    if _order(K):
-        e = 1  # (exp(2 pi i/n))
-    else:
-        e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
+    e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
     return a, b, D, e
 
 
@@ -137,15 +139,20 @@ def _generator_image(A, T):
         sage: M.<v> = NumberField(x^4 - 2, embedding=CC(0, 1)); M(a), M.coerce(a)
         (-v^2, -v^2)
     """
+    if A._into_field is not None:
+        from _sage_nf_more import _changed
+        return _changed(A.gen(), T)
     if _embedded_real(A) is None or _embedded_real(T) is None or T._n % A._n:
         return None
     m, n = _order(A), _order(T)
+    if m in (1, 2) and not n:
+        return T(A.gen()._rational_())
     if n:
         # (zeta_w, w = 2n for odd n, is -zeta_n^((n+1)/2))
         w = n if n % 2 == 0 else 2 * n
-        zeta = lambda k: (T.gen() if w == n else -T.gen() ** ((n + 1) // 2)) ** (w // k)
         if m:
-            return zeta(m) if w % m == 0 else None
+            from _sage_nf import _cyclo_maps
+            return T(A.gen()) if _cyclo_maps(A, T) else None
     if not m and not n and A._uf == T._uf and A._n > 2 and A._chosen_root() == T._chosen_root():
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)
@@ -164,8 +171,12 @@ def _generator_image(A, T):
         d = int(A.discriminant())
         if w % d:
             return None
-        z = zeta(abs(d))
-        root = sum((T(int(_s._sa().kronecker(d, k))) * z ** k for k in range(abs(d))), T(0)) * isqrt(D // d)
+        from _sage_nf import _cyclo_power
+        from _sage_nf_more import _cyclo_fold
+        m = w // abs(d)
+        step, sign = (m, 1) if w == n else (m * (n + 1) // 2, (-1) ** m)
+        step = step * pow(_cyclo_power(T), -1, n) % n
+        root = T._from_model(_cyclo_fold([(k * step % n, int(_s._sa().kronecker(d, k)) * sign ** k) for k in range(abs(d))], n)) * isqrt(D // d)
     return (root * e - b) / (2 * a)
 
 
@@ -212,6 +223,39 @@ def _number_fields(A, B):
     return B if _generator_image(A, B) is not None else None
 
 
+def _tower_field(A, B):
+    """The one of the coefficient rings A and B that contains the other, where one is a relative number field: it
+    contains QQ, the fields below it, and what coerces into them.  Else None.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ, 'x'); K.<a> = QuadraticField(2); T.<b> = K.extension(x^2 - 3); L.<c> = T.extension(x^2 - 5)
+        sage: t = QQ[['t']].gen(); s = K[['t']].gen(); u = QuadraticField(8, 'u').gen()
+        sage: c + t, (b/s + a).parent(), c*(b + T[['t']].gen()), u + (b + s)
+        (c + t, Laurent Series Ring in t over Number Field in b with defining polynomial x^2 - 3 over its base field, b*c + c*t, b + 2*a + t)
+        sage: try: b + u.parent()[['t']].gen()  # (into K only, and no field over both is made)
+        ....: except TypeError: print("TypeError")
+        TypeError
+    """
+    for S, T in ((A, B), (B, A)):
+        if _kind(T) == "tower" and (_kind(S) == "rational" or _kind(S) in ("nf", "tower") and T.has_coerce_map_from(S)):
+            return T
+    return None
+
+
+def beside_tower(R, P):
+    """False where one of R and P is a relative field, or polynomials over one, that takes no series of the other: as
+    Sage, a number of T extends the coefficients of series only from QQ and the fields below T, not from another field
+    that is embedded there, and from none if a field above T's absolute base has a root chosen by embedding=."""
+    for R, P in ((R, P), (P, R)):
+        F, K = _bottom(R), _bottom(P)
+        if _kind(K) == "tower" and F is not K and _s._series_base(R) and not _s._series_base(P):
+            from _sage_nf_relative import _below, _placed
+            if not _below(F, K) and (_placed(K) or _kind(F) == "nf" and not _below(K, F)):
+                return False
+    return True
+
+
 def embeds(T):
     """Whether converter() has the rule for elements of number fields in T."""
     return _kind(T) in ("nf", "algebraic", "inexact")
@@ -219,12 +263,20 @@ def embeds(T):
 
 def converter(A, T):
     """The coercion of the coefficient ring A into T, a function.  For a number field A: rational
-    elements, and all of them into a number field containing A (_generator_image); a
+    elements, all of them into a number field containing A (_generator_image) and into a rounded field
+    that is the common one of A's and its numbers (meeting_field), and those of QQ(i) into QQbar; a
     NotImplementedError for the others (their values under the embedding)."""
     if T is A or not _s._number_field(A) or not embeds(T):
         return T
-    image = None
-    if _s._number_field(T):
+    if _kind(T) == "inexact":
+        from _sage_nf_numeric import meeting_field
+        if meeting_field(A, T) is T:
+            return T  # (T takes A's elements by their embedding and rounds them)
+    image, sign = None, None
+    if not _s._number_field(T):
+        q = _quadratic(A)
+        sign = q[3] if q is not None and q[:3] == (1, 0, -4) else None  # (the generator is i or -i: QQbar, and complex fields not decided above, have a + b*i)
+    else:
         try:
             image = _generator_image(A, T)
         except NotImplementedError:
@@ -240,6 +292,11 @@ def converter(A, T):
             for t in reversed(c.list()):
                 s = s * image + T(t)
             return s
+        if sign is not None and type(T).__name__ not in _REAL and T is not _s._sa().AA:
+            a, b = c.list()
+            if T is _s._sa().QQbar:
+                return T(a) + T(b * sign) * T.gen()
+            return T(a, b * sign)
         if _s._number_field(T):
             try:
                 return T(c)
@@ -311,6 +368,8 @@ def common_ring(A, B):
     a, b = _kind(A), _kind(B)
     if a is None or b is None:
         raise Undecided
+    if "tower" in (a, b):
+        return _tower_field(A, B)
     if "padic" in (a, b):
         return _padic_ring(A, B) if a == "padic" else _padic_ring(B, A)
     if "finite" in (a, b):
@@ -520,6 +579,8 @@ def target(R, o):
     B, P = R._base, _r._parent(o)
     if P is None:
         raise Undecided
+    if not beside_tower(R, P):
+        return None
     symbols = _bottom(P) is _s._sa().SR
     if symbols and _bottom(B) is not _s._sa().SR and not _s._series_base(P):
         return None  # (a symbolic expression, 3 too, is no element beside other coefficients, as Sage)
@@ -616,6 +677,66 @@ def beside_quotient(B, P):
         return True
 
 
+def beside_padic_extension(f, o, op):
+    """The series f, over an extension of Zp or Qp or over series over one, and the fraction o of polynomials, for the
+    operation op: f and o in the ring of Laurent series over the fraction field of the coefficients, where the series of
+    o ends at the default precision.  None, for no common ring, when o has a variable that f has not, or a pole at 0, or
+    other numbers than ZZ and QQ.
+
+    A fraction in the variable of f's coefficients is a coefficient, and to divide by it is to multiply by 1/o.
+
+    rewritten from public sources: printed answers of Sage 10.10.
+
+    EXAMPLES::
+
+        sage: Z = Zq(9, 2, names='t'); z = PowerSeriesRing(Z, 'z', default_prec=2).gen(); x = QQ['z'].gen(); z*(1/(1 + x))
+        (1 + O(3^2))*z + (2 + 2*3 + O(3^2))*z^2 + O(z^3)
+        sage: (1/(1 + x) - z).parent()
+        Laurent Series Ring in z over 3-adic Unramified Extension Field in t defined by x^2 + 2*x + 2
+        sage: y = PowerSeriesRing(PowerSeriesRing(Z, 'z'), 'y').gen(); (y/(1/(1 + x)))[1]
+        (1 + O(3^2)) + (1 + O(3^2))*z
+        sage: for h in (1/x, 1/(1 + QQ['w'].gen()), 1/(1 + GF(3)['z'].gen())):
+        ....:     try: z + h
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+    """
+    W, R, B = o.parent().ring(), f._R, f._R._base
+    if _kind(W.base_ring()) in ("finite", "nf", "algebraic", "inexact") or not set(_s._names(W)) <= _s._variables(R):
+        return None
+
+    def field(B):
+        if not _s._series_base(B):
+            return B.fraction_field()
+        return _s.LaurentSeriesRing(field(B._base), B._name, B._dp, sparse=B._sparse)
+
+    layered = _s._series_base(B)
+    inner = layered and _s._names(W) == (B._name,) != (R._name,)
+    if (_kind(W.base_ring()) != "rational" or not (inner or _s._names(W) == (R._name,))
+            or _bottom(B) is not (B._base if layered else B)):
+        raise _missing(R, o.parent())
+    if inner and op == "/" and o != 0:
+        o = 1 / o
+    if not o.denominator()[0]:
+        return None
+    if inner:
+        g = f._over(field(B))
+        c = _s.Series(g._R, 0, [g._R._base(o)], None)
+        return g, c.inverse() if op == "/" and o == 0 else c
+    F = field(B)
+    if R._laurent and layered and not B._laurent:
+        return None
+    g = f._over(F, laurent=True)
+    if op == "/" and o != 0:
+        # (over an unramified extension the inverse of the series of o, as Sage's: its coefficients are known to
+        # fewer digits than those of 1/o)
+        c = g._R(o).inverse() if type(F).__name__ == "UnramifiedExtensionField" else g._R(1 / o)  # (a coefficient that is 0 is known to be 0, which it is not in the inverse of a series)
+        # (1/(c*z^n) is exact, as Sage's; 1 + z is the inverse of a series that ends)
+        return g, c if sum(not _s._is_zero(a) for a in c._c) == 1 and c._prec is None else c.add_bigoh(c._v + R._dp)
+    return g, g._R(o)
+
+
 def interval_base(B, P, op):
     """The ring of coefficients where series over B meet the field P of real intervals: P for coefficients in ZZ
     and QQ; for real and complex floating-point numbers, which have no map into P, P in the product or quotient
@@ -709,6 +830,8 @@ def argument_base(f, x):
     if _s._is_padic(B) and _s._is_padic(C) and B.prime() == C.prime():
         # (Zp's series in one over Qp; the argument's precision cap stays when they are both of a kind)
         return C if C._field or not B._field else C.fraction_field()
+    if f._R._unramified and (C is _s._sa().ZZ or C is _s._sa().QQ):
+        return _s._over_numbers(B, C)
     try:
         T = common_ring(C, B)
     except Undecided:
@@ -1314,12 +1437,37 @@ def converted(x, R, prec):
         ....: except TypeError: print("TypeError")
         TypeError
 
+    A Laurent series that is cut off is a power series over the same coefficients in the same variable alone::
+
+        sage: z = LaurentSeriesRing(QQ, 'z').gen(); f = 1 + z + O(z^3); QQ[['z']](f), QQ[['z']](f, prec=2)
+        (1 + z + O(z^3), 1 + z + O(z^2))
+        sage: for S, g in ((QQ[['z']], 1/z + O(z^3)), (ZZ[['z']], f), (QQ[['w']], f)):
+        ....:     try: S(g)
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+        TypeError
+        sage: QQ[['w']](O(z^3)), QQ[['w']](O(z^3), prec=2)
+        (0, O(w^2))
+
     A fraction of polynomials in several variables is expanded to the precision asked for::
 
         sage: a, b = QQ['x,y'].gens(); PowerSeriesRing(Frac(QQ['y']), 'x', default_prec=2)(1/(1 - a*b), prec=4)
         1 + y*x + y^2*x^2 + y^3*x^3 + O(x^4)
         sage: 1/PowerSeriesRing(Zmod(6)['z'], 'y').gen()
         y^-1
+
+    For coefficients that are series, their rings have the same default precision; prec is not negative::
+
+        sage: B, D = (PowerSeriesRing(QQ, 'x', default_prec=n) for n in (5, 8)); z = LaurentSeriesRing(B, 'z').gen()
+        sage: PowerSeriesRing(B, 'z')(1 + z + O(z^3))
+        1 + z + O(z^3)
+        sage: try: PowerSeriesRing(D, 'z')(1 + z + O(z^3))
+        ....: except TypeError: print("TypeError")
+        TypeError
+        sage: try: QQ[['z']](f, prec=-1)
+        ....: except ValueError: print("ValueError")
+        ValueError
     """
     if _s._symbolic_base(R._base):
         r = _series_of_symbols(x, R) if type(x) is _s.Series else _polynomial_over_symbols(x, R)
@@ -1340,6 +1488,18 @@ def converted(x, R, prec):
     P, B = x._R, R._base
     if P is B:
         return None
+    if P._laurent and not R._laurent and x._prec is not None:
+        if prec is not None and prec < 0:
+            raise ValueError("the precision of a power series is not negative: %s" % (prec,))
+        if (P._name, P._dp, P._sparse) == (R._name, R._dp, R._sparse) and P._base == B:
+            # (the same coefficients, variable and default precision: the power series that it is, if it is one)
+            if (x._v if x._c else x._prec) < 0:
+                raise TypeError("%s is not a power series" % (x,))
+            return _s.Series(R, x._v, x._c, x._prec if prec is None else _s._minp(x._prec, prec), x._unsaid)
+        if not any(map(_s._series_base, _under(B))) or P._name == R._name and _s._same_ring(P._base, B):
+            if not x._c:
+                return _s.Series(R, 0, [], prec, x._unsaid)  # (as Sage: O(z^n) alone is the constant 0 there)
+            raise TypeError("unable to convert %s to an element of %r" % (x, R))
     if not is_number_ring(P._base):
         # (series in y over k[x] are constants where the coefficients hold k[x][y])
         if P._laurent or not _s._poly_base(P._base) or _s._series_base(B) or P._name in _s._names(P._base):
@@ -1359,7 +1519,7 @@ def converted(x, R, prec):
         if any(_s._series_base(T) and T._laurent for T in _under(B)):
             c = R._attempt(x)
         elif x._v >= 0 and _holds_series(B, W):
-            c = B(_s.Series(W, x._v, x._c, x._prec))  # (a power series, that B has)
+            c = B(_s.Series(W, x._v, x._c, x._prec, x._unsaid))  # (a power series, that B has)
         elif x._v >= 0 and x._prec is None and type(B).__name__ != "PolynomialRing_" and not _s._series_base(B) and holds_polynomials(B, [P._name], P._base):
             c = B(_s._sa().PolynomialRing(P._base, P._name)([0] * x._v + list(x._c)))
         if c is not None:
@@ -1376,7 +1536,7 @@ def converted(x, R, prec):
         if holds_polynomials(B, [P._name], P._base):
             r = _s.Series(R, 0, [B(_s._sa().PolynomialRing(P._base, P._name)([0] * x._v + list(x._c)))], x._prec)
         else:
-            r = _s.Series(R, x._v, [R._coefficient(c) for c in x._c], x._prec)
+            r = _with_unsaid(_s.Series(R, x._v, [R._coefficient(c) for c in x._c], x._prec), x)
     elif R._laurent:
         # (x^n*u, u with a constant term: z^n*S(u), u as the power series that it is; its O(x^k) is one of R,
         # but where u is an element of the coefficient ring)
@@ -1384,9 +1544,33 @@ def converted(x, R, prec):
         own = _s._same_ring(u._R, B) and u._R._dp == B._dp
         e = R._element(u if own else _s.Series(u._R, 0, u._c, None), None)
         r = _s.Series(R, e._v + x._v, e._c, None if own or x._prec is None else x._prec)
+        r = r if own else _with_unsaid(r, x)
     elif x._prec is not None and not any(_s._series_base(T) for T in _under(B)):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     return r if r is None or prec is None else r.add_bigoh(prec)
+
+
+def _with_unsaid(r, x):
+    """r, the series x as it is written in another ring, with the coefficients O(p^n) that x does not write; the first
+    that the other ring doesn't have cuts r off.
+
+    EXAMPLES::
+
+        sage: z = PowerSeriesRing(Zq(9, 4, names='a'), 'z').gen(); f = z^2 - z^2 + O(z^5)
+        sage: PowerSeriesRing(Zq(9, 4, names='a').fraction_field(), 'z')(f)[2], PowerSeriesRing(Qp(3, 4), 'z')(f)  # sagebrush only
+        (O(3^4), O(z^5))
+        sage: f = 1 + z - 1 + z^2 - z^2 + O(z^4); g = LaurentSeriesRing(Qq(9, 4, names='a'), 'z')(f); g[0], g[2]  # sagebrush only
+        (O(3^4), O(3^4))
+    """
+    if not x._unsaid:
+        return r
+    R, unsaid = r._R, dict(r._unsaid or {})
+    for e, c in sorted(x._unsaid.items()):
+        try:
+            unsaid[e] = R._coefficient(c)
+        except (TypeError, ValueError):
+            return r.add_bigoh(e)
+    return _s.Series(R, r._v, r._c, r._prec, unsaid) if R._unramified else r
 
 
 def polynomial_over_series(x, R):
@@ -1483,7 +1667,7 @@ def refuse_pole(x, R):
 def _unit_part(x):
     """The power series u with x = t^n*u, n the valuation of the Laurent series x in t."""
     P = x._R
-    return _s.Series(_s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse), 0, x._c, None if x._prec is None else x._prec - x._v)
+    return _s.Series(_s.PowerSeriesRing(P._base, P._name, P._dp, sparse=P._sparse), 0, x._c, None if x._prec is None else x._prec - x._v, x._unsaid and {e - x._v: c for e, c in x._unsaid.items()})
 
 
 def _polynomial_over_symbols(x, R):
@@ -1681,17 +1865,18 @@ def same_by_names(x, y):
 
 def rests_on_rounding(x, y):
     """Whether x == y, by the names of the variables, would compare the rounded image of an irrational element of
-    an embedded number field with a rounded number: that is left open here, a NotImplementedError.  (In AA and
-    QQbar the images are exact.)
+    an embedded number field with a rounded number: that is left open, a NotImplementedError, where the element
+    has no image among those numbers.  (In AA and QQbar the images are exact.)
 
     EXAMPLES::
 
         sage: K = QuadraticField(2, 's'); a = K.gen()*PowerSeriesRing(K, 'x').gen()
         sage: a == AA(sqrt(2))*PowerSeriesRing(AA, 'x').gen(), a == PowerSeriesRing(RR, 'x').gen()^2
         (True, False)
-        sage: try: a == RR(sqrt(2))*PowerSeriesRing(RR, 'x').gen()
-        ....: except NotImplementedError: print("open")
-        open
+        sage: a == RR(sqrt(2))*PowerSeriesRing(RR, 'x').gen()  # sagebrush only
+        True
+
+    (There the field's numbers have images in RR.  Sage says False: its image of s is a neighbor of the nearest double.)
     """
     P, Q = (_s._inexact_parent(o) or _s._parents.parent_of(o) for o in (x, y))
     A, B = (_under(R)[-1] for R in (P, Q))

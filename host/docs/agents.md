@@ -15,7 +15,8 @@ as the page sees them, the MCP tools and the subscription pool come in the next 
 3. **One on the PATH**, if `--version` says it is at least the oldest the host works with (Claude Code 2.1.354, the
    first that knows Opus 5.6 and Sonnet 5.6 and asks for their whole output budget; Codex 0.170.0).
 4. **Otherwise none yet.** The host never runs a program it didn't find this way (an older one on the PATH is left
-   alone): a turn then ends saying so, and the pinned version (`src/agents/pins.json`) is installed on first use:
+   alone): a turn then ends saying so, and the pinned version (`src/agents/pins.json`) is installed once the person has said yes
+   to it ([chats.md](chats.md): never because of a message alone):
    - it is the platform's npm package, fetched from the registry with no npm needed;
    - the pin's `size` is the tarball's exact size in bytes: a download a byte bigger is refused as it arrives, and
      one that ends short is refused too (`unpacked` beside it is the package's size once unpacked, for information);
@@ -69,6 +70,12 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 **What a turn used:** each turn's record in the chat's log is its last `turn_usage` event (a long turn logs one a
 minute, so a host killed outright loses little of it; the last one counts, never their sum). Beside the turn's whole
 (`usage`) it has:
+- `subscription` when the program had multiple sign-ins at selection time. Its `id` names the chosen sign-in.
+  An optional random `identity` lets a paired browser ask this host for the display text known then via
+  `accounts.who`. The host keeps that text privately in accounts.json: past a sign-out, until the last sign-in
+  that had it is removed. It never goes into the chat log. Older turns have no selection to show.
+  Which sign-in a conversation is on is kept in chat-accounts.json, so after a restart of the host it goes on with
+  the same one.
 - `models`: per model, and per who used it (`by: "subagent"` for a subagent, `from` for an open model's provider): the
   model, its thinking level, tokens (new input, cache read, cache write and how much of that is kept for an hour, output,
   thinking where it's told apart), web searches, `cost_usd` where the program or provider reports it, and `big`: the part of
@@ -94,6 +101,8 @@ the days and the conversations of a stretch of time, `usage.rows` every row of i
 price is known of.
 
 `turn_info` says the model and thinking level a turn runs on, as the program itself says, and again when it moves.
+An open model's also says which of the host's models it is (`of`, its id there): two endpoints may serve one of the same
+name, and another key is offered only for the one that refused.
 
 **Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole
 message replaces them as revision 2 of the same id, so nothing is shown twice.
@@ -127,7 +136,17 @@ line from the host that says who it was, once; never before a command. The perso
 ended or dropped, and counts for its turn also when that was cut off, or over, just before; never for a later turn. It
 stands until they write again: it's said with every message from another agent, and every wake, before that. A turn
 with no end in the log is one the host was killed in: the host never says that the person didn't press Stop, only that
-it had received none. Another agent's message, a watch and a schedule never end a running turn: they wait for its end.
+it had received none. Another agent's message, a watch and a schedule never end a running turn: the message goes into it,
+the others wait for its end.
+
+**Another agent's message** goes into the turn its recipient runs, at once: its agent has it at its next step (Claude
+Code, Codex, open models), quoted as ever and said to be that agent's, not the person's words. It's written down as on its
+way before it's given. Several can be on their way, in the order they were sent, up to 56,000 characters; the rest wait,
+and go in as those are read. None goes in while the agent waits for the person's permission, or before the turn takes
+words: they go in once it does. What still waits as the turn ends begins the next. A turn that ends before its agent is
+known to have read one marks it `unread` and gives it to the next, which says that it may have come already. After a host that stopped, or was killed,
+meanwhile, its next start looks in the agent's own record whether it has it ([chats.md](chats.md)). The person's Stop drops
+what the agent hasn't read, as it drops what waits. It's the same for one from another host.
 
 **Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
 itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
@@ -213,7 +232,7 @@ left in its place.
 
 Codex is told about the host's MCP server with `-c` overrides, which are on its argv, so they carry no secret:
 - the overrides name the server's program and list the variables it inherits **by name only**
-  (`mcp_servers.sagebrush.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
+  (`mcp_servers.sagebrush_host.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
 - the values are in Codex's own environment (the driver's `env` option), which other users can't read
   (`/proc/<pid>/environ` is the process owner's only);
 - `test/test-tools.mjs` checks that no element of Codex's argv contains the token.

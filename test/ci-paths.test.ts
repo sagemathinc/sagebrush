@@ -27,7 +27,7 @@ function classify(files: string[], labels = "", env: Record<string, string> = {}
 
 const suites = (o: Record<string, string>) => ({ node: o.node, web: o.web, modes: o.modes, engine_smoke: o.engine_smoke, docs_only: o.docs_only });
 // (the DEV deploy's gate: the web-sync shards the cloud's deploy planner requires green on a master push, its REQUIRED_JOBS)
-const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "hosted-portable", "lti", "lti-b"];
 
 // PR #46 (92fed5d2...1cdb39ce): Rust, the rebuilt engine artifacts and two
 // fixture directories; before this change it ran no node or web suite
@@ -500,14 +500,14 @@ test("the long tier: the nightly schedule and a dispatch with long set; never a 
   for (const o of longRuns) {
     assert.equal(o.long, "true");
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush", "python"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "share-dialog-2"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "hosted-portable", "share-dialog-2"]);
     assert.equal(o.slow_tests, "true");
     assert.equal(o.slow_scope, "1");
   }
   for (const o of notLong) {
     assert.equal(o.long, "false", JSON.stringify(o));
     assert.deepEqual(JSON.parse(o.mpmath_backends), ["sagebrush"]);
-    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable"]);
+    assert.deepEqual(JSON.parse(o.web_sync_shards), ["core", "core-b", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-long", "hosted-portable"]);
     assert.equal(o.slow_tests, "false");
     assert.equal(o.slow_scope, "");
   }
@@ -534,13 +534,18 @@ test("ci.yml: the long tier's jobs and steps run only where the changes job says
   const numbl = step("the Numbl corpus");
   assert.match(numbl, /if: needs\.changes\.outputs\.long == 'true'/);
   assert.match(numbl, /web-tests\.mjs run web-runner-sync\.2/);
-  const art = step("the agents chat's artifacts, without LaTeX and with its test build");
-  assert.match(art, /if: needs\.changes\.outputs\.long == 'true'/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=0 bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.3\n/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=test bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.2/);
-  // (the ordinary artifacts step: the default build and .1 only)
+  // (web-artifacts' two builds of the long tier: one in each of its parts, with its own setting and suites, and not the other's)
+  const parts = [["the agents chat's artifacts, without LaTeX", 1, "0", 3], ["the agents chat's artifacts, with LaTeX's test build", 2, "test", 2]] as const;
+  for (const [name, part, setting, suites] of parts) {
+    const art = step(name);
+    assert.match(art, new RegExp(`\\n\\s+if: needs\\.changes\\.outputs\\.long == 'true' && matrix\\.part == '${part}'\\n`), name);
+    assert.match(art, new RegExp(`SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=${setting} bun web/build\\.ts\\n\\s+node scripts/web-tests\\.mjs run web-artifacts\\.${suites}(?![0-9])`), name);
+    assert.deepEqual([[...art.matchAll(/SAGEBRUSH_LATEX_PREVIEW=/g)].length, [...art.matchAll(/web-tests\.mjs run /g)].length], [1, 1], name);
+  }
+  // (the ordinary artifacts step: the default build and .1 only, in both parts)
   const plain = step("the agents chat's artifacts");
-  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW/);
+  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW|\bif:/);
+  assert.match(plain, /web-tests\.mjs run web-artifacts\.1 --shard \$\{\{ matrix\.part \}\}\/2$/);
   assert.match(step("the documents' sync"), /web-tests\.mjs run web-runner-sync\.1(?![0-9])/);
   assert.doesNotMatch(step("the documents' sync"), /web-runner-sync\.2|web-tests\.mjs run web-runner-sync(?![.])/);
   // (the controls: long-only jobs the final gate waits for; nightly.yml is gone, so they never run twice)
@@ -1058,7 +1063,7 @@ test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test
     const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
     for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
     assert.equal(o.wasm_build, "true");
-    // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
+    // (the DEV deploy's gate: web-sync's eight hosted and LTI shards, and only those)
     assert.equal(o.deploy_gate, "true");
     assert.deepEqual(JSON.parse(o.web_sync_shards), DEPLOY_GATE_SHARDS);
     // (without it, or not "true", the same push runs the full tier)

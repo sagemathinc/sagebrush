@@ -203,6 +203,26 @@ test("scipy.linalg.lu of an integer matrix in Fortran order: P L U is the matrix
   assert.equal(run("import numpy as np\nfrom scipy.linalg import lu\nA = np.asfortranarray([[20, 3], [7, 25]])\np, l, u = lu(A)\nprint(abs(p @ l @ u - A).max().round(9))"), "0.0");
 });
 
+test("np.log1p of a small complex number keeps its digits", () => {
+  // (NumPy 2.5.1: 0.0, 1.5000001239980566e-10, 4.5099998051649104e-08; the power series gives the values here)
+  const [a, b, c] = run("import numpy as np\nfor z in (1e-20+0j, 1e-10+1e-5j, 1e-10-3e-4j): print(np.log1p(z).real)").split("\n").map(Number);
+  assert.equal(a, 1e-20);
+  assert.ok(Math.abs(b / 1.499999999825e-10 - 1) < 1e-15 && Math.abs(c / 4.5099997965995114e-8 - 1) < 1e-15);
+});
+
+test("np.log1p, np.expm1 and np.exp2 of large complex numbers: the functions' values", () => {
+  // (NumPy 2.5.1: inf, inf; inf+nanj twice; -0.378836-0.925464j. The values here: the definitions in 120 digits)
+  const v = run("import numpy as np\nz = [np.log1p(np.array([1.3e308+1.3e308j])), np.log1p(np.complex64(3e38+3e38j)), np.exp2(np.complex64(2.0**69*1j)), np.exp2(np.array([2.0**69*1j, 2.0**100*1j]))]\nfor w in z:\n  for c in np.ravel(w).tolist(): print(c.real, c.imag)").split(/\s+/).map(Number);
+  const want = [709.8051464969135, 0.7853981633974483, 88.9434194, 0.78539816, -0.37676269673098, -0.9263098133734736, -0.37676269673098, -0.9263098133734736, -0.5552362092376004, 0.8316927028364861];
+  want.forEach((w, i) => assert.ok(Math.abs(v[i] / w - 1) < (i > 1 && i < 6 ? 1e-6 : 1e-14), `${i}: ${v[i]}`));
+  assert.equal(run("import numpy as np\nprint(np.expm1(np.complex64(90)), np.expm1(np.array([800+0j])))"), "(inf+0j) [inf+0.j]");
+});
+
+test("np.einsum of a matrix in three dimensions, and in a dtype of the other byte order", () => {
+  // (NumPy 2.5.1: [[1, 4], [9, 16]] and -939524096)
+  assert.equal(run("import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.einsum('ij,jk->ijk', m, m, optimize=True).tolist())\nprint(np.einsum('i->', np.array([100, 100], np.int8), dtype='>i4'))"), "[[[1, 2], [6, 8]], [[3, 6], [12, 16]]]\n200");
+});
+
 test("NumPy functions that give a wrong value for a numpy.matrix: the ndarray's value", () => {
   const of = (e: string) => run(`import numpy as np\nm = np.matrix([[1, 2], [3, 4]])\nprint(np.asarray(${e}).tolist())`);
   assert.equal(of("np.median(m)"), "2.5"); // (NumPy 2.5.1: [[1.0, 2.0, 3.0, 4.0]])
@@ -248,6 +268,8 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     "print(float(s.jv(.5, 22.)))",
     "print(float(s.jv(80.5, 0.01)))",
     "print(float(s.roots_gegenbauer(3, 175)[1][0]))",
+    "print(float(s.roots_gegenbauer(20, -.5 + 2e-14)[1][1]))",
+    "print(float(s.roots_legendre(1000)[1][0]))",
     "from math import exp, inf",
     "from scipy.integrate import quad",
     "print(quad(lambda x: exp(-x), 1, inf, weight='cos', wvar=0)[0])",
@@ -257,11 +279,13 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     "print(d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1]).tolist())",
     "print(KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]]).tolist())",
   ].join("\n")).split("\n");
-  // [Sagebrush, SciPy 1.18.1, the exact value: gp]
+  // [Sagebrush, SciPy 1.18.1, the exact value of the double arguments: gp, mpmath]
   const near: [number, number, number][] = [
-    [-0.0015056923282148616, -0.0015056923282148668, -0.00150569232821486151],
-    [9.094633182301687e-306, 0, 9.0946331823016728989e-306],
+    [-0.0015056923282148614, -0.0015056923282148668, -0.00150569232821486151],
+    [9.094633182301688e-306, 0, 9.0946331823016881193e-306],
     [0.022441663715153954, 0.022441663715148524, 0.02244166371515393306],
+    [0.8451917739472992, 0.4225958869737275, 0.8451917739472993],
+    [7.413338416432072e-06, 7.413338282814252e-06, 7.413338416432072e-06],
     [0.3678794411714423, 1.0000000000000002, 0.36787944117144232160],
     [0.3678794411714423, 1.0000000000000002, 0.36787944117144232160],
   ];
@@ -269,10 +293,10 @@ test("SciPy: the more accurate value, and input SciPy 1.18.1 refuses", () => {
     assert.equal(Number(out[i]), ours);
     assert.ok(Math.abs(ours - exact) < Math.abs(scipy - exact));
   });
-  assert.equal(out[5], "(-0-1j) -1.0"); // SciPy: 1j -1.0
-  assert.equal(out[6], "[1.0]"); // SciPy: [0.9999999999999999]
-  assert.equal(out[7], "[[0.5]]"); // SciPy: AttributeError
-  assert.equal(out[8], "[[0], [0, 1]]"); // SciPy: ValueError
+  assert.equal(out[7], "(-0-1j) -1.0"); // SciPy: 1j -1.0
+  assert.equal(out[8], "[1.0]"); // SciPy: [0.9999999999999999]
+  assert.equal(out[9], "[[0.5]]"); // SciPy: AttributeError
+  assert.equal(out[10], "[[0], [0, 1]]"); // SciPy: ValueError
 });
 
 test("ast.unparse of a sum of 500 names (CPython 3.14 raises RecursionError at its default limit)", () => {
@@ -339,6 +363,7 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "print(np.fft.irfft(np.array([7+0j])[:0], n=4).tolist(), np.fft.irfft(np.array([9+0j])[:0], n=4).tolist())",
     "print(np.power(-0.0, 0.5), np.power([-0., -0.], [.5, .5]).tolist(), np.power([-0., -0.], .5).tolist())",
     "print(np.unique([1., 1., 0., -0.]).tolist(), np.intersect1d([1., 1., 0., -0.], ['-0.0']).tolist())",
+    "print(np.unpackbits(np.zeros(0, 'uint8'), count=8).tolist())",
     "s = pd.Series([1, 2]); g = s.groupby([0, 1]); s.loc[2] = 3",
     "print(g.sum().tolist(), g.size().tolist(), [x.tolist() for _, x in g])",
     "import matplotlib; matplotlib.use('agg'); import matplotlib.pyplot as plt",
@@ -351,6 +376,7 @@ test("NumPy, pandas and Matplotlib: answers the definition decides, or that depe
     "[0.0, 0.0, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0]", // NumPy: 1.75 four times, 2.25 four times
     "0.0 [0.0, 0.0] [-0.0, -0.0]", // NumPy: -0.0 first, then the same
     "[0.0, 1.0] []", // NumPy: [-0.0, 1.0] ['-0.0'] with AVX2, the same as here without
+    "[0, 0, 0, 0, 0, 0, 0, 0]", // NumPy: whatever was in the memory
     "[1, 2] [1, 1] [[1], [2]]", // pandas: [1, 5], then the same
     "[1.0, 0.0, 4.0, 3.0]", // Matplotlib: [0, 1, 3, 4] with AVX2 or AVX-512
   ]);
@@ -473,4 +499,42 @@ test("Matplotlib: an axis shared after a layout or a draw: automatic limits hold
     "set [[0.0, 1.0], [2.0, 3.0]] (-2.0, 7.0)",
   ];
   assert.equal(out, [...rows, ...rows, ...rows].join("\n"));
+});
+
+test("NumPy: text that is no number, and the converter of a column", () => {
+  assert.equal(run(`
+import io, numpy as np
+def r(f):
+    try:
+        return f().tolist()
+    except ValueError:
+        return "ValueError"
+def file(b):
+    with open("/tmp/deviation-%d.txt" % __import__("os").getpid(), "w+b") as f:
+        f.write(b)
+        f.seek(0)
+        a = r(lambda: np.fromfile(f, sep=","))
+    __import__("os").remove(f.name)
+    return a
+print(r(lambda: np.fromstring("1,2,\\n", sep=",")), file(b"1,2,\\n"), r(lambda: np.fromstring(" ", sep=" ")), r(lambda: np.fromstring("- 1", dtype=int, sep=" ")))
+print(r(lambda: np.fromstring("1+2", dtype=complex, sep=" ")), file(b"1e,3"), file(b"infin"))
+f = lambda s: 10*float(s)
+print(r(lambda: np.loadtxt(["1 2"], usecols=[1, 1], converters={1: f})), r(lambda: np.loadtxt(["1 2"], usecols=-1, converters={1: f})))
+print(r(lambda: np.loadtxt(["300"], dtype="u1", converters=np.float32)), r(lambda: np.loadtxt(["-1"], dtype="u1", converters=np.int16)))
+b = io.BytesIO()
+np.savetxt(b, [1, 2], fmt="%d", encoding="utf-8-sig")
+print(b.getvalue())
+`), `[1.0, 2.0] [1.0, 2.0] [] ValueError
+ValueError ValueError ValueError
+[20.0, 20.0] 20.0
+ValueError ValueError
+b'\\xef\\xbb\\xbf1\\n2\\n'`);
+});
+
+test("NumPy: the array of a part of an np.lib.Arrayterator", () => {
+  assert.equal(run(`
+import numpy as np
+a = np.lib.Arrayterator(np.arange(4), 2)[1:3]
+print(np.asarray(a), np.array(a), a.__array__(), a.shape, [int(x) for x in a.flat])
+`), "[1 2] [1 2] [1 2] (2,) [1, 2]");
 });

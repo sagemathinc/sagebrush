@@ -44,6 +44,11 @@
   "owner": "series rings",
   "reason": "a series with intervals over nested series isn't available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_series.py :: Series._lift_to :: raise NotImplementedError(\"a series in %s beside other polynomials in %s is not available in sagebrush yet\" % (R._name, R._name)) #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a series in x beside polynomials in several variables with an x among them, over rounded or algebraic numbers: not available yet; not a cap"
+ },
  "lib/_sage_series.py :: Series._over :: raise NotImplementedError(\"intervals as symbols are not available in sagebrush yet\") #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -113,6 +118,11 @@
   "owner": "Sage arithmetic",
   "reason": "Sage's type error for an exact zero series."
  },
+ "lib/_sage_series.py :: Series._value :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "an argument that isn't a number of the coefficient field (a matrix, a variable): the value is the sum of the terms instead; refuses nothing for size"
+ },
  "lib/_sage_series.py :: Series.inverse :: raise NotImplementedError(\"the fraction field of %r is not available in sagebrush yet\" % (B,)) #0": {
   "class": "coverage",
   "owner": "series rings",
@@ -127,6 +137,21 @@
   "class": "coverage",
   "owner": "series rings",
   "reason": "Sage's extension by a square root, or the list of roots of a Laurent series: not available yet (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_series.py :: SeriesRing_.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "no value of I in the coefficients: not a member; refuses nothing for size"
+ },
+ "lib/_sage_series.py :: SeriesRing_._element :: except (ArithmeticError, ValueError, NotImplementedError) as e: #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a fraction whose numerator or denominator can't be divided as series over rounded polynomials: refused as Sage's TypeError, no answer is cut"
+ },
+ "lib/_sage_series.py :: SeriesRing_._element :: if type(n).__name__ not in (\"MPolynomial\", \"_SeriesPolynomial\") and type(e) is not ArithmeticError and not (isinstance(e, NotImplementedError) and _rounded_polynomials(self._base)): #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "passes every other refusal on as it is; a choice of the error's type, no limit"
  },
  "lib/_sage_series.py :: _admit_slots :: if need > limit: #0": {
   "class": "2",
@@ -168,6 +193,11 @@
   "owner": "series rings",
   "reason": "an interval, or a rounded image beside a rounded number: the refusal of the comparison goes on instead of a guessed False; not a cap"
  },
+ "lib/_sage_series.py :: _beside_vector.g :: except (TypeError, ValueError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "power series",
+  "reason": "a polynomial that can't be converted into the coefficients is taken by the rules for the common ring; no answer is cut"
+ },
  "lib/_sage_series.py :: _beside_vector.g :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "series rings",
@@ -192,6 +222,11 @@
   "class": "none",
   "owner": "series rings",
   "reason": "where a value or a ring isn't available, the comparison goes on another way; refuses nothing for size"
+  },
+ "lib/_sage_series.py :: _extension_base :: raise TypeError(\"unsupported operand parent(s): '%r' and '%r'\" % (B, L)) #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "a TypeError for operands whose parents have no common one, as in Sage: refuses no size"
  },
  "lib/_sage_series.py :: _first_counted :: raise NotImplementedError(\"LaurentSeriesRing with a count of 0 is not available in sagebrush yet\") #0": {
   "class": "coverage",

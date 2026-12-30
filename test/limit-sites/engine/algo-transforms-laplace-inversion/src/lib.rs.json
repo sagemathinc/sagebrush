@@ -1,0 +1,22 @@
+{
+ "engine/algo-transforms-laplace-inversion/src/lib.rs ::  :: pub use auto::{final_value, initial_value, invert, invert_real_axis, Limit}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/lib.rs :: fmt :: \"times[{index}] is 0: the inversion formulas need t > 0; f(0+) is the limit of s F(s) for s -> infinity (initial value theorem), see initial_value\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/lib.rs :: fmt :: Error::TooLarge(what) => write!(f, \"too large: {what}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/lib.rs :: validate :: let right = self.singularities.iter().map(|p| p.re).fold(f64::NEG_INFINITY, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

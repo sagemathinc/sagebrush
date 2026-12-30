@@ -912,12 +912,29 @@ def _real_matrix(v, what):
     return np.array(a, dtype=float)
 
 
+def _nonneg(C, d, tolx, maxiter):
+    """lib/_matlab_nnls.py's answer; for a problem too large for its exact arithmetic the compiled kernel's
+    (lib/_packs/bounded_nnls_bvls.py), the minimum to rounding whatever tolx is, unless rounding hides whether it is one"""
+    import _matlab_nnls
+    m, n = C.shape
+    if maxiter is None and (tolx is None or 0 < tolx < _math.inf) and d.size == m and m * n * (n + 3) // 2 > _matlab_nnls.EXACT_WORK:
+        try:
+            from _packs import bounded_nnls_bvls as _bounded
+            r = _bounded.lsqnonneg(C, d)
+        except (ImportError, MemoryError, RuntimeError, ValueError):
+            r = None  # (no kernel here, no room for it, or numbers too far apart for it)
+        if r is not None:
+            return r
+    return _matlab_nnls.nonneg(C, d, tolx, maxiter)
+
+
 @_bi("lsqnonneg")
 def lsqnonneg_(nargout, *args):
     """lsqnonneg as its documentation page describes it: lsqnonneg(C, d),
     lsqnonneg(C, d, options) and lsqnonneg(problem), with outputs
     [x, resnorm, residual, exitflag, output, lambda].  The method, its
-    sources and its own rules are lib/_matlab_nnls.py's.  The options are
+    sources and its own rules are lib/_matlab_nnls.py's; a large problem goes
+    to a compiled kernel (_nonneg).  The options are
     Display ('notify', 'final', 'off' or 'none') and TolX; MaxIter, which the
     page does not list, limits the iterations if set (exitflag 0).  A sparse
     C is used as a full matrix"""
@@ -937,7 +954,7 @@ def lsqnonneg_(nargout, *args):
         v = _opt(options, name)
         return None if v is None else float(_m._scalar(v))
     try:
-        r = _matlab_nnls.nonneg(A, _real_matrix(d, "d").reshape(-1), limit("TolX"), limit("MaxIter"))
+        r = _nonneg(A, _real_matrix(d, "d").reshape(-1), limit("TolX"), limit("MaxIter"))
     except _matlab_nnls.Refusal as e:
         raise _err("lsqnonneg: %s." % e)
     msg = "lsqnonneg: %s." % r.reason
@@ -1095,6 +1112,24 @@ def _quality(solver, r, maxcount, warn):
         warn("%s: the integrand is Inf or NaN inside the interval." % solver)
 
 
+def _finish_integral(nargout, Q, E, single, array=False):
+    """the integral Q and its error bound E as MATLAB values, in single where `single` says so"""
+    v = _in_single(Q) if single else Q
+    q = _m._box(np.array(v)) if array else _number_value(v)
+    if nargout <= 1:
+        return q
+    e = E
+    if v.dtype in (np.float32, np.complex64):
+        # (the sum is made in double: a single result is off by its own rounding too, our rule)
+        z = complex(v)
+        if np.isfinite(v):
+            e = e + _math.hypot(*(_math.ldexp(1.0, max(_math.frexp(t)[1], -125) - 25) for t in (z.real, z.imag) if t))
+        elif np.isfinite(Q):
+            e = _math.inf
+        e = np.float32(e)
+    return [q, _number_value(e)][:nargout]
+
+
 def _integrate(nargout, solver, fun, a, b, opts):
     import _matlab_quadrature as quadrature
     f = _m._fn_arg(fun)
@@ -1152,20 +1187,7 @@ def _integrate(nargout, solver, fun, a, b, opts):
     except _EmptyValue as e:
         return np.zeros(e.args[0]) if nargout <= 1 else [np.zeros(e.args[0]), 0.0]
     _quality(solver, r, maxcount, _m.warning_)
-    v = _in_single(r.q) if single else r.q
-    q = _m._box(np.array(v)) if arrayvalued else _number_value(v)
-    if nargout <= 1:
-        return q
-    e = r.errbnd
-    if v.dtype in (np.float32, np.complex64):
-        # (the sum is made in double: a single result is off by its own rounding too, our rule)
-        z = complex(v)
-        if np.isfinite(v):
-            e = e + _math.hypot(*(_math.ldexp(1.0, max(_math.frexp(t)[1], -125) - 25) for t in (z.real, z.imag) if t))
-        elif np.isfinite(r.q):
-            e = _math.inf
-        e = np.float32(e)
-    return [q, _number_value(e)][:nargout]
+    return _finish_integral(nargout, r.q, r.errbnd, single, arrayvalued)
 
 
 @_bi("integral")
@@ -1196,7 +1218,24 @@ def quadgk_(nargout, fun=None, a=None, b=None, *opts):
     return _integrate(nargout, "quadgk", fun, a, b, list(opts))
 
 
-# ------------------------------------------------------------------ integral2, integral3
+# ------------------------------------------------------------------ integral2, integral3, quad2d
+
+def _kernels():
+    """the kernels of these integrals (lib/_packs/quadrature_quadgk.py), or None where their code can't be had (a page
+    without a connection): then the iterated method below does what it can"""
+    if _KERNELS[0] is None:
+        try:
+            import _algos
+            from _packs import quadrature_quadgk
+            _algos.room("quadrature", "quadgk_nested", (), (2, 2, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1))
+        except (ImportError, MemoryError, RuntimeError):
+            return None  # (asked again by the next call)
+        _KERNELS[0] = quadrature_quadgk
+    return _KERNELS[0]
+
+
+_KERNELS = [None]
+
 
 def _quad1(g, a, b, atol, rtol, solver, warn):
     """the integral of g (a function of a numpy array of points) from a to b by integral's method"""
@@ -1209,8 +1248,8 @@ def _quad1(g, a, b, atol, rtol, solver, warn):
 
 
 def _multi(nargout, solver, fun, lims, opts):
-    """integral2 and integral3 by the iterated method their pages describe:
-    integral over x of the integral over y (of the integral over z), each
+    """integral2 and integral3 by the methods their pages describe, on the
+    kernels of _kernels(); without them the iterated one here: integral over x of the integral over y (of the integral over z), each
     by integral's method, the inner limits functions of the outer
     variables or numbers"""
     f = _m._fn_arg(fun)
@@ -1223,8 +1262,6 @@ def _multi(nargout, solver, fun, lims, opts):
     method = _text(o["Method"]).lower() if "Method" in o else "auto"
     if method not in ("auto", "tiled", "iterated"):
         raise _err("%s: Method must be \"auto\", \"tiled\" or \"iterated\"." % solver)
-    if method == "tiled":
-        raise _err("%s: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses)." % solver)
     if "Waypoints" in o:
         raise _err("%s: Waypoints are not supported in Sagebrush." % solver)
     vectorized = _flag_opt(o, "Vectorized", True, solver)
@@ -1246,6 +1283,18 @@ def _multi(nargout, solver, fun, lims, opts):
     for v in lim[:2]:
         if callable(getattr(v, "call", None)):
             raise _err("%s: xmin and xmax must be real scalars." % solver)
+    if method == "tiled" and not all(_math.isfinite(v) for v in lim if isinstance(v, float)):
+        raise _err("%s: the \"tiled\" method needs finite limits; use \"iterated\"." % solver)
+    side = _kernels()
+    if side is None and method == "tiled":
+        raise _err("%s: the code of the \"tiled\" method could not be loaded; use \"iterated\"." % solver)
+    if side is not None:
+        got = side.nested(solver, f, lim, 1 if method == "tiled" else 2, atol, rtol, vectorized)
+        if got is not None:
+            return _finish_integral(1, got[0], got[1], single)
+        if method == "tiled":
+            raise _err("%s: the integrand is Inf or NaN at the first points tried; no approximation of the integral is "
+                       "possible." % solver)
     failed = []
 
     def warn(msg):
@@ -1329,12 +1378,12 @@ def integral2_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, *o
     (AbsTol, 1e-10), RelativeTolerance (RelTol, 1e-6), Method and
     Vectorized.  The method is the page's "iterated" one: integral over x
     of integral over y, each by integral's (Shampine 2008).  Sagebrush's
-    own choices: "auto" is "iterated" (the "tiled" method, Shampine's 2-D
-    program, which its page cites, is not available here, and is refused),
-    the inner integrals use the same RelTol and an AbsTol divided by the
-    outer range's length when that is finite and more than 1 (so that their
-    errors, integrated, stay within AbsTol), and their warnings are
-    reported once; Waypoints are refused"""
+    own choices: "auto" is "iterated", which is right more often than the
+    "tiled" one of quad2d where the integrand has a kink or a jump inside;
+    the outer integral has half of the tolerances and the inner ones the
+    rest, by their weight in the outer one, and their errors are part of
+    the estimate that is tested; Waypoints are refused.  "tiled" needs
+    finite limits and far fewer evaluations of a smooth integrand"""
     if ymax is None:
         raise _err("Not enough input arguments.")
     if nargout > 1:
@@ -1353,6 +1402,21 @@ def integral3_(nargout, fun=None, xmin=None, xmax=None, ymin=None, ymax=None, zm
     if nargout > 1:
         raise _err("Too many output arguments.")
     return _multi(nargout, "integral3", fun, [xmin, xmax, ymin, ymax, zmin, zmax], list(opts))
+
+
+@_bi("quad2d")
+def quad2d_(nargout, fun=None, a=None, b=None, c=None, d=None, *opts):
+    """quad2d as its documentation page describes it: [q, errbnd] = quad2d(fun, a, b, c, d, Name, Value), the integral of
+    fun(x, y) over a <= x <= b, c(x) <= y <= d(x) (c and d finite numbers or functions of x), with AbsTol (1e-5), RelTol
+    (100*eps), MaxFunEvals (2000 calls of fun, each with two 14-by-14 matrices) and Singular (true).  The method is that
+    of the page's reference, L. F. Shampine, Matlab program for quadrature in 2D, Appl. Math. Comput. 202 (2008).
+    FailurePlot is refused, and an integrand that is Inf or NaN at the first points is an error"""
+    if d is None:
+        raise _err("Not enough input arguments.")
+    if nargout > 2:
+        raise _err("Too many output arguments.")
+    from _packs import quadrature_quadgk as _side
+    return _side.quad2d(nargout, fun, a, b, c, d, opts)
 
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)

@@ -1587,41 +1587,59 @@ def _isomorphic(A, B, abelian):
     images = {}
 
     def extends(ims):
-        m, used = [None] * n, [False] * n
-        m[0], used[0], todo = 0, True, [0]
+        """The order of the group the first generators generate, if ims extend to an
+        injective homomorphism of it; else 0."""
+        # (most images fail after a few elements: nothing here is as long as the group)
+        m, used, todo = {0: 0}, {0}, [0]
         steps = [(A.right[k], images[h]) for k, h in zip(turn, ims)]
         for x in todo:
             z = B.elements[m[x]]
             for r, h in steps:
                 y, w = r[x], B.index[B.times(z, h)]
-                if m[y] is None:
-                    if used[w]:
-                        return False
-                    m[y], used[w] = w, True
+                if y not in m:
+                    if w in used:
+                        return 0
+                    m[y] = w
+                    used.add(w)
                     todo.append(y)
                 elif m[y] != w:
-                    return False
-        return len(todo) == n
+                    return 0
+        return len(todo)
 
-    def search(ims):
+    def left(T, i):
+        """x -> i*x, as a list."""
+        out = [i]
+        for j, k in T.word[1:]:
+            out.append(T.right[k][out[j]])
+        return out
+
+    def fits(g, h, lefts):
+        # (with a -> b already, the products a^e*g keep their kinds)
+        for l, r in lefts:
+            x, y = l[g], r[h]
+            while A.kind[x] == B.kind[y] and x != g:
+                x, y = l[x], r[y]
+            if x != g or y != h:
+                return False
+        return True
+
+    def search(ims, lefts):
         k = len(ims)
-        if k == len(gens):
-            return extends(ims)
-        g = turn[k]
+        g = at[turn[k]]
         for h in range(n) if k else B.first:
-            if B.kind[h] != A.kind[at[g]]:
+            if B.kind[h] != A.kind[g] or not fits(g, h, lefts):
                 continue
             if h not in images:
                 images[h] = B.image(h)
-            # (a product of two generators keeps its kind)
-            if all(A.kind[A.right[g][at[turn[j]]]] == B.kind[B.index[B.times(B.elements[i], images[h])]]
-                   for j, i in enumerate(ims)) and search(ims + [h]):
+            # (wrong images are found here, before the next generator's are tried)
+            size = extends(ims + [h])
+            if size == n or size and search(ims + [h], lefts + [(left(A, g), left(B, h))]):
                 return True
             if h not in ims:
                 del images[h]
         return False
 
-    return search([])
+    return search([], [])
 
 
 def _partitions(n):

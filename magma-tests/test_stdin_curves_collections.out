@@ -1,0 +1,172 @@
+[ (3 : 6 : 1), (30 : 55 : 1), (0 : 1 : 0) ]
+3
+2
+[ (3 : 6 : 1), (0 : 1 : 0) ]
+
+>> S[1] := 3;
+    ^
+Runtime error in :=: Sequence mutation failed
+[ (3 : 95 : 1), (3 : 6 : 1), (0 : 1 : 0) ]
+{ (3 : 6 : 1) }
+1
+true
+true
+false
+1
+[ (3 : 6 : 1), (0 : 1 : 0) ]
+
+>> Universe(S) eq Parent(P);
+               ^
+Runtime error in 'eq': Bad argument types
+Argument types given: CrvEll[FldFin], SetPtEll[FldFin]
+
+(3 : 6 : 1)
+(44 : 58 : 1)
+true
+true
+12
+(30 : 55 : 1)
+(30 : 55 : 1)
+(35 : 15 : 1)
+(35 : 86 : 1)
+2
+true
+96
+(35 : 86 : 1)
+(76 : 36 : 1)
+(30 : 55 : 1)
+true
+(3 : 95 : 1)
+
+>> P+0;
+    ^
+Runtime error in '+': Bad argument types
+Argument types given: PtEll[FldFin], RngIntElt
+
+[ (3 : 6 : 1), (30 : 55 : 1), (44 : 58 : 1) ]
+[ (44 : 58 : 1), (30 : 55 : 1), (3 : 6 : 1) ]
+[ (30 : 55 : 1), (44 : 58 : 1) ]
+[ (3 : 6 : 1), (30 : 55 : 1), (44 : 58 : 1), (0 : 1 : 0) ]
+3
+false
+[ (30 : 55 : 1), (44 : 58 : 1) ]
+(4 : 1 : 1)
+rec<rec1 | 
+    P := (4 : 1 : 1)>
+60
+(4 : 1 : 1)
+6
+Finite field of size 7^2
+Finite field of size 7^2
+Finite field of size 7^2
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7^2)
+5 4 (1 : 0 : 1)
+7 6 (4 : 1 : 1)
+11 18 (0 : 5 : 1)
+
+>> #BaseChange(E,GF(101));
+              ^
+Runtime error in 'BaseChange': Coercion of equations is not possible
+
+
+>> BaseExtend(E, GF(13));
+             ^
+Runtime error in 'BaseExtend': Coercion of equations is not possible
+
+false
+true
+false
+false
+false
+false
+
+>> E1![0,1] + E2!0;
+            ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: Pt[FldFin], Pt[FldFin]
+
+[ <(0 : 1 : 1), 28>, <(0 : 22 : 1), 28>, <(1 : 7 : 1), 28>, <(1 : 16 : 1), 28>, 
+<(3 : 10 : 1), 28>, <(3 : 13 : 1), 28>, <(9 : 7 : 1), 28>, <(9 : 16 : 1), 28>, 
+<(18 : 3 : 1), 28>, <(18 : 20 : 1), 28>, <(19 : 5 : 1), 28>, <(19 : 18 : 1), 28>
+]
+28 2
+{ 1, 2, 4, 7, 14, 28 }
+{* 1, 2, 4^^2, 7^^6, 14^^6, 28^^12 *}
+true
+true
+[ 7, 11, 19, 23, 31, 43, 47, 59 ]
+0
+
+>> EllipticCurve([GF(7)|1]);
+                ^
+Runtime error in 'EllipticCurve': Sequence length must be two or five
+
+
+>> EllipticCurve([GF(7)|1,2,3]);
+                ^
+Runtime error in 'EllipticCurve': Sequence length must be two or five
+
+
+>> EllipticCurve([GF(7)|0,0]);
+                ^
+Runtime error in 'EllipticCurve': Curve is singular
+
+
+>> EllipticCurve([GF(2)|1,1]);
+                ^
+Runtime error in 'EllipticCurve': Curve is singular
+
+Elliptic Curve defined by y^2 = x^3 + x + 1 over GF(3)
+
+>> EllipticCurve([GF(7)!1,2]);
+                ^
+Runtime error in 'EllipticCurve': Curve is singular
+
+
+>> EllipticCurve([1,GF(7)!2]);
+                ^
+Runtime error in 'EllipticCurve': Curve is singular
+
+
+>> P := E![4,1];
+         ^
+Runtime error in '!': Illegal coercion
+true
+true
+CrvEll
+PtEll
+[ (4 : 1 : 1) ]
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Set of points of E with coordinates in GF(7)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7)
+Set of points of E with coordinates in GF(7)
+2
+true
+true
+[ (4 : 1 : 1), (4 : 1 : 1) ]
+{ (4 : 1 : 1) }
+Set of points of E with coordinates in GF(7)
+true
+true
+true
+true
+true
+
+>> BaseChange(EllipticCurve([1,3]), GF(5));
+             ^
+Runtime error in 'BaseChange': Coercion of equations is not possible
+
+
+>> BaseChange(E, GF(5));
+             ^
+Runtime error in 'BaseChange': Coercion of equations is not possible
+
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7^2)
+
+>> ChangeRing(E, GF(5));
+             ^
+Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over 
+argument 2.
+
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7^3)
+Elliptic Curve defined by y^2 = x^3 + x + 3 over GF(7^2)

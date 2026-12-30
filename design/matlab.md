@@ -81,7 +81,8 @@ and runs on a runtime library with MATLAB's semantics:
     comparison of two Simpson values is from Gander and Gautschi (2000),
     integral's and quadgk's vectorized adaptive Gauss-Kronrod rule from
     Shampine (2008), with the (7, 15) pair computed from its definition;
-    integral2 and integral3 iterate it;
+    integral2, integral3 and quad2d have the kernels of
+    lib/_packs/quadrature_quadgk.py, and iterate it where those can't be loaded;
   - **lib/_matlab_linalg.py** and **lib/_matlab_poly.py** (lazy, in the chunk
     matlab-numeric): the matrix factorizations, and the polynomial, interpolation
     and counting functions
@@ -1129,6 +1130,50 @@ and returns text (the Python of a function file, or of a script, which runs
 in the caller's workspace). There is no `eval` of MATLAB text at run time,
 and `str2func` of an anonymous function's text is not supported.
 
+## Adding functions
+
+A new function goes into a file of its own area, and no list names it, so that many changes can be made at once without
+meeting in a file:
+
+- **The function**: `lib/_matlab_fn/<subject>_<area>.py`, for example `numeric_realpow.py`. The subject is one of
+  those in `web/lib-chunks.mts` (`MATLAB_SUBJECTS`): a page fetches a subject's files together, at the first call of
+  one of its functions. Each function is defined under `@bs("name")` (its arguments, one result) or
+  `@bi("name")` (`nargout` first, any number of results), on one line that starts at the margin; the names on those
+  lines are the registration. MATLAB's start registers a stub for each, and the first call imports the file. A source
+  tree reads the names from the files at the start; a build writes them into `_matlab_fn/_table.py`
+  (`scripts/build-id.mjs`), which is never committed. Code that several files share goes into a file whose name starts
+  with `_`.
+- **Sparse arguments** arrive as the full matrices they stand for. With `sparse=True` on that line the function
+  gets them as they are, and must return what MATLAB does for them.
+- **The catalog**: a file of its own too, `catalog/matlab/<name>.json`, with the entries of the area's functions.
+  Where `absent.json` still has the function, the new entry takes its place: `absent.json` needs no change. Each
+  entry's tag is one that `web/docs/coverage/matlab.json` already lists (and in one area there only). What the
+  function doesn't do yet is said in the entry's `differs`, not in the list below.
+- **Tests**: a file of its own, `test/matlab-fn-<area>.test.ts`. `test/matlab-fn.test.ts` checks every file here: each
+  name defined once, no built-in replaced, and a docstring for each.
+
+### Adding a class of values
+
+A class such as `table` is a subclass of `ValueObj` (`lib/_matlab.py`) in a file of `lib/_matlab_fn/`, beside the functions
+that make its values. Nothing in the runtime names it, and nothing is loaded before the first of those functions is called.
+
+- Every class gives `mclass` (its name), `shape` (what `size` says), `copy()` (an assignment copies), `blocks()` (the display:
+  the header lines, the body, and whether the variable's name goes before them), `getprop(name)` and `setprop(name, v)` (dots).
+- A class whose array has one element of its own for each place also gives `a`, `_like`, `fill`, `convert` and `elem_text`, as
+  `Datetime` does; indexing, assignment, growth, joining and `isequal` then work by elements. With its name in
+  `_matlab._DATE_CLASSES`, `reshape`, `permute` and the like do too.
+- Any other class gives the hooks it needs, listed in `ValueObj`: `paren`, `braces`, `set_paren`, `set_braces`, `delete`,
+  `empty`, `join`, `operator`, `equal`, `brief`, and `methods` (the functions that `v.name(args)` calls; `stored(name)` says that a value the
+  program stored under such a name comes first). `operator` gets every operator by its function's name (`plus`, `power`, `and`,
+  `not`, `uplus`...), whatever the other operand is; of a class with elements the transposes move them instead. An assignment
+  changes and returns the object itself: it is the variable's own copy.
+- Built-ins that exist without the class (`sort`, `unique`, `plot`) get the class's version with
+  `@overload(TheClass, "sort", "unique")`, a function of `(nargout, *args)`. They are untouched until the file is loaded.
+
+`test/matlab_values_cases.py` has a small class with each hook.
+
+A function that MATLAB mode's start needs, or a change to one that exists, stays where the others are.
+
 ## Not yet
 
 What is not implemented is refused with an error, never answered with
@@ -1156,7 +1201,6 @@ something plausible. Examples:
   - `sub2ind` with fewer subscripts than sz has elements;
   - `sub2ind` and `ind2sub` results above 2^53 that are not exactly
     doubles (their arithmetic is exact; the result would be rounded);
-  - `split`'s and `replace`'s pattern objects, which Sagebrush lacks;
   - `join` of an array with no elements along the joined dimension.
 
 The rest:
@@ -1258,7 +1302,11 @@ The rest:
   rounding" says that a better fit exists only within what rounding of the data can do,
   that it can't be held in doubles, or that the problem is too large for the exact
   way; exitflag 0 also means that the solution is too large to be given
-  accurately, or that a column couldn't be used in double precision. An
+  accurately, or that a column couldn't be used in double precision. A problem
+  that is too large for the exact way from the start (m rows and n columns with
+  m*n*(n+3)/2 above 400000) goes to a compiled kernel
+  (lib/_packs/bounded_nnls_bvls.py), which finds the minimum to rounding whatever
+  TolX is; where rounding hides whether it has, the method above decides. An
   iteration is an accepted outer step, and there is no limit on them unless
   MaxIter is set. Display 'iter', which its page does not
   list, is refused;
@@ -1299,6 +1347,12 @@ The rest:
   every double is a whole number over a power of 2. A limit on the
   iterations that the user sets is for all attempts together, and every
   exchange counts.
+  From 20 variables and constraints on, the dual simplex method of a kernel
+  is asked first. Its tolerance of 1e-9 is the same for data of every size, so
+  its answer counts only if it is proved as above: an optimum by its
+  constraints, "no point" by its multipliers, "unbounded" by a point that
+  satisfies the constraints. Otherwise the attempts above decide, and the
+  kernel's iterations don't count.
   Where the exact optimum, rounded to doubles, breaks a constraint by more
   than 1e-9 of the size its right side gives it, or misses the least cost by
   more than 1e-7 of it, exitflag is -9 ("Solver lost feasibility" on
@@ -1384,11 +1438,13 @@ The rest:
   waypoints nothing of this happens: a step or a kink can then be missed
   (in up to about 14% of its places), and so can a pulse between the points;
 - integral2's and integral3's: "auto" is the page's "iterated" method
-  (integral over x of integral over y, and z), since the "tiled" method,
-  Shampine's 2-D program, is not available here and is refused; the inner
-  integrals use the same tolerances, and their warnings are reported
-  once. Waypoints, complex integrands and limits, and a Method that is
-  not text are refused;
+  (integral over x of integral over y, and z), which is right more often than
+  the "tiled" one, Shampine's 2-D program (2008), where the integrand has a kink
+  or a jump inside; "tiled" needs finite limits. The outer integral has half of
+  the tolerances and the inner ones the rest, their errors are part of the
+  estimate that is tested, and their warnings are reported once. Waypoints,
+  complex limits, and a Method that is not text are refused, and complex
+  integrands where the kernels can't be loaded;
 - `normest`'s start, its stop and its count: it is the power method. The page gives
   neither the starting vector nor what is counted. Up to a smaller size of 32 all
   unit vectors are iterated at once by squaring S'*S, until the result is within tol

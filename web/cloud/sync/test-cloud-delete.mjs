@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=47
+// ci: web-sync.9 order=247
 // A4, deleting a cloud volume's objects (web/cloud/sync/r2-delete.mjs, volume.ts's sweep and purge;
 // plans/cloud-drive-interfaces.md §6 and §1b), in Miniflare with real Durable Objects and bucket.  R2's S3 endpoint is a
 // stand-in written here with Node's own crypto: it checks the credential (HS256 over the parent secret, its actions,
@@ -166,7 +166,7 @@ async function sharing(h) {
     },
   };
 }
-const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500", CLOUD_DELETES: "1" }, outbound: s3 });
+const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500", CLOUD_DELETES: "1", CLOUD_SWEEP: "1" }, outbound: s3 });
 try {
   r2.bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
   const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
@@ -734,7 +734,45 @@ try {
   await h.stop();
 }
 
-// ---- without CLOUD_DELETES: the registry asks no volume to delete anything, and a purge doesn't pass
+// ---- one switch without the other: an account's purge never waits for the sweep's, nor the sweep for it
+for (const [name, purges] of [["CLOUD_DELETES", true], ["CLOUD_SWEEP", false]]) {
+  const h = await startCloud({ accounts: [A], cloud: true, bindings: { ...R2, TEST_CLOUD_PUT_MS: "1500", [name]: "1" }, outbound: s3 });
+  try {
+    r2.bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+    const ns = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync"), owner = "acct-s", reg = ns.get(ns.idFromName("own:" + owner)), o = { owner, device: "dev" };
+    const there = async (vid) => (await r2.bucket.list({ prefix: `v/${vid}/` })).objects.length;
+    const vids = [purges ? "s".repeat(26) : "u".repeat(26), purges ? "t".repeat(26) : "v".repeat(26)], [empty, full] = vids, vols = vids.map((vid) => ns.get(ns.idFromName("vol:" + vid)));
+    for (const [i, vid] of vids.entries()) {
+      await reg.volumeIntent({ owner, vid });
+      await vols[i].create({ ...o, vid, sealed_meta: "m", config: b64("config"), key_commitment: "kc" });
+      await reg.volumeLive({ owner, vid });
+    }
+    const p = (await vols[1].push({ ...o, base_generation: 0 })).ok.push_id, snapshot = sha("s" + full);
+    await r2.bucket.put(`up/${full}/${p}/${snapshot}`, "s" + full, { sha256: snapshot });
+    ok((await vols[1].commit({ ...o, push_id: p, base_generation: 0, snapshot, index: [], packs: [], locator: null, declared_bytes: 1 })).ok?.generation === 1, `${name} alone: (one volume empty, one committed)`);
+    for (const x of [reg, ...vols]) await x.testAhead({ ms: 3 * DAY });
+    const next = await reg.testAlarm(), left = (await reg.volumeRows({ owner })).map((r) => r.vid);
+    if (purges) {
+      ok(left.length === 2 && await there(empty) === 2 && "ok" in (await vols[0].push({ ...o, base_generation: 0 })), "CLOUD_DELETES alone: an old empty volume stays, and works");
+      ok(next - Date.now() > DAY - 60_000 && next - Date.now() <= DAY + 60_000, "…looked at again a day later, not at once: " + (next - Date.now()));
+      const many = await reg.purgeVolumes({ owner });
+      ok(many.left === 2 && !(await there(empty)) && !(await there(full)), "…an account's purge deletes what is in both");
+      for (const x of [reg, ...vols]) await x.testAhead({ ms: 3 * DAY + 4_201_000 });
+      await reg.testAlarm();
+      ok((await reg.purgeVolumes({ owner })).left === 0, "…and is done past the last upload");
+    } else {
+      ok(JSON.stringify(left) === JSON.stringify([full]) && !(await there(empty)) && await there(full) > 0, "CLOUD_SWEEP alone: the old empty volume goes, the committed one stays");
+      const before = await there(full);
+      ok((await reg.purgeVolumes({ owner })).left === 1 && await there(full) === before && "ok" in (await vols[1].head({ owner })), "…an account's purge says one is left, and deletes nothing");
+      const at = await reg.testAlarm();
+      ok(at - Date.now() > DAY - 60_000 && await there(full) === before, "…nor does the alarm: looked at a day later: " + (at - Date.now()));
+    }
+  } finally {
+    await h.stop();
+  }
+}
+
+// ---- without either: the registry asks no volume to delete anything, and a purge doesn't pass
 {
   const h = await startCloud({ accounts: [A], cloud: true, bindings: R2, outbound: async () => { throw new Error("nothing may be sent"); } });
   try {

@@ -30,6 +30,7 @@ def titles(ax, o):
     if not shown:
         o["title"] = ""
         return None
+    o["title_z"] = [t.zorder for _, t in shown]
     # (their y, None where they are placed above the tick labels over the plot, whatever y they have: the last set_title
     # was given none, as matplotlib's _autotitlepos)
     pad = opts.get("_title_pad")

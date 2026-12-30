@@ -150,6 +150,7 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
     };
     M.ctrPut = function (c, v) {
       const k = "kv:" + c, r = this.counterReg(c), had = this.getS(k);
+      if (this.getS("tp:" + c)) this.setS("tp:" + c, undefined, true);
       if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(c);
       if (r < 0) { if (had !== undefined) this.setS(k, v ?? "?", true); return; }
       if (v !== null) this.setS("r:" + r, v | 0, true);
@@ -171,10 +172,15 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
       if (within) this.setS("cl:" + within, meaning("data", { data: [...(this.getS("cl:" + within)?.data ?? []), c] }), true);
     };
     M.said = function (name) { this.mark({ k: "own", kind: "command", name }); };
+    // (the page: its register's number, which every command that sets the page writes, and not known elsewhere (ctrNow): the
+    //  preview has no pages, so one may have ended since. Where a test or a sum reads it, or a counter it was copied to
+    //  ("tp:"), the number is used, and said)
+    M.ofPage = function (c) { return c === "page" || this.getS("tp:" + c) === 1; };
+    M.ctrRead = function (c) { return c === "page" ? this.regGet(this.counterReg(c)) : this.ctrNow(c); };
     // a number read: the value, in the form f where one is asked for (else as a register, which ends the number)
     M.noNumber = function (c, f) {
-      const v = this.ctrNow(c), s = v === null ? null : f ? f(v) : String(v);
-      if (s === null) this.said("value");
+      const v = this.ctrRead(c), s = v === null ? null : f ? f(v) : String(v);
+      if (s === null || this.ofPage(c)) this.said("value");
       this.pushList([...this.str2toks(s ?? "0"), ...(f ? [] : [mkChar(CAT.SPACE, 32)])]);
     };
     // (\advance\value{c} by 3: local, as TeX has it, so the value before is put back where the group ends)
@@ -184,7 +190,7 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
     M.stepCounter = function (c) { const v = this.ctrNow(c); CORE.stepCounter.call(this, c); if (this.backs && v !== null) this.ctrPut(c, this.ctrNow(c)); };
     M.advanceOwn = function (c, nm) {
       this.scanKeyword("by");
-      const glob = this.prefix & 1, k = this.scanInt(), v = this.ctrNow(c);
+      const glob = this.prefix & 1, k = this.scanInt(), v = this.ctrRead(c);
       const w = v === null ? null : nm === "advance" ? v + k : nm === "multiply" ? v * k : k ? Math.trunc(v / k) : v;
       if (w === null) this.said(nm);
       else {
@@ -197,15 +203,16 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
     //  space before its name)
     M.snapshot = function (t, c, arg) {
       if (!this.inEdef || !this.owned(c)) return false;
-      const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrNow(c), item = /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
+      const id = String((this.getS("sb:snap") ?? 0) + 1), v = this.ctrRead(c), item = /^\s/.test(this.toks2str(arg ?? [])); this.setS("sb:snap", +id, true);
       this.mark({ k: "snap", id, text: (item ? "\u0003" + c + "\u0003" : "") + "\u0001" + this.intern.name(t) + ":@" + c + "\u0002" });
       this.pushList([this.csTok("sb@snap"), ...group(this.str2toks(id))], "back", { noexpand: true });
+      if (this.ofPage(c)) this.setS("tp:" + id, 1, true);
       if (v !== null) { this.setS("snv:" + id, v, true); if (this.intern.name(t) !== "arabic") this.setS("snf:" + id, this.intern.name(t), true); }
       return true;
     };
     const SNAP = meaning("xprim", { name: "sb@snap", cond: false, fn: function () {
       const id = this.toks2str(this.readArgRaw()).trim(), v = this.getS("snf:" + id) === undefined ? this.getS("snv:" + id) : undefined;
-      if (v === undefined) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
+      if (v === undefined || this.ofPage(id)) this.said("value"); this.pushList(this.str2toks(String(v ?? 0)));
     } });
     M.numCs = function (t) { return isCs(t) && this.intern.name(t) === "sb@snap" ? SNAP : undefined; };
     // ---- what steps a counter
@@ -220,10 +227,12 @@ export function install(R, M, CMDS, { mayLoadAms, labelFill, CAT, mkChar, isCs, 
       pkg(o) { if (mayLoadAms("pkg", o.names)) this.setS("sb:ams", 1, true); },
       cls(o) { if (mayLoadAms("cls", o.cls, o.opt)) this.setS("sb:ams", 1, true); },
       ctr(o) {
-        let v = o.from === undefined ? o.v : this.ctrNow(o.from);
+        let v = o.from === undefined ? o.v : this.ctrRead(o.from);
+        if (o.name === "page") { if (v !== null) this.regSet(this.counterReg("page"), o.add ? this.ctrRead("page") + v : v, !this.isLocal); return; }
+        const page = (o.from !== undefined && this.ofPage(o.from)) || (o.add && this.ofPage(o.name));
         if (o.add) { const w = this.ctrNow(o.name); v = v === null || w === null ? null : v + w; }
         // (one the machine has just set, or passes on as it is in a group, as it is)
-        if (o.add || o.from !== undefined || v !== this.ctrNow(o.name)) this.ctrPut(o.name, v);
+        if (o.add || o.from !== undefined || v !== this.ctrNow(o.name)) { this.ctrPut(o.name, v); if (page) this.setS("tp:" + o.name, 1, true); }
         else if (this.backs && !this.isLocal) for (const g of this.groups) g.ctrBack?.delete(o.name);
         if (o.name === "equation" && !o.add && this.getS("sb:eqs") === "l") eqState(this, "x");
       },

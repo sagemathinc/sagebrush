@@ -9,6 +9,7 @@ import { SyncOwner } from "./sync-owner";
 import { docSyncAllowed, followDocSync, docSyncChannel } from "./doc-sync-switch";
 import { detectOldSync } from "./sync-old";
 import { docsSyncHere } from "./doc-tell";
+import { MY_FILES_REASON } from "./my-files-bind";
 
 declare const __SB_NOTEBOOK_SYNC__: string | undefined;
 /** What carries notebooks' contents: a file of its own, fetched only by a page whose sync runs (signed in, and on here), and
@@ -31,6 +32,13 @@ async function notebookSync(late: (on: boolean) => void): Promise<typeof import(
       });
     }
   }
+}
+
+/** Whether `w` has something of that sync here, now or left from before (its controls are the notebook page's), other than that
+ *  My files has these files. */
+export function olderSync(w: Workspace): boolean {
+  const s = SyncOwner.of(w).view().s;
+  return s.state !== "off" || (!!s.used && s.reason !== MY_FILES_REASON);
 }
 
 /** Starts `w`'s sync owner, and follows the notebooks' switch: whether it did. `late`: whether notebooks wait for the code

@@ -2,11 +2,21 @@
 //! Written by scripts/packs.mjs sync, from the files beside this one.
 #![cfg(target_arch = "wasm32")]
 
+mod calibration;
 mod cluster_metrics;
 mod rank_metrics;
 
 /// The module's kernels, a line each.
 const KERNELS: &[algohost::Kernel] = &[
+    calibration::REGRESSION,
+    calibration::ISOTONIC,
+    calibration::VALUES,
+    calibration::INCREASES,
+    calibration::SIGMOID,
+    calibration::SIGMOID_VALUES,
+    calibration::TEMPERATURE,
+    calibration::SOFTMAX,
+    calibration::CURVE,
     cluster_metrics::SILHOUETTE,
     cluster_metrics::CENTROIDS,
     cluster_metrics::AGREEMENT,

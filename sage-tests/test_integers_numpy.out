@@ -1,0 +1,329 @@
+np.array([250],dtype='uint8') * 2 => [500]
+np.array([250],dtype='uint8') ** 2 => [62500]
+(np.array([250],dtype='uint8') // 2).dtype => int64
+(np.array([250],dtype='int8') if False else np.array([100],dtype='int8')) * 2 => [200]
+(np.array([1.5],dtype='float32')*2).dtype => float64
+(np.array([1.5],dtype='float32')+1.5).dtype => float64
+(np.array([1],dtype='int32')+1).dtype => int64
+(np.array([1],dtype='int32')+2^40).dtype => int64
+(np.array([1,2],dtype='uint8') & 255).dtype => int64
+np.array([1,2],dtype='uint8') << 8 => [256 512]
+np.uint8(250)+10 => 260
+type(np.uint8(250)+10).__name__ => int64
+type(np.int8(1)*3).__name__ => int64
+type(np.float32(1)*3).__name__ => float64
+type(np.int32(1)*3).__name__ => int64
+np.array([1,2],dtype='uint64') + 1 => [2. 3.]
+np.array([1,2],dtype='uint64') - 2 => [-1.  0.]
+(np.array([1,2],dtype='complex64') + 1).dtype => complex128
+(np.array([1,2],dtype='float32') * 0.1).dtype => float64
+type(np.float32(1)*0.1).__name__ => float64
+5 - np.array([7],dtype='uint8') => [-2]
+2 ** np.array([7,9],dtype='uint8') => [128 512]
+np.array([7,9],dtype='uint8') % 256 => [7 9]
+np.array([7,9],dtype='uint8') ^^ 256 => [263 265]
+10^18 * np.int64(100) => 100000000000000000000
+7^np.int64(30) => 22539340290692258087863249
+2^np.int64(70) => 1180591620717411303424
+7//np.int64(0) => ZeroDivisionError
+loop3(3) => 3/2
+loop3(20000) => 10000
+loop4(3) => 2147483648
+loop4(20000) => 2147483648
+loop5(3) => 0.9000000134110451
+loop5(20000) => 6000.000089406967
+f8(np.uint8(255)) => 256
+f8(np.int8(127)) => 128
+((np.arange(5,dtype='uint8')*100)*2+1)*3 => [   3  603 1203 1803 2403]
+(np.arange(5,dtype='uint8')+np.arange(5,dtype='uint8'))*200 => [   0  400  800 1200 1600]
+np.array([250],dtype='uint8') // 2 => [125]
+np.array([1.5],dtype='float32')*2 => [3.]
+np.array([1,2]) / 2 => [0.5 1. ]
+2 / np.array([1,2]) => [2. 1.]
+type(np.int64(1)/ZZ(3)).__name__ => float64
+type(np.int64(3)+ZZ(1)).__name__ => int64
+type((1/2)*np.int64(3)).__name__ => Rational
+type(ZZ(1) < np.int64(2)).__name__ => bool
+type(1/2 < np.int64(2)).__name__ => bool
+np.array([250],dtype='uint8') + int(10) => [4]
+0.1*np.array([1,2],dtype='float32') => [0.1 0.2]
+loop6(3) => 9
+f8(np.array([1],dtype='float32')).dtype => float32
+vector([1]) == np.int64(1) => [ True]
+type(vector([1]) == np.int64(1)).__name__ => ndarray
+vector([1,2]) == np.int64(1) => [ True False]
+vector([1,2]) == np.float64(1) => [ True False]
+vector([1,2]) != np.int64(1) => [False  True]
+vector([1/2,2]) == np.int64(2) => [False  True]
+vector(RDF,[1,2]) == np.int64(2) => [False  True]
+vector(QQ,[1,2]) + np.int64(1) => [2 3]
+np.int64(3) * vector([1,2]) => [3 6]
+type(np.int64(3) * vector([1,2])).__name__ => ndarray
+matrix([[1,2]]) == np.int64(1) => [[ True False]]
+np.int64(3)*matrix([[1,2]]) => [[3 6]]
+vector([1,2]) == np.array([1,2]) => [ True  True]
+np.array([1,2]) == vector([1,2]) => [ True  True]
+matrix([[1]]) == np.int64(1) => True
+matrix([[1,2]]) * np.int64(3) => [3 6]
+matrix([[1,2]]) == np.float64(1) => [[ True False]]
+matrix([[1,2]]) != np.int64(1) => [[False  True]]
+np.int64(1) + matrix([[1,0],[0,1]]) => [[2 1]
+ [1 2]]
+np.int64(1) + matrix([[1,2]]) => [[2 3]]
+np.float64(2)*matrix([[1,2]]) => [[2. 4.]]
+np.float64(2)*vector([1,2]) => [2. 4.]
+vector([1,2])-np.int64(1) => [0 1]
+vector([1,2])*np.float64(2) => (2.0, 4.0)
+matrix([[1,2]])*np.float64(2) => [2.0 4.0]
+vector([1,2])/np.float64(2) => (0.5, 1.0)
+vector(GF(5),[1,2]) == np.int64(1) => [ True False]
+vector(GF(5),[1,2]) * np.int64(3) => (3, 1)
+matrix(GF(5),[[1,2]]) == np.int64(1) => [[ True False]]
+matrix(RDF,[[1,2]]) == np.int64(1) => [[ True False]]
+np.int64(3) * matrix(RDF,[[1,2]]) => [[3. 6.]]
+np.float64(3) * matrix(RDF,[[1,2]]) => [[3. 6.]]
+vector(RDF,[1,2]) == np.float64(1) => [ True False]
+vector([1,2]) == np.bool_(True) => [ True False]
+vector([1,2]) == np.float32(1) => [ True False]
+vector([0,0]) == np.int64(0) => True
+vector([1,2]) == np.array([1,2,3])[0] => [ True False]
+vector([1.5,2]) == np.int64(2) => [False  True]
+np.array([1,2,3])[0]*vector([1,2]) + vector([1,2]) => [2 4]
+np.array([1,2,3])[1]*matrix([[1,2]]) + matrix([[1,2]]) => [[3 6]]
+matrix([[1,2],[3,4]])*np.array([[1,1],[1,1]]) => [[1 2]
+ [3 4]]
+matrix([[1,2],[3,4]])+np.array([[1,1],[1,1]]) => [[2 3]
+ [4 5]]
+matrix([[1,0],[0,1]]) - np.int64(1) => [0 0]
+[0 0]
+np.float64(1)+vector([1,2]) => [2. 3.]
+vector([1,2])+np.float64(1) => [2. 3.]
+matrix([[1,2]])/np.int64(2) => [1/2   1]
+np.int64(1) == vector([1,2]) => [ True False]
+np.int64(1) != vector([1,2]) => [False  True]
+np.sqrt(vector([1,4])) => [1. 2.]
+vector(RDF,[1,2]) * np.float64(2) => (2.0, 4.0)
+np.array([1,2])*matrix([[1,2]]) => [[1 4]]
+np.array([[1],[2]])*matrix([[1,2]]) => [[1 2]
+ [2 4]]
+np.array(2)*matrix([[1,2]]) => [[2 4]]
+np.array([1,2])+matrix([[1,2]]) => [[2 4]]
+np.array([1,2])==matrix([[1,2]]) => [[ True  True]]
+np.sqrt(matrix([[1,4]])) => [[1. 2.]]
+np.float64(2)/matrix([[1,2]]) => [[2. 1.]]
+np.int64(2)/matrix([[1,2],[3,4]]) => [[2.         1.        ]
+ [0.66666667 0.5       ]]
+np.int64(1) == matrix([[1,2]]) => [[ True False]]
+np.int64(1) == matrix([[1,0],[0,1]]) => [[ True False]
+ [False  True]]
+np.int64(1) != matrix([[1,2]]) => [[False  True]]
+np.multiply(2, matrix([[1,2]])) => [[2 4]]
+np.dot(matrix([[1,2],[3,4]]), np.array([1,1])) => [3 7]
+matrix([[1,2],[3,4]])*np.array([1,1]) => [[1 2]
+ [3 4]]
+np.asarray(matrix([[1,2]])) => [[1 2]]
+np.int64(2)*matrix([[1,2],[3,4]])*vector([1,1]) => [[2 4]
+ [6 8]]
+np.linalg.norm(vector([3,4]))*vector([1,2]) => [ 5. 10.]
+np.linalg.norm(vector([3,4]))*matrix([[1,2]]) => [[ 5. 10.]]
+np.exp(1)*vector([1,2]) => [2.71828183 5.43656366]
+np.float64(2)*matrix(QQ,[[1/2,2]]) => [[1. 4.]]
+np.float64(2)*vector(QQ,[1/2,2]) => [1. 4.]
+np.float64(2)*matrix(CDF,[[I,2]]) => [[0.+2.j 4.+0.j]]
+np.float64(2)*matrix(QQ,2,2,[1,2,3,4],sparse=True) => [[2. 4.]
+ [6. 8.]]
+np.array([1,2])*vector([1,2]) => [1 4]
+np.array([1,2])==vector([1,2]) => [ True  True]
+np.pi*matrix([[1,2]]) => [3.141592653589793 6.283185307179586]
+d(matrix([[1,2]])) => ('int64', (1, 2), 'int64')
+d(matrix(QQ,[[1,2]])) => ('int64', (1, 2), 'int64')
+d(matrix(QQ,[[1/2,2]])) => ('float64', (1, 2), 'float64')
+d(matrix(RDF,[[1,2]])) => ('float64', (1, 2), 'float64')
+d(matrix(CDF,[[1,2]])) => ('complex128', (1, 2), 'complex128')
+d(matrix(RR,[[1,2]])) => ('float64', (1, 2), 'float64')
+d(matrix(CC,[[1,2]])) => ('complex128', (1, 2), 'complex128')
+d(matrix(GF(5),[[1,2]])) => ('object', (1, 2), 'IntegerMod_int')
+d(matrix(SR,[[pi,2]])) => ('object', (1, 2), 'Expression')
+d(matrix(AA,[[1,2]])) => ('object', (1, 2), 'AlgebraicReal')
+d(matrix(Zmod(6),[[1,2]])) => ('object', (1, 2), 'IntegerMod_int')
+d(vector(QQ,[1,2])) => ('int64', (2,), 'int64')
+d(vector(QQ,[1/2,2])) => ('float64', (2,), 'float64')
+np.array(matrix(2,0,[])).shape => (2, 0)
+np.array(matrix([[1,2]]), dtype=float) => [[1. 2.]]
+np.array(matrix(QQ,[[1/2,2]]), dtype=float) => [[0.5 2. ]]
+matrix([[1,2],[3,4]]).numpy() => [[1 2]
+ [3 4]]
+matrix([[1,2],[3,4]]).numpy().dtype => int64
+matrix(QQ,[[1/2,2]]).numpy().dtype => float64
+d(vector([1,2])) => ('int64', (2,), 'int64')
+d(vector(RDF,[1,2])) => ('float64', (2,), 'float64')
+d(vector(RR,[1,2])) => ('float64', (2,), 'float64')
+np.array(matrix(GF(5),[[1,2],[3,4]])) => [[1 2]
+ [3 4]]
+np.array(vector(QQ,[1/2,1])) => [0.5 1. ]
+vector(SR,[SR.var("x"),1])*np.float64(2) => (2.0*x, 2.0)
+np.linalg.det(matrix(ZZ,[[1,2],[3,4]])) => -2.0000000000000004
+matrix(ZZ,[[1,2],[3,4]])+B => [[3 5]
+ [4 4]]
+B+matrix(ZZ,[[1,2],[3,4]]) => [[3 5]
+ [4 4]]
+matrix(ZZ,[[1,2],[3,4]])*B => [[2 6]
+ [3 0]]
+B@matrix(ZZ,[[1,2],[3,4]]) => [[11 16]
+ [ 1  2]]
+np.array(vector(ZZ,[2^70,1])) => [1180591620717411303424 1]
+np.array(vector(ZZ,[2^70,1])).dtype => object
+np.asarray(vector(ZZ,[1,2]),dtype=float) => [1. 2.]
+np.array([vector(GF(5),[1,2]),vector(GF(5),[3,4])]) => [[1 2]
+ [3 4]]
+np.array(vector(ZZ,[])) => []
+of(u - 1) => ('[-1  0  1]', 'ndarray', 'int64')
+of(u - 1r) => ('[255   0   1]', 'ndarray', 'uint8')
+of(u - i3) => ('[253 254 255]', 'ndarray', 'uint8')
+np.array([0],dtype='uint8') - int(1) => [255]
+np.array([255],dtype='uint8')**int(2) => [1]
+of(int(1)/np.int64(3)) => ('0.3333333333333333', 'float64', 'float64')
+of(1/k3) => ('1/3', 'Rational', '')
+of(i3/k3) => ('1.0', 'float64', 'float64')
+of(len(L)/a[0]) => ('1.0', 'float64', 'float64')
+[str(k/a[0]) for k in range(3)] => ['0.0', '0.3333333333333333', '0.6666666666666666']
+[k + np.uint8(255) for k in range(3)][-1] => 1
+[str(a[i] - i) for i in range(3)] => ['3', '3', '-2']
+[u[i] - i for i in range(3)][1] => 0
+i3*np.uint16(65000) => 63928
+int(3*np.uint16(65000)) => 195000
+of(u + (2*i3 + 1)) => ('[7 8 9]', 'ndarray', 'int64')
+of(u + i3^2) => ('[ 9 10 11]', 'ndarray', 'uint8')
+of(u + (2<<i3)) => ('[16 17 18]', 'ndarray', 'int64')
+of(u - (-1)) => ('[1 2 3]', 'ndarray', 'int64')
+int((1+np.uint8(2))^40) => 12157665459056928801
+int(10^18*a[0]*a[1]) => 12000000000000000000
+int(2^62*np.uint8(3)) => 13835058055282163712
+int(np.uint64(7)+1) => 8
+of(np.uint64(7)+1) => ('8.0', 'float64', 'float64')
+of(u64-3) => ('[ 2. -2. -3.]', 'ndarray', 'float64')
+of(k3/2) => ('1.5', 'float64', 'float64')
+of(k3*2) => ('6', 'int64', 'int64')
+of(k8+100) => ('300', 'int64', 'int64')
+of(k8^2) => ('40000', 'int64', 'int64')
+of(2^np.int64(-1)) => ('1/2', 'Rational', '')
+int(L[0]) + k3 => 4
+horner(np.array([12345678901, 2345678907, 99], dtype='uint64'), 1000) => 12348024579907099
+total(np.array([[1,0],[1,1],[0,1]], dtype='uint8')) => [2, 2]
+total2(np.array([[1,0],[1,1],[0,1]], dtype='uint8')) => [2, 2]
+total2(np.array([[1,0],[1,1],[0,1]], dtype='float32')) => [2.0, 2.0]
+'%d %s' % (5, 7) => 5 7
+[0r]*3 => [0, 0, 0]
+int(np.asarray(vector(QQ,[2^70+1,1/2]))[0]) - 2^70 => 1
+np.array(vector([256]),dtype='uint8') => OverflowError
+np.array(vector([-1]),dtype='uint8') => OverflowError
+np.array(matrix([[300]]),dtype='int8') => OverflowError
+np.asarray(vector([1,2]),copy=False) => ValueError
+D(np.asarray(matrix([[1,2]]),copy=False)) => ([[1, 2]], 'int64', (1, 2))
+D(np.asarray(vector(ZZ,[]))) => ([], 'float64', (0,))
+D(matrix(RDF,2,0).numpy()) => ([[], []], 'float64', (2, 0))
+D(np.array(matrix(ZZ,0,2))) => ([], 'float64', (0, 2))
+np.array(matrix(QQ,[[1/2,2^50+1]]),dtype='int64') => [[               0 1125899906842625]]
+D(np.array(matrix(QQ,[[2^63,1/2]]))) => ([[9223372036854775808, 1/2]], 'object', (1, 2))
+np.array(matrix(CDF,[[1,I]]),dtype='float64') => ValueError
+np.array(vector(CC,[1,I]),dtype='float32') => ValueError
+D(np.array(matrix(CDF,[[1,2]]),dtype='complex64')) => ([[(1+0j), (2+0j)]], 'complex64', (1, 2))
+np.array(matrix(QQ,[[-7/2,3]]),dtype='int8') => [[-3  3]]
+np.array(vector(CC,[1,2]),dtype=int) => TypeError
+D(np.array(vector(CC,[1,2]),dtype=float)) => ([1.0, 2.0], 'float64', (2,))
+D(np.array(matrix(RealField(100),[[1.5,2]]),dtype=int)) => ([[1, 2]], 'int64', (1, 2))
+D(np.array(matrix(RealField(20),[[1,2]]))) => ([[1.0, 2.0]], 'float64', (1, 2))
+D(vector([1,0,2]).numpy()) => ([1, 0, 2], 'object', (3,))
+D(vector(QQ,[1/2,0,2]).numpy()) => ([1/2, 0, 2], 'object', (3,))
+vector(QQ,[1/2,0,2]).numpy() => [1/2 0 2]
+D(vector(RDF,[1,2.5]).numpy()) => ([1.0, 2.5], 'float64', (2,))
+D(vector(QQ,[1/2,2]).numpy(dtype=float)) => ([0.5, 2.0], 'float64', (2,))
+D(vector(GF(5),[1,2]).numpy()) => ([1, 2], 'object', (2,))
+D(np.array(vector(QQ['t'],[1,2]))) => ([1, 2], 'object', (2,))
+np.dot(matrix([[1,2],[3,4]]), vector([1,2])) => [ 5 11]
+np.sum(matrix([[1,2],[3,4]])) => 10
+v == a[2] => False
+v != a[2] => True
+a[2] in [v] => False
+v == np.float64(0) => False
+v == np.uint8(0) => False
+vector([0,0]) == a[2] => True
+vector(QQ,[1/2,2]) == np.int64(0) => False
+vector(RDF,[1,2]) != np.int64(0) => True
+matrix([[1,2]]) == np.int64(0) => False
+a[2] == v => [False  True False]
+v == np.bool_(False) => [False  True False]
+M == np.bool_(True) => [[ True False]
+ [False False]]
+identity_matrix(2) == np.bool_(True) => [[ True False]
+ [False  True]]
+identity_matrix(2) == np.int64(1) => True
+w + np.int64(1) => [2 3]
+np.int64(1)/w => [1 3]
+w + np.int64(3) => [4 0]
+w - np.uint8(2) => [4 0]
+np.int64(1) - w => [0 4]
+w == np.int64(1) => [ True False]
+N + np.array([1,2]) => [[2 4]
+ [4 1]]
+np.array([1,2]) + N => [[2 4]
+ [4 1]]
+N * np.array([1,2]) => [[1 4]
+ [3 3]]
+matrix(GF(5),[[1,2]]) + np.int64(3) => [[4 0]]
+matrix(GF(5),[[1,2]]) + np.int64(0) => [1 2]
+matrix([[1,2]]) + np.int64(1) => [[2 3]]
+matrix([[1,2]]) + np.int64(0) => [1 2]
+parent(matrix([[1,2]]) + np.int64(0)) => Full MatrixSpace of 1 by 2 dense matrices over Integer Ring
+v + np.int64(0) => (1, 0, 2)
+parent(v + np.int64(0)) => Ambient free module of rank 3 over the principal ideal domain Integer Ring
+v + np.int64(1) => [2 1 3]
+M + np.int64(1) => [2 2]
+[3 5]
+M + np.float64(0) => [1.0 2.0]
+[3.0 4.0]
+M * np.bool_(True) => [[1 2]
+ [3 4]]
+M + np.bool_(True) => [[2 3]
+ [4 5]]
+vector(QQ,[1/2,2]) * np.bool_(True) => [0.5 2. ]
+M < np.int64(5) => True
+v % np.int64(2) => (1, 0, 0)
+M % np.int64(3) => [1 2]
+[0 1]
+M % np.int64(0) => ZeroDivisionError
+vector(RDF,[1,2])/np.int64(0) => ZeroDivisionError
+vector(RDF,[1,2])/np.float64(0) => (+infinity, +infinity)
+M/np.int64(2) => [1/2   1]
+[3/2   2]
+M*np.int64(2) => [2 4]
+[6 8]
+sum([vector([1,2]), np.int64(1)]) => [2 3]
+[kind(x) for x in (3, 2, -1, [2, 5], 3r)] => ['three', 'other', 'minus one', ('two', 5), 'three']
+rows(m8, 0, '+') => [2, 2]
+rows(m8, 1, '*') => [0, 0]
+rows(m8.astype('int32'), 0, '+') => [2, 2]
+rows(m8.astype('float32'), 0.0, '+') => [2.0, 2.0]
+cells(m8) => ([2, 2], [2, 2])
+xors(np.array([5,2^40,9], dtype='uint64')) => 1099511627789
+low(np.array([5,2^40,9], dtype='uint64')) => 8
+steps(3, 'uint8') => -0x1.5ffffffffffffp+3
+steps(20000, 'uint8') => -0x1.1e75555555373p+16
+steps(20000, 'int64') => -0x1.1e75555555373p+16
+steps(20000, 'uint64') => -0x1.1e75555555373p+16
+big(3) => 1400
+big(20000) => 1400
+squares(3) => 2500000000
+squares(20000) => 2500000000
+3 << np.int64(-1) => 1
+3 >> np.int64(-2) => 12
+-7 << np.int64(-1) => -4
+3 << np.int64(70) => 3541774862152233910272
+np.array([1,2]) @ w => 0
+w @ np.array([1,2]) => 0
+np.array([1,2]) @ N => [2 0]
+N @ np.array([1,2]) => [0 1]
+np.array([[1,2],[3,4]]) @ M => [[ 7 10]
+ [15 22]]
+np.array([1,2]) @ matrix(QQ,[[1/2,2],[3,4]]) => [ 6.5 10. ]
+np.array([1,2]) @ vector([1,2,3]) => ValueError

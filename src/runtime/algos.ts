@@ -21,7 +21,7 @@
 
 import * as Obj from "./object";
 import * as O from "./ops";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { NDArray, empty, toDtype } from "./numpy";
 import { draws } from "./numpy_random";
 import { algoArray, algoGrown, algoInstance, algoLeft, algoModule, algoRetired, algoRoom, algosHeld, at, copyIn, growthRefused, pagesFor, refusedPages, storage, TABLE_PAGES, WHO_ALGOS, type KernelModule } from "./skltree";
@@ -55,7 +55,7 @@ interface Instance {
 const PAGE = 65536;
 // The codes, callbacks, kinds and slots of engine/algo-host.
 const STOPPED = -1, MEMORY = -2, HOST = -3;
-const POLL = 0, UNIFORM = 1, BELOW = 2, EXCHANGE = 3, CALLBACK = 4;
+const POLL = 0, UNIFORM = 1, BELOW = 2, EXCHANGE = 3, CALLBACK = 4, ROOM = 2 ** 32 - 1;
 const TYPES = ["float64", "float32", "uint32", "uint8"], VIEWS: any[] = [Float64Array, Float32Array, Uint32Array, Uint8Array];
 const F64 = 0, U8 = 3;
 const INPUTS = 24, NUMBERS = INPUTS, SHAPES = INPUTS + 1, RESULTS = INPUTS + 2;
@@ -73,7 +73,7 @@ const idle = new Map<KernelModule, Instance[]>();
 let open = 0, waiting = 0n;
 const idleOf = (of: KernelModule): Instance[] => idle.get(of) ?? (idle.set(of, []), idle.get(of)!);
 
-const asked = (): number => (INTR[0] & INTR_CTRL_C ? 1 : 0);
+const asked = (): number => (readIntr() & INTR_CTRL_C ? 1 : 0);
 const pollOnly: Host = () => asked();
 
 /** A new instance, admitted beside `beside` bytes of arrays. */
@@ -217,6 +217,20 @@ function outside<T>(inst: Instance, beside: bigint, f: () => T): T {
   }
 }
 
+/** A phase that not every call has: the running call may from now on take what it needs then (`need`), or it is refused. */
+function enlarge(inst: Instance, what: string, need: Need, admitted: bigint) {
+  if (need.all <= admitted) return;
+  algoArray(what, need.largest);
+  recount(inst);
+  const { of, bytes } = inst, free = BigInt(bytes - of.start), page = BigInt(PAGE);
+  // (as much more as the phase needs more, or, near the bounds, what the instance's memory lacks for all of it)
+  const wanted = BigInt(inst.granted - bytes) + (pagesFor(need.all) - pagesFor(admitted)) * page, left = algoLeft(of, bytes, need.beside);
+  if (left < wanted) algoRoom(of, what, bytes, need.all > free ? pagesFor(need.all - free) * page : 0n, need.beside);
+  const pages = Number((left < wanted ? left : wanted) / page);
+  inst.x.alg_begin(pages);
+  inst.granted = bytes + pages * PAGE;
+}
+
 /** Slot i of an instance as a view, made first when it gets `length` numbers of a kind. */
 function slot(x: Exports, i: number, kind: number, length: number): any {
   const p = at(x.alg_slot(i, kind, length));
@@ -259,8 +273,8 @@ function find(area: any, name: any): Kernel {
 const whole = (x: number): bigint => (x >= 0 && x < 2 ** 53 ? BigInt(Math.ceil(x)) : x > 0 ? 2n ** 53n : 0n);
 const most = (...xs: bigint[]): bigint => xs.reduce((a, b) => (b > a ? b : a), 0n);
 
-/** What a call of a kernel needs, by its numbers and its arrays' lengths and sizes. */
-function needs(k: Kernel, numbers: number[], lengths: number[], sizes: number[]): { what: string; need: Need } {
+/** What a call of a kernel needs, by its numbers and its arrays' lengths and sizes; `base`: the part of `all` that isn't its row's. */
+function needs(k: Kernel, numbers: number[], lengths: number[], sizes: number[]): { what: string; need: Need; base: bigint } {
   const x = table(k.of);
   slot(x, NUMBERS, F64, numbers.length).set(numbers);
   slot(x, 0, F64, lengths.length).set(lengths);
@@ -269,7 +283,7 @@ function needs(k: Kernel, numbers: number[], lengths: number[], sizes: number[])
   x.alg_clear();
   recount(idleOf(k.of).at(-1)!);
   const given = sizes.reduce((a, b) => a + whole(b), 0n);
-  return { what, need: { all: given + whole(work) + SMALL, largest: most(whole(largest), ...sizes.map(whole)), beside: waiting + given + whole(results) } };
+  return { what, base: given + SMALL, need: { all: given + whole(work) + SMALL, largest: most(whole(largest), ...sizes.map(whole)), beside: waiting + given + whole(results) } };
 }
 
 function refused(inst: Instance, what: string): never {
@@ -295,9 +309,9 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
   const random = rng === null ? null : draws(rng);
   if (rng !== null && random === null) Obj.raise(Obj.T.TypeError, "rng must be a NumPy generator");
   const k = find(area, name), { of } = k;
-  const { what, need } = needs(k, ns, xs.map((a) => a?.size ?? 0), xs.map((a) => (a === null ? 0 : a.size * a.dt.itemsize)));
+  const { what, need, base } = needs(k, ns, xs.map((a) => a?.size ?? 0), xs.map((a) => (a === null ? 0 : a.size * a.dt.itemsize)));
   const inst = acquire(of, what, need, fs.length > 0), { x } = inst;
-  let failed: { e: unknown } | null = null, done = false;
+  let failed: { e: unknown } | null = null, done = false, admitted = need.all;
   open++;
   inst.host = (op, input, length, rows, output, count, extra) => {
     if (op === UNIFORM) return random!.uniform();
@@ -305,6 +319,13 @@ function call(area: any, name: any, arrays: any, numbers: any, functions: any = 
     if (op === EXCHANGE) return random!.exchange(extra);
     if (op !== POLL) {
       try {
+        if (op >>> 0 === ROOM) {
+          const [work, largest] = new Float64Array(x.memory.buffer, at(input), 2);
+          const phase = { all: base + whole(work), largest: whole(largest), beside: need.beside };
+          enlarge(inst, what, phase, admitted);
+          admitted = most(admitted, phase.all);
+          return asked();
+        }
         const a = empty([rows, rows ? length / rows : 0], toDtype("float64"));
         a.data.set(new Float64Array(x.memory.buffer, at(input), length));
         const r = outside(inst, need.beside, () => Obj.callObj(fs[op - CALLBACK], [a]));

@@ -9,6 +9,7 @@ and set_text() read and change the legend's entry or title, as matplotlib's.
 """
 
 from matplotlib import _WEIGHTS
+from matplotlib._zorder import OwnZorder
 
 _HA, _VA = ("center", "right", "left"), ("top", "bottom", "center", "baseline", "center_baseline")
 
@@ -232,6 +233,8 @@ def _set_props(t, kw, error, title=False, new=False):
             t._alpha = _alpha(v)
         elif k == "visible":
             t._visible = bool(v)
+        elif k == "zorder":
+            t.set_zorder(v)
         elif k == "rotation":
             t._rotation = _rotation(v)
         elif k == "rotation_mode":
@@ -359,9 +362,11 @@ class _BoxPatch:
         get_facecolor, set_facecolor, get_edgecolor, set_edgecolor, get_linewidth, set_linewidth)
 
 
-class Text(_Boxed):
+class Text(_Boxed, OwnZorder):
     """A string at (x, y): get_text() and set_text(s); its alignments,
     font size, color and visibility (a table cell's text draws with them)."""
+
+    _class_zorder = 3
 
     def __init__(self, x=0, y=0, text="", *, horizontalalignment="left", verticalalignment="baseline", fontsize=None,
                  color=None, visible=True, **kwargs):
@@ -398,7 +403,7 @@ class Text(_Boxed):
         # coordinates (transData, or transAxes))
         self._rotation = _rotation(kwargs.pop("rotation", 0))
         box = kwargs.pop("bbox", None)
-        self._zorder = kwargs.pop("zorder", 3)
+        self._zorder = kwargs.pop("zorder", None)
         self._clip_on = kwargs.pop("clip_on", True)
         self._alpha = _alpha(kwargs.pop("alpha", None))
         self._transform = kwargs.pop("transform", _DATA)
@@ -540,14 +545,6 @@ class Text(_Boxed):
     def set_rotation(self, s):
         self._own("rotation")
         self._rotation = _rotation(s)
-
-    def get_zorder(self):
-        return self._zorder
-
-    def set_zorder(self, z):
-        self._zorder = z = 3 if z is None else z  # (None: matplotlib's texts', 3)
-        if self._prim is not None:
-            self._prim.options["zorder"] = z
 
     def get_transform(self):
         if self._transform is _DATA:

@@ -10,6 +10,7 @@
 // Ported from the Agents prototype's files-tree.ts (its hosts' fs.* verbs and Cloud's store are the locations' verbs
 // here; its Cloud History, host terminals and "Move to Cloud" parts are left for their own slices).
 import { type Download, leftWords, type Moved, saveBlob } from "./place-download";
+import { folderExpect, type FolderRow, type FolderExpect } from "./folder-expect";
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
 import { FILES_AT_KEY, FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
@@ -23,7 +24,7 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
   /** kept on this device, how much of it is here, a write on its way, what's wrong with it (LocationEntry's) */
   pinned?: boolean; cached?: "none" | "partial" | "all"; sending?: "uploading" | "pending" | "error"; error?: string };
 /** What a change is meant for: the entry of this id, holding these bytes (locations.ts Expect); another there, refused. */
-export type Expected = { id?: string; sha256?: string };
+export type Expected = { id?: string; sha256?: string; folder?: FolderExpect };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words; `quiet`: all is as it should be, so a dot says it, with the words in its
  *  title), its icon (one of icons.ts's, or a character), and whether the person can change files there. */
@@ -38,13 +39,24 @@ export type TrashItem = { name: string; path: string; from: string; time: number
 export interface TreeHooks {
   /** the places, in the order they're drawn */
   places(): TreePlace[];
+  /** a place dragged onto another one: put where that is, and drawn again (none: the places stand as they are) */
+  arrange?(place: string, to: string): void;
+  /** the window that tells about a place, which a click on its name opens, and what its title says of that (null: none,
+   *  so the name opens and closes the place, as the rest of its row does) */
+  about?(place: string): { hint: string; open(): void } | null;
   /** a file opened (from the tree: editable). `preview`: a single click in the tree, a preview tab (the next single
    *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
   open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
+  /** a new notebook was named with Enter: the person writes in it next. `into`: it's being opened; `not`: it wasn't made */
+  writes?(): { into(a: TreeAddr): void; not(): void };
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
   moving?(a: TreeAddr, to: TreeAddr): Promise<(() => void) | undefined>;
   /** a file or folder moved or renamed (`from` → `to`, either a place's): its open tabs follow it */
   moved?(from: TreeAddr, to: TreeAddr): void;
+  /** The rows hidden while the move to Trash is in progress. */
+  trashing?(items: TreeAddr[], work: Promise<void>): void;
+  /** After each successful move to Trash, including a partially successful selection. */
+  trashed?(at: TreeAddr): void;
   toast(text: string, o?: { ms?: number; undo?: () => unknown; near?: boolean }): void;
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
@@ -64,7 +76,7 @@ export interface TreeHooks {
   terminal?(a: TreeAddr): void;
   terminalIn?(place: string): boolean;
   /** more to do with a place (its top), a folder or a file, in its menu */
-  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void }[];
+  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void; ext?: string }[];
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -124,6 +136,8 @@ export interface PlaceIO {
   place: string;
   label: string;
   live(): boolean;
+  /** whether a saved copy currently stands in for the place */
+  saved?(): boolean;
   /** asked for by the person: connected now if it isn't; whether it is (locations.ts reach) */
   reach?(): Promise<boolean>;
   /** whether this browser keeps the file as it last read it there: opened from that while the place can't be reached */
@@ -131,12 +145,15 @@ export interface PlaceIO {
   /** whether the person can change files there now (absent: yes) */
   writable?(): boolean;
   list(path: string): Promise<{ entries: Entry[]; truncated?: boolean }>;
+  /** every entry of a folder, or refused in words (absent: `list`, unless it says `truncated`); `live`: as the place has
+   *  it now, never a saved copy's; `left`: how many links aren't among them, as they can't be followed */
+  listWhole?(path: string, o?: { live?: boolean }): Promise<{ entries: Entry[]; left: number; links?: Map<string, string> }>;
   /** A page of a folder (a host's fs.list by pages: in the tree's order, every page of one `version` the same order;
    *  `hidden`: dot files counted and shown; `found`: where the names in `find` are). `full`: the host lists folders
    *  whole (an older host): its listing, as list() has it. */
   listPage?(path: string, o: { offset: number; limit: number; hidden: boolean; find?: string[] }): Promise<ListPage | { full: true; entries: Entry[]; truncated?: boolean }>;
   /** (`fresh`: shown from what this browser kept; settles once read live: true if it had changed) */
-  read(path: string): Promise<{ bytes: Uint8Array; etag?: string; mime?: string; fresh?: Promise<boolean> }>;
+  read(path: string, o?: { live?: boolean }): Promise<{ bytes: Uint8Array; etag?: string; mime?: string; fresh?: Promise<boolean> }>;
   /** the file as another place keeps it (this browser's notebook as its .ipynb; absent: what `read` gives) */
   readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
   /** a file of any size, or a folder as a .zip, to be saved to this device (absent: the place can't) */
@@ -152,7 +169,8 @@ export interface PlaceIO {
    *  account's keychain opens after a sign-in); null when it can */
   whyNot?(path: string): string | null;
   stat?(path: string): Promise<{ etag?: string; size?: number; kind?: string }>;
-  mkdir(path: string): Promise<void>;
+  /** `existed`: it was there already, where the place says so */
+  mkdir(path: string): Promise<{ existed?: boolean } | void>;
   /** to the place's Trash; what undoes it */
   trash(path: string, expect?: Expected): Promise<() => Promise<unknown>>;
   /** its id after, where the place says */
@@ -214,23 +232,42 @@ async function writeFree(io: PlaceIO, to: string, bytes: Uint8Array): Promise<st
   }
   throw new Error("no free name for it");
 }
+/** All that's in a folder of `io`; refused if the place can't list it whole. What's copied, and checked before an original
+ *  goes, is by this list, never by one cut short. `left`: its links that can't be followed, which aren't copied. */
+async function wholeList(io: PlaceIO, path: string, live = false): Promise<{ entries: Entry[]; left: number; links?: Map<string, string> }> {
+  if (io.listWhole) return io.listWhole(path, { live });
+  const l = await io.list(path);
+  if (l.truncated) throw new Error(`${baseOf(path)} has more files than ${io.label} can list`);
+  const entries = l.entries.filter((e) => e.kind !== "link");
+  return { entries, left: l.entries.length - entries.length };
+}
 /** How a copy is going: files and bytes so far; `tick` told after each file; `batch` its writes' (dst.batch). */
-/** (`missing`: pictures that couldn't be read or copied, left out of a copy; `whole`: a move, which isn't made without them) */
+/** (`missing`: pictures that couldn't be read or copied, left out of a copy; `links`: those that can't be followed, left out of a copy or a move; `whole`: a move, which isn't made without them) */
 /** (`made`: what it has made there: a folder (null), a file with the version it was written as (undefined: not known)) */
 /** (`read`: each file's etag as it was read, a move's, checked before the original goes; `id`: which file it is, the one
  *  asked for, of the place's own copy) */
-type Copying = { made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
+/** `rows`: a moved folder as it was copied, for the source to compare after taking it aside. `lists`: its folders as they
+ *  were counted before anything was written, which are the ones copied. `live`: read from the place itself to the end: one
+ *  that goes away meanwhile stops the copy, never finishes it from its saved copy. */
+type Copying = { rows?: FolderRow[]; lists?: Lists; live?: boolean; made?: Map<string, string | null | undefined>; read?: Map<string, string | undefined>; id?: string; missing?: number; links?: number; whole?: boolean; files: number; bytes: number; tick?: (n: Copying) => void; batch?: Batch | null; cancelled?: () => boolean };
 /** A file or folder copied from one place to another, by reading and writing; how many files and bytes. In a folder it
  *  made itself (`fresh`), its files are read a few at a time and written in the place's batches (My files: a version per
  *  batch, not per file: William, Dec 19, 175 files made 175 versions). */
-async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, n: Copying = { files: 0, bytes: 0 }, fresh = false): Promise<Copying> {
+async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, n: Copying = { files: 0, bytes: 0 }, fresh = false, prefix: string | null = ""): Promise<Copying> {
   const b = fresh ? n.batch ?? null : null;
   if (kind === "dir") {
     // (a folder already there isn't this copy's)
     const had = !!n.made && (await dst.exists(to));
-    if (b) b.mkdir(to); else await dst.mkdir(to);
-    if (!had) n.made?.set(to, null);
-    const es = (await src.list(from)).entries.filter((e) => e.kind !== "link");
+    const there = b ? null : (await dst.mkdir(to)) || null;
+    if (!had && !there?.existed) n.made?.set(to, null);
+    const { entries: es, left, links } = n.lists?.get(from) ?? await wholeList(src, from, n.live);
+    // A link is copied as what it leads to, but the move takes only the link away.
+    const child = (name: string) => prefix === null || links?.has(name) ? null : prefix + name;
+    if (n.rows && prefix !== null) {
+      for (const [name, version] of links ?? []) n.rows.push([prefix + name, -2, version]);
+      for (const e of es) if (e.kind === "dir" && !links?.has(e.name)) n.rows.push([prefix + e.name, -1, ""]);
+    }
+    n.links = (n.links ?? 0) + left;
     // (its files a few at a time; its folders one after another)
     const files = es.filter((e) => e.kind !== "dir");
     let at = 0;
@@ -241,13 +278,17 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
       try { while (at < files.length && !failed) {
         const e = files[at++];
         if (n.cancelled?.()) throw new Error("cancelled");
-        if (n.files > 20000) throw new Error("more than 20,000 files: copy fewer at once");
-        await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true);
+        if (n.files >= FILES_MAX) throw new Error(TOO_MANY);
+        await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true, child(e.name));
       } } catch (e) { failed = true; throw e; }
     }));
     const bad = done.find((x) => x.status === "rejected");
     if (bad) throw (bad as PromiseRejectedResult).reason;
-    for (const e of es) if (e.kind === "dir") { if (n.cancelled?.()) throw new Error("cancelled"); await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true); }
+    for (const e of es) if (e.kind === "dir") {
+      if (n.cancelled?.()) throw new Error("cancelled");
+      const name = child(e.name);
+      await copyAcross(src, joinPath(from, e.name), e.kind, dst, joinPath(to, e.name), n, true, name === null ? null : name + "/");
+    }
     return n;
   }
   // (within a place that copies its own files: by that, whole, as it keeps them)
@@ -260,8 +301,9 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
   // (to another place: the file as places keep it, never this browser's own record of it. A move's is read here first as
   //  well, for its etag: changed between the two, or after, and the original stays)
   const out = src.place !== dst.place ? src.readOut : undefined;
-  const r = !out || n.read ? await src.read(from) : null;
+  const r = !out || n.read ? await src.read(from, { live: n.live }) : null;
   if (r) n.read?.set(from, r.etag);
+  if (r && prefix !== null) n.rows?.push([prefix, r.bytes.length, r.etag ?? ""]);
   const whole = out ? await out(from) : null, bytes = whole ? whole.bytes : r!.bytes;
   if (whole?.missing) {
     if (n.whole) throw new Error(`${whole.missing === 1 ? "a picture" : `${whole.missing} pictures`} in ${baseOf(from)} can't be read here, so it stays (a copy can be made without)`);
@@ -274,30 +316,63 @@ async function copyAcross(src: PlaceIO, from: string, kind: string, dst: PlaceIO
   return n;
 }
 /** copyAcross, its writes batched where the place batches them, and all of them saved when it returns. */
-async function copyAll(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, tick?: (n: Copying) => void, cancelled?: () => boolean, more: Pick<Copying, "whole" | "made" | "read" | "id"> = {}): Promise<Copying> {
+async function copyAll(src: PlaceIO, from: string, kind: string, dst: PlaceIO, to: string, tick?: (n: Copying) => void, cancelled?: () => boolean, more: Pick<Copying, "rows" | "lists" | "live" | "whole" | "made" | "read" | "id"> = {}): Promise<Copying> {
   const n: Copying = { files: 0, bytes: 0, tick, cancelled, ...more, batch: kind === "dir" ? dst.batch?.(to) ?? null : null };
   // (a folder at a free name (Paste's, a drop's): nothing there to keep, so it's written whole in the batches too)
   try { await copyAcross(src, from, kind, dst, to, n, !!n.batch); }
   finally { if (n.batch) await n.batch.done(); }
   return n;
 }
-/** Throws unless the folder at `path` still holds exactly the files read from it, each as it was read: what a move across
- *  places copied, checked before the original goes. */
-async function unchangedSince(io: PlaceIO, path: string, read: Map<string, string | undefined>, cancelled?: () => boolean): Promise<void> {
-  const files: string[] = [];
-  const walk = async (p: string): Promise<void> => { for (const e of (await io.list(p)).entries) { const q = joinPath(p, e.name); if (e.kind === "dir") await walk(q); else if (e.kind !== "link") files.push(q); } };
-  await walk(path);
-  const added = files.find((f) => !read.has(f));
-  if (added) throw new Error(`${baseOf(added)} was added to it meanwhile`);
-  if (files.length !== read.size) throw new Error("some of its files were moved or deleted meanwhile");
-  let at = 0;
-  await Promise.all(Array.from({ length: Math.min(6, files.length) }, async () => {
-    while (at < files.length) {
-      const f = files[at++];
-      if (cancelled?.()) throw new Error("cancelled");
-      if ((await io.read(f)).etag !== read.get(f)) throw new Error(`${baseOf(f)} was changed meanwhile`);
-    }
-  }));
+/** Throws unless the folder at `path` still holds exactly the files read from it, each as it was read, and the folders and
+ *  links of `lists`: what a move across places copied, checked before the original goes. Its whole list is had again after
+ *  the files are read, until nothing in it has changed since the list before. */
+async function unchangedSince(io: PlaceIO, path: string, read: Map<string, string | undefined>, lists: Lists, cancelled?: () => boolean): Promise<void> {
+  let before: Map<string, string | undefined> | null = null;
+  for (let again = 0; again < 6; again++) {
+    const now = new Map<string, string | undefined>();
+    const walk = async (p: string): Promise<void> => {
+      const was = lists.get(p), l = await wholeList(io, p, true);
+      if (!was) throw new Error(`${baseOf(p)} was added to it meanwhile`);
+      const dirs = new Set(l.entries.filter((e) => e.kind === "dir").map((e) => e.name));
+      for (const e of was.entries) if (e.kind === "dir" && !dirs.has(e.name)) throw new Error(`${e.name} was moved or deleted meanwhile`);
+      if (l.left !== was.left || (l.links?.size ?? 0) !== (was.links?.size ?? 0) || [...(l.links ?? [])].some(([name, version]) => was.links?.get(name) !== version)) throw new Error(`a link in ${baseOf(p)} was added, changed or deleted meanwhile`);
+      for (const e of l.entries) { const q = joinPath(p, e.name); if (cancelled?.()) throw new Error("cancelled"); if (e.kind === "dir") await walk(q); else now.set(q, e.version); }
+    };
+    await walk(path);
+    if (cancelled?.()) throw new Error("cancelled");
+    for (const f of now.keys()) if (!read.has(f)) throw new Error(`${baseOf(f)} was added to it meanwhile`);
+    if (now.size !== read.size) throw new Error("some of its files were moved or deleted meanwhile");
+    const files = [...now.keys()].filter((f) => !before || before.get(f) !== now.get(f));
+    if (before && !files.length) return;
+    let at = 0;
+    await Promise.all(Array.from({ length: Math.min(6, files.length) }, async () => {
+      while (at < files.length) {
+        const f = files[at++];
+        if (cancelled?.()) throw new Error("cancelled");
+        if ((await io.read(f)).etag !== read.get(f)) throw new Error(`${baseOf(f)} was changed meanwhile`);
+      }
+    }));
+    before = now;
+  }
+  throw new Error("its files kept changing");
+}
+/** Throws unless all that a move made in `io` is still there by its name: looked at once more before the original goes. */
+async function allThere(io: PlaceIO, made: NonNullable<Copying["made"]>): Promise<void> {
+  const by = new Map<string, string[]>();
+  for (const p of made.keys()) { const d = parentOf(p), l = by.get(d); if (l) l.push(baseOf(p)); else by.set(d, [baseOf(p)]); }
+  for (const [dir, names] of by) {
+    // (a place may keep a name's accents written another way)
+    const has = new Set((await wholeList(io, dir, true)).entries.map((e) => e.name.normalize("NFC")));
+    for (const name of names) if (!has.has(name.normalize("NFC"))) throw new Error(`${name} isn't in the copy in ${io.label} any more`);
+  }
+}
+/** Whether the place itself has something at `path` now, asked for a few seconds; false: it hasn't, or doesn't answer. */
+async function hasIt(io: PlaceIO, path: string): Promise<boolean> {
+  for (let i = 0; i < 5; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1000));
+    if (await wholeList(io, parentOf(path), true).then((l) => l.entries.some((e) => e.name === baseOf(path)), () => false)) return true;
+  }
+  return false;
 }
 /** What a stopped move had made in `io` (`made`, the folder `to` first), to its Trash: only that, and only what nobody
  *  has changed since. The folder as one where all in it is the move's; with anything else in it (another move's file, an
@@ -310,38 +385,68 @@ async function takeBack(io: PlaceIO, to: string, made: NonNullable<Copying["made
   // (what is on its way into it already: an upload, a paste, another move. What comes after this waits)
   const coming = [...claimed].filter((x) => x.startsWith(key + "/"));
   try {
-    const files = [...made].filter(([, v]) => v !== null).map(([p]) => p), now = new Map<string, string | null>();
-    for (let i = 0; io.versions && i < files.length; i += 200) { const some = files.slice(i, i + 200), vs = await io.versions(some); some.forEach((p, j) => now.set(p, vs[j])); }
-    const mine = (p: string) => made.get(p) !== undefined && now.get(p) === made.get(p);
-    let seen = 1; // (of the move's own; fewer than it made: a listing cut short, or one taken away)
-    /** whether all that's under a folder is the move's, as it wrote it */
+    // (each folder by its live list, with the versions that list gives)
+    const rows: FolderRow[] = [], files: string[] = [], dirs: string[] = [];
     const only = async (dir: string): Promise<boolean> => {
-      if (made.get(dir) !== null) return false;
-      const l = await io.list(dir);
-      if (l.truncated) return false;
-      for (const e of l.entries) { const p = joinPath(dir, e.name); if (!(e.kind === "dir" ? await only(p) : e.kind !== "link" && mine(p))) return false; seen++; }
-      return true;
+      const l = await wholeList(io, dir, true).catch(() => null), own = made.get(dir) === null;
+      if (!l) return false;
+      // (a folder that isn't the move's stays, and what the move wrote in it goes)
+      let clean = own && !l.left && !l.links?.size;
+      for (const e of l.entries) {
+        const p = joinPath(dir, e.name), rel = p.slice(to.length + 1);
+        if (l.links?.has(e.name)) continue;
+        if (e.kind === "dir" && made.get(p) === null) {
+          rows.push([rel, -1, ""]);
+          if (!(await only(p))) clean = false;
+        } else if (e.kind === "file" && e.version !== undefined && made.get(p) === e.version) {
+          rows.push([rel, e.size, e.version]);
+          files.push(p);
+        } else {
+          clean = false;
+          if (e.kind === "dir" && [...made.keys()].some((x) => x.startsWith(p + "/"))) await only(p);
+        }
+      }
+      if (own) dirs.push(dir);
+      return clean;
     };
-    if (!coming.length && (await only(to)) && seen === made.size) { await io.trash(to); return false; }
-    for (const p of files) if (mine(p)) await io.trash(p).catch(() => {});
-    // (its folders, the innermost first, each if nothing is in it)
-    for (const p of [...made].filter(([, v]) => v === null).map(([p]) => p).sort((a, b) => b.length - a.length)) {
-      const l = await io.list(p).catch(() => null);
-      if (l && !l.truncated && !l.entries.length && !coming.some((x) => x.startsWith(`${io.place}\u0000${p}/`))) await io.trash(p).catch(() => {});
+    const whole = await only(to) && !coming.length && rows.length + 1 === made.size;
+    // Recheck files reported as ours, in batches. No answer means no cleanup.
+    const mine: string[] = [];
+    for (let i = 0; io.versions && i < files.length; i += 200) {
+      const part = files.slice(i, i + 200), versions = await io.versions(part);
+      part.forEach((p, j) => { if (versions[j] === made.get(p)) mine.push(p); });
+    }
+    if (whole && mine.length === files.length) {
+      await io.trash(to, { folder: await folderExpect(rows) });
+      return false;
+    }
+    // (something else is here too: it stays, and only the unchanged files go)
+    for (const p of mine) await io.trash(p).catch(() => {});
+    const empty = await folderExpect([]);
+    for (const p of dirs) {
+      const l = await wholeList(io, p, true).catch(() => null);
+      if (l && !l.left && !l.links?.size && !l.entries.length && !coming.some((x) => x.startsWith(`${io.place}\u0000${p}/`))) await io.trash(p, { folder: empty }).catch(() => {});
     }
     return await io.exists(to);
   } finally { clearing.delete(key); done(); }
 }
-/** How many files are under `path` (a folder; at most `max`): a copy's "42 of 175". */
-async function countFiles(io: PlaceIO, path: string, max = 20000): Promise<number> {
-  let n = 0;
-  const walk = async (p: string, depth: number): Promise<void> => {
-    if (n > max || depth > 32) return;
-    for (const e of (await io.list(p)).entries) { if (e.kind === "dir") await walk(joinPath(p, e.name), depth + 1); else if (e.kind !== "link") n++; }
+const FILES_MAX = 20_000;
+type Lists = Map<string, Awaited<ReturnType<typeof wholeList>>>;
+/** How many files are under `path` (a folder), each folder's list had whole: a copy's "42 of 175"; and those lists, which
+ *  the copy is made by. Refused, before anything is written, where one can't be, or they're more than are copied at once. */
+async function countFiles(io: PlaceIO, path: string, live: boolean, cancelled: () => boolean): Promise<{ total: number; lists: Lists }> {
+  let total = 0;
+  const lists: Lists = new Map();
+  const walk = async (p: string): Promise<void> => {
+    if (cancelled()) throw new Error("cancelled");
+    const l = await wholeList(io, p, live);
+    lists.set(p, l);
+    for (const e of l.entries) { if (e.kind === "dir") await walk(joinPath(p, e.name)); else if (++total > FILES_MAX) throw new Error(TOO_MANY); }
   };
-  await walk(path, 0);
-  return n;
+  await walk(path);
+  return { total, lists };
 }
+const TOO_MANY = `more than ${FILES_MAX.toLocaleString("en")} files: copy fewer at once`;
 
 type Clip = { cut: boolean; items: { place: string; path: string; kind: string; size: number; id?: string; /** its version as it was shown when it was cut, copied or dragged, where the place says */ version?: string }[] };
 type Row = { key: string; place: string; path: string; kind: "place" | "dir" | "file" | "link" | "note" | "trash" | "slot"; depth: number; name: string; size?: number; off: boolean; editing?: Editing; target?: string; action?: { label: string; run: () => void }; pending?: boolean; pendingWhat?: string;
@@ -397,6 +502,8 @@ export const NEW_BOARD = JSON.stringify({ format: "sagebrush-board", version: 1,
  *  and a whitespace their first text, the rest empty. */
 const firstBytes = (name: string) => (/\.ipynb$/i.test(name) ? new TextEncoder().encode(emptyNotebook()) : /\.tex$/i.test(name) ? new TextEncoder().encode(NEW_TEX) : /\.space\.json$/i.test(name) ? new TextEncoder().encode(NEW_SPACE) : /\.board\.json$/i.test(name) ? new TextEncoder().encode(NEW_BOARD.replace('"Untitled"', () => JSON.stringify(name.replace(/\.board\.json$/i, "") || "Untitled"))) : new Uint8Array());
 const DND = "application/x-sb-files";
+/** …and the type of a place dragged among the places: no file */
+const PLACE = "application/x-sb-place";
 /** The drag going on in this browser: a mark made for that one drag, kept in this site's storage (which no other site
  *  reads) while it lasts. A drop of DND from another tab of this site carries it, once; one without it (any page can set
  *  a drag's types) is ignored, and what a page it passed over read of it is no use after. */
@@ -666,7 +773,7 @@ export function createFiles(hooks: TreeHooks) {
    *  tree, and the keyboard and the selection still mean that file. `away`: the old name was seen gone; `taken`: another
    *  file was seen there. What meant the file until then means it by `own`, a key no row ever has: the old name's row is
    *  the other file from then on. */
-  type Renaming = { was: string; now: string; own: string; id?: string; done?: boolean; listed?: boolean; away?: boolean; taken?: boolean };
+  type Renaming = { was: string; now: string; own: string; id?: string; /** its id under the new name, as its place said */ to?: string; done?: boolean; listed?: boolean; away?: boolean; taken?: boolean };
   const renames: Renaming[] = [];
   let renamings = 0;
   /** how often the person has gone to a row, changed what's selected or asked for a rename (`placing`: the tree itself moves the focus) */
@@ -685,7 +792,7 @@ export function createFiles(hooks: TreeHooks) {
     if (r.taken || !(id !== undefined && r.id !== undefined ? id !== r.id : r.away || r.listed || indexOfKey(r.now) >= 0)) return;
     r.taken = true;
     const own = (key: string) => (within(key, r.was) ? r.own + key.slice(r.was.length) : key);
-    const sel = [...selected].map(own);
+    const sel = [...selected].map((key) => { const to = own(key); if (to !== key) moveNoted(key, to); return to; });
     selected.clear(); for (const key of sel) selected.add(key);
     if (focusKey) focusKey = own(focusKey);
     if (anchorKey) anchorKey = own(anchorKey);
@@ -705,30 +812,77 @@ export function createFiles(hooks: TreeHooks) {
     while (by && to !== by.now) { to = to.slice(0, to.lastIndexOf("/")); if (indexOfKey(to) >= 0) return { key: to, shut: true }; }
     return { key: null };
   }
+  /** What each selected row was when it was selected: another thing at its path since isn't what's selected. (By its id
+   *  where its place gives one, the same however it's written to; else by its kind) */
+  type Noted = { id?: string; kind: string };
+  const was = new Map<string, Noted>();
+  const another = (a: Noted | undefined, r: Row | null) => !!a && !!r && !r.pending && (a.kind !== r.kind || (a.id !== undefined && r.entry?.id !== undefined && a.id !== r.entry.id));
+  /** Before the rows change: what's selected now, as its row shows it. */
+  function noteSelected() {
+    for (const key of [...was.keys()]) if (!selected.has(key)) was.delete(key);
+    for (const key of selected) { const r = rowOf(key), a = was.get(key); if (!r || r.pending) continue; if (!a) was.set(key, { id: r.entry?.id, kind: r.kind }); else if (a.id === undefined && a.kind === r.kind) a.id = r.entry?.id; }
+  }
+  const moveNoted = (from: string, to: string) => {
+    const a = was.get(from), by = renames.find((r) => r.done && within(to, r.now));
+    was.delete(from);
+    // (an id may have the path in it: under its new name, the one its place said; of what's in a renamed folder, as listed)
+    if (a) was.set(to, by ? { kind: a.kind, id: to === by.now ? by.to : undefined } : a);
+  };
+  /** `key` selected by the person: as its row shows it now. */
+  function choose(key: string) {
+    const r = rowOf(key);
+    selected.add(key);
+    if (r && !r.pending) was.set(key, { id: r.entry?.id, kind: r.kind }); else was.delete(key);
+    lost.delete(key); told.delete(key);
+  }
+  /** Nothing selected, before the person's next selection is made. */
+  const chooseAnew = () => { selected.clear(); was.clear(); lost.clear(); told.clear(); };
+  /** what was selected and isn't listed any more: said at the next press (`take`); `told`: said already, listed still.
+   *  (Each with its note in `was`: the same key selected again is another selection) */
+  const lost = new Map<string, Noted | undefined>(), told = new Map<string, Noted>();
+  const lose = (key: string) => { const a = was.get(key), said = !!a && told.get(key) === a; told.delete(key); if (!said) lost.set(key, a); };
+  /** Whether `key`'s file, and each folder it's in, is in the lists read (it's in a folder that's shut, say). */
+  function listed(key: string): boolean {
+    const at = key.indexOf("\u0000"), place = key.slice(0, at);
+    for (let p = key.slice(at + 1), first = true; p && p !== "/"; p = parentOf(p), first = false) {
+      const l = lists.get(k(place, parentOf(p)));
+      if (l && typeof l === "object" && "entries" in l ? !l.entries.some((e) => e.name === baseOf(p)) && !pendingNew.has(k(place, p)) : first) return false;
+    }
+    return true;
+  }
   /** The rows changed: the focus and the selection on the same files, under their new names; what's gone from the tree
    *  no longer in them (what's selected is what's shown selected). */
   function followRows() {
     for (const r of renames) setApart(r);
-    const f = focusKey ? nameNow(focusKey) : { key: null };
+    const f = focusKey ? nameNow(focusKey) : { key: null }, some = selected.size > 0;
     // (a file in a folder that's shut now: the focus is on the folder, and only that is selected, so what's shown is what
     //  a key acts on; never a folder selected for a file in it beside others)
-    if (f.shut) { const some = selected.size > 0; selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
-    else for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) continue; selected.delete(key); if (to.key && !to.shut) selected.add(to.key); }
+    if (f.shut) { selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
+    else {
+      // (some no longer listed as their place is offline: none of them stays selected, never a part of what was; said)
+      let away = "", at = true;
+      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(key); if (key === f.key) at = false; } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lose(key); } }
+      if (away && selected.size) { selected.clear(); offKey = f.key; hooks.toast(`Nothing is selected any more: ${away} is offline`, { ms: 4000 }); }
+      // (the focused one isn't what was selected, others are: the focus goes to one of them, as when it's gone)
+      if (!at && selected.size) f.key = null;
+    }
     focusKey = f.key;
     if (anchorKey) anchorKey = nameNow(anchorKey).key ?? anchorKey;
     if (offKey) offKey = nameNow(offKey).key ?? offKey;
+    // (nothing that was selected is in sight: no action means the row that has the keyboard, never selected)
+    if (some && !selected.size && f.key) offKey = f.key;
     for (let i = renames.length; i--; ) if (renames[i].listed) renames.splice(i, 1);
   }
   /** Renamed by `f`, then listed by `list`. The keyboard and the selection go to its new name, unless the person has gone
    *  elsewhere since `since` (`picks` when they asked for it): what they press next (Delete, say) is about that.
    *  `undo`: asked for by a button outside the tree, gone with its press: the keyboard is on the file then. */
-  async function renamed(place: string, from: string, to: string, id: string | undefined, since: number, f: () => Promise<unknown>, list: () => Promise<unknown>, undo = false) {
+  async function renamed(place: string, from: string, to: string, id: string | undefined, since: number, f: () => Promise<string | undefined>, list: () => Promise<unknown>, undo = false) {
     const r: Renaming = { was: k(place, from), now: k(place, to), own: `\u0004${++renamings}`, id };
     renames.push(r);
-    try { await followed({ place, path: from }, { place, path: to }, f); } catch (e) { renames.splice(renames.indexOf(r), 1); throw e; }
+    try { await followed({ place, path: from }, { place, path: to }, async () => { r.to = await f(); }); } catch (e) { renames.splice(renames.indexOf(r), 1); throw e; }
     r.done = true;
     // (its row under the old name until the new one is listed: what's shown selected is what a click beside it adds to)
-    if (picks === since) { focusKey = anchorKey = indexOfKey(r.now) < 0 && !r.taken && indexOfKey(r.was) >= 0 ? r.was : r.now; offKey = null; selected.clear(); selected.add(focusKey); }
+    if (picks === since) { focusKey = anchorKey = indexOfKey(r.now) < 0 && !r.taken && indexOfKey(r.was) >= 0 ? r.was : r.now; offKey = null; chooseAnew(); choose(focusKey); }
     await list();
     // (its open folders that the keyboard or the selection is in, listed anew too: what's known of them may be from before)
     const need = new Set<string>();
@@ -839,6 +993,7 @@ export function createFiles(hooks: TreeHooks) {
   let pressed = false;
   /** a row to scroll to once it's drawn (a file made in a large folder, found in the host's listing) */
   let revealWanted: string | null = null;
+  let droppedPlace: string | null = null;
   function draw() {
     if (!root) return;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -848,19 +1003,26 @@ export function createFiles(hooks: TreeHooks) {
     if (root.querySelector(TYPING) && editing) { pending = false; return; }
     syncHosts();
     const were = rows, had = indexOfKey(focusKey), held = !!focusKey;
+    noteSelected();
     rows = buildRows();
     keyIndex = null;
     followRows();
     // (the focused row gone, deleted or moved: the next one beside it has the focus, or the one above, never the list's top)
     if (held && !focusKey) {
       const g = were[had], stays = (r: Row) => r.kind !== "note" && r.kind !== "slot" && indexOfKey(r.key) >= 0;
-      focusKey = (g && (were.slice(had + 1).find((r) => r.place === g.place && parentOf(r.path) === parentOf(g.path) && stays(r)) ?? were.slice(0, had).findLast(stays)))?.key ?? null;
+      // (others are selected still: the nearest of them, so the keys act on what's shown selected)
+      const others = [...selected].filter((key) => indexOfKey(key) >= 0), off = (key: string) => Math.abs(indexOfKey(key) - had);
+      focusKey = others.length ? others.reduce((x, y) => (off(y) < off(x) ? y : x)) : (g && (were.slice(had + 1).find((r) => r.place === g.place && parentOf(r.path) === parentOf(g.path) && stays(r)) ?? were.slice(0, had).findLast(stays)))?.key ?? null;
+      // (no action means the row that comes instead, but after a delete made here: the next Delete is about the next row)
+      if (!others.length && g && !movingAway.has(g.key)) offKey = focusKey;
     }
     // (a name to type: its row scrolled into view first; a row asked for, once it's there)
     const ed = editing ? rows.findIndex((r) => r.editing) : -1;
     if (ed >= 0) scrollToIndex(ed);
     else if (revealWanted && indexOfKey(revealWanted) >= 0) { scrollToIndex(indexOfKey(revealWanted)); revealWanted = null; }
     paint();
+    // A place moves with its children. The old scroll position can now show only its last files.
+    if (droppedPlace) { scrollToIndex(indexOfKey(droppedPlace)); droppedPlace = null; }
     if (back) backTo();
   }
   // (a reload: the list where it was scrolled to, as soon as the row that was at its top is there, its host asked again;
@@ -947,7 +1109,7 @@ export function createFiles(hooks: TreeHooks) {
   /** What a row is drawn from: drawn again only when that changed (its selection is set on it, not redrawn). */
   const sigOf = (r: Row) => [r.key, r.name, r.kind, r.off ? 1 : 0, r.size, r.depth, r.path, r.target ?? "", r.count ?? "", r.editing?.n ?? "", r.pending ? 1 : 0, r.pendingWhat ?? "", r.action?.label ?? "", open.has(r.key) ? 1 : 0,
     clip?.cut && clip.items.some((x) => k(x.place, x.path) === r.key) ? 1 : 0, r.shown ? 1 : 0, readOnly.has(r.place) ? 1 : 0, r.entry ? `${r.entry.id ?? ""}\u0004${stateWords(r.entry)}\u0004${r.entry.error ?? ""}\u0004${r.entry.pinned ? 1 : 0}` : "",
-    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.quiet ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0, placeOf(r.place)?.pl.used?.text ?? ""].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
+    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.quiet ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0, placeOf(r.place)?.pl.used?.text ?? "", hooks.about?.(r.place) ? 1 : 0].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
   /** The rows in view drawn (the elements of those drawn the same kept), the spacers sized; the folders' pages in view
    *  asked for. */
   function paint(again = 0, hadFocus?: boolean, wasChanged = false) {
@@ -1053,6 +1215,8 @@ export function createFiles(hooks: TreeHooks) {
     if (r.kind === "slot") { d.tabIndex = -1; d.style.paddingLeft = `${4 + r.depth * 14}px`; d.setAttribute("role", "treeitem"); d.setAttribute("aria-busy", "true"); d.setAttribute("aria-level", String(r.depth + 1)); d.append(el("span", "ft-caret"), el("span", "ft-ic"), el("span", "ft-name", "…")); return d; }
     // (a file or folder is dragged onto a folder: moved there, or copied with Ctrl or Alt held)
     if ((r.kind === "file" || r.kind === "dir" || r.kind === "link") && !r.off && !r.editing && !r.pending) d.draggable = true;
+    // (a place, among the places)
+    if (r.kind === "place" && hooks.arrange) d.draggable = true;
     d.tabIndex = -1;
     d.style.paddingLeft = `${4 + r.depth * 14}px`;
     if (r.kind !== "note") {
@@ -1081,7 +1245,9 @@ export function createFiles(hooks: TreeHooks) {
     // (a place's row: its heading; its addresses' place beside, in its title)
     const label = r.name;
     const name = el("span", "ft-name", label);
-    if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"); name.title = at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label; }
+    if (r.kind === "place") { const at = placeOf(r.place)?.io.address?.("/"), about = hooks.about?.(r.place), hint = about || hooks.arrange ? `\n${about?.hint ?? "Click to open or close it"}${hooks.arrange ? "; drag to move it" : ""}` : "";
+      if (about) caret.title = ic.title = open.has(r.key) ? "Hide its files" : "Show its files";
+      name.title = `${at ? `${label}: its files' addresses are ${at.replace(/\/$/, "")}/…` : label}${hint}`; }
     // (a place's name and its dot together take what room the buttons leave, the name cut short: neither gets a line of its own)
     const head = r.kind === "place" ? el("span", "ft-head") : null;
     if (head) { head.append(name); d.append(head); } else d.append(name);
@@ -1199,7 +1365,7 @@ export function createFiles(hooks: TreeHooks) {
       void (p?.io.kept?.(r.path) ?? Promise.resolve(false)).catch(() => false).then((kept) => {
         if (n !== opens) return;
         if (kept) hooks.open(addrOf(r), how);
-        else hooks.toast(`${labelOf(r.place)} is offline: its files open when it's back`, { ms: 4000 });
+        else hooks.toast(`${awayOf(r.place)}: its files open when it's back`, { ms: 4000 });
       });
       return;
     }
@@ -1211,7 +1377,9 @@ export function createFiles(hooks: TreeHooks) {
     if (t) noteRecent(t);
     hooks.open(a, how);
   }
-  const live = (place: string) => { const p = placeOf(place); if (p?.io.live()) return p.io; hooks.toast(`${labelOf(place)} is offline`, { ms: 4000 }); return null; };
+  /** Why nothing of a place can be had now: "studio is offline". */
+  const awayOf = (place: string) => `${labelOf(place)} is ${placeOf(place)?.pl.state === "connecting" ? "still connecting" : "offline"}`;
+  const live = (place: string) => { const p = placeOf(place); if (p?.io.live()) return p.io; hooks.toast(awayOf(place), { ms: 4000 }); return null; };
   /** A place's files to change: live, and one the person can change files in (else said, and null). */
   const writable = (place: string) => { const io = live(place); if (!io) return null; if (placeOf(place)?.pl.writable === false || io.writable?.() === false) { hooks.toast(`${labelOf(place)} is read only here`, { ms: 4000 }); return null; } return io; };
   /** The listing of a folder now, as far as this page has it (the pending new ones too): for a free name, without a round trip. */
@@ -1266,9 +1434,9 @@ export function createFiles(hooks: TreeHooks) {
       // (made at once: its row shown now, as it will be; the file written, then opened; the folder listed again after.
       //  A name taken: said, and the name is offered again to change)
       if (namesIn(ed.place, ed.dir).has(name)) { hooks.toast(`${name} is already there${ed.left ? ": nothing made" : ": give it another name"}`, { ms: 3000 }); if (ed.left) return draw(); return ask({ ...ed, initial: name }); }
-      const bytes = ed.kind === "file" ? firstBytes(name) : null;
+      const bytes = ed.kind === "file" ? firstBytes(name) : null, writes = bytes && !ed.left && /\.ipynb$/i.test(name) ? hooks.writes?.() : undefined;
       pendingNew.set(key, { place: ed.place, dir: ed.dir, entry: { name, kind: ed.kind === "folder" ? "dir" : "file", size: bytes?.length ?? 0 }, at: Date.now() });
-      focusKey = key; selected.clear(); selected.add(key); picks++;
+      focusKey = key; chooseAnew(); choose(key); picks++;
       draw();
       // (opened as soon as it can be read: My files' at once, its first version saved meanwhile (William, Dec 19: a new
       //  notebook took 5 s to show its cell); a host's once written there)
@@ -1277,6 +1445,7 @@ export function createFiles(hooks: TreeHooks) {
         if (opened || !bytes) return;
         opened = true;
         openFile({ key, place: ed.place, path: to, kind: "file", depth: 0, name, off: false }, { pin: true });
+        writes?.into({ place: ed.place, path: to });
       };
       try {
         if (bytes) { const w = await io.write(to, bytes, { create: true, person: true, queued: openIt }); if (w.conflict) throw new Error("it's already there"); }
@@ -1286,6 +1455,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(ed.place, ed.dir);
       } catch (e) {
         pendingNew.delete(key);
+        writes?.not();
         hooks.toast(`Not made: ${/exists|already/.test(errText(e)) ? `${name} is already there` : errText(e)}`, { ms: 5000 });
         draw();
         void load(ed.place, ed.dir);
@@ -1298,7 +1468,7 @@ export function createFiles(hooks: TreeHooks) {
       if (!now.length) { nothingDone(not); return draw(); }
       if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
       let id: string | undefined;
-      await renamed(ed.place, ed.path!, to, ed.id, since, async () => { id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id); }, () => load(ed.place, ed.dir, name));
+      await renamed(ed.place, ed.path!, to, ed.id, since, async () => (id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id)), () => load(ed.place, ed.dir, name));
       // (Undo: named back, if that name is still free)
       const from = ed.path!, kind = rows.find((r) => r.key === key)?.kind ?? "file";
       hooks.toast(`Renamed ${was} to ${name}`, { ms: 8000, undo: async () => {
@@ -1316,7 +1486,7 @@ export function createFiles(hooks: TreeHooks) {
    *  that path now is refused). Its id after, where the place says. */
   async function move(io: PlaceIO, from: string, to: string, kind: string, id?: string): Promise<string | undefined> {
     if (io.rename) return ((await io.rename(from, to, expecting(id))) as { id?: string } | undefined)?.id;
-    await copyAll(io, from, kind, io, to);
+    await copyAll(io, from, kind, io, to, undefined, undefined, { live: true });
     await io.trash(from, expecting(id));
   }
   /** To the Trash, at once (William, Dec 19: "nothing at all appears to happen for several seconds"): the rows gone and
@@ -1343,25 +1513,42 @@ export function createFiles(hooks: TreeHooks) {
     // (not all of it is here: a very long list cut short, or one read by pages)
     return l.truncated || l.paged ? null : undefined;
   }
-  /** Just before anything is deleted, renamed or moved: each of `l` against its folder's list now (waited for, if it's on
-   *  its way). `now`: those that are still what was pointed at, with their entries; `not`: the others, each with why. What
-   *  is another by now (its kind; its id, else its version, where both were told) is never touched. */
-  async function sure<T extends Pointed>(l: T[]): Promise<{ now: { it: T; e?: Entry }[]; not: Map<T, string> }> {
-    const now: { it: T; e?: Entry }[] = [], not = new Map<T, string>(), wait = l.filter((x) => unsure(x.place, x.path));
-    if (wait.length) {
-      const slow = setTimeout(() => hooks.toast("Reading what's there now…", { ms: 3000 }), 700);
-      try { await Promise.all([...new Set(wait.map((x) => k(x.place, parentOf(x.path))))].map((d) => { const [pl, pa] = d.split("\u0000"); return Promise.race([load(pl, pa), new Promise((r) => setTimeout(r, 15_000))]); })); } finally { clearTimeout(slow); }
-    }
+  const GONE = "it isn't there any more", CHANGED = "it has changed since it was last read";
+  /** Just before anything is deleted, renamed, moved or copied: each of `l` against its folder's list now (waited for, if
+   *  it's on its way). `now`: those that are still what was pointed at, with their entries; `not`: the others, each with
+   *  why; `gone`: those of them that are known to be another thing, or nothing. What is another by now (its kind; its id,
+   *  else its version, where both were told) is never touched.
+   *  `ask`: their places are asked too, where they know files by an id: a change may not be listed yet. `copy`: what's
+   *  written in it since makes no difference, and a list that isn't here isn't waited for. */
+  async function sure<T extends Pointed>(l: T[], { ask = false, copy = false } = {}): Promise<{ now: { it: T; e?: Entry }[]; not: Map<T, string>; gone: Set<T> }> {
+    const now: { it: T; e?: Entry }[] = [], not = new Map<T, string>(), gone = new Set<T>(), wait = copy ? [] : l.filter((x) => unsure(x.place, x.path));
+    const idOf = (it: T) => (it.entry ?? it).id;
+    const slow = setTimeout(() => hooks.toast("Reading what's there now…", { ms: 3000 }), 700);
+    try {
+      if (wait.length) await Promise.all([...new Set(wait.map((x) => k(x.place, parentOf(x.path))))].map((d) => { const [pl, pa] = d.split("\u0000"); return Promise.race([load(pl, pa), new Promise((r) => setTimeout(r, 15_000))]); }));
+      // (asked before the lists are looked at, so nothing is waited for between that and what's done)
+      if (ask) await Promise.all(l.map(async (it) => {
+        const io = placeOf(it.place)?.io, id = idOf(it);
+        if (id === undefined || !io?.still || !io.live()) return;
+        try {
+          const still = await Promise.race([io.still(it.path, id), new Promise<null>((r) => setTimeout(r, 15_000, null))]);
+          if (still === null) not.set(it, UNREAD); else if (!still) { not.set(it, GONE); gone.add(it); }
+        } catch (e) { not.set(it, errText(e)); }
+      }));
+    } finally { clearTimeout(slow); }
+    // (what the lists don't say yet: read again)
+    for (const d of new Set([...gone].map((x) => k(x.place, parentOf(x.path))))) { const [pl, pa] = d.split("\u0000"); void load(pl, pa); }
     for (const it of l) {
+      if (not.has(it)) continue;
       const was = it.entry ?? it, e = entryNow(it.place, it.path);
       // (just made here: in no list yet)
-      if (!e && pendingNew.has(k(it.place, it.path))) { now.push({ it }); continue; }
-      const why = e === null ? UNREAD : !e ? "it isn't there any more" : e.kind !== it.kind ? (e.kind === "dir" ? "it's a folder now" : "it's another thing now")
-        : (was.id !== undefined && e.id !== undefined ? was.id !== e.id : was.version !== undefined && e.version !== undefined && was.version !== e.version) ? "it has changed since it was last read" : "";
-      if (why) not.set(it, why); else now.push({ it, e: e! });
+      if (!e && (pendingNew.has(k(it.place, it.path)) || (copy && e === null))) { now.push({ it }); continue; }
+      const why = e === null ? UNREAD : !e ? GONE : e.kind !== it.kind ? (e.kind === "dir" ? "it's a folder now" : "it's another thing now")
+        : was.id !== undefined && e.id !== undefined ? (was.id !== e.id ? GONE : "") : !copy && was.version !== undefined && e.version !== undefined && was.version !== e.version ? CHANGED : "";
+      if (why) { not.set(it, why); if (why !== UNREAD) gone.add(it); } else now.push({ it, e: e! });
     }
     if (not.size) draw();
-    return { now, not };
+    return { now, not, gone };
   }
   /** What was left alone, and why, to be said */
   const whyNot = (not: Map<Pointed, string>) => { const l = [...not].map(([x, why]) => `${baseOf(x.path)}: ${why}`); return `${l.slice(0, 3).join("; ")}${l.length > 3 ? `; and ${l.length - 3} more` : ""}`; };
@@ -1375,22 +1562,44 @@ export function createFiles(hooks: TreeHooks) {
     if (waits && focusKey !== r.key) return;
     ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: (now[0].e ?? r.entry)?.id, was: r.kind });
   }
+  /** those a Delete is asking about: pressed again for them alone meanwhile, it's the same one */
+  const deleting = new Set<string>();
   async function trashRows(rs: Row[]) {
     rs = topsOf(rs.filter(settledItem));
-    if (!rs.length || rs.some((r) => !writable(r.place))) return;
-    const { now, not } = await sure(rs);
+    if (!rs.length || rs.some((r) => !writable(r.place)) || rs.every((r) => deleting.has(r.key))) return;
+    const asked = new Map(rs.map((r) => [r.key, was.get(r.key)]));
+    for (const r of rs) deleting.add(r.key);
+    const { now, not, gone } = await sure(rs, { ask: true }).finally(() => { for (const r of rs) deleting.delete(r.key); });
+    if (not.size) {
+      // (said now, so not again at the next press, which is about the others)
+      for (const r of gone) {
+        const key = r.key, a = asked.get(key);
+        if (!a || not.get(r) === CHANGED) continue;
+        if (lost.get(key) === a) lost.delete(key); else if (selected.has(key) && was.get(key) === a) told.set(key, a);
+      }
+      if ([...not.values()].every((why) => why === GONE)) return sayGone(not.size, rs.length, rs.every((r) => not.has(r) || selected.has(r.key)));
+      return nothingDone(not);
+    }
     rs = now.map(({ it, e }) => (e ? { ...it, entry: e, size: e.size } : it)).filter((r) => !((movingAway.get(r.key) ?? 0) > Date.now()));
-    if (!rs.length) return nothingDone(not);
+    if (!rs.length) return;
     const ios = rs.map((r) => writable(r.place));
     if (ios.some((io) => !io)) return;
     const dirs = new Set(rs.map((r) => k(r.place, parentOf(r.path))));
     const relistAll = () => { for (const d of dirs) { const [pl, pa] = d.split("\u0000"); void load(pl, pa); } };
     for (const r of rs) movingAway.set(r.key, Date.now() + 15 * 60_000);
-    selected.clear();
+    // (only these: something else may have been selected since)
+    const going = new Set(rs.map((r) => r.key));
+    for (const key of [...selected]) for (let x = key; x; x = x.slice(0, Math.max(0, x.lastIndexOf("/")))) if (going.has(x)) { selected.delete(key); break; }
     draw();
     const undos: (() => Promise<unknown>)[] = [];
-    const work = (async () => { for (let i = 0; i < rs.length; i++) undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id))); })();
+    const work = (async () => {
+      for (let i = 0; i < rs.length; i++) {
+        undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id)));
+        hooks.trashed?.(addrOf(rs[i]));
+      }
+    })();
     work.catch(() => {});
+    hooks.trashing?.(rs.map(addrOf), work);
     trashing.add(work); void work.finally(() => trashing.delete(work)).catch(() => {});
     const where = labelOf(rs[0].place).replace(/s?$/, (s) => (s ? "s'" : "'s"));
     let undone = false;
@@ -1402,7 +1611,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const r of rs) movingAway.delete(r.key);
       draw(); relistAll();
     };
-    hooks.toast(`${rs.length === 1 ? rs[0].name : `${rs.length} items`} moved to ${where} Trash${not.size ? `. Not deleted: ${whyNot(not)}` : ""}`, {
+    hooks.toast(`${rs.length === 1 ? rs[0].name : `${rs.length} items`} moved to ${where} Trash`, {
       ms: 8000,
       undo: async () => {
         undone = true;
@@ -1430,17 +1639,18 @@ export function createFiles(hooks: TreeHooks) {
   const itemOf = (r: Row): Clip["items"][number] => ({ place: r.place, path: r.path, kind: r.kind, size: r.size ?? 0, ...(r.entry?.id !== undefined ? { id: r.entry.id } : {}), ...(r.entry?.version !== undefined ? { version: r.entry.version } : {}) });
   /** what was cut, while it's being moved */
   let pasting: Clip | null = null;
-  /** of what was cut: what's another thing by now, or gone (it isn't cut any more) */
+  /** of what was cut or copied: what's another thing by now, or gone (it isn't any more) */
   const others = new WeakSet<Clip["items"][number]>();
   async function paste(target: Row) {
-    if (!clip) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
     const c = clip;
+    if (!c) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
     if (c === pasting) return hooks.toast("Still moving what was cut: paste again when it's done", { ms: 3000 });
     if (c.cut) pasting = c;
     const went: Clip["items"] = [];
     await transfer(c.items, target, c.cut, went).finally(() => { if (pasting === c) pasting = null; });
-    // (a move: what went isn't cut any more; what didn't (it failed, or was cancelled) still is)
-    if (c.cut && clip === c) { const left = c.items.filter((x) => !went.includes(x) && !others.has(x)); clip = left.length ? { cut: true, items: left } : null; draw(); }
+    // (a move: what went isn't cut any more; what didn't (it failed, or was cancelled) still is. What isn't there any more
+    //  is out of it, cut or copied: the next Paste is of the others)
+    if (clip === c) { const left = c.items.filter((x) => !(c.cut && went.includes(x)) && !others.has(x)); if (left.length < c.items.length) clip = left.length ? { cut: c.cut, items: left } : null; draw(); }
   }
   /** Files and folders into the folder `target` means: moved (`cut`: within a place, its own rename; across places, a
    *  copy, then the original to its place's Trash once the copy is whole), or copied. The toast says what was done.
@@ -1453,16 +1663,15 @@ export function createFiles(hooks: TreeHooks) {
     if (cut && items.some((it) => !writable(it.place))) return;
     // (every place it comes from there now, before anything is shown on its way)
     if (items.some((it) => !live(it.place))) return;
-    let stays = "";
-    if (cut) {
-      const { now, not } = await sure(items);
-      for (const [it, why] of not) if (why !== UNREAD) others.add(it);
-      if (!now.length) return nothingDone(not);
-      if (not.size) stays = `. Not moved: ${whyNot(not)}`;
+    // (all of them, or none)
+    {
+      const { now, not, gone } = await sure(items, { ask: true, copy: !cut });
+      for (const it of gone) others.add(it);
+      if (not.size) return nothingDone(not);
       for (const { it, e } of now) if (e) Object.assign(it, { size: e.size, ...(e.id !== undefined ? { id: e.id } : {}) });
       items = now.map((x) => x.it);
     }
-    let files = 0, folders = 0, bytes = 0, missing = 0, stayed = 0, left = "", unreached = false; // (`stayed`: there already)
+    let files = 0, folders = 0, bytes = 0, missing = 0, links = 0, stayed = 0, left = "", unreached = false; // (`stayed`: there already)
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     // (what was moved within its place, for Undo: by its new id, where the place says one)
@@ -1495,7 +1704,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const it of items) {
         if (tr.cancelled) throw new Error("cancelled");
         const src = live(it.place);
-        if (!src) throw new Error(`${labelOf(it.place)} is offline`);
+        if (!src) throw new Error(awayOf(it.place));
         if (it.place === target.place && (dir === it.path || dir.startsWith(it.path + "/"))) throw new Error(`${baseOf(it.path)} can't go into itself`);
         if (cut && it.place === target.place && parentOf(it.path) === dir) { went.push(it); stayed++; continue; }
         // (the one that was cut, copied or dragged, not another at its name since)
@@ -1512,34 +1721,46 @@ export function createFiles(hooks: TreeHooks) {
             // (a folder: how many files first, then "copying 42 of 175 files" on its row and in the toast as it goes, and
             //  "saving…" while its last batch is saved; never "(empty)" while it fills)
             const at = k(target.place, to);
-            const total = it.kind === "dir" ? await countFiles(src, it.path).catch(() => 0) : 0;
+            // (a move's always from the place itself; a copy's from its saved copy only if that's all there was at its start)
+            const fromLive = cut || !src.saved?.();
+            const { total, lists } = it.kind === "dir" ? await countFiles(src, it.path, fromLive, () => tr.cancelled) : { total: 0, lists: undefined };
             const say = (t: string) => { const pn = pendingNew.get(at); if (pn) { pn.what = t; drawSoon(); } };
             const made: Copying["made"] = cut && it.kind === "dir" ? new Map() : undefined, read: Copying["read"] = cut ? new Map() : undefined;
             if (it.kind === "dir" && !cut) making = it;
             let saidAt = 0;
             if (total) { say(`copying 0 of ${total.toLocaleString("en")} files`); filling.add(at); tr.total += total; transferMoved(); }
             const base = { done: tr.done, bytes: tr.bytes };
+            const rows: FolderRow[] | undefined = made && src.listWhole ? [] : undefined;
             const across = () => copyAll(src, it.path, it.kind, dstIo, to, (c) => {
               tr.done = base.done + c.files; tr.bytes = base.bytes + c.bytes; transferMoved();
               if (!total) return;
               if (c.files >= total) say(`saving ${total.toLocaleString("en")} files`);
               else if (Date.now() - saidAt > 200) { saidAt = Date.now(); say(`copying ${c.files.toLocaleString("en")} of ${total.toLocaleString("en")} files`); }
-            }, () => tr.cancelled, { whole: cut, made, read, id: it.kind === "dir" ? undefined : it.id }).finally(() => filling.delete(at));
-            let n: { files: number; bytes: number; missing?: number } = { files: 0, bytes: 0 };
+            }, () => tr.cancelled, { whole: cut, live: fromLive, lists, made, read, rows, id: it.kind === "dir" ? undefined : it.id }).finally(() => filling.delete(at));
+            let n: { files: number; bytes: number; missing?: number; links?: number } = { files: 0, bytes: 0 };
             if (cut) await followed(was, now, async () => {
               // (stopped or failed partway: what this move had made there goes to that place's Trash, never what came into
               //  that folder otherwise; the folder is whole where it was, so moving it again makes it once)
+              let folder: FolderExpect | undefined;
               try {
                 n = await across();
+                if (rows) folder = await folderExpect(rows);
                 if (made && tr.cancelled) throw new Error("cancelled");
                 // (the original goes only as it was read: changed meanwhile, it stays, with what was written since)
-                if (made) { say("checking…"); await unchangedSince(src, it.path, read!, () => tr.cancelled); }
+                if (made) { say("checking…"); await unchangedSince(src, it.path, read!, lists!, () => tr.cancelled); await allThere(dstIo, made); }
+                if (made && tr.cancelled) throw new Error("cancelled");
               }
               catch (e) { if (made) { const stays = await takeBack(dstIo, to, made).catch(() => null); left = stays !== false ? to : ""; unreached = stays === null; } throw e; }
-              try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
-              catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
+              try { await src.trash(it.path, { ...expecting(it.id), ...(made ? { folder } : { sha256: read!.get(it.path) }) }); }
+              catch (e) {
+                // (no answer came: it may be done all the same, unless the place says that it has it)
+                if ((e as { code?: unknown })?.code === "offline" && !(await hasIt(src, it.path))) throw new Error(`${errText(e)}. ${baseOf(it.path)} may be in the Trash of ${labelOf(it.place)} already; ${where} has the copy`);
+                // A checked folder could be back at its name or still in the Trash. The host says which.
+                if (folder && (e as { code?: unknown })?.code !== "offline") throw new Error(`${errText(e)} ${where} has the copy made before.`);
+                throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`);
+              }
             }); else n = await across();
-            files += n.files; bytes += n.bytes; missing += n.missing ?? 0; if (it.kind === "dir") folders++;
+            files += n.files; bytes += n.bytes; missing += n.missing ?? 0; links += n.links ?? 0; if (it.kind === "dir") folders++;
           }
         });
         making = null; went.push(it);
@@ -1547,7 +1768,9 @@ export function createFiles(hooks: TreeHooks) {
       }
       const some = (n: number, of: string) => (n ? [`${n.toLocaleString("en")} ${of}${n === 1 ? "" : "s"}`] : []);
       const n = files + folders, what = n && items.length === 1 ? baseOf(items[0].path) : [...some(files, "file"), ...some(folders, "folder")].join(" and ") || "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${stays}`, { ms: missing || back.length || stays ? 8000 : 4000, near: true, undo: back.length && back.length === went.length - stayed ? () => unmove(dstIo, back) : undefined });
+      // (Cancel pressed once the last original was on its way to the Trash, or renamed: it's moved all the same, and said)
+      const did = cut && tr.cancelled ? `Cancelled too late: ${what} ${items.length === 1 || n === 1 ? "was" : "were"} moved` : `${cut ? "Moved" : "Copied"} ${what}`;
+      hooks.toast(`${did} to ${dir === "/" ? labelOf(target.place) : baseOf(dir)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${links ? `; without ${links === 1 ? "a link" : `${links.toLocaleString("en")} links`} that can't be followed` : ""}`, { ms: missing || links || back.length ? 8000 : 4000, near: true, undo: back.length && back.length === went.length - stayed ? () => unmove(dstIo, back) : undefined });
       unshow(false);
     } catch (e) {
       unshow(true);
@@ -1559,7 +1782,7 @@ export function createFiles(hooks: TreeHooks) {
       if (tr.cancelled && /cancelled/.test(errText(e)) && items.length > 1) hooks.toast(`Cancelled: ${went.length.toLocaleString("en")} of ${items.length.toLocaleString("en")} items ${cut ? "moved" : "copied"} (they stay)${part ? `; ${part}` : ""}`, { ms: 6000, near: true });
       else if (tr.cancelled && /cancelled/.test(errText(e)) && cut) hooks.toast(`Cancelled: ${baseOf(items[0].path)} stays where it was${part ? `; ${part}` : ""}`, { ms: 6000, near: true });
       else if (tr.cancelled && /cancelled/.test(errText(e))) hooks.toast(`Cancelled: ${tr.done.toLocaleString("en")} of ${tr.total.toLocaleString("en")} files copied (they stay)`, { ms: 6000, near: true });
-      else hooks.toast(`${cut ? "Not moved" : "Not copied"}: ${errText(e)}${rest ? ` (${rest})` : ""}${stays}`, { ms: 8000 });
+      else hooks.toast(`${cut ? "Not moved" : "Not copied"}: ${errText(e)}${rest ? ` (${rest})` : ""}`, { ms: 8000 });
     }
     finally { endTransfer(tr); }
     open.add(target.kind === "file" || target.kind === "link" || dir !== target.path ? k(target.place, dir) : target.key); saveOpen();
@@ -1636,7 +1859,7 @@ export function createFiles(hooks: TreeHooks) {
    *  No Empty Trash yet: what's deleted is kept for the retention period. */
   async function showTrash(r: Row) {
     const p = placeOf(r.place);
-    if (!p?.io.live()) return hooks.toast(`${labelOf(r.place)} is offline: its Trash shows once it's back`, { ms: 3000 });
+    if (!p?.io.live()) return hooks.toast(`${awayOf(r.place)}: its Trash shows once it's back`, { ms: 3000 });
     if (!p.io.trashList) return hooks.toast(`${labelOf(r.place)} has no Trash to show here`, { ms: 3000 });
     document.querySelector(".ft-trash")?.remove();
     const dlg = el("div", "host-dlg ft-trash");
@@ -1742,17 +1965,17 @@ export function createFiles(hooks: TreeHooks) {
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
-      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run] as Item) : []),
+      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run, "", false, a.ext ?? ""] as Item) : []),
       null,
-      ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
+      ...(isItem ? [["Cut", () => setClip(true, take(sel)), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, take(sel)), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
       null,
       ...(isItem && p?.io.pin && !r.off ? [[r.entry?.pinned ? "Stop keeping on this device" : "Keep on this device", () => void pin(r)] as Item] : []),
-      ...(isItem && p?.io.download ? [["Download", () => void downloadRows(sel), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
+      ...(isItem && p?.io.download ? [["Download", () => void downloadRows(take(sel)), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
       ...(r.kind === "file" && sel.length < 2 ? (hooks.acts?.(addrOf(r), "file") ?? []).map((a) => [a.label, a.run] as Item) : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
       ...(isFile && sel.length < 2 && !r.off && hooks.earlier?.(addrOf(r)) ? [["Earlier versions…", hooks.earlier(addrOf(r))!, "", false, "", "What this file was before: look at it, or bring it back"] as Item] : []),
-      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void trashRows(sel), "Delete", ro] as Item] : []),
+      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void trashRows(take(sel)), "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
       ...(r.kind === "place" ? [
         null,
@@ -1760,7 +1983,12 @@ export function createFiles(hooks: TreeHooks) {
         ...(hooks.space?.(r.place) ? [["Files on this device…", () => hooks.space!(r.place)?.()] as Item] : []),
         [showHidden ? "Hide hidden files" : "Show hidden files", () => { showHidden = !showHidden; try { localStorage.setItem(HIDDEN, showHidden ? "1" : ""); } catch {} draw(); for (const key of [...lists.keys()]) { const [pl, pa] = key.split("\u0000"); if (pagedOf(key)) void load(pl, pa); } }] as Item,
       ] : []),
-    ], "", () => focusRow(r.key));
+    ], "", () => {
+      // (the keyboard back on its row, and what's selected as it is)
+      if (selected.has(r.key) && indexOfKey(r.key) >= 0) focusKey = r.key;
+      paint();
+      (elOf(focusKey) ?? root)?.focus({ preventScroll: true });
+    });
   }
   /** The person asks for a folder of a place that may be out of reach. */
   async function askAgain(place: string, path: string) {
@@ -1795,7 +2023,7 @@ export function createFiles(hooks: TreeHooks) {
   }
   /** A folder listed again. */
   async function refreshFolder(r: Row) {
-    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(`${labelOf(r.place)} is still offline`, { ms: 3000 });
+    if (!(await askAgain(r.place, r.path)) && r.off) hooks.toast(placeOf(r.place)?.pl.state === "connecting" ? awayOf(r.place) : `${labelOf(r.place)} is still offline`, { ms: 3000 });
   }
   /** A file changed by this page (a restore, its Undo, an agent's edit through the page): its folder listed again, if
    *  it's shown, and the editors showing it told, as for a place's own change */
@@ -1804,7 +2032,21 @@ export function createFiles(hooks: TreeHooks) {
     for (const f of fileWatchers) f(place, p);
   }
   /** What an action applies to: the selection if this row is in it, else this row. */
-  const selection = (r: Row) => (r.key === offKey && !selected.size ? [] : topsOf(selected.has(r.key) && selected.size > 1 ? rows.filter((x) => selected.has(x.key)) : [r]));
+  const selection = (r: Row) => ((selected.size ? !selected.has(r.key) : r.key === offKey) ? [] : topsOf(selected.size > 1 ? rows.filter((x) => selected.has(x.key)) : [r]));
+  /** What a press takes: `rs`, all of it; or nothing, said, when a part of what was selected isn't there any more. The next
+   *  press is about what's still selected. */
+  function take(rs: Row[]): Row[] {
+    // (another thing at its path since a menu was opened: not what was selected)
+    const gone = rs.filter((r) => (indexOfKey(r.key) < 0 ? !listed(r.key) : another({ id: r.entry?.id, kind: r.kind }, rowOf(r.key)))).length, n = gone || lost.size, of = gone ? rs.length : selected.size + n;
+    lost.clear(); told.clear();
+    if (!n) return rs;
+    sayGone(n, of);
+    return [];
+  }
+  /** (`left`: whether the others are still selected) */
+  const sayGone = (n: number, of: number, left = true) => {
+    hooks.toast(`${of === 1 ? "What was selected isn't" : `${n.toLocaleString("en")} of the ${of.toLocaleString("en")} selected ${n === 1 ? "isn't" : "aren't"}`} there any more. Nothing was done${left && of > n ? `: ${of - n === 1 ? "the other one is" : `the other ${(of - n).toLocaleString("en")} are`} still selected` : ""}.`, { ms: 6000 });
+  };
   /** Without what's inside a folder that's there too: the folder takes it along. */
   function topsOf(rs: Row[]): Row[] {
     const dirs = new Set(rs.filter((r) => r.kind === "dir").map((r) => r.key));
@@ -1817,13 +2059,13 @@ export function createFiles(hooks: TreeHooks) {
   function selectTo(key: string) {
     const b = indexOfKey(key), a = indexOfKey(anchorKey);
     if (a < 0) anchorKey = key;
-    selected.clear();
-    for (const x of rows.slice(Math.min(a < 0 ? b : a, b), Math.max(a, b) + 1)) if (x.kind !== "note" && x.kind !== "slot") selected.add(x.key);
+    chooseAnew();
+    for (const x of rows.slice(Math.min(a < 0 ? b : a, b), Math.max(a, b) + 1)) if (x.kind !== "note" && x.kind !== "slot") choose(x.key);
   }
   function focusRow(key: string | null, extend = false, scroll = true) {
     if (!root || !key) return;
     focusKey = key; offKey = null; picks++;
-    if (!extend) { selected.clear(); selected.add(key); anchorKey = key; }
+    if (!extend) { chooseAnew(); choose(key); anchorKey = key; }
     // (scrolled to it first: a row out of view isn't drawn)
     if (scroll && !elOf(key)) scrollToIndex(indexOfKey(key));
     for (const e of root.querySelectorAll<HTMLElement>(".ft-row")) { e.tabIndex = e.dataset.key === key ? 0 : -1; const s = selected.has(e.dataset.key!); e.classList.toggle("sel", s); if (e.getAttribute("role")) e.setAttribute("aria-selected", String(s)); }
@@ -1879,7 +2121,7 @@ export function createFiles(hooks: TreeHooks) {
           const still = [...selected].filter((x) => indexOfKey(x) >= 0).at(-1);
           focusRow(still ?? r.key, true, false);
           if (!still) offKey = r.key;
-        } else { selected.add(r.key); anchorKey = r.key; focusRow(r.key, true); }
+        } else { choose(r.key); anchorKey = r.key; focusRow(r.key, true); }
         return;
       }
       if (e.shiftKey && anchorKey) { selectTo(r.key); focusRow(r.key, true); return; }
@@ -1887,6 +2129,9 @@ export function createFiles(hooks: TreeHooks) {
       // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
       //  keeps it)
       if (beingRenamed(r)) return;
+      // (a place's name, and the room right of it: its window. Its triangle, its picture and left of them: opened, closed)
+      const about = r.kind === "place" && (e.target as Element).closest(".ft-head, .ft-root") ? hooks.about?.(r.place) : null;
+      if (about) { about.open(); return; }
       if (r.kind === "dir" || r.kind === "place") toggle(r); else if (e.detail < 2) openFile(r, { preview: true });
     });
     root.addEventListener("dblclick", (e) => {
@@ -1939,19 +2184,23 @@ export function createFiles(hooks: TreeHooks) {
         else { for (let j = i - 1; j >= 0; j--) if (rows[j].depth < r.depth && rows[j].kind !== "note") { focusRow(rows[j].key); break; } }
       }
       else if (e.key === "Enter" && r.kind === "trash") { e.preventDefault(); void showTrash(r); }
+      else if (e.key === "Enter" && r.kind === "place" && hooks.about?.(r.place)) { e.preventDefault(); hooks.about(r.place)!.open(); }
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); void rename(r); }
-      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(selection(r)); } // (held down: once, as the next row has the focus by then)
-      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); setClip(false, selection(r)); }
-      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); setClip(true, selection(r)); }
+      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(take(selection(r))); } // (held down: once, as the next row has the focus by then)
+      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) setClip(false, take(selection(r))); }
+      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); if (!e.repeat) setClip(true, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); if (!e.repeat) void paste(r); }
       else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && r.kind !== "slot" && r.kind !== "note") { e.preventDefault(); if (!elOf(r.key)) scrollToIndex(i); const b = (elOf(r.key) ?? root!).getBoundingClientRect(); menu(r, b.left + 20, b.bottom); }
     });
-    root.addEventListener("focusin", (e) => { const key = (e.target as HTMLElement).dataset?.key; if (!key) return; if (key !== focusKey && !placing) picks++; focusKey = key; });
+    root.addEventListener("focusin", (e) => { const key = (e.target as HTMLElement).dataset?.key; if (!key) return; if (key !== focusKey && !placing) { if (!pressed && selected.size < 2 && !selected.has(key) && rowOf(key)?.kind !== "note") return focusRow(key, false, false); picks++; } focusKey = key; }); // (gone to by other means than a press, as a screen reader does: selected, as with the arrows; several selected stay so)
     // ---- drag and drop: rows dragged onto a folder or a place are moved there (within a place, renamed; across
     //      places, copied, then the originals trashed), or copied with Ctrl or Alt held; files and folders from the
     //      desktop are uploaded there. The folder a drop goes into is highlighted, and the toast says what was done.
     let dragging: Clip["items"] | null = null, myMark = "";
+    /** the place being dragged among the places */
+    let moving: string | null = null;
+    const placed = () => { if (moving) for (const x of root!.querySelectorAll(".ft-above, .ft-below")) x.classList.remove("ft-above", "ft-below"); moving = null; };
     let litKey: string | null = null;
     const clearDrop = () => { litKey = null; for (const x of root!.querySelectorAll(".dropto, .droparea")) x.classList.remove("dropto", "droparea"); root!.classList.remove("dropping"); };
     /** The folder row a drop at `t` goes into: a folder or a place itself; a file's folder (its row, or its place's). */
@@ -1990,16 +2239,62 @@ export function createFiles(hooks: TreeHooks) {
     const intoItself = (items: Clip["items"], r: Row, copy: boolean) => { const dir = dirOf(r); return items.some((it) => it.place === r.place && (dir === it.path || dir.startsWith(it.path + "/") || (!copy && parentOf(it.path) === dir))); };
     // (a drag whose end never came, its row gone from the page meanwhile: over once anything is pressed again, or
     //  something else is dragged)
-    const dropOld = () => { dragging = null; if (dragKeys.size) { dragKeys.clear(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); drawSoon(); } };
+    const dropOld = () => { dragging = null; placed(); if (dragKeys.size) { dragKeys.clear(); for (const x of root!.querySelectorAll(".dragging")) x.classList.remove("dragging"); drawSoon(); } };
     root.addEventListener("pointerdown", dropOld, true);
-    for (const t of ["dragenter", "dragover", "drop"]) root.addEventListener(t, (e) => { const dt = (e as DragEvent).dataTransfer; if (dragging && dt && !dt.types.includes(DND)) dropOld(); }, true);
+    for (const t of ["dragenter", "dragover", "drop"]) root.addEventListener(t, (e) => { const dt = (e as DragEvent).dataTransfer; if ((dragging && dt && !dt.types.includes(DND)) || (moving && dt && !dt.types.includes(PLACE))) dropOld(); }, true);
+    // (a place dragged among the places: put where the one it's let go over is, a line showing where. Its drag has a type of
+    //  its own and no file's, so nothing takes it for a file, nor a file for it. Escape, or let go elsewhere: as it was)
+    root.addEventListener("dragstart", (e) => {
+      const r = rowOf((e.target as Element).closest?.<HTMLElement>(".ft-row")?.dataset.key);
+      if (r?.kind !== "place" || !hooks.arrange || !e.dataTransfer) return;
+      moving = r.place; dragKeys.clear(); dragKeys.add(r.key);
+      e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData(PLACE, "1");
+      elOf(r.key)?.classList.add("dragging");
+    });
+    /** The place at this height where no row is, as in the room above a place: of the two around it, the one on the side the
+     *  drag comes from (so it goes just there, whichever way it's dragged). Past the ends: the first or the last. */
+    const nearAt = (y: number): string | undefined => {
+      let above = -1, below = -1;
+      for (let i = win.s; i < win.e; i++) {
+        const b = elOf(rows[i].key)?.getBoundingClientRect();
+        if (!b) continue;
+        if (b.top <= y && y < b.bottom) return rows[i].place;
+        if (b.bottom <= y) above = i; else if (below < 0) below = i;
+      }
+      return rows[below < 0 || (above >= 0 && rows.findIndex((r) => r.place === moving) <= above) ? above : below]?.place;
+    };
+    /** The place it would take the place of, let go here. */
+    const placeAt = (e: DragEvent): Row | null => {
+      if (!moving || !e.dataTransfer?.types.includes(PLACE)) return null;
+      const on = rowOf((e.target as Element).closest?.<HTMLElement>(".ft-row")?.dataset.key), place = on ? on.place : nearAt(e.clientY);
+      return place === moving ? null : rows.find((r) => r.kind === "place" && r.place === place) ?? null;
+    };
+    const line = (x: HTMLElement | null, cls: string) => { for (const y of root!.querySelectorAll(".ft-above, .ft-below")) if (y !== x || !y.classList.contains(cls)) y.classList.remove("ft-above", "ft-below"); x?.classList.add(cls); };
+    root.addEventListener("dragover", (e) => {
+      const to = placeAt(e);
+      if (!moving) return;
+      if (!to) { line(null, ""); return; }
+      e.preventDefault(); e.dataTransfer!.dropEffect = "move";
+      // (from above: below all that's shown of that one)
+      if (rows.findIndex((r) => r.place === moving) > rows.indexOf(to)) line(elOf(to.key), "ft-above");
+      else line(elOf(rows.findLast((r) => r.place === to.place)?.key), "ft-below");
+    });
+    root.addEventListener("dragleave", (e) => { if (moving && !root!.contains(e.relatedTarget as Node | null)) line(null, ""); });
+    root.addEventListener("drop", (e) => {
+      const to = placeAt(e), from = moving;
+      if (!to || !from) return;
+      e.preventDefault(); dropOld();
+      droppedPlace = k(from, "/");
+      hooks.arrange!(from, to.place);
+    });
+    root.addEventListener("dragend", () => { if (moving) dropOld(); });
     root.addEventListener("dragstart", (e) => {
       const re = (e.target as Element).closest?.<HTMLElement>(".ft-row");
       const r = rowOf(re?.dataset.key);
       if (!r || !e.dataTransfer || !(r.kind === "file" || r.kind === "dir" || r.kind === "link")) return;
       if (!selected.has(r.key)) focusRow(r.key, false, false);
-      const sel = selection(r).filter(settledItem);
-      if (!sel.length) return;
+      const sel = take(selection(r)).filter(settledItem);
+      if (!sel.length) return e.preventDefault();
       dragging = sel.map(itemOf);
       dragKeys.clear(); for (const x of sel) dragKeys.add(x.key);
       e.dataTransfer.effectAllowed = "copyMove";
@@ -2037,7 +2332,7 @@ export function createFiles(hooks: TreeHooks) {
       };
       const onOver = (e: DragEvent) => {
         const dt = e.dataTransfer;
-        if (!dt || !root?.isConnected || !(dragging || dt.types.includes(DND) || dt.types.includes("Files"))) return;
+        if (!dt || !root?.isConnected || !(dragging || dt.types.includes(DND) || dt.types.includes(PLACE) || dt.types.includes("Files"))) return;
         const sc = scroller(), b = sc.getBoundingClientRect();
         if (e.clientX < b.left - 60 || e.clientX > b.right + 60) { vy = 0; return; }
         const up = b.top + EDGE - e.clientY, down = e.clientY - (b.bottom - EDGE);
@@ -2156,7 +2451,7 @@ export function createFiles(hooks: TreeHooks) {
     /** Files and folders copied into a place's folder (made if it isn't there), by reading and writing: how many. */
     async copyInto(place: string, dir: string, files: { rel: string; bytes: Uint8Array }[], progress?: (n: number) => void): Promise<{ files: number; bytes: number; failed: string[] }> {
       const io = placeOf(place)?.io;
-      if (!io?.live()) throw new Error(`${labelOf(place)} is offline`);
+      if (!io?.live()) throw new Error(awayOf(place));
       const made = new Set<string>(), failed: string[] = [];
       let n = 0, bytes = 0;
       const mk = async (d: string) => { if (d === "/" || made.has(d)) return; await mk(parentOf(d)); made.add(d); if (!(await io.exists(d))) await io.mkdir(d); };

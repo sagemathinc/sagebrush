@@ -1,0 +1,14 @@
+[package]
+name = "sagebrush-algos-bounded-nnls-bvls"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "nnls_bvls"
+
+[dev-dependencies]
+nnls_check = { path = "../algo-bounded-nnls-bvls-check", package = "sagebrush-algos-bounded-nnls-bvls-check" }
+
+[lints]
+workspace = true

@@ -473,9 +473,13 @@
    "class": "EXEMPT",
    "why": "the page of a test (test-cloud-marks-page.mjs): a pin such as an older build's save leaves, on a workspace of its own"
   },
-  "workspace/my-files-other.ts|1|const after = await inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
-   "class": "READ-ONLY",
-   "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; entries only read (which files are here, and what is still on its way)"
+  "workspace/my-files-other.ts|1|const after = await w.locked(() => inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; a document's entry may say that its contents are here, and they stay as they are"
+  },
+  "workspace/contents.ts|1|const gone = await inTx(ws.ws, [\"entries\", \"meta\", \"fileBytes\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "unname: a name without contents gives way to Cloud's file: one whose bytes or document are here stays"
   }
  }
 }

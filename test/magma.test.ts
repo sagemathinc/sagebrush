@@ -201,8 +201,7 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "ChangeRing(EllipticCurve([0, -1, 1, -10, -10]), Rationals());",
     "ChangeRing(Ep, GF(7));",
     "PermutationGroup<4 | (1,2)>;",
-    "PG := PermutationGroup<4 | (1,2,3,4)>; Generators(PG);",
-    "PH := PermutationGroup<40 | [i mod 40 + 1 : i in [1..40]]>; PH;",
+        "PH := PermutationGroup<40 | [i mod 40 + 1 : i in [1..40]]>; PH;",
     "IsAbelian(CyclicGroup(12000));",
     "ConjugacyClasses(Alt(4));",
     "IsSquare(Integers(64)!17);",
@@ -237,11 +236,10 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'IsIrreducible': Argument 1 is not non-zero",
     "Runtime error: printing the conjugacy classes inside another value or in a string is not supported yet",
     "conjugacy classes of Sym(80) needs about",
-    "Runtime error in 'Conductor': Conductor of an elliptic curve over a finite field is not supported yet",
+    "Runtime error in 'Conductor': Bad argument types Argument types given: CrvEll[FldFin]",
     "Runtime error in 'ChangeRing': ChangeRing of a CrvEll, FldRat is not supported yet",
-    "Runtime error in 'ChangeRing': ChangeRing of an elliptic curve over a finite field is not supported yet",
+    "Runtime error in 'ChangeRing': Argument 1 can not be coerced to scheme over argument 2.",
     "Runtime error in PermutationGroup< ... >: printing PermutationGroup< ... > itself (Magma prints its second value, a map, with it) is not supported yet: assign it, G := PermutationGroup< ... >",
-    "Runtime error in 'Generators': Generators of a GrpPerm is not supported yet",
     "A permutation group of degree 12000 with 1 generator (its stabilizer chain and working space) needs about",
   ]) assert.ok(flat.includes(said), said + "\n" + out);
   // Integers(F) is F's maximal order
@@ -346,18 +344,17 @@ test("finite fields by bounded work: GF of more than 1024 bits refused before it
   assert.match(flat, /Runtime error in 'Random': Argument 1 is not non-empty 7 $/);
 });
 
-test("comprehensions by bounded work: at most 10^6 elements (fewer in a small heap), x, y in S admitted before iterating (HARD-FCC-1)", () => {
+test("comprehensions by bounded work: as many elements as the heap has room for, x, y in S admitted before iterating (HARD-FCC-1)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   // under a 96 MB heap, as in the review
   const run = (input: string) => spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"], { input, encoding: "utf8", timeout: WALL(120000) });
   // (a 96 MiB heap admits what its free part allows, less after the modules
-  // are loaded: about 37000 elements in October 2026, never more than the
-  // earlier 96 MiB / 2048 = 49152; one bound in all the refusals of a run)
+  // are loaded: about 37000 elements in October 2026; one bound in all the refusals of a run)
   const refusal = /A collection of more than (\d+) elements needs about/g;
   // above the limit: #S^2 refused at once without a condition (each kind of
-  // collection); with one, or several clauses, by the collector at 10^6 + 1
+  // collection); with one, or several clauses, by the collector
   const t0 = Date.now();
   const above = run(
     "S := [1..20000];\nT := [ <x,y> : x,y in S ];\nT := { x : x, y in [1..1001] };\nT := {@ x : x, y in {1..1001} @};\nT := {* x : x, y, z in [1..101] *};\n" +
@@ -417,9 +414,24 @@ test("comprehensions by bounded work: at most 10^6 elements (fewer in a small he
   assert.doesNotMatch(probe(0), /made/, probe(0));
   assert.match(probe(0).replace(/\s+/g, " "), new RegExp(`A collection of more than ${B} elements needs about`), probe(0));
   assert.match(probe(1), /^\s*made\s+made\s+4\s+16384\s+end\s*$/, probe(1));
-  // and 10^6 in an ordinary heap
-  const big = spawnSync(process.execPath, [cli, "--magma"], { input: "#[ x : x, y in [1..1000] ];\n", encoding: "utf8", timeout: WALL(120000) });
-  assert.equal(big.stdout, "1000000\n", big.stderr);
+  // and more than 10^6 in an ordinary heap: no number of our own ends it
+  const big = spawnSync(process.execPath, [cli, "--magma"], { input: "#[ x : x, y in [1..1100] ];\n", encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(big.stdout, "1210000\n", big.stderr);
+});
+
+test("no number of our own ends a computation: loops over Integers(m) and Sym(n) of any size, a sequence, a copy, a matrix and a vector over 10^6 in an ordinary heap", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const run = (heap: string[], input: string) => spawnSync(process.execPath, [...heap, cli, "--magma"], { input, encoding: "utf8", timeout: WALL(120000) });
+  // (one element at a time: a 96 MiB heap is enough; the elements in Magma 2.18-5's order)
+  const loops = run(["--max-old-space-size=96"], 'for x in Integers(10^12) do if x eq 3 then x; break; end if; end for;\nk := 0; for g in Sym(13) do k +:= 1; if k gt 3 then g; break; end if; end for;\n' +
+    'exists(x){ x : x in Integers(10^9) | x^2 eq 49 }; x;\n#{ x : x in Integers(10^9) };\n"end";\n');
+  assert.equal(loops.signal, null, loops.stderr);
+  assert.match(loops.stdout, /^3\n\(1, 3, 5, 7, 9, 11, 13, 2, 4, 6, 8, 10, 12\)\ntrue\n7\n/, loops.stdout);
+  assert.match(loops.stdout.replace(/\s+/g, " "), /Not enough memory for this computation\. A collection of more than \d+ elements needs about .* end $/);
+  const big = run([], "S := [1..1200000]; T := S[1..1100000]; #T; U := [ T[i] : i in [1..#T] ]; #U;\nM := ZeroMatrix(Integers(), 1100, 1000); NumberOfRows(M);\n");
+  assert.equal(big.stdout, "1100000\n1100000\n1100\n", big.stderr);
 });
 
 test("Insert past the end: its undefined elements admitted by the collection bound before they are made", () => {
@@ -427,13 +439,12 @@ test("Insert past the end: its undefined elements admitted by the collection bou
   const { join } = require("node:path");
   const cli = join(__dirname, "..", "src", "cli.js");
   // (Magma accepts positions below 2^30, building the sequence; Sagebrush's
-  // collection bound refuses 2^29 at once: in an ordinary heap the bound is
-  // its fixed 10^6 ceiling, so the message is deterministic.  2^30 itself is
+  // collection bound, what the heap has room for, refuses 2^29 at once.  2^30 itself is
   // Magma's own refusal, in the golden test_stdin_insert_multiset_numerator_eltseq)
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [cli, "--magma"], { input: 'S := Insert([1,2], 2^29, 9);\n#Insert([1,2], 1000, 9);\n"end";\n', encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.signal, null, r.stderr);
-  assert.match(r.stdout.replace(/\s+/g, " "), /A collection of more than 1000000 elements needs about/, r.stdout);
+  assert.match(r.stdout.replace(/\s+/g, " "), /A collection of more than \d+ elements needs about .*To run it with more memory/, r.stdout);
   assert.match(r.stdout, /\n1000\nend\n$/, r.stdout);
   assert.ok(Date.now() - t0 < WALL(30000), "refused in " + (Date.now() - t0) + " ms");
 });
@@ -579,10 +590,10 @@ test("index selections are admitted before they are taken, and a long chain of i
   const sel = run('S := [1..10000000]; T := S[1..10000000];\nT := S[5..10^30];\nw := "abc"; w[2..10^20];\nT := S[10^6..2*10^6 - 1];\nT := S[10^6..10^6 + 7999]; #T;\n');
   assert.equal(sel.signal, null, sel.stderr);
   const flat = sel.stdout.replace(/\s+/g, " ");
-  // (the limit in a 96 MiB heap, from its free part: at most 49152 elements,
+  // (the limit in a 96 MiB heap, from its free part: under 49152 elements,
   // HARD-A57-1; a selection of 10^6 aborted V8 there on Node 24; the one
   // admitted, 8000, is under the limit's lowest seen, 12288 on a loaded host)
-  const selBounds = [...flat.matchAll(/a selection of more than (\d+) elements is not supported yet/g)].map((m) => Number(m[1]));
+  const selBounds = [...flat.matchAll(/A selection of more than (\d+) elements needs about/g)].map((m) => Number(m[1]));
   assert.ok(selBounds.length === 2 && selBounds[0] === selBounds[1] && selBounds[0] <= 49152, sel.stdout);
   assert.match(flat, /T := S\[5\.\.10\^30\]; \^ Runtime error in '\[\]': Sequence element not defined/);
   assert.match(flat, /Index 3 \(4\) should be in the range \[1 \.\. 3\]/);
@@ -980,7 +991,7 @@ test("a range with a huge real endpoint, or a set of a huge range, is refused in
   const out = r.stdout.replace(/\s+/g, " ");
   assert.equal((out.match(/a real literal with an exponent of more than 10000 is not supported yet/g) ?? []).length, 2, r.stdout);
   assert.match(out, /a range endpoint of more than 100000 digits is not supported yet/);
-  const setBounds = [...out.matchAll(/a set of more than (\d+) elements is not supported yet/g)].map((m) => Number(m[1]));
+  const setBounds = [...out.matchAll(/A set of more than (\d+) elements needs about/g)].map((m) => Number(m[1]));
   assert.ok(setBounds.length === 3 && setBounds.every((b) => b === setBounds[0] && b <= 49152), r.stdout);
   assert.match(out, /Sequence range does not consist of integers/);
   // (a sequence's range stays lazy: its size is known at once)
@@ -1235,8 +1246,8 @@ test("Vector, Subsets and Solution are admitted before they copy or compute (HAR
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.signal, null, r.stderr);
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal((out.match(/a vector of more than \d+ entries is not supported yet/g) ?? []).length, 2, r.stdout);
-  assert.equal((out.match(/a set of subsets holding more than \d+ elements in all is not supported yet/g) ?? []).length, 3, r.stdout);
+  assert.equal((out.match(/A vector of more than \d+ entries needs about/g) ?? []).length, 2, r.stdout);
+  assert.equal((out.match(/A set of subsets holding more than \d+ elements in all needs about/g) ?? []).length, 3, r.stdout);
   assert.match(out, /Solution of a system of more than 200000 \(rows times columns times the smaller\) steps is not supported yet/);
   assert.match(r.stdout, /\n1\n256\n/);
   assert.match(r.stdout, /\n1\n300\n/);
@@ -1479,8 +1490,8 @@ test("matrix arithmetic over a finite field is admitted before it computes, unde
   // nmod_charpoly) under its memory admission, Magma 2.18's values; over
   // GF(9) P's, 80^3 counting 8 each, stay past the 2000000 of the Python
   // loops)
-  assert.equal((out.match(/a matrix of more than \d+ entries, rows or columns is not supported yet/g) ?? []).length, 1, r.stdout);
-  assert.equal((out.match(/a matrix of more than \d+ entries is not supported yet/g) ?? []).length, 1, r.stdout);
+  assert.equal((out.match(/A matrix of more than \d+ entries, rows or columns needs about/g) ?? []).length, 1, r.stdout);
+  assert.equal((out.match(/A matrix of more than \d+ entries needs about/g) ?? []).length, 1, r.stdout);
   assert.match(out, /Runtime error in 'Matrix': Sequence should have length 4/);
   assert.equal((out.match(/a product of matrices over a finite field of more than 2000000 entry products is not supported yet/g) ?? []).length, 1, r.stdout);
   for (const what of ["Determinant", "Rank", "a power"])
@@ -1815,7 +1826,7 @@ test("Matrix checks its shape in Magma's words before it builds anything: no Pyt
   const t0 = Date.now();
   const big = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Matrix(Integers(),10^12,0,[]);\nMatrix(Rationals(),0,10^12,[]);\nMatrix(GF(7),10^12,0,[]);\nMatrix(GF(7),0,10^12,[]);\n\"end\";\n", encoding: "utf8", timeout: WALL(60000) });
   assert.equal(big.signal, null, big.stderr);
-  assert.equal((big.stdout.replace(/\s+/g, " ").match(/a matrix of more than \d+ entries, rows or columns is not supported yet/g) ?? []).length, 4, big.stdout);
+  assert.equal((big.stdout.replace(/\s+/g, " ").match(/A matrix of more than \d+ entries, rows or columns needs about/g) ?? []).length, 4, big.stdout);
   assert.ok(Date.now() - t0 < WALL(20000), `${Date.now() - t0} ms`);
   // (a matrix with no rows or no columns keeps both numbers, and prints
   // as Magma's, the correctness review WA-024)
@@ -1838,7 +1849,7 @@ test("polynomial arithmetic over a finite field: memory is admitted before it co
   // bound of the run below by a wide margin, and the three refused, 100000,
   // 10^8 and 3000^2, stay over it, whatever it is)
   const probe = run("R<x> := PolynomialRing(GF(7));\n(x+1)^100000;\n");
-  const bound = Number(probe.stdout.replace(/\s+/g, " ").match(/a polynomial of degree more than (\d+) is not supported yet/)?.[1]);
+  const bound = Number(probe.stdout.replace(/\s+/g, " ").match(/A polynomial of degree more than (\d+) needs about/)?.[1]);
   assert.ok(bound > 4000 && bound <= 49152, probe.stdout + probe.stderr);
   // (GCD(f, f), D's derivative of order D - 1 and the rest below were each refused for more than 10^6 coefficient
   // products; the answers are Magma 2.18's)
@@ -1855,11 +1866,11 @@ test("polynomial arithmetic over a finite field: memory is admitted before it co
   const r = run(src);
   assert.equal(r.signal, null, r.stderr);
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal((out.match(/a polynomial of degree more than \d+ is not supported yet/g) ?? []).length, 3, r.stdout);
+  assert.equal((out.match(/A polynomial of degree more than \d+ needs about/g) ?? []).length, 3, r.stdout);
   // (each of the three refused itself, before the next statement)
   for (const input of ["(x+1)^100000", "x^(10^8)", "Evaluate(f, f)"]) {
     const esc = input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.match(out, new RegExp(`>> ${esc};[^>]*a polynomial of degree more than \\d+ is not supported yet`), input + r.stdout);
+    assert.match(out, new RegExp(`>> ${esc};[^>]*A polynomial of degree more than \\d+ needs about`), input + r.stdout);
   }
   // (Magma 2.18's own error for an exponent of 2^30 or more, also of a constant)
   assert.equal((out.match(/Runtime error in '\^': Argument 1 \(100000000000000000000\) is too large/g) ?? []).length, 2, r.stdout);
@@ -2202,8 +2213,8 @@ test("an intrinsic of several signatures refuses in words those Magma has and Sa
   const index = JSON.parse(spawnSync(process.execPath, [cli, "-m", "_magma_docsearch", "--index"], { encoding: "utf8" }).stdout);
   const trace = index.filter((e: any) => e.name === "Trace");
   assert.deepEqual(trace.map((e: any) => e.signature),
-    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt"]);
-  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 7);
+    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt", "(<CrvEll>)"]);
+  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 8);
   assert.match(trace[5].summary, /number field order/);
   assert.match(trace[6].summary, /square matrix/);
   assert.match(trace[4].doc, /The signatures of Trace:\n\n[\s\S]*Trace\(<RngUPolElt> x1\) -> RngUPolElt    \(not supported yet\)/);
@@ -2488,6 +2499,39 @@ test("a power of an integer or rational matrix is admitted by the size of its en
   assert.ok(Date.now() - t0 < WALL(20000), `${Date.now() - t0} ms`);
 });
 
+test("a matrix over ZZ or QQ loads no module of the finite fields, the p-adic numbers or SR, and the first one fits in 80 MiB (#27332)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const run = (args: string[], input: string) => spawnSync(process.execPath, [...args.slice(0, -1), join(__dirname, "..", "src", "cli.js"), args[args.length - 1]], { input, encoding: "utf8", timeout: WALL(60000) });
+  const small = run(["--max-old-space-size=80", "--magma"], "M:=Matrix(Integers(),2,2,[2,0,0,2]); M[1][1];\n\"end\";\n");
+  assert.equal(small.signal, null, small.stderr.slice(-400));
+  assert.equal(small.stdout, "2\nend\n");
+  const equal = run(["--max-old-space-size=80", "--magma"], "A:=Matrix(Integers(),2,2,[1,2,3,4]); B:=Matrix(Integers(),2,2,[1,2,3,4]);\nA eq B; A ne B; A eq 2*B;\n\"end\";\n");
+  assert.equal(equal.signal, null, equal.stderr.slice(-400));
+  assert.equal(equal.stdout, "true\nfalse\nfalse\nend\n");
+  // (a magma session's own program, with Python's sys: which modules are there after the matrices were made and computed with)
+  const src = [
+    "import sys, sage_all as S",
+    "A = S.matrix(S.ZZ, 2, 2, [2, 1, 1, 1]); B = S.matrix([[1, 2], [3, 5]]); C = S.matrix(S.QQ, 2, 2, [S.QQ(1)/2, 1, 2, 3])",
+    "v = S.vector([1, 2])",
+    "print((A*B + A - 2*B)[0, 0], (A**5).det(), (B**-1)[0, 0], C.det(), A == B, C.rank(), (A*v)[0], (v*A)[1], S.identity_matrix(3).trace(), S.zero_matrix(2).is_zero())",
+    // (constructors from a matrix, a vector and a dict; a rational number beside a matrix or a vector; comparisons with a
+    // number and between ZZ and QQ; rows, assignments and the changes of the ring)
+    "q = S.QQ(1)/2; w = S.vector(S.QQ, [q, 1]); Z = S.zero_matrix(S.QQ, 2, 3)",
+    "print(S.matrix(A) == A, S.matrix(v)[0, 1], S.vector(v) == v, S.matrix({(0, 0): 1})[0, 0], S.matrix(A.rows()) == A, S.matrix(A.columns()) == A.transpose())",
+    "print((A*q)[0, 1], (q*A)[1, 0], (A + q)[0, 0], (A - q)[1, 1], (q - A)[0, 0], (A/2)[0, 1], (A/q)[0, 1], (q*v)[1], (v/2)[0], (2*v)[1])",
+    "print(A == C, A == 1, S.identity_matrix(2) == 1, Z == 0, Z == 1, v == w, v == 0, A.change_ring(S.QQ) == A, A.is_invertible(), C.echelon_form() == 1, C.pivots(), A.minpoly().degree())",
+    "A[0, 0] = 5; A[1] = v; print(A[1, 1], A[0][0], A.augment(B).ncols(), A.stack(B).nrows())",
+    "A = S.matrix(S.ZZ, 2, 2, [2, 1, 1, 1])",
+    "print([m for m in ('_sage_ff', '_sage_ffmat', '_sage_padic', '_sage_expr') if m in sys.modules])",
+    // (then each of them, loaded after the matrices, still meets them)
+    "print(S.matrix(S.GF(5), 2, 2, [1, 2, 3, 4]) == S.matrix(S.ZZ, 2, 2, [1, 2, 3, 4]), S.matrix(2, 2, [S.Qp(5)(1), 2, 3, 4]).det() == -2, S.matrix(S.SR, A) == A, S.matrix([[S.SR.var('x'), 1]]).base_ring())",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", src], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "5 1 -5 -1/2 False 2 4 3 3 True\nTrue 2 True 1 True True\n1/2 1/2 5/2 1/2 -3/2 1/2 2 1 1/2 4\nFalse False True True False False False True True True (0, 1) 2\n2 5 4 4\n[]\nTrue True True Symbolic Ring\n");
+});
+
 test("a negative power of an integer matrix needs a unit determinant and stays integral; a module of matrices has a zero but no one (CORR-CA8-1, CORR-CA8-2)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
@@ -2520,8 +2564,6 @@ test("DihedralGroup as Magma's: its printing, generators, order, membership, equ
     ["G:=DihedralGroup(4); x:=G.3;", "Runtime error in '.': Argument 2 (3) should be in the range [-2 .. 2]"],
     ["G:=DihedralGroup(4); x:=G!(1,2);", "Runtime error in '!': Illegal coercion LHS: GrpPerm RHS: GrpPermElt"],
     ["x:=DihedralGroup(4) eq DihedralGroup(5);", "Runtime error in 'eq': Could not find a covering group"],
-    // (refused: Magma's element order)
-    ["G:=DihedralGroup(4); x:=[g : g in G];", "iterating over a dihedral group is not supported yet"],
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
@@ -2627,13 +2669,12 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 2); for v in Generators(V) do v; end for;", "the order of a set of vectors is not supported yet"],
     ["x := Zero(VectorSpace(Rationals(), 0));", "a vector of degree 0 is not supported yet"],
     ["x := VectorSpace(Rationals(), 0)!0;", "a vector of degree 0 is not supported yet"],
-    ["x := VectorSpace(GF(5), 10^9);", "a vector space of degree more than"],
-    ["x := VectorSpace(Rationals(), 10^9);", "a vector space of degree more than"],
-    ["x := Basis(VectorSpace(Rationals(), 10^4));", "Basis of a vector space of degree more than"],
+    ["x := VectorSpace(GF(5), 10^9);", "A vector space of degree more than"],
+    ["x := VectorSpace(Rationals(), 10^9);", "A vector space of degree more than"],
+    ["x := Basis(VectorSpace(Rationals(), 10^4));", "Vectors with more than"],
     // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)
-    ["x := Basis(Parent(Matrix(GF(2), 1, 2000, [])[1]));", "Basis of a vector space of degree more than"],
-    ["x := Generators(RSpace(Integers(), 10^4));", "Generators of a vector space of degree more than"],
-    ["x := Generators(Sym(3));", "Generators of a GrpPerm is not supported yet"],
+    ["x := Basis(Parent(Matrix(GF(2), 1, 10^4, [])[1]));", "Vectors with more than"],
+    ["x := Generators(RSpace(Integers(), 10^4));", "Vectors with more than"],
     ["V := VectorSpace(Rationals(), 2); x := V![true, false];", "coercion of a sequence of these elements into a vector space is not supported yet"],
     ["V := VectorSpace(Rationals(), 3); x := [V| [1,2]];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
     ["W := RSpace(Integers(), 2); x := [W| [1/2, 1]];", "Runtime error in [ ... ]: Coerce failed for sequence element"],
@@ -2646,7 +2687,7 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := (1/2) in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := \"a\" in S;", "Runtime error in 'in': No valid universe containing all elements"],
     ["V := VectorSpace(Rationals(), 3); S := [V| V.1]; x := Vector(Rationals(), [1,0]) in S;", "Runtime error in 'in': No valid universe containing all elements"],
-    ["V := VectorSpace(Rationals(), 10^4); v := V.1; x := [V| v : i in [1..101]];", "a collection of vectors with more than"],
+    ["V := VectorSpace(Rationals(), 10^4); v := V.1; x := [V| v : i in [1..1001]];", "A collection of vectors with more than"],
     // (the correctness review CORR-7E2-2: a multiset's enumeration, Sprint, a set in a tuple)
     ["V := VectorSpace(Rationals(),2); for v in {* V.1,V.2 *} do v; end for;", "the order of a set of vectors is not supported yet"],
     ["V := VectorSpace(Rationals(),2); for v in {* V.2,V.1 *} do v; end for;", "the order of a set of vectors is not supported yet"],
@@ -3439,7 +3480,7 @@ test("#17046: sequences of sequences: their elements need a common universe, int
     ["#[[Integers() | 1], [true]];", "User error: Could not find a valid universe for the sequence"],
     ["A := [1]; Remove(~A, 1); #[A, [true]];", "User error: Could not find a valid universe for the sequence"],
     ["S := [[], [1], [1/2]]; Append(~S, [true]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
-    ["A := [[1..10000] : i in [1..200]]; #[A, [[1/2]]];", "a sequence of more than"],
+    ["A := [[1..10^7]]; #[A, [[1/2]]];", "A sequence of more than"],
     // (Codex round 2: a row of no universe yet beside a nested float row, refused in Magma's words)
     ["S := [[], [[1/2]]]; Append(~S, [[1.5]]);", "Runtime error in 'Append': Cannot coerce element into the universe"],
   ];

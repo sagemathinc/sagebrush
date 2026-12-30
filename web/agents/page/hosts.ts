@@ -10,6 +10,7 @@
 import { browserName } from "../../workspace/browser-name";
 import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
+import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
@@ -18,6 +19,7 @@ import { asYou } from "../../workspace/hostlink/deployment";
 import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, inDoubt, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostFiles } from "../../workspace/file-cache";
+import { asWhom, HOSTS_INVITATION, invitation, whileThem } from "./by-invitation";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
@@ -180,8 +182,8 @@ async function relayHere(): Promise<string | undefined> {
  *  What the site has to say first (its relay, the person's tokens) is waited for with "…", in the room that what is
  *  most likely to come takes: that is laid out at once, unseen, so the dialog doesn't grow under the person's hand.
  *  `stop`: the dialog closed, or this is asked anew: nothing more is shown, and a token goes. `left`: the person just
- *  signed out, so the site isn't asked for their tokens. */
-async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left = false) {
+ *  signed out, so the site isn't asked for their tokens. `anew`: says it anew. */
+async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left: boolean, anew: () => void) {
   const p = (cls: string, ...kids: (Node | string)[]) => { const e = document.createElement("p"); e.className = cls; e.append(...kids); return e; };
   const tag = (name: string, text: string) => Object.assign(document.createElement(name), { textContent: text });
   const own = ownRelay(location);
@@ -203,14 +205,19 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const relay = await relayHere();
   if (stop.aborted) return;
   // (a relay token of the person's, for this site's own relay: made here, where an account may use it)
-  const got = !relay || relay !== own ? null : left ? "out" : await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null);
+  let got = !relay || relay !== own ? null : left ? "out" : await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null);
   if (got && typeof got === "object") { if (stop.aborted) got.close(); else stop.addEventListener("abort", got.close, { once: true }); }
+  // (whose account it isn't open to is said; signed out since: that)
+  if ((got === "invitation" || got === "closed") && ((await knowOwner()) === "out" || signedInHere() === "")) got = "out";
   if (stop.aborted) return;
   // (never less than the room it had)
   box.style.minHeight = `${box.getBoundingClientRect().height}px`;
   // (a host over this site's relay would be refused at the end of its installation: said before, with no line to run)
   if (typeof got !== "string") { box.replaceChildren(...parts(relay, got)); return; }
-  const why = got === "closed" ? p("", "Hosts over this site are not open to your account yet.")
+  // (another way to say it may have begun already, as the dialog's own listeners heard of it too)
+  const closed = (words: string) => whileThem(p("sb-hosts-closed", words), () => setTimeout(() => { if (!stop.aborted) anew(); }));
+  const why = got === "invitation" ? closed(invitation(HOSTS_INVITATION))
+    : got === "closed" ? closed(`${asWhom()}Hosts over this site are not open to this account.`)
     : p("sb-hosts-signin", RELEASE ? "Sign in to add a host. " : "Sign in to make a relay token for a host. ", Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }));
   box.replaceChildren(...(RELEASE ? [] : parts(relay, null)), why);
 }
@@ -222,13 +229,25 @@ export function openHostsDialog() {
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)
   let stop = new AbortController();
-  let out = false;
-  const how = (left = out) => { out = left; stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, !hostRecords().length, stop.signal, left); };
+  // (`as`: who was signed in when that was said)
+  let out = false, as: string | null = null;
+  const how = (left = out) => { out = left; as = signedInHere(); stop.abort(); stop = new AbortController(); void howToAdd(d.querySelector(".sb-hosts-add") as HTMLElement, !hostRecords().length, stop.signal, left, how); };
   addingTo.set(d, how);
   // (closed already: in a tab in the background the close event may come late, and nothing is asked for it)
-  const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail !== "other"); else stop.abort(); };
+  const forgotten = (e: Event) => { if (d.open) how((e as CustomEvent).detail === "signed out"); else stop.abort(); };
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  d.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); stop.abort(); }, { once: true });
+  // (somebody signed in since, here or in another tab: said anew, for what the site offers, and whether it has a relay at all, is
+  //  its answer to an account. A token on the screen stays: whoever's it was is told by the above)
+  const came = (e: Event) => {
+    if (e instanceof StorageEvent && e.key !== SIGNED_IN_KEY || !d.open || !signedInHere()) return;
+    if (!out && !d.querySelector(".sb-hosts-signin, .sb-hosts-add > .sb-hosts-wait") && (signedInHere() === as || d.querySelector(".sb-relay-row code"))) return;
+    out = false; hostsList(d); how();
+  };
+  window.addEventListener(SIGNED_IN_EVENT, came); window.addEventListener("storage", came);
+  d.addEventListener("close", () => {
+    window.removeEventListener(HOSTS_FORGOTTEN, forgotten); window.removeEventListener(SIGNED_IN_EVENT, came); window.removeEventListener("storage", came);
+    stop.abort();
+  }, { once: true });
   hostsList(d);
   d.showModal();
   (d.querySelector(".sb-close") as HTMLButtonElement).focus({ preventScroll: true });
@@ -325,7 +344,10 @@ function askToPair(link: Pairing) {
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
     if (dropped || stop.signal.aborted) return;
-    if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
+    // (the relay tells whoever it doesn't let in to sign in; somebody signed in, and not invited, is told that)
+    const uninvited = r.ok === false && ours && r.message.includes("not admitted: sign in") && (await import("./relay-tokens").then((m) => m.notInvited(), () => false)) && signedInHere() !== "";
+    if (dropped || stop.signal.aborted) return;
+    if (r.ok === false) { if (uninvited) msg.replaceChildren(r.message.replace("not admitted: sign in", "not admitted"), " ", whileThem(Object.assign(document.createElement("span"), { textContent: invitation(HOSTS_INVITATION) }))); else msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
     justPaired(r.record);
     if (!uiNext() && !preview()) return pairedInClassic(r.record.name);

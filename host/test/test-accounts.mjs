@@ -32,6 +32,7 @@ const SECRET = "sk-canary-0123456789abcdef";
 const program = (name, dirVar, status, out) => writeFileSync(join(bin, name), `#!/bin/sh
 D="\${${dirVar}:-${defaults}/${name}}"
 if [ "$1 $2" = "${status}" ]; then
+  echo ${name} >> "${home}/asked"
   [ -e "${home}/hold-status" ] && while [ -e "${home}/hold-status" ]; do sleep 0.05; done
   if [ -e "$D/secret" ]; then ${out}; exit 0; fi
   ${name === "claude" ? `echo '{"loggedIn":false}'` : `echo "Not logged in"`}; exit 1
@@ -44,7 +45,7 @@ if [ "$1 $2" = "auth logout" ] || [ "$1" = "logout" ]; then
 fi
 exec ${join(STUBS, name)} "$@"
 `, { mode: 0o755 });
-program("claude", "CLAUDE_CONFIG_DIR", "auth status", `echo "{\\"loggedIn\\":true,\\"email\\":\\"person@example.com\\",\\"subscriptionType\\":\\"max\\",\\"token\\":\\"$(cat "$D/secret")\\",\\"configDirectory\\":\\"$D\\"}"`);
+program("claude", "CLAUDE_CONFIG_DIR", "auth status", `echo "{\\"loggedIn\\":true,\\"email\\":\\"$(cat "$D/email" 2>/dev/null || echo person@example.com)\\",\\"subscriptionType\\":\\"$(cat "$D/plan" 2>/dev/null || echo max)\\",\\"token\\":\\"$(cat "$D/secret")\\",\\"configDirectory\\":\\"$D\\"}"`);
 program("codex", "CODEX_HOME", "login status", `echo "API key configured - $(cat "$D/secret")"`);
 for (const k of ["claude", "codex"]) { mkdirSync(join(defaults, k)); writeFileSync(join(defaults, k, "secret"), SECRET); }
 
@@ -61,7 +62,7 @@ const folderOf = (agent, id) => file().find((a) => a.agent === agent && a.id ===
 const signInAt = (d) => writeFileSync(join(d, "secret"), SECRET);
 const completed = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").every((e) => e.params.event.outcome === "completed");
 const finished = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").length;
-const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
+const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
 const OWN = join(defaults, "claude");
 
 // ---- all of a host's window at once (host.facts), the programs asked behind it
@@ -94,10 +95,41 @@ const OWN = join(defaults, "claude");
 // ---- as it is on a new host
 let l = await call("accounts.list", {});
 ok(JSON.stringify(l.result?.agents, (k, v) => (k === "key" ? undefined : v)) === JSON.stringify([
-  { agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "person@example.com, max", removable: false, inUse: false }] },
-  { agent: "codex", name: "Codex", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "an API key", removable: false, inUse: false }] },
+  { agent: "claude", name: "Claude Code", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "person@example.com, max", removable: false, inUse: false, usage: {} }] },
+  { agent: "codex", name: "Codex", installed: true, managed: true, accounts: [{ id: "default", signedIn: true, who: "an API key", removable: false, inUse: false, usage: {} }] },
 ]), "a new host: each program's own sign-in on this computer, and who as, in words of the host's", l);
 ok(!existsSync(join(dir, "accounts.json")), "…listing writes nothing");
+// (how much of it is used, as its program says: the clients are told once, and only when what they show is otherwise)
+{
+  const told = () => client.notes.filter((n) => n.method === "accounts.used").length, n = told(), at = Math.floor(Date.now() / 1000) + 7200;
+  const say = (type, u) => H.accounts.report("claude", "default", { rateLimitType: type, utilization: u, resetsAt: at });
+  say("five_hour", 0.42); say("seven_day", 0.07);
+  ok(await until(() => told() > n), "how much of a sign-in is used was reported: the clients are told");
+  const u = (await call("host.facts", {})).result.agents[0].accounts[0].usage, u2 = (await listed("claude")).accounts[0].usage;
+  ok(u.five.used === 0.42 && u.five.resets === at * 1000 && u.week.used === 0.07 && Math.abs(u.at - Date.now()) < 60_000 && JSON.stringify(u2) === JSON.stringify(u), "…and both answers have it: each window, its reset, and when that was heard", [u, u2]);
+  await new Promise((r) => setTimeout(r, 1500)); const n2 = told(); say("five_hour", 0.421); await new Promise((r) => setTimeout(r, 1200));
+  ok(n2 === n + 1 && told() === n2, "told once for the two, and not for less than a percent", [n, n2, told()]);
+  // (the notice has the numbers, for the sign-in they're of; and a page asks for all again only at accounts.changed, so
+  //  numbers that move start no program, however long ago those were asked)
+  {
+    const last = client.notes.filter((x) => x.method === "accounts.used").at(-1)?.params.accounts ?? [], own = (await listed("claude")).accounts[0];
+    ok(last.length === 1 && last[0].agent === "claude" && last[0].id === "default" && last[0].key === own.key && last[0].usage.five.used === 0.42 && last[0].usage.week.used === 0.07 && Object.keys(last[0]).length === 4, "…with the numbers in what they're told, and whose they are", last);
+    { const at100 = told(); say("five_hour", 0.996); await until(() => told() > at100, 1500); const a = client.notes.filter((x) => x.method === "accounts.used").at(-1)?.params.accounts[0].usage.five.used, n = told(); say("five_hour", 1); await until(() => told() > n, 1500);
+      ok(a === 0.996 && told() === n + 1 && client.notes.at(-1).params.accounts?.[0].usage.five.used === 1, "from 99.6% to all of it is a change (99% and 100%): told", [a, told() - n]); say("five_hour", 0.421); await until(() => told() > n + 1, 1500); }
+    const starts = () => readFileSync(join(home, "asked"), "utf8").split("\n").length - 1, changed = () => client.notes.filter((x) => x.method === "accounts.changed").length;
+    await new Promise((r) => setTimeout(r, 5200));
+    let heard = changed(); const s0 = starts(), c0 = heard, t0 = told();
+    for (const u of [0.5, 0.6, 0.7]) {
+      say("five_hour", u); await until(() => told() + changed() > t0 + c0, 1500); await new Promise((r) => setTimeout(r, 700));
+      if (changed() > heard) { heard = changed(); await call("host.facts", {}); await new Promise((r) => setTimeout(r, 700)); }
+    }
+    ok(told() === t0 + 3 && changed() === c0 && starts() === s0, "a number moves three times, long after the programs were asked: told three times, and no program is started", [told() - t0, changed() - c0, starts() - s0]);
+    await call("host.facts", {}); ok(await until(() => starts() > s0), "(…and one who asks for all of it does have them asked)", starts() - s0);
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  await H.accounts.signOut("claude", "default"); ok(JSON.stringify((await listed("claude")).accounts[0].usage) === "{}", "signed out: whoever signs in next has their own");
+  writeFileSync(join(defaults, "claude", "secret"), SECRET); await H.accounts.refresh("claude", "default");
+}
 
 // ---- a turn on the default, then one added
 const c = H.chats.create("claude", "one"), L = H.chats.get(c.id);
@@ -129,9 +161,14 @@ const chosen = async (agent, id) => ({ agent, id, key: (await listed(agent)).acc
 H.accounts.limited({ ...L.meta });
 H.chats.send(c.id, { id: "m2", text: "hello again" });
 ok(await until(() => finished(L) === 2) && ranOn().at(-1) === d1, "the default stays: with a second sign-in added both are used, the first until it is limited, then the other", ranOn());
+const subs = () => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_usage").map((e) => e.params.event.subscription);
+const moved = () => L.after(0, 1e9).filter((e) => e.method === "chat.notice" && /limit.*m-ller-lab-work/.test(e.params.text));
+const snapshot = subs().at(-1);
+ok(!subs()[0] && snapshot?.id === "m-ller-lab-work" && moved().length === 1 && !JSON.stringify(L.after(0, 1e9)).includes("person@example.com"), "only a multi-sign-in turn records its subscription, with one limit notice and no address");
 ok(H.chats.claude.running(c.id), "(its process stays, for the next turn)");
 H.chats.send(c.id, { id: "m3", text: "slow work" });
 let r = await call("accounts.signout", await chosen("claude", "m-ller-lab-work"));
+ok((await listed("claude")).accounts[1].chats?.includes(c.id), "the sign-in lists the chat running on it");
 ok(r.error?.code === ERR.NOT_ALLOWED && /in use/.test(r.error.message) && existsSync(join(d1, "secret")) && (await listed("claude")).accounts[1].inUse, "signing out while a turn runs on it: refused, and nothing done", r);
 r = await call("accounts.remove", await chosen("claude", "m-ller-lab-work"));
 ok(r.error?.code === ERR.NOT_ALLOWED && existsSync(join(d1, "secret")), "…removing it too", r);
@@ -147,6 +184,7 @@ r = await call("accounts.signout", await chosen("claude", "m-ller-lab-work"));
 ok(r.result?.signedOut === true && !existsSync(join(d1, "secret")) && existsSync(d1), "signed out with the program's own sign-out; its folder stays", r);
 ok(!H.chats.claude.running(c.id), "…and the process that still had it in memory is ended");
 const member = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members.find((m) => m.id === "m-ller-lab-work");
+ok(snapshot?.identity && (await call("accounts.who", { identity: snapshot.identity })).result?.who === "person@example.com, max" && moved().length === 1, "after sign-out the paired browser can still identify the turn, with no repeated notice");
 ok(member && !member.limited_until, "…its limits are forgotten: whoever signs in there next has their own", member);
 
 // ---- a turn that starts while the program signs out
@@ -162,6 +200,7 @@ ok(H.accounts.signIn("claude", "m-ller-lab-work") === null, "…and nobody can s
 rmSync(join(home, "hold-logout"));
 r = await removing;
 ok(r.result?.removed === true && !existsSync(d1) && !file().some((a) => a.id === "m-ller-lab-work"), "removed: signed out, off the list, its folder deleted", r);
+ok((await call("accounts.who", { identity: snapshot.identity })).result?.who === "person@example.com, max", "…its name still known, as the computer's own sign-in had turns under the same one");
 ok(JSON.stringify((await listed("claude")).accounts.map((a) => a.id)) === '["default"]' && existsSync(join(defaults, "claude", "secret")), "the computer's own sign-in is as it was");
 await call("accounts.add", { agent: "codex", name: "twice" });
 const both = await chosen("codex", "twice"), twice = await Promise.all([1, 2].map(() => call("accounts.remove", both)));
@@ -190,7 +229,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const t = new VerbTable(), { registerAccountVerbs } = await import("../src/verbs/accounts.ts");
   registerAccountVerbs(t, H.accounts);
   const replies = await Promise.all(t.names().map((n) => t.call(n, {}, { peer: { kind: "host", id: "x" }, protocol: 1, signal: new AbortController().signal })));
-  ok(t.names().length === 5 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
+  ok(t.names().length === 6 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
   ok(!H.tools.names().some((n) => /account|sign/.test(n)), "no agent has a tool for them");
   ok(ownEntries(dir).other.length === 0, "uninstalling knows the folders as the host's own", ownEntries(dir).other);
 }
@@ -205,6 +244,15 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const why = async (id) => { try { await A.remove("claude", id); return "removed"; } catch (e) { return e.message; } };
   for (const id of ["hand", "odd", "deep", "up"]) ok(/wasn't added here/.test(await why(id)), `a folder the host didn't make (${id}): can't be removed`);
   ok(await why("link") === "removed" && existsSync(join(mine, "thesis.txt")) && lstatSync(named).isSymbolicLink(), "a link in its place: off the list, what it leads to untouched");
+  // (the names kept for past turns: with a sign-in go those only it had, not another's, nor one kept before it was written whose it was)
+  const [a, b, c, d0] = ["a", "b", "c", "d"].map((x) => x.repeat(32)), kept = () => readState(join(d, "accounts.json"), ACCOUNTS);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "gone", agent: "claude", configDir: join(root, `claude-${"e".repeat(16)}`) }],
+    identities: { [a]: "one@example.com", [b]: "both@example.com", [c]: "own@example.com", [d0]: "old@example.com" }, signIns: { [a]: ["claude/gone"], [b]: ["claude/gone", "claude/default"], [c]: ["claude/default"] } });
+  const N = accountChoice(d, () => {}, { programs: H.programs });
+  ok(N.who(a) === "one@example.com", "(a name kept for a past turn is there while its sign-in is)");
+  await N.remove("claude", "gone");
+  ok(N.who(a) === undefined && !/one@/.test(readFileSync(join(d, "accounts.json"), "utf8")), "a sign-in removed: the name only it had is forgotten, in the file too", kept());
+  ok([b, c, d0].every((x) => N.who(x)) && JSON.stringify(kept().signIns) === JSON.stringify({ [b]: ["claude/default"], [c]: ["claude/default"] }), "…and no other's", kept());
   // (the same name's form isn't enough: a folder of that form someone made by hand, with their notes in it)
   const d3 = join(home, "fs3"), theirs = join(d3, "accounts", `claude-${"c".repeat(16)}`), linked = join(home, "linked"); mkdirSync(theirs, { recursive: true }); mkdirSync(linked);
   writeFileSync(join(theirs, "notes.txt"), "x"); signInAt(linked); symlinkSync(linked, join(d3, "accounts", `claude-${"d".repeat(16)}`));
@@ -301,6 +349,89 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   A.report("claude", "b", { status: "rejected" });
   rmSync(join(b, "secret")); await A.refresh("claude", "b");
   ok(A.account(m).id === "default", "both limited, and its own signed out: the chat leaves it for the one that is signed in", A.account(m));
+}
+
+// ---- how much is used is of the person signed in, not of the place they're signed in at
+{
+  const d = join(home, "whose"), b = join(home, "whose-b"), cx = join(home, "whose-cx"), at = Math.floor(Date.now() / 1000) + 90 * 3600; for (const x of [d, b, cx]) mkdirSync(x); signInAt(b); signInAt(cx);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "b", agent: "claude", configDir: b }, { id: "cx", agent: "codex", configDir: cx }] });
+  const told = [], open = () => accountChoice(d, () => {}, { programs: H.programs, used: (l) => told.push(...l) });
+  let A = open(); await A.list();
+  const week = async (agent = "claude", id = "b") => (await A.list()).find((x) => x.agent === agent).accounts.find((x) => x.id === id).usage.week?.used, as = (who) => writeFileSync(join(b, "email"), who), full = (agent = "claude", id = "b") => A.report(agent, id, { status: "rejected", rateLimitType: "seven_day", resetsAt: at });
+  as("one@example.com"); await A.list(); full();
+  writeFileSync(join(b, "plan"), "pro"); const plan = await week();
+  rmSync(join(b, "secret")); await A.list(); signInAt(b); const back = await week();
+  ok(plan === 1 && back === 1, "the same person with another plan, or signed out and in again: what they used stays", [plan, back]);
+  rmSync(join(b, "secret")); await A.list(); as("two@example.com"); signInAt(b); told.length = 0;
+  const two = await week(); await until(() => told.length, 2000);
+  ok(two === undefined && JSON.stringify((await A.list())[0].accounts[1].usage) === "{}" && A.freeAt({ id: "x", agent: "claude" }) === null, "another person signs in there: nothing is known of theirs yet, and it's no longer limited", two);
+  ok(told.length === 1 && told[0].id === "b" && JSON.stringify(told[0].usage) === "{}", "…and the clients are told", told);
+  full(); as("three@example.com"); ok((await week()) === undefined, "…also when no one saw the sign-out between");
+  full(); A = open(); await until(async () => (await week()) === 1, 2000); const kept = await week(); as("four@example.com"); A = open();
+  ok(kept === 1 && (await week()) === undefined, "the host restarted: the same person's are kept, another's aren't", kept);
+  ok(!/@example/.test(readFileSync(join(d, "pool-claude.json"), "utf8")), "…and the file of the numbers has no address in it");
+  // (Codex doesn't say who: the numbers go with a sign-out, and with a sign-in made anew)
+  full("codex", "cx"); const same = await week("codex", "cx"); rmSync(join(cx, "secret")); await A.list(); signInAt(cx); const after = await week("codex", "cx");
+  full("codex", "cx"); await A.refresh("codex", "cx"); const anew = await week("codex", "cx");
+  ok(same === 1 && after === undefined && anew === undefined, "a program that doesn't say who it is: gone once signed out, or signed in again", [same, after, anew]);
+}
+
+// ---- nearly full isn't at its limit: what's left is used, and the person is told which of the two it was
+{
+  const HOUR = 3_600_000, at = (h) => Math.floor((Date.now() + h * HOUR) / 1000), m = { id: "bbbbbbbbbbbbbbbb", agent: "claude" };
+  const of = async (name, two) => {
+    const d = join(home, name), b = join(home, `${name}-b`); mkdirSync(d); mkdirSync(b); signInAt(b);
+    writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, ...(two ? [{ id: "b", agent: "claude", configDir: b }] : [])] });
+    return d;
+  };
+  const used = (A, id, type, u, h) => A.report("claude", id, { rateLimitType: type, utilization: u, resetsAt: at(h) });
+  const full = (A, id, h) => A.report("claude", id, { status: "rejected", rateLimitType: "five_hour", resetsAt: at(h) });
+  const inHours = (A) => (A.freeAt(m) - Date.now()) / HOUR;
+  for (const [type, u] of [["five_hour", 0.92], ["seven_day", 0.985]]) {
+    const A = accountChoice(await of(`nearly-${type}`, true), () => {}, { programs: H.programs }); await A.list();
+    const first = A.account(m).id; used(A, "b", type, u, 4); full(A, "default", 3);
+    const free = inHours(A), next = A.account(m);
+    ok(first === "default" && free < 0.01 && next.id === "b" && next.limitedFrom === "default" && !next.nearlyFrom, `its own at its limit, the other at ${u * 100}% of its ${type === "five_hour" ? "5 hours" : "week"}: it goes on there at once`, [first, free, next]);
+    ok(A.account(m).id === "b", "…and stays there");
+    full(A, "b", 1); const both = inHours(A);
+    ok(both > 0.9 && both < 1.01, "both at their limit: when the first of them ends", both);
+  }
+  {
+    const A = accountChoice(await of("nearly-one", false), () => {}, { programs: H.programs }); await A.list();
+    A.account(m); used(A, "default", "seven_day", 0.985, 90); full(A, "default", 2);
+    const a = inHours(A); ok(a > 1.9 && a < 2.01, "the only one, its 5 hours used up and its week at 98.5%: on as the 5 hours reset, not the week", a);
+    used(A, "default", "seven_day", 1, 90); const b = inHours(A);
+    ok(b > 89 && b < 90.01, "…its week used up too: as the week resets", b);
+  }
+  {
+    const A = accountChoice(await of("full-by-numbers", true), () => {}, { programs: H.programs }); await A.list();
+    A.account(m); used(A, "default", "seven_day", 1, 50); used(A, "b", "seven_day", 1, 80);
+    const a = inHours(A); ok(a > 49 && a < 50.01, "its own week all used, by the numbers alone, and the other's for longer: as its own resets", a);
+    used(A, "b", "seven_day", 1, 20); const b = inHours(A); ok(b > 19 && b < 20.01, "…the other's for less: as that resets", b);
+    const B = accountChoice(await of("full-by-numbers-one", false), () => {}, { programs: H.programs }); await B.list();
+    B.account(m); used(B, "default", "five_hour", 1, 2); const c = inHours(B); ok(c > 1.9 && c < 2.01, "…the only one, its 5 hours all used: as they reset", c);
+    used(B, "default", "five_hour", 0.4, 2); ok(B.freeAt(m) === null, "…refused with room in its windows: not known");
+  }
+  {
+    const A = accountChoice(await of("nearly-none", true), () => {}, { programs: H.programs }); await A.list();
+    const first = A.account(m).id; for (const id of ["default", "b"]) { used(A, id, "five_hour", 0.2, 3); used(A, id, "seven_day", 0.3, id === "b" ? 24 : 140); }
+    const next = A.account(m), other = A.account({ id: "cccccccccccccccc", agent: "claude" });
+    ok(first === "default" && next.id === "default" && !next.limitedFrom && !next.nearlyFrom && other.id === "b", "the other's week ends sooner, and neither is nearly full: a new conversation goes there, one that has its own stays", [first, next, other]);
+  }
+  {
+    const K = start({ dir: await of("nearly-said", true) }), x = K.chats.create("claude", "nearly"); await K.accounts.list();
+    const turn = async () => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `n${n}`, text: "hello" }); await until(() => finished(K.chats.get(x.id)) > n); };
+    const said = () => K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    await turn(); used(K.accounts, "default", "five_hour", 0.91, 3); used(K.accounts, "b", "five_hour", 0.1, 3); await turn();
+    ok(said().length === 1 && said()[0] === "This host's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full: said so, not that its limit was reached", said());
+    full(K.accounts, "b", 2); await turn();
+    ok(said().length === 2 && said()[1] === "The usage limit for “b” was reached. Switched to this host's own sign-in.", "…and off one at its limit, to what's left of the first", said());
+    await K.accounts.refresh("claude", "b"); K.accounts.report("claude", "b", { status: "allowed", rateLimitType: "five_hour", utilization: 0, resetsAt: at(5) });
+    const own = join(defaults, "claude", "secret"), had = readFileSync(own, "utf8"); rmSync(own); await K.accounts.refresh("claude", "default");
+    try { await turn(); await turn(); } finally { writeFileSync(own, had); }
+    ok(said().length === 3 && said()[2] === "This host's own sign-in is signed out. Switched to “b”.", "moved off one that was signed out: said so, once", said());
+    K.stop();
+  }
 }
 
 // ---- the computer's own, the only one: signing it out while a chat works on it
@@ -535,6 +666,26 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     ok(on === "work" && m && w.changed > n && w.A.account(chat()).id === "default" && (await claude(w))[1].signedIn === false, "signed out, but the list can't be written: the clients are told, and no turn picks it", { on, m });
   }
   {
+    // (when a limit ends: with two windows used up, once the later of them has begun anew, whichever was said last)
+    const w = mk("two-windows"), secs = (h) => Math.floor(Date.now() / 1000) + h * 3600, W = secs(96), F = secs(1), none = w.A.limitReset(chat()); w.A.account(chat());
+    const say = (rateLimitType, status, utilization, resetsAt) => { w.A.report("claude", "default", { status, rateLimitType, utilization, resetsAt }); return w.A.limitReset(chat()); };
+    const got = [none, say("seven_day", "allowed", 0.4, W), say("five_hour", "rejected", 1, F), say("seven_day", "rejected", 1, W), say("five_hour", "rejected", 1, F), say("seven_day", "allowed", 0, secs(168)), say("five_hour", "allowed", 0, secs(5))];
+    ok(JSON.stringify(got) === JSON.stringify([undefined, undefined, F * 1000, W * 1000, W * 1000, F * 1000, undefined]), "a limit's end: the later reset of the windows that are used up, also when the sooner one is reported last; one with room doesn't count", got.map((x) => x && (x - Date.now()) / 3_600_000));
+    for (const used of [undefined, 1]) {
+      say("seven_day", "rejected", 1, W);
+      say("seven_day", "allowed", used, W);
+      const next = say("five_hour", "rejected", 1, F);
+      ok(next === F * 1000, "a week allowed again " + (used === undefined ? "without a number" : "at full utilization") + " no longer delays the reset", next);
+    }
+    // (…a window of another length too, also once the host has started again)
+    const own = join(home, "f-three-weeks"), named = (a) => a.limitReset(chat()), L = secs(21 * 24); mkdirSync(own);
+    writeState(join(own, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }] });
+    const one = accountChoice(own); one.account(chat());
+    const tell = (rateLimitType, resetsAt) => { one.report("claude", "default", { status: "rejected", rateLimitType, utilization: 1, resetsAt }); return named(one); };
+    const long = [tell("minutes_30240", L), tell("five_hour", F)], again = accountChoice(own); again.account(chat()); long.push(named(again));
+    ok(long.every((x) => x === L * 1000), "a limit's end: three weeks for a window that long, also with the five hours reported after it, and after the host has started again", long.map((x) => x && (x - Date.now()) / 3_600_000));
+  }
+  {
     // (an outdated program on the PATH that takes its time to say its version)
     const old = join(home, "old-claude"), count = join(home, "asked"), d = join(home, "f-old"); mkdirSync(d); writeFileSync(count, "");
     writeFileSync(old, `#!/bin/sh\necho x >> "${count}"\nsleep 0.5\necho 1.0.0\n`, { mode: 0o755 });
@@ -544,6 +695,33 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     const ms = Date.now() - t0;
     const got = await p.findAsync("claude");
     ok(ms < 300 && got === null && readFileSync(count, "utf8").trim().split("\n").length === 1, "an outdated program slow to say its version: the host starts and a turn begins without waiting, and it's asked once", { ms });
+  }
+}
+
+// ---- a conversation's subscription, over a restart of the host
+{
+  const c = { id: "dddddddddddddddd", agent: "claude" }, soon = () => Math.floor(Date.now() / 1000) + 3 * 3600;
+  const d = join(home, "over"), b = join(home, "over-b"), f = join(d, "chat-accounts.json"), log = []; mkdirSync(d); mkdirSync(b); signInAt(b);
+  const list = (dirB) => writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "b", agent: "claude", configDir: dirB }] });
+  const open = async () => { const A = accountChoice(d, (x) => log.push(x), { programs: H.programs }); await A.list(); return A; };
+  const used = (A, id, u) => A.report("claude", id, { rateLimitType: "five_hour", utilization: u, resetsAt: soon() });
+  list(b);
+  let A = await open(); used(A, "default", 0.5); used(A, "b", 0.1);
+  const first = A.account(c).id; used(A, "default", 0.1); used(A, "b", 0.5);
+  A = await open(); const again = A.account(c), fresh = A.account({ id: "eeeeeeeeeeeeeeee", agent: "claude" }).id;
+  ok(first === "b" && again.id === "b" && fresh === "default", "after a restart a conversation goes on with its own subscription, where a new one takes the other", [first, again, fresh]);
+  used(A, "b", 0.91); A = await open(); const moved = A.account(c);
+  ok(moved.id === "default" && moved.nearlyFrom?.id === "b", "…and moved off it by the first turn after one, it's told why", moved);
+  A.forget(c.id); ok(!readFileSync(f, "utf8").includes(c.id) && readFileSync(f, "utf8").includes("eeeeeeeeeeeeeeee"), "a conversation that's gone isn't kept there");
+  ok((statSync(f).mode & 0o777) === 0o600 && !readFileSync(f, "utf8").includes(b), "the file is the person's alone, and names no folder");
+  // (the same name, another folder: another sign-in)
+  used(A, "b", 0); used(A, "default", 0.5); A.account({ ...c, id: "ffffffffffffffff" });
+  const other = join(home, "over-c"); mkdirSync(other); signInAt(other); list(other);
+  A = await open(); used(A, "default", 0); used(A, "b", 0.5);
+  ok(A.account({ ...c, id: "ffffffffffffffff" }).id === "default", "an id that's another sign-in by now isn't taken for its own");
+  for (const [what, text] of [["a newer host's file", JSON.stringify({ v: 99, data: {} })], ["one that's no such file", "{"]]) {
+    writeFileSync(f, text); log.length = 0; A = await open(); const got = A.account({ ...c, id: "abababababababab" });
+    ok(!!got.id && readFileSync(f, "utf8") === text && log.some((x) => x.includes("couldn't be read")), `${what}: the host starts, says so in its log, and leaves it as it is`, [got, log]);
   }
 }
 

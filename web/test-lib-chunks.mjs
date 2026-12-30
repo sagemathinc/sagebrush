@@ -103,6 +103,15 @@ const meg = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_eigs.py": "E =
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
 ok(meg.manifest.files["_matlab_eigs.py"] === "matlab-eigs" && meg.manifest.files["_matlab_eigs_extra.py"] === "matlab-more", "_matlab_eigs: matlab-eigs; a name that only starts alike stays in matlab-more");
 ok(meg.manifest.chunks["matlab-eigs"]?.src && !meg.manifest.chunks["matlab-eigs"].pre && !meg.manifest.modes.matlab.includes("matlab-eigs"), "matlab-eigs: sources only, and no mode's start fetches it");
+// (and _matlab_fn's files by the subject their name begins with; the package itself, which the start imports, in the
+// start's group; a name without a subject refused)
+const mfn = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_fn/__init__.py": "I = 1\n", "_matlab_fn/_table.py": "T = 1\n", "_matlab_fn/numeric_a.py": "A = 1\n", "_matlab_fn/numeric_b_c.py": "", "_matlab_fn/text_a.py": "" },
+  { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py"), "py|_matlab_fn": mod("_matlab_fn/__init__.py"), "py|_matlab_fn._table": mod("_matlab_fn/_table.py") }) }, "b");
+const fnf = mfn.manifest.files;
+ok(fnf["_matlab_fn/__init__.py"] === "matlab" && fnf["_matlab_fn/_table.py"] === "matlab" && fnf["_matlab_fn/numeric_a.py"] === "matlab-fn-numeric" && fnf["_matlab_fn/numeric_b_c.py"] === "matlab-fn-numeric" && fnf["_matlab_fn/text_a.py"] === "matlab-fn-text" && !mfn.manifest.modes.matlab.some((x) => x.startsWith("matlab-fn")), "_matlab_fn's files: a group for each subject, fetched by no start: " + JSON.stringify(fnf));
+let refusedName = "";
+try { libChunks({ "core.py": "", "_matlab_fn/realpow.py": "" }, { py: rec({ "py|core": mod("core.py") }) }, "b"); } catch (e) { refusedName = String(e.message); }
+ok(/_matlab_fn\/realpow\.py: the name must be <subject>_<area>\.py/.test(refusedName), "a file of _matlab_fn without a subject is refused: " + refusedName);
 // (and the text functions, _matlab_more and _matlab_text, matlab-text, the same way)
 const mtx = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_more.py": "M = 1\n", "_matlab_text.py": "", "_matlab_str2num.py": "", "_matlab_arrays.py": "", "_matlab_sets.py": "", "_matlab_files.py": "" },
   { py: rec({ "py|core": mod("core.py") }), matlab: rec({ "py|core": mod("core.py"), "py|_matlab": mod("_matlab.py") }) }, "b");
@@ -331,6 +340,14 @@ ok(groupOf("numpy/_random_more.py", { py: new Set(["core.py"]), sci: new Set(["n
 ok(groupOf("matplotlib/_colorbar.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib-colorbar" && groupOf("matplotlib/_live.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-matplotlib",
   "matplotlib._colorbar is mod-matplotlib-colorbar, matplotlib's other lazy files mod-matplotlib");
 // (numpy._geev_wasm, the compiled kernel of numpy.linalg.eig, imported by its first call: its own group too)
+// (the functions of arrays loaded at first use: a group of their own)
+ok(groupOf("numpy/_nanfunctions.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._nanfunctions is mod-numpy-arrays");
+ok(groupOf("numpy/_manip.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._manip is mod-numpy-arrays");
+ok(groupOf("numpy/_more.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._more is mod-numpy-arrays");
+ok(groupOf("numpy/_more_ufuncs.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._more_ufuncs is mod-numpy-arrays");
+ok(groupOf("numpy/_pyfunc.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy._pyfunc is mod-numpy-arrays");
+ok(groupOf("numpy/lib/stride_tricks.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-arrays", "numpy.lib is mod-numpy-arrays");
+ok(groupOf("numpy/_npyio.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-io", "numpy._npyio is mod-numpy-io");
 ok(groupOf("numpy/_geev_wasm.py", { py: new Set(["core.py"]), sci: new Set(["numpy/__init__.py"]) }) === "mod-numpy-geev-wasm", "numpy._geev_wasm is mod-numpy-geev-wasm");
 console.log(`${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

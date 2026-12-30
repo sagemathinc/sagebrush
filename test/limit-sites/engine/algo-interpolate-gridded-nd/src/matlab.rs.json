@@ -1,0 +1,22 @@
+{
+ "engine/algo-interpolate-gridded-nd/src/matlab.rs ::  :: use crate::{equally_spaced, Cancel, Error, Grid, Interpolant, NanV, Order, Outside, Points, Step, MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/matlab.rs :: build :: if v.len() > MAX_LEN || axes.iter().any(|x| x.len() > MAX_LEN) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/matlab.rs :: refine :: let len = (n - 1).checked_mul(m).filter(|&l| l < MAX_LEN).ok_or(Error::TooLarge)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-gridded-nd/src/matlab.rs :: refine :: let m = 1usize.checked_shl(k).filter(|&m| m <= MAX_LEN).ok_or(Error::TooLarge)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

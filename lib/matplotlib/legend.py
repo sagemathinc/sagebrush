@@ -13,6 +13,7 @@ its swatch, as matplotlib's legend handles are copies.
     leg.set_title("New")
 """
 
+from matplotlib._zorder import OwnZorder
 from matplotlib.text import Text
 
 
@@ -35,8 +36,10 @@ def _title_size(prop, default):
     return _font_size(prop["size"] if "size" in prop else default)
 
 
-class Legend:
+class Legend(OwnZorder):
     """The legend of an Axes."""
+
+    _class_zorder = 5
 
     def __init__(self, parent, handles, labels, *, loc=None, title=None, fontsize=None, title_fontsize=None):
         """Legend(parent, handles, labels), as matplotlib's: an entry for each handle (what plot, bar... returned)
@@ -186,7 +189,7 @@ class Legend:
 
     def _options(self):
         # (the panel options the Axes draws this legend with)
-        o = {"legend": self._visible, "legend_entries": [tuple(e) for e in self._entries]}
+        o = {"legend": self._visible, "legend_entries": [tuple(e) for e in self._entries], "legend_z": self.zorder}
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
                      ("legend_pad", self._pad), ("legend_fontsize", self._fontsize),
                      ("legend_title_fontsize", self._title_text.get_fontsize()),

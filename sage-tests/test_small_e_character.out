@@ -1,0 +1,15 @@
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta6 + 1
+Dirichlet character modulo 7 of conductor 1 mapping 3 |--> 1
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta6 - 1
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta6
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta6 + 1
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta6
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> zeta6
+Dirichlet character modulo 7 of conductor 7 mapping 3 |--> -zeta6 + 1
+TypeError unsupported operand parent(s) for *: 'Rational Field' and 'Ambient free module of rank 1 over Ring of integers modulo 6'
+TypeError unsupported operand parent(s) for *: 'Rational Field' and 'Ambient free module of rank 1 over Ring of integers modulo 6'
+TypeError unsupported operand parent(s) for *: 'Real Field with 53 bits of precision' and 'Ambient free module of rank 1 over Ring of integers modulo 6'
+TypeError unsupported operand parent(s) for *: 'Ring of integers modulo 5' and 'Ambient free module of rank 1 over Ring of integers modulo 6'
+TypeError unsupported operand parent(s) for *: '<class 'str'>' and 'Ambient free module of rank 1 over Ring of integers modulo 6'
+2
+True True

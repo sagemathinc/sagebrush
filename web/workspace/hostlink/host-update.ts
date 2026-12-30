@@ -41,10 +41,13 @@ export type HostStatus = {
   /** notebooks there that hold variables, and terminals open there: a restart loses the ones and ends the others */
   notebooks?: number;
   terminals?: number;
-  /** `paused`: it takes no new messages (it still does while only notebooks hold the update up) */
+  /** `paused`: no turn begins there (they still do while only notebooks hold the update up) */
   draining?: { to: string; now: boolean; waiting: number; paused: boolean };
   /** the last update there, for a day after it */
   note?: { back: boolean; from?: string; to: string; why: string };
+  /** while it waits to update, it keeps the messages it's sent and begins on them after, and so go the turns "now" stops
+   *  (a host from before that, or one going back to an older version: takes none) */
+  keeps?: true;
 };
 
 function updaterOf(status: unknown, url: boolean): UpdaterState {
@@ -71,6 +74,7 @@ export function readStatus(x: unknown): HostStatus | null {
     ...(turns === undefined ? {} : { turns }),
     ...(notebooks ? { notebooks } : {}),
     ...(terminals ? { terminals } : {}),
+    ...(x.keeps === true ? { keeps: true as const } : {}),
     ...(to ? { draining: { to, now: d!.when === "now", waiting: count(d!.waiting) ?? 0, paused: d!.paused !== false } } : {}),
     ...(n && noteTo && (n.kind === "rolled-back" || n.kind === "failed") ? { note: { back: n.kind === "rolled-back", ...(from ? { from } : {}), to: noteTo, why: whyOf(n.text) } } : {}),
   };

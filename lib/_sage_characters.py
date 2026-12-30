@@ -721,6 +721,8 @@ class ClassFunction:
             k = k.numerator
         elif isinstance(k, _Fraction):
             raise TypeError("an Adams operation needs an integer, not the rational number %s" % k)  # (2/1 too, as in Sage)
+        elif type(k).__name__ == "Expression":
+            raise TypeError("an Adams operation needs an integer, not the symbolic number %s" % k)  # (SR(2) too, as in Sage)
         k = int(k) if isinstance(k, int) else index(k)
         # (k can be far larger than the order of g)
         return ClassFunction(self._group, [self(g**(k % int(g.order()))) for g, _ in self._group._classes()])

@@ -2,6 +2,10 @@
 // The notes and the board that a tab has open are the account's that was in as it opened them (global/gate.ts): another
 // account comes in, in another tab, and this one isn't told, or a moment late. As the page has it (global/index.ts), with a
 // store in memory, hosts that write down what they're sent, and this test's own storage for who is signed in.
+import "./test-locks.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { accountsSeen, DOUBT_KEY, setSignedInHere, SIGNED_IN_KEY } from "../workspace/signed-in.ts";
 import { COPY_WHOSE, OWNER_KEY } from "../workspace/hostlink/sign-out.ts";
 import { accountHash } from "../sync-protocol/protocol.ts";
@@ -9,7 +13,7 @@ import { check } from "../../host/test/kit.mjs";
 import { idOf } from "./global/copy.ts";
 import { hashOfAccount } from "./global/gate.ts";
 import { openPart } from "./global/index.ts";
-import { memStore, said, signer } from "./test-global-kit.mjs";
+import { host as realHost, memStore, pair, said, settle, signer } from "./test-global-kit.mjs";
 
 const { ok, done } = check("agents-global-whose"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const L = new Map();
@@ -41,7 +45,7 @@ const fails = (p) => p.then(() => "", (e) => String(e.message ?? e));
 await as("ada");
 
 /** All that a part has to give or do, each called with what may bring something out of it. */
-const Z = /zebra/i, NOT = new Set(["stop", "close"]);
+const Z = /zebra/i, NOT = new Set(["stop", "close", "leaveOut"]);
 async function each(P, ids) {
   const out = [], show = (x) => { if (x === undefined || x === null) return ""; if (x instanceof Map) x = [...x.entries()]; else if (typeof x === "object" && typeof x.next === "function") x = [...x]; try { return JSON.stringify(x) ?? String(x); } catch { return String(x); } };
   const args = [[], ...ids.map((i) => [i]), ["violin"], ["violin", new Set(["global"])], ["chat1", "violin"], ["chat1", "violin", new Set(["global"])], [new Set(["global"])], [new Set(["global"]), { conversation: "chat1" }, {}], [["open", "claimed", "done", "quiet"]], [() => true], [{ id: ids[0], version: 1, description: "violin", confirm: true }]];
@@ -83,7 +87,9 @@ const fill = async (m) => {
   let go; const busy = P.copy.turn(() => new Promise((r) => { go = r; })); await sleep(0);
   await as("ben"); const queued = [post(P, "Drums", "Ben's own"), P.call("memory.write", { kind: "fact", description: "Ben's note" }), P.tools.call("chat1", "board_post", { title: "Drums", text: "for Ben" }).catch((e) => ({ isError: true, text: e.message }))]; L.set(OWNER_KEY, "ada"); await as("ada"); let ran = false; const turned = fails(P.copy.turn(async () => { ran = true; })); go(); await busy; await turned;
   const now = await post(P, "Drums", "Ben's too"), said1 = await Promise.all(queued); await P.carry.flush(); await sleep(400);
-  ok(m.rows.size === n && m.signs === signs && !/Ben/.test(text(m)) && !/Ben/.test(JSON.stringify(h.got)) && said1.every((r) => r.error || r.isError) && !!now.error && !ran, "another one was in for a moment, and wrote here: none of it is kept, signed as the first one's or sent to a host, though the first one is in again", [m.rows.size - n, m.signs - signs, said1, now, ran]);
+  // (Ben's words, never "Ben" alone: a signature's own letters have that now and then)
+  const his = /Ben's|for Ben/, parts = { rows: m.rows.size === n, signs: m.signs === signs, "not in the store": !his.test(text(m)), "not at a host": !his.test(JSON.stringify(h.got)), "each says no": said1.every((r) => r.error || r.isError), "so does one asked now": !!now.error, "none of it ran": !ran }, bad = Object.keys(parts).filter((k) => !parts[k]);
+  ok(!bad.length, "another one was in for a moment, and wrote here: none of it is kept, signed as the first one's or sent to a host, though the first one is in again", [bad, m.rows.size - n, m.signs - signs, said1, now, ran]);
   const N = await open(m); ok(N.board.list().map((t) => t.title).join() === "Cello" && (await post(N, "Viola", "Ada again")).result, "…opened anew, it has all that was the first one's, and takes what they write", N.board.list().map((t) => t.title));
   P.stop(); N.stop();
 }
@@ -189,4 +195,31 @@ for (const [what, change] of [["another account comes in", () => is("ben")], ["a
   const r1 = await post(P, "Viola", "two"); is("ben"); const r2 = await post(P, "Drums", "three");
   ok(r0.result && r1.result && r2.error && P.over(), "opened with nobody ever in: the first one's from then on, and shut as another comes in", [r0, r1, r2].map((r) => !!r.result)); P.stop();
 }
+// ---- something was looked at while nobody was signed in: nobody is asked for that alone, nor for the order of a list. It's the
+//      account's that signs in, but where another one was signed in here before: then it's nobody's, and a computer that was
+//      paired meanwhile doesn't keep it either
+const home = mkdtempSync(join(tmpdir(), "sb-whose-"));
+const looks = async (P, name) => { const h = P.historyOf("Laptop"); h.saw({ kind: "file", to: `lite:~/${name}`, title: name }); return await h.flush(); };
+const titles = (P) => P.historyOf("Laptop").all().map((x) => x.title).join(), told = (p) => Promise.race([p, sleep(8000).then(() => "never told")]);
+for (const before of ["", "ada"]) for (const more of [false, true]) {
+  L.clear(); if (before) { await as(before); await setSignedInHere(null); L.delete(OWNER_KEY); }
+  const H = await realHost(home, `h${before}${more}`), at = await pair(H), hosts = () => JSON.stringify([...H.global.all()].map((r) => r.rec));
+  const m = await machine(), P = await open(m), why = await looks(P, "a.md"); P.carry.met(at); await settle(P, at); const gave = /a\.md/.test(hosts());
+  await P.orders.set(`pj-${"a".repeat(16)}`, ["x", "y"]); if (more) await P.call("memory.write", { kind: "fact", description: "a zebra", body: "" }); await sleep(5);
+  L.set(OWNER_KEY, "ben"); await setSignedInHere("ben"); L.set(COPY_WHOSE, "1"); P.stop();
+  const Q = await open(m), asks = Q.writtenHere(); let none = 0; const is = await told(Q.written(() => none++)); if (is === true) { await Q.keepAsMine(); await Q.dropVisits(); }
+  L.delete(COPY_WHOSE); await sleep(5); await looks(Q, "b.md"); await Q.dropVisits(); Q.carry.met(at); await settle(Q, at);
+  const has = titles(Q), want = before ? "b.md" : "b.md,a.md", there = /a\.md/.test(hosts());
+  ok(!why && gave && asks === more && is === more && none === (more ? 0 : 1) && has === want && /b\.md/.test(hosts()) && there === !before && (!before || !/a\.md/.test(text(m))) && Q.orders.all().size === (before ? 0 : 1) && Q.notes.all().size === (more ? 1 : 0),
+    `looked at signed out${more ? ", with a note written" : ""}, then an account signs in, ${before ? "another than the last one: it isn't in that one's history, nor kept here or on a computer paired meanwhile" : "the first here: it's theirs"}${more ? "; the note is asked about, and stays" : ", and nothing is asked"}`, [why, gave, asks, is, none, has, there, Q.orders.all().size, Q.notes.all().size]);
+  Q.stop(); at.client.close?.(); await H.stop?.();
+}
+// ---- …what waits here for an account that is known is that one's still, as it's back
+{
+  L.clear(); await as("ben"); await as("ada"); const m = await machine(), P = await open(m); await looks(P, "a.md"); P.stop(); await sleep(5);
+  await setSignedInHere(null); await sleep(5); await setSignedInHere("ada"); L.set(OWNER_KEY, "ada"); L.set(COPY_WHOSE, "of:ada");
+  const Q = await open(m), is = await told(Q.written(() => L.delete(COPY_WHOSE)));
+  ok(is === false && titles(Q) === "a.md", "what the account that is back had opened here is in its history still, where another one was in before it", [is, titles(Q)]); Q.stop();
+}
+rmSync(home, { recursive: true, force: true });
 await done();

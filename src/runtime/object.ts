@@ -950,10 +950,11 @@ export function putAttr(o: any, name: string, v: any): void {
 // Instances with an attribute dict: objects created from a Python class or a
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
+// (a built-in type whose own instances have one: $hasDict, staticmethod and classmethod)
 // (nor a bare object(): object's instances have no __dict__, as CPython's, so setting an attribute on one is an
 // AttributeError)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true && o.$cls !== T.object;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && (o.$cls.$ctor !== null || o.$cls.$hasDict === true) && o.$cls.$noDict !== true && o.$cls !== T.object;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a
@@ -1723,6 +1724,58 @@ function callMethodMiss(o: any, name: string, args: any[], S: any): any {
   return callObj(getattr(o, name), args);
 }
 
+// ------------------------------------------------------------------ the Sage layer's own calls
+// In a program in Python mode that imports sage, a method that gives Python code Sage's Integer (lib/_sage_integers.py)
+// has the method it was made from in $plain, and the library's own code calls that one: it counts in ints, as in Sage
+// mode.  So the library's modules get a runtime object of their own there (src/runtime/index.ts plainRuntime), whose
+// sites and operators ask for $plain; a person's code has the usual ones.
+/** The names of the methods that have a $plain (setPlain): a site of any other name is the usual one's */
+const plainNames = new Set<string>();
+/** The class whose instances the library reads as ints (mulPlain), and what runs after each module of the library */
+export const sageLayer: { integer: any; after: any; python: boolean } = { integer: null, after: null, python: false };
+/** A name's value read in code written in Sage: a function that tells Python's ints from Sage's has its form for that code
+ *  in $sage (lib/_sage_integers.py; src/frontend.ts SAGE_FORMS) */
+export const sageForm = (v: any): any => (typeof v === "function" && v.$sage !== undefined ? v.$sage : v);
+/** The object to read such a name from, there: a module (sage.all) whose function has a form gives way to one that holds the form */
+export function sageOwner(o: any, name: string): any {
+  if (!sageLayer.python || o === null || typeof o !== "object" || !isinstance(o, T.module)) return o;
+  const f = getattr(o, name), form = sageForm(f); // (sage.all's __getattr__ finds it: lib/_sage_shim.py)
+  if (form === f) return o;
+  const holder = (form.$sageHolder ??= new T.module.$ctor!());
+  holder[name] = form;
+  return holder;
+}
+export function setPlain(name: string, f: any, plain: any): void {
+  f.$plain = plain;
+  plainNames.add(name);
+}
+export const plainName = (name: string): boolean => plainNames.has(name);
+// f, a function as getattr gives it: the plain one, bound to the same object
+function plainOf(f: any): any {
+  if (typeof f !== "function") return f;
+  if (f.$plain !== undefined) return f.$plain;
+  const g = f.$self === undefined ? undefined : f.$func?.$plain;
+  return g === undefined ? f : bindMethod(g, f.$self);
+}
+function callMethodMissPlain(o: any, name: string, args: any[], S: any): any {
+  if (!plainNames.has(name)) return callMethodMiss(o, name, args, S);
+  if (o !== null && typeof o === "object" && o.$cls !== undefined) {
+    const cls: PyType = o.$cls;
+    if (!cls.$customGet && !(cls.$ctor !== null && hasOwn.call(o, propOf(o, name)))) {
+      const d = lookupType(cls, name);
+      if (typeof d === "function" && d.$pyfn === true && d.$static !== true) {
+        const f = d.$plain ?? d;
+        if (!implField(o, name)) fillCallSite(S, cls, f);
+        return f(o, ...args);
+      }
+    }
+  }
+  return callObj(plainOf(getattr(o, name)), args);
+}
+const getattrMissPlain = (o: any, name: string, S: any): any => (plainNames.has(name) ? plainOf(getattr(o, name)) : getattrMiss(o, name, S));
+export const siteGetPlain = (name: string, library?: 1): ((o: any) => any) => siteGet(name, library, getattrMissPlain);
+export const siteCallPlain = (name: string, n: number, library?: 1): ((o: any, ...args: any[]) => any) => siteCall(name, n, library, callMethodMissPlain);
+
 function fillCallSite(S: any, cls: PyType, fn: any) {
   for (let i = 0; i < CALL_WAYS; i++) {
     if (S["c" + i] === cls) {
@@ -1764,7 +1817,7 @@ export const isHardened = (): boolean => hardened;
 // 17,934 sites at its start, of 2,478 kinds, most of them never called, and compiling each took 155 ms of it.
 const siteMakers = new Map<string, Function>();
 
-export function siteGet(name: string, library?: 1): (o: any) => any {
+export function siteGet(name: string, library?: 1, miss = getattrMiss): (o: any) => any {
   // (mc, mv, mk: a __slots__ member's cache, which getattrMiss reads first; present from the start, so that its
   // test is one load of a field the object always has)
   const S = { c: null, v: -1, k: 0, val: undefined, tc: undefined as any, tv: -1, tval: undefined, mc: null as any, mv: -1, mk: "" };
@@ -1782,7 +1835,7 @@ export function siteGet(name: string, library?: 1): (o: any) => any {
 };`);
     if (library === 1) siteMakers.set(key, make);
   }
-  return make(S, getattrMiss, hasOwn);
+  return make(S, miss, hasOwn);
 }
 
 export function siteSet(name: string, library?: 1): (o: any, v: any) => void {
@@ -1803,7 +1856,7 @@ export function siteSet(name: string, library?: 1): (o: any, v: any) => void {
   return make(S, setattrMiss);
 }
 
-export function siteCall(name: string, n: number, library?: 1): (o: any, ...args: any[]) => any {
+export function siteCall(name: string, n: number, library?: 1, miss = callMethodMiss): (o: any, ...args: any[]) => any {
   // (oc, ov: the class, and its version, of objects whose own dict holds the function called, a module's)
   const S: any = { next: 0, bk: 0, bfn: null, tc: undefined, tv: -1, tf: null, oc: null, ov: -1 };
   for (let i = 0; i < CALL_WAYS; i++) {
@@ -1834,7 +1887,7 @@ ${ways}
 };`);
     if (library === 1) siteMakers.set(key, make);
   }
-  return make(S, callMethodMiss, builtinKind, hasOwn);
+  return make(S, miss, builtinKind, hasOwn);
 }
 
 // ------------------------------------------------------------------ exceptions
@@ -1993,7 +2046,8 @@ export function toPyExc(e: any): any {
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);
   }
-  if (e instanceof RangeError && /call stack/.test(e.message)) {
+  // (V8 says that the stack is full in two ways: the second is of a regular expression it compiles there)
+  if (e instanceof RangeError && /call stack/.test(e.message) || e instanceof SyntaxError && /^Invalid regular expression: [^]*: Stack overflow$/.test(e.message)) {
     const r = T.RecursionError("maximum recursion depth exceeded");
     Object.defineProperty(r, "$tb", { value: e, writable: true, enumerable: false });
     return markRaised(r);

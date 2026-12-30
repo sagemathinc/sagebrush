@@ -1,0 +1,32 @@
+{
+ "engine/algo-scattered-sphere-lebedev/tests/pins.rs :: limits :: assert_eq!((POLAR_MAX, AZIMUTHAL_MAX, DESIGN_MAX), (1 << 24, (1 << 31) - 1, 40)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-sphere-lebedev/tests/pins.rs :: limits :: assert_eq!(gauss_legendre(POLAR_MAX + 1).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-sphere-lebedev/tests/pins.rs :: limits :: assert_eq!(product_rule(1, AZIMUTHAL_MAX + 1).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-sphere-lebedev/tests/pins.rs :: limits :: assert_eq!(product_rule(POLAR_MAX + 1, 1).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-sphere-lebedev/tests/pins.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-sphere-lebedev/tests/pins.rs :: rule_and_error :: assert_eq!(text[1..], [\"the size of a rule must be positive\", \"the rule is too large\", \"out of memory\", \"cancelled\"]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

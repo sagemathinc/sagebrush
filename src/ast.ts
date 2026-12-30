@@ -3,16 +3,18 @@
 
 export type Expr =
   // (alt: a reactive notebook's, src/dataflow.ts: read in a class's body, the global's name when the class hasn't bound id)
-  | { k: "Name"; line: number; id: string; alt?: string }
+  // (sage: read in code written in Sage, one of src/frontend.ts SAGE_FORMS)
+  | { k: "Name"; line: number; id: string; alt?: string; sage?: true }
   | { k: "Const"; line: number; value: Constant }
   | { k: "FString"; line: number; parts: FPart[] }
-  | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr }
+  // (sage: which operand's int is one of Sage's Integers, 1 the left, 2 the right, 3 both; sage-invert.ts)
+  | { k: "BinOp"; line: number; op: string; left: Expr; right: Expr; sage?: 1 | 2 | 3 }
   | { k: "UnaryOp"; line: number; op: string; operand: Expr }
   | { k: "BoolOp"; line: number; op: "and" | "or"; values: Expr[] }
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
   | { k: "IfExp"; line: number; test: Expr; body: Expr; orelse: Expr }
   | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[]; future?: number }
-  | { k: "Attribute"; line: number; value: Expr; attr: string }
+  | { k: "Attribute"; line: number; value: Expr; attr: string; sage?: true }
   | { k: "Subscript"; line: number; value: Expr; index: Expr }
   | { k: "Slice"; line: number; lower: Expr | null; upper: Expr | null; step: Expr | null }
   | { k: "List"; line: number; elts: Expr[] }
@@ -77,12 +79,13 @@ export interface ExceptHandler {
 export interface Alias {
   name: string; // dotted
   asname: string | null;
+  sage?: true; // (imported by another name in code written in Sage, one of src/frontend.ts SAGE_FORMS)
 }
 
 export type Stmt =
-  | { k: "Expr"; line: number; value: Expr }
+  | { k: "Expr"; line: number; value: Expr; silent?: boolean }
   | { k: "Assign"; doc?: true; line: number; targets: Expr[]; value: Expr }
-  | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr }
+  | { k: "AugAssign"; line: number; target: Expr; op: string; value: Expr; sage?: 1 | 2 | 3 }
   // (simple: the target is a name, not in parentheses: only then is the
   // name annotated, and bound in a function by a bare annotation)
   // (stringized: under `from __future__ import annotations`, the annotation

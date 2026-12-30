@@ -58,6 +58,8 @@ export default defineConfig({
               // (a device's file URLs are signed here and served by web/files, under FILES_ORIGIN)
               SYNC_ACCOUNTS: bindings.secret(),
               SYNC_URL_KEY: bindings.secret(),
+              // (a clock deletes nobody's synced data: ../sync/env.ts lapsedDeletes)
+              SYNC_LAPSED_DELETES: bindings.text("0"),
               LIMITS_KEY: bindings.secret(),
             }
           : {}),

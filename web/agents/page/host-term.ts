@@ -1,6 +1,7 @@
 // A terminal on one of the person's hosts, in the Agents page: a panel over the page, dragged by its head and resized from
 // its edges, light or dark, over the host's term.* verbs (host/src/verbs/term.ts) on its one connection (host-live.ts). Opened by the >_ beside a host chat's agent (its shell), a
-// host's own page (its shell), a folder's menu in Files (a shell there), and a sign-in's button (hooks.hostSignIn).
+// host's own page (its shell), a folder's menu in Files (a shell there), and a sign-in's button (hooks.hostSignIn), which has
+// the sign-in's link and a field for its code above it (sign-in-card.ts).
 //
 // - Hiding the panel ends nothing: what's open in it stays, and is there when it's shown again. End this shell ends one.
 // - The connection dropping isn't the shell's end. What's typed meanwhile waits (up to 64 KiB) and goes in once, in order;
@@ -18,6 +19,7 @@
 // - Linux in this tab (the agents in the browser: linux-frame.ts) has its terminal in the same panel, as one more tab. It's
 //   drawn by its own frame on another origin, which is told the look to draw itself in; its element is put in the panel
 //   once and never moved (an iframe that moves loads again, and its Linux with it), and out of sight it keeps its size.
+import { isDark, onTheme } from "../../workspace/theme";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
@@ -26,6 +28,8 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
+import { asksAgain, CODE_SITES, signInCard, signInLink } from "./sign-in-card";
+import { retryAfter } from "./term-retry";
 import { uiNext } from "./ui-flag";
 
 type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXterm" | "predictor" | "ensureXtermCss" | "extraKeysRow" | "KEYS_CSS">;
@@ -33,7 +37,7 @@ type Kit = Pick<typeof import("../../notebook/remote-terminal-view"), "attachXte
 const CALL_MAX = 32 << 10, WAIT_MAX = 64 << 10, ACK_EVERY = 64 << 10;
 /** calls of typing on their way at once: a slow link's keys go out as they're typed, not one at a time */
 const AT_ONCE = 8;
-const ANSWER_MS = 15_000, AGAIN_MS = [500, 1000, 2000, 4000, 8000, 15_000];
+const ANSWER_MS = 15_000;
 const PLACE = "sb-host-term-place", LOOK = "sb-term-theme";
 const MIN_W = 320, MIN_H = 160;
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} };
@@ -44,13 +48,23 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
- *  drawn at a readable contrast: xterm-view.ts). */
+/** The terminal follows the page until the person chooses Light or Dark here or in Settings.
+ *  xterm-view.ts draws each colour at a readable contrast. */
 const THEMES = {
   dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
-const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+export type TermLook = "light" | "dark" | "page";
+let unsavedLook: TermLook | undefined;
+export const termLook = (): TermLook => { const l = unsavedLook ?? get(LOOK); return l === "light" || l === "dark" ? l : "page"; };
+const look = (): keyof typeof THEMES => { const l = termLook(); return l === "page" ? (isDark() ? "dark" : "light") : l; };
+export const onTermLook = new Set<() => void>();
+const redress = () => { for (const f of onTermLook) f(); };
+export function setTermLook(l: TermLook) {
+  try { localStorage.setItem(LOOK, l); unsavedLook = undefined; }
+  catch { unsavedLook = l; }
+  redress();
+}
 const theme = () => THEMES[look()];
 
 /** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
@@ -64,6 +78,9 @@ export type OwnTerminal = {
   shown?(on: boolean): void;
   /** the button beside its words was pressed */
   again?(): void;
+  /** the least height it needs now, at the width it has (0: any): the panel is at least that high while it's shown, and
+   *  the size that is kept stays the person's */
+  least?(): number;
 };
 export type OwnTab = {
   /** `asked`: by the person. One that comes by itself takes neither the keyboard from where they are typing, nor the
@@ -72,8 +89,12 @@ export type OwnTab = {
   /** gone from sight: back to the tab it took the place of, or the panel hidden */
   hide(): void;
   readonly shown: boolean;
+  /** its least height is another now */
+  placed(): void;
   /** what the panel says beside its tabs, and a button there */
   say(words: string, again?: string | null): void;
+  /** out of sight for good, its tab too; its element is there still, till it's gone */
+  going(): void;
   /** taken out of the panel for good, and its element with it */
   gone(): void;
 };
@@ -104,7 +125,7 @@ const loadKit = () => (kit ??= import(/* @vite-ignore */ new URL("../sagebrush-r
 
 /** `folder`: from the host's home folder, as Files has it ("/proj"). */
 type What = { folder?: string; signIn?: { agent: string; id: string } };
-type Joined = { run: string; total: number; joined: boolean; hidden?: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string };
+type Joined = { run: string; total: number; joined: boolean; hidden?: boolean; asked?: number; lost?: number; by?: string; me?: string; age?: number; cwd?: string; note?: string; life?: string };
 /** This tab's own terminals on its hosts (never the shell: every page finds that one), so that a reload finds them again. */
 type Kept = { host: string; id: string; name: string; what: What };
 const kept = (): Kept[] => { try { const l = JSON.parse(sessionStorage.getItem(HOST_TERMS) ?? "[]"); return Array.isArray(l) ? l.filter((x) => typeof x?.host === "string" && typeof x.id === "string" && typeof x.name === "string" && x.what && typeof x.what === "object") : []; } catch { return []; } };
@@ -118,6 +139,9 @@ const same = (a: What, b: What) => a.folder === b.folder && a.signIn?.agent === 
 /** What xterm says by itself (an answer to what a program asked, the focus come or gone), not typed by the person. */
 const byItself = (d: Uint8Array) => /^\x1b(\[(\?|>)?[\d;]*[cnRty]|\[\?[\d;]+\$y|\[[IO]|[\]P][^\r\n\x03\x07\x1b]*(\x07|\x1b\\))$/.test(d.length > 512 ? "" : String.fromCharCode(...d));
 const reasonOf = (r: Reply) => (r.error?.data as { reason?: string } | undefined)?.reason;
+const lifeOf = (r: Reply) => (r.error?.data as { life?: string } | undefined)?.life;
+/** why a shell ended, as the host says it when it stops itself (host/src/term/terms.ts, stop) */
+const STOPPING = "the host is stopping", NEW_ONE = "The host restarted: this is a new shell.", OTHER = "The shell ended: this is another one.";
 
 /** One terminal of a host's, as this page has it. */
 class Session {
@@ -164,6 +188,8 @@ class Session {
   private opening = false;
   /** an open went out; and its answer was lost: a shell may have started, and may be over by the next */
   private sentOpen = false;
+  /** The last run is gone. End is for the replacement now, just like the first opening. */
+  private reopening = false;
   private unsure = false;
   /** End was pressed, and hasn't been answered: when, whether the shell was still to come then, and whether something typed
    *  was let go for it */
@@ -176,6 +202,12 @@ class Session {
   private maybe = false;
   /** the output from its first byte on is expected here: a part that isn't sent was skipped */
   private whole = false;
+  /** the host's start its shell is of; the shell ended with it (an update, a restart): a new one is opened once it's back;
+   *  and that this is a new one is said until the person types */
+  private life: string | undefined;
+  private cutOff = false;
+  private anew = "";
+  get showingNewShell() { return !!this.anew && this.words === this.anew; }
   /** some of the output never came, and the person hasn't typed since */
   skipped = false;
   private off: () => void;
@@ -194,6 +226,31 @@ class Session {
   get shell() { return this.id === "main"; }
   get key() { return this.id; }
   get signIn() { return !!this.what.signIn; }
+  /** the button and the field above a sign-in that asks for a code; what it has printed, until it asks */
+  private card: ReturnType<typeof signInCard> | null = null;
+  private printed: { text: string; dec: TextDecoder } | null = null;
+  /** …and after a code was given, whether it asks for another (asksAgain: none of the text is kept) */
+  private asks: ReturnType<typeof asksAgain> | null = null;
+  private watchFor() { this.asks = null; this.printed = this.card ? { text: "", dec: new TextDecoder() } : null; this.card?.clear(); }
+  private read(b: Uint8Array) {
+    const p = this.printed, how = this.asks?.(b);
+    if (how) { this.asks = null; this.card!.again(how); }
+    if (!p) return;
+    p.text = (p.text + p.dec.decode(b, { stream: true })).slice(-20_000);
+    const url = signInLink(p.text, CODE_SITES[this.what.signIn!.agent]);
+    // (it has asked for the code: what it printed is let go of, with a link or without, and what it prints from here on, where the
+    //  code may be, is kept no more. Until then it was in this page's memory only, at most 20,000 characters)
+    if (url !== undefined) this.printed = null;
+    if (url) this.card!.ready(url);
+  }
+  /** The card's code, to the sign-in that asked for it and to nothing after it: it never waits for a connection. */
+  private giveCode(code: string): string {
+    if (this.held) return "Not sent: press Type again first.";
+    if (!this.client || !this.run || this.opening || this.ending || this.over || this.unsure) return `Not sent: ${this.record.name} isn't connected now. Send it again once it is.`;
+    this.asks = asksAgain();
+    this.type(new TextEncoder().encode(`${code}\r`));
+    return "";
+  }
 
   mount(k: Kit) {
     this.view = k.attachXterm(this.box, {
@@ -203,12 +260,25 @@ class Session {
       onResize: () => this.sized(false),
     });
     this.term = this.view.term;
+    if (this.what.signIn && CODE_SITES[this.what.signIn.agent]) { this.card = signInCard("Claude Code", (code) => this.giveCode(code)); this.box.before(this.card.box); }
     this.ahead = k.predictor(this.term, { rtt: () => this.client?.trip?.ms });
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
-    const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus());
-    if (keys) this.box.after(keys);
+    const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus(), {
+      above: this.box,
+      // (what can't go now stays in the field: also while the shell isn't reached, for it may be another one by then)
+      paste: (t) => {
+        if (!this.term || this.over || this.ending || this.held || this.unsure) return false;
+        const away = !this.client || !this.run || this.opening || this.cutOff;
+        if (away || this.full(new TextEncoder().encode(t).length)) { toast(away ? `Not pasted: ${this.record.name} isn't connected now. The text is in the field.` : "Not pasted: too much is waiting to go already. The text is in the field.", 4000); return false; }
+        this.term.paste(t);
+        return true;
+      },
+    });
+    if (keys) { this.box.after(keys); this.closePaste = () => !!keys.closePaste?.(); }
     this.linkChanged();
   }
+  /** the field for pasting (term/xterm-view.ts), emptied and closed; true: there was something for this shell */
+  closePaste = () => false;
   private focused() { return document.hasFocus() && !!this.term?.textarea && document.activeElement === this.term.textarea; }
   private size() { const t = this.term!; return { cols: Math.max(10, Math.min(500, t.cols)), rows: Math.max(3, Math.min(200, t.rows)) }; }
   /** Tell the host its size here; `use`: the person is in it now, so it's this page's. */
@@ -228,7 +298,7 @@ class Session {
     if (c === this.client && c) return;
     // (moved to another way in while it was being opened, or ended: nothing broke, and the one it moved from still brings the
     //  answer)
-    if (((this.opening && !this.run) || this.ending) && this.client && !this.link.dropped && this.link.left.has(this.client)) return;
+    if (((this.opening && (!this.run || this.reopening)) || this.ending) && this.client && !this.link.dropped && this.link.left.has(this.client)) return;
     this.client = null; this.sent = this.at; this.calls = 0; this.yours = this.asked = false;
     // (which shell what's typed was for isn't known then: it's not kept for the next)
     if (!this.run && this.sentOpen) { this.unsure = true; this.lose("the connection broke before the terminal was open"); }
@@ -236,7 +306,7 @@ class Session {
       const { typed } = this.ending;
       this.ending = null;
       // (it wasn't here yet: it isn't opened again to end it)
-      if (!this.run) { this.maybe = true; this.end(`The connection broke before the shell was ended: it may still be running on ${this.record.name}.`, "Open again"); return; }
+      if (!this.run || this.reopening) { this.maybe = true; this.end(`The connection broke before the shell was ended: it may still be running on ${this.record.name}.`, "Open again"); return; }
       this.endLost = true;
       this.lose("you had pressed End", typed);
     }
@@ -250,16 +320,29 @@ class Session {
     // (by itself it tries no way in that the browser would ask the person about: only as they open it)
     const quiet = !this.pressed;
     this.pressed = false;
-    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, quiet).then((up) => { if (!up) this.away(); }); }, this.tries ? AGAIN_MS[Math.min(this.tries, AGAIN_MS.length) - 1] : 0);
+    this.retry = setTimeout(() => { if (!this.over && !this.link.client) void openLink(this.record, this.link, quiet).then((up) => { if (!up) this.away(); }); }, retryAfter(this.tries, this.cutOff));
     this.tries++;
   }
-  private gone() { const waits = this.queue.length > 0; this.say(this.endLost ? `reconnecting… the shell may still be running${waits ? ", and what you typed goes to it then" : ""}` : waits ? "reconnecting… what you typed goes when it's back" : "reconnecting…", this.endLost); }
+  private gone() {
+    if (this.cutOff) { this.say("restarting…"); return; }
+    const waits = this.queue.length > 0; this.say(this.endLost ? `reconnecting… the shell may still be running${waits ? ", and what you typed goes to it then" : ""}` : waits ? "reconnecting… what you typed goes when it's back" : "reconnecting…", this.endLost);
+  }
   private async join(c: HostClient) {
     if (this.opening) return;
     this.opening = true;
     let r = this.run ? await c.call("term.attach", { id: this.id, have: this.have, run: this.run }, ANSWER_MS)
       : this.back ? await c.call("term.attach", { id: this.id, have: 0 }, ANSWER_MS) : await this.start(c, this.size());
     if (!this.run && this.back && !this.quiet && !this.over && !this.ending && reasonOf(r) === "gone") { this.back = undefined; r = await this.start(c, this.size()); }
+    // (the host was started again, and its shells ended with it: a new one, for the same folder. One End was pressed on isn't)
+    if (this.run && !this.signIn && !this.over && !this.ending && !this.endLost && reasonOf(r) === "gone") {
+      const life = lifeOf(r);
+      if (this.cutOff ||= !!life && !!this.life && life !== this.life) {
+        this.reopening = true;
+        this.back = undefined;
+        this.sentOpen = false;
+        r = await this.start(c, this.size());
+      }
+    }
     this.opening = false;
     if (this.over) return;
     if (this.client !== c) { if (this.link.client) { this.client = null; this.linkChanged(); } return; }
@@ -271,7 +354,7 @@ class Session {
     if (r.error && (this.run || this.back) && r.error.code !== -32601 && reasonOf(r) !== "gone") {
       this.say(`${r.error.message}: trying again…`);
       clearTimeout(this.retry);
-      this.retry = setTimeout(() => { if (!this.over && this.client === c) void this.join(c); }, AGAIN_MS[Math.min(this.tries++, AGAIN_MS.length - 1)]);
+      this.retry = setTimeout(() => { if (!this.over && this.client === c) void this.join(c); }, retryAfter(++this.tries, false));
       return;
     }
     if (r.error && this.quiet && !this.run) { this.quiet(); return; }
@@ -285,6 +368,11 @@ class Session {
     this.tries = 0;
     this.whole = !j.joined || (j.run === this.run && (this.whole || this.have > 0)) || this.unsure;
     const other = this.endLost && j.run !== this.run, mine = this.me !== undefined && j.by === this.me;
+    // (also one that another window opened first, or opened since the last ended: what's typed goes to it from now on)
+    this.reopening = false;
+    this.anew = !this.run || this.endLost ? "" : j.run === this.run ? this.anew
+      : this.cutOff || (!!j.life && !!this.life && j.life !== this.life) ? NEW_ONE : OTHER;
+    this.cutOff = false; this.life = j.life;
     if (j.run !== this.run) this.begin(j.run);
     // (End pressed before it was open: ended first, on the way it was opened, which stays till that's answered)
     if (moved && !this.ending) { on(); return; }
@@ -292,7 +380,7 @@ class Session {
     this.replayTo = Math.max(this.replayTo, !j.joined ? 0 : mine && j.lost !== undefined ? Math.max(this.have, j.lost) : j.asked ?? j.total);
     this.ahead?.hide(j.hidden);
     this.me = j.me;
-    this.say(j.note ?? (other ? "The shell you pressed End on has ended: this is another one." : this.endLost ? "The shell wasn't ended: it's still running." : ""), other || this.endLost);
+    this.say(j.note ?? (this.anew ? this.anew : other ? "The shell you pressed End on has ended: this is another one." : this.endLost ? "The shell wasn't ended: it's still running." : ""), other || this.endLost);
     this.endLost = false;
     // (the shell of the host's is everybody's: was this one there when End was pressed? Its age is by the host's own clock,
     //  so it began at least that long before now. One that may be newer than End isn't ended)
@@ -317,7 +405,8 @@ class Session {
   }
   /** Another run of it than this page had: nothing of the last one's screen or typing carries over. */
   private begin(run: string) {
-    if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for"); }
+    if (this.run) { this.term!.reset(); this.lose("this is another shell than it was for", this.closePaste()); }
+    this.watchFor();
     this.run = run; this.have = this.acked = this.replayTo = 0; this.unsure = this.endLost = this.skipped = false; this.me = undefined;
   }
   /** What's waiting to go is let go, and said if there was any (`rest`: also some that isn't in the queue any more). What was
@@ -327,6 +416,7 @@ class Session {
     rest ||= this.queue.length > way;
     this.queue = new Uint8Array(0); this.src = rid(); this.at = this.sent = this.far = this.calls = 0;
     this.ahead?.clear();
+    this.card?.open();
     if (way) { this.held = `What you typed last may have run${rest ? ", and what came after it wasn't typed" : ""}. What you type now isn't typed until you press Type again.`; this.changed(); }
     else if (rest) this.refuse(why);
   }
@@ -350,7 +440,8 @@ class Session {
       if (this.attached !== p.attached) { this.attached = Number(p.attached) || 1; this.changed(); }
     } else if (m === "term.exit") {
       const code = p.code as number, why = typeof p.why === "string" ? p.why : "";
-      if (this.signIn) this.end(why ? `The sign-in ended: ${why}.` : code === 0 ? "Signed in. You can close this." : `The sign-in ended without signing in (${code}).`, null);
+      if (why === STOPPING && !this.signIn && !this.ending) { this.cutOff = true; this.gone(); return; }
+      if (this.signIn) this.end(why ? `The sign-in ended: ${why}.` : code === 0 ? "Signed in. You can close this." : `The sign-in ended without signing in (${code}).`, why || code === 0 ? null : "Try again");
       else this.end(why ? `The shell ended: ${why}.` : `The shell ended${code ? ` (${code})` : ""}.`, "New shell");
     }
   }
@@ -363,6 +454,7 @@ class Session {
     // (joined afresh, and the host doesn't keep its beginning any more)
     else if (at > this.have) this.term!.write("\x1b[2m[earlier output isn't kept]\x1b[0m\r\n");
     this.have = at + b.length;
+    this.read(b);
     const end = this.have, run = this.run;
     // (a piece may begin with what isn't to be answered any more, and go on with what is)
     const old = Math.min(b.length, Math.max(0, this.replayTo - at));
@@ -376,11 +468,14 @@ class Session {
   }
 
   // ---- what's typed
+  /** Would so many bytes more be too much to wait? */
+  private full(n: number) { return this.queue.length + n > WAIT_MAX && (this.queue.length > 0 || !this.client); }
   type(d: Uint8Array) {
     if (this.over || !d.length) return;
     const own = !byItself(d);
     if (this.ending) { if (own) this.ending.typed = true; return; }
     if (own && this.skipped) { this.skipped = false; this.changed(); }
+    if (own && this.anew) { if (this.words === this.anew) this.say(""); this.anew = ""; }
     if (this.held && own) {
       // (Ctrl+C gives the line up, whatever of it has arrived: that goes on too, without the mouse)
       if (d.length !== 1 || d[0] !== 3 || !this.run || !this.client) return;
@@ -389,7 +484,7 @@ class Session {
     if (this.unsure) { if (own) this.refuse("the terminal isn't open yet"); return; }
     // (typed here: this is the page in use now. That the terminal lost the focus, told to a program that asked, isn't typing)
     if (this.run && this.client && !this.yours) { if (d.length === 3 && d[0] === 27 && d[1] === 91 && d[2] === 79) return; if (!this.asked) this.sized(true); }
-    if (this.queue.length + d.length > WAIT_MAX && (this.queue.length || !this.client)) { if (own) this.refuse("too much is waiting to go already"); return; }
+    if (this.full(d.length)) { if (own) this.refuse("too much is waiting to go already"); return; }
     const q = new Uint8Array(this.queue.length + d.length);
     q.set(this.queue); q.set(d, this.queue.length);
     this.queue = q;
@@ -428,14 +523,18 @@ class Session {
   private end(words: string, again: string | null) {
     if (this.over) return;
     this.over = true; this.again = again;
+    this.closePaste();
+    this.card?.clear(); this.printed = this.asks = null;
     this.ahead?.clear();
     if (!this.maybe) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.say(words);
     this.changed();
     try { this.done?.(); } catch {}
-    this.done = undefined;
+    this.doneOnce = this.done; this.done = undefined;
   }
+  /** who was told as it ended: told again of the one tried in its place */
+  private doneOnce: (() => void) | undefined;
   private forget() { keep((l) => l.filter((x) => x.id !== this.id)); }
   /** End it on the host. */
   async stop() {
@@ -443,12 +542,13 @@ class Session {
     if (this.over || this.ending) return;
     if (!c) { toast(`${this.record.name} isn't connected: the shell goes on there.`, 4000); return; }
     // (the host hasn't been asked for it yet, and won't be)
-    if (!this.run && !this.sentOpen && !this.back) { this.end("Ended.", "New shell"); return; }
+    const early = !this.run || this.reopening;
+    if (early && !this.sentOpen && !this.back) { this.end("Ended.", "New shell"); return; }
     // (what never left is let go; what's on its way may be answered yet)
     const way = Math.max(0, this.far - this.at);
-    this.ending = { at: Date.now(), early: !this.run, typed: this.queue.length > way };
+    this.ending = { at: Date.now(), early, typed: this.queue.length > way };
     this.queue = this.queue.slice(0, way);
-    if (this.run) await this.endNow(c); else this.say("ending…");
+    if (early) this.say("ending…"); else await this.endNow(c);
   }
   /** It goes on: `words` say why. What was typed for it before End, or since, isn't. */
   private notEnded(words: string) {
@@ -481,6 +581,7 @@ class Session {
     const c = back ? null : this.client;
     if (!this.over && c) void c.call(stop ? "term.end" : "term.close", { id: this.id, ...(stop && this.run ? { run: this.run } : {}) }, ANSWER_MS).then((r) => { if (stop && !r.result) toast(`${this.record.name} didn't answer: the sign-in may go on there, 10 minutes at most.`, 5000); });
     this.over = true;
+    this.closePaste();
     if (!back) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.off();
@@ -489,10 +590,11 @@ class Session {
     this.ahead?.dispose();
     this.view?.term.dispose();
     this.box.nextElementSibling?.classList.contains("ht-keys") && this.box.nextElementSibling.remove();
+    this.card?.box.remove();
     this.box.remove(); this.tab.remove();
   }
   /** Another in its place, once this one is out of the page; the same one of the host's, if that may still run. */
-  restart(changed = this.changed) { return new Session(this.record, linkOf(this.record), this.what, this.name, changed, undefined, this.maybe && !this.shell ? this.id : undefined); }
+  restart(changed = this.changed) { return new Session(this.record, linkOf(this.record), this.what, this.name, changed, this.doneOnce, this.maybe && !this.shell ? this.id : undefined); }
   fit() { if (this.term) { this.term.options.theme = theme(); try { this.view!.fit.fit(); } catch {} } }
 }
 
@@ -522,9 +624,17 @@ const CSS = `
 #host-term .ht-tab.asks::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #d97757; }
 #host-term .ht-body { flex: 1; min-height: 0; padding: 6px 4px 6px 10px; }
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
+#host-term .ht-signin { flex: none; max-height: 70%; overflow: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--t-line); font-size: 14px; }
+#host-term .ht-signin[hidden], #host-term .ht-go[hidden], #host-term .ht-signin:has(+ .ht-body[hidden]) { display: none; }
+#host-term .ht-go, #host-term .ht-give { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border-radius: 8px; border: 1px solid var(--t-line); font-weight: 600; text-decoration: none; }
+#host-term .ht-go { background: var(--t-ink); color: var(--t-bg); }
+#host-term .ht-code { flex: 1 1 240px; display: flex; gap: 8px; min-width: 0; }
+#host-term .ht-code input { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--t-muted); border-radius: 8px; }
+#host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
-#host-term .ht-menu button { text-align: left; }`;
+#host-term .ht-menu button { text-align: left; }
+@media (max-width: 640px) { #host-term .ht-go { flex: 1 0 100%; } #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
@@ -553,7 +663,10 @@ function makeDock() {
   const place = (b?: Box, save = false) => {
     if (!b) { try { const k = JSON.parse(get(PLACE) ?? "null"); if (k && [k.x, k.y, k.w, k.h].every(Number.isFinite)) b = k as Box; } catch {} }
     b ??= first();
-    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth)), h = Math.max(Math.min(MIN_H, innerHeight), Math.min(b.h, innerHeight));
+    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth));
+    root.style.width = `${w}px`;
+    const its = !root.hidden && shown instanceof Own ? shown.o.least?.() ?? 0 : 0, least = its && its + root.offsetHeight - stage.offsetHeight;
+    const h = Math.max(Math.min(Math.max(MIN_H, least), innerHeight), Math.min(b.h, innerHeight));
     const x = Math.max(0, Math.min(b.x, innerWidth - w)), y = Math.max(0, Math.min(b.y, innerHeight - h));
     Object.assign(root.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
     if (save) set(PLACE, JSON.stringify({ x, y, w, h }));
@@ -584,25 +697,28 @@ function makeDock() {
     whole.textContent = f ? "Smaller" : "Full screen"; whole.title = f ? "Back to its panel" : "Fill the window";
     for (const s of sessions) s.fit();
   };
+  onTermLook.add(dress); onTheme(dress);
   const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
-  look2.onclick = () => { set(LOOK, look() === "light" ? "dark" : "light"); dress(); shown?.term?.focus(); };
+  look2.onclick = () => { setTermLook(look() === "light" ? "dark" : "light"); shown?.term?.focus(); };
   whole.onclick = fullOr;
   const draw = () => {
     for (const s of sessions) {
       const on = s === shown;
       if (s.tab.textContent !== s.name) s.tab.textContent = s.name;
       s.tab.setAttribute("role", "tab"); s.tab.setAttribute("aria-selected", String(on)); s.box.hidden = !on;
+      if (s instanceof Session && (!on || root.hidden)) s.closePaste();
       if (s instanceof Own) { const up = on && !root.hidden; s.tab.hidden = !s.listed; if (!up) s.giveBack?.(); s.box.toggleAttribute("inert", !up); if (up) s.tab.classList.remove("asks"); s.o.shown?.(up); }
     }
     // (nothing to choose for the page's own; its room is kept)
     more.style.visibility = shown instanceof Own ? "hidden" : "";
     const its = shown instanceof Session ? shown : null, held = !!its?.held && !its.over;
+    const viewers = its && its.attached > 1 ? `Open in ${its.attached} windows` : "";
     say.textContent = !its ? shown?.words ?? "" : its.over ? its.words
-      : [held && !its.outcome ? "" : its.words, its.held, its.skipped ? "Some output was skipped." : ""].filter(Boolean).join(" ") || (its.attached > 1 ? `Open in ${its.attached} windows` : ""); say.title = say.textContent;
+      : [held && !its.outcome ? "" : its.words, its.held, its.skipped ? "Some output was skipped." : "", its.showingNewShell ? viewers : ""].filter(Boolean).join(" ") || viewers; say.title = say.textContent;
     { const u = its && !its.over && !root.hidden ? { host: its.record.id, up: its.key, ...(root.classList.contains("full") ? { full: true } : {}) } : null; if (u || !wanted) keepUp(u); }
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
-  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
+  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); if (!root.hidden) place(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
   const hideIt = () => {
     wanted = undefined;
     root.hidden = true; root.classList.remove("full"); dress(); hidden++;
@@ -715,7 +831,9 @@ function makeDock() {
         },
         hide() { s.tab.classList.remove("asks"); if (root.hidden || shown !== s) return; const b = before; before = null; if (b && sessions.includes(b)) show(b, false); else hideIt(); },
         get shown() { return !root.hidden && shown === s; },
+        placed() { if (!root.hidden && shown === s) place(); },
         say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
+        going() { this.hide(); s.listed = false; s.tab.onclick = null; draw(); s.box.inert = true; s.box.style.visibility = "hidden"; },
         gone() { if (!sessions.includes(s)) return; off.abort(); remove(s); root.classList.toggle("keeps", sessions.some((x) => x instanceof Own)); },
       };
     },
@@ -781,5 +899,8 @@ if (typeof window !== "undefined" && uiNext()) {
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
   onOurs.add(gone);
   // (in another tab too)
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === LOOK) { unsavedLook = undefined; redress(); }
+    if (e.key === null || e.key === HOSTS_KEY) gone();
+  });
 }
