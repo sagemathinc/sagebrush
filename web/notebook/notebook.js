@@ -5501,6 +5501,8 @@ export function createNotebook(root, opts = {}) {
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
             setPrompt(c, rc.n != null ? `[${rc.n}]` : "[ ]");
+            // (stale before it had this output, or while it had one: whether that shows is asked again, now of this one)
+            if (reactive() && kernel?.reactive?.stale.has(c.id) && !c.problem && !c.el.classList.contains("cancelled") && c.el.classList.contains("stale") === nothingYet(c)) showStatus(c, { state: "stale", why: c.staleWhy ?? "changed" });
           }
         } else {
           // An unchanged result can arrive with its position as the count. Keep the local run prompt.
