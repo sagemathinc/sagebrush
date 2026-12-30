@@ -7,6 +7,8 @@
 // before it was given back; and in the end each is in the chat or in the box that opens then, there in the order they were
 // sent. In every fourth, messages have the same words, or a part of another's: as many are there as were sent. (Not so: what
 // two pages' boxes both had may be in the joined box twice, and has no order there.)
+// Every other one is on a host that gives a chat's end (chat.events `end`), in a chat too long to be here whole: what became
+// of a message is known then from what the host says of it, never from its not being among what's here.
 //   bun web/workspace/hostlink/test-sent-random.mjs [how many] [the first seed]
 import { check } from "../../../host/test/kit.mjs";
 const { ok, done } = check("sent-random");
@@ -24,13 +26,20 @@ Date.now = () => real() + ahead;
 const rnd = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 /** A host with one chat, as the protocol has it: each message once by its id, one taken back never. */
-function host() {
-  const log = [], seen = new Set(), out = new Set(), ears = new Set();
+function host(ends) {
+  const log = [], seen = new Set(), out = new Set(), ears = new Set(), can = ends ? { can: ["end"] } : {};
   const put = (method, params) => { const e = { seq: log.length + 1, t: Date.now(), method, params: { ...params, conversation: CHAT } }; log.push(e); for (const f of [...ears]) f("chat.event", { event: structuredClone(e) }); };
+  if (ends) for (let i = 0; i < 6000; i++) log.push({ seq: i + 1, t: Date.now(), method: "chat.notice", params: { text: "", conversation: CHAT } });
   return {
     log, seen, ears, up: true, runs: (t) => log.filter((e) => e.method === "chat.message" && e.params.text === t).length,
     call(m, p) {
-      if (m === "chat.list") return { chats: [{ id: CHAT, title: "A chat", agent: "claude", running: false, last: log.length, updated: Date.now() }] };
+      if (m === "chat.list") return { chats: [{ id: CHAT, title: "A chat", agent: "claude", running: false, last: log.length, updated: Date.now() }], ...can };
+      // (4 at a time, as below: what it was asked about beside them, where the last few don't have it)
+      if (m === "chat.events" && p.end && ends) {
+        const l = log.slice(p.after, (p.before ?? Infinity) - 1).slice(p.before ? -1000 : -4), had = p.about?.filter((id) => seen.has(id) || out.has(id)), first = l[0]?.seq ?? log.length + 1;
+        const lead = log.slice(6000, Math.max(6000, first - 1)).filter((e) => had?.includes(e.params.id));
+        return { events: l, last: log.length, brief: true, ...(had ? { had } : {}), ...(lead.length || first > p.after + 1 ? { lead } : {}) };
+      }
       if (m === "chat.events") { const l = log.filter((e) => e.seq > p.after).slice(0, 4); return { events: l, last: log.length }; }
       if (m === "chat.send") {
         if (seen.has(p.id)) return { state: "duplicate" };
@@ -47,7 +56,7 @@ function host() {
 
 async function run(seed) {
   store.clear(); ahead = 0; locks = new Set();
-  const ends = rnd(seed ^ 0x5bd1e995), r = rnd(seed), one = (l) => l[Math.floor(r() * l.length)], H = host(), wrong = [], steps = [], texts = new Set(), gave = new Map(), after = new Map(), again = new Set(), order = new Map(), put = new Map();
+  const ends = rnd(seed ^ 0x5bd1e995), r = rnd(seed), one = (l) => l[Math.floor(r() * l.length)], H = host(seed % 2 === 0), wrong = [], steps = [], texts = new Set(), gave = new Map(), after = new Map(), again = new Set(), order = new Map(), put = new Map();
   /** given back, and once more by a page that slept through it for longer than the record has it: twice in a box, then */
   const slept = (t) => { const g = gave.get(t) ?? []; return g.length > 1 && g.at(-1) - g[0] > 7 * DAY; };
   // (`alike`: messages of the same words, or whose words are a part of another's; one page at a time then, for the drafts
@@ -186,6 +195,9 @@ async function run(seed) {
   await sleep(10);
   while (pages.size) leave([...pages][Math.floor(ends() * pages.size)]);
   const Z = await load(true); for (const t0 = real(); real() - t0 < 30 || ((!settled() || (Z.chats.lastOf(CHAT) ?? 0) < H.log.length) && real() - t0 < 12_000); ) { await up(Z); await Z.chats.catchUp(CHAT); await sleep(2); }
+  // (only its end is here: what is, is there once and not in doubt; then all of it)
+  const part = new Map();
+  for (const P of pages) if (P.chats.isPart(CHAT)) { part.set(P, structuredClone(P.chats.thread(CHAT).entries.filter((e) => e.kind === "user"))); let no = "-"; for (let i = 0; no && i < 200; i++) { await up(P); no = await P.chats.whole(CHAT); } if (no) wrong.push(`the rest: ${no}`); }
   if (alike) {
     const has = [...H.log.filter((e) => e.method === "chat.message").flatMap((e) => parts(e.params.text)), ...parts(Z.box)].sort().join(), all = sentWords.sort().join();
     if (has !== all) wrong.push(`alike: not each once: words: sent ${all}; there ${has}`);
@@ -200,6 +212,7 @@ async function run(seed) {
     if (ran && boxed && !joined && !stood.has(t)) wrong.push(`ran, and is in the box: ${t}`);
     if (!ran && !boxed) wrong.push(`nowhere: ${t}`);
     if (boxed > 1 && !joined && !stood.has(t)) wrong.push(`${boxed} times in the box: ${t}`);
+    for (const P of pages) { const c = part.get(P)?.filter((e) => e.text === t); if (c && (c.length > ran || c.some((e) => e.doubt))) wrong.push(`in the part that's here ${c.length} times, ran ${ran}, in doubt ${c.filter((e) => e.doubt).length}: ${t}`); }
     for (const P of pages) { const c = P.chats.thread(CHAT)?.entries.filter((e) => e.kind === "user" && e.text === t) ?? []; if (c.length !== ran || c.some((e) => e.doubt)) wrong.push(`in the chat ${c.length} times, ran ${ran}: ${t}`); }
   }
   for (const P of [...pages]) { P.on = false; H.ears.delete(P.ear); }

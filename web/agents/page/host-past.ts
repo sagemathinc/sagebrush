@@ -6,17 +6,21 @@
 // scrolling to the end lead back to it.
 //   - A view is one stretch of the host's log without a gap (chat.events), made into a thread again whenever it grows
 //     (hostlink/host-chats.ts foldEvents). What's on the screen stays where it is as more comes above or below it.
+// Nor is the live chat read whole as it's opened: only its end is (hostlink/host-chats.ts catchUp), and what's before that a
+// piece at a time as the person comes near it. What's on the screen stays where it is here too, and a line at the top says
+// that earlier messages are on their way.
 //   - Jump to latest shows the chat's last events at once, also while the rest of a long chat is still being read; then
 //     the live chat takes its place.
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { newThread } from "../../workspace/agent-chat/events";
-import { foldEvents, isEvent, why, type AgentKind, type LogEvent } from "../../workspace/hostlink/host-chats";
+import { foldEvents, isEvent, nextPiece, why, type AgentKind, type LogEvent } from "../../workspace/hostlink/host-chats";
 import type { Reply } from "../../workspace/hostlink/host-client";
 import type { SearchOptions } from "../../workspace/agent-chat/search";
 import type { FarHit, WholeChat } from "../chat-search-ui";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { drawnThread, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawnThread, drawTurnAnew, isAbove, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
+import { holds } from "./read-place";
 import { state } from "./session";
 import { uiNext } from "./ui-flag";
 
@@ -26,8 +30,11 @@ const BEFORE = 150, AFTER = 250, MORE = 400;
  *  few letters at a time has thousands of them, and all of it is needed to mark the match in it */
 const RESULT_MAX = 16_000_000;
 const sizeOf = (events: LogEvent[]) => events.reduce((n, e) => n + JSON.stringify(e.params).length, 0);
-/** a chat with no more than this many events still to come is loaded as ever */
-const NEAR = 1000;
+/** The pieces a live chat's earlier messages come in, in bytes: larger, the more of them are needed one after the other (a
+ *  long turn's steps are megabytes in a few closed rows). */
+const PIECE = 60_000;
+/** so long after one didn't come, the next is asked for */
+const AGAIN = 2500;
 /** at the end of the log's box, or as good as */
 const END = 80;
 const INTERNAL = -32603;
@@ -39,10 +46,26 @@ export interface PastGlue {
   about(chat: string): { title: string; agent: AgentKind; last: number } | null;
   /** its files' places */
   place(chat: string, t: Thread): void;
-  /** how far the live chat is here: its last event (0: none of it), also in its kept copy */
-  have(chat: string): Promise<number>;
-  /** whether the live chat is all here */
+  /** what's here of the live chat, also in its kept copy: from after which event to which (0, 0: none of it) */
+  have(chat: string): Promise<{ from: number; last: number }>;
+  /** whether the live chat is here to its end */
   whole(chat: string): boolean;
+  /** …the event before the first that's here, and its events since, if that isn't all of it */
+  part(chat: string): { from: number; events: readonly LogEvent[] } | null;
+  /** more of it before that, about so many bytes: null once it's here, else why not */
+  earlier(chat: string, bytes: number): Promise<string | null>;
+  /** whether its host is one that can't be asked for a part of it: it's read whole then, by itself */
+  older(chat: string): boolean;
+  /** …and why that doesn't go on now */
+  lacks(chat: string): string | undefined;
+  /** whether its host is connected */
+  there(chat: string): boolean;
+  /** …and as it is here */
+  thread(chat: string): Thread | null;
+  /** what was left out of an event, put there: null, or why not */
+  fill(chat: string, seq: number): Promise<string | null>;
+  /** all of the live chat, with all that was left out of it: null once it's here, or why not */
+  full(chat: string): Promise<string | null>;
   /** whether it's been begun to load */
   begun(chat: string): boolean;
   /** it loaded: into `blank` where it's not begun */
@@ -82,11 +105,11 @@ export function hostPast(g: PastGlue) {
   const lastOf = (chat: string) => g.about(chat)?.last ?? 0;
 
   /** The log's events after `after`, `n` of them or to its end; or why not. */
-  async function read(chat: string, after: number, n: number): Promise<{ events: LogEvent[]; last: number } | string> {
+  async function read(chat: string, after: number, n: number, brief = false): Promise<{ events: LogEvent[]; last: number } | string> {
     const events: LogEvent[] = [];
     let last = 0, max = 500;
     while (events.length < n) {
-      const at = after + events.length, r = await g.call(chat, "chat.events", { conversation: chat, after: at, max: Math.min(max, n - events.length) });
+      const at = after + events.length, r = await g.call(chat, "chat.events", { conversation: chat, after: at, max: Math.min(max, n - events.length), ...(brief ? { brief } : {}) });
       // (too big for the connection: fewer at a time)
       if (r.error?.code === INTERNAL && max > 1) { max = Math.max(1, Math.floor(max / 8)); continue; }
       const res = r.result as { events?: unknown[]; last?: number } | undefined;
@@ -107,15 +130,15 @@ export function hostPast(g: PastGlue) {
     const v = { chat, events: r.events, from: after, to: after + r.events.length, last: Math.max(r.last, lastOf(chat)) };
     return { ...v, thread: fold(v), blank: newThread(chat, g.about(chat)?.title ?? ""), latest: false, busy: {}, failed: null };
   };
-  /** The events around one, with all of what begins there. */
-  const around = async (chat: string, seq: number): Promise<View | string> => {
+  /** The events around one, with all of what begins there (`brief`: without what tools gave). */
+  const around = async (chat: string, seq: number, brief = false): Promise<View | string> => {
     let after = Math.max(0, seq - 1 - BEFORE);
-    const r = await read(chat, after, seq - 1 - after + AFTER);
+    const r = await read(chat, after, seq - 1 - after + AFTER, brief);
     if (typeof r === "string") return r;
     let size = sizeOf(r.events);
     // (words after a steer: from their message's beginning, however far above)
     while (size < RESULT_MAX && after > 0 && after + r.events.length >= seq && !begun(r.events, seq)) {
-      const n = Math.min(after, 4000, Math.max(MORE, r.events.length)), m = await read(chat, after - n, n);
+      const n = Math.min(after, 4000, Math.max(MORE, r.events.length)), m = await read(chat, after - n, n, brief);
       if (typeof m === "string") return m;
       if (m.events.length !== n) break;
       r.events = [...m.events, ...r.events]; after -= n;
@@ -123,7 +146,7 @@ export function hostPast(g: PastGlue) {
     }
     for (; size < RESULT_MAX && after + r.events.length < r.last && !ended(r.events, seq); ) {
       // (more at a time the longer it is)
-      const m = await read(chat, after + r.events.length, Math.min(4000, Math.max(MORE, r.events.length)));
+      const m = await read(chat, after + r.events.length, Math.min(4000, Math.max(MORE, r.events.length)), brief);
       if (typeof m === "string") return m;
       if (!m.events.length) break;
       for (const e of m.events) r.events.push(e);
@@ -143,28 +166,67 @@ export function hostPast(g: PastGlue) {
   const idOf = (e: UserEntry | Turn) => (e.kind === "turn" ? e.turn_id : e.id);
   /** A turn's parts by what they are: their places in it change as more of its beginning comes. */
   const partKeys = (t: Turn) => { const n = new Map<string, number>(); return t.parts.map((p) => { const k = `${p.kind}:${"call" in p ? p.call : "id" in p ? p.id : ""}`, i = n.get(k) ?? 0; n.set(k, i + 1); return `${k}:${i}`; }); };
-  /** Draws the log again (`f`): the first thing in view that's still there is as far down as it was. */
-  function still(f: () => void) {
-    const box = log(), { top, bottom } = box.getBoundingClientRect(), was: { entry: string; part?: string; y: number }[] = [];
-    for (const e of drawnThread().entries) {
+  type Seen = { entry: string; part?: string; y: number };
+  /** What's in view, from the top, and how far down each is; the surest to go by first. */
+  function inView(): Seen[] {
+    const box = log(), { top, bottom } = box.getBoundingClientRect(), was: Seen[] = [], cut: Seen[] = [], from = shown()?.from ?? g.part(state.current)?.from;
+    for (const [i, e] of drawnThread().entries.entries()) {
       const n = renderedNode(idOf(e)), r = n?.getBoundingClientRect();
       if (!n || !r?.height || r.bottom <= top + 1) continue;
       if (r.top >= bottom || was.length > 40) break;
       if (e.kind === "turn") {
         const keys = partKeys(e);
-        for (const p of n.querySelectorAll<HTMLElement>("[data-part]")) { const q = p.getBoundingClientRect(); if (q.height && q.bottom > top + 1 && q.top < bottom) was.push({ entry: e.turn_id, part: keys[Number(p.dataset.part)], y: q.top }); }
+        for (const p of n.querySelectorAll<HTMLElement>("[data-part]")) { const q = p.getBoundingClientRect(); if (q.height && p.checkVisibility?.() !== false && q.bottom > top + 1 && q.top < bottom) was.push({ entry: e.turn_id, part: keys[Number(p.dataset.part)], y: q.top - top }); }
       }
-      // (a turn by its top only where that's in view: what's missing of it comes there)
-      if (e.kind === "user" || r.top >= top) was.push({ entry: idOf(e), y: r.top });
+      // (a turn by its top only where that's in view; and the first one here only for want of better, where that begins in the
+      //  middle of it: what's missing of it comes there)
+      if (e.kind === "user" || r.top >= top) (!i && e.kind === "turn" && from ? cut : was).push({ entry: idOf(e), y: r.top - top });
     }
-    const at = box.scrollTop;
-    f();
-    const turns = new Map(drawnThread().entries.flatMap((e) => (e.kind === "turn" ? [[e.turn_id, partKeys(e)] as const] : [])));
+    return [...was, ...cut];
+  }
+  /** How much further down than it was the first of them is that's still there; null: none is. */
+  function movedBy(was: Seen[]): number | null {
+    const { top } = log().getBoundingClientRect(), entries = drawnThread().entries;
     for (const a of was) {
-      const n = renderedNode(a.entry), el = a.part === undefined ? n : n?.querySelector<HTMLElement>(`[data-part="${turns.get(a.entry)?.indexOf(a.part) ?? -1}"]`), r = el?.getBoundingClientRect();
-      if (r?.height) { box.scrollTop += r.top - a.y; return; }
+      const n = renderedNode(a.entry), t = a.part === undefined ? undefined : entries.find((e) => e.kind === "turn" && e.turn_id === a.entry) as Turn | undefined;
+      const el = a.part === undefined ? n : n?.querySelector<HTMLElement>(`[data-part="${t ? partKeys(t).indexOf(a.part) : -1}"]`), r = el?.checkVisibility?.() === false ? undefined : el?.getBoundingClientRect();
+      if (r?.height) return r.top - top - a.y;
     }
-    box.scrollTop = at;
+    return null;
+  }
+  /** Draws the log again (`f`): the first thing in view that's still there is as far down as it was. */
+  function still(f: () => void) {
+    const box = log(), was = inView(), at = box.scrollTop;
+    f();
+    const by = movedBy(was);
+    if (by === null) box.scrollTop = at; else box.scrollTop += by;
+    hold();
+  }
+  // (an equation or a picture above gets its height after that: what's in view stays then, too. Most browsers see to it
+  //  themselves; Safari doesn't)
+  let held: { chat: string; was: Seen[]; at: number } | null = null, holding: { sizes: ResizeObserver; nodes: MutationObserver } | null = null, rest = 0;
+  function hold() {
+    const box = log();
+    if (getComputedStyle(box).getPropertyValue("overflow-anchor") === "auto" || typeof ResizeObserver === "undefined") return;
+    held = { chat: state.current, was: inView(), at: box.scrollTop };
+    if (holding) return;
+    const sizes = new ResizeObserver(settle), nodes = new MutationObserver((l) => { for (const m of l) { for (const n of m.removedNodes) if (n instanceof Element) sizes.unobserve(n); for (const n of m.addedNodes) if (n instanceof Element && n.isConnected) sizes.observe(n); } });
+    holding = { sizes, nodes };
+    nodes.observe(box, { childList: true });
+    for (const n of box.children) sizes.observe(n);
+    // (where the person has gone since; what they stop at is what's held then)
+    box.addEventListener("scroll", () => { clearTimeout(rest); rest = window.setTimeout(() => { if (held) hold(); }, 100); }, { passive: true });
+  }
+  function settle() {
+    const box = log();
+    if (!held || !box.clientHeight) return;
+    // (another chat, or its end, which the page keeps in view itself)
+    if (held.chat !== state.current || nearEnd()) { held = null; return; }
+    // (…nor what it holds where it was left (read-place.ts): put right already, and not once more here)
+    const by = holds(held.chat) ? null : movedBy(held.was);
+    if (by === null) { hold(); return; }
+    const gone = box.scrollTop - held.at;
+    if (Math.abs(by + gone) > 0.5) { box.scrollTop += by + gone; held.at = box.scrollTop - gone; }
   }
 
   /** More above or below, as the edge comes near. */
@@ -195,8 +257,9 @@ export function hostPast(g: PastGlue) {
   /** Whether more is needed where the log is now. */
   function look() {
     const v = shown(), box = log();
-    if (!v || !box.clientHeight) return;
+    if (!box.clientHeight) return;
     note();
+    if (!v) { up(); return; }
     if (v.failed && Date.now() - v.failed.at < 2500) return;
     v.last = Math.max(v.last, lastOf(v.chat));
     const ahead = Math.max(1000, box.clientHeight), below = box.scrollHeight - box.scrollTop - box.clientHeight;
@@ -204,6 +267,44 @@ export function hostPast(g: PastGlue) {
     if (below < ahead && v.to < v.last && !v.busy.down) void more(v, "down");
     // (at the chat's end: the live chat again, once it's here)
     if (below < END && v.to >= v.last && !v.latest && !stays(v.chat)) goLive(v);
+  }
+
+  // ---- the live chat, of which only the end is here
+  let rising = "", piece = { chat: "", bytes: PIECE, row: 0 }, stuck: { chat: string; at: number; why: string } | null = null;
+  const nearEnd = () => { const box = log(); return box.scrollHeight - box.scrollTop - box.clientHeight < END; };
+  /** The next piece before what's here of it, as the person comes near that. */
+  function up() {
+    const chat = state.current, box = log(), t = drawnThread();
+    if (piece.chat !== chat) piece = { chat, bytes: PIECE, row: 0 };
+    // (an older host's comes by itself, all of it)
+    if (rising || t.id !== chat || !g.part(chat) || g.older(chat) || (stuck?.chat === chat && Date.now() - stuck.at < AGAIN)) return;
+    if (box.scrollTop >= 2 * Math.max(1000, box.clientHeight)) { piece.row = 0; return; }
+    // (what's here is still being drawn; or is shown a turn at a time, and not its first)
+    if (elsewhere() || (t.entries.length && isAbove(idOf(t.entries[0])))) return;
+    rising = chat;
+    note();
+    const t0 = performance.now();
+    void g.earlier(chat, piece.bytes).then((no) => {
+      stuck = no === null ? null : { chat, at: Date.now(), why: no };
+      if (no === null && piece.chat === chat && (++piece.row > 1 || piece.bytes > PIECE)) piece.bytes = nextPiece(piece.bytes, performance.now() - t0);
+    }).finally(() => { rising = ""; if (stuck) setTimeout(look, AGAIN + 100); look(); });
+  }
+  /** In the Turns view: its first turn here isn't what's shown (that one may begin before what's here). */
+  const elsewhere = () => { const e = drawnThread().entries[0]; return stays(state.current) && !(e && renderedNode(idOf(e))); };
+  /** What's before it put there (`f`), and drawn. */
+  function put(chat: string, f: () => void) {
+    if (state.current !== chat || shown() || drawnThread().id !== chat) { f(); return; }
+    const end = nearEnd();
+    still(() => { f(); renderThread(); atFoot(); });
+    if (end) scrollToEnd(true);
+  }
+  /** What's here of its end may be less than the window: it's at its foot, and stays there as more comes above it. */
+  function atFoot() {
+    const box = log(), last = box.lastElementChild;
+    if (box.style.paddingTop) box.style.paddingTop = "";
+    if (shown() || stays(state.current) || !g.part(state.current) || !last || !box.clientHeight || box.scrollHeight > box.clientHeight) return;
+    const s = getComputedStyle(box), by = box.getBoundingClientRect().bottom - parseFloat(s.paddingBottom) - last.getBoundingClientRect().bottom;
+    if (by > 0) box.style.paddingTop = `${parseFloat(s.paddingTop) + Math.floor(by)}px`;
   }
 
   // ---- back to the live chat
@@ -270,34 +371,67 @@ export function hostPast(g: PastGlue) {
   /** At the top of what's loaded, before the chat's start: that there's more, or why it doesn't come. */
   function note() {
     if (!above) return;
-    const v = shown(), at = !!v && v.from > 0 && log().scrollTop < 40;
-    above.hidden = !at;
-    const t = !at ? "" : v.failed && !v.busy.up ? `Couldn't load earlier messages: ${v.failed.why}` : "Loading earlier messages…";
+    const v = shown(), box = log(), at = box.scrollTop < 40 && (v ? v.from > 0 : !elsewhere() && drawnThread().id === state.current && !!g.part(state.current));
+    if (above.hidden === at) above.hidden = !at;
+    // (said till it has come, also while it's asked again)
+    const no = v ? (v.busy.up ? undefined : v.failed?.why) : g.older(state.current) ? g.lacks(state.current) : stuck?.chat === state.current ? stuck.why : undefined;
+    const t = !at ? "" : no ? `Couldn't load earlier messages: ${no}` : "Loading earlier messages…";
     if (above.firstChild!.textContent !== t) above.firstChild!.textContent = t;
   }
 
-  /** For find in this chat: the whole chat, searched by its host. */
+  /** The words of the message that begins at an event, whole: each part of one a steer split. */
+  async function message(chat: string, seq: number): Promise<string[]> {
+    const v = await around(chat, seq, true), e = typeof v === "string" ? undefined : v.events.find((x) => x.seq === seq), id = e && String(of(e)?.message ?? e.params.id);
+    if (typeof v === "string" || !id) throw new Error(typeof v === "string" ? v : "it isn't there any more");
+    return v.thread.entries.flatMap((x) => (x.kind === "user" ? (x.id === id ? [x.text] : []) : x.parts.flatMap((p) => (p.kind === "message" && p.id === id ? [p.text] : []))));
+  }
+
+  /** The row a match is in, whose input or output isn't here: that put there, and drawn. False: it can't be shown. */
+  async function filled(chat: string, hit: Pick<FarHit, "entry" | "field" | "key"> | undefined): Promise<boolean> {
+    if (!hit || hit.field === "text" || (state.current === chat && shown())) return true;
+    const its = g.thread(chat)?.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === hit.entry), left = its && Object.hasOwn(its.tools, hit.key) ? its.tools[hit.key].left : undefined;
+    if (!left) return true;
+    const no = (await Promise.all([left.in, left.out].map((s) => (s ? g.fill(chat, s) : null)))).find((x) => x);
+    if (state.current !== chat) return false;
+    if (no) toast(`Couldn't load what that tool gave: ${no}`, 4000); else if (!shown()) drawTurnAnew(hit.entry);
+    return !no;
+  }
+  /** Whether the live chat has one of its events, and what begins there to its end. */
+  const hereLive = (chat: string, seq: number) => { const p = g.part(chat); return g.whole(chat) && (!p || (seq > p.from && begun(p.events as LogEvent[], seq))); };
+  /** what its host found last in a chat's tools: which row each is in */
+  let found = { chat: "", rows: new Map<number, FarHit>() };
+  /** For find in this chat: what loads all of the live chat, where not all of its words are here. */
+  const lacking = (): { there(): boolean; load(): Promise<string | null> } | null => {
+    const chat = state.current, left = () => !!g.thread(chat)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left?.in || t.left?.out));
+    return !shown() && (g.part(chat) || left()) ? { there: () => g.there(chat), load: () => g.full(chat) } : null;
+  };
+  /** …and of one looked at far back, the whole chat, searched by its host. */
   const whole = (): WholeChat | null => {
     const v = shown();
     if (!v) return null;
     return {
-      at: () => shown()?.from ?? 0,
+      there: () => g.there(v.chat),
+      at: () => (shown() ?? g.part(v.chat))?.from ?? 0,
       async find(query: string, o: SearchOptions) {
         const r = await g.call(v.chat, "chat.search", { conversation: v.chat, query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }), a = r.result as { hits?: unknown; wakePieces?: unknown; more?: unknown; reading?: unknown; unread?: unknown } | undefined;
         if (!Array.isArray(a?.hits)) return null;
         const hits = a.hits.slice(0, 2000).filter((h) => typeof h?.entry === "string" && Number.isSafeInteger(h.seq) && Number.isSafeInteger(h.n) && h.n > 0 && ["text", "summary", "body"].includes(h.field));
-        return { hits: hits.map((h): FarHit => ({ beforeWakes: a.wakePieces !== true, seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n })), more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
+        // (an older host doesn't say where they are)
+        if (hits.length < Math.min(a.hits.length, 2000)) return null;
+        const l = hits.map((h): FarHit => ({ beforeWakes: a.wakePieces !== true, seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n }));
+        found = { chat: v.chat, rows: new Map(l.map((h) => [h.seq, h])) };
+        return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
       },
       async go(seq: number) {
         const now = shown();
-        if (!now || now.chat !== v.chat) return false;
-        // (the live chat came meanwhile, whole: it's there)
-        if (g.whole(v.chat)) { view = null; renderThread(); return true; }
-        if (seq > now.from && seq <= now.to && begun(now.events, seq) && (now.to >= now.last || ended(now.events, seq))) return true;
+        if (v.chat !== state.current) return false;
+        // (the live chat has it)
+        if (hereLive(v.chat, seq)) { if (now) { view = null; renderThread(); } return filled(v.chat, found.chat === v.chat ? found.rows.get(seq) : undefined); }
+        if (now && seq > now.from && seq <= now.to && begun(now.events, seq) && (now.to >= now.last || ended(now.events, seq))) return true;
         const n = await around(v.chat, seq);
         if (shown() !== now) return shown() === null && v.chat === state.current;
         if (typeof n === "string") { toast(`Couldn't go there: ${n}`, 4000); return false; }
-        n.blank = now.blank;
+        if (now) n.blank = now.blank;
         view = n;
         renderThread();
         return true;
@@ -308,7 +442,8 @@ export function hostPast(g: PastGlue) {
   // (hosts' chats are in the next UI only: the classic page stays as it was)
   if (uiNext()) {
     hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
-    hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump) button(); });
+    hooks.drewAbove.push(() => { if (!nearEnd()) hold(); });
+    hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
     hooks.sent.push(() => void latest());
     hooks.start.push(() => { log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
   }
@@ -316,23 +451,26 @@ export function hostPast(g: PastGlue) {
   return {
     /** Ready to show a chat at one of its events: with only what's around it, unless the chat is here that far, or nearly
      *  all of it is. Shown by show(), as that chat becomes the one shown. Or why not. */
-    async open(chat: string, seq: number): Promise<{ show(): void } | string> {
+    async open(chat: string, seq: number, hit?: Pick<FarHit, "entry" | "field" | "key">): Promise<{ show(): void } | string> {
       const live = { show: () => { if (view?.chat === chat) view = null; } };
       const v = shown();
       if (v?.chat === chat && seq > v.from && seq <= v.to && begun(v.events, seq) && ended(v.events, seq)) return { show: () => { view = v; } };
       const have = await g.have(chat);
-      if (have >= seq || g.whole(chat) || lastOf(chat) - have <= NEAR) return live;
+      // (0: it's in what's here, or in what this browser keeps)
+      if (!seq || hereLive(chat, seq) || (!g.part(chat) && have.last >= seq && have.from < seq)) { await filled(chat, hit); return live; }
       const n = await around(chat, seq);
       if (typeof n === "string") return n;
       return { show() { if (view?.chat === chat) n.blank = view.blank; view = n; setTimeout(look, 300); } };
     },
     /** A chat went from this page. */
     gone(chat: string) { if (view?.chat === chat) view = null; },
+    /** The live chat of one only looked at far back so far: loaded, the view staying as it is. */
+    begin: async (chat: string) => { const v = view; if (v?.chat === chat) await g.load(chat, v.blank); },
     /** What the page has for a chat only looked at far back, never loaded: null for any other. */
     blank: (chat: string): Thread | null => (view?.chat === chat && !g.begun(chat) ? view.blank : null),
     /** the thread shown in place of the chat's, or null */
     thread: (): Thread | null => { const v = shown(); return v ? drawnOf(v) : null; },
-    whole, look,
+    whole, lacking, message, look, put,
     /** A chat's event, as its host says it. */
     event(e: unknown) {
       const v = view;
