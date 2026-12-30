@@ -83,6 +83,17 @@ try {
     delete process.env.STUB_BEFORE_TAKE;
     ok(had || (r.code === 3 && !/  read$/m.test(r.out)), `${kind}: stopped before it took the message: never said to be read`, [r, H.chats.get(X).after(0, 1e9).map((e) => e.params.state ?? e.params.event?.type ?? e.method)]);
   }
+  // (an open model's turn that waits for its account's credit says so itself, before any model has the message)
+  {
+    const Y = agent("claude", "log-only"), l = H.chats.get(Y), ev = (turn, event) => l.append("turn.event", { turn_id: turn, agent: "open", event });
+    for (const [i, own] of [[1, false], [2, true]]) {
+      l.append("chat.message", { id: `wake-n${i}`, author: "host", text: "x", turn_id: `tn${i}` }); ev(`tn${i}`, { type: "turn_started" });
+      ev(`tn${i}`, { type: "message_revised", message: "credit", revision: 1, notice: true }); ev(`tn${i}`, { type: "text_delta", message: "credit", revision: 1, text: "Waiting for the account's credit", notice: true });
+      if (own) ev(`tn${i}`, { type: "text_delta", message: "m", revision: 1, text: "Hello" });
+      ev(`tn${i}`, { type: "turn_finished", outcome: "interrupted" });
+    }
+    ok(!H.chats.hasRead(Y, "wake-n1") && H.chats.hasRead(Y, "wake-n2"), "a notice of the host's in its turn isn't the agent's word: not read; read, once the model has said something", [H.chats.hasRead(Y, "wake-n1"), H.chats.hasRead(Y, "wake-n2")]);
+  }
   // (as the host is started anew: what was read stays so, and what wasn't)
   const keyR = "stay-read-1", keyN = "stay-not-1", N = H.messages.directory().find((x) => x.handle === "cut-claude").conversation;
   await adminCall(dir, "send", { to: ["quiet"], text: "stays read", from: "x", key: keyR, states: true });

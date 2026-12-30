@@ -223,7 +223,7 @@ const cut = (s: string, max: number) => { const c = [...s]; return c.length > ma
 const KEEP_MS = 24 * 3_600_000;
 /** the events of a turn that may come before its agent has its message (an error may too: not in the set) */
 const BEGUN = new Set(["turn_started", "turn_info", "model_prep"]);
-/** …and those that only an agent that has its message makes */
+/** …and those that only an agent that has its message makes (but for a notice: the host's or the program's own words) */
 const AGENTS = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started"]);
 /** another agent's words, each line marked as quoted */
 const quoted = (text: string) => `> ${text.split(/\r\n|[\n\r\u0085\u2028\u2029]/).join("\n> ")}`;
@@ -1804,8 +1804,8 @@ export class Chats {
       for (const lines of l.back(Infinity)) for (let i = lines.length - 1; i >= 0; i--) {
         const x = lines[i];
         if (!x.includes('"method":"turn.event"') && !x.includes(id)) continue;
-        const { method, params: p } = JSON.parse(x) as LogEvent, ev = p.event as { type?: string; outcome?: string } | undefined;
-        if (method === "turn.event") { if (ev && (ev.type === "turn_finished" ? ev.outcome === "completed" : AGENTS.has(String(ev.type)))) did.add(p.turn_id); }
+        const { method, params: p } = JSON.parse(x) as LogEvent, ev = p.event as { type?: string; outcome?: string; notice?: boolean } | undefined;
+        if (method === "turn.event") { if (ev && (ev.type === "turn_finished" ? ev.outcome === "completed" : AGENTS.has(String(ev.type)) && !ev.notice)) did.add(p.turn_id); }
         else if (p.id !== id) continue;
         else if (method === "chat.receipt" && (p.state === "read" || (p.state === "started" && did.has(p.turn_id)))) return true;
         else if (method === "chat.message") return !p.steer && p.turn_id !== undefined && did.has(p.turn_id);
