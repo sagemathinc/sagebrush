@@ -2322,6 +2322,8 @@ krylov: nothing.
 
 latent: nothing.
 
+lattices: nothing.
+
 layout: nothing.
 
 leastsq: nothing.

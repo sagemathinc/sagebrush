@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-lattices-enum"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Short and closest vectors and theta series of positive definite integer forms, decided in exact integers"
+
+[lib]
+name = "lattice_enum"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+num-integer = "0.1"
+num-traits = "0.2"
+
+[lints]
+workspace = true

@@ -1382,6 +1382,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-lattices"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-lattices-enum",
+]
+
+[[package]]
+name = "sagebrush-algos-lattices-enum"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-layout"
 version = "0.1.0"
 dependencies = [

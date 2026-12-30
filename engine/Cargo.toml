@@ -145,6 +145,9 @@ members = [
     "algos-krylov",
     # latent
     "algos-latent",
+    # lattices
+    "algos-lattices",
+    "algo-lattices-enum",
     # layout
     "algos-layout",
     # leastsq
