@@ -1,0 +1,132 @@
+{
+ "lib/_matlab_nnls.py ::  :: EXACT_WORK = 400000 # integer multiplications; own limit, a few seconds at worst #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's own work limit for the exact arithmetic that decides doubtful cases, a few seconds at worst; a larger problem keeps the result in double precision, and the message or the exitflag says so: refuses no size"
+ },
+ "lib/_matlab_nnls.py ::  :: REALMAX = math.ldexp(2.0 - EPS, 1023) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg :: Returns two states (x, lambda, steps, stopped by maxiter): the end, where each #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg :: above = [j for j in range(n) if j not in P and w[j] > limits[j]] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg :: def _exact_nonneg(C, d, P, limits, maxiter, S, ec, ed2): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg :: if steps >= maxiter: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg :: multiplier is within limits[j] (None if the work limit came first), and the first one #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's own work limit for the exact arithmetic that decides doubtful cases, a few seconds at worst; a larger problem keeps the result in double precision, and the message or the exitflag says so: refuses no size"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg.state :: def state(limited): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: _exact_nonneg.state :: return [z[j] * Fraction(2) ** (ed - ex[j]) for j in range(n)], w, steps, limited #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: _exponent :: \"\"\"e with max|a| in [2^(e-1), 2^e); 0 for zeros.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: _limit :: def _limit(value, name): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: _outer_step :: x[P] = np.maximum(xp, 0.0) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: _shift :: \"\"\"v * 2^e, infinite if it is too large.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: 'the solution is too large to be given accurately in double precision') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: def nonneg(C, d, tolx=None, maxiter=None): #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: exact = _exact_nonneg(C, d, P, limits, maxiter - iterations, S, ec, ed) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: got = misfit([_rounded(v) for v in best[0]]) if max(best[0]) <= REALMAX else math.inf #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: if iterations >= maxiter: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: if limited: #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: limited = False #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: limited = True #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: limits = [Fraction(float(base[j])) * Fraction(2) ** int(power[j]) for j in range(n)] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "matched text that refuses nothing: the tolerances and exponents of lsqnonneg's method, and its result's words"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: maxiter = _limit(maxiter, 'maxiter') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: reason says \"up to rounding\", within _noise; 0: maxiter reached, or #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: return _answer(C, d, x, lam, 0, iterations, 'iteration limit reached', refused) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ },
+ "lib/_matlab_nnls.py :: nonneg :: return answer(best, 0, 'iteration limit reached') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "lsqnonneg's MaxIter, set by the user only (exitflag 0), and elementwise maxima; no size limit"
+ }
+}

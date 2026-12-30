@@ -1,0 +1,22 @@
+Finite Field of size 5 False False True True
+hash ok
+Finite Field of size 2 False False True True
+hash ok
+Finite Field in a of size 2^2 False False False True
+hash ok
+Finite Field in b of size 3^2 False False True True
+hash ok
+Ring of integers modulo 6 False False True True
+hash ok
+Real Double Field False False True True
+hash ok
+Complex Double Field False False True True
+hash ok
+Integer Ring False False True True
+hash ok
+Rational Field False False True True
+hash ok
+eigenvectors_right NotImplementedError
+eigenvectors_right NotImplementedError
+eigenvectors_left NotImplementedError
+eigenvectors_left NotImplementedError

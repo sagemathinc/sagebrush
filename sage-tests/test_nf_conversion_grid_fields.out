@@ -1,0 +1,810 @@
+K I ValueError | False
+K SR(I) TypeError | False
+K 2I+1 ValueError | False
+K sqrt5 s False False False | True
+K sqrt-3 TypeError | False
+K pi TypeError | False
+K SR(2) 2 False False False | True
+K Ix NotImplementedError | False
+K x+y NotImplementedError | False
+K s5x NotImplementedError | False
+K s-3y NotImplementedError | False
+K AA2 2 False False False | True
+K AA5r s False False False | True
+K QI TypeError | False
+K Q2 2 False False False | True
+K a s False False False | True
+K b ValueError | False
+K d TypeError | False
+K zeta ValueError | False
+K order s False False False | True
+K L(d) TypeError | False
+K M(l) TypeError | False
+K l TypeError | False
+K G 5 False False False | False
+K Z 4 False False False | False
+K padic 3 False False False | False
+K P3 TypeError | False
+K B3 TypeError | False
+K Pcut TypeError | False
+K q TypeError | False
+K f TypeError | False
+K f3 3 False False False | True
+K v 6*s + 5 False False False | False
+K w 2*s + 1 False False False | False
+K mat TypeError | False
+K None 0 True False False | False
+K text 0 True False False | False
+K list 0 True False False | False
+K tuple 0 True False False | False
+K point TypeError | False
+K wide TypeError | False
+K zero 0 True False False | False
+K r 2/3 False False False | True
+K s2x NotImplementedError | False
+K px NotImplementedError | False
+J I i False False False | True
+J SR(I) i False False False | True
+J 2I+1 2*i + 1 False False False | True
+J sqrt5 TypeError | False
+J sqrt-3 TypeError | False
+J pi TypeError | False
+J SR(2) 2 False False False | True
+J Ix NotImplementedError | False
+J x+y NotImplementedError | False
+J s5x NotImplementedError | False
+J s-3y NotImplementedError | False
+J AA2 2 False False False | False
+J AA5r TypeError | False
+J QI i False False False | True
+J Q2 2 False False False | True
+J a ValueError | False
+J b i False False False | True
+J d TypeError | False
+J zeta ValueError | False
+J order ValueError | False
+J L(d) TypeError | False
+J M(l) TypeError | False
+J l TypeError | False
+J G 5 False False False | False
+J Z 4 False False False | False
+J padic 3 False False False | False
+J P3 TypeError | False
+J B3 TypeError | False
+J Pcut TypeError | False
+J q TypeError | False
+J f TypeError | False
+J f3 3 False False False | True
+J v 6*i + 5 False False False | False
+J w 2*i + 1 False False False | False
+J mat TypeError | False
+J None 0 True False False | False
+J text 0 True False False | False
+J list 0 True False False | False
+J tuple 0 True False False | False
+J point TypeError | False
+J wide TypeError | False
+J zero 0 True False False | True
+J r 2/3 False False False | True
+J s2x NotImplementedError | False
+J px NotImplementedError | False
+C I ValueError | False
+C SR(I) TypeError | False
+C 2I+1 ValueError | False
+C sqrt5 TypeError | False
+C sqrt-3 2*zeta3 + 1 False False False | True
+C pi TypeError | False
+C SR(2) 2 False False False | True
+C Ix NotImplementedError | False
+C x+y NotImplementedError | False
+C s5x NotImplementedError | False
+C s-3y NotImplementedError | False
+C AA2 2 False False False | False
+C AA5r TypeError | False
+C QI TypeError | False
+C Q2 2 False False False | True
+C a ValueError | False
+C b ValueError | False
+C d TypeError | False
+C zeta zeta3 False False False | True
+C order ValueError | False
+C L(d) TypeError | False
+C M(l) TypeError | False
+C l TypeError | False
+C G 5 False False False | False
+C Z 4 False False False | False
+C padic 3 False False False | False
+C P3 TypeError | False
+C B3 TypeError | False
+C Pcut TypeError | False
+C q TypeError | False
+C f TypeError | False
+C f3 3 False False False | True
+C v TypeError | False
+C w TypeError | False
+C mat TypeError | False
+C None 0 True False False | False
+C text 0 True False False | False
+C list 0 True False False | False
+C tuple TypeError | False
+C point TypeError | False
+C wide TypeError | False
+C zero 0 True False False | False
+C r 2/3 False False False | True
+C s2x NotImplementedError | False
+C px NotImplementedError | False
+D I TypeError | False
+D SR(I) TypeError | False
+D 2I+1 TypeError | False
+D sqrt5 TypeError | False
+D sqrt-3 TypeError | False
+D pi TypeError | False
+D SR(2) 2 False False False | False
+D Ix NotImplementedError | False
+D x+y NotImplementedError | False
+D s5x NotImplementedError | False
+D s-3y NotImplementedError | False
+D AA2 2 False False False | False
+D AA5r TypeError | False
+D QI TypeError | False
+D Q2 2 False False False | False
+D a TypeError | False
+D b TypeError | False
+D d d False False False | True
+D zeta TypeError | False
+D order TypeError | False
+D L(d) d False False False | True
+D M(l) ValueError | False
+D l ValueError | False
+D G 5 False False False | False
+D Z 4 False False False | False
+D padic 3 False False False | False
+D P3 TypeError | False
+D B3 TypeError | False
+D Pcut TypeError | False
+D q TypeError | False
+D f TypeError | False
+D f3 3 False False False | True
+D v ValueError | False
+D w ValueError | False
+D mat TypeError | False
+D None 0 True False False | False
+D text 0 True False False | False
+D list ValueError | False
+D tuple ValueError | False
+D point TypeError | False
+D wide TypeError | False
+D zero 0 True False False | False
+D r 2/3 False False False | True
+D s2x NotImplementedError | False
+D px NotImplementedError | False
+L I TypeError | False
+L SR(I) TypeError | False
+L 2I+1 TypeError | False
+L sqrt5 TypeError | False
+L sqrt-3 TypeError | False
+L pi TypeError | False
+L SR(2) 2 False False False | False
+L Ix NotImplementedError | False
+L x+y NotImplementedError | False
+L s5x NotImplementedError | False
+L s-3y NotImplementedError | False
+L AA2 2 False False False | False
+L AA5r TypeError | False
+L QI TypeError | False
+L Q2 2 False False False | False
+L a TypeError | False
+L b TypeError | False
+L d d False False False | True
+L zeta TypeError | False
+L order TypeError | False
+L L(d) d False False False | True
+L M(l) l False False False | True
+L l l False False False | True
+L G 5 False False False | False
+L Z 4 False False False | False
+L padic 3 False False False | False
+L P3 TypeError | False
+L B3 TypeError | False
+L Pcut TypeError | False
+L q TypeError | False
+L f TypeError | False
+L f3 3 False False False | True
+L v 6*l + 5 False False False | False
+L w 2*l + 1 False False False | False
+L mat TypeError | False
+L None 0 True False False | False
+L text 0 True False False | False
+L list 0 True False False | False
+L tuple 0 True False False | False
+L point TypeError | False
+L wide TypeError | False
+L zero 0 True False False | False
+L r 2/3 False False False | True
+L s2x NotImplementedError | False
+L px NotImplementedError | False
+M I TypeError | False
+M SR(I) TypeError | False
+M 2I+1 TypeError | False
+M sqrt5 TypeError | False
+M sqrt-3 TypeError | False
+M pi TypeError | False
+M SR(2) 2 False False False | False
+M Ix NotImplementedError | False
+M x+y NotImplementedError | False
+M s5x NotImplementedError | False
+M s-3y NotImplementedError | False
+M AA2 2 False False False | False
+M AA5r TypeError | False
+M QI TypeError | False
+M Q2 2 False False False | False
+M a TypeError | False
+M b TypeError | False
+M d d False False False | True
+M zeta TypeError | False
+M order TypeError | False
+M L(d) d False False False | True
+M M(l) l False False False | True
+M l l False False False | True
+M G 5 False False False | False
+M Z 4 False False False | False
+M padic 3 False False False | False
+M P3 TypeError | False
+M B3 TypeError | False
+M Pcut TypeError | False
+M q TypeError | False
+M f TypeError | False
+M f3 3 False False False | True
+M v 6*m + 5 False False False | False
+M w 2*m + 1 False False False | False
+M mat TypeError | False
+M None 0 True False False | False
+M text 0 True False False | False
+M list 0 True False False | False
+M tuple 0 True False False | False
+M point TypeError | False
+M wide TypeError | False
+M zero 0 True False False | False
+M r 2/3 False False False | True
+M s2x NotImplementedError | False
+M px NotImplementedError | False
+H I ValueError | False
+H SR(I) TypeError | False
+H 2I+1 ValueError | False
+H sqrt5 s False False False | True
+H sqrt-3 TypeError | False
+H pi TypeError | False
+H SR(2) 2 False False False | True
+H Ix NotImplementedError | False
+H x+y NotImplementedError | False
+H s5x NotImplementedError | False
+H s-3y NotImplementedError | False
+H AA2 2 False False False | True
+H AA5r s False False False | True
+H QI TypeError | False
+H Q2 2 False False False | True
+H a s False False False | True
+H b ValueError | False
+H d TypeError | False
+H zeta ValueError | False
+H order s False False False | True
+H L(d) TypeError | False
+H M(l) TypeError | False
+H l TypeError | False
+H G 5 False False False | False
+H Z 4 False False False | False
+H padic 3 False False False | False
+H P3 TypeError | False
+H B3 TypeError | False
+H Pcut TypeError | False
+H q TypeError | False
+H f TypeError | False
+H f3 3 False False False | True
+H v 6*s + 5 False False False | False
+H w 2*s + 1 False False False | False
+H mat TypeError | False
+H None 0 True False False | False
+H text 0 True False False | False
+H list 0 True False False | False
+H tuple 0 True False False | False
+H point TypeError | False
+H wide TypeError | False
+H zero 0 True False False | False
+H r TypeError | False
+H s2x NotImplementedError | False
+H px NotImplementedError | False
+Jord I i False False False | True
+Jord SR(I) i False False False | True
+Jord 2I+1 2*i + 1 False False False | True
+Jord sqrt5 TypeError | False
+Jord sqrt-3 TypeError | False
+Jord pi TypeError | False
+Jord SR(2) 2 False False False | True
+Jord Ix NotImplementedError | False
+Jord x+y NotImplementedError | False
+Jord s5x NotImplementedError | False
+Jord s-3y NotImplementedError | False
+Jord AA2 2 False False False | False
+Jord AA5r TypeError | False
+Jord QI i False False False | True
+Jord Q2 2 False False False | True
+Jord a ValueError | False
+Jord b i False False False | True
+Jord d TypeError | False
+Jord zeta ValueError | False
+Jord order ValueError | False
+Jord L(d) TypeError | False
+Jord M(l) TypeError | False
+Jord l TypeError | False
+Jord G 5 False False False | False
+Jord Z 4 False False False | False
+Jord padic 3 False False False | False
+Jord P3 TypeError | False
+Jord B3 TypeError | False
+Jord Pcut TypeError | False
+Jord q TypeError | False
+Jord f TypeError | False
+Jord f3 3 False False False | True
+Jord v 6*i + 5 False False False | False
+Jord w 2*i + 1 False False False | False
+Jord mat TypeError | False
+Jord None 0 True False False | False
+Jord text 0 True False False | False
+Jord list 0 True False False | False
+Jord tuple 0 True False False | False
+Jord point TypeError | False
+Jord wide TypeError | False
+Jord zero 0 True False False | True
+Jord r TypeError | False
+Jord s2x NotImplementedError | False
+Jord px NotImplementedError | False
+U I ValueError | False
+U SR(I) ValueError | False
+U 2I+1 ValueError | False
+U sqrt5 s False False False | True
+U sqrt-3 TypeError | False
+U pi TypeError | False
+U SR(2) 2 False False False | True
+U Ix ValueError | False
+U x+y NotImplementedError | False
+U s5x s*x False False False | True
+U s-3y NotImplementedError | False
+U AA2 2 False False False | True
+U AA5r s False False False | True
+U QI TypeError | False
+U Q2 2 False False False | True
+U a s False False False | True
+U b ValueError | False
+U d TypeError | False
+U zeta ValueError | False
+U order s False False False | True
+U L(d) TypeError | False
+U M(l) TypeError | False
+U l TypeError | False
+U G 5 False False False | False
+U Z 4 False False False | False
+U padic 3 False False False | False
+U P3 3 False False False | False
+U B3 TypeError | False
+U Pcut 3 False False False | False
+U q x False False False | False
+U f TypeError | False
+U f3 3 False False False | True
+U v 6*s + 5 False False False | False
+U w 2*s + 1 False False False | False
+U mat TypeError | False
+U None 0 True False False | False
+U text 0 True False False | False
+U list 0 True False False | False
+U tuple 0 True False False | False
+U point TypeError | False
+U wide TypeError | False
+U zero 0 True False False | False
+U r 2/3 False False False | True
+U s2x TypeError | False
+U px TypeError | False
+Q I TypeError | False
+Q SR(I) ValueError | False
+Q 2I+1 TypeError | False
+Q sqrt5 s False False False | True
+Q sqrt-3 TypeError | False
+Q pi TypeError | False
+Q SR(2) 2 False False False | True
+Q Ix ValueError | False
+Q x+y x + y False False False | True
+Q s5x s*x False False False | True
+Q s-3y TypeError | False
+Q AA2 2 False False False | True
+Q AA5r s False False False | True
+Q QI TypeError | False
+Q Q2 2 False False False | True
+Q a s False False False | True
+Q b TypeError | False
+Q d TypeError | False
+Q zeta TypeError | False
+Q order s False False False | True
+Q L(d) TypeError | False
+Q M(l) TypeError | False
+Q l TypeError | False
+Q G 5 False False False | False
+Q Z 4 False False False | False
+Q padic 3 False False False | False
+Q P3 3 False False False | False
+Q B3 3 False False False | False
+Q Pcut TypeError | False
+Q q TypeError | False
+Q f TypeError | False
+Q f3 3 False False False | True
+Q v (6*s + 5) False False False | False
+Q w (2*s + 1) False False False | False
+Q mat TypeError | False
+Q None 0 True False False | False
+Q text 0 True False False | False
+Q list 0 True False False | False
+Q tuple 0 True False False | False
+Q point 3 False False False | True
+Q wide TypeError | False
+Q zero 0 True False False | False
+Q r 2/3 False False False | True
+Q s2x TypeError | False
+Q px TypeError | False
+JU I i False False False | True
+JU SR(I) i False False False | True
+JU 2I+1 2*i + 1 False False False | True
+JU sqrt5 TypeError | False
+JU sqrt-3 TypeError | False
+JU pi TypeError | False
+JU SR(2) 2 False False False | True
+JU Ix i*x False False False | True
+JU x+y NotImplementedError | False
+JU s5x TypeError | False
+JU s-3y NotImplementedError | False
+JU AA2 2 False False False | False
+JU AA5r TypeError | False
+JU QI i False False False | True
+JU Q2 2 False False False | True
+JU a ValueError | False
+JU b i False False False | True
+JU d TypeError | False
+JU zeta ValueError | False
+JU order ValueError | False
+JU L(d) TypeError | False
+JU M(l) TypeError | False
+JU l TypeError | False
+JU G 5 False False False | False
+JU Z 4 False False False | False
+JU padic 3 False False False | False
+JU P3 3 False False False | False
+JU B3 TypeError | False
+JU Pcut 3 False False False | False
+JU q x False False False | False
+JU f TypeError | False
+JU f3 3 False False False | False
+JU v 6*i + 5 False False False | False
+JU w 2*i + 1 False False False | False
+JU mat TypeError | False
+JU None 0 True False False | False
+JU text 0 True False False | False
+JU list 0 True False False | False
+JU tuple 0 True False False | False
+JU point TypeError | False
+JU wide TypeError | False
+JU zero 0 True False False | True
+JU r 2/3 False False False | True
+JU s2x TypeError | False
+JU px TypeError | False
+JQ I i False False False | True
+JQ SR(I) i False False False | True
+JQ 2I+1 (2*i + 1) False False False | True
+JQ sqrt5 TypeError | False
+JQ sqrt-3 TypeError | False
+JQ pi TypeError | False
+JQ SR(2) 2 False False False | True
+JQ Ix i*x False False False | True
+JQ x+y x + y False False False | True
+JQ s5x TypeError | False
+JQ s-3y TypeError | False
+JQ AA2 2 False False False | False
+JQ AA5r TypeError | False
+JQ QI i False False False | True
+JQ Q2 2 False False False | True
+JQ a TypeError | False
+JQ b i False False False | True
+JQ d TypeError | False
+JQ zeta TypeError | False
+JQ order TypeError | False
+JQ L(d) TypeError | False
+JQ M(l) TypeError | False
+JQ l TypeError | False
+JQ G 5 False False False | False
+JQ Z 4 False False False | False
+JQ padic 3 False False False | False
+JQ P3 3 False False False | False
+JQ B3 3 False False False | False
+JQ Pcut TypeError | False
+JQ q TypeError | False
+JQ f TypeError | False
+JQ f3 3 False False False | False
+JQ v (6*i + 5) False False False | False
+JQ w (2*i + 1) False False False | False
+JQ mat TypeError | False
+JQ None 0 True False False | False
+JQ text 0 True False False | False
+JQ list 0 True False False | False
+JQ tuple 0 True False False | False
+JQ point 3 False False False | True
+JQ wide TypeError | False
+JQ zero 0 True False False | True
+JQ r 2/3 False False False | True
+JQ s2x TypeError | False
+JQ px TypeError | False
+CU I ValueError | False
+CU SR(I) ValueError | False
+CU 2I+1 ValueError | False
+CU sqrt5 TypeError | False
+CU sqrt-3 2*zeta3 + 1 False False False | True
+CU pi TypeError | False
+CU SR(2) 2 False False False | True
+CU Ix ValueError | False
+CU x+y NotImplementedError | False
+CU s5x TypeError | False
+CU s-3y NotImplementedError | False
+CU AA2 2 False False False | False
+CU AA5r TypeError | False
+CU QI TypeError | False
+CU Q2 2 False False False | True
+CU a ValueError | False
+CU b ValueError | False
+CU d TypeError | False
+CU zeta zeta3 False False False | True
+CU order ValueError | False
+CU L(d) TypeError | False
+CU M(l) TypeError | False
+CU l TypeError | False
+CU G 5 False False False | False
+CU Z 4 False False False | False
+CU padic 3 False False False | False
+CU P3 3 False False False | False
+CU B3 TypeError | False
+CU Pcut 3 False False False | False
+CU q x False False False | False
+CU f TypeError | False
+CU f3 3 False False False | False
+CU v TypeError | False
+CU w TypeError | False
+CU mat TypeError | False
+CU None 0 True False False | False
+CU text 0 True False False | False
+CU list 0 True False False | False
+CU tuple 0 True False False | False
+CU point TypeError | False
+CU wide TypeError | False
+CU zero 0 True False False | False
+CU r 2/3 False False False | True
+CU s2x TypeError | False
+CU px TypeError | False
+CQ I TypeError | False
+CQ SR(I) ValueError | False
+CQ 2I+1 TypeError | False
+CQ sqrt5 TypeError | False
+CQ sqrt-3 (2*zeta3 + 1) False False False | True
+CQ pi TypeError | False
+CQ SR(2) 2 False False False | True
+CQ Ix ValueError | False
+CQ x+y x + y False False False | True
+CQ s5x TypeError | False
+CQ s-3y (2*zeta3 + 1)*y False False False | True
+CQ AA2 2 False False False | False
+CQ AA5r TypeError | False
+CQ QI TypeError | False
+CQ Q2 2 False False False | True
+CQ a TypeError | False
+CQ b TypeError | False
+CQ d TypeError | False
+CQ zeta zeta3 False False False | True
+CQ order TypeError | False
+CQ L(d) TypeError | False
+CQ M(l) TypeError | False
+CQ l TypeError | False
+CQ G 5 False False False | False
+CQ Z 4 False False False | False
+CQ padic 3 False False False | False
+CQ P3 3 False False False | False
+CQ B3 3 False False False | False
+CQ Pcut TypeError | False
+CQ q TypeError | False
+CQ f TypeError | False
+CQ f3 3 False False False | False
+CQ v TypeError | False
+CQ w TypeError | False
+CQ mat TypeError | False
+CQ None 0 True False False | False
+CQ text 0 True False False | False
+CQ list 0 True False False | False
+CQ tuple TypeError | False
+CQ point 3 False False False | True
+CQ wide TypeError | False
+CQ zero 0 True False False | False
+CQ r 2/3 False False False | True
+CQ s2x TypeError | False
+CQ px TypeError | False
+DU I TypeError | False
+DU SR(I) TypeError | False
+DU 2I+1 TypeError | False
+DU sqrt5 TypeError | False
+DU sqrt-3 TypeError | False
+DU pi TypeError | False
+DU SR(2) 2 False False False | False
+DU Ix TypeError | False
+DU x+y NotImplementedError | False
+DU s5x TypeError | False
+DU s-3y NotImplementedError | False
+DU AA2 2 False False False | False
+DU AA5r TypeError | False
+DU QI TypeError | False
+DU Q2 2 False False False | False
+DU a TypeError | False
+DU b TypeError | False
+DU d d False False False | True
+DU zeta TypeError | False
+DU order TypeError | False
+DU L(d) d False False False | True
+DU M(l) ValueError | False
+DU l ValueError | False
+DU G 5 False False False | False
+DU Z 4 False False False | False
+DU padic 3 False False False | False
+DU P3 3 False False False | False
+DU B3 TypeError | False
+DU Pcut 3 False False False | False
+DU q x False False False | False
+DU f TypeError | False
+DU f3 3 False False False | False
+DU v ValueError | False
+DU w ValueError | False
+DU mat TypeError | False
+DU None 0 True False False | False
+DU text 0 True False False | False
+DU list 0 True False False | False
+DU tuple 0 True False False | False
+DU point TypeError | False
+DU wide TypeError | False
+DU zero 0 True False False | False
+DU r 2/3 False False False | True
+DU s2x TypeError | False
+DU px TypeError | False
+DQ I TypeError | False
+DQ SR(I) TypeError | False
+DQ 2I+1 TypeError | False
+DQ sqrt5 TypeError | False
+DQ sqrt-3 TypeError | False
+DQ pi TypeError | False
+DQ SR(2) 2 False False False | False
+DQ Ix TypeError | False
+DQ x+y x + y False False False | False
+DQ s5x TypeError | False
+DQ s-3y TypeError | False
+DQ AA2 2 False False False | False
+DQ AA5r TypeError | False
+DQ QI TypeError | False
+DQ Q2 2 False False False | False
+DQ a TypeError | False
+DQ b TypeError | False
+DQ d d False False False | True
+DQ zeta TypeError | False
+DQ order TypeError | False
+DQ L(d) d False False False | True
+DQ M(l) TypeError | False
+DQ l TypeError | False
+DQ G 5 False False False | False
+DQ Z 4 False False False | False
+DQ padic 3 False False False | False
+DQ P3 3 False False False | False
+DQ B3 3 False False False | False
+DQ Pcut TypeError | False
+DQ q TypeError | False
+DQ f TypeError | False
+DQ f3 3 False False False | False
+DQ v TypeError | False
+DQ w TypeError | False
+DQ mat TypeError | False
+DQ None 0 True False False | False
+DQ text 0 True False False | False
+DQ list TypeError | False
+DQ tuple TypeError | False
+DQ point 3 False False False | False
+DQ wide TypeError | False
+DQ zero 0 True False False | False
+DQ r 2/3 False False False | True
+DQ s2x TypeError | False
+DQ px TypeError | False
+LU I TypeError | False
+LU SR(I) TypeError | False
+LU 2I+1 TypeError | False
+LU sqrt5 TypeError | False
+LU sqrt-3 TypeError | False
+LU pi TypeError | False
+LU SR(2) 2 False False False | False
+LU Ix TypeError | False
+LU x+y TypeError | False
+LU s5x TypeError | False
+LU s-3y TypeError | False
+LU AA2 2 False False False | False
+LU AA5r TypeError | False
+LU QI TypeError | False
+LU Q2 2 False False False | False
+LU a TypeError | False
+LU b TypeError | False
+LU d d False False False | True
+LU zeta TypeError | False
+LU order TypeError | False
+LU L(d) d False False False | True
+LU M(l) l False False False | True
+LU l l False False False | True
+LU G 5 False False False | False
+LU Z 4 False False False | False
+LU padic 3 False False False | False
+LU P3 3 False False False | False
+LU B3 TypeError | False
+LU Pcut 3 False False False | False
+LU q x False False False | False
+LU f TypeError | False
+LU f3 3 False False False | False
+LU v 6*l + 5 False False False | False
+LU w 2*l + 1 False False False | False
+LU mat TypeError | False
+LU None 0 True False False | False
+LU text 0 True False False | False
+LU list 0 True False False | False
+LU tuple 0 True False False | False
+LU point TypeError | False
+LU wide TypeError | False
+LU zero 0 True False False | False
+LU r 2/3 False False False | True
+LU s2x TypeError | False
+LU px TypeError | False
+LQ I TypeError | False
+LQ SR(I) TypeError | False
+LQ 2I+1 TypeError | False
+LQ sqrt5 TypeError | False
+LQ sqrt-3 TypeError | False
+LQ pi TypeError | False
+LQ SR(2) 2 False False False | False
+LQ Ix TypeError | False
+LQ x+y x + y False False False | False
+LQ s5x TypeError | False
+LQ s-3y TypeError | False
+LQ AA2 2 False False False | False
+LQ AA5r TypeError | False
+LQ QI TypeError | False
+LQ Q2 2 False False False | False
+LQ a TypeError | False
+LQ b TypeError | False
+LQ d d False False False | True
+LQ zeta TypeError | False
+LQ order TypeError | False
+LQ L(d) d False False False | True
+LQ M(l) l False False False | True
+LQ l l False False False | True
+LQ G 5 False False False | False
+LQ Z 4 False False False | False
+LQ padic 3 False False False | False
+LQ P3 TypeError | False
+LQ B3 TypeError | False
+LQ Pcut TypeError | False
+LQ q TypeError | False
+LQ f TypeError | False
+LQ f3 3 False False False | False
+LQ v 6*l + 5 False False False | False
+LQ w 2*l + 1 False False False | False
+LQ mat TypeError | False
+LQ None 0 True False False | False
+LQ text 0 True False False | False
+LQ list 0 True False False | False
+LQ tuple 0 True False False | False
+LQ point TypeError | False
+LQ wide TypeError | False
+LQ zero 0 True False False | True
+LQ r 2/3 False False False | True
+LQ s2x TypeError | False
+LQ px TypeError | False

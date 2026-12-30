@@ -55,7 +55,7 @@ A = np.array([[1, 0, 0, 0, 0], [0, 1e-50, 0, 0, 0], [1e-5, 0, 1e-5, 0, 0]])
 show("wide small", A)
 A = np.array([[h, 0, h], [0, 1, 0], [0, 0, h]])
 print(np.linalg.matrix_rank(A, tol=0), "%.9g" % np.linalg.cond(A), "%.9g" % np.linalg.pinv(A, rcond=0)[1, 1])
-for n in (50,):  # (above that size it is still lost: test/linalg-orthogonal.test.ts)
+for n in (50, 51, 90):  # (above 50 by the kernel's own iteration)
     A = np.eye(n)
     A[0, 0], A[0, 1] = 1e-20, 1
     print(n, "%.9g" % np.linalg.svdvals(A)[-1], np.linalg.matrix_rank(A, tol=0), "%.9g" % np.linalg.cond(A))

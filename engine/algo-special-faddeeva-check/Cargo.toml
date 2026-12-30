@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-special-faddeeva-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of values of the Faddeeva family: Taylor series in fixed point"
+
+[lib]
+name = "faddeeva_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[lints]
+workspace = true

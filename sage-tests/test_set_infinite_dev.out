@@ -1,0 +1,7 @@
+True True True
+[1, 2] 2
+[2] 1 False
+[(0), (1)] False
+False False
+[3, 8, 17] [0, 1, 2] 17
+False TypeError

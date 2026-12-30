@@ -4,6 +4,7 @@ figure is drawn. In a module of its own, loaded at the first of them, not with p
 import math as _math
 
 from matplotlib.colors import ListedColormap, LogNorm, Normalize, _Mappable, to_rgba
+from matplotlib._zorder import Zordered as _Zordered
 from matplotlib.pyplot import (_Artist, _alpha_checked, _cmap_object, _css_own_alpha, _default_cmap, _opaque, _png_url,
                                _rgb, colormap, rcParams, to_color)
 
@@ -414,7 +415,7 @@ def contour_grid(X, Y, shape, origin, extent):
     return X, Y[::-1] if origin == "upper" else Y
 
 
-class ContourSet(_Mappable):
+class ContourSet(_Mappable, _Zordered):
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
     _ready = False

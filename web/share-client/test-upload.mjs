@@ -140,6 +140,18 @@ const run = async (files, limit) => {
   ok(used instanceof AttemptError && used.kind === "used" && used.share?.id === "c7" && used.share.url === "https://sagebrush.test/s/c7" && gone instanceof AttemptError && gone.kind === "retired", "U4 409 attempt_used and 410 attempt_retired: typed errors (the earlier share named), never a result");
 }
 {
+  // the connection broke in the middle of the last answer: its 200 came, its text didn't
+  const cut = [];
+  for (const text of ["", '{"collection":"c7","ver', "{}", '{"collection":"c7","version":"v7","url":"/s/c7"}']) {
+    answer = () => new Response(text, { status: 200, headers: { "content-type": "application/json" } });
+    let sending = false;
+    const e = await uploadCollection({ id: null, attempt: ATT, title: "t", files: [lazy("a", 4)] }, () => {}, { sending: () => { sending = true; } }).then(() => null, (x) => x);
+    cut.push(sending && e instanceof Error && !(e instanceof AttemptError) && e.status === undefined && /broke off/.test(e.message));
+  }
+  answer = null;
+  ok(cut.every(Boolean), `U4 a 200 whose text is cut, or without an address: an error, never a result (${JSON.stringify(cut)})`);
+}
+{
   // U5 (the hardening review's S2): this page against a server from before this change (a Worker rolled back), which has
   // no first-upload route (404) and whose /api/share/collections would make an empty collection: the upload
   // fails, and nothing is ever sent to that older path
@@ -182,6 +194,10 @@ const run = async (files, limit) => {
   const ret = (u) => decodeURIComponent(u.slice("/auth/login?return=".length));
   ok(ret(signInUrl("/?share#z=abc-_123")) === "/?share", "Sign in: a quick link's z= cells are dropped from the return");
   ok(ret(signInUrl("/nb/x/?a=1#m=sage&c=eyJ4")) === "/nb/x/?a=1", "Sign in: a quick link's c= cells, after its mode, are dropped");
+  ok(ret(signInUrl("/agents/?a=1#outside=docs&code=ABC")) === "/agents/?a=1" && ret(signInUrl("/agents/#x=1&code=ABC")) === "/agents/", "Sign in: an agent outside's link is dropped, whole");
+  ok(ret(signInUrl("/x/#host=b&pair=CD34")) === "/x/" && ret(signInUrl("/agents/?a=1#anything")) === "/agents/?a=1", "Sign in: a host's pairing link is dropped, and any fragment of the Agents page");
+  ok(ret(signInUrl("/agents#aside")) === "/agents" && ret(signInUrl("/agents?a=1#aside")) === "/agents?a=1" && ret(signInUrl("/agents-guide#intro")) === "/agents-guide#intro", "Sign in: the Agents page without a trailing slash also drops its fragment, a different page keeps it");
+  ok(["/agents/fleet/#submit", "/agents/connect/#chat"].every((p) => ret(signInUrl(p)) === p) && ret(signInUrl("/agents/index.html#aside")) === "/agents/index.html", "Sign in: a page under the Agents page (Fleet, Connect) keeps its place");
   ok(ret(signInUrl("/docs/storage#leaves")) === "/docs/storage#leaves", "Sign in: another fragment (a docs anchor) stays");
   ok(ret(signInUrl("/board/?doc=a.json")) === "/board/?doc=a.json", "Sign in: a return with no fragment is unchanged");
 }

@@ -202,7 +202,7 @@ indexed leading zeros 2*x_1
 indexed rational x_1 + 2
 indexed real signs x_1 - 2.00000000000000
 short dyadics [1.0000000000000?, 1.0000009536743?]
-embedded argument (Real Field with 53 bits of precision, 1.41421356237309)
+embedded argument (Real Field with 53 bits of precision, 1.41421356237310)
 embedded coefficient (Complex Field with 53 bits of precision, 3.41421356237309)
 embedded multiple (Real Field with 53 bits of precision, 3.00000000000000)
 zero multivariate (Finite Field of size 5, 0)

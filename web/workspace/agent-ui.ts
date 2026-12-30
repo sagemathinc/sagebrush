@@ -86,35 +86,35 @@ export const onlyCurrent = (current: () => AgentPairing | null, f: (c: Created, 
 // (the box's children never wider than it: a grid item's min-width is its content's by default, so the "Allow it" select,
 //  as wide as its longest option, pushed the whole dialog out of the box; found in testing, Nov 21)
 const CSS = `
-.sbag-dlg { position: fixed; inset: 0; background: rgba(20,25,18,.35); display: grid; place-items: center; z-index: 1000; font: 14px/1.45 system-ui, sans-serif; color: #1d241a; }
-.sbag-box { background: #fff; border-radius: 10px; padding: 18px 20px; width: min(440px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: grid; gap: 10px; }
+.sbag-dlg { position: fixed; inset: 0; background: rgba(20,25,18,.35); display: grid; place-items: center; z-index: 1000; font: 14px/1.45 system-ui, sans-serif; color: light-dark(#1d241a, #d6ded3); }
+.sbag-box { background: light-dark(#fff, #1e211f); border-radius: 10px; padding: 18px 20px; width: min(440px, 92vw); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: grid; gap: 10px; }
 .sbag-box.grant { box-sizing: border-box; max-height: 96vh; max-height: 96dvh; grid-template-rows: auto minmax(0, 1fr) auto; }
 .sbag-box .grant-body { display: grid; grid-auto-rows: max-content; gap: 10px; overflow: auto; }
 .sbag-box h2 { margin: 0; font-size: 16px; }
 .sbag-box>*,.grant-body>*,.sbag-box select{min-width:0}
 .sbag-box label { display: flex; gap: 8px; align-items: center; }
-.sbag-box input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid #cfd5c8; border-radius: 6px; flex: 1; }
-.sbag-box .folders { max-height: 160px; overflow: auto; border: 1px solid #e6e9e1; border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
+.sbag-box input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid light-dark(#cfd5c8, #43473e); border-radius: 6px; flex: 1; }
+.sbag-box .folders { max-height: 160px; overflow: auto; border: 1px solid light-dark(#e6e9e1, #373a37); border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
 .sbag-box .row { display: flex; gap: 8px; justify-content: flex-end; }
-.sbag-box button { font: inherit; border: 1px solid #cfd5c8; background: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
-.sbag-box button.primary { background: #3f6b35; color: #fff; border-color: #3f6b35; }
-.sbag-box .err { color: #9b2c1f; white-space: pre-wrap; }
-.sbag-box .note { color: #5c6657; font-size: 12px; }
+.sbag-box button { font: inherit; border: 1px solid light-dark(#cfd5c8, #43473e); background: light-dark(#fff, #1e211f); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.sbag-box button.primary { background: #3f6b35; color: #fff; border-color: light-dark(#3f6b35, #90bb87); }
+.sbag-box .err { color: light-dark(#9b2c1f, #f6907f); white-space: pre-wrap; }
+.sbag-box .note { color: light-dark(#5c6657, #a4ad9f); font-size: 12px; }
 /* (a compact chip, light and quiet, with the agent's controls in its menu: W4, William Nov 20 2026, "the big black box
    about approval is so ugly and annoying") */
-.sbag-bar { position: fixed; left: 12px; bottom: calc(12px + var(--sb-alpha-banner, 0px)); z-index: 999; background: #f4f3ee; color: #24231f; border: 1px solid #e0ddd2; border-radius: 16px; padding: 2px 4px; font: 12px system-ui, sans-serif; display: flex; gap: 6px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.sbag-bar { position: fixed; left: 12px; bottom: calc(12px + var(--sb-alpha-banner, 0px)); z-index: 999; background: light-dark(#f4f3ee, #252825); color: light-dark(#24231f, #d7dcd8); border: 1px solid light-dark(#e0ddd2, #3a3e3b); border-radius: 16px; padding: 2px 4px; font: 12px system-ui, sans-serif; display: flex; gap: 6px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .sbag-bar button.chip { background: transparent; color: inherit; border: 0; border-radius: 12px; padding: 2px 8px; display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 420px; }
 .sbag-bar button.chip > span:not(.dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.sbag-bar button.chip:hover, .sbag-bar button.chip[aria-expanded=true] { background: #e9e7de; }
+.sbag-bar button.chip:hover, .sbag-bar button.chip[aria-expanded=true] { background: light-dark(#e9e7de, #2b2f2c); }
 .sbag-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: #4f8a3c; flex: none; }
-.sbag-bar .menu { display: none; position: fixed; z-index: 10000; max-height: calc(100vh - 16px); overflow: auto; min-width: 260px; max-width: min(420px, calc(100vw - 16px)); background: #fff; color: #24231f; border: 1px solid #e0ddd2; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 8px; gap: 6px; }
+.sbag-bar .menu { display: none; position: fixed; z-index: 10000; max-height: calc(100vh - 16px); overflow: auto; min-width: 260px; max-width: min(420px, calc(100vw - 16px)); background: light-dark(#fff, #1e211f); color: light-dark(#24231f, #d7dcd8); border: 1px solid light-dark(#e0ddd2, #3a3e3b); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 8px; gap: 6px; }
 .sbag-bar.open .menu { display: grid; }
 .sbag-bar .menu .items { display: grid; gap: 6px; }
 .sbag-bar .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.sbag-bar .menu .full { color: #6b6a63; line-height: 1.4; }
-.sbag-bar .menu button { text-align: left; border: 1px solid #e0ddd2; background: #fff; color: #24231f; border-radius: 6px; padding: 5px 10px; }
-.sbag-bar .menu button:hover, .sbag-bar .menu button:focus-visible { background: #f4f3ee; }
-.sbag-bar .menu button.danger { color: #9b2c1f; border-color: #e8c4bd; }
+.sbag-bar .menu .full { color: light-dark(#6b6a63, #a2a6a2); line-height: 1.4; }
+.sbag-bar .menu button { text-align: left; border: 1px solid light-dark(#e0ddd2, #3a3e3b); background: light-dark(#fff, #1e211f); color: light-dark(#24231f, #d7dcd8); border-radius: 6px; padding: 5px 10px; }
+.sbag-bar .menu button:hover, .sbag-bar .menu button:focus-visible { background: light-dark(#f4f3ee, #252825); }
+.sbag-bar .menu button.danger { color: light-dark(#9b2c1f, #f6907f); border-color: light-dark(#e8c4bd, #5a433e); }
 /* (docked: in the page's own row for it, [data-sbag-slot], never over what the person types in or reads; decided Nov 19 2026) */
 .sbag-bar.docked { position: relative; left: auto; bottom: auto; margin: 6px 12px; width: fit-content; max-width: calc(100% - 24px); flex-wrap: wrap; box-shadow: none; }
 /* (in a header's row, [data-sbag-inline]: one line, its words cut short, so the header keeps its height) */
@@ -130,10 +130,10 @@ const CSS = `
 [data-sbag-footer] .ico{display:block;flex:none;width:16px;height:16px;background:#4f8a3c;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6z'/%3E%3Cpath d='M9 12l2 2 4-4'/%3E%3C/svg%3E") center/contain no-repeat}
 [data-sbag-footer] .chip>.dot,[data-sbag-footer] .chip>.arr{display:none}
 [data-sbag-footer] .chip>.words{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.sbag-bar button { font: inherit; border: 0; border-radius: 12px; padding: 3px 10px; background: #fff; color: #24231f; cursor: pointer; }
+.sbag-bar button { font: inherit; border: 0; border-radius: 12px; padding: 3px 10px; background: light-dark(#fff, #1e211f); color: light-dark(#24231f, #d7dcd8); cursor: pointer; }
 .sbag-bar button.open { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbag-bar .made-slot { display: contents; }
-.sbag-bar .made { display: flex; gap: 8px; align-items: center; padding-left: 10px; border-left: 1px solid #e0ddd2; white-space: nowrap; min-width: 0; max-width: 480px; }
+.sbag-bar .made { display: flex; gap: 8px; align-items: center; padding-left: 10px; border-left: 1px solid light-dark(#e0ddd2, #3a3e3b); white-space: nowrap; min-width: 0; max-width: 480px; }
 .sbag-bar .made b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sbag-bar .made button { flex: none; }
 .sbag-bar button.cta { background: #8fd17a; color: #10200c; font-weight: 600; padding: 4px 16px; }

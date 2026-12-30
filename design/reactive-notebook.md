@@ -287,6 +287,28 @@ Examples:
   cell may use `_i` or `_tmp` freely. They are invisible to other cells and
   never conflict.
 
+## A Run that waits
+
+A Run pressed while another action is under way starts after it. It runs what
+the person saw as they pressed it, or doesn't run:
+
+- A cell it was pressed for whose text is another by then isn't run, whoever
+  changed it, nor is a cell of that Run that needs it. The cell says "not run:
+  changed after you pressed Run" until it is run again. So a line half typed
+  never runs. The texts are compared: a letter typed and taken away again
+  changes nothing.
+- "Needs" is by the page and by the graph as it is at the cell's turn: a cell
+  left alone keeps the code it last ran, so one that would read a name from
+  that code, or whose `_` would be its output, isn't run either.
+- A cell the Run only brings along (a stale or edited one that the pressed cell
+  needs) runs as it is by then, unless another program wrote it (a notebook
+  whose code has a host's files).
+- As it is today, Run all also runs a cell added after it was pressed, if it was
+  added before the action began.
+- Once an action has begun, its cells run as they were at its start.
+- A notebook that isn't reactive runs each cell as it was pressed, as Jupyter
+  does.
+
 ## The budget, precisely
 
 An action is running a cell, moving a slider, or an agent's batch of edits.

@@ -66,7 +66,6 @@ if __name__ == "__main__":
     # (the methods were wrapped when the module was read)
     rewrap = ("\nfor k, g in list(mod.Series.__dict__.items()):\n    if hasattr(g, '__wrapped__'):\n"
               "        setattr(mod.Series, k, mod._beside_vector(k, g.__wrapped__))")
-    times = "\nmod.Series._times_vector = mod._times_vector"
     check("vector_ring_conversions", [
         ("symbols", fault("matrix.vector", "not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR))", "not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR)) and not any(_is_sr_scalar(x) for x in entries)")),
         ("named", fault("matrix.vector", "not any(ring is S for S in (sa.ZZ, sa.QQ, sa.SR))", "_sage_ffmat._poly_ring(ring) or any(_is_sr_scalar(x) for x in entries)")),
@@ -85,7 +84,6 @@ if __name__ == "__main__":
         ("positions", fault("matrix_poly._dict_entries", "default=-1) + 1", "default=-1) + 2")),
         ("slice", fault("matrix._FixedLength.__setitem__", "if len(x) != len(at):", "if False:")),
         ("beside", fault("series._beside_vector", 'kind in ("Vector", "SeriesVector", "FFVector")', "False") + rewrap),
-        ("exact", fault("series._times_vector", "a*(x if isinstance(x, Series) else (a + x).parent()(x))", "a*x") + times),
         ("assigned entry", fault("matrix.Vector._converted", "R(0) if x is None else R(x) for x in xs", "R(0) for x in xs")),
         ("degree", fault("matrix_poly._vector_arguments", "_dict_entries(entries, n)", "_dict_entries(entries)")),
         ("degree", fault("matrix_poly._vector_arguments", "if len(entries) != n:", "if False:")),

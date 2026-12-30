@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-orthogonal-gauss-legendre-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of Gauss-Legendre rules: moments, exp(iax) and every node by a second route"
+
+[lib]
+name = "quad_gauss_legendre_check"
+
+[lints]
+workspace = true

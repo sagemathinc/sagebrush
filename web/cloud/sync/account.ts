@@ -22,7 +22,7 @@ import { ackBatch, docCheck, patchRef, unwrap, type BatchOut, type ClaimOut, typ
 import { MAX_CK_HOLDS, RESERVE_MS as CK_RESERVE_MS } from "./checkpoint.ts";
 import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeiling, fieldsBytes, fixedCharge, snapshotCharge, snapshotsTableCharge, type DocCaps } from "./charge.ts";
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
-import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
+import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
 import { chainFor, chainsOn, type MyFilesEnv } from "./my-files-on.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
@@ -1956,7 +1956,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const r = await interimPlan(this.env, own);
     if (typeof r === "object") {
       const plan = r.plan;
-      if (this.get("limits") !== JSON.stringify(plan) || this.get("limits_source") !== "email") {
+      if (this.get("limits") !== JSON.stringify(plan) || this.get("limits_source") !== "email" || this.lapseOver(plan)) {
         this.storeLimits(plan, Date.now(), Date.now(), "email");
         this.arm();
       }
@@ -1992,7 +1992,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (this.get("limits")) this.dropPlan();
       return null;
     }
-    if (this.get("limits") !== JSON.stringify(l) || this.get("limits_source") !== "local") {
+    if (this.get("limits") !== JSON.stringify(l) || this.get("limits_source") !== "local" || this.lapseOver(l)) {
       this.storeLimits(l, Date.now(), Date.now(), "local");
       this.arm();
     }
@@ -2280,7 +2280,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   // A plan without sync makes the account read-only and starts a clock, once: readonly_since, the time
   // the plan says it changed (`issued`, never later than now).  A plan with sync again, before the deadline,
   // ends it.  At readonly_since + sync.retention_days (90 if the plan says nothing), the alarm runs the
-  // same purge as "Delete my synced data".
+  // same purge as "Delete my synced data", where that is turned on (lapsedDeletes; off everywhere now): else the
+  // clock deletes nothing, and a plan with sync again ends it whenever it comes.
 
   private dayMs(): number {
     return testMode(this.env) ? 1000 : 86_400_000;
@@ -2300,6 +2301,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     const d = this.get("purge_after");
     return d === undefined ? null : Number(d);
   }
+  /** Whether a read-only clock runs that `l`, a plan with sync, ends now: also where `l` is the plan already stored (one that
+   *  came back past the deadline, stored while the purge still stood). */
+  private lapseOver(l: Limits, now = Date.now()): boolean {
+    return l.sync.enabled && this.exists() && this.state() !== "deleting" && this.get("readonly_since") !== undefined && (now < this.deadline()! || !lapsedDeletes(this.env));
+  }
   /** `now` is the time the plan arrives (the clock, but for tests). */
   private applyPlan(l: Limits, at: number, now = Date.now()) {
     if (!this.exists()) return;
@@ -2316,9 +2322,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       }
       if (st === "active") this.set("state", "readonly");
       for (const ws of this.ctx.getWebSockets()) send(ws, { t: "error", code: "readonly", detail: { message: "this account's plan doesn't include sync: read-only", purge_after: this.deadline() } });
-      this.wakeBy(this.purgeAt()!);
-    } else if (since !== undefined && now < this.deadline()!) {
-      // (renewed in time: the clock ends, and the account takes writes again; past the deadline, the purge stands)
+      const p = this.purgeAt();
+      if (p !== null) this.wakeBy(p);
+    } else if (this.lapseOver(l, now)) {
+      // (renewed in time: the clock ends, and the account takes writes again; past the deadline, the purge stands, if one
+      // comes at all)
       this.sql.exec("DELETE FROM meta WHERE k IN ('readonly_since', 'readonly_received', 'purge_after')");
       if (st === "readonly") this.set("state", "active");
     }
@@ -2327,11 +2335,12 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * When the purge runs: the deadline plus a delay from 0 to an hour (a
    * twenty-fourth of a day), fixed per account by its hash, never before it.
    * So a mass lapse doesn't purge everyone at once; purge_after stays the
-   * deadline the person is told.
+   * deadline the person is told.  Null: not read-only, or nothing is deleted
+   * by this clock here (lapsedDeletes), so no alarm is set for it either.
    */
   private purgeAt(): number | null {
     const d = this.deadline();
-    if (d === null) return null;
+    if (d === null || !lapsedDeletes(this.env)) return null;
     const h = parseInt(String(this.get("account_hash") ?? "0").slice(0, 8), 16) || 0;
     return d + Math.floor(((h % 1_000_000) / 1_000_000) * (this.dayMs() / 24));
   }

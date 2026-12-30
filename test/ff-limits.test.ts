@@ -18,8 +18,8 @@ import { slowSkip } from "./slow-tests";
 //                  at 6561 and 6560 (the exact comparison)
 //   ff.conway_work the cold search for GF(3^8), 1530226
 //   ff.root_bits   exponents of 64 and 65 bits at 64
-// And at the ceiling, ff.work = 10^8: the polynomial-degree bound still
-// refuses first; the largest call admitted, GF(2^79)'s, runs in a 96 MiB
+// And at the ceiling, ff.work = 10^8: a polynomial too large for the heap is
+// still refused first; the largest call admitted, GF(2^79)'s, runs in a 96 MiB
 // heap (its time: scripts/bench-ff-limits.mjs, the plan's CI benchmark).
 const CLI = __dirname + "/../src/cli.js";
 const dir = mkdtempSync(join(tmpdir(), "sb-fflimits-"));
@@ -76,10 +76,11 @@ test("ff.work at its ceiling: MinimalPolynomial in GF(2^79) (79373117 cops) is a
   boundary("sage", "ff.work", 79373117, src, "ADMITTED 79", "is not supported yet (work)", true);
 });
 
-test("ff.work at its ceiling: the polynomial-degree bound still refuses first", () => {
+test("ff.work at its ceiling: a polynomial too large for the heap is still refused first", () => {
+  // (in a 96 MiB heap: in the usual one there is room for it, and it is made)
   for (const limits of [null, { "ff.work": 1e8 }]) {
-    const r = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^2000000;\n", limits);
-    assert.ok(/a polynomial of degree more than \d+ is not supported/.test(r.out), r.out);
+    const r = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^2000000;\n", limits, ["--max-old-space-size=96"]);
+    assert.ok(/Not enough memory for this computation\. A polynomial of degree more than \d+ needs about/.test(r.out), r.out);
   }
 });
 

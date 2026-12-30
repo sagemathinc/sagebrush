@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-rational-pade-fh-check"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+
+[lib]
+name = "check_pade_fh"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[dev-dependencies]
+pade_fh = { path = "../algo-rational-pade-fh", package = "sagebrush-algos-rational-pade-fh" }
+
+[lints]
+workspace = true

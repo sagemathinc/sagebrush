@@ -2,8 +2,8 @@
 // others by when they last used it, the ones signed out last, each with its code (a browser gives its own name, so two may have the same) and those
 // another one added with that one's name; each other one has Remove: the host ends its connections, refuses it from then on,
 // and ends what runs there for it alone (its device.remove verb). As last known while the host isn't connected, with
-// nothing to press. What came of it is said below the list: a toast would be behind the window.
-import type { Device, HostFacts } from "./host-facts";
+// nothing to press. What came of it is said below the list: a toast would be behind the window. The ones it let in stay, and are named before and after.
+import { type Device, type HostFacts, letInOf } from "./host-facts";
 import type { HostLink } from "./host-live";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -23,12 +23,20 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const by = facts.devices?.find((x) => x.code === d.addedBy);
     return `added by ${by ? (by.current ? "this browser" : nameOf(by)) : "one that isn't in this list any more"}${by?.current ? "" : ` (${d.addedBy})`}`;
   };
+  const and = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
+  /** These, which one that's removed let in, stay as it goes: said before, as the list has them, and after, as the host answers. */
+  const stay = (its: Device[]) => {
+    const paired = its.filter((x) => !gone(x)), out = its.filter(gone);
+    return (paired.length ? ` It let in ${and(paired.map((x) => `${nameOf(x)} (${x.code})`))}: ${paired.length === 1 ? "that one stays paired until you remove it" : "those stay paired until you remove them"} too.` : "")
+      + (out.length ? ` It ${paired.length ? "also " : ""}let in ${and(out.map((x) => `${lineOf(x)} (${x.code})`))}.` : "");
+  };
   async function remove(d: Device) {
     if (removing) return;
     const which = `${lineOf(d)}${d.added ? `, paired ${day(d.added)}` : ""}${d.code ? `, code ${d.code},` : ""}`;
     // (a host from before removals ended anything: said, for it's the reason to remove one you don't have any more)
     const ends = facts.ends ? "notebooks and terminals only it uses there end, a shared terminal stays open" : `what it runs there goes on, for ${host} is of an older version: update it first to have that end too`;
-    if (!confirm(gone(d) ? `Remove ${which} from ${host}? It can't connect any more as it is. What it said of your other hosts no longer counts on ${host} then.` : `Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.`)) return;
+    const its = stay((facts.devices ?? []).filter((x) => x.code && x.code !== d.code && !x.current && d.letIn?.includes(x.code)));
+    if (!confirm(gone(d) ? `Remove ${which} from ${host}? It can't connect any more as it is. What it said of your other hosts no longer counts on ${host} then.${its}` : `Remove ${which} from ${host}? It's disconnected at once and has to be paired again to come back; ${ends}. Agents' work goes on.${its}`)) return;
     // (the connection as it is after the question: it may have been opened anew meanwhile)
     const c = link.client;
     if (!c) { note.textContent = `Not removed: ${host} isn't connected.`; return; }
@@ -36,7 +44,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const r = await c.call("device.remove", { key: d.key });
     removing = "";
     const said = typeof r.error?.message === "string" ? r.error.message.replace(/\p{C}/gu, " ").trim().slice(0, 300) : "";
-    note.textContent = r.result ? ((r.result as { removed?: unknown }).removed === false ? `${nameOf(d)} was already removed.` : `Removed ${nameOf(d)}.`) : r.error ? `Not removed: ${said || "the host refused"}.` : `${host} didn't answer, so ${nameOf(d)} may not be removed yet: look at the list again once it's connected.`;
+    note.textContent = r.result ? ((r.result as { removed?: unknown }).removed === false ? `Nothing was changed: ${nameOf(d)} isn't in ${host}'s list any more as it was shown here. Look at the list as it is now.` : `Removed ${nameOf(d)}.${stay(letInOf(r.result))}`) : r.error ? `Not removed: ${said || "the host refused"}.` : `${host} didn't answer, so ${nameOf(d)} may not be removed yet: look at the list again once it's connected.`;
     draw();
     await facts.changed();
   }

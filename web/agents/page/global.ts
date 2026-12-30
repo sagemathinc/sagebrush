@@ -10,6 +10,7 @@ import { dropSignKey } from "../../workspace/hostlink/sign-key";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { askKeeps, heardGiven } from "./keeps";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
@@ -29,6 +30,14 @@ export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
 const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, lost: 0, stopped: false, refused: false, removed: false, letGo: new Set(), quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
+/** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
+export const onProjects = new Set<(p: GlobalPart | null) => void>();
+const tellProjects = () => { for (const f of [...onProjects]) { try { f(here()); } catch (e) { console.warn("global:", e); } } };
+/** Told as a bookmark or a line of history changes in it (of the copy itself: onProjects). */
+export const onMarks = new Set<() => void>();
+const MARKS = new Set(["mark", "seen"]);
+/** Told as the order of a project's or a host's agents changes in it (of the copy itself: onProjects). */
+export const onOrders = new Set<() => void>();
 /** The copy, where it may be used now: everything of this page that shows or gives something of it takes it from here, and
  *  the copy's own readers ask once more (global/gate.ts). */
 const here = (): GlobalPart | null => (part?.open() ? part : null);
@@ -37,6 +46,9 @@ const shut = () => copyHidden() || (!!part && !part.open());
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const p = here(), l = ids.map((id) => p?.copy.get(id)?.rec);
+  if (l.some((r) => r && MARKS.has(r.kind))) { tell(onMarks); if (l.every((r) => r && MARKS.has(r.kind))) return; }
+  if (l.some((r) => r?.kind === "order")) { tell(onOrders); if (l.every((r) => r?.kind === "order")) return; }
+  if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
 }
@@ -47,15 +59,19 @@ export const withGlobal = {
   link: (r: HostRecord): HostLink => (r.id === GLOBAL ? link : linkOf(r)),
   open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => {
     if (r.id !== GLOBAL) return open(r);
-    const at = askedAt();
-    await settle();
-    const p = await globalPart(true);
-    p?.since(at);
-    return !!p;
+    return !!(await pressedPart());
   },
 };
+/** The copy, for something the person presses: once it's settled whose it is. What is called on it right after this was
+ *  asked for by that press. (`at`: when, of something that waited first.) */
+export async function pressedPart(at = askedAt()): Promise<GlobalPart | null> {
+  await settle();
+  const p = await globalPart(true);
+  p?.since(at);
+  return p;
+}
 /** When what runs now was asked for: the click's own time, or now. (A save that waits here was asked for before the wait.) */
-const askedAt = () => globalThis.event?.timeStamp || performance.now();
+export const askedAt = () => globalThis.event?.timeStamp || performance.now();
 /** whether nobody was signed in here since it was last known whose the copy is: asked again before it's opened */
 let anew = false;
 /** Whether a host's note is one the page has itself (so it's shown once, as every host's). */
@@ -118,7 +134,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
     part = p; failed = ""; again = 1500; link.down = undefined;
     link.client = { call: p.call } as unknown as HostLink["client"];
     p.copy.onChange(news);
-    changed(); meet();
+    changed(); tellProjects(); meet();
     // (a change asked for before that was settled came just after)
     void settle();
     return p;
@@ -148,7 +164,7 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     const said = await askWhose(p.here(), other);
     if (over()) { p.stop(); return null; }
     waits = "";
-    if (said === true) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
+    if (said === true) { try { await p.keepAsMine(); if (!other) await p.dropVisits(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
     p.stop();
     if (said === false) {
       if (await dropCopy()) { await dropSignKey(); copySettled(); } else { toast("They couldn't be deleted: close this site's other tabs, then try again.", 6000); await new Promise((r) => setTimeout(r, 1000)); }
@@ -195,7 +211,14 @@ function meet() {
 function carryWith(l: HostLink) {
   const c = l.client, p = part, id = l.record.id;
   const give = (m: string) => m === "global.give" && copyWaits();
-  if (c && p) void p.carry.met({ id, call: async (m, x, still) => (give(m) ? { error: { code: 0, message: WAITS } } : c.call(m, x, 30_000, () => !give(m) && (still?.() ?? true))) }).then((all) => (part !== p || l.client !== c ? undefined : all ? p.together.met(l.record, paired.delete(id)) : void setTimeout(() => { if (part === p && l.client === c) carryWith(l); }, 60_000))).catch((e) => console.warn("global:", e));
+  if (c) void askKeeps(l);
+  const call = async (m: string, x: unknown, still?: () => boolean) => {
+    if (give(m)) return { error: { code: 0, message: WAITS } };
+    const r = await c!.call(m, x, 30_000, () => !give(m) && (still?.() ?? true));
+    if (m === "global.give") heardGiven(id, (x as { records?: unknown }).records, r);
+    return r;
+  };
+  if (c && p) void p.carry.met({ id, call }).then((all) => (part !== p || l.client !== c ? undefined : all ? p.together.met(l.record, paired.delete(id)) : void setTimeout(() => { if (part === p && l.client === c) carryWith(l); }, 60_000))).catch((e) => console.warn("global:", e));
 }
 /** The person has just paired this browser with a host: a no of before is over. */
 const paired = new Set<string>();
@@ -229,7 +252,7 @@ function forget(why = "signed out") {
   for (const off of watched.values()) off();
   watched.clear();
   was?.stop();
-  changed();
+  changed(); tellProjects();
 }
 /** What is open is another account's, or was while another was in: let go of, and opened for whoever is in now. */
 let again = 1500;

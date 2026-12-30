@@ -66,6 +66,7 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const r = await ev("window.run()", 120000);
+  for (const [name, same] of Object.entries(r.marks)) check(same, `${name}: same result across file formats, different when its contents change`);
   const KINDS = ["SVG", "PNG", "Markdown", "LaTeX", "HTML", "JSON only"];
   const decoded = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, /(^application\/json$|\+json$)/.test(k) && typeof v === "string" ? JSON.parse(v) : v]));
   for (const [i, [b, md]] of (r?.html ?? []).entries()) {

@@ -436,7 +436,7 @@ export async function unpinOrDrop(tx: IDBTransaction, v: Version, due = true, pr
   meta.put(Math.max(0, (((await req(meta.get("versionBytes"))) as number | undefined) ?? 0) - v.size), "versionBytes");
 }
 /** The prunable record of version `v`. */
-export const prunableOf = (v: Version) => ({ fid: v.fid, id: v.id!, t: v.t, size: v.size });
+export const prunableOf = (v: Version) => ({ fid: v.fid, id: v.id!, t: v.t, size: v.size, ...(v.code ? { code: true as const } : {}) });
 
 /** Bytes not uploaded, noted for the Sync panel: "some intermediate versions weren't uploaded", with the file. */
 export async function noteSkipped(meta: IDBObjectStore, path: string) {
@@ -497,6 +497,22 @@ export async function lifeMarkOf(meta: IDBObjectStore): Promise<LifeMark> {
 /** The lifecycle now (its own transaction). */
 export function readLife(w: Workspace): Promise<LifeMark> {
   return inTx(w.ws, "meta", "readonly", (tx) => lifeMarkOf(tx.objectStore("meta")));
+}
+/** (the suites' own mark that this workspace is offered sync as if it had synced: nothing in the app writes it, and no address
+ * or setting does. Not among sync's keys, "sync:", which would say that this browser had synced) */
+export const OFFER_KEY = "offer-sync-in-tests";
+/** Whether this browser has synced for `account` before (null: for any): its lease, on or off, is that account's, or something
+ * of that account's sync is still kept here. (A lease that says no account's name, damaged, is no account's: the panel says so
+ * by itself. One cleared of what was synced before encryption still has it.) */
+export function syncedHere(w: Workspace, account: string | null): Promise<boolean> {
+  return inTx(w.ws, "meta", "readonly", async (tx) => {
+    const meta = tx.objectStore("meta");
+    if ((await req(meta.get(OFFER_KEY))) === true) return true;
+    const cur = (await req(meta.get("sync:current"))) as { ns?: unknown } | undefined;
+    if (cur && (account === null || (typeof cur.ns === "string" && cur.ns.startsWith(account + ":")))) return true;
+    // (";" is the character after ":")
+    return account !== null && (await req(meta.getKey(IDBKeyRange.bound(`sync:${account}:`, `sync:${account};`, false, true)))) !== undefined;
+  });
 }
 /** Why sync was turned off here, kept in the lease for the sidebar's line: "deleted" for this device's "Delete my
  * synced data"; "encrypted" once what was synced as it is was cleared here (sync-owner.ts clearUnsealed), until sync is
@@ -730,7 +746,7 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
     const at = (await req(meta.get("sync:pinCursor"))) as [string, number] | undefined;
     const list = (await req(pins.getAll(at ? IDBKeyRange.lowerBound(at, true) : null, n))) as Pin[];
     const seen = new Map<string, Pending | undefined>();
-    let done = 0;
+    let done = 0, released = false;
     for (const p of list) {
       if (!fits(1 + RELEASE_COST)) break;
       done++;
@@ -738,7 +754,7 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
       if (!seen.has(p.id)) { spend(1); seen.set(p.id, (await req(ps.get(p.id))) as Pending | undefined); }
       const byNs = seen.get(p.id)?.byNs ?? {};
       const marks = tag ? (p.epoch <= tag.epoch && byNs[tag.ns] ? [byNs[tag.ns]] : []) : Object.values(byNs);
-      if (marks.some((s) => s.collapsed !== undefined && p.seq <= s.collapsed)) { await release(tx, p, true); spend(RELEASE_COST); }
+      if (marks.some((s) => s.collapsed !== undefined && p.seq <= s.collapsed)) { await release(tx, p, true); spend(RELEASE_COST); released = true; }
     }
     if (done < list.length || list.length === n) {
       meta.put([list[done - 1].id, list[done - 1].seq], "sync:pinCursor");
@@ -782,7 +798,9 @@ async function cleanSlice(w: Workspace, tag?: Tag): Promise<boolean> {
       } else meta.put({ at: page.last }, gone);
       return true;
     }
-    // (5) versions left due by saves (each save drops only a few: putVersion), in what is left of the budget
+    // (5) versions left due by saves (each save drops only a few: putVersion), in what is left of the budget; in the next slice's,
+    // if pins released here took what it needs (only then: what else a slice spends, the next one spends again)
+    if (released && !fits(w.versionsCost)) return true;
     return w.versionsSlice(tx, left);
   });
 }

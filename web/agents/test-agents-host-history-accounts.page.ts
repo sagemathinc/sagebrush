@@ -11,15 +11,15 @@ export { accountHash, ownerNow };
 const PLACE = "machine:a", LOCK = "sagebrush-workspace", FILE = { mode: "python", cells: [{ id: "file", code: "file" }] };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Doc = typeof FILE;
-type Open = { chrome: ReturnType<typeof notebookChrome>; path: string; doc: Doc; shown: Doc | null; item: HTMLElement };
+type Open = { chrome: ReturnType<typeof notebookChrome>; path: string; doc: Doc; shown: Doc | null; reverted: Doc | null; item: HTMLElement };
 export const books = new Map<string, Open>();
 
 /** A notebook of the host's opened, as its file is: always the same text, so whatever else is seen in it is a version's. */
 export function open(k: string, path: string) {
   const art = document.createElement("div"), nbRoot = document.createElement("div");
   document.body.append(art);
-  const b = { path, doc: FILE, shown: null } as unknown as Open;
-  const comp = { mode: "python", snapshot: () => FILE, flush() {}, resize() {}, on() {}, replace() {} };
+  const b = { path, doc: FILE, shown: null, reverted: null } as unknown as Open;
+  const comp = { mode: "python", snapshot: () => FILE, flush() {}, resize() {}, on() {}, replace: (d: Doc) => { b.reverted = d; } };
   const mod = { openHistoryDb, IdbPatchStore, createNotebook: () => ({ load: (d: Doc) => { b.shown = d; }, destroy() {} }) };
   b.chrome = notebookChrome({ art, nbRoot, path, where: () => "", savedIn: "", comp: () => comp, mod: () => mod, kernel: () => null, flush: async () => {}, whole: async () => { throw new Error("no"); }, history: historyOf(PLACE, path) } as any);
   b.item = [...document.querySelectorAll<HTMLElement>('[data-nb="timetravel"]')].at(-1)!;
@@ -31,6 +31,16 @@ export function open(k: string, path: string) {
 export async function opened(k: string, path: string) {
   open(k, path);
   for (let i = 0; i < 300 && /^Loading/.test(loading(k)); i++) await sleep(10);
+}
+/** The file is read, with a cell of that text (none: as it was opened) and the version `v`, by a page that had its version
+ *  `since`; `now`: which one it is by then. (`asked`: the read was begun as that name says, reads() before.) */
+const asks = new Map<string, ReturnType<Open["chrome"]["reading"]>>();
+let fileIs = "";
+export function asksFor(k: string, asked: string, since: string | null) { asks.set(asked, books.get(k)!.chrome.reading(since, async () => fileIs)); }
+export function reads(asked: string, text: string | null, v: string, now = v) {
+  fileIs = now;
+  const d = text === null ? FILE : { mode: "python", cells: [...FILE.cells, { id: "c", code: text }] };
+  asks.get(asked)!(() => d, JSON.stringify(d), v);
 }
 /** A cell of that text is typed, in place of the one typed before (`cell`: in that one, so it's a change of its text). */
 export function type(k: string, text: string, cell = text) {
@@ -65,6 +75,31 @@ export async function seen(k: string): Promise<string[][] | string> {
   const said = info(b);
   button(b, "Close TimeTravel").click();
   return l.length ? l : said;
+}
+const texts = (d: Doc | null) => d && d.cells.map((c) => c.code).filter((c) => c !== "file").join();
+/** TimeTravel left open, and the version `i` (0: the oldest) chosen with the slider. */
+export function choose(k: string, i: number) {
+  const b = books.get(k)!, s = b.chrome.top.querySelector<HTMLInputElement>(".hnb-tt input[type=range]")!;
+  if (b.chrome.top.querySelector<HTMLElement>(".hnb-tt")!.hidden) b.item.click();
+  s.value = String(i);
+  s.dispatchEvent(new Event("input"));
+  return shows(k);
+}
+/** What it shows then: which version of how many, where the slider is, and its text. */
+export const shows = (k: string) => { const b = books.get(k)!; return `${/^Version \d+ of \d+/.exec(info(b))?.[0] ?? info(b)} at ${b.chrome.top.querySelector<HTMLInputElement>(".hnb-tt input[type=range]")!.value}: ${texts(b.shown)}`; };
+/** "Revert to this version": the text the notebook has then (null: it did nothing). */
+export function revert(k: string) {
+  const b = books.get(k)!;
+  b.reverted = null;
+  [...b.chrome.top.querySelectorAll<HTMLButtonElement>(".hnb-tt button")].find((x) => /^Revert/.test(x.textContent!))!.click();
+  return texts(b.reverted);
+}
+/** What it says there of versions that are set aside, or null. */
+export async function aside(k: string) {
+  const b = books.get(k)!, p = [...b.chrome.top.querySelectorAll<HTMLElement>(".hnb-tt > .hnb-ttnote")].at(-1)!;
+  await seen(k);
+  b.item.click();
+  try { return !p.hidden && /not shown/.test(p.textContent!) ? p.textContent : null; } finally { button(b, "Close TimeTravel").click(); }
 }
 export const loading = (k: string) => { const b = books.get(k)!; b.item.click(); const t = info(b); button(b, "Close TimeTravel").click(); return t; };
 /** The same of a notebook opened for that. */

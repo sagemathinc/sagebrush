@@ -21,8 +21,9 @@ const out = (v) => process.stdout.write(JSON.stringify(v));
 `;
 
 /** `code` run in a fresh process with the addon; what it gave to out(). */
+const WALL = 60000 * (Number(process.env.SAGEBRUSH_TIME_SCALE) || 1);
 function scenario(code) {
-  const s = execFileSync(process.execPath, ["--input-type=module", "-e", PRELUDE + code], { env: { ...process.env }, encoding: "utf8", timeout: 60000 });
+  const s = execFileSync(process.execPath, ["--input-type=module", "-e", PRELUDE + code], { env: { ...process.env }, encoding: "utf8", timeout: WALL });
   return JSON.parse(s);
 }
 
@@ -302,8 +303,9 @@ const LIMITED = `
   const once = (call) => { A.setRun(run++); try { return gave(call(), null); } catch (e) { return String(e.message); } };
 `;
 const EVERY = [2, 8, 24, 40, 56, 72, 88];
+// (18 and 22: the expansion ends with little left, and JavaScript needs some of it for the reply)
 // (the product's reply is made in one stretch, of 16 and 32 MB blocks: with less than that no spare helps, and the process ends)
-for (const [what, limits] of [["expansion", EVERY], ["small expansion", [1, 2, 8]], ["gcd", EVERY], ["product", [104, 110, 116, 122]]]) {
+for (const [what, limits] of [["expansion", [...EVERY, 18, 22]], ["small expansion", [1, 2, 8]], ["gcd", EVERY], ["product", [104, 110, 116, 122]]]) {
   test(`memory: ${what}: where the computer can't give the memory it ends as no_memory, never the process, never another answer; the next calls work`, { skip: noLimit }, () => {
     const r = limitedScenario(`${LIMITED}
       const call = MAKE[${JSON.stringify(what)}](), small = [];
@@ -320,11 +322,53 @@ test("memory: a call that fits in what is left is not refused for want of a spar
   const r = limitedScenario(`${LIMITED}
     A.engineCall(PRIMES);
     const before = size(), call = MAKE.primes(), small = [];
-    // (not 4 to 4.5: there the least spare, 4 MiB, just fits and takes what the call needs, and the call is refused)
-    for (const more of [2, 8, 12]) small.push(under(more, call));
+    // (4 to 4.5: the least spare, 4 MiB, just fits, so the call has to have it back and go on without one)
+    for (const more of [2, 4, 4.25, 4.5, 8, 12]) small.push(under(more, call));
     const whole = once(call);
     out({ small, whole, grown: size() - before });`);
   assert.match(r.whole, /^\d{5,} /);
-  assert.deepEqual(r.small, [r.whole, r.whole, r.whole]);
+  assert.deepEqual(r.small, Array(6).fill(r.whole));
   assert.ok(r.grown < 32, `the process grew by ${r.grown} MiB`);
+});
+
+test("memory: with as little left throughout, the calls after one that ended as no_memory end so too, never the process", { skip: noLimit }, () => {
+  const r = limitedScenario(`${LIMITED}
+    const power = (n) => () => A.symCall("expand\\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n" + n + "/1;}");
+    A.engineCall(PRIMES);
+    // (one limit for all of them: what a call used up isn't given back by lifting it)
+    const small = [1, 2, 3].map((more) => {
+      const ends = [];
+      under(more, () => { for (const n of [40, 30, 30, 40]) { try { ends.push("answer " + power(n)().length); } catch (e) { ends.push(e.message); } } return ""; });
+      return ends;
+    });
+    out({ small, whole: [40, 30].map((n) => "answer " + power(n)().length), after: A.engineCall(PRIMES) });`);
+  for (const ends of r.small) {
+    assert.equal(ends.length, 4, JSON.stringify(ends));
+    ends.forEach((e, i) => assert.ok(/^no_memory:/.test(e) || e === r.whole[i % 3 ? 1 : 0], JSON.stringify(ends)));
+    assert.match(ends[0], /^no_memory:/, "the first is too large for what is left");
+  }
+  assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+});
+
+test("memory: calls one after another under one limit, their replies kept: each is answered or ends as no_memory", { skip: noLimit }, () => {
+  // (the limit before the session begins, for the last ones: it can't have its small spare then)
+  const PLANS = [[1.25, [100000, 1000000]], [1.75, [100000, 1000000]], [2.25, [100000, 400000]], [2.5, [100000, 400000]], [4.25, [100000, 400000]],
+    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"]];
+  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498 };
+  const got = PLANS.map(([more, calls, cold]) => limitedScenario(`${cold ? LIMITED.replace("A.init(words()", "const begin = () => A.init(words()") : LIMITED}
+    const last = (d) => d + "123456789abcdef0".repeat(2 ** 17).slice(1) + "1";
+    const reqs = ${JSON.stringify(calls)}.map((c) => typeof c === "number" ? JSON.stringify({ fn: "primes", start: 0, stop: c })
+      : new TextEncoder().encode(JSON.stringify({ fn: c, a: last("6"), [c === "zz_invmod" ? "m" : "b"]: last("5") })));
+    ${cold ? "" : "A.engineCall(PRIMES);"}
+    const kept = [];
+    tell(Buffer.from(${more * 1024} + "\\n"));
+    ${cold ? "begin();" : ""}
+    for (const q of reqs) { A.setRun(run++); try { kept.push(A.engineCall(q)); } catch (e) { kept.push(e); } }
+    tell(OFF);
+    out(kept.map((r) => typeof r === "string" ? JSON.parse(r).ok.length : String(r.message)));`));
+  const said = JSON.stringify(got);
+  got.forEach((r, i) => r.forEach((e, k) => assert.ok(e === COUNT[PLANS[i][1][k]] || /^no_memory:/.test(e), said)));
+  for (const i of [0, 1, 2, 3, 4, 7, 8]) assert.equal(got[i][0], COUNT[100000], `the first fits: ${said}`);
+  assert.equal(got[4][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [5, 6]) assert.equal(got[i][1], COUNT[100000], `the call after a gcd that didn't fit: ${said}`);
 });

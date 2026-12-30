@@ -35,6 +35,8 @@ if (!checkOnly) {
     "index.html",
     "sagebrush-app.js",
     "sagebrush-worker.js",
+    // (the licence texts of what the worker contains: web/build.ts)
+    "sagebrush-licenses.txt",
     "sagebrush-engine.wasm",
     "sagebrush-raster.wasm",
     "sagebrush-nd.wasm",
@@ -109,6 +111,7 @@ if (!checkOnly) {
     "sagebrush-desktop.js",
     "sagebrush-share-deps.js",
     "sagebrush-share-folder.js",
+    "sagebrush-share-notebook.js",
     "sagebrush-share-mine.js",
     "docs-index.json",
     "THIRD-PARTY-NOTICES.txt",
@@ -161,6 +164,10 @@ const worker = readFileSync(join(out, "sagebrush-worker.js"), "utf8");
 const named = new Map([...worker.matchAll(/file:\s*"(lib\/[a-z0-9-]+\.(?:src|pre)\.[0-9a-f]{16}\.json)",\s*sha256:\s*"([0-9a-f]{64})"/g)].map((m) => [m[1], m[2]]));
 const mentioned = new Set(worker.match(/lib\/[a-z0-9-]+\.(?:src|pre)\.[0-9a-f]{16}\.json/g) ?? []);
 const bad = cspBad ? [cspBad] : [];
+// (the licence texts, the file the worker's first line names: every copy of the worker has it beside it)
+const licences = /^\/\/ The licences of [^\n]*: ([\w.-]+), beside it\.\n/.exec(worker)?.[1];
+if (!licences) bad.push("the worker's first line doesn't name the file with its licence texts");
+else if (!existsSync(join(out, licences))) bad.push(`${licences}: the worker's first line names it, but app/dist has no ${licences}`);
 if (named.size === 0) bad.push("the worker names no library chunk with its SHA-256 (has web/lib-lazy.ts's manifest changed shape?)");
 for (const f of mentioned) if (!named.has(f)) bad.push(`${f}: the worker names it without its SHA-256`);
 for (const [f, want] of named) {

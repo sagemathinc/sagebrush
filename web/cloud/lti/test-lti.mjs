@@ -1874,9 +1874,13 @@ async function sessionFor(sub, context) {
   ok(!slow.ok && (await closed({ ok: false, R: 0 })), `a probe call over 1 s fails the probe, and issue closed (${JSON.stringify(slow)})`);
   // a slower chain (every probe call ~190 ms, as a Worker whose D1 is in another region): a good probe, R between 1 and
   // 4, and issue open at that rate; the environment's burst is still an upload's weight, so an upload fits
-  await cgate("testSeam", { seam: { op: "delay", ms: 190, count: 20 } });
-  const prSlow = await cgate("probe");
-  await cgate("testSeam", { clear_seam: true });
+  // (on a busy machine one of these calls may itself take over 1 s, which rightly fails a probe: then it is measured again)
+  let prSlow;
+  for (let i = 0; i < 5 && !(prSlow?.max_ms < 1000); i++) {
+    await cgate("testSeam", { seam: { op: "delay", ms: 190, count: 20 } });
+    prSlow = await cgate("probe");
+    await cgate("testSeam", { clear_seam: true });
+  }
   ok(prSlow.ok && prSlow.R >= 1 && prSlow.R < 4 && prSlow.max_ms >= 190 && prSlow.max_ms < 1000, `calls of ~190 ms: the probe is good, R between 1 and 4 (${JSON.stringify(prSlow)})`);
   await cgate("testSeam", { bucket: "reset" });
   const su = await cgate("issue", "upload", "slow1"), sa = await cgate("issue", "assignment", "slow2");

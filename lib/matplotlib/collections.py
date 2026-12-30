@@ -9,6 +9,7 @@ for no nodes).
     ax.add_collection(LineCollection([[(0, 0), (1, 1)], [(0, 1), (1, 0)]], colors="k"))
 """
 
+from matplotlib._zorder import OwnZorder
 from matplotlib.pyplot import _LineCollection, _LC_PROPS, _LC_INERT
 
 
@@ -16,7 +17,7 @@ class LineCollection(_LineCollection):
     """Segments, each a sequence of (x, y) points, drawn as lines by Axes.add_collection: colors, linewidths,
     linestyles and alpha each one or one per segment in turn; zorder 2 unless given (matplotlib's)."""
 
-    def __init__(self, segments, *, zorder=None, **kw):
+    def __init__(self, segments, *, zorder=2, **kw):
         import numpy as np
         from _graphics import Line
         prims = []
@@ -46,7 +47,7 @@ class LineCollection(_LineCollection):
                 raise AttributeError("LineCollection.set() got an unexpected keyword argument '%s'" % k)
             elif k not in _LC_INERT:
                 raise NotImplementedError("LineCollection(%s=): not supported by sagebrush's matplotlib" % k)
-        if zorder is not None:
+        if zorder != 2:
             self.set_zorder(zorder)
         if values is not None:
             self.set_array(values)
@@ -137,19 +138,13 @@ class LineCollection(_LineCollection):
         return "<matplotlib.collections.LineCollection object at 0x%x>" % (id(self) & 0xffffffffffff)
 
 
-class PathCollection:
+class PathCollection(OwnZorder):
     """What scatter returns, as a class; made here only empty (paths None), an artist that draws nothing."""
 
     def __init__(self, paths, sizes=None, **kw):
         if paths is not None:
             raise NotImplementedError("PathCollection(paths): Sagebrush's matplotlib makes a PathCollection with scatter")
-        self._z, self._label, self.axes = 1, "", None
-
-    def set_zorder(self, z):
-        self._z = 1 if z is None else z
-
-    def get_zorder(self):
-        return self._z
+        self._zorder, self._label, self.axes = 1, "", None
 
     def set_label(self, s):
         self._label = "" if s is None else str(s)

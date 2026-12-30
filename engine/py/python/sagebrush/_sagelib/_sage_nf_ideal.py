@@ -311,6 +311,9 @@ class Order:
             (True, True, False, True, False)
             sage: (1 + s)/2 in K.order(s)
             False
+            sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 - 5); O = K.maximal_order()
+            sage: t = K.change_generator(a + 1)[0].gen(); t in K, t in O, O(t)
+            (True, False, a + 1)
         """
         if type(x) is int:
             return True
@@ -318,6 +321,9 @@ class Order:
         from _sage_ff import IntegerMod, FiniteFieldElement
         if isinstance(x, (IntegerMod, FiniteFieldElement)):
             return x.parent().has_coerce_map_from(self)
+        F = getattr(getattr(x, "_K", None), "_into_field", None)
+        if F is not None and F[0] is self._K:
+            return False  # (as Sage: a field made from this one by change_generator converts, but holds no element of the order)
         if _is_unit(x) or x not in self._K:
             return False
         try:
@@ -1371,7 +1377,7 @@ class _ResidueField:
                 pivot = next((j for j, a in enumerate(v) if a), None)
                 if pivot is None:
                     if i == f:
-                        self._root = g
+                        self._gen_lift = g
                         if f == 1:
                             super().__init__(p, field_repr=True)
                             self._prime = True
@@ -1546,7 +1552,7 @@ class _ResidueField:
         O = self._P._K.maximal_order()
         if self.degree() == 1:
             return O(int(y))
-        return O(sum((int(c) * self._root ** i for i, c in enumerate(y.list())), self._P._K(0)))
+        return O(sum((int(c) * self._gen_lift ** i for i, c in enumerate(y.list())), self._P._K(0)))
 
 
 class _ResidueMap:
@@ -1827,7 +1833,7 @@ def _hilbert_symbol(self, a, b, P):
 def _primes_above(self, p, degree):
     from _sage_nf import NumberFieldElement, _sa
     if not isinstance(p, (NumberFieldElement, NumberFieldIdeal)):
-        q = abs(_F(p))
+        q = abs(_F(p._rational_() if type(p).__name__ == "Expression" else p))
         if q.denominator == 1:
             p = int(q)
     if not isinstance(p, int) or not _sa().is_prime(p):

@@ -30,10 +30,10 @@ function fileLine(a: Artifact, o: TranscriptOptions): string {
 }
 
 /** What the person wrote, as Markdown. */
-export function userMarkdown(e: UserEntry): string {
+export function userMarkdown(e: UserEntry, steering = false): string {
   if (e.marker) return `--- ${e.text.trim()} ---`;
-  const tag = e.mode === "note" ? " (a note, not sent to the agent)" : e.unsent ? " (not sent)" : e.doubt ? " (sent, no answer yet)" : e.mode === "queued" ? " (queued)" : "";
-  return `**You${tag}:**\n\n${e.text.trim()}`;
+  const tag = e.mode === "note" ? " (a note, not sent to the agent)" : e.unsent ? " (not sent)" : e.doubt ? " (sent, no answer yet)" : e.mode === "queued" ? " (queued)" : steering ? " (steering)" : "";
+  return `**${e.theirs ? "Someone else" : "You"}${tag}:**\n\n${e.text.trim()}`;
 }
 
 /** One turn of the agent's, as Markdown: its messages, a line per tool call and per file, a line per prompt. */
@@ -62,7 +62,7 @@ export function turnMarkdown(thread: Thread, turn: Turn, o: TranscriptOptions): 
     } else if (p.kind === "steer") {
       // (the person's steer, in its place in the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) blocks.push(userMarkdown(u).replace(/^\*\*You:\*\*/, "**You (steering):**"));
+      if (u) blocks.push(userMarkdown(u, true));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (a) push(`- asked: ${oneLine(a.title)} (${a.state === "approved" ? "allowed" : a.state === "denied" ? "denied" : "no answer"})`);

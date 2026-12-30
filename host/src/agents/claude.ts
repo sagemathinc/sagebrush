@@ -16,6 +16,7 @@ import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
+import { type Line, linesAfter, type Mark, markOf, settled, short } from "./given.ts";
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { shownFile } from "./shown.ts";
 import { claudeModeArgs } from "./modes.ts";
@@ -23,6 +24,7 @@ import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place 
 import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
+import { claudeEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
  *  them all (it answered them early); when it hasn't had one, for as long as a busy machine or service may take */
@@ -106,11 +108,26 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; /** the error its last message had; why its result was one (turn-end.ts) */ fault?: string; kind?: EndKind; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
+/** What a line of a transcript says for given.ts. A prompt is a user's line, or one that was put into a running turn; what's
+ *  waiting to be ("queue-operation") isn't had yet. */
+export function lineOf(l: any): Line | Line[] | null {
+  const text = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b: any) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).join("\n") : "");
+  const at = Date.parse(l?.timestamp), did: Line = { did: true, ...(Number.isFinite(at) ? { at } : {}) };
+  if (l?.isSidechain === true) return null;
+  if (l?.type === "attachment") return l.attachment?.type === "queued_command" && l.attachment.commandMode !== "task-notification" ? { said: text(l.attachment.prompt) } : null;
+  if (l?.type === "assistant") return did;
+  if (l?.type === "system") return l.subtype === "compact_boundary" ? { anew: true } : null;
+  if (l?.type !== "user" || l.isMeta === true || l.isCompactSummary === true) return null;
+  const c = l.message?.content, said = text(c);
+  return Array.isArray(c) && c.some((b: any) => b?.type === "tool_result") ? (said.trim() ? [did, { said }] : did) : { said };
+}
+
+const LIMITS_MS = 60_000;
 type Proc = {
-  p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
+  p: Subprocess<"pipe", "pipe", "pipe">; place: Place; session: string; account: Account; cwd: string; opts: string; owner: TurnState | null; pending: number;
   idle: ReturnType<typeof setTimeout> | undefined; model: string | null; stale: boolean; dead: boolean;
   /** Claude Code's own /model was sent to it: it may run another model than the one it was started with */
   switched: boolean;
@@ -119,6 +136,8 @@ type Proc = {
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
   meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  /** what its answer said of its limits, till it's known whether a key pays */
+  early?: unknown;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -175,6 +194,8 @@ export class ClaudeDriver {
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
+  /** those whose program hasn't ended yet, also once they're told to */
+  private living = new Set<Proc>();
   /** each conversation's place in line: resolved when the last turn asked for is done with the process (one that ended
    *  while still waiting passes on its own wait, so a turn after it never starts beside a running one) */
   private last = new Map<string, Promise<void>>();
@@ -288,13 +309,14 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
+    const me: Proc = { p, place, session: s.id, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat), meter: new ClaudeMeter(began), effort: null, paid: null, asked: new Map() };
     this.procs.set(chat, me);
-    this.all.add(me);
+    this.all.add(me); this.living.add(me);
     this.o.onProcess?.(p.pid, true);
-    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
+    void p.exited.then(() => { this.living.delete(me); this.o.onProcess?.(p.pid, false); });
     // (a session going on: how much it had used already, before anything more is)
-    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => me.meter.totals(r?.session?.model_usage));
+    if (began) this.limitsAt.set(account.configDir ?? "", Date.now());
+    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => { me.meter.totals(r?.session?.model_usage); if (me.paid === null) me.early = r; else this.limits(me, r); });
     let errTail = "";
     const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
@@ -343,6 +365,26 @@ export class ClaudeDriver {
     me.asked.set(id, then);
     try { me.p.stdin.write(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n"); me.p.stdin.flush(); } catch {}
   }
+  /** How much of the subscription is used, from its answer to get_usage (utilization in percent, resets_at as ISO time): to
+   *  onRateLimit as rate_limit_event says it, but with no status. A limit hit is told, and lifted, by that event alone:
+   *  the week of one model may be full while the whole week isn't. */
+  private limits(me: Proc, r: any) {
+    if (me.paid === "key") return;
+    for (const type of ["five_hour", "seven_day"] as const) {
+      const w = r?.rate_limits?.[type], resetsAt = Math.floor(Date.parse(w?.resets_at) / 1000);
+      if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
+    }
+  }
+  /** when each sign-in (by its folder) was last asked how much of it is used */
+  private limitsAt = new Map<string, number>();
+  /** Asked as a turn ends, at most once in this long for a sign-in, whichever chats use it (Claude Code asks its server for
+   *  it), never of a key, and not while it waits for the person's answer. One that fails is let go: the numbers stay as they were. */
+  private askLimits(me: Proc) {
+    const now = Date.now(), at = me.account.configDir ?? "";
+    if (me.paid === "key" || me.asks.waited(0) || now - (this.limitsAt.get(at) ?? 0) < LIMITS_MS) return;
+    this.limitsAt.set(at, now);
+    this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => this.limits(me, r));
+  }
   /** What the turn runs on, said when it's known and when it changes. */
   private runsOn(me: Proc, t: TurnState | null) {
     if (!t || t.ended || !me.model) return;
@@ -370,11 +412,12 @@ export class ClaudeDriver {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); this.runsOn(me, me.owner); }
       // (a key of the person's pays for each request; none: their subscription, unless this host is set to go elsewhere)
       if (typeof m.apiKeySource === "string") me.paid = m.apiKeySource !== "none" && m.apiKeySource !== "oauth" ? "key" : me.paid ?? (Object.keys(agentEnv()).some((k) => /^(ANTHROPIC_(BASE_URL|AUTH_TOKEN)|CLAUDE_CODE_USE_)/.test(k)) ? null : "plan");
+      if (me.early && me.paid) { this.limits(me, me.early); me.early = undefined; }
       const bad = safely(() => this.o.started(chat));
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }
     // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
-    if (m.type === "result") me.meter.result(m, me.model, me.effort);
+    if (m.type === "result") { me.meter.result(m, me.model, me.effort); this.askLimits(me); }
     const t = me.owner;
     if (m.type === "control_cancel_request") return me.asks.cancel(String(m.request_id));
     if (m.type === "control_request") return this.asked(chat, me, m);
@@ -400,6 +443,7 @@ export class ClaudeDriver {
     if (m.type === "assistant" && m.error === "authentication_failed" && !/api[ -]key/i.test(JSON.stringify(m.message?.content ?? ""))) { t.out = true; return; }
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
       t.out = false;
+      t.fault = typeof m.error === "string" ? m.error : undefined;
       t.reads.work();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
@@ -409,8 +453,10 @@ export class ClaudeDriver {
           //  blocks one message each, so a block's index here isn't its index in the stream)
           const at = L && L.replaced < L.texts.length ? L.texts[L.replaced++] : null;
           const id = `${m.message.id ?? "m"}:${at ?? `w${k}`}`, rev = at !== null ? 2 : 1;
-          t.emit({ type: "message_revised", message: id, revision: rev });
-          t.emit({ type: "text_delta", message: id, revision: rev, text: c.text });
+          // (its program's own words for what went wrong are no answer)
+          const notice = t.fault !== undefined && m.message.model === "<synthetic>" ? { notice: true } : {};
+          t.emit({ type: "message_revised", message: id, revision: rev, ...notice });
+          t.emit({ type: "text_delta", message: id, revision: rev, text: c.text, ...notice });
         } else if (c.type === "thinking" && c.thinking) t.emit({ type: "thinking_delta", text: c.thinking });
         else if (c.type === "tool_use" && !HIDDEN_TOOLS.has(c.name)) this.toolStarted(t, c.id, c.name, JSON.stringify(c.input ?? {}));
       }
@@ -438,7 +484,12 @@ export class ClaudeDriver {
       if (t.cut) { me.stale = true; this.release(chat, me, t, "error", "Something on this computer interrupted Claude Code.", { by: "program", why: "signal" }); }
       // (its process ends with it: the next one reads the sign-in anew)
       else if (m.is_error && t.out) { me.stale = true; this.release(chat, me, t, "error"); }
-      else if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
+      // (the provider's filter: Claude Code can count that as an answer)
+      else if (m.is_error || m.stop_reason === "refusal" && me.pending === 0) {
+        const words = String(m.result ?? m.subtype ?? "error"), kind = claudeEnd({ error: t.fault, status: m.api_error_status, stop: m.stop_reason, words });
+        t.kind = kind === "unknown" && t.limited ? "limit" : kind;
+        this.release(chat, me, t, "error", words);
+      }
       else if (me.pending === 0) this.release(chat, me, t, "completed");
       else this.idleOut(chat, me, t);
     }
@@ -522,6 +573,37 @@ export class ClaudeDriver {
     me.p.stdin.flush();
   }
 
+  /** Where the session's transcript ends now, noted before the agent is given anything (given.ts); null: that can't be told. */
+  mark(chat: string): Mark | null {
+    const p = this.procs.get(chat), id = this.o.session(chat).id;
+    if (!p) return null;
+    try { return markOf({ id, in: configBase(p.account.configDir), file: findTranscript(id, p.account.configDir, p.cwd) }); } catch { return null; }
+  }
+  /** What that transcript says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
+  after(p: Mark, live = false): Line[] | null | "none" {
+    if (!live && !this.ended(p)) return null;
+    const f = this.record(p);
+    // (it had none then: whatever there is now is all of it)
+    return f === null ? null : f === "" ? "none" : linesAfter(f, p.f === undefined ? 0 : p.size, lineOf, live);
+  }
+  /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
+  seen(p: Mark): Line[] | null { const l = this.after(p, true); return Array.isArray(l) ? l : null; }
+  /** The host is stopping (stopAll): whether that transcript is on the disk as it stays (given.ts, settled). */
+  settled(p: Mark, until: number): boolean { const f = this.record(p); return f !== null && settled(this.of(p).map((x) => x.p.pid), f || null, until); }
+  /** (one that was told to end does, in a moment) */
+  private ended(p: Mark) { const l = this.of(p); return l.every((x) => x.dead) && settled(l.map((x) => x.p.pid), null, Date.now() + 500); }
+  private of(p: Mark) { return [...this.living].filter((x) => x.session === p.id); }
+  /** A mark's transcript; "": there's none, nor was there one then; null: that can't be told. */
+  private record(p: Mark): string | null {
+    const dir = [...new Set((this.o.configDirs?.() ?? [undefined]).map((c) => configBase(c)))].find((d) => short(d) === p.in);
+    if (dir === undefined || !p.id) return null;
+    let all: string[];
+    try { all = readdirSync(join(dir, "projects")).map((d) => join(dir, "projects", d, `${p.id}.jsonl`)).filter((f) => existsSync(f)); }
+    catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" && !p.f ? "" : null; }
+    if (p.f === undefined) return all.length > 1 ? null : all[0] ?? "";
+    return all.find((x) => short(x) === p.f) ?? null;
+  }
+
   /** A turn: `prompt` to the conversation's process, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. */
   turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: (text: string) => string): Turn {
@@ -543,7 +625,7 @@ export class ClaudeDriver {
         self.waiting.delete(t);
         if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
         if (outcome === "error" && t.out) emit(notSignedIn("claude", account.id));
-        else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000) });
+        else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000), kind: t.kind ?? "program" });
         emit({ type: "turn_finished", outcome, ...(ended ? { ended } : {}) });
         finish(outcome);
       },

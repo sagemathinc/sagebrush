@@ -4,14 +4,17 @@
 // agent's work; the others are told. The same from the host itself, `sagebrush-host browsers`, with no browser left.
 //   bun host/test/test-browsers.mjs
 // ci: checks.1 order=92 runner=bun
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openKernels } from "../src/kernels/kernels.ts";
 import { Place } from "../src/files/place.ts";
+import { channelText } from "../src/link/vouch.ts";
 import { startHost } from "../src/main.ts";
 import { adminCall } from "../src/release/ask.ts";
+import { b64u, signer } from "../src/relay/wire.ts";
 import { listText, meant } from "../src/release/browsers.ts";
-import { newDevice, pairedClient } from "./client.mjs";
+import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("browsers");
@@ -52,6 +55,20 @@ const list = async (c) => (await c.call("device.list", {})).result;
   ok((await again(L.device)).reply?.error?.data?.reason === "removed", "…and it isn't let in again");
   await A.c.call("kernel.stop", { id: "a1" });
   A.c.close();
+}
+// ---- one that signed out, and in again with a new key: what it began before is still its own
+{
+  const A = await pair("Chrome on Linux"), me = signer(randomBytes(32)), of = { site: "https://sagebrush.space", account: "a".repeat(26), generation: "g".repeat(43) };
+  const come = async (code) => { const device = newDevice(), c = await pairedClient({ ...at, device }, { kind: "browser", name: "a tablet", ...(code ? { code } : {}), identity: { of, key: b64u(me.pub), sig: me.sign(channelText(of, { id: at.hostId, key: b64u(at.hostKey) }, keyOf(device), b64u(me.pub), "browser")) } }); if (c.reply.error) throw new Error(c.reply.error.message); return { c: c.client, key: keyOf(device) }; };
+  const pids = [], begin = async (c, id) => { await c.call("kernel.start", { id, path: nb }); pids.push(JSON.parse(await run(c, id, 1, "where")).pid); };
+  const T1 = await come(H.pairingLink().code); await begin(T1.c, "t1");
+  await T1.c.call("device.leave", {}); await within(T1.c.closed);
+  const T2 = await come(); await begin(T2.c, "t2");
+  const T3 = await come(); await begin(T3.c, "t3"); await begin(A.c, "a2");
+  ok(pids.every(alive) && H.kernels.count() === 4, "a browser signs out, and in again: the notebooks it began go on", { n: H.kernels.count(), pids: pids.map(alive) });
+  const r = await A.c.call("device.remove", { key: T3.key });
+  ok(r.result?.removed === true && !!(await until(() => !pids.slice(0, 3).some(alive), 3000)) && H.kernels.count() === 1 && alive(pids[3]), "…and when it's removed all of them end, those from before it signed out too; another browser's goes on", { r, n: H.kernels.count(), pids: pids.map(alive) });
+  await A.c.call("device.remove", { key: keyOf(A.device) });
 }
 // ---- its terminals and its notebooks, whichever of the two fails; the shell everybody shares stays
 {
@@ -99,6 +116,24 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   ok((await again(L.device)).reply?.error?.data?.reason === "removed" && !/Safari/.test((await cli()).out), "…it isn't let in again, nor listed");
   for (const d of H.transport.sessions.list().devices) await cli("remove", d.fingerprint);
   ok(/^No browser is paired with this host/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
+  // (one that let in others: they stay, and it says so, with the command for them)
+  {
+    const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = [1, 2].map((i) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name: `let in ${i}`, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; }), codeOf = (x) => S.list().devices.find((d) => d.key === x)?.fingerprint;
+    const [c0, c1, c2] = [k, ...its].map(codeOf), r = await cli("remove", c0);
+    ok(r.code === 0 && /Let in by it, and still paired:/.test(r.out) && r.out.includes(`${c1}  let in 1`) && r.out.includes(`${c2}  let in 2`) && r.out.includes(`remove ${c1} ${c2}`) && its.every((x) => S.allowed(x)), "browsers remove: what that one let in is named, with the command that removes it too", r);
+    const r2 = await cli("remove", c1, c2);
+    ok(r2.code === 0 && !/still paired/.test(r2.out) && !its.some((x) => S.allowed(x)), "…and that command removes them", r2);
+  }
+  // (…and of those that can't connect any more, that they can't)
+  {
+    const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = ["used", "unused", "signed out"].map((name) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; });
+    S.devices.get(its[1]).lastUsed -= 91 * 86_400_000; S.leave(its[2]);
+    const l = S.list(), [c0, ...c] = [k, ...its].map((x) => [...l.devices, ...l.left].find((d) => d.key === x).fingerprint), r = await cli("remove", c0);
+    ok(r.code === 0 && r.out.includes(`Let in by it, and still paired:\n  ${c[0]}  used\nLet in by it, and no longer able to connect:\n`) && new RegExp(`${c[1]}  unused, last used .*: it has to be paired again to come back\n`).test(r.out) && new RegExp(`${c[2]}  signed out, signed out `).test(r.out) && c.every((x) => r.out.split("remove ").at(-1).includes(x)), "browsers remove: of those that one let in, the ones that can't connect any more are said to be so", r);
+    const r2 = await cli("remove", c[2]), r3 = await cli("remove", c[0]);
+    ok(r2.code === 0 && r2.out.trim() === `Removed signed out (${c[2]}): what it said of your other hosts no longer counts here.` && r3.out.trim() === `Removed used (${c[0]}): it's disconnected, and has to be paired again to come back.`, "…and of each that's removed, what comes of that: one signed out is no more disconnected", [r2, r3]);
+    S.removeHere(its[1]);
+  }
   const raw = await adminCall(dir, "remove", { code: "x" });
   ok(raw?.ok === false, "the endpoint refuses what isn't a code it has", raw);
   H.stop();

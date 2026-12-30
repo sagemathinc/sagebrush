@@ -5,7 +5,7 @@
 // this browser's chats (chat-search-ui.ts searchLocal), its caps said; and a big chat (3,000 turns, 8 MB of tool output) searched in
 // well under a second.
 //   bun web/workspace/agent-chat/test-search.mjs
-import { fieldsOf, filterTurns, matcher, matchingEntries, searchThread, snippet } from "./search.ts";
+import { fieldsOf, filterTurns, matcher, matches, matchingEntries, searchThread, snippet } from "./search.ts";
 
 let failures = 0, passes = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (c || detail === undefined ? "" : "\n  " + JSON.stringify(detail).slice(0, 600))); if (!c) failures++; else passes++; };
@@ -147,6 +147,24 @@ ok(n === 2, "matcher stops when its callback says false");
     let html; try { html = toolHtml(t.entries[0].tools.k, true).replace(/&quot;/g, '"'); } catch (e) { html = String(e); }
     ok(html.includes(`<pre class="out">${shown}</pre>`), "…and drawn so in the chat", html);
   }
+}
+
+// ---- whole words that begin inside a match that wasn't
+{
+  const at = (text, q, o = {}) => { const out = []; matcher(q, { wholeWord: true, ...o })(text, (a, b) => void out.push([a, b])); return out; };
+  const steps = (text, q, step, o = {}) => [...matches(text, q, { wholeWord: true, ...o }, step)].filter(Boolean);
+  ok(same(at("into to to", "to to"), [[5, 10]]), "\"to to\" in \"into to to\": the words after the one it ends", at("into to to", "to to"));
+  ok(same(at("𝑥a a a", "a a"), [[4, 7]]) && same(at("𝑥𝑥 𝑥 𝑥", "𝑥 𝑥"), [[5, 10]]), "…letters of two code units too", [at("𝑥a a a", "a a"), at("𝑥𝑥 𝑥 𝑥", "𝑥 𝑥")]);
+  // (against looking at every place, one after the other)
+  let seed = 7, wrong = [];
+  const r = (n) => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) >>> 8) % n, make = (n) => Array.from({ length: n }, () => ["a", "a", " ", " ", "𝑥", "-"][r(6)]).join("");
+  const word = (c) => c !== undefined && /[\p{L}\p{N}_]/u.test(c), before = (s, i) => word([...s.slice(0, i)].at(-1)), after = (s, i) => word([...s.slice(i)][0]);
+  for (let k = 0; k < 4000; k++) {
+    const text = make(4 + r(30)), q = make(1 + r(6)), want = [];
+    for (let i = 0; i + q.length <= text.length; ) if (text.startsWith(q, i) && !before(text, i) && !after(text, i + q.length)) { want.push([i, i + q.length]); i += q.length; } else i++;
+    for (const got of [at(text, q), steps(text, q, 3), steps(text, q, 7)]) if (!same(got, want)) wrong.push({ text, q, want, got });
+  }
+  ok(!wrong.length, "4,000 texts of a few letters: every whole-word match, at once and a step at a time", wrong.slice(0, 3));
 }
 
 // ---- a big chat: 3,000 turns, 8 MB of tool output

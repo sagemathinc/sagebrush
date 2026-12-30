@@ -345,6 +345,21 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     one.drop("host-1", "newer");
     return r;
   },
+  /** a host's chat kept as the page goes (chatCache leave), never kept before, as another tab's sign-out is heard: whether
+   *  it's found by whose it is, and what's left of it */
+  async lateLeave() {
+    const P = IDBObjectStore.prototype, put = P.put, cache = chatCache();
+    let heard = false;
+    try {
+      P.put = function (this: IDBObjectStore, ...a: any[]) { const r = (put as any).apply(this, a); if (this.name === "chats" && !heard) { heard = true; setTimeout(() => (window as any).o.hear(), 200); } return r; } as typeof put;
+      cache.leave("host-1", "late", { thread: { id: "late", entries: [], artifacts: [] } as any, last: 1, turnSeq: 0 });
+      await begun(() => heard);
+    } finally { P.put = put; }
+    await new Promise((r) => setTimeout(r, 100));
+    const kept = await cache.get("host-1", "late");
+    await new Promise((r) => setTimeout(r, 900));
+    return { heard, was: kept?.last ?? null, left: (await cache.get("host-1", "late"))?.last ?? null };
+  },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */
   hear: () => { window.dispatchEvent(new StorageEvent("storage", { key: FORGET_MARK, newValue: "1" })); },

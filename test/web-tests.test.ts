@@ -359,6 +359,53 @@ test("web-tests shards partition a target exactly once, in stable plan order", (
     assert.equal(cli(dir, "plan", "web", "--shard", bad).status, 2, bad);
 });
 
+test("web-tests check: a target run in shards has each shard once, and a step's matrix part is one the job has", () => {
+  const files = { "web/test-1.mjs": suite("// ci: web"), "web/test-2.mjs": suite("// ci: web") };
+  const problems = (text: string) => {
+    const r = cli(repo({ ...files, ".github/workflows/ci.yml": text }), "check");
+    assert.equal(r.status, r.stderr ? 1 : 0, r.stderr);
+    return r.stderr;
+  };
+  assert.equal(problems(workflow("web --shard 1/2", "web --shard 2/2")), "");
+  assert.equal(problems(workflow("web --shard ${{ matrix.shard }}/2")), "");
+  // (quoted, a shard is the same shard)
+  assert.equal(problems(workflow('web --shard "1/2"', "web --shard '2/2'")), "");
+  assert.match(problems(workflow('web --shard "1/2"')), /ci\.yml: target web is run as 1\/2: want each of 1\/2, 2\/2 once/);
+  for (const bad of [["web --shard 1/2"], ["web --shard 1/2", "web --shard 1/2"], ["web --shard 1/2", "web --shard 2/3"], ["web --shard 1/2", "web --shard 2/2", "web"]])
+    assert.match(problems(workflow(...bad)), /ci\.yml: target web is run as .*: want each of 1\/2, 2\/2 once/, bad.join("; "));
+  const parts = (list: string) =>
+    `jobs:\n  web:\n    strategy:\n      matrix:\n        part: [${list}]\n    steps:\n` +
+    ["a", "b, c"].map((p, i) => `      - if: matrix.part == '${p}'\n        run: |\n          node scripts/web-tests.mjs run web --shard ${i + 1}/2\n`).join("");
+  assert.equal(problems(parts('a, "b, c"')), "");
+  assert.match(problems(parts("a, d")), /ci\.yml: a step of web runs for matrix\.part 'b, c', which its matrix doesn't have/);
+  // (a comment after the list is no part of it, and the list is still read)
+  assert.equal(problems(parts('a, "b, c"').replace("]\n", "] # (why)\n")), "");
+  assert.match(problems(parts("a, d").replace("]\n", "] # (why)\n")), /runs for matrix\.part 'b, c', which its matrix doesn't have/);
+  // (a list of one item a line, too)
+  assert.match(problems(parts("a, d").replace("[a, d]", "\n          - a\n          - d")), /runs for matrix\.part 'b, c', which its matrix doesn't have/);
+});
+
+test("web-tests check: a step's if: names only keys its job's matrix declares", () => {
+  const problems = (matrix: string, cond: string) => {
+    const text = `jobs:\n  web:\n${matrix}    steps:\n      - if: ${cond}\n        run: |\n          node scripts/web-tests.mjs run web\n`;
+    const r = cli(repo({ "web/test-1.mjs": suite("// ci: web"), ".github/workflows/ci.yml": text }), "check");
+    assert.equal(r.status, r.stderr ? 1 : 0, r.stderr);
+    return r.stderr;
+  };
+  const m = (body: string) => `    strategy:\n      matrix:\n${body}`;
+  const part = m("        part: [a, b]\n");
+  const undeclared = /ci\.yml: a step of web asks for matrix\.shard, which its matrix doesn't declare/;
+  for (const cond of ["matrix.part == 'a'", "${{ !cancelled() && matrix['part'] == 'b' }}", "github.ref == 'matrix.shard'"]) assert.equal(problems(part, cond), "", cond);
+  for (const cond of ["matrix.shard == 'a'", "matrix.shard != 'a'", "${{ !cancelled() && matrix.shard }}", "matrix['shard'] == 'a'", ">-\n          github.ref == 'x' ||\n          matrix.shard == 'a'"])
+    assert.match(problems(part, cond), undeclared, cond);
+  assert.match(problems("", "matrix.shard == 'a'"), undeclared, "no matrix at all");
+  assert.match(problems(m("        shard2: ${{ fromJSON(needs.x.outputs.y) }}\n"), "matrix.shard == 'a'"), undeclared, "the values are the run's, the key isn't there");
+  // (an include's keys count; one that is an expression declares what only the run knows)
+  assert.equal(problems(m("        include:\n          - os: x\n            shard: a\n"), "matrix.shard == 'a'"), "");
+  assert.match(problems(m("        include:\n          - os: x\n"), "matrix.shard == 'a'"), undeclared);
+  assert.equal(problems(m("        include: ${{ fromJSON(needs.x.outputs.y) }}\n"), "matrix.shard == 'a'"), "");
+});
+
 test("web-tests run: a quarantined web suite is skipped in a pull request's, a merge group's and a push's run, and runs in every other", () => {
   const dir = repo({
     "web/test-1.mjs": suite("// ci: web order=10"),
@@ -531,14 +578,14 @@ const ciEnv = (dir: string, extra: Record<string, string> = {}): NodeJS.ProcessE
   ({ ...process.env, GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "workflow_dispatch", SB_QUARANTINE: "", SB_QUARANTINE_LIST: join(dir, "q.json"), SB_QUARANTINE_TIMEOUT_S: "2", ...extra });
 
 for (const target of ["web", "web-runner"]) {
-  test(`web-tests run (${target}): in CI a quarantined suite that runs only reports, a failure or a hang never the job's`, async () => {
+  test(`web-tests run (${target}): in CI a quarantined suite that runs only reports its failure; a hang is the job's failure, once every suite has run`, async () => {
     const dir = reportRepo(target);
     const extras: Record<string, string>[] = [{}, { GITHUB_EVENT_NAME: "schedule", SB_QUARANTINE: "off" }];
     for (const extra of extras) {
       rmSync(join(dir, "log.txt"), { force: true });
       const t0 = Date.now();
       const r = spawnSync(process.execPath, [script, "run", target], { cwd: dir, encoding: "utf8", env: ciEnv(dir, extra) });
-      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
       assert.ok(Date.now() - t0 < 30_000, "the hang ends at its timeout");
       // (the others first, in their order; then the quarantined ones)
       const log = readFileSync(join(dir, "log.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
@@ -546,9 +593,55 @@ for (const target of ["web", "web-runner"]) {
       assert.deepEqual(log.slice(0, 2).sort(), ["test-3.mjs", "test-4.mjs"]);
       assert.deepEqual(log.slice(2).sort(), ["test-1.mjs", "test-2.mjs"]);
       assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-1\.mjs failed \(exit 3\) after [0-9.]+s; reported, not counted \(#7, until 2026-12-10\)/);
-      assert.match(r.stdout, /::warning::quarantine: [a-z-]+: node web\/test-2\.mjs timed out, its process group killed after [0-9.]+s; reported, not counted \(#8/);
+      assert.match(r.stdout, /^::error::quarantine: [a-z-]+: node web\/test-2\.mjs cut off, its process group killed after [0-9.]+s: it has no result, which is no pass \(#8/m);
       assert.match(r.stdout, /web-tests: ran 4 of 4/);
       assert.ok(await gone(Number(readFileSync(join(dir, "grandchild.pid"), "utf8"))), "the hung suite's own child is killed too");
+    }
+  });
+}
+
+// (a suite of many cases says after each how many have ended: a run that stops short of them is red, however it ended, and
+// says how far it came; one that reached the last is a warning, red or green; its header's limit= is its own timeout)
+for (const target of ["web", "web-runner"]) {
+  test(`web-tests run (${target}): a quarantined suite that ends before its last case is red, and says where`, () => {
+    const says = (header: string, lines: string[], end: string) => `// ci: ${target} ${header}\nfor (const l of ${JSON.stringify(lines)}) console.log(l);\n${end}\n`;
+    const run = (body: string) => {
+      const dir = repo({
+        "web/test-1.mjs": body,
+        "web/test-2.mjs": suite(`// ci: ${target} order=20`),
+        ".github/workflows/ci.yml": workflow(target),
+        "q.json": JSON.stringify(["web/test-1.mjs", "web/test-2.mjs"].map((name) => ({ suite: "web", name, issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }))),
+      });
+      const env = ciEnv(dir);
+      delete env.SB_QUARANTINE_TIMEOUT_S;
+      const r = spawnSync(process.execPath, [script, "run", target], { cwd: dir, encoding: "utf8", env });
+      assert.match(r.stdout, /quarantine: [a-z-]+: node web\/test-2\.mjs passed/, "the suite after it runs");
+      return r;
+    };
+    const two = ["case a (1 of 3 cases)", "case b (2 of 3 cases)"], all = [...two, "case c (3 of 3 cases)"];
+    const hang = run(says("order=10 limit=2", two, "setInterval(() => {}, 1000);"));
+    assert.equal(hang.status, 1);
+    assert.match(hang.stdout, /^::error::.*test-1\.mjs cut off, its process group killed, 2 of 3 cases after [2-9]\.[0-9]s: /m);
+    const early = run(says("order=10", two, "process.exit(0);"));
+    assert.equal(early.status, 1);
+    assert.match(early.stdout, /^::error::.*test-1\.mjs ended early, 2 of 3 cases after /m);
+    const unknown = run(says("order=10", ["(0 of ? cases)"], "process.exit(1);"));
+    assert.equal(unknown.status, 1);
+    assert.match(unknown.stdout, /^::error::.*test-1\.mjs ended early, 0 of \? cases after /m);
+    // (one that says its count, by its limit=, and ended without any: its imports failed, say. Of any other that is a failure)
+    const none = (header: string) => run(says(header, [], `throw new SyntaxError("no export named x");`));
+    const first = none("order=10 limit=30"), other = none("order=10");
+    assert.equal(first.status, 1);
+    assert.match(first.stdout, /^::error::.*test-1\.mjs ended before its first case after /m);
+    assert.equal(other.status, 0, other.stdout + other.stderr);
+    assert.match(other.stdout, /^::warning::.*test-1\.mjs failed \(exit 1\) after /m);
+    const killed = run(says("order=10", all, `process.kill(process.pid, "SIGKILL");`));
+    assert.equal(killed.status, 1);
+    assert.match(killed.stdout, /^::error::.*test-1\.mjs killed \(SIGKILL\), 3 of 3 cases after /m);
+    for (const [code, how] of [[0, "passed"], [1, "failed \\(exit 1\\)"]] as const) {
+      const whole = run(says("order=10", all, `process.exitCode = ${code};`));
+      assert.equal(whole.status, 0, whole.stdout + whole.stderr);
+      assert.match(whole.stdout, new RegExp(`^::warning::.*test-1\\.mjs ${how} after .*reported, not counted`, "m"));
     }
   });
 }
@@ -602,9 +695,7 @@ for (const target of ["web", "web-runner"]) {
       // (a helper in a session of its own holding stdout, with the marker; and one that drops the marker)
       "web/test-1.mjs": script2(`// ci: ${target} order=10`,
         `const a = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: true });\n` +
-        // (one run at a time hands the suite the job's own output, which an unmarked helper holding it would keep
-        //  open past the runner itself: there it holds nothing; the parallel runner's pipes are its own)
-        `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: ${target === "web" ? '"ignore"' : '"inherit"'}, detached: true, env: { PATH: process.env.PATH } });\n` +
+        `const b = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "inherit", detached: true, env: { PATH: process.env.PATH } });\n` +
         `writeFileSync("helpers.pid", a.pid + " " + b.pid);\nprocess.stdout.write("progress...");\nprocess.exit(3);`),
       ".github/workflows/ci.yml": workflow(target),
       "q.json": JSON.stringify([{ suite: "web", name: "web/test-1.mjs", issue: 7, since: "2026-12-03", expires: "2026-12-10", evidence: [1] }]),
