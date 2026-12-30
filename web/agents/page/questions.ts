@@ -15,7 +15,7 @@ import { BlockEditor } from "../../board/blocks";
 import { mountSmartPaste } from "../../workspace/agent-chat/smart-paste";
 import { inShort, type Question, type ShortQuestion } from "../../workspace/hostlink/host-chats";
 import { marked, markIn } from "../../workspace/hostlink/hidden";
-import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
+import { HOST_ANSWERS, notOthers, ownerNow, pairedAt, tabOwner, withWhose } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
@@ -54,24 +54,39 @@ let A: Asker | null = null;
 /** Words for a question, kept: what it asked, in short, so they can still be shown once it's closed; `sent`: the answer
  *  as last tried, with its id (`went`: its host took it; `lost`: its agent never had it, and its question is open again). */
 type Sent = { id: string; text: string; went?: true; lost?: true };
-type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: Sent };
-const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000;
+type Kept = { text: string; picks: string[]; asked: string; at: number; sent?: Sent; of?: string };
+const KEPT_MAX = 64 * 1024, KEPT_ALL = 512 * 1024, KEPT_MS = 60 * 86_400_000, OTHERS_MS = 30 * 86_400_000;
 const keyOf = (chat: string, q: string) => `${chat}/${q}`;
 // (read at every redraw: parsed again only once it has changed)
-let keptRaw: string | null = null, keptWas: Readonly<Record<string, Kept>> = {};
+let keptRaw: string | null = null, keptOf: string | null = null, keptWas: Readonly<Record<string, Kept>> = {};
 function kept(): Readonly<Record<string, Kept>> {
   let raw: string | null = null;
   try { raw = localStorage.getItem(HOST_ANSWERS); } catch {}
-  if (raw !== keptRaw) { keptRaw = raw; keptWas = readKept(raw); }
+  const of = ownerNow();
+  if (raw !== keptRaw || of !== keptOf) { keptRaw = raw; keptOf = of; keptWas = readKept(raw); }
   return keptWas;
+}
+/** One that isn't shown, and is kept: another account's, or one that doesn't say whose it is, from before the hosts were
+ *  paired as they are. Under its question and whose it is, beside this account's own. */
+const early = (x: any): boolean => typeof x?.of !== "string" && typeof x?.at === "number" && x.at < pairedAt();
+const AS = "#", question = (k: string) => k.split(AS)[0];
+function unshown(raw: string | null): Record<string, Kept> {
+  const out: Record<string, Kept> = {};
+  try {
+    for (const [k, x] of Object.entries(JSON.parse(raw ?? "{}") as Record<string, any>)) {
+      const key = `${question(k)}${AS}${x?.of ?? ""}`;
+      if (early(x) || (typeof x?.at === "number" && !notOthers(x) && Date.now() - x.at < OTHERS_MS)) if (!(out[key]?.at > x.at)) out[key] = x;
+    }
+  } catch {}
+  return out;
 }
 function readKept(raw: string | null): Record<string, Kept> {
   const out: Record<string, Kept> = Object.create(null);
   try {
     const v = JSON.parse(raw ?? "{}");
     if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v as Record<string, any>)) {
-      if (typeof x?.text !== "string" || typeof x.asked !== "string" || typeof x.at !== "number") continue;
-      out[k] = { text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}) } } : {}) };
+      if (typeof x?.text !== "string" || typeof x.asked !== "string" || typeof x.at !== "number" || !notOthers(x) || early(x) || out[question(k)]?.at > x.at) continue;
+      out[question(k)] = { ...(typeof x.of === "string" ? { of: x.of } : {}), text: x.text, asked: x.asked, at: x.at, picks: Array.isArray(x.picks) ? x.picks.filter((p: unknown): p is string => typeof p === "string") : [], ...(typeof x.sent?.id === "string" && typeof x.sent.text === "string" ? { sent: { id: x.sent.id, text: x.sent.text, ...(x.sent.went === true ? { went: true as const } : {}), ...(x.sent.lost === true ? { lost: true as const } : {}) } } : {}) };
     }
   } catch {}
   return out;
@@ -81,12 +96,15 @@ function readKept(raw: string | null): Record<string, Kept> {
 function put(key: string, k: Kept | null): boolean {
   const all: Record<string, Kept> = { ...kept() };
   if (k && JSON.stringify(k).length > KEPT_MAX) return false;
-  if (k) all[key] = k; else if (key in all) delete all[key]; else return true;
+  const rest = unshown(keptRaw), own = k && withWhose(k), of = tabOwner(), who = ownerNow();
+  // (a page of the account before, still open: its words are that one's, beside those of the one here now)
+  if (of && who !== null && of !== who) { const its = `${key}${AS}${of}`; if (own) rest[its] = own; else if (its in rest) delete rest[its]; else return true; }
+  else if (own) all[key] = own; else if (key in all) delete all[key]; else return true;
   // (those nobody came back to in two months go)
   for (const x of Object.keys(all)) if (Date.now() - all[x].at > KEPT_MS) delete all[x];
-  const s = JSON.stringify(all);
-  if (k && s.length > KEPT_ALL) return false;
-  try { if (Object.keys(all).length) localStorage.setItem(HOST_ANSWERS, s); else localStorage.removeItem(HOST_ANSWERS); return true; } catch { return false; }
+  if (k && JSON.stringify(all).length > KEPT_ALL) return false;
+  const l = { ...rest, ...all };
+  try { if (Object.keys(l).length) localStorage.setItem(HOST_ANSWERS, JSON.stringify(l)); else localStorage.removeItem(HOST_ANSWERS); return true; } catch { return false; }
 }
 
 type Box = {

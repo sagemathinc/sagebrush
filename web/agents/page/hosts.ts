@@ -16,7 +16,7 @@ import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
-import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, inDoubt, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { byHand, chatsKept, forgetKept, forgetSent, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, inDoubt, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostFiles } from "../../workspace/file-cache";
 import { asWhom, HOSTS_INVITATION, invitation, whileThem } from "./by-invitation";
@@ -90,10 +90,13 @@ export async function forget(h: HostRecord): Promise<boolean> {
   //  no other: another of theirs may)
   const apart = !uiNext() || (await sayApart(h));
   if (linkEpoch() !== at) return false;
-  const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
+  // (which chats were its, before their list goes)
+  const its = new Set(chatsKept(h.id));
+  byHand.add(h.id);
+  const r = await forgetHost(h, { relays, token: hostLinkAuth.token }).finally(() => byHand.delete(h.id));
   // (what this browser kept of its chats and its files too, whichever UI this is and whichever showed them)
   let gone = true;
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id, false, (k) => its.has(k), true); forgetSent(h.id); gone = await keepListed(); void hostFiles().keepOnly(new Set(hostRecords().map((x) => x.id))); }
   // (signed out, or somebody else's page by now: its name isn't for them)
   if (linkEpoch() !== at) return false;
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;

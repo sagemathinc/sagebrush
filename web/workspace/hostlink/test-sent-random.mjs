@@ -14,7 +14,7 @@ import { check } from "../../../host/test/kit.mjs";
 const { ok, done } = check("sent-random");
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, String(v)), removeItem: (k) => void store.delete(k) };
-const { HostChats } = await import("./host-chats.ts"), { cameBack } = await import("./came-back.ts"), { asKept, claim, fates, keepAsked, keepFailed, keepStay, sentHere, shareFate, staying, behind, writeSent } = await import("./sent-record.ts");
+const { HostChats } = await import("./host-chats.ts"), { cameBack } = await import("./came-back.ts"), { asKept, claim, fates, keepAsked, keepFailed, keepLeft, keepStay, sentHere, shareFate, staying, behind, writeSent } = await import("./sent-record.ts");
 
 // (the browser's locks, which a page that goes lets go of)
 let locks = new Set();
@@ -222,4 +222,82 @@ async function run(seed) {
 const bad = [], seeds = [...Array.from({ length: MANY }, (_, i) => FIRST + i), ...(process.argv.length > 2 ? [] : [220, 277])];
 for (const s of seeds) { const x = await run(s); if (x) bad.push(x); }
 ok(!bad.length, `${seeds.length} at random: each runs once, is nowhere twice, and is never said not to have come when it had`, { of: bad.length, kinds: bad.flatMap((x) => x.wrong.map((w) => w.replace(/: words.*/, ""))).reduce((o, w) => ((o[w] = (o[w] ?? 0) + 1), o), {}), first: bad[0] });
+{ // one that doesn't say whose it is, written before its host was paired as it is now
+  const now = Date.now(), old = { host: "h", chat: CHAT, id: "old", text: "written long ago", at: now - 45 * DAY, doubt: now - 45 * DAY };
+  store.clear(); store.set("sb-hosts-v1", JSON.stringify([{ id: "h", paired: now - DAY }])); store.set("sb-host-sent-v1", JSON.stringify([old]));
+  const shown = sentHere(); keepFailed({ host: "h", chat: CHAT, id: "new", text: "written now", sent: now });
+  const ids = JSON.parse(store.get("sb-host-sent-v1")).map((x) => x.id);
+  ok(!shown.length && ids.includes("old") && ids.includes("new"), "a message from before the pairing, 45 days old: not shown, and still kept once another is written", { shown, ids });
+}
+{ // what a page writes of a message says whose it was when it was written, whoever is signed in by then
+  const all = () => JSON.parse(store.get("sb-host-sent-v1") ?? "[]"), who = (o) => { store.set("sb-hosts-owner", o); };
+  store.clear(); who("one"); store.set("sb-hosts-v1", JSON.stringify([{ id: "h", paired: Date.now() - DAY }]));
+  const shared = { fates, stay: keepStay, stays: staying, behind, claim, failed: (p) => keepFailed({ of: p.of, host: "h", chat: p.conversation, id: p.id, text: p.text, sent: p.sent }), asks: (p) => keepAsked({ of: p.of, host: "h", chat: p.conversation, id: p.id, text: p.text, at: p.at }), share: (p, how) => shareFate({ of: p.of, host: "h", chat: p.conversation, id: p.id, text: p.text, sent: p.sent }, how) };
+  const C = new HostChats({ call: () => new Promise(() => {}), on: () => {}, state: "off" }, { shared });
+  C.keepTaken(CHAT, "words of one", "taken-1"); const mine = C.sent?.get("taken-1")?.of;
+  who("two"); C.hear(); shared.asks({ of: "one", conversation: CHAT, id: "asked-1", text: "more words of one", at: Date.now() }); shared.failed({ of: "one", conversation: CHAT, id: "failed-1", text: "yet more of one" });
+  const l = all(), its = l.filter((x) => /of one/.test(x.text));
+  ok(mine === "one" && its.length === 3 && its.every((x) => x.of === "one"), "taken back, asked for and failed: each is written with its own account", l);
+}
+{ // a full storage: what's settled of another account gives way, and no words do
+  store.clear(); store.set("sb-hosts-owner", "two"); store.set("sb-hosts-v1", JSON.stringify([{ id: "h", paired: 1 }]));
+  const at = Date.now(), done = Array.from({ length: 20 }, (_, i) => ({ of: "one", host: "h", chat: CHAT, id: `done-${i}`, text: "", at, done: "there" })), words = { of: "one", host: "h", chat: CHAT, id: "kept", text: "words of one", at, doubt: at };
+  store.set("sb-host-sent-v1", JSON.stringify([...done, words])); const room = store.get("sb-host-sent-v1").length, was = localStorage.setItem;
+  localStorage.setItem = (k, v) => { if (String(v).length > room) throw new Error("full"); store.set(k, String(v)); };
+  keepFailed({ of: "two", host: "h", chat: CHAT, id: "now", text: "words of two" }); localStorage.setItem = was;
+  const ids = JSON.parse(store.get("sb-host-sent-v1")).map((x) => x.id);
+  ok(ids.join() === "kept,now", "a full storage: this one is written, and another account's words stay", ids);
+}
+{ // a message that says whose it is, while nobody is known to be signed in: not shown; and it keeps its account as it's read
+  store.clear(); store.set("sb-hosts-v1", JSON.stringify([{ id: "h", paired: 1 }])); store.set("sb-host-sent-v1", JSON.stringify([{ of: "one", host: "h", chat: CHAT, id: "its", text: "words of one", at: Date.now(), doubt: Date.now() }]));
+  const nobody = sentHere(); store.set("sb-hosts-owner", "two"); const two = sentHere(); store.set("sb-hosts-owner", "one"); const one = sentHere();
+  ok(!nobody.length && !two.length && one.length === 1 && one[0].of === "one", "a message that says whose it is is shown to that account alone, and to nobody while none is known", { nobody, two, one });
+  const calls = [], make = () => new HostChats({ call: async (m, p) => { calls.push([m, p]); return { result: { state: "started" } }; }, on: () => {}, state: "on" }, {}), sent = (m) => calls.filter(([x]) => x === m).length;
+  store.set("sb-hosts-owner", "two"); const C = make(); C.unanswered(CHAT, "words of one", "its", 1, undefined, true, undefined, 1, "one"); C.keepTaken(CHAT, "more of one", "its-2", undefined, "one");
+  const r = await C.send(CHAT, "words of one", { id: "its" });
+  ok(!sent("chat.send") && !/started/.test(JSON.stringify(r)) && C.sent.get("its-2").of === "one", "read again, it's still its own account's", r);
+  // taken back while it isn't known who is signed in
+  {
+    calls.length = 0; store.set("sb-hosts-owner", "one"); const told = [], D = new HostChats({ call: async (m, p) => { calls.push([m, p]); return { result: { state: "started" } }; }, on: () => {}, state: "on" }, Object.fromEntries(["back", "unsent", "begun", "old"].map((k) => [k, (...a) => told.push([k, ...a])])));
+    D.unanswered(CHAT, "taken back", "back", Date.now()); store.delete("sb-hosts-owner"); const waits = D.send(CHAT, "taken back", { id: "back" }); await sleep(250); void D.takeBack(CHAT, "back"); const b = await waits; await sleep(50);
+    ok(!sent("chat.send") && b.state === "withdrawn" && told.map(([k]) => k).join() === "back", "taken back while it isn't known who is signed in: not sent, and nothing else is said of it", { b, told, calls });
+    store.set("sb-hosts-owner", "one"); const N = make(); N.unanswered(CHAT, "waits", "waits", Date.now(), undefined, undefined, undefined, 1, "one"); store.delete("sb-hosts-owner"); const w = N.send(CHAT, "waits", { id: "waits" }); await sleep(150); ahead += 11_000; const n = await w;
+    ok(!sent("chat.send") && /isn't known yet/.test(JSON.stringify(n)), "…nobody known after ten seconds: that's what it says", n);
+  }
+  // an answer to a question, the same
+  const answer = async (now) => { calls.length = 0; store.set("sb-hosts-owner", "one"); const E = make(), a = E.answer(CHAT, "q1", "Red", "a1"); if (now) store.set("sb-hosts-owner", now); else store.delete("sb-hosts-owner"); return { out: await a, sent: sent("chat.answer") }; };
+  const its = await answer("one"), other = await answer("two"), none = await answer("");
+  ok(its.sent === 1 && its.out.state === "started" && !other.sent && /another account/.test(other.out.failed) && !none.sent && /isn't known yet/.test(none.out.failed), "an answer is sent by a page of its own account", { its, other, none });
+}
+{ // written while nobody was known, and the first account's that came since: it stays that one's as it's taken back
+  store.clear(); store.set("sb-hosts-v1", JSON.stringify([{ id: "h", paired: 1 }]));
+  const C = new HostChats({ call: () => new Promise(() => {}), on: () => {}, state: "off" }, { shared: { fates, claim, share: (p, how) => shareFate({ of: p.of, host: "h", chat: p.conversation, id: p.id, text: p.text, sent: p.sent }, how) } });
+  C.unanswered(CHAT, "words of one", "first", Date.now()); store.set("sb-host-sent-v1", JSON.stringify([{ of: "one", host: "h", chat: CHAT, id: "first", text: "words of one", at: Date.now(), doubt: Date.now() }]));
+  const none = C.sent.get("first").of; store.set("sb-hosts-owner", "one"); void C.takeBack(CHAT, "first"); await sleep(50); const l = JSON.parse(store.get("sb-host-sent-v1"));
+  ok(none === "" && l.length === 1 && l[0].taken && l[0].of === "one", "written while nobody was known: it stays the account's that it became, once taken back", [none, l]);
+}
+{ // what a page still has as another account's sign-in takes the hosts from it
+  const m = (id, x = {}) => ({ of: "one", host: "h", chat: CHAT, id, text: `words ${id}`, at: 1000, doubt: 900, ...x }), had = [m("over", { text: "", done: "back", doubt: undefined }), m("taken", { taken: true, doubt: undefined }), m("again", { doubt: undefined, sent: 5 }), m("theirs", { of: "two" })];
+  store.clear(); store.set("sb-hosts-owner", "two"); store.set("sb-host-sent-v1", JSON.stringify(had));
+  const all = keepLeft([m("new"), m("over"), m("taken"), m("again"), m("boxed", { doubt: undefined, sent: 5 })]), l = JSON.parse(store.get("sb-host-sent-v1")), of = (id) => l.filter((x) => x.id === id);
+  ok(all && l.length === 6 && of("new")[0].of === "one" && of("over")[0].done && of("taken")[0].taken && of("again")[0].doubt === 900 && of("theirs")[0].of === "two" && of("boxed")[0].text === "words boxed", "left by a page: each is its own account's, and what's over or taken back stays so", l);
+  ok(sentHere().map((x) => x.id).join() === "theirs", "…and none is there for another account", sentHere());
+  ok(!keepLeft([m("nobody", { of: "" })]) && !store.get("sb-host-sent-v1").includes("nobody"), "…one that doesn't say whose it is isn't kept, and that is known");
+}
+{ // no room to set drafts apart as another account comes: those that say whose they are stay, the others go
+  const S = await import("./sign-out.ts"), A = "abcdefghijklmnop", N = "ponmlkjihgfedcba"; store.clear(); store.set("sb-hosts-owner", "one");
+  store.set(S.DRAFTS_KEY, JSON.stringify({ [A]: "words of one", [S.DRAFT_OF + A]: S.draftMark("one", "words of one"), [N]: "nobody's", own: "this browser's" }));
+  const was = localStorage.setItem; localStorage.setItem = (k, v) => { if (k === S.HOST_EARLY) throw new Error("full"); was(k, v); }; S.forgetKept(); localStorage.setItem = was;
+  const d = Object.keys(JSON.parse(store.get(S.DRAFTS_KEY))).sort().join(); ok(d === [A, S.DRAFT_OF + A, "own"].sort().join(), "no room to set drafts apart: those that say whose they are stay where they are, a host's others go", d);
+}
+{ // another account comes: what this browser tells the person of on the desktop goes, their words stay for them; and a sign-out takes both
+  const S = await import("./sign-out.ts"), its = [S.NOTICES_KEY, S.NOTICES_TOLD, S.NOTICES_OFFERED], at = Date.now();
+  const fill = () => { store.clear(); store.set("sb-hosts-owner", "one"); for (const k of its) store.set(k, "{}"); store.set(S.HOST_SENT, JSON.stringify([{ of: "one", host: "h", chat: CHAT, id: "sent", text: "words of one", at, doubt: at }])); store.set(S.HOST_ANSWERS, JSON.stringify({ [`${CHAT}/q1`]: { of: "one", text: "an answer of one", picks: [], asked: "Which?", at } })); };
+  const now = () => ({ told: its.filter((k) => store.has(k)), sent: /words of one/.test(store.get(S.HOST_SENT) ?? ""), answers: /an answer of one/.test(store.get(S.HOST_ANSWERS) ?? "") });
+  fill(); const before = now(); await S.ownerLeft(); const other = now();
+  ok(before.told.length === 3 && !other.told.length, "another account comes: nothing of the notifications stays", { before, other });
+  ok(before.sent && before.answers && other.sent && other.answers, "…and the sent words and the answers that say whose they are do", { before, other });
+  fill(); await S.forgetHosts(); const out = now();
+  ok(!out.told.length && !out.sent && !out.answers, "a sign-out: all of them go", out);
+}
 done();
