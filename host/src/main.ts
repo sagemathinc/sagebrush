@@ -345,6 +345,8 @@ export function startHost(o: HostOptions) {
   // (upgrades: the updater downloads, the admin endpoint and host.upgrade install; host.status and host.check for the page)
   let updater: Updater | null = null, admin: Admin | null = null;
   /** A new pairing link, and whether its relay brings anyone here, as far as that's known now (link.known). */
+  /** `sagebrush-host pair` asked for a link: one the host then made for its own terminal would end that one. */
+  let linkAsked = false;
   const pairAnswer = (t: ReturnType<typeof startTransport>) => {
     const { link, expires } = pairingLink(t), off = t.link?.off;
     return { link, expires, relay: !!o.relay, port: t.loopbackPort, ...(off ? { off: { at: relayOrigin(o.relay!.url), why: off.why, token: !!off.token, down: !!off.down } } : {}) };
@@ -574,7 +576,7 @@ export function startHost(o: HostOptions) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
-        pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
+        pair: async () => { linkAsked = true; const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
         agentFiles: () => agentFiles,
         makeAgents: () => makeAgents,
         fromProgram: () => fromProgram,
@@ -644,6 +646,7 @@ export function startHost(o: HostOptions) {
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
+    linkAsked: () => linkAsked,
     stop() { makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
@@ -760,7 +763,8 @@ export async function runHost(argv: string[]) {
   if (service) console.log(`For a link that pairs a browser with it:\n  ${command(dir, "pair")}`);
   else {
     await host.transport.link?.known(RELAY_SAYS_MS);
-    console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
+    // (a script that starts the host and asks for a link at once has its own already)
+    if (!host.linkAsked()) console.log(linkText(host.pairAnswer(), { dir, away: awayFrom(), user: userName() }));
     console.log(`For another link (each new one ends the one before):\n  ${command(dir, "pair")}`);
   }
   // (only once this version's own trial is over: it counted its starts itself, and it's the one that can put back what the
