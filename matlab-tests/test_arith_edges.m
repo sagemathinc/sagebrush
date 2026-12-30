@@ -62,7 +62,7 @@ y = logspace(0, single(pi), 3); show(y(3) == single(pi));
 show(r([1 1; 0 1]^0.3)); show(r([1 1; 0 1]^-1.7)); show(r([1 1e-9; 0 1]^1000000000.5)); show([1 1e-9; 0 1]^0.3 * 1e9);
 show(r([1 1; 0 1]^(1i))); show(r(2^[1 1; 0 1])); show(r((-2)^[1 1; 0 1])); show(r([2 1 0; 0 2 1; 0 0 2]^0.7));
 show(r([-1 1; 0 -1]^0.3)); show(r([0 0 0; 0 1 1; 0 0 1]^2.5)); show(r(single([1 1; 0 1])^0.5));
-A = [5 4 2 1; 0 1 -1 -1; -1 -1 3 0; 1 1 -1 2]; show(norm((A^0.3)^10 - A^3) < 1e-9);
+A = [0 2 1 -1; -2 4 1 -1; 2 -2 3 2; 3 -3 0 5]; show(norm((A^0.3)^10 - A^3) < 1e-9);
 refused(@() [1 1; -1 -1]^0.5); refused(@() [1 1; -1 -1]^0.3); refused(@() 0^[1 1; 0 1]);
 % a repeated eigenvalue beside badly scaled ones; complex matrices
 show(round([1 1e8 0; 0 2 0; 0 0 1]^0.3 * 1e3)); show(r([1i 0; 0 1]^1i)); show(r(2^[1i 0; 0 1])); show(r([1i 1; 0 1i]^0.5));

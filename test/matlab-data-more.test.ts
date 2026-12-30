@@ -66,7 +66,7 @@ test("vecnorm: the page's examples, and no overflow or underflow", () => values(
 test("dec2base", () => values([
   ["dec2base(23, 12)", "char '1B'"],
   ["dec2base(23, 12, 6)", "char '00001B'"],
-  ["dec2base([1023 122 14], 8)", "char ['1777';'0172';'0016']"],
+  ["dec2base([600 37 5], 8)", "char ['1130';'0045';'0005']"],
   ["dec2base(10.5, 8)", "! dec2base: D must be an array of nonnegative integers, each at most flintmax."],
 ]));
 
@@ -92,9 +92,9 @@ test("validatestring: the page's matches and errors", () => values([
     "! Expected input number 4, units, to match one of these values:\n\n'cm', 'm', 'in'\n\nThe input, 'mi', did not match any of the valid values."],
 ]));
 
-test("isoutlier: the page's examples, each method's limits, NaN left out", () => values([
-  ["find(isoutlier([57 59 60 100 59 58 57 58 300 61 62 60 62 58 57]))", "double [4 9]"],
-  ["find(isoutlier([57 59 60 100 59 58 57 58 300 61 62 60 62 58 57], \"mean\"))", "double 9"],
+test("isoutlier: each method's points and limits, NaN left out", () => values([
+  ["find(isoutlier([31 28 30 74 29 33 30 32 210 27 31 29 34 30 28]))", "double [4 9]"],
+  ["find(isoutlier([31 28 30 74 29 33 30 32 210 27 31 29 34 30 28], \"mean\"))", "double 9"],
   ["isequal(isoutlier(magic(5) + diag(200*ones(1, 5)), 2), logical(eye(5)))", "logical true"],
   ["x = -2*pi:0.1:2*pi; A = sin(x); A(47) = 0; :: find(isoutlier(A, 'movmedian', 5))", "double 47"],
   // (median 58, median deviation 2.5)
@@ -109,7 +109,7 @@ test("isoutlier: the page's examples, each method's limits, NaN left out", () =>
 ]));
 
 test("rmoutliers: the page's examples", () => values([
-  ["rmoutliers([57 59 60 100 59 58 57 58 300 61 62 60 62 58 57])", "double [57 59 60 59 58 57 58 61 62 60 62 58 57]"],
+  ["rmoutliers([31 28 30 74 29 33 30 32 210 27 31 29 34 30 28])", "double [31 28 30 29 33 30 32 27 31 29 34 30 28]"],
   ["[B, R, T] = rmoutliers([2 290 1 2; 1 0 323 1; 0 2 3 2; 1 1 2 3]); :: {B(:)', R', find(T)'}", "double [0 1 2 1 3 2 2 3 1 1 0 0 5 10]"],
   ["rmoutliers([1 1 1; 1 100 1; 1 100 1; 1 1 100; 1 1 1])", "double [1 1 1;1 1 1]"],
   ["rmoutliers([1 1 1; 1 100 1; 1 100 1; 1 1 100; 1 1 1], 2)", "double [1;1;1;1;1]"],

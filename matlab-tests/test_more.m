@@ -1,13 +1,13 @@
 % dec2bin, dec2hex, bin2dec, hex2dec, sub2ind, ind2sub and mat2cell
-% (lib/_matlab_more.py): the cases MATLAB's documentation and Octave
-% agree on.  (Not here: split and replace, which Octave lacks; text with
+% (lib/_matlab_more.py): cases on which MATLAB's documented rules and
+% Octave agree.  (Not here: split and replace, which Octave lacks; text with
 % the 0b and 0x prefixes and type suffixes, which Octave does not read;
 % dec2bin of a fraction, which Octave truncates towards zero; sub2ind
 % with scalar subscripts among arrays: test/matlab-more.test.ts.)
-show(dec2bin(23));
-show(dec2bin(23, 8));
-show(dec2bin(23, 1));
-show(dec2bin([1023 122 14]));
+show(dec2bin(45));
+show(dec2bin(45, 8));
+show(dec2bin(45, 1));
+show(dec2bin([600 37 5]));
 show(dec2bin([1 2; 3 4]));
 show(dec2bin(0));
 show(dec2bin(0, 0));
@@ -27,35 +27,35 @@ show(dec2bin([-1 5]));
 show(dec2bin([-1; 300]));
 show(dec2bin([-1 128]));
 show(dec2bin([-1 3], 10));
-show(dec2hex(1023));
-show(dec2hex(1023, 6));
-show(dec2hex([1023 122 14]));
+show(dec2hex(700));
+show(dec2hex(700, 6));
+show(dec2hex([600 37 5]));
 show(dec2hex(-1));
 show(dec2hex(-16));
 show(dec2hex(-200));
 show(dec2hex(-1, 4));
 show(dec2hex([-1 255]));
 show(dec2hex(255, 4));
-show(bin2dec('10111'));
+show(bin2dec('101101'));
 show(bin2dec(' 101 '));
 show(bin2dec([' 1'; '10']));
 show(bin2dec({'1', '10', '111'}));
 show(bin2dec(repmat('1', 1, 53)));
-show(hex2dec('3FF'));
+show(hex2dec('2BC'));
 show(hex2dec('ff'));
 show(hex2dec({'A', '1F'}));
 show(hex2dec(['FF'; '0a']));
-show(sub2ind([3 3], [1 2 3 1], [2 2 2 3]));
-show(sub2ind([2 2 2], [1 2 1 2], [2 2 1 1], [1 1 2 2]));
+show(sub2ind([4 3], [2 4 1 3], [1 2 3 3]));
+show(sub2ind([2 3 2], [2 1 2 1], [3 2 1 3], [1 1 2 2]));
 show(sub2ind([3 4 2], 2, 1, 2));
 show(sub2ind([3 4], [1; 2], [3; 4]));
 show(sub2ind([3 4], [1 2; 3 1], [4 4; 1 2]));
 show(sub2ind([3 4], 1, 2, 1));
 show(sub2ind(3, 2));
 show(sub2ind([3 4], int8(2), int8(2)));
-[row, col] = ind2sub([3 3], [3 4 5 6]);
+[row, col] = ind2sub([4 3], [2 5 8 11]);
 show(row); show(col);
-[I1, I2, I3] = ind2sub([2 2 2], [3 4 5 6]);
+[I1, I2, I3] = ind2sub([2 3 2], [2 5 8 11]);
 show(I1); show(I2); show(I3);
 [row, col, page] = ind2sub([3 4 2], 14);
 show([row col page]);
@@ -72,10 +72,10 @@ show(r); show(c);
 show([r c]);
 [r, c] = ind2sub([6 1], [2 3 4]);
 show(r); show(c);
-A = reshape(1:20, 5, 4)';
-show(mat2cell(A, [2 2], [3 2]));
-show(mat2cell(A, [1 3]));
-show(mat2cell(A, [1 3], 5));
+A = [2 9 -4; 7 0 5; -1 8 3; 6 -6 1; 4 -9 11];
+show(mat2cell(A, [1 3 1], [1 2]));
+show(mat2cell(A, [4 1]));
+show(mat2cell(A, [4 1], 3));
 show(mat2cell(magic(4), [2 2], [2 2], 1));
 show(mat2cell('abcd', 1, [2 2]));
 show(mat2cell({1, 'two', 3}, 1, [1 2]));

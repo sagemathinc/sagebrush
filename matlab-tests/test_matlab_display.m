@@ -1,10 +1,10 @@
 % MATLAB's own output, where Octave's differs: the Command Window display
 % (format short, loose), and documented behaviours.  The expected output,
 % test_matlab_display.matlab.out, is written by hand from MATLAB's
-% documentation and from published MATLAB output (see design/matlab.md).
+% documented rules for the display (see design/matlab.md).
 x = 5
-y = -4.5951
-big = 2855
+y = -7.0263
+big = 4196
 m = [16 2; 5 11]
 w = [1.5 -2.25; 100.5 3]
 e = 1e-5
@@ -20,7 +20,7 @@ z = []
 q = {3, 'abc'}
 st.a = 1;
 st.name = 'hi'
-cplx = [0.7356, -0.0104 - 0.4365i]
+cplx = [0.2814, -0.0637 - 0.5182i]
 f = @(t) t.^2 + 1
 format long
 p = pi

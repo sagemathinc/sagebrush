@@ -287,6 +287,19 @@ kth, `introselect_` with its median-of-3 and median-of-medians pivots, from
 `numpy/_core/src/npysort/selection.cpp`, step for step, so that the
 elements are left in NumPy's order.
 
+Some examples of the function catalogue are those of NumPy's docstrings, or use their numbers, each for the function
+it is listed under: `catalog/python/numpy.json`: `numpy.array`, `numpy.r_`, `numpy.unravel_index`,
+`numpy.ravel_multi_index`, `numpy.shape`, `numpy.divmod`, `numpy.all`, `numpy.take_along_axis` (two), `numpy.put`,
+`numpy.put_along_axis`, `numpy.unique`, `numpy.array_equal`, `numpy.correlate`, `numpy.apply_over_axes`,
+`numpy.compress` (two), `numpy.iscomplex`, `numpy.isreal`, `numpy.matrix_transpose`, `numpy.packbits`, `numpy.place`,
+`numpy.putmask`, `numpy.rollaxis`, `numpy.setxor1d`, `numpy.unwrap`, `numpy.real_if_close`, `numpy.nanpercentile`,
+`numpy.ix_`, `numpy.index_exp`, `numpy.s_`, `numpy.mask_indices`, `numpy.fill_diagonal`, `numpy.fromiter`,
+`numpy.expm1`, `numpy.piecewise`, `numpy.binary_repr`, `numpy.bitwise_left_shift`, `numpy.bitwise_right_shift`,
+`numpy.unpackbits`, `numpy.min_scalar_type`, `numpy.permute_dims`. The system of equations in
+`catalog/python/numpy-linalg.json` (`numpy.linalg.solve`) and `catalog/python/scipy-linalg.json`
+(`scipy.linalg.solve`) is that of NumPy 1.17's `numpy.linalg.solve`. The entries were compared with the docstrings of
+NumPy 2.5.5 where those have examples; an entry without such a docstring wasn't compared.
+
 ```
 Copyright (c) 2005-2025, NumPy Developers.
 All rights reserved.
@@ -922,6 +935,24 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+Some examples of the function catalogue are those of SciPy 1.18.1's docstrings, or use their numbers or function, each
+for the function it is listed under: `catalog/python/scipy-constants.json`: `scipy.constants.convert_temperature`,
+`scipy.constants.find`, `scipy.constants.lambda2nu`, `scipy.constants.nu2lambda`, `scipy.constants.precision`,
+`scipy.constants.unit`, `scipy.constants.value`;
+`catalog/python/scipy-integrate.json`: `scipy.integrate.nsum`,
+`scipy.integrate.fixed_quad`; `catalog/python/scipy-interpolate.json`: `scipy.interpolate.KroghInterpolator`; `catalog/python/scipy-linalg.json`: `scipy.linalg.qz`,
+`scipy.linalg.ordqz`; `catalog/python/scipy-ndimage.json`: `scipy.ndimage.binary_hit_or_miss`,
+`scipy.ndimage.generate_binary_structure`;
+`catalog/python/scipy-optimize.json`: `scipy.optimize.linear_sum_assignment`, `scipy.optimize.quadratic_assignment`
+(two), `scipy.optimize.minimize`, `scipy.optimize.nnls` (two), `scipy.optimize.linprog`,
+`scipy.optimize.basinhopping`, `scipy.optimize.dual_annealing`, `scipy.optimize.curve_fit`,
+`scipy.optimize.isotonic_regression`; `catalog/python/scipy-signal-processing.json`:
+`scipy.signal.unique_roots`, `scipy.signal.max_len_seq`, `scipy.signal.savgol_coeffs`;
+`catalog/python/scipy-spatial.json`: `scipy.spatial.geometric_slerp`; `catalog/python/scipy-special.json`:
+`scipy.special.radian`, `scipy.special.wright_bessel`; `catalog/python/scipy-stats.json`: `scipy.stats.wasserstein_distance` (two),
+`scipy.stats.wasserstein_distance_nd` (two), `scipy.stats.energy_distance`. The entries were compared with the
+docstrings of SciPy 1.18.1 where those have examples; an entry without such a docstring wasn't compared.
+
 The SciPy wrapper license follows.
 
 ```
@@ -1152,6 +1183,14 @@ and `rand_int` (`sklearn/utils/_random.pxd`, `sklearn/tree/_utils.pyx`),
 `simultaneous_sort` (`sklearn/utils/_sorting.pyx`) and the dense partitioner
 (`sklearn/tree/_partitioner.pyx`).  Each ported file names the files and
 functions it follows.
+
+Some examples of the function catalogue are those of scikit-learn 1.9.1's docstrings, or use their numbers, each for
+the function it is listed under: `catalog/python/sklearn.json`: `sklearn.metrics.r2_score`,
+`sklearn.metrics.mean_squared_error`, `sklearn.metrics.root_mean_squared_error`,
+`sklearn.metrics.mean_absolute_error`, `sklearn.model_selection.StratifiedShuffleSplit`,
+`sklearn.utils.Bunch`, `sklearn.utils.gen_batches`, `sklearn.utils.gen_even_slices`. The entries were compared
+with the docstrings of scikit-learn 1.9.1 where those have examples; an entry without such a docstring wasn't
+compared.
 
 ```
 BSD 3-Clause License

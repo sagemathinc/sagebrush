@@ -27,13 +27,13 @@ show(invhilb(9)); A = invhilb(12); show(A(6:7, 11:12));
 show(magic(5)); show(magic(6)); show(magic(8)); show(magic(10)); show(magic(14)); show(sum(magic(18)) - sum(magic(18), 2)');
 % (rcond, estimated: agrees with LAPACK's estimate, as Octave's rcond uses it)
 r10 = @(x) round(x ./ 10.^floor(log10(abs(x))) * 1e9) / 1e9 .* 10.^floor(log10(abs(x)));
-show(r10([rcond([4 -2 1; 3 6 -4; 2 1 8]) rcond(vander(1:6)) rcond(toeplitz([4 1 0 0 2])) rcond([1 2 3; 4 5 6; 7 8 10])]));
+show(r10([rcond([3 8 -1; -6 2 5; 4 -7 9]) rcond(vander(1:6)) rcond(toeplitz([4 1 0 0 2])) rcond([1 2 3; 4 5 6; 7 8 10])]));
 show(r10([rcond([2 -1 0 0; -1 2 -1 0; 0 -1 2 -1; 0 0 -1 2]) rcond(pascal(7)) rcond([1+2i 3; 4i 5-1i]) rcond(magic(6) + eye(6))]));
 show(rcond(eye(3))); show(rcond(zeros(2)));
 % lu: the documented forms, rectangular and complex matrices, and 'vector'
 % (its p compared as a row: MATLAB's is a row, Octave's a column)
 r = @(M) round(M * 1e12) / 1e12;
-A = [10 -7 0; -3 2 6; 5 -1 5];
+A = [2 6 5; 8 -4 0; -4 10 3];
 [L, U] = lu(A); show(r(L)); show(r(U));
 [L, U, P] = lu(A); show(r(L)); show(r(U)); show(P);
 [L, U, p] = lu(A, 'vector'); show(p(:)'); show(r(A(p, :) - L*U));
