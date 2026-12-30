@@ -1,0 +1,7 @@
+{
+ "engine/algo-airy-airy-check/tests/refuses.rs :: wrong_zeros :: assert_eq!(verify_zero(0, u64::MAX, a1, 3.92e-17, d1, 0.1), Err(Refusal::Index)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

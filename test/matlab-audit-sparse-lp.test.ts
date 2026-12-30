@@ -176,6 +176,25 @@ test("linprog: equations that follow from the others but for rounding", () => {
     "14.4712 0.0000 2.7122 50.0000 0.0000 | -104.9093 1", "0.5957 1.9377 0.0000 4.1153 | 3.7030 1", "1 -2", "3 1 1"]);
 });
 
+test("linprog from 20 variables and constraints on: the kernel's answer counts only where it is proved", () => {
+  const out = run([
+    "o = optimoptions('linprog', 'Display', 'none');",
+    // (chains of equations with one solution, X, and every multiplier -1: the kernel's tolerance allows another x)
+    "for r = [3 10 -10 100], for n = [10 12 16], E = eye(n) + r * diag(ones(n-1,1), -1); X = [zeros(n-3,1); 1; 1; 1];",
+    "  [x, f, g, ~, l] = linprog(E' * ones(n,1), [], [], E, E * X, [], [], o); fprintf('%d', g == 1 && max(abs(x - X)) < 1e-9 && max(abs(l.eqlin + 1)) < 1e-9); end, end, fprintf('\\n');",
+    // (transport problems whose supplies and demands are equal but for rounding, far above 1e-9 in large quantities)
+    "C = mod((1:5)' * (3:8) .^ 2, 11) + 1; E = [kron(eye(5), ones(1,6)); kron(ones(1,5), eye(6))]; w = [3 1 4 1 5 9]' / 23; f0 = 0;",
+    "for q = [1 1e4 1e7 1e10], s = q * [1.1; 2.3; 3.7; 0.9; 5.3]; [~, f, g] = linprog(reshape(C', [], 1), [], [], E, [s; sum(s) * w], zeros(30,1), [], o);",
+    "  if q == 1, f0 = f; end, fprintf('%d %d|', g, abs(f / q - f0) < 1e-9 * f0); end, fprintf('\\n');",
+    // (no point, and no least cost: the second also where the point has large numbers)
+    "A = E(1:5,:); [x, ~, g] = linprog(ones(30,1), [A; -A(1,:)], [ones(5,1); -2], [], [], zeros(30,1), [], o); fprintf('%d %d|', isempty(x), g);",
+    "for q = [1 1e9], [x, ~, g] = linprog(-ones(30,1), [-A; A(1,:)], [-q * ones(5,1); 2 * q], [], [], zeros(30,1), [], o); fprintf('%d %d|', isempty(x), g); end, fprintf('\\n');",
+    // (a variable held at two equal bounds has a multiplier of either sign)
+    "[x, f, g, ~, l] = linprog([-2 3 ones(1,20)], [], [], [], [], [5 5 zeros(1,20)], [5 5 ones(1,20)], o); fprintf('%d %g %d %d %g %g %g %g\\n', g, f, x(1), x(2), l.lower(1), l.upper(1), l.lower(2), l.upper(2));",
+  ]);
+  assert.deepEqual(out.map((l) => l.trim()), ["111111111111", "1 1|1 1|1 1|1 1|", "1 -2|1 -3|1 -3|", "1 5 5 5 0 2 3 0"]);
+});
+
 test("expm: a large independent block leaves the others' digits alone", () => {
   // (exp([1 1; 1 1]) is [e^2 + 1, e^2 - 1; e^2 - 1, e^2 + 1] / 2)
   const out = run([

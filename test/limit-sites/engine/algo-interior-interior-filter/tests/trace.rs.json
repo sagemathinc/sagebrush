@@ -1,0 +1,17 @@
+{
+ "engine/algo-interior-interior-filter/tests/trace.rs :: follow :: let o = Options { hessian, max_iter: want.len() - 1, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/trace.rs :: iterates_with_bfgs_matrices :: follow(\"hs71, 2 pairs\", hs71(), HessianMode::LimitedBfgs(2), HS71_PAIRS, HS71_PAIRS_B); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interior-interior-filter/tests/trace.rs :: iterates_with_bfgs_matrices :: follow(\"valley, 3 pairs\", valley(), HessianMode::LimitedBfgs(3), VALLEY_PAIRS, VALLEY_PAIRS_B); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
