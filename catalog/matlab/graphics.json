@@ -7,7 +7,7 @@
     "doc": "Each value of xslice is the plane x = xslice(k), and likewise for yslice and zslice ([] for none); the surfaces come in that order, x-planes first. Each plane is a surface on the volume's grid lines, colored by V interpolated there as interp3 does it (method 'linear', the default, 'nearest', 'cubic' or 'spline'); a plane outside the volume is all NaN. Matrices Xi, Yi and Zi of one size give one surface through those points instead. shading interp and colorbar make the planes easier to read.",
     "examples": [
       {
-        "code": "[X, Y, Z] = meshgrid(-2:0.5:2); V = X .* exp(-X.^2 - Y.^2 - Z.^2);\nslice(X, Y, Z, V, [-1.2 0.8], 2, [-2 0])",
+        "code": "[X, Y, Z] = meshgrid(-3:0.5:3); V = X.^2 + Y.^2 - Z.^2;\nslice(X, Y, Z, V, 0, [-1.5 1.5], -3)",
         "expected": ""
       },
       {

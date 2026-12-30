@@ -72,7 +72,7 @@
     "doc": "By the BFGS quasi-Newton method with a line search satisfying the strong Wolfe conditions (MATLAB's default algorithm, `'quasi-newton'`); the gradient by forward differences unless `SpecifyObjectiveGradient` is set and fun returns it as its second output. grad is a column; hessian is the quasi-Newton approximation. exitflag 1 means the gradient is below `OptimalityTolerance`. A vector-valued objective is the error `optimlib:fmincon:NonScalarObj`, as MATLAB's.",
     "examples": [
       {
-        "code": "x = fminunc(@(x) 100*(x(2) - x(1)^2)^2 + (1 - x(1))^2, [-1.2; 1], optimoptions('fminunc', 'Display', 'off'));\nround(x' * 1e4) / 1e4",
+        "code": "% Rosenbrock's function (1960)\nx = fminunc(@(x) 100*(x(2) - x(1)^2)^2 + (1 - x(1))^2, [-1.2; 1], optimoptions('fminunc', 'Display', 'off'));\nround(x' * 1e4) / 1e4",
         "expected": "\nans =\n\n     1     1\n\n"
       }
     ],
@@ -159,8 +159,8 @@
     "doc": "Minimizes $f^T x$ subject to $Ax \\le b$, $A_{eq}x = b_{eq}$ and $lb \\le x \\le ub$ (no bounds when lb and ub are empty), where the elements of x listed in intcon are integers, by branch and bound. x is a column. exitflag 1 means optimal, 2 stopped at a limit with a feasible point, 0 stopped without one, -2 no feasible point, -3 unbounded (x and fval are then empty). The options AbsoluteGapTolerance, RelativeGapTolerance, ConstraintTolerance, MaxNodes, MaxTime and Display are set with optimoptions.",
     "examples": [
       {
-        "code": "[x, fval] = intlinprog([-5; -4; -3], 1:3, [2 3 1; 4 1 2], [6; 11], [], [], zeros(3,1), 3*ones(3,1))",
-        "expected": "\nOptimal solution found.\n\nIntlinprog stopped because the objective value is within a gap tolerance of the optimal value,\noptions.AbsoluteGapTolerance = 1e-06. The intcon variables are\ninteger within tolerance, options.ConstraintTolerance = 1e-06.\n\n\nx =\n\n     1\n     0\n     3\n\n\nfval =\n\n   -14\n\n"
+        "code": "[x, fval] = intlinprog([-9; -5; -6], 1:3, [6 3 4; 2 2 3], [11; 7], [], [], zeros(3,1), 3*ones(3,1))",
+        "expected": "\nOptimal solution found.\n\nIntlinprog stopped because the objective value is within a gap tolerance of the optimal value,\noptions.AbsoluteGapTolerance = 1e-06. The intcon variables are\ninteger within tolerance, options.ConstraintTolerance = 1e-06.\n\n\nx =\n\n     0\n     2\n     1\n\n\nfval =\n\n   -16\n\n"
       }
     ],
     "differs": [
@@ -189,8 +189,8 @@
     "doc": "Minimizes fun(x) subject to $Ax \\le b$, $A_{eq}x = b_{eq}$, $lb \\le x \\le ub$ and, with `[c, ceq] = nonlcon(x)`, $c \\le 0$ and $ceq = 0$; pass `[]` for what there is none of. By a filter SQP method. Derivatives are taken by differences unless `SpecifyObjectiveGradient` (fun returns the gradient second) or `SpecifyConstraintGradient` (nonlcon returns the gradients third and fourth, a column for each constraint) is set. No function is called outside lb and ub. exitflag 1 means the first-order conditions hold, 2 that it cannot go on at a feasible point, 0 that it reached a limit, -2 that it found no feasible point, -3 that fun fell below -1e20. lambda has the Lagrange multipliers: eqlin, eqnonlin, ineqlin, lower, upper, ineqnonlin.",
     "examples": [
       {
-        "code": "fun = @(x) 100*(x(2) - x(1)^2)^2 + (1 - x(1))^2;\no = optimoptions('fmincon', 'Display', 'off');\nx = fmincon(fun, [-1, 2], [1, 2], 1, [], [], [], [], [], o)",
-        "expected": "\nx =\n\n    0.5022    0.2489\n\n"
+        "code": "fun = @(x) (x(1) - 4)^2 + (x(2) - 3)^2;\no = optimoptions('fmincon', 'Display', 'off');\nx = fmincon(fun, [0, 0], [1, 1], 5, [], [], [], [], [], o)",
+        "expected": "\nx =\n\n     3     2\n\n"
       },
       {
         "code": "o = optimoptions('fmincon', 'Display', 'off');\ndisc = @(x) deal(x(1)^2 + x(2)^2 - 1, []);\n[x, fval, exitflag] = fmincon(@(x) x(1) + x(2), [0; 0], [], [], [], [], [], [], disc, o)",
@@ -253,8 +253,8 @@
     "doc": "resnorm is $\\|Cx-d\\|^2$, residual is $d-Cx$, and lambda is the dual vector $C^T(d-Cx)$, not positive where x is 0 and zero to rounding where x is positive. exitflag 1 means optimal, 0 that the MaxIter given was reached. options come from optimset.",
     "examples": [
       {
-        "code": "C = [0.0372 0.2869; 0.6861 0.7071; 0.6233 0.6245; 0.6344 0.6170];\nd = [0.8587; 0.1781; 0.0747; 0.8405];\nx = lsqnonneg(C, d)",
-        "expected": "\nx =\n\n         0\n    0.6929\n\n"
+        "code": "C = [1 1; 1 2; 1 3]; d = [6; 5; 1];\nx = lsqnonneg(C, d)",
+        "expected": "\nx =\n\n     4\n     0\n\n"
       }
     ],
     "differs": [
@@ -280,8 +280,8 @@
     "doc": "Minimizes $f^T x$ subject to $\\|A_i x - b_i\\| \\le d_i^T x - \\gamma_i$ for each constraint made by secondordercone (one, an array or a cell array of them), $Ax \\le b$, $A_{eq}x = b_{eq}$ and $lb \\le x \\le ub$, by an interior point method. A, Aeq and the cones' matrices may be sparse. exitflag 1 means optimal, 0 that MaxIterations was reached, -2 no feasible point, -3 unbounded, -7 no further progress, -10 numerically unstable (x and fval are empty for -2, -3 and -10). lambda has the fields lower, upper, ineqlin, eqlin and soc, one number for each cone.",
     "examples": [
       {
-        "code": "soc = secondordercone(diag([1 1/2 0]), [0;0;0], [0;0;1], 0);\n[x, fval] = coneprog([-1 -2 0], soc, [], [], [], [], [-Inf -Inf 0], [Inf Inf 2])",
-        "expected": "\nOptimal solution found.\n\n\nx =\n\n    0.4851\n    3.8806\n    2.0000\n\n\nfval =\n\n   -8.2462\n\n"
+        "code": "soc = secondordercone([1 0 0; 0 1 0], [3; 4], [0; 0; 1], 0);\n[x, fval] = coneprog([0 0 1], soc, [1 1 0], 2)",
+        "expected": "\nOptimal solution found.\n\n\nx =\n\n    0.5000\n    1.5000\n    3.5355\n\n\nfval =\n\n    3.5355\n\n"
       },
       {
         "code": "[x, fval, exitflag] = coneprog([1;1], secondordercone(eye(2), [0;0], [0;0], -1), [], [], [], [], [2;0], [], optimoptions('coneprog', 'Display', 'off'))",

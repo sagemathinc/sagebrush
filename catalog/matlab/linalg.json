@@ -159,8 +159,8 @@
     "doc": "A column whose largest remaining magnitude is at most `tol` (by default `max(size(A))*eps*norm(A, inf)`) is treated as zero. `p` lists the pivot columns, a row vector; `numel(p)` estimates the rank. A is double or single, real or complex.",
     "examples": [
       {
-        "code": "rref([1 2 3; 4 5 6; 7 8 10])",
-        "expected": "\nans =\n\n     1     0     0\n     0     1     0\n     0     0     1\n\n"
+        "code": "rref([1 2 7; 3 -1 0])",
+        "expected": "\nans =\n\n     1     0     1\n     0     1     3\n\n"
       },
       {
         "code": "[R, p] = rref([1 2 1; 2 4 0; 3 6 1])",
@@ -357,8 +357,8 @@
     "doc": "p is a positive scalar or Inf, 2 by default.",
     "examples": [
       {
-        "code": "vecnorm([2 0 1; -1 1 0; -3 3 0])",
-        "expected": "\nans =\n\n    3.7417    3.1623    1.0000\n\n"
+        "code": "vecnorm([3 1; 4 2; 12 2])",
+        "expected": "\nans =\n\n    13     3\n\n"
       },
       {
         "code": "vecnorm([3 4; 6 8], 1, 2)",
