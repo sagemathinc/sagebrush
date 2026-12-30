@@ -206,6 +206,8 @@ function givesWay(): boolean {
   // (what is on the screen stays on record: the next to speak shows it on)
   up = []; carried.clear(); shut();
   letGo?.(); letGo = null;
+  // (one that crashed can't say that it's gone: whoever speaks next asks them all anew, and only those that live answer)
+  others.clear();
   queue(wants);
   return true;
 }

@@ -67,6 +67,8 @@ const STAND_IN = `{
   const WS = window.WebSocket, open = new Set();
   window.WebSocket = class extends WS { constructor(url, ...a) { super(window.__cut ? "ws://127.0.0.1:1/" : url, ...a); open.add(this); } };
   window.cut = (on) => { window.__cut = on; if (on) for (const w of open) w.close(); if (on) open.clear(); return true; };
+  // (how often this tab asked to speak)
+  { const real = LockManager.prototype.request; window.__turns = 0; LockManager.prototype.request = function (name, ...a) { if (name === "sb-notices") window.__turns++; return real.call(this, name, ...a); }; }
   localStorage.getItem("sagebrush-md-editor") ?? localStorage.setItem("sagebrush-md-editor", "0");
 }`;
 const B = await browser();
@@ -212,6 +214,20 @@ try {
       await two.front(false); if (id !== M) H.chats.dismiss(id, q);
       await back(one);
       await upTo((s) => !s.now.length);
+    }
+    // (a tab that has it crashes, which says nothing of that; then the others lose the computer)
+    {
+      const X = await tab(`${origin}/agents/?speed=20`, false); await X.until(ON, 20_000); await sleep(1000);
+      const dead = new Promise((r) => B.handlers.add((m) => { if (m.sessionId === X.sessionId && m.method === "Inspector.targetCrashed") r(true); }));
+      await X.send("Inspector.enable"); void X.send("Page.crash").catch(() => {});
+      const crashed = await Promise.race([dead, sleep(10_000)]);
+      for (const T of tabs) { await T.ev(`cut(true)`); await T.until(`!${ON}`); }
+      const asked = () => Promise.all(tabs.map((T) => T.ev(`window.__turns`))), a = await asked(); await sleep(2000); const b = await asked();
+      ok(crashed && b.every((n, i) => n - a[i] <= 3), "a tab that has the computer crashes, and those left lose it: they don't ask for their turn to speak without end", { crashed, a, b });
+      for (const T of tabs) await back(T);
+      was = (await shown()).loud; [q] = await ask(L, "After the crash?");
+      ok(await upTo((s) => s.now.length === 1 && s.loud === was + 1), "…and connected again, one of them tells", last);
+      H.chats.dismiss(L, q); await upTo((s) => !s.now.length);
     }
   }
 
