@@ -152,6 +152,8 @@ function claim(id: string): Promise<(() => void) | null> {
     navigator.locks.request(`sb-host-kernel:${id}`, { ifAvailable: true }, (l) => (l ? new Promise<void>((free) => ok(() => free())) : void ok(null))).catch(() => ok(() => {}));
   });
 }
+/** Kernel `id` isn't kept for the file at `path` any more. */
+export const forget = (p: HostPlace, path: string, id: string) => edit(keyOf(p.id, path), id, () => null);
 /** A kernel this browser had for the notebook, which may still run there, now this tab's; null: none, or every one is
  *  another tab's. */
 export type Taken = Kernel & { release: () => void };
@@ -229,6 +231,8 @@ const UNKNOWN_METHOD = -32601;
 
 export type HostKernelOptions = {
   place: HostPlace; path: string;
+  /** what it's for, as the person is told ("notebooks") */
+  what?: string;
   /** the kernel this browser had, taken back (takeBack): if it's gone, this ends, saying so; else a new one is started */
   took?: Taken;
   /** the connection's word ("" when there's nothing to say) */
@@ -244,8 +248,8 @@ export type HostKernelOptions = {
   /** nothing is started on the host, or asked of the person, before wake(): the next run's */
   asleep?: boolean;
   /** this host can't run notebooks: why, and what to do. True: the person was asked in a window, and answered (the cell
-   *  waited; it runs in this browser if they said so) */
-  cannot(text: string): Promise<boolean>;
+   *  waited; it runs in this browser if they said so). `old`: it's an older host, which nothing was started on */
+  cannot(text: string, old?: boolean): Promise<boolean>;
   /** notebooks need a program there that the host can install: the person asked, and it's installed if they say yes. True:
    *  it's there now, and what waits runs */
   install(text: string, offer: Offer): Promise<boolean>;
@@ -463,10 +467,11 @@ export class HostKernelWorker {
       return;
     }
     if (!r.error) { this.later(() => void this.start()); return; }
-    if (r.error.code === UNKNOWN_METHOD) { await this.old(); return; }
+    // (not_a_notebook: a host from before it ran other files' code)
+    if (r.error.code === UNKNOWN_METHOD || reason === "not_a_notebook") { await this.old(); return; }
     if (reason === "no_program") {
       const f = (r.error.data as { offer?: { version?: unknown; size?: unknown } }).offer, offer = f && typeof f.version === "string" && typeof f.size === "number" ? { version: f.version, size: f.size } : undefined;
-      if (offer) { if (await this.agreed(`Running notebooks on ${label} needs a small program there.`, offer)) await this.start(); return; }
+      if (offer) { if (await this.agreed(`Running ${this.what} on ${label} needs a small program there.`, offer)) await this.start(); return; }
       await this.refused(r.error.message); return;
     }
     this.fail(r.error.message);
@@ -488,7 +493,7 @@ export class HostKernelWorker {
     // (installed meanwhile, from another page: it's used from now on)
     if (f?.state === "installed" && !this.tried) { this.agreedTo = this.tried = true; await this.next(); return; }
     if (!f || f.state === "installed" || typeof f.version !== "string" || typeof f.size !== "number") { this.fail(t); return; }
-    if (await this.agreed(`The sagebrush program on ${label} can't run notebooks: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) await this.next();
+    if (await this.agreed(`The sagebrush program on ${label} can't run ${this.what}: it's an older one, or another program. The right one goes beside it; yours stays as it is.`, { version: f.version, size: f.size })) await this.next();
   }
   /** Another in the place of the one that ended: what that was sent is for this one. */
   private async next() {
@@ -509,11 +514,12 @@ export class HostKernelWorker {
     return yes;
   }
   /** The host has no notebooks (it's older, or was put back to an older version). */
-  private old() { return this.refused(`${this.o.place.label} runs an older Sagebrush host, which can't run notebooks: update it.`); }
-  private async refused(why: string) {
+  private old() { return this.refused(`${this.o.place.label} runs an older Sagebrush host, which can't run ${this.what}: update it.`, true); }
+  private get what() { return this.o.what ?? "notebooks"; }
+  private async refused(why: string, old = false) {
     if (this.asking) return;
     this.asking = true;
-    const asked = await this.o.cannot(why).catch(() => false);
+    const asked = await this.o.cannot(why, old).catch(() => false);
     this.asking = false;
     if (asked) this.fail("", true, false, "Not run."); else this.fail(why);
   }

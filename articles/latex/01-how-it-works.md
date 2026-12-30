@@ -60,7 +60,8 @@ is fetched only when a `.tex` file is opened.
 
 **SageTeX.** A document's `\sage{…}`, `sageblock` and `sagesilent` items
 run when you press Run: in page order, in one session of Sagebrush's own
-Sage, in the browser. Their results are kept beside the document
+Sage, in the browser, or on the host whose file it is. Their results are
+kept beside the document
 (`FILE.tex.results.json`). A result stays valid as long as its item and
 every item before it are unchanged, so an edit near the end doesn't
 re-run the beginning. Until you run again, a changed item keeps its last

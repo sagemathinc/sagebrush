@@ -26,7 +26,8 @@ document.addEventListener("load", (e) => { const t = e.target as HTMLImageElemen
 import { PAGE_CSS } from "./style";
 import { registerLatexTools, setTarget, clearTarget } from "./agent-tools";
 import { mark } from "./marks";
-import type { sessionOf } from "./run-core.mjs";
+import type { sessionOf, sessionThere } from "./run-core.mjs";
+import type { There } from "./there";
 import { seenOf, checkedResults } from "./results-check.mjs";
 import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
@@ -61,7 +62,7 @@ const loadPresent = () => (presentMod ??= (import(presentTries++ ? `${presentUrl
 // the runner, the opaque-origin sandbox, with no fallback; one per page, kept warm for the next Run and
 // for the next file opened in place; started again on a Run after it failed to start. Each Run's number: a Run is
 // current only while it is the last one asked for, on a page not disposed of)
-let sageSession: ReturnType<typeof sessionOf> | null = null;
+let sageSession: ReturnType<typeof sessionOf> | ReturnType<typeof sessionThere> | null = null;
 // (the interacts this page's Sage session made, by id: the last Run's, live in the preview (interact.ts live), only in
 //  the document that Run was of (liveFid): another document's results, from another session, have ids of their own;
 //  with the interpreter's generation then (run-core), and ended (`over`) when the page leaves the document (the correctness review))
@@ -114,6 +115,7 @@ export const ZOOM = { key: "sagebrush-latex-zoom", min: 50, max: 200, def: 100, 
 const BANNER = "Shown as a web page as you type, not a PDF; part of LaTeX is supported.";
 const DIFFERS = "/articles/latex/02-how-it-differs";
 const NO_SAVE = (why: string) => "This file can't be saved here: " + why + ".";
+const BEHIND = "the preview is behind the source: try again when it has caught up";
 const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 
 // (sandbox: the hosting page's runner and kernel classes, for Run, boot.ts; none, Run says why it can't run)
@@ -121,6 +123,9 @@ type Host = {
   /** in a frame whose address has an id of its own (boot-place.ts): that id, and the document it stands for */
   named?: { at: string; fid: string };
   ws: Workspace; fid: string; back(): void; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
+  /** a document of one of the person's hosts: its code runs there (there.ts), or in `sandbox` if they choose that. Only at
+   *  their own Run: it's code outside the browser's sandbox, with their rights */
+  there?: There | null;
   /** The File menu drawn into `menu` by the notebook page's own one (boot.ts texFileMenu, U0); its key handler returned */
   fileMenu?(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }): (e: KeyboardEvent) => void;
   /** A comment's text drawn into `box` as Markdown with math, by the notebook page's own renderer (boot.ts) */
@@ -444,6 +449,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // Print or save as PDF…, as in the notebook and board; the browser prints the rendered preview only, PRINT_CSS)
   // Run (run-core.mjs): the document's SageTeX code, in page order, in Sage; shown once the preview has SageTeX items
   const runBtn = el("button", "tex-run", "Run"); runBtn.title = "Run the document's SageTeX code (Sage, in this browser): Shift+Enter"; runBtn.hidden = true;
+  // (a host's document: where its code runs, as a notebook says it, and the other place on a click)
+  const there = host.there ?? null, whereBtn = el("button", "tex-where"); whereBtn.hidden = true;
   // Share, at the top right as on the notebook page (William, Nov 12): File ▸ Share… itself, clicked; shown only while
   // that item is (not where sharing isn't, the CLI's page)
   const shareBtn = el("button", "tex-sharebtn");
@@ -456,7 +463,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => shareObs.disconnect());
   // (its dialog hangs under it, as the notebook page's does: index.html's anchorShare, where the page has it)
   shareBtn.onclick = (ev) => { ev.stopPropagation(); (window as any).sagebrushAnchorShare?.(shareBtn, "#sbfolderdlg"); shareItem()?.click(); };
-  head.append(back, home, title, saveState, fileBtn, toggle, runBtn, cmBtn, agentBtn, presentBtn, status, tools, shareBtn);
+  head.append(back, home, title, saveState, fileBtn, toggle, runBtn, ...(there ? [whereBtn] : []), cmBtn, agentBtn, presentBtn, status, tools, shareBtn);
   page.appendChild(fileMenu);
   // (a ?pair= link, or an agent this browser remembers: the pairing module mounted now, to connect or reconnect)
   // (the link taken by the hosting page before this loaded: pair-link.ts's key; or still in the URL)
@@ -749,7 +756,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   });
   life.signal.addEventListener("abort", () => unwatchInputs());
   const E = createEditor({
-    left, right, preview, text: opened.text, large: read.content.length > 2 ** 20, say, images, sage: results, run: !!host.sandbox,
+    left, right, preview, text: opened.text, large: read.content.length > 2 ** 20, say, images, sage: results, run: !!host.sandbox || !!there?.on,
     workerUrl: new URL("sagebrush-latex-worker.js", import.meta.url),
     onImageRefs: (refs, tok) => void resolveImages(refs, tok),
     inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
@@ -870,6 +877,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // open); their states written as the results file beside the .tex, then read and shown as the CLI's are. A second
   // click while it runs stops it.
   let running = false;
+  // (a Run pressed whose code still loads: another press is that same one, and where it runs isn't changed meanwhile)
+  let taken = false;
   // (the Run under way's own Stop: a second click stops that Run, and only it (the correctness review's LATEX-QUEUE-STOP-1): waiting for
   //  another Run in the session, it runs nothing; running, its script is interrupted)
   let runStop: AbortController | null = null;
@@ -877,31 +886,63 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  them, one rule for any set (board): "A", "A and B", "A, B and C")
   const langs = () => { const l = E.lastCheck()?.sage ?? [], m = (x: any) => (/^py/.test(x.mode) ? 1 : /^magma/.test(x.mode) ? 2 : 0); return ["Sage", "Python", "Magma"].filter((_, i) => l.some((x: any) => m(x) === i)); };
   const what = () => (langs().some((x) => x !== "Sage") ? "code item" : "SageTeX item");
-  const runTitle = () => { const L = langs(); return host.app || "Run the document's " + (L.length > 1 ? L.slice(0, -1).join(", ") + " and " + L[L.length - 1] : L[0] ?? "Sage") + " code " + (host.desktop ? "on this computer" : "in this browser") + ": Shift+Enter"; };
-  E.onRendered(() => { const c = E.lastCheck(); if (c) runBtn.hidden = !(Array.isArray(c.sage) && c.sage.length); if (!running) runBtn.title = runTitle(); });
-  const runIdle = () => { running = false; presenting?.running(false); runBtn.textContent = "Run"; runBtn.title = runTitle(); };
-  runBtn.onclick = async () => {
+  const runTitle = () => { const L = langs(); return host.app || "Run the document's " + (L.length > 1 ? L.slice(0, -1).join(", ") + " and " + L[L.length - 1] : L[0] ?? "Sage") + " code " + (there?.on ? `on ${there.label}` : host.desktop ? "on this computer" : "in this browser") + ": Shift+Enter"; };
+  E.onRendered(() => { const c = E.lastCheck(); if (c) runBtn.hidden = !(Array.isArray(c.sage) && c.sage.length); if (!running) runBtn.title = runTitle(); showWhere(); });
+  const showWhere = () => {
+    if (!there) return;
+    whereBtn.hidden = runBtn.hidden; whereBtn.disabled = running || taken;
+    whereBtn.textContent = there.on ? `Runs on ${there.label}` : "Runs in this browser";
+    whereBtn.title = there.on ? `Its code runs on ${there.label}, in its folder there, with that host's files and as you. Click to run it in this browser instead.` : `Its code runs in this browser, with the files beside it that it names. Click to run it on ${there.label}, in its folder there, with that host's files and as you.`;
+  };
+  // (another place from now on: the session here ends, and the widgets of the last Run with it)
+  const runIn = (on: boolean) => { there!.on = on; sageSession?.dispose(); sageSession = null; liveIds.over = 1; liveIds = new Set(); if (!running) runBtn.title = runTitle(); showWhere(); };
+  whereBtn.onclick = () => { if (running || taken || !there) return; there.choose(!there.on); runIn(there.on); say(""); };
+  // (the Run that asked for it: run in this browser once it has ended there. `told`: the connection's own word on the status)
+  let instead: string | null = null, told = "";
+  if (there) {
+    there.tell = {
+      status: (t) => { if (!live() || (!t && status.textContent !== told)) return; if (t || told) { say((told = t)); presenting?.running(running, t); } },
+      say: (t) => { if (live()) { say(t); presenting?.running(running, t); } },
+      here: (why) => { if (!live()) return; if (running) instead = why; else runIn(false); },
+    };
+    life.signal.addEventListener("abort", () => { there.tell = null; sageSession?.dispose(); sageSession = null; });
+    void there.cut().then((cut) => { if (cut && live() && !running && !status.textContent) say("This page was loaded again while the code ran, so that Run was ended: run it again"); });
+  }
+  const runIdle = (note = "") => { running = false; presenting?.running(false, note); runBtn.textContent = "Run"; runBtn.title = runTitle(); showWhere(); };
+  const runOnce = async () => {
     if (running) { runStop?.abort(); say("stopping…"); return; }
+    if (taken) return;
+    // (what's pressed, and where: on a host only that text is run, and only while it's still the text shown (`still`, asked
+    //  up to the moment it's sent))
+    const onHost = !!there?.on, text = src.value, shown = E.lastCheck(), still = () => live() && src.value === text && !!there?.on === onHost;
+    if (onHost && !shown) { say(BEHIND); return; }
     let rc: typeof import("./run-core.mjs");
-    try { rc = await loadRun(); } catch { say("Not run: Run's code couldn't be loaded; press Run again"); return; }
-    // (the test build only: the page test holds Run's code loading here; elsewhere this folds away)
-    if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexRunLoaded?.();
+    taken = true; showWhere();
+    if (onHost) there!.pressed();
+    try {
+      rc = await loadRun();
+      // (the test build only: the page test holds Run's code loading here; elsewhere this folds away)
+      if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexRunLoaded?.();
+    } catch { say("Not run: Run's code couldn't be loaded; press Run again"); return; }
+    finally { taken = false; if (live()) showWhere(); }
     // (the page replaced or closed while Run's code loaded: this Run never starts, so nothing of the old document's
     //  folder is listed or read (the hardening review, #824))
     if (!live() || running) return;
-    if (!host.sandbox) { say(host.app ?? rc.NO_SANDBOX); return; }
-    const session = (sageSession ??= rc.sessionOf(rc.sandboxEngine(host.sandbox, new URL(".", import.meta.url))));
-    const c = E.lastCheck();
-    if (!c) { say("the preview is behind the source: try again when it has caught up"); return; }
+    if (onHost && !still()) { say(rc.CHANGED); return; }
+    if (!onHost && !host.sandbox) { say(host.app ?? rc.NO_SANDBOX); return; }
+    const session: any = (sageSession ??= onHost ? rc.sessionThere(there!) : rc.sessionOf(rc.sandboxEngine(host.sandbox!, new URL(".", import.meta.url))));
+    const c = onHost ? shown : E.lastCheck();
+    if (!c) { say(BEHIND); return; }
     const items = (Array.isArray(c.sage) ? c.sage : []) as any[];
     if (!items.length) { say("No SageTeX, PythonTeX or Magma code to run"); return; }
-    running = true; presenting?.running(true); runBtn.textContent = "Starting Sage…"; runBtn.title = "Stop"; say("");
+    running = true; presenting?.running(true); runBtn.textContent = "Starting Sage…"; runBtn.title = "Stop"; say(""); showWhere();
     const my = ++runGen, run = new AbortController(), stop = () => run.abort(), stopRun = new AbortController();
     // (the last Run's widgets end here, before this one takes the session's turn (the correctness review, the hardening review, #937))
     liveIds.over = 1;
     runStop = stopRun;
     life.signal.addEventListener("abort", stop, { once: true });
     const current = () => live() && my === runGen;
+    let note = ""; // (said on the slide too, the status line behind it)
     try {
       const r = await rc.runAndSave({
         items, ws: host.ws, fid: host.fid, current, signal: run.signal, max: RESULTS_MAX, now: () => performance.now(),
@@ -911,22 +952,37 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         exec: rc.runIn,
         // (the .tex's folder, as it is now, given to the session: its code imports a helper beside the .tex and reads
         //  its data, read-only, as real SageTeX run in the document's folder does; nothing else of the workspace)
-        folder: async (codes: string[]) => { const at = await host.ws.pathOfFile(host.fid); return at.ok ? rc.folderFiles(host.ws, at.path, codes) : { msg: "Not run: this file isn't here any more" }; },
+        // (on a host it runs in the folder itself)
+        ...(onHost ? { there: true, still } : { folder: async (codes: string[]) => { const at = await host.ws.pathOfFile(host.fid); return at.ok ? rc.folderFiles(host.ws, at.path, codes) : { msg: "Not run: this file isn't here any more" }; } }),
         store: session, serial: session.serial, stop: stopRun.signal, interacts: loadInteract,
       });
       if (r.stale || !current()) return;
-      if (r.msg) { say(r.msg); return; }
+      // (its code may have written the document's pictures: each is read again)
+      if (onHost && Object.keys(images).length) { imagesAnew(); request(); }
+      if (r.msg) { if (instead === null) say((note = r.msg)); return; }
       liveIds = r.interactIds; liveFid = host.fid;
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexResultsHold?.();
       await loadResults();
       // (the status counts only the items that ran, "Ran 3 of 5 …", and of those the failed; the chips say why the rest
       //  didn't: refused, stopped, or after a failure (run-core.mjs tally))
       const { ran, failed: bad } = rc.tally(r.states);
+      if (bad) note = `${bad} ${what()}${bad === 1 ? "" : "s"} failed`;
       const cloud = r.remote ? `; ${r.remote} file${r.remote === 1 ? " the code names is" : "s the code names are"} only in the cloud, not given to Sage` : "";
-      say(`Ran ${ran < items.length ? ran + " of " : ""}${items.length} ${what()}${items.length === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (bad ? `; ${bad} failed` : "") + cloud);
+      say(`Ran ${ran < items.length ? ran + " of " : ""}${items.length} ${what()}${items.length === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (onHost ? ` on ${there!.label}` : "") + (bad ? `; ${bad} failed` : "") + cloud);
     } catch (err) {
-      if (current()) say(errorText(err));
-    } finally { life.signal.removeEventListener("abort", stop); if (live()) runIdle(); else running = false; }
+      if (current()) say((note = errorText(err)));
+    } finally { life.signal.removeEventListener("abort", stop); if (live()) runIdle(note); else running = false; }
+  };
+  runBtn.onclick = async () => {
+    await runOnce();
+    if (instead === null || running || !live()) return;
+    // (it can't run there, or the person said to run it here: the same Run, in the browser)
+    const why = instead;
+    instead = null;
+    runIn(false);
+    if (!host.sandbox) { say(`${why || "Not run."} ${(await loadRun()).NO_SANDBOX}`); return; }
+    await runOnce();
+    if (why && live()) say(`${why} So this ran in this browser. ${status.textContent}`);
   };
   // Shift+Enter runs, as Run does (William, Nov 3: "make 'shift+enter' run the code"), in the source and in Present. A
   // Run under way is left alone (the button's second click is its Stop, never the key's). Whether the document has
@@ -936,12 +992,12 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // the text changed before that render, the key does nothing (the correctness review, #874: never a Run of code typed after it)
   const hasCode = (c: any) => Array.isArray(c?.sage) && c.sage.length > 0;
   const runKey = (fromSource: boolean): boolean => {
-    if (running) return true;
-    const c = E.lastCheck();
+    if (running || taken) return true;
+    const c = E.lastCheck(), on = there?.on;
     if (c) { if (!hasCode(c)) return false; runBtn.click(); return true; }
     const text = src.value, a = src.selectionStart, b = src.selectionEnd;
     const off = E.onRendered(() => {
-      if (src.value !== text) { off(); return; }
+      if (src.value !== text || there?.on !== on) { off(); return; }
       const now = E.lastCheck();
       if (!now) return;
       off();
@@ -968,7 +1024,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // pairing whose agent made it, under the grant it was made under, still in force with May run code and Everything.
   // Then this page's own Run, as the person's, if it still shows that revision unedited. Asked again when the pairing
   // says its agent made the revision shown (a build after this page opened it)
-  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && (host.runs || !host.noAgent) ? new BroadcastChannel(MADE_CHANNEL) : null;
+  // (never one of a host's: its code runs only at the person's own Run)
+  const made = typeof BroadcastChannel === "function" && host.sandbox && !there && !host.app && !host.desktop && (host.runs || !host.noAgent) ? new BroadcastChannel(MADE_CHANNEL) : null;
   let askedAt = "", asking: { id: string; rev: number; text: string } | null = null;
   // (an item not run yet, as the check counts them (check.ts): not refused, and not ok, failed or blocked)
   const unrun = () => { const c = E.lastCheck(); return hasCode(c) && c.sage.some((x: any) => !x.err && x.s !== "ok" && x.s !== "error" && x.s !== "blocked"); };
@@ -1014,7 +1071,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   const resolveImages = async (refs: string[], tok: Token) => {
     const dirs = graphicsPathOf(src.value), key = JSON.stringify(dirs);
-    if (key !== gpKey) { gpKey = key; for (const n of Object.keys(images)) delete images[n]; dropImages(); imageBytes = 0; }
+    if (key !== gpKey) { gpKey = key; imagesAnew(); }
     for (const name of refs) if (!Object.hasOwn(images, name)) wanted.add(name);
     if (resolving) return;
     resolving = true;
@@ -1054,6 +1111,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     } finally { resolving = false; }
     if (changed && alive(tok)) request();
   };
+  const imagesAnew = () => { for (const n of Object.keys(images)) delete images[n]; dropImages(); imageBytes = 0; };
   const dropImages = () => { for (const u of blobs) URL.revokeObjectURL(u); blobs.clear(); };
   // (back in this tab, an image not found is looked for again: the file may have been moved or added meanwhile)
   window.addEventListener("focus", () => {

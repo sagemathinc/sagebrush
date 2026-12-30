@@ -11,6 +11,8 @@ import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../wor
 import { toast } from "./dom";
 import { md } from "./render";
 import { askFrame, TEX_READY, filesTree, type Released } from "./files";
+import { hostPlace } from "./host-kernel";
+import { texKernel } from "./tex-kernel";
 import { FILE_VERBS, type FileOp } from "../../latex/place-ws";
 import type { Workspace } from "../../workspace/api";
 import { sha256Hex } from "../../workspace/sha256-hex";
@@ -274,11 +276,15 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     tooLargeOver(box, loc, o.path, null);
     frame.contentWindow?.location.reload();
   };
+  // (a host's: its code runs there. What it wrote beside the document, a picture say, is looked at again)
+  const onHost = ws ? null : hostPlace(loc);
+  const kernel = onHost && texKernel({ place: onHost, path: o.path, shown: () => alive && !!box.offsetParent, ran: () => { askAgain(); changed(folder); }, pressed: () => o.edited?.(), tell: (m) => frame.contentWindow?.postMessage({ ...m, t: "place-code", fid }, location.origin) });
   const ops: Record<string, (d: any) => Promise<unknown>> = {
+    cut: async () => kernel?.cut() ?? false,
     // (`doc`: the same each time the file of this name is opened, for this account: what was typed and not saved is found again
     //  by it, also when the sync has meanwhile kept both versions, and the file of this name is the other one. The frame's own
     //  fid is another each time: it may have been loaded before the file was chosen)
-    hello: async () => (await found, own && ((frame.contentWindow as any).__sbOthersWhy = () => ws!.othersWhy), { path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], ...(own ? { file: own } : {}), doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
+    hello: async () => (await found, own && ((frame.contentWindow as any).__sbOthersWhy = () => ws!.othersWhy), { path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], ...(own ? { file: own } : {}), ...(kernel ? { runs: kernel.hello() } : {}), doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       const r = await readOf(d.path);
@@ -328,6 +334,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   };
   const onMessage = (e: MessageEvent) => {
     const d = e.data;
+    if (alive && e.source === frame.contentWindow && e.origin === location.origin && d?.t === "place-code" && d.fid === fid) return kernel?.got(d);
     if (!alive || e.source !== frame.contentWindow || e.origin !== location.origin || d?.t !== "place" || d.fid !== fid || !Object.hasOwn(ops, d.op)) return;
     answer(d);
   };
@@ -371,7 +378,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   });
   const unwatch = loc.onChange(() => { if (own) return; askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
   const mayClose = () => askFrame(frame, TEX_READY);
-  const dispose = async () => { alive = false; goings.delete(goes); removeEventListener("message", onMessage); unwatch(); unwatchOps?.(); frame.remove(); };
+  const dispose = async () => { alive = false; kernel?.dispose(); goings.delete(goes); removeEventListener("message", onMessage); unwatch(); unwatchOps?.(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",

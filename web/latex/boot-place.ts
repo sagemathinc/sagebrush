@@ -6,6 +6,7 @@ import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import type { DraftStore } from "./autosave";
+import { placeThere } from "./there";
 import { frameBridge, pageWorkspace, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
 
 // (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
@@ -70,7 +71,7 @@ const draftsAlsoOf = (s: DraftStore, was: string): DraftStore => ({
 
 /** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as
  * /?tex=, embedded, with its File menu (Print or save as PDF, the .tex downloaded, its address, and the place's own). */
-export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | { load(): Promise<unknown> } | null) {
+export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | { load(): Promise<unknown> } | null, kernel?: () => Promise<unknown>) {
   const bridge = frameBridge(parent, fid);
   // (the editor fetched while the page around says which file)
   const page = import(PAGE);
@@ -79,12 +80,14 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
   // (the document's own id: the editor's drafts are found by it. `fid` is this frame's, for its messages)
   const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
+  // (a host's: its code runs there, whatever this browser can run)
+  const there = info.runs && kernel ? placeThere(bridge, info.runs, kernel) : null;
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
   // (a file of this browser's own: by its id there, wherever it is; drafts kept when it was known by its name (`doc`) are
   //  looked for too)
   const at = info.file, own = at && { ws: pageWorkspace(bridge), fid: at, named: { at: fid, fid: at }, runs: true, drafts: (s: DraftStore) => draftsAlsoOf(s, doc) };
-  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
+  await (await page).mount(root, { ws, fid: doc, named: { at: fid, fid: doc }, back: () => {}, sandbox, there, site: siteHref(""), embed: true, embedMenu: true, pane: inPane(own ? undefined : "Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, ...own, markdown: commentMarkdown,
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */

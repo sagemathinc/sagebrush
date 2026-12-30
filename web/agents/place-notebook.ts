@@ -19,12 +19,12 @@ import { type DownloadFile, wholeNotebook } from "./notebook-whole";
 import { mergeNotebookText } from "./notebook-merge";
 import { withCellIds } from "../notebook/nbformat.js";
 import { analyzer, reactiveHere } from "./nb-analyzer";
+import { askInMiddle, type Asked, type Going } from "./page/ask-in-middle";
 import { HostKernelWorker, installProgram, ranMark, runsHere, sameSent, sameText, setRunsHere, stopsThere, stopThere, takeBack, textMark, type HostPlace, type Run, type Taken } from "./page/host-kernel";
 
 const SITE = new URL("../", import.meta.url);
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const NOT_TEXT = "not a text file"; // (LocationDoc's word for it)
-let asks = 0;
 type Released = { ok: true } | { ok: false; why: string };
 
 export type PlaceNotebook = {
@@ -248,33 +248,11 @@ export function mountPlaceNotebook(o: {
   };
   /** Something the person has to say yes to before the cell they ran can run, asked in the middle of the screen while the
    *  cell waits. `go`: what yes does, told how far it is (0 to 1); true once it's done. */
-  let ask: HTMLDialogElement | null = null;
-  function askFirst(title: string, text: string, yes: string, go: ((far: (part: number) => void, going: () => boolean) => Promise<void>) | null): Promise<boolean> {
+  let ask: Asked | null = null;
+  function askFirst(title: string, text: string, yes: string, go: Going | null): Promise<boolean> {
     ask?.close();
-    const d = (ask = el("dialog", "nb-ask")), h = el("h3", "", title), p = el("p", "", text), bar = document.createElement("progress"), row = el("div", "row");
-    h.id = `nb-ask-${++asks}`; d.setAttribute("aria-labelledby", h.id);
-    bar.max = 1; bar.style.visibility = "hidden"; bar.setAttribute("aria-label", title);
-    const button = (label: string, cls: string, run: () => void) => { const b = Object.assign(el("button", cls, label), { type: "button", onclick: run }); row.append(b); return b; };
-    d.append(h, p, ...(go ? [bar] : []), row);
-    document.body.append(d);
-    return new Promise((settle) => {
-      let done = false;
-      const over = (v: boolean) => { if (done) return; done = true; settle(v); d.close(); };
-      d.addEventListener("close", () => { over(false); d.remove(); if (ask === d) ask = null; }, { once: true });
-      button("Cancel", "", () => over(false));
-      const here = button("Run in this browser", "", () => { over(false); runHere(); });
-      const main = go && button(yes, "primary", () => {
-        main!.disabled = here.disabled = true;
-        bar.value = 0; bar.style.visibility = "visible"; p.textContent = "Installing…";
-        go((part) => { bar.value = part; }, () => !done).then(() => over(true), (e) => {
-          if (done) return;
-          bar.style.visibility = "hidden"; p.textContent = `It wasn't installed: ${String((e as Error)?.message ?? e).slice(0, 300)}`;
-          main!.textContent = "Try again"; main!.disabled = here.disabled = false; main!.focus();
-        });
-      });
-      d.showModal();
-      (main ?? here).focus();
-    });
+    const a = (ask = askInMiddle({ title, text, yes, go, here: runHere }));
+    return a.answer.finally(() => { if (ask === a) ask = null; });
   }
   /** what the host's kernel said last that's still on the warning line */
   let kernelSays = "";

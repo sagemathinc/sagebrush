@@ -12,7 +12,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { seenOf, driver, runnable, parseOutput, statesOf, BLOCKED, tally, resultsText, msgOf, MARK, RUN_LIMITS, RESULTS_FORMAT, runAndSave, sessionOf, sandboxEngine, SANDBOX_FAILED, folderFiles, runIn, DEPS_MARK, parseDeps, depsWith, wsReader, checkedResults } from "./run-core.mjs";
+import { seenOf, driver, runnable, parseOutput, statesOf, BLOCKED, tally, resultsText, msgOf, MARK, RUN_LIMITS, RESULTS_FORMAT, runAndSave, sessionOf, sandboxEngine, SANDBOX_FAILED, folderFiles, runIn, DEPS_MARK, parseDeps, depsWith, wsReader, checkedResults, depsThere, sessionThere, unbroken } from "./run-core.mjs";
 import { Engine, installPythontex } from "./engine/pipeline.mjs";
 import { setKatex, installTables, installLengths } from "./engine/render.mjs";
 installTables(await import("./engine/tables.mjs"));
@@ -1082,6 +1082,58 @@ const shown = (ws) => { const f = ws.files.get(RP); return f ? JSON.parse(f.text
   const tr = await folderFiles({ list: async () => [{ path: "/Z/doc.tex", kind: "file", size: 1 }, { path: "/Z/helper.py", kind: "file", size: 1, trashed: true }],
     readUpTo: async () => ({ content: new Uint8Array(1) }) }, "/Z/doc.tex", ["import helper"]);
   check("Z9: a helper.py in the Trash isn't given to the session, even named", JSON.stringify(tr.files?.map(([p]) => p)) === JSON.stringify(["/Z/doc.tex"]), tr);
+}
+
+// ---- a document's code on its host (sessionThere): nothing is given to it, no folder is read, its results are numbered
+{
+  const h = "a".repeat(64), D = (l) => DEPS_MARK + JSON.stringify(l) + "\n", R = (o) => MARK + JSON.stringify(o) + "\n";
+  check("there: the modules come with their hashes; one written since the Run began, a result without its line, or a path outside the folder: incomplete",
+    JSON.stringify(depsThere(D([["h.py", h]]) + R({ i: 0 }))) === JSON.stringify([["h.py", h]]) && [D([["h.py", null]]) + R({ i: 0 }), R({ i: 0 }), D([["../h.py", h]]) + R({ i: 0 })].every((o) => depsThere(o) === "incomplete"), null);
+  const h2 = "b".repeat(64), many = Array.from({ length: 5000 }, (_, i) => ["m" + i + ".py", h]);
+  check("there: each result's own list counts, not the last alone: a module that's gone later is kept, one not known earlier or known by two hashes makes it incomplete",
+    JSON.stringify(depsThere(D([["a.py", h]]) + R({ i: 0 }) + D([["b.py", h2]]) + R({ i: 1 }))) === JSON.stringify([["a.py", h], ["b.py", h2]]) &&
+    [D([["a.py", null]]) + R({ i: 0 }) + D([]) + R({ i: 1 }), D([["a.py", h]]) + R({ i: 0 }) + D([["a.py", h2]]) + R({ i: 1 }), D(many) + R({ i: 0 }), D([["a.py", h]]) + R({ i: 0 }) + R({ i: 1 })].every((o) => depsThere(o) === "incomplete"), null);
+  check("there: results are taken up to the first that didn't arrive", unbroken([{ i: 0 }, { i: 1 }, { i: 3 }]).length === 2 && unbroken([{ i: 1 }]).length === 0 && unbroken([{ i: 0 }, { s: "error" }]).length === 1, null);
+  const posts = [], workers = [];
+  class K {
+    constructor(o) { this.o = o; this.pending = new Map(); this.nextId = 1; this.generation = 0; }
+    start() { this.generation++; this.worker = this.o.createWorker(); workers.push(this.worker); }
+    restart(m) { const p = [...this.pending.values()]; this.pending.clear(); for (const x of p) x.stopped(m); this.start(); }
+    close() { this.closed = true; }
+    execute(code, _o, cb) { const id = this.nextId++; this.pending.set(id, cb); this.worker.postMessage({ id, code }); }
+    end(o) { for (const [id, cb] of this.pending) { this.pending.delete(id); cb.done(0, o); } }
+  }
+  const s = sessionThere({ module: async () => ({ WorkerKernel: K }), worker: () => ({ postMessage: (m) => posts.push(m), interrupt: (n) => posts.push({ stop: n }), terminate() {} }) });
+  let wrote = null, looked = 0;
+  const ws = { pathOfFile: async () => ({ ok: true, path: "/Q/doc.tex" }), stat: async () => undefined, list: async () => (looked++, []), readUpTo: async () => { looked++; throw new Error("read"); }, createByPerson: async (p, o) => { wrote = [p, JSON.parse(new TextDecoder().decode(o.content))]; } };
+  const items = ["a", "b", "c"].map((code) => ({ key: code, mode: "sage", code }));
+  const run = async (say, stop) => {
+    wrote = null; posts.length = 0;
+    const p = runAndSave({ items, ws, fid: "f", current: () => true, max: 1 << 20, now: () => 0, session: s, serial: s.serial, exec: runIn, there: true, stop });
+    for (let i = 0; i < 50 && !posts.length; i++) await new Promise((r) => setTimeout(r, 5));
+    await say(s.kernel);
+    return p;
+  };
+  const all = (k, l) => { for (const cb of k.pending.values()) cb.out(l.map((i) => D([]) + R({ s: "ok", latex: "v" + i, i })).join("")); };
+  const r1 = await run((k) => { all(k, [0, 1, 2]); k.end({}); });
+  check("there: a Run gives the interpreter its script and nothing else, and reads no file of the folder", r1.ok && posts.length === 1 && posts[0].code !== undefined && looked === 0 && wrote[0] === "/Q/doc.tex.results.json" && wrote[1].items.map((x) => x.latex).join() === "v0,v1,v2", { posts: posts.length, looked, wrote });
+  const r2 = await run((k) => { all(k, [0, 2]); k.end({}); });
+  check("there: a result that didn't arrive is said, and the next isn't put in its place", r2.ok && r2.states[0].latex === "v0" && r2.states[1].s === "error" && /didn't arrive/.test(r2.states[1].msg) && r2.states[2].s === "error", r2.states);
+  const r3 = await run((k) => k.restart("\nNot run.\n"));
+  check("there: a Run the person said no to, or that never began: said, nothing written", r3.msg === "Not run." && wrote === null, { r3, wrote });
+  {
+    wrote = null; posts.length = 0;
+    const p = await runAndSave({ items, ws, fid: "f", current: () => true, max: 1 << 20, now: () => 0, session: s, serial: s.serial, exec: runIn, there: true, still: () => false });
+    check("there: the text shown isn't what was pressed any more: nothing is sent, and it's said", /^Not run: the document changed/.test(p.msg) && posts.length === 0 && wrote === null, { p, posts });
+  }
+  const st = new AbortController();
+  const r4 = await run((k) => { st.abort(); k.end({ interrupted: true }); }, st.signal);
+  check("there: Stop is the worker's, once, for the runs sent; no restart is timed here", r4.ok && posts.filter((p) => p.stop !== undefined).length === 1 && workers.length === 2, { posts: posts.map((p) => Object.keys(p)), workers: workers.length });
+  const k = s.kernel, w = k.worker;
+  const r5 = await run(() => w.onended("Stopped before it ran"));
+  check("there: ended there before it ran: said, and another waits for the next Run", r5.msg === "Stopped before it ran" && k.worker !== w && wrote === null, r5);
+  s.dispose();
+  check("there: disposed, it's closed, and gives no kernel again", k.closed && (await s().then(() => false, () => true)), null);
 }
 
 const bad = results.filter(([, ok]) => !ok);

@@ -28,6 +28,11 @@ export type PlaceBridge = {
   /** a verb of this browser's own files' workspace, and what changes there (pageWorkspace) */
   files(verb: string, args: unknown[]): Promise<any>;
   onOps(f: (ops: FileOp[]) => void): () => void;
+  /** the document's code on its host (there.ts): a message to its kernel, what it says, and whether a Run was cut off as
+   *  the page was loaded again */
+  code(d: Record<string, unknown>): void;
+  onCode(f: (d: any) => void): void;
+  cut(): Promise<boolean>;
 };
 export type PlaceInfo = {
   path: string; address: string; place: string; label: string;
@@ -37,6 +42,9 @@ export type PlaceInfo = {
   doc?: string;
   /** a file of this browser's own: its id in the workspace there, which is asked for it by that id (pageWorkspace) */
   file?: string;
+  /** a file of one of the person's hosts: that host's name, and whether they chose to run its code in this browser;
+   *  `load`: this page's mark, on each message about it (there.ts) */
+  runs?: { label: string; here: boolean; load: string };
 };
 /** What a change did, of an operation of the workspace's (api.ts Op), as much as the editor asks */
 export type FileOp = { path: string; to?: string; fid?: string; by?: string; origin?: string };
@@ -184,12 +192,14 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
   let seq = 0;
   const waiting = new Map<number, (v: any) => void>();
   const changes = new Set<(p: string) => void>(), watching = new Set<(ops: FileOp[]) => void>();
+  let code: (d: any) => void = () => {};
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== target || e.origin !== location.origin) return;
     const d = e.data;
     if (d?.t === "place-reply" && d.fid === fid && waiting.has(d.id)) { const f = waiting.get(d.id)!; waiting.delete(d.id); f(d); }
     else if (d?.t === "place-changed" && d.fid === fid && typeof d.path === "string") for (const f of changes) f(d.path);
     else if (d?.t === "place-ops" && d.fid === fid && Array.isArray(d.ops)) for (const f of watching) f(d.ops);
+    else if (d?.t === "place-code" && d.fid === fid) code(d);
   });
   const ask = (op: string, args: Record<string, unknown> = {}): Promise<any> => new Promise((ok, no) => {
     const id = ++seq;
@@ -206,5 +216,8 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
     onChange: (f) => { changes.add(f); return () => changes.delete(f); },
     files: (verb, args) => ask("files", { verb, args }),
     onOps: (f) => { watching.add(f); return () => watching.delete(f); },
+    code: (d) => target.postMessage({ ...d, t: "place-code", fid }, location.origin),
+    onCode: (f) => { code = f; },
+    cut: async () => (await ask("cut").catch(() => false)) === true,
   };
 }
