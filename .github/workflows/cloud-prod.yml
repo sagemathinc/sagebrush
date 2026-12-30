@@ -207,8 +207,27 @@ jobs:
             LOG="$RUNNER_TEMP/deploy-${w%%:*}.log"
             rc=0; (cd "$dir" && npx cf deploy --prebuilt --message "$PROD_MESSAGE") > "$LOG" 2>&1 || rc=$?
             node web/cloud/deploy/scan-log.mjs "$LOG"
-            tail -20 "$LOG"
-            [ "$rc" = 0 ] || exit "$rc"
+            if [ "$rc" = 0 ]; then tail -20 "$LOG"; continue; fi
+            # a refused deploy (settings changed in Cloudflare's dashboard since the last one): what differs.  No line of cf's is
+            # copied: each is rebuilt from the words below and the names that stand in this Worker's public cloudflare.config.ts;
+            # whatever else a line holds, a value above all, is only said to be there.  (Written here and not as a file of
+            # web/cloud/deploy: this job has the promoted commit's files, which can be older than this workflow.)
+            node - "$LOG" "$dir/cloudflare.config.ts" <<'NAMES'
+          const { readFileSync } = require("node:fs"), [log, config] = process.argv.slice(2).map((f) => readFileSync(f, "utf8"));
+          const ours = new Set(config.match(/[\w.-]+/g)), kinds = new Set("ai analytics_engine assets browser d1 durable_object_namespace images inherit json kv_namespace plain_text queue r2_bucket ratelimit secret_key secret_text send_email service version_metadata workflow".split(" "));
+          const fields = new Set("analytics_engine_datasets assets binding bindings bucket_name class_name compatibility_date compatibility_flags consumers crons d1_databases database_id database_name durable_objects kv_namespaces limits main migrations name observability placement producers queue queues r2_buckets ratelimits routes secrets services tail_consumers triggers type vars workers_dev workflows".split(" "));
+          const said = [[/Uploading the Worker will override/, "cf: uploading would override the remote settings"], [/Aborting the upload/, "cf: the upload is refused because of conflicts"], [/Deploy complete/, "cf: end of the deploy"]];
+          for (const line of log.split("\n").slice(0, 3000)) {
+            const [, sign, text] = /^[\s│]*([+-]?)\s*(.*?)\s*$/.exec(line), at = /^"?([\w.-]+)"?\s*:\s*(.*?),?$/.exec(text), mark = `${sign || " "} `;
+            if (!text) continue;
+            if (/^[[\]{}],?$/.test(text)) { console.log(mark + text[0]); continue; }
+            if (!at) { console.log(mark + (said.find(([rx]) => rx.test(text))?.[1] ?? "(a line without a field)")); continue; }
+            const key = fields.has(at[1]) || ours.has(at[1]) ? at[1] : "(a name not in our settings)", value = at[2].replace(/^"(.*)"$/, "$1");
+            const known = at[1] === "type" ? kinds.has(value) : /^(name|binding|database_name|bucket_name|class_name)$/.test(at[1]) && ours.has(value);
+            console.log(`${mark}${key}: ${/^[[{]$/.test(value) || known ? value : "(a value)"}`);
+          }
+          NAMES
+            exit "$rc"
           done
       - name: PROD serves the artifact's n and exactly its stamp
         run: |
