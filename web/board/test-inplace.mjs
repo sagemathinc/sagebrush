@@ -4,7 +4,8 @@
 // parts fields at its place and size, the caret where it was clicked; a
 // small toolbar floats over it (run, { }, + image, + code, + detail,
 // + link, color, delete); leaving (a click outside, Esc) keeps what was
-// written, as one undo step; a part left empty is taken off.  Serve web/dist
+// written, as one undo step (in a note just added, one for each part, and
+// each pause in the typing); a part left empty is taken off.  Serve web/dist
 // first (python3 web/serve.py 8765), then
 //   node web/board/test-inplace.mjs
 import { spawn } from "node:child_process";
@@ -366,6 +367,33 @@ try {
   check(await until(`(() => { const e = [...document.querySelectorAll('.board-empty')].at(-1); return !!e && getComputedStyle(e).visibility === 'visible' && /Empty note/.test(e.textContent); })()`, 3000), "...and in Edit it says it is an empty note");
   await undoKey();
   check(!(await node(emptyId)) && (await node("g")).title.endsWith(" two"), "...one undo takes it back, not the edit before it");
+  // a new note, a title and then its text typed in it: undo takes back the last of the typing, not the note
+  await ev("document.querySelector('.board-toolbar [data-tool=note]').click(), 1");
+  check(await until("document.activeElement === document.querySelector('.board-editing .be-title')", 3000), "Note: a new note, for its undo");
+  const uid = await ev("window.board.editing"), said = async () => { const x = await node(uid); return x ? [x.title ?? "", x.text ?? ""].join("|") : null; };
+  await type("Plan");
+  await ev("(() => { const e = document.querySelector('.board-editing'); (e.querySelector('.mb-block') ?? e.querySelector('.mb-edit textarea'))?.click(); e.querySelector('.mb-edit textarea')?.focus(); return 1; })()");
+  await type("first");
+  await sleep(1500); // (a pause)
+  await type(" second");
+  await outside();
+  check((await said()) === "Plan|first second", "a new note with a title and a text: " + await said());
+  const back = [];
+  for (let i = 0; i < 3; i++) { await undoKey(); back.push(await said()); }
+  check(JSON.stringify(back) === JSON.stringify(["Plan|first", "Plan|", null]), "undo takes back what came after the pause, then the text, then the note: " + JSON.stringify(back));
+  check((await node("g")).title.endsWith(" two"), "...and not the edit before it");
+  // the same words again, and none, after a pause each: a step each
+  await ev("document.querySelector('.board-toolbar [data-tool=note]').click(), 1");
+  check(await until("document.activeElement === document.querySelector('.board-editing .be-title')", 3000), "Note: another new note, for its undo");
+  const vid = await ev("window.board.editing"), titled = async () => { const x = await node(vid); return x ? x.title ?? "" : null; };
+  for (const t of ["A", "AB", "A", "", "A"]) {
+    await ev(`(() => { const e = document.querySelector('.board-editing .be-title'); e.value = ${JSON.stringify(t)}; e.dispatchEvent(new Event("input", { bubbles: true })); return 1; })()`);
+    await sleep(1300);
+  }
+  await outside();
+  const steps = [await titled()];
+  for (let i = 0; i < 5; i++) { await undoKey(); steps.push(await titled()); }
+  check(JSON.stringify(steps) === JSON.stringify(["A", "", "A", "AB", "A", null]), "undo goes back through each, the same title again and none too: " + JSON.stringify(steps));
   // a new note, dragged by its frame while it is written, then written in (William's I5)
   await ev("document.querySelector('.board-toolbar [data-tool=note]').click(), 1");
   check(await until("!!window.board.editing && document.activeElement === document.querySelector('.board-editing .be-title')", 3000), "Note: a new note being written");

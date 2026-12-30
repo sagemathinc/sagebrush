@@ -10,7 +10,10 @@
 // A small toolbar floats above it (on a phone, above the keyboard): run,
 // { } (hide the code), + image, + code, + detail, + link, color, delete.
 // There is no Cancel: leaving (a click outside, Esc) keeps what was written,
-// and a whole visit is one undo step.  A part left empty is taken off.
+// and a whole visit is one undo step; but in a note just added, Undo takes
+// back the last of the typing, not the note with all of it: what was typed
+// after a pause, or in another part, is a step of its own.  A part left empty
+// is taken off.
 
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
@@ -24,6 +27,8 @@ import { mdWanted } from "../mdedit/option";
 import { TEXT_FIELDS } from "./merge";
 import { typedOver } from "./take";
 import { FIELDS, fieldsOf, hasTyped, joined, typedInto, typedNote, type TypedNote } from "./note-kept";
+
+const PAUSE_MS = 1000, PAUSES = 100; // (a pause in the typing, and the most of them kept as undo steps)
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
@@ -56,8 +61,9 @@ export interface InPlaceHost {
   doc(): BoardDoc | null;
   /** the item's node, in the page shown of a document */
   node(d: BoardDoc, id: string): DocNote | DocGroup | null;
-  /** apply a change (one undo step; with `merge`, one step with the one before): whether an undo step now holds it (null: nothing changed) */
-  commit(f: (d: BoardDoc) => void, merge: boolean): Promise<boolean | null>;
+  /** apply a change (one undo step; with `merge`, one step with the one before; and one more for each of `between`, the
+   *  change as it was on the way): whether an undo step now holds it (null: nothing changed) */
+  commit(f: (d: BoardDoc) => void, merge: boolean, between?: ((d: BoardDoc) => void)[]): Promise<boolean | null>;
   remove(d: BoardDoc, id: string): void;
   /** run a code item (as its code is in the document) */
   run(id: string): void;
@@ -136,6 +142,8 @@ export class InPlace {
   private apart = new Map<string, { was: unknown; other: unknown }>();
   deleted = false; // retained for typing after a deletion elsewhere
   private stepped = false; // whether this visit has an undo step (what it keeps next joins it)
+  private paused: (TypedNote | null)[] = []; // (what was typed since it was last kept, at each pause, null for nothing: an undo step each)
+  private quiet = 0;
   private ended = false;
   private ending: Promise<void> | null = null;
   private off: (() => void)[] = [];
@@ -915,7 +923,8 @@ export class InPlace {
     on(this.el, "paste", (e: ClipboardEvent) => this.paste(e), true);
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
-    on(this.el, "input", () => { this.fit(); this.place(); });
+    on(this.el, "input", () => { this.fit(); this.place(); clearTimeout(this.quiet); this.quiet = window.setTimeout(() => this.pause(), PAUSE_MS); });
+    on(this.el, "focusin", () => this.pause());
     // (the new editor puts its caret just after it has the focus)
     on(this.el, "focusin", (e: FocusEvent) => { if ((e.target as Element).closest(".me")) requestAnimationFrame(() => this.reveal()); else this.reveal(); });
     for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => { this.composing = t === "compositionstart"; if (!this.composing) setTimeout(() => this.takeOver(), 0); });
@@ -1051,7 +1060,16 @@ export class InPlace {
   // (code left empty: no code)
   private codeNow() { return this.hasCode ? this.code!.value.replace(/\s+$/, "") : ""; }
 
-  /** Keep what is written: the visit's undo step, or part of it. */
+  /** A pause in the typing of a new note, or another part of it gone to. */
+  private pause() {
+    if (!this.fresh || this.ended || this.composing) return;
+    const t = this.draft();
+    if (JSON.stringify(t?.now) === JSON.stringify(this.paused.at(-1)?.now)) return;
+    this.paused.push(t);
+    if (this.paused.length > PAUSES) this.paused.shift();
+  }
+
+  /** Keep what is written: the visit's undo steps, or part of them. */
   private async save() {
     // (what is typed, kept as it is now till the document is: it may be typed on in meanwhile)
     const t = this.draft(), key = {};
@@ -1059,7 +1077,12 @@ export class InPlace {
     const r = await this.host.commit((d) => {
       const n = this.host.node(d, this.id);
       if (n) { this.apply(d, n); this.known(n); }
-    }, this.fresh || this.stepped);
+    }, this.fresh || this.stepped, this.paused.splice(0).map((p) => (d) => {
+      const n = this.host.node(d, this.id) as any;
+      if (n && p) typedInto(n, p);
+      // (a part left empty is taken off, as in the note once it's left: else an undo that changes nothing seen)
+      if (n) for (const k of FIELDS) if (k !== "code" && !n[k]) delete n[k];
+    }));
     const at = this.host.doc();
     if (t && at && (r !== null || hasTyped(at, t))) this.host.typedGiven(key);
     if (r !== null) this.stepped = r;
@@ -1104,6 +1127,7 @@ export class InPlace {
   private close() {
     if (!(this.text instanceof BlockEditor)) { this.text.settle(); this.text.el.inert = true; } // (what an input method has goes in; no more is taken)
     this.ended = true;
+    clearTimeout(this.quiet);
     this.host.keepTyped(this, null);
     for (const f of this.off) f();
     this.off = [];

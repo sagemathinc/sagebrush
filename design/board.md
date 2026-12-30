@@ -572,7 +572,9 @@ renderer stays imperative.
 - **Undo is in the default toolbar.**
 - **The top bar keeps to one line.**
 
-Finishing a new note is one undo step with adding it, and a new note left
+Finishing a new note is one undo step with adding it, and one more for each
+part gone to and each pause in the typing (Undo takes back the last of what was
+typed, not the note), and a new note left
 empty leaves no step. web/board/test-mobile.mjs (15 checks) runs an iPhone
 viewport with touch events and a keyboard simulated by shrinking the
 viewport, and is in CI.
@@ -682,7 +684,7 @@ note) edits an item where it is (web/board/inplace.ts):
   run and `{ }` only for code. Color is eight light tints and none, in the
   `color` field. A picture being edited has ✕ to take it off.
 - **No Cancel.** A click outside, or Esc, leaves, keeping what was
-  written; undo takes it back. A whole visit is one undo step: its runs
+  written; undo takes it back. A whole visit is one undo step (a new note's: above): its runs
   (Shift+Enter keeps the change, runs it, and stays), its toolbar's changes
   and what is kept on leaving. A part left empty is taken off; a new note
   left empty is not kept, and leaves no undo step.

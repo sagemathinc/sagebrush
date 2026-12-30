@@ -270,8 +270,8 @@ export class Editor {
    * its own grants); "inplace", what was typed in Edit, kept as Edit ends; "answer", a reader's answer to a question
    * and its checked attempt (answering is not editing the board's design). `by`: whose change it is, for the approval of
    * the board's code (capability.ts): the person's, or "elsewhere" (an agent's edit, a file opened as the board), whose
-   * result is never approved by being made. */
-  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person"): Promise<boolean | null> {
+   * result is never approved by being made. `between`: the change as it was on the way, a step to undo to each. */
+  async commit(f: (d: BoardDoc) => void, merge = false, record = true, outside?: "page" | "inplace" | "answer", by: EditSource = "person", between: ((d: BoardDoc) => void)[] = []): Promise<boolean | null> {
     if (this.leaving) return null;
     if (!this.on && !outside) return null;
     const cur = this.doc();
@@ -297,7 +297,19 @@ export class Editor {
     }
     // (merged back to where it started: no step at all)
     else if (this.undos.at(-1)!.doc === after) { this.undos.pop(); stepped = false; }
-    if (this.undos.length > 200) this.undos.shift();
+    if (stepped) {
+      // (one that says the same as the one before it, or the last as the document now, is no step; the same again later is)
+      const steps: string[] = [];
+      for (const b of between) {
+        const on = JSON.parse(before) as BoardDoc;
+        b(on);
+        const doc = JSON.stringify(on);
+        if (doc !== (steps.at(-1) ?? before)) steps.push(doc);
+      }
+      if (steps.at(-1) === after) steps.pop();
+      for (const doc of steps) this.undos.push({ doc, at: this.outsideNow });
+    }
+    while (this.undos.length > 200) this.undos.shift();
     this.redos = [];
     await this.change(d, by);
     this.selectEdge(this.edgeSel);
@@ -1365,7 +1377,7 @@ export class Editor {
   /**
    * Write an item where it is (inplace.ts): its parts become fields in its
    * own element, with a small toolbar over it.  Leaving keeps what was
-   * written, as one undo step (with `fresh`, one with adding it).
+   * written, as one undo step (with `fresh`, one with adding it, and one more for each pause in the typing).
    */
   open(id: string, fresh = false, at?: { x: number; y: number }, left?: TypedNote) {
     // (a sticker: its picker)
@@ -1403,7 +1415,7 @@ export class Editor {
       board: this.board,
       doc: () => this.doc(),
       node: (d, id) => (find(this.pg(d), id)?.node as DocNote | DocGroup | undefined) ?? null,
-      commit: (f, merge) => this.commit(f, merge, true, "inplace"),
+      commit: (f, merge, between) => this.commit(f, merge, true, "inplace", "person", between),
       remove: (d, id) => remove(this.pg(d), id),
       run: (id) => this.onRun?.(id),
       highlight: (id) => this.highlight?.(id) ?? null,
