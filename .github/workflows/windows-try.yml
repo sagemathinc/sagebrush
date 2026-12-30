@@ -91,7 +91,7 @@ jobs:
   start:
     needs: program
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
