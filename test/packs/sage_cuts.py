@@ -1,11 +1,10 @@
 # Sage mode: on which side of a cut lambert_w, dilog, polylog, exp_integral_e1 and log_gamma are, at 53 and at 100 bits, and
 # hurwitz_zeta's zeros.  Up to "Sagebrush only" sage_cuts.expected is what Sage 10.10 prints for this file.
-try:
-    from sage.all import CC, RR, SR, ComplexField, I, RealField, dilog, exp_integral_e1, hurwitz_zeta, lambert_w, log_gamma, parent, polylog
-    OURS = False
-except ImportError:
-    from sage_all import CC, RR, SR, ComplexField, I, RealField, dilog, exp_integral_e1, hurwitz_zeta, lambert_w, log_gamma, parent, polylog
-    OURS = True
+import sys
+from sage.all import CC, RR, SR, ComplexField, I, RealField, dilog, exp_integral_e1, hurwitz_zeta, lambert_w, log_gamma, parent, polylog
+
+# Both Sagebrush's Python and Sage modes provide sage.all.
+OURS = sys.implementation.name == "pyjs"
 
 C, R = ComplexField(100), RealField(100)
 half, tiny = SR(1) / 2, I * SR(10) ** -400
@@ -67,7 +66,7 @@ lambert_w(1, ComplexField(30)(1, 1))
 parent(lambert_w(1, C(1, 1)))
 lambert_w(1, R(2))
 lambert_w(-1, R(-1) / 8)""")
-show("\n".join("hurwitz_zeta(%d, RR(%s))" % (s, a) for s, a in ((-2, 0.5), (-4, 0.5), (-6, 0.5), (-8, 0.5), (-10, 0.5), (-200, 0.5), (-202, 0.5), (-2, 1), (-1, 0.5), (-2, 0.25))))
+show("\n".join("hurwitz_zeta(%d, RR(%g))" % (s, a) for s, a in ((-2, 0.5), (-4, 0.5), (-6, 0.5), (-8, 0.5), (-10, 0.5), (-200, 0.5), (-202, 0.5), (-2, 1), (-1, 0.5), (-2, 0.25))))
 
 print("Sagebrush only")
 # exactly, this argument is below the cut (Sage 10.10 gives the value above it); and more than 53 bits, which Sage has
