@@ -1,6 +1,6 @@
 {
  "title": "Stiff differential equations (MATLAB)",
- "summary": "Robertson's chemical kinetics and the van der Pol oscillator with ode15s and ode23s, and a differential-algebraic system with a mass matrix.",
+ "summary": "Robertson's chemical kinetics and a nerve cell that fires again and again, with ode15s and ode23s, and a differential-algebraic system with a mass matrix.",
  "tags": [
   "differential equations",
   "plots"
