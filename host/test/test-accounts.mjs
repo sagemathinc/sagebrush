@@ -432,6 +432,16 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     ok(said().length === 3 && said()[2] === "This host's own sign-in is signed out. Switched to “b”.", "moved off one that was signed out: said so, once", said());
     K.stop();
   }
+  {
+    // (going back to before a refusal chooses the subscription too: what the next turn runs on)
+    const K = start({ dir: await of("nearly-back", true) }), x = K.chats.create("claude", "back"); await K.accounts.list();
+    const turn = async (text) => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `b${n}`, text }); await until(() => finished(K.chats.get(x.id)) > n && !K.chats.isRunning(x.id)); };
+    const said = () => K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    await turn("remember pear"); await turn("poison one"); used(K.accounts, "default", "five_hour", 0.91, 3); used(K.accounts, "b", "five_hour", 0.1, 3);
+    const back = await K.chats.backTo(x.id, K.chats.list().find((c) => c.id === x.id).stopped.turn); await turn("hello");
+    ok(back === true && said().length === 1 && said()[0] === "This host's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full as its agent went back: said so, once", [back, said()]);
+    K.stop();
+  }
 }
 
 // ---- the computer's own, the only one: signing it out while a chat works on it
