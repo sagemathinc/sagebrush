@@ -236,7 +236,7 @@ await rig("agents-project-drag", async (K) => {
   await K.press("#sidetoggle"); await K.size(1280, 900);
 
   // ---- …and after a reload in the middle of Files, the list opened: who waits is in sight, and stays there as Files fills in
-  mkdirSync(join(K.home, "eighty")); for (let i = 0; i < 80; i++) writeFileSync(join(K.home, "eighty", `e${String(i).padStart(2, "0")}.txt`), "x");
+  const { home } = K; mkdirSync(join(home, "eighty")); for (let i = 0; i < 80; i++) writeFileSync(join(home, "eighty", `e${String(i).padStart(2, "0")}.txt`), "x");
   const fileRow = (end) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => (r.dataset.path ?? "").endsWith(${JSON.stringify(end)}))`;
   await P.until(`!!${fileRow("/eighty")}`, 20_000); await P.ev(`(${fileRow("/eighty")}.click(), true)`); await P.until(`!!${fileRow("/eighty/e79.txt")}`, 20_000);
   for (const [w, h] of [[320, 568], [844, 390]]) {
@@ -249,7 +249,7 @@ await rig("agents-project-drag", async (K) => {
     const again = await P.ev(sharedY);
     await K.press("#menu"); await sleep(400);
     const ASKS = `(() => { const q = document.querySelector("#threads .asks-row").getBoundingClientRect(), r = ${shared}.getBoundingClientRect(); return [q.top >= r.top - 1 && q.bottom <= r.bottom + 1, Math.round(q.top), Math.round(q.bottom)]; })()`, a0 = await P.ev(ASKS);
-    writeFileSync(join(K.home, "eighty", `new-${w}.txt`), "x");
+    writeFileSync(join(home, "eighty", `new-${w}.txt`), "x");
     const came = await seen(`!!${fileRow(`/eighty/new-${w}.txt`)}`, 20_000); await sleep(400);
     const a1 = await P.ev(ASKS);
     ok(deep > 500 && again > 500 && a0[0] && came && a1[0], `PD-short-back-${w}: at ${w} by ${h}, a reload in the middle of Files, then the list opened: the question that waits is in sight, also once a file is added`, [deep, again, a0, came, a1]);
