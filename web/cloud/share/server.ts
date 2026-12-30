@@ -63,6 +63,7 @@ import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
+import { closeMails } from "../mail/outbox.ts";
 import { shutOut } from "../billing/block.ts";
 import { billingWords, type TermsEnv } from "../billing/terms.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
@@ -1859,7 +1860,7 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
     // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
     // and its subscription by itself, since the customer may have to stay until what we owe back is settled (0028); that
     // list, what was given back (billing_refunds), and the card that had a trial, know the account by its hash from now on.
-    // Also where payments are off: 0027, 0028, 0031 and 0032 must be on a site before this server, or no account can be closed there)
+    // Also where payments are off: 0027, 0028, 0031, 0032 and 0033 (its mails) must be on a site before this server, or no account can be closed there)
     ...(admin
       ? [
           db.prepare(`INSERT INTO billing_ends (id, created_at, customer_id, charge_id, subscription_id, account_id, why)
@@ -1881,6 +1882,7 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
           db.prepare("DELETE FROM billing_asks WHERE account_id = ?1").bind(account),
           db.prepare("DELETE FROM billing_turns WHERE account_id = ?1").bind(account),
           db.prepare("DELETE FROM billing_vat WHERE account_id = ?1").bind(account),
+          ...closeMails(db, account, h),
           db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
         ]
       : []),

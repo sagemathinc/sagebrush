@@ -18,7 +18,7 @@ const hour = (v: unknown) => (v == null ? "–" : esc(new Date(Number(v) * 1000)
 const STYLE = "body{font:14px system-ui,sans-serif;margin:24px;color:#222}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:3px 8px;text-align:right}td.l,th.l{text-align:left}nav a{margin-right:12px}footer{margin-top:24px;color:#777;font-size:12px}";
 
 export function page(title: string, body: string, rowsRead: number | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)} · Sagebrush admin</title><style>${STYLE}</style></head><body><nav><a href="/admin">Overview</a><a href="/admin/accounts">Accounts</a><a href="/admin/activity">Activity</a><a href="/admin/health">Health</a><a href="/admin/log">Access log</a><a href="/admin/lti">LTI tool</a></nav><h1>${esc(title)}</h1>${body}<footer>No content or file names. Every page that shows an email is recorded in the access log.${rowsRead === null ? "" : ` D1 rows read for this page: ${num(rowsRead)}.`}</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(title)} · Sagebrush admin</title><style>${STYLE}</style></head><body><nav><a href="/admin">Overview</a><a href="/admin/accounts">Accounts</a><a href="/admin/activity">Activity</a><a href="/admin/health">Health</a><a href="/admin/log">Access log</a><a href="/admin/lti">LTI tool</a><a href="/admin/vat">VAT numbers</a></nav><h1>${esc(title)}</h1>${body}<footer>No content or file names. Every page that shows an email or a VAT number is recorded in the access log.${rowsRead === null ? "" : ` D1 rows read for this page: ${num(rowsRead)}.`}</footer></body></html>`;
 }
 
 /** A refusal or a failure: no data at all. */
@@ -32,8 +32,10 @@ const provider = (issuer: unknown) => { const s = String(issuer ?? ""); return /
 const table = (head: string[], rows: string[][], left = 1) =>
   `<table><tr>${head.map((h, i) => `<th${i < left ? ' class="l"' : ""}>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i < left ? ' class="l"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</table>`;
 
-export function overview(o1: Row, o2: Row, o3: Row[], o4: Row[]): string {
-  return `<h2>Accounts</h2>${table(["", "count"], [
+export function overview(o1: Row, o2: Row, o3: Row[], o4: Row[], mails: { what: string; state: string; why: string | null; n: number; since: number }[]): string {
+  // (only where something is wrong: the site's own mails that haven't gone within an hour)
+  const stuck = mails.length ? `<h2>Mails that haven't gone</h2>${table(["mail", "state", "why", "count", "since"], mails.map((m) => [esc(m.what), esc(m.state), esc(m.why ?? "not tried yet"), num(m.n), time(m.since)]), 3)}` : "";
+  return `${stuck}<h2>Accounts</h2>${table(["", "count"], [
     ["accounts", num(o1.accounts)], ["being deleted", num(o1.deleting)], ["active, last day", num(o1.active_1d)],
     ["active, last 7 days", num(o1.active_7d)], ["active, last 30 days", num(o1.active_30d)], ["signed in, last 30 days", num(o1.signed_in_30d)],
   ])}<h2>Sharing</h2>${table(["", "value"], [

@@ -125,6 +125,7 @@ function rows(p, other) {
     ["billing_late", { charge_id: `ch_${p.tag}1`, account_id: p.id, cents: 500, cancelled_at: s0, paid_at: s0, at: s0 }],
     ["billing_trials_allowed", { account_id: p.id, by_hash: "a".repeat(64), at: s0, until: s0 + 30 * 86400 }],
     ["billing_vat", { account_id: p.id, mark: "m".repeat(64), state: "pending", at: s0 }],
+    ...["waiting", "failed", "sent"].map((state) => ["mails", { key: `${state}:${p.tag}`, what: "paid_after_cancel", data: "{}", account_id: p.id, address: state === "sent" ? null : `${p.tag}@example.org`, created_at: s0, until: s0 + 9e6, next_at: s0, state }]),
     ["billing_turns", { account_id: p.id, holder: "h".repeat(26), until: s0 }],
     ["billing_asks", { account_id: p.id, what: "act", since: s0, n: 1 }],
     ["billing_checkouts", { session_id: `cs_test_${p.tag}`, account_id: p.id, created_at: s0, expires_at: s0 + 1800 }],
@@ -252,7 +253,7 @@ function complete(what, days) {
   // (a row of the other's that names the deleted one too, as a class list with their address, changes; nothing else does)
   for (const [t, l] of Object.entries(was)) for (const row of l) if (ofB(row) && !ofA(row) && !now[t].includes(row)) lost.push([t, row]);
   // (a host's saved folder, cut off from the account: its row goes once the store, which isn't here, has emptied it)
-  const purgedOnly = ["admin_view_targets", "admin_views", "billing_agreed", "billing_ends", "billing_late", "billing_over", "billing_owed", "billing_refunds", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
+  const purgedOnly = ["admin_view_targets", "admin_views", "billing_agreed", "billing_ends", "billing_late", "billing_over", "billing_owed", "billing_refunds", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "mails", "purges", "sync_accounts", "tombstones"];
   ok(left.length === 0, `${what}: something still names the deleted person`, left);
   ok(lost.length === 0, `${what}: the other person's rows changed`, lost);
   ok([...kept].every((t) => purgedOnly.includes(t)), `${what}: rows of the deleted account are left in a table that keeps none`, [...kept]);
