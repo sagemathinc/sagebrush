@@ -272,6 +272,9 @@ chat.retry {conversation, turn, install?, agent?, model?}   -> {retried}        
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}
+chat.archiving {conversation}                               -> {turn, queued, yours, seen, watches, sensors, jobs}
+chat.archive {conversation, seen?}                          -> {archived, changed?}
+chat.unarchive {conversation, handle?}                      -> {unarchived, name?}
 chat.remove {conversation}                                  -> {removed}
 ```
 
@@ -286,6 +289,25 @@ waits for a sign-in, or for an install that failed, is dropped too, and nothing 
 question closed, a turn stopped, a sensor's note. The
 agent's own look back at its conversation (`find_message`, `chat_read`, `chat_search`) finds nothing from before; an
 address of a message there still opens.
+
+`chat.archive` puts a conversation aside: it's off till `chat.unarchive`, and every other verb refuses it. Its turn is
+stopped and what waits is dropped, as with Stop; its watches, sensors and jobs end; nothing wakes it, it's in no list of
+agents, and it isn't searched. An agent here whose message it hadn't read is told once that it was archived by its person; one
+that writes to it is told so in the answer, also on another host. `chat.list` gives it in `archived`, with since when. In `chats` it has
+a bare line, marked `archived`, since a page from before archiving takes a conversation that isn't listed as deleted; others
+leave it out. `chat.create` with the key of an archived one is refused. The log, the agent's session, its notes and its name stay. `chat.archiving` says beforehand what would stop,
+with how many messages wait (`queued`, also for a sign-in, or held for it while messages between agents are paused) and how many
+of those are the person's own (`yours`): they stay in the log, dropped, and aren't given to the agent later. `seen`, given back to
+`chat.archive`, names what was said: the turn, the messages, the watches, sensors (as approved) and jobs, and the last message its
+agent had. If there's anything else by then, it answers `changed` and does nothing. A sensor's program that runs is stopped too.
+It's refused while an agent whose message it hadn't read can't be told, since that can't be written down.
+
+Back out, the conversation and its agent are told what had been stopped; none of it is started again. If the person gave its
+name to another agent there meanwhile, `chat.unarchive` answers why it can't have it (`name`), and takes a new one (`handle`).
+
+That it's archived is in its `meta.json` (`archived`, with what was stopped), written once its turn is over. A host stopped or
+killed after that ends what still ran, and tells who is still to be told, at its next start. The file's version is 3 then, so
+a host from before archiving leaves the conversation closed rather than run it.
 
 `claudeModels` is the Claude models the host offers, for a client's model menu: `[{id, label, line}]` in menu order,
 the default first (today `{id: "claude-opus-5-6", label: "Opus 5.6", line: "opus"}`, then Fable 5.2, Sonnet 5.6 and

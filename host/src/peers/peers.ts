@@ -143,6 +143,10 @@ export function openPeers(o: PeersOptions) {
     look,
     /** Whether a key is that of a host this one works with now. */
     linked: (key: string) => others().has(key),
+    /** Whose signature counts as the person's here, also of a browser that only left; and all that ever were theirs. */
+    whose: () => ({ keys: trustedKeys([...o.signers(), ...o.left()], global.all()), ever: everTheirs(o.ever(), global.all()) }),
+    /** The key of a host's channel, by its id. */
+    keyOf: (id: string) => [...others()].find(([, h]) => h.id === id)?.[0],
     host: (key: string): HostData | undefined => others().get(key),
     secret,
     /** A call to one of them, by its id; closed: it isn't connected. */

@@ -1,7 +1,8 @@
 // A conversation's event log. The host is its only writer, and numbers every event (seq, from 1, never reused); a
 // client keeps its own copy and asks for "everything after N", and nothing is ever edited in place, so catching up
 // costs only what's new. On disk, per conversation (a folder named by its id):
-//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD)
+//   meta.json             what the conversation is: a versioned state file (state-file.ts, CHAT_META, CHAT_META_HELD,
+//                         CHAT_META_ARCHIVED)
 //   live.jsonl            the events since the last closed chunk, one JSON object per line, appended
 //   waiting.json          only while messages wait, for the turn before them, for their agent's program, or to be tried
 //                         again: what they came with that no event says (Waits), so they're given as they were sent
@@ -46,7 +47,13 @@ export type ChatMeta = {
   came?: string;
   /** where in its log its agent last started afresh (Chats.clear) */
   cleared?: number;
+  /** its person archived it (Chats.archive): since when, what it was called then, and what that stopped */
+  archived?: { at: number; title: string; stopped: Stopped; /** whoever waited for it was told */ told?: true };
 };
+/** What archiving a conversation stopped, a line for each: its watches, its sensors, its jobs, and what they had seen that its
+ *  agent wasn't told yet. */
+export type Stopped = { watches: string[]; sensors: string[]; jobs: string[]; wakes: string[] };
+export const STOPPED = ["watches", "sensors", "jobs", "wakes"] as const;
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
@@ -76,6 +83,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
+  && (m.archived === undefined || (!!m.archived && Number.isSafeInteger(m.archived.at) && typeof m.archived.title === "string" && !!m.archived.stopped && STOPPED.every((k) => Array.isArray(m.archived.stopped[k]) && m.archived.stopped[k].every((x: unknown) => typeof x === "string"))))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
@@ -88,11 +96,14 @@ export const CHAT_META: StateFormat<ChatMeta | null> = {
  *  host put back to one from before modes leaves it closed (it says to upgrade), rather than run it without its limits.
  *  One no longer held back is written as version 1 again. */
 const CHAT_META_HELD: StateFormat<ChatMeta | null> = { ...CHAT_META, version: 2 };
+/** The same, of an archived one: a host from before there were any leaves it closed, rather than run it. Taken back out, it's
+ *  written as before. */
+const CHAT_META_ARCHIVED: StateFormat<ChatMeta | null> = { ...CHAT_META, version: 3 };
 const isHeld = (m: ChatMeta) => m.mode !== undefined || m.held === true || Object.values(m.others ?? {}).some((c) => c?.mode !== undefined);
 export function readMeta(path: string): ChatMeta | null {
   let v: unknown;
   try { v = JSON.parse(readFileSync(path, "utf8"))?.v; } catch {}
-  return readState(path, v === 2 ? CHAT_META_HELD : CHAT_META);
+  return readState(path, v === 3 ? CHAT_META_ARCHIVED : v === 2 ? CHAT_META_HELD : CHAT_META);
 }
 export const validOption = (s: string) => OPT_RE.test(s);
 
@@ -211,7 +222,7 @@ export class ConversationLog {
   }
 
   /** Write the meta (or `next`, which becomes the meta only once it's on disk). */
-  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
+  saveMeta(next: ChatMeta = this.meta) { writeState(join(this.dir, "meta.json"), next.archived ? CHAT_META_ARCHIVED : isHeld(next) ? CHAT_META_HELD : CHAT_META, next); this.meta = next; }
 
   /** Write what a restart needs of what waits; null: nothing. */
   saveWaits(next: Waits | null) {

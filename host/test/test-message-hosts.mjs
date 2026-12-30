@@ -377,8 +377,11 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   let go; const wait = new Promise((r) => { go = r; }); W.slow = (_, b, method) => (b === C && method === "peer.agents" ? wait : undefined);
   const late = "too late", soon = () => Promise.race([names(), sleep(5000).then(() => late)]), l2 = [await soon(), await soon()], n2 = of() - n;
   ok(l2.every((l) => l === "a-1-0@big-server,a-2-0@third") && n2 === 1, "…nor does one that doesn't answer: who's there is as it last said, and it's asked once, not again each time", [l2, n2]);
-  W.agent(2, 1); go(); W.slow = null; await sleep(20);
-  ok((await names()) === "a-1-0@big-server,a-2-0@third,a-2-1@third" && of() - n === 1, "…and what it says later is kept", await names());
+  W.agent(2, 1); go(); await sleep(20);
+  // (asked again, it doesn't answer: this is what it said late)
+  let end; const again = new Promise((r) => { end = r; }); W.slow = (_, b, method) => (b === C && method === "peer.agents" ? again : undefined);
+  const l3 = await names(); end(); W.slow = null;
+  ok(l3 === "a-1-0@big-server,a-2-0@third,a-2-1@third" && of() - n === 2, "…and what it says later is kept", l3);
   W.end();
 }
 // ================= a host goes back to an older version for a while, which knows no messages to other hosts

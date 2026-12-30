@@ -284,10 +284,12 @@ export function openWatches(o: WatchesOptions) {
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   const saveSoon = () => { if (!stopped) saveTimer ??= setTimeout(flush, 100); };
   const flush = () => save(st);
+  /** the last write failed: the file still says what was before */
+  let behind = false;
   function save(next: State): boolean {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
-    try { commit(next); return true; } catch (e) { log(`[watches] couldn't save what the watches saw: ${(e as Error).message}`); return false; }
+    try { commit(next); behind = false; return true; } catch (e) { behind = true; log(`[watches] couldn't save what the watches saw: ${(e as Error).message}`); return false; }
   }
   const changed = () => { try { o.changed?.(); } catch {} };
   const armed = () => st.watches.filter((w) => w.state === "armed");
@@ -990,12 +992,18 @@ export function openWatches(o: WatchesOptions) {
       return true;
     },
     /** Every live watch of a conversation ended (it was removed). */
-    forget(chat: string) {
+    /** …by their ids: its armed watches, and what it's still to be told. */
+    running: (chat: string) => [...st.watches.filter((w) => w.chat === chat && w.state === "armed").map((w) => w.id), ...(st.held[chat] ?? []).map((h) => `wake:${h.key}`.slice(0, 200))],
+    /** What archiving a conversation would stop: its watches, and what it's still to be told (only what its agent may read). */
+    stops: (chat: string) => (checkReach(chat), { watches: st.watches.filter((w) => w.chat === chat && w.state === "armed").map((w) => what(w).slice(0, 300)), wakes: (st.held[chat] ?? []).slice(-20).map((h) => (h.line.split("\n")[0]).slice(0, 300)) }),
+    forget(chat: string, why = "its conversation was removed") {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }
       failing.delete(chat);
+      // (each start of this host says it again of every archived one: nothing is written where nothing was left, here or in the file)
+      if (!behind && ![st.held, st.lost, st.sending, st.sent, st.goes, st.asked].some((x) => x && Object.hasOwn(x, chat)) && !st.watches.some((w) => w.chat === chat && w.state === "armed")) return;
       const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost; const { [chat]: _s, ...sending } = st.sending; const { [chat]: _t, ...sent } = st.sent ?? {}; const { [chat]: _g, ...goes } = st.goes ?? {}; const { [chat]: _a, ...asked } = st.asked ?? {};
       st = { ...st, held, lost, sending, sent, goes, asked };
-      for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = "its conversation was removed"; }
+      for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = why; }
       flush(); changed();
     },
     /** How a conversation's agent names a file to watch (reach.ts); null: it can't watch files. */

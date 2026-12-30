@@ -175,7 +175,7 @@ export function openClones(o: ClonesOptions) {
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
   function nextHandle(handle: string, tags: readonly string[]): string | null {
-    const base = handle.replace(/-\d{1,4}$/, "").slice(0, 35), all = new Set(o.messages.directory().map((x) => x.handle));
+    const base = handle.replace(/-\d{1,4}$/, "").slice(0, 35), all = new Set(o.messages.directory(true).map((x) => x.handle));
     for (let n = 2; n < 10_000; n++) { const h = `${base}-${n}`; if (HANDLE_RE.test(h) && !all.has(h) && free(h, tags)) return h; }
     return null;
   }
@@ -406,10 +406,11 @@ export function openClones(o: ClonesOptions) {
     started(chat: string, ok: boolean) { if (given.delete(chat) && ok) rmSync(briefPath(chat), { force: true }); },
     /** A conversation removed: its requests, and those to clone it, are void. Never a throw: the rest of the removal goes
      *  on (one not voided here is as soon as it's looked at). */
-    forget(chat: string) {
+    /** kept: it's archived, and what it was to begin with stays */
+    forget(chat: string, kept = false) {
       given.delete(chat);
       try {
-        rmSync(briefPath(chat), { force: true });
+        if (!kept) rmSync(briefPath(chat), { force: true });
         for (const r of st.requests) if (r.state === "waiting" && (r.facts.requester.conversation === chat || r.facts.source.conversation === chat)) settle(r);
       } catch (e) { log(`[clones] ${chat} was removed, and its requests couldn't be noted: ${(e as Error).message}`); }
     },

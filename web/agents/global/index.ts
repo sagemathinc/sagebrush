@@ -59,6 +59,9 @@ export async function openPart(o: PartOptions) {
   const gate = openGate(o.told), db = storedIn(o.use, o.newId, gate), chan = o.chan;
   // ---- the ways out, each by the gate: the person's signature, a call to a host, an answer to a window or an agent
   const signer = async (): Promise<SignKey> => { const k = await o.signer(); return { key: k.key, sign: (t) => gate.through(() => k.sign(t)) }; };
+  // (at hand, for a press of Send: that waits for nothing)
+  let key: SignKey | null = null;
+  void signer().then((k) => { key = k; }, () => {});
   const host = (p: Peer): Peer => ({ id: p.id, call: (m, x) => gate.through(() => p.call(m, x, gate.open)) });
   // (another tab's writes that come while this one still reads: read after)
   const early: [string[], boolean][] = [];
@@ -95,6 +98,8 @@ export async function openPart(o: PartOptions) {
     /** what they opened; `name`: what this browser is called there */
     historyOf: (name: string) => (history ??= openHistory(copy, { name })),
     together: openTogether(copy),
+    /** the key the person's messages are signed with (hostlink/press.ts); null: not had yet, or this is shut */
+    words: () => (gate.open() ? key : null),
     carry: { ...carry, met: (p: Peer) => carry.met(host(p)) },
     call: (method: string, p?: unknown): Promise<Reply> => gate.through(() => serve(method, p)).catch((e) => ({ error: { code: -32603, message: `it couldn't be done in this browser: ${(e as Error).message}` } })),
     tools: { ...tools, call: (...a: Parameters<typeof tools.call>) => gate.through(() => tools.call(...a)), started: (...a: Parameters<typeof tools.started>) => gate.open() && tools.started(...a) },

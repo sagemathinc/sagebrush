@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url)), sleep = (ms) => new Promis
 const { ok, done } = check("agents-settings-walk");
 /** What has the focus: `is`, the words of the control itself (its label, its group's); `in`, the title of the window it's in. */
 const WANT = {
-  "Appearance": { is: /^Appearance/ }, "Terminal colours": { is: /^Terminal/ }, "Voice": { is: /Dictate with the microphone/ },
+  "Appearance": { is: /^Appearance/ }, "Terminal colours": { is: /^Terminal/ }, "Voice": { is: /Dictate with the microphone/ }, "Notifications": { is: /Tell me on the desktop/ },
   "Wakes a day": { is: /^Wakes a day on lab box, at most/ }, "Wakes a day for each paid chat": { is: /^Wakes a day on lab box for each chat with a paid OpenRouter model/ }, "Pause all wake-ups": { is: /^Pause all wake-ups/ },
   "Agents may read each other's chats": { is: /^They may read each other's chats/ }, "Hold agents' messages to each other": { is: /^Hold their messages to each other/ }, "Messages a day from each other host": { is: /^Messages a day from each other host/ },
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },

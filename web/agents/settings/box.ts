@@ -41,10 +41,8 @@ export function findBox(d: HTMLDialogElement, all: () => Setting[], changed: (f:
       li.append(b);
       return li;
     }));
-    // (said first, whatever else is found: a chat's own name may have the word)
-    const notif = /\bnotif/i.test(q), say = !l.length ? (notif ? "" : "No setting has these words. Try another, or fewer.") : l.length > MOST ? `${l.length - MOST} more: type another word.` : "";
+    const say = !l.length ? "No setting has these words. Try another, or fewer." : l.length > MOST ? `${l.length - MOST} more: type another word.` : "";
     const line = (textContent: string) => { const li = document.createElement("li"), p = Object.assign(document.createElement("p"), { textContent }); p.setAttribute("role", "status"); li.append(p); return li; };
-    if (notif) list.prepend(line("Sagebrush sends no notifications."));
     if (q && say) list.append(line(say));
   };
   /** The answers as they are now: the keyboard stays on the one it was on, else it goes back to the box. */

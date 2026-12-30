@@ -17,6 +17,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { plainBox } from "./plain-box.mjs";
+import { unheard } from "../../host/test/told.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -173,7 +174,7 @@ try {
     ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "the-first-chat", "no tag any more, and the name stays", mine());
     // (another browser adds one, which this page hasn't heard of)
     await open(); await fill("Tags", "initial"); await save(); await closed();
-    const elsewhere = (tags) => { const tell = H.transport.notify; H.transport.notify = () => {}; H.messages.setAgent(A, { tags }); H.transport.notify = tell; };
+    const elsewhere = (tags) => unheard(H.transport, () => H.messages.setAgent(A, { tags }));
     elsewhere(["initial", "external"]);
     await open(); await ev(`(() => { const i = ${box("Tags")}; i.value += ", local"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); await save();
     ok("HM-names-both", await closed() && mine().tags.join() === "initial,external,local", "a tag another browser added meanwhile stays, with the one added here", mine());

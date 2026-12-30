@@ -55,6 +55,9 @@ export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memor
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
 /** The chats whose agent works, or has answered since they were last open here (agents/page/answered.ts). */
 export const HOST_ANSWERED = "sb-host-answered-v1";
+/** Desktop notifications (agents/page/notices.ts): whether the person turned them on here, what they were told of, and the
+ *  question beside which they were offered. */
+export const NOTICES_KEY = "sb-notices-v1", NOTICES_TOLD = "sb-notices-told-v1", NOTICES_OFFERED = "sb-notices-offered-v1";
 /** What each host's agents run on, as it last said (its models, and what runs when none is chosen). */
 export const HOST_MODELS = "sb-host-models-v1";
 /** What opens the copies of the hosts' folders saved in Cloud (copy-access.ts), sealed. */
@@ -583,7 +586,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept(undefined, false, undefined, out);
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, ...(out ? [HOST_ANSWERS] : []), HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_ANSWERED, HOST_CHAT_CHOICE, HOST_NEW, HOST_READER, ...(out ? [HOST_ANSWERS] : []), HOST_MODELS, NOTICES_KEY, NOTICES_TOLD, NOTICES_OFFERED]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}
@@ -698,6 +701,8 @@ const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } 
 /** The account this tab's page is of, also while it hasn't heard yet that another one is in, or nobody (ownerNow): whose doing
  *  is what is done there. */
 export const tabOwner = (): string | null => tabOf() || ownerNow();
+/** Whether that account is the one here now, for certain: in this browser and in this tab. */
+export const isHere = (of: string): boolean => !!of && of === ownerNow() && of === tabOwner() && !inDoubt();
 /** What was nobody's is the account's that the hosts are of now. */
 const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
 // (a browser that keeps no storage for this page: even asking for sessionStorage throws, so only inside a try)

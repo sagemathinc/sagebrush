@@ -281,6 +281,8 @@ export class ChatIndex {
     try { this.st("UPDATE chats SET gone = 1 WHERE n = ?").run(c.n); void this.work(); }
     catch (e) { this.trouble(e, "couldn't be written"); }
   }
+  /** A conversation is there again: read from its log. */
+  back() { if (this.db) void this.work(); }
   private known(id: string): Chat {
     let c = this.chats.get(id);
     if (!c) {

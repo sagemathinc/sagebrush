@@ -452,6 +452,8 @@ export class Sessions {
   signers(): string[] { this.prune(); return [...this.devices.values()].flatMap((d) => (d.signer ? [d.signer] : [])); }
   /** …and those that no device here signs with any more, though nobody removed it: it left, or has a newer key. */
   signersLeft(): string[] { this.prune(); return [...[...this.left.values()].flatMap((d) => (d.signer ? [d.signer] : [])), ...[...this.devices.values(), ...this.left.values()].flatMap((d) => d.before ?? [])]; }
+  /** The signing keys of one device that is here: its own, and those it had before. */
+  signersOf(key: string): string[] { const d = this.devices.get(key); return d ? [...(d.signer ? [d.signer] : []), ...(d.before ?? [])] : []; }
   /** …and every one there has been, removed or not. */
   signersEver(): string[] { return this.signed; }
   /** Whether a key is, or was, a device's here. */

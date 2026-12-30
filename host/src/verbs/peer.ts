@@ -8,11 +8,14 @@
 //                                              own (messages/messages.ts receive: who it's from is that host's word; which host,
 //                                              this one's). after: the id of the one before it that should wait here still; is: which agent it's for, as
 //                                              this one listed it: no other of that name gets it; group: it's for those in the one group that `tags` has, also when it waits here
+//   (words, of peer.message: the person's own signed messages it names, which this one checks: xchat/passed.ts)
+//   peer.can {}                             -> {words: 1}      what this host takes beside a message. One that doesn't know the question takes none
 //   peer.became {messages: [{id, to}]}      -> {states: [{state, ago?, ends?} | null]}   …and what became of those it brought
 //   peer.ended {ends: [{turn, at, kind, ids, ...}]} -> {}      …and that host says how the turns ended that had messages from here
 //                                              (messages/ends.ts EndReport): "ends" in an answer above says that it will
 //                                              (a kind it has that this one doesn't know is "unknown")
 import { MAX_TEXT, type Messages } from "../messages/messages.ts";
+import { PASSED_MAX } from "../xchat/passed.ts";
 import type { Peers } from "../peers/peers.ts";
 import type { EndReport, Ends } from "../messages/ends.ts";
 import { isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -37,9 +40,10 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
   t.register({
     name: "peer.message",
     peers: ["host"],
-    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; text: string; after?: string; left?: number }; },
+    params: (raw) => { const o = obj(raw); return { id: str(o, "id", { max: 40 }), from: str(o, "from", { max: 40 }), tags: tagsOf(o.tags), to: str(o, "to", { max: 40 }), text: str(o, "text", { max: MAX_TEXT }), ...(o.words === undefined ? {} : { words: listOf(o.words, "words", (x) => { if (JSON.stringify(x).length > PASSED_MAX) throw new VerbError(ERR.BAD_PARAMS, "words: too long"); return x; }) }), ...maybe(o, "is"), ...maybe(o, "by"), ...maybe(o, "after"), ...(o.group === true ? { group: true as const } : {}), ...(Number.isFinite(o.left) ? { left: Math.max(0, o.left as number) } : {}) } as { id: string; from: string; tags: string[]; to: string; is?: string; group?: true; text: string; after?: string; left?: number }; },
     handler: (p, ctx) => w.messages.receive(from(ctx), p),
   });
+  t.register({ name: "peer.can", peers: ["host"], params: () => ({}), handler: (_, ctx) => { from(ctx); return { words: 1 }; } });
   t.register({
     name: "peer.became",
     peers: ["host"],
