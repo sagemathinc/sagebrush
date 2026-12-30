@@ -242,6 +242,7 @@ export class WorkerKernel {
     this.ready = false;
     this.started = Promise.resolve();
     this.startError = null;
+    this.over = null; // why this interpreter ended without anyone's asking: nothing runs until restart()
     this.interruptFlag = null;
     // id -> a sink {start(), out(text, isErr), display(bundle, metadata), interact(spec),
     // clear(), done(ms), stopped(message), skipped()} for running code, or
@@ -312,6 +313,7 @@ export class WorkerKernel {
     this.modeState.clear();
     this.modeClaims.clear();
     const t0 = performance.now();
+    this.over = null;
     const w = (this.worker = this.createWorker());
     // (the worker's first message: its limits, web/worker.ts's init gate)
     try {
@@ -338,7 +340,7 @@ export class WorkerKernel {
     this.started = begun.then(() => {
       if (w === this.worker) this.startDone = true;
     }, (e) => {
-      if (w !== this.worker) return;
+      if (w !== this.worker || this.over) return;
       this.startError = e ?? new Error("it did not start");
       const message = `\nThe interpreter did not start: ${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
       this.emit("status", "error: " + message.trim());
@@ -357,6 +359,7 @@ export class WorkerKernel {
       const m = ev.data;
       // (a change a run waits on: admitted here, before the page sees it, or answered no)
       if (m && m.fsAsk !== undefined) return this.takeAsk(m, w);
+      if (typeof m?.ended === "string") { if (w === this.worker) this.end(m.ended); return; }
       if (this.onMessage?.(m, w)) return;
       if (m.initFailed !== undefined) {
         this.emit("status", `error: This engine's settings are invalid: ${String(m.initFailed).slice(0, 300)}; ask the site's administrator.`);
@@ -492,6 +495,7 @@ export class WorkerKernel {
     // (a worker that failed may never answer: what waits on it is told, and a
     // new one starts, rather than waiting forever; `whole`: what it's told, all of it, from a kernel of another place)
     w.onerror = (e) => {
+      if (w === this.worker && this.over) return;
       this.emit("status", "error: " + (e.message || e));
       if (w === this.worker && this.pending.size) this.restart(e.whole ? `\n${e.whole}\n` : `\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
     };
@@ -523,6 +527,7 @@ export class WorkerKernel {
       sink.out?.(no + "\n", true);
       return sink.done?.(0, { error: true });
     }
+    if (this.over) return sink.stopped?.(`\n${this.over}\n`);
     if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
@@ -610,7 +615,7 @@ export class WorkerKernel {
    * its entry is pending or ready; resolves to the worker's answer, or null
    * if nothing was sent. */
   warm(mode) {
-    if (!this.worker) return Promise.resolve(null);
+    if (!this.worker || this.over) return Promise.resolve(null);
     // (a worker whose start failed is replaced first, so the entry is the new
     // interpreter's, the correctness review's X1-CODE-START)
     this.retryStart();
@@ -629,7 +634,7 @@ export class WorkerKernel {
     this.aheadOn = true;
     const timer = this.aheadTimer = setTimeout(async () => {
       if (gen !== this.generation) return;
-      if (!this.worker || !aheadFits()) return this.stopAhead();
+      if (!this.worker || this.over || !aheadFits()) return this.stopAhead();
       if (this.pending.size) return this.readAhead();
       const got = this.aheadGot;
       this.aheadGot = false;
@@ -652,7 +657,7 @@ export class WorkerKernel {
   ask(msg, mode, fallback, entry0 = null) {
     return new Promise((resolve) => {
       // (a question about code in a language this interpreter doesn't run has no answer here)
-      if (!this.worker || this.worker.dead || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
+      if (!this.worker || this.over || this.worker.dead || ((msg.complete !== undefined || msg.check !== undefined) && WorkerKernel.cantRun(mode))) return resolve(fallback);
       this.retryStart();
       const id = this.nextId++;
       const entry = { reply: resolve, stopped: () => resolve(fallback), ahead: !!msg.ahead };
@@ -666,6 +671,7 @@ export class WorkerKernel {
   /** Rerun an @interact's function with new values (opts.clock: TimeTravel replay; opts.unkept: its controls whose
    *  values the journal never keeps in full, {name: "password" | "upload"}). */
   interact(iid, values, sink, opts = {}) {
+    if (this.over) return sink.stopped?.(`\n${this.over}\n`);
     if (!this.worker || this.worker.dead) return sink.stopped?.("\nThe interpreter was stopped.\n");
     this.retryStart();
     const id = this.nextId++;
@@ -698,7 +704,7 @@ export class WorkerKernel {
    */
   evaluate(code, answer, mode, ms, by) {
     return new Promise((resolve) => {
-      if (!this.worker || this.worker.dead) return resolve({ ok: false, error: "the interpreter is not running" });
+      if (!this.worker || this.over || this.worker.dead) return resolve({ ok: false, error: this.over ?? "the interpreter is not running" });
       this.retryStart();
       const id = this.nextId++;
       let timer = null, over = false, waiting = null;
@@ -730,7 +736,7 @@ export class WorkerKernel {
   }
 
   /** Send the worker anything else (files). */
-  post(msg) { this.worker?.postMessage(msg); }
+  post(msg) { if (!this.over) this.worker?.postMessage(msg); }
   /** What this document may change ({epoch, state, trees}: confinement phase 2, web/worker.ts): the new epoch stored
    * FIRST (a plain worker's word here, a runner's in its frame), then the policy posted, so a run in flight refuses at
    * its next change; the worker adopts the policy when its next run begins. */
@@ -811,6 +817,7 @@ export class WorkerKernel {
     // (a change asked about by a run the Stop reaches, now or arriving later: answered no)
     this.stoppedThrough = Math.max(this.stoppedThrough, this.nextId - 1);
     this.retireAsks();
+    if (this.over) return;
     if ((!this.interruptFlag && !this.worker.interrupt) || this.pending.size === 0) return this.restart(message);
     // (a step read ahead is over for the page now: its download may outlast the 2 s below, and nobody waits for it)
     this.stopAhead();
@@ -845,8 +852,20 @@ export class WorkerKernel {
     this.live.abort();
   }
 
-  /** A fresh interpreter; what was running or queued is told `message`. */
-  restart(message = "\nInterpreter restarted.\n") {
+  /** This interpreter ended without anyone's asking, its variables gone (`why`): what was running or queued is told, the
+   * status says it, and nothing runs until the person restarts. */
+  end(why) {
+    if (this.over) return;
+    this.over = `${why} Restart the interpreter to go on.`;
+    this.ready = false;
+    clearTimeout(this.libTimer);
+    this.stopAhead();
+    this.drop(`\n${this.over}\n`);
+    this.emit("status", "error: " + this.over);
+  }
+
+  /** The worker stopped; what was running or queued is told `message`. */
+  drop(message) {
     this.live.abort();
     this.worker?.terminate();
     this.retireInputs();
@@ -857,6 +876,11 @@ export class WorkerKernel {
     this.runs.clear();
     this.interrupted.clear();
     for (const p of pending) p.stopped(message);
+  }
+
+  /** A fresh interpreter; what was running or queued is told `message`. */
+  restart(message = "\nInterpreter restarted.\n") {
+    this.drop(message);
     this.start();
     this.emit("restart");
   }

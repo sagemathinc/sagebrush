@@ -97,6 +97,7 @@ function scriptedPort(): Scripted {
     return {
       post: (m) => { w.posted.push(m); port.posted.push(m); },
       interrupt: (upTo) => w.interrupts.push(upTo),
+      clearInterrupt: () => {},
       terminate: () => { w.terminated = true; },
     };
   };
@@ -2197,13 +2198,14 @@ test("L41w the production Worker: local-gateway.ts constructs it as notebook.ts 
   const gw = readFileSync(join(REPO, "src/local-gateway.ts"), "utf8");
   const nb = readFileSync(join(REPO, "src/notebook.ts"), "utf8");
   const np = readFileSync(join(REPO, "src/notebook-pair.ts"), "utf8");
-  for (const [name, t] of [["local-gateway.ts", gw], ["notebook.ts", nb]]) {
-    assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
-    assert.match(t, /new Worker\(entry, \{ workerData: \{ sagebrushNotebook: \{ dir/, `${name}: the same workerData key`);
-  }
+  const sp = readFileSync(join(REPO, "src/session-port.ts"), "utf8");
+  for (const [name, t] of [["session-port.ts", sp], ["notebook.ts", nb]]) assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
+  assert.match(sp, /new Worker\(entry, \{ workerData: \{ \.\.\.data, sagebrushLimits: /, "one Worker, for every session");
+  assert.equal(sp.split("{ sagebrushNotebook: { dir } }").length, 3, "the same workerData key, in this process or its own");
+  assert.match(nb, /nativeSessions\(\) \? processPort\(nbDir, entry\) : workerPort\(nbDir, entry\)/, "notebook.ts: the same two ports");
   assert.match(gw, /this\.port = opts\.port \?\? \(nativeSessions\(\) \? processPort\(opts\.dir \?\? process\.cwd\(\)\) : workerPort\(opts\.dir \?\? process\.cwd\(\)\)\);/, "the default port (a process per Worker for native sessions): no entry, no observer");
   // (a native session's process runs the same Worker: its host starts workerPort's with no entry or observer)
-  assert.match(gw, /h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
+  assert.match(sp, /h = threadPort\(m\.\$data\)\.start\(/, "the session host's Worker: threadPort's, no entry, no observer");
   assert.match(np, /new LocalGateway\(this, opts\.gateway\);/, "the gateway's options are only the caller's");
   assert.doesNotMatch(nb, /authHold|observe|gateway:/, "notebook.ts passes no test hook");
 });

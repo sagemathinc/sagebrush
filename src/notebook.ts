@@ -14,9 +14,8 @@ import { moveNoReplace, MoveError, isLink } from "./fs-move";
 import { writeReplacing } from "./fs-write";
 import { join, resolve, relative, dirname, basename, sep } from "path";
 import { createHash, randomBytes } from "crypto";
-import { requestCtrlC } from "./runtime/interrupt";
-import { Worker, parentPort, workerData } from "worker_threads";
-import { sessionLimits } from "./limits";
+import { parentPort, workerData } from "worker_threads";
+import { nativeSessions, processPort, workerPort, type WorkerHandle } from "./session-port";
 import { spawn } from "child_process";
 
 // ---- the page's files: embedded in the bundle (scripts/build-cli.mjs), or
@@ -135,7 +134,10 @@ export function notebookWorker(data: { dir: string }) {
   port.postMessage({ ready: true, version: (globalThis as any).__SAGEBRUSH_VERSION__, interrupt: null, $intr: R.INTR.buffer });
 }
 
-interface Session { worker: Worker; intr: Int32Array | null; clients: Set<http.ServerResponse>; backlog: string[]; timer: any }
+/** How long a session whose page went away waits for it (SAGEBRUSH_NOTEBOOK_AWAY_MS: the tests'). */
+const AWAY_MS = Number(process.env.SAGEBRUSH_NOTEBOOK_AWAY_MS) || 30000;
+
+interface Session { worker: WorkerHandle; clients: Set<http.ServerResponse>; backlog: string[]; timer: any }
 
 export async function runNotebookServer(args: string[]) {
   // (--pair paired this computer with a page of sagebrush.space; hosts do that now)
@@ -159,6 +161,9 @@ export async function runNotebookServer(args: string[]) {
   if (!asset("index.html")) throw new Error("this build of sagebrush has no notebook page (build it with `bun web/build.ts`, then `node scripts/build-cli.mjs`)");
   const token = randomBytes(24).toString("hex");
   const sessions = new Map<string, Session>();
+  // (sessions that ended without their page's asking, each with why, and what no page has read of it: none is begun again,
+  //  a page that asks for one is told so, web/index.html RemoteWorker)
+  const ended = new Map<string, { why: string; unread: string[] }>();
   const entry = require.main?.filename ?? process.argv[1];
 
   // a path under dir, or null: lexically, and really. The deepest part of it that exists, its symbolic links followed,
@@ -186,20 +191,27 @@ export async function runNotebookServer(args: string[]) {
   };
 
   const startSession = (sid: string, nbDir: string): Session => {
-    const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir: nbDir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false });
-    const s: Session = { worker, intr: null, clients: new Set(), backlog: [], timer: null };
-    worker.on("message", (m: any) => {
-      if (m.$intr) { s.intr = new Int32Array(m.$intr); delete m.$intr; }
+    const s: Session = { worker: null!, clients: new Set(), backlog: [], timer: null };
+    const say = (m: unknown) => {
       const line = `data: ${JSON.stringify(m)}\n\n`;
       if (s.clients.size) for (const c of s.clients) c.write(line);
       else s.backlog.push(line);
-    });
-    worker.on("error", (e: any) => {
-      const line = `data: ${JSON.stringify({ id: -1, stream: "stderr", text: String(e?.stack ?? e) })}\n\n`;
-      for (const c of s.clients) c.write(line);
+    };
+    // (each on the native engine in a process of its own: an engine is one session's, for as long as its process is)
+    s.worker = (nativeSessions() ? processPort(nbDir, entry) : workerPort(nbDir, entry)).start(say, (why) => {
+      // (its Python is gone, and its variables: said, and its page's stream ended; never begun again by itself)
+      if (sessions.get(sid) !== s) return;
+      endedSession(sid, `Python ended (${why}): its variables are gone.`);
     });
     sessions.set(sid, s);
     return s;
+  };
+  const endedSession = (sid: string, why: string) => {
+    const s = sessions.get(sid);
+    if (!s) return;
+    ended.set(sid, { why, unread: s.clients.size ? [] : s.backlog.splice(0) });
+    for (const c of s.clients) c.write(`data: ${JSON.stringify({ ended: why })}\n\n`);
+    endSession(sid);
   };
   const endSession = (sid: string) => {
     const s = sessions.get(sid);
@@ -340,6 +352,11 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
           if (method !== "GET") { res.writeHead(405, { Allow: "GET" }).end(); return; }
           // the notebook's directory: from the page's address (…/nb/<path>/api/…)
           const nb = /^\/nb\/(.*)\/api\//s.exec(path)?.[1] ?? "";
+          const last = ended.get(sid);
+          if (last) {
+            res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" }).end(last.unread.splice(0).join("") + `data: ${JSON.stringify({ ended: last.why })}\n\n`);
+            return;
+          }
           const s = sessions.get(sid) ?? startSession(sid, dirname(inside(nb) ?? join(dir, "x")));
           clearTimeout(s.timer);
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
@@ -348,19 +365,20 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
           s.clients.add(res);
           req.on("close", () => {
             s.clients.delete(res);
-            // a page that went away (and did not come back): stop its Python
-            if (!s.clients.size) s.timer = setTimeout(() => endSession(sid), 30000);
+            // a page that went away (and did not come back): stop its Python; one that comes back later is told
+            if (!s.clients.size) s.timer = setTimeout(() => endedSession(sid, "Python was stopped, as this page was away for more than 30 seconds: its variables are gone."), AWAY_MS);
           });
           return;
         }
         if (method !== "POST") { res.writeHead(405, { Allow: "POST" }).end(); return; }
         const s = sessions.get(sid);
+        const last = ended.get(sid);
+        if (last) { res.writeHead(410, { "Content-Type": "text/plain; charset=utf-8" }).end(last.why); return; }
         if (!s) { res.writeHead(404).end("no such session"); return; }
-        if (what === "send") s.worker.postMessage(JSON.parse((await body(req)).toString("utf8")));
+        if (what === "send") s.worker.post(JSON.parse((await body(req)).toString("utf8")));
         else if (what === "interrupt") {
           const { upTo } = JSON.parse((await body(req)).toString("utf8"));
-          // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC)
-          if (s.intr) { Atomics.store(s.intr, 1, Number(upTo)); requestCtrlC(s.intr); }
+          s.worker.interrupt(Number(upTo));
         } else endSession(sid);
         res.writeHead(200).end("ok");
         return;

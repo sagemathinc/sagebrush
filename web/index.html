@@ -1078,6 +1078,7 @@ class RemoteWorker {
     // interpreter's init, could reach a session not started yet and be refused)
     this.queue = new Promise((resolve) => this.es.addEventListener("open", resolve, { once: true }));
     this.es.onmessage = (ev) => this.onmessage?.({ data: JSON.parse(ev.data) });
+    // (the server's last word of a session, {ended}, goes to the interpreter as any message does, and ends it there: worker-kernel.js)
     this.es.onerror = () => { if (this.es.readyState === EventSource.CLOSED) this.onerror?.({ message: "lost the connection to the local server" }); };
   }
   send(path, body) {
@@ -1091,6 +1092,7 @@ class RemoteWorker {
       if (r.status === 404) { await new Promise((t) => setTimeout(t, 500)); r = await post().catch(() => r); }
       if (r.ok) return;
       const why = (await r.text().catch(() => "")).trim().slice(0, 200);
+      if (r.status === 410) return void this.onmessage?.({ data: { ended: why } });
       this.onerror?.({ message: `the local server refused a message to Python (${r.status}${why ? ": " + why : ""})` });
     }).catch(() => {});
   }
@@ -1605,7 +1607,8 @@ function useKernel(id) {
   journal = e.journal;
   nb.setKernel(kernel, { stale: false });
   startKernel(e);
-  if (e.started && kernel.ready) statusEl.textContent = `ready (sagebrush ${kernel.version})`;
+  if (kernel.over) statusEl.textContent = `error: ${kernel.over}`;
+  else if (e.started && kernel.ready) statusEl.textContent = `ready (sagebrush ${kernel.version})`;
   return e;
 }
 // Writes to the computer's files, in one order for each file, whoever makes them: a notebook's saves, and what Python

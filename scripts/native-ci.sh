@@ -40,8 +40,9 @@ stacks_on "$dir/cores" "$SAGEBRUSH_ADDON"
 if in_part node; then
   (cd engine/node && cargo build --release -p sagebrush-node --features test-hooks)
   # (the library is .dylib on macOS, .so on Linux)
-  lib=engine/target/release/libsagebrush_node.dylib
-  [ -f "$lib" ] || lib=engine/target/release/libsagebrush_node.so
+  release=${CARGO_TARGET_DIR:-engine/target}/release
+  lib=$release/libsagebrush_node.dylib
+  [ -f "$lib" ] || lib=$release/libsagebrush_node.so
   install -m 755 "$lib" "$dir/hooks.node"
   SAGEBRUSH_TEST_HOOKS_ADDON="$dir/hooks.node"
   export SAGEBRUSH_TEST_HOOKS_ADDON
@@ -68,6 +69,8 @@ if in_part node; then
   run node --test engine/node/test/host.test.mjs
   # (the local gateway: each Worker in a process of its own, native again after the fallback and a restart)
   run node --test --test-name-pattern "native sessions" dist/test/local-gateway.test.js
+  # (notebooks open at once, one restarted, the Jupyter kernel's restart: each native)
+  run node --test dist/test/native-sessions.test.js
 fi
 if in_part sage-1; then
   run python3 sage-tests/run.py -v --shard 1/2

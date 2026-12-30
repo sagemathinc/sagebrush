@@ -28,9 +28,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "os";
 import { join, dirname, basename } from "path";
 import { createHash } from "crypto";
-import { Worker, parentPort, workerData } from "worker_threads";
-import { sessionLimits } from "./limits";
-import { requestCtrlC } from "./runtime/interrupt";
+import { parentPort, workerData } from "worker_threads";
+import { commandPort, type WorkerHandle } from "./session-port";
 import { boardFromText } from "../web/board/mermaid";
 import { canonical, cleanDoc, codeOrder, formatError, isBoard, pageCount, pageView, type BoardDoc, type DocNode, type DocNote } from "../web/board/doc";
 import { PREVIEW_MS, imageSize, makePreview, overCap, type Preview, type Raster } from "../web/board/preview";
@@ -297,26 +296,27 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
   const dir = mkdtempSync(join(tmpdir(), "sagebrush-board-"));
   const outputs = new Map<string, any[]>(); // (Jupyter's outputs, as the notebook saves them)
   const kept = { run: 0 }; // (the bytes of output kept in all: collect)
-  let ran = 0, worker: Worker | null = null, intr: Int32Array | null = null, dead: string | null = null;
+  let ran = 0, worker: WorkerHandle | null = null, dead: string | null = null;
   const sinks = new Map<number, (m: any) => void>();
   let nextId = 1;
   const workerErr: string[] = [];
+  // (it runs nothing more: what waits on it is over)
+  const gone = (why: string) => { dead ??= why; for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); };
+  const startWorker = () => new Promise<void>((resolve) => {
+    // (its start bounded too: one that isn't ready in START_GRACE_MS is stopped, and is dead)
+    const late = setTimeout(() => { dead ??= `the interpreter did not start within ${START_GRACE_MS / 1000} s`; worker?.terminate(); resolve(); }, START_GRACE_MS);
+    worker = commandPort({ sagebrushBoardRun: { dir } }, { stderr: (t) => { if (workerErr.length < 100) workerErr.push(t); } }).start((m: any) => {
+      if (m.ready) { clearTimeout(late); return resolve(); }
+      sinks.get(m.id)?.(m);
+    }, (why) => {
+      clearTimeout(late);
+      gone(`the interpreter stopped (${why})`);
+      resolve();
+    });
+  });
   try {
     if (items.length) {
-      worker = new Worker(require.main?.filename ?? process.argv[1], { workerData: { sagebrushBoardRun: { dir }, sagebrushLimits: sessionLimits() }, stdout: true, stderr: true });
-      // (its stdout and stderr: none under Bun, whose Worker has no `stdout: true`)
-      worker.stdout?.resume();
-      worker.stderr?.on("data", (b) => { if (workerErr.length < 100) workerErr.push(String(b)); });
-      await new Promise<void>((resolve, reject) => {
-        // (its start bounded too: one that isn't ready in START_GRACE_MS is stopped, and is dead)
-        const late = setTimeout(() => { dead ??= `the interpreter did not start within ${START_GRACE_MS / 1000} s`; void worker?.terminate(); resolve(); }, START_GRACE_MS);
-        worker!.on("message", (m: any) => {
-          if (m.ready) { clearTimeout(late); intr = new Int32Array(m.$intr); return resolve(); }
-          sinks.get(m.id)?.(m);
-        });
-        worker!.on("error", (e: any) => { dead = String(e?.message ?? e); reject(e); for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); });
-        worker!.on("exit", () => { dead ??= "the interpreter stopped"; for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); });
-      });
+      await startWorker();
     }
     // (one run: code with its options; its messages to `on`; resolves when it is done)
     // (`limit`: its time from when the interpreter begins it, after at most
@@ -340,13 +340,12 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
       // over its time: interrupted (KeyboardInterrupt), and if it does not stop, the interpreter stopped
       const over = () => {
         timedOut = true;
-        // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC)
-        if (intr) { Atomics.store(intr, 1, id); requestCtrlC(intr); }
-        kill = setTimeout(() => { dead = `the interpreter was stopped: ${label(msg.cell)} did not stop when interrupted`; worker?.terminate(); }, 2000);
+        worker?.interrupt(id);
+        kill = setTimeout(() => { worker?.terminate(); gone(`the interpreter was stopped: ${label(msg.cell)} did not stop when interrupted`); }, 2000);
       };
       // (until it starts, START_GRACE_MS at most: an interpreter that never begins it is still stopped)
       if (limit < Infinity && limit > 0) timer = setTimeout(over, absolute ? clamp(limit) : START_GRACE_MS);
-      worker.postMessage({ id, code: msg.code, ...modeFlags(mode), ...msg.opts });
+      worker.post({ id, code: msg.code, ...modeFlags(mode), ...msg.opts });
     });
     // (the interpreter warmed up first, untimed but for START_GRACE_MS: its
     // parser, Sage's one-time load, its first imports; so no item's time
@@ -370,7 +369,7 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
       try { v = r.evaluated === undefined ? null : JSON.parse(r.evaluated); } catch {}
       if (r.timedOut || r.dead || r.error || v?.ok !== true || v.value !== true) {
         dead ??= `the interpreter could not run a question's check (its warm-up ${r.timedOut ? `did not finish within ${START_GRACE_MS / 1000} s` : "failed"})`;
-        await worker?.terminate();
+        (worker as WorkerHandle | null)?.terminate();
       }
     };
     await warmChecks();
@@ -469,16 +468,7 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
     if (after) {
       if (!worker && !dead) {
         // (a board with no code items: an interpreter for its checks all the same)
-        worker = new Worker(require.main?.filename ?? process.argv[1], { workerData: { sagebrushBoardRun: { dir }, sagebrushLimits: sessionLimits() }, stdout: true, stderr: true });
-        worker.stdout?.resume();
-        worker.stderr?.on("data", (b) => { if (workerErr.length < 100) workerErr.push(String(b)); });
-        await new Promise<void>((resolve, reject) => {
-        // (its start bounded too: one that isn't ready in START_GRACE_MS is stopped, and is dead)
-        const late = setTimeout(() => { dead ??= `the interpreter did not start within ${START_GRACE_MS / 1000} s`; void worker?.terminate(); resolve(); }, START_GRACE_MS);
-          worker!.on("message", (m: any) => { if (m.ready) { clearTimeout(late); intr = new Int32Array(m.$intr); return resolve(); } sinks.get(m.id)?.(m); });
-          worker!.on("error", (e: any) => { dead = String(e?.message ?? e); reject(e); });
-          worker!.on("exit", () => { dead ??= "the interpreter stopped"; for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); });
-        });
+        await startWorker();
         // (warmed up as the board's interpreter is: its parser and first imports, and its checks', untimed but for START_GRACE_MS)
         if (worker && !dead) await send({ cell: "warm-up", code: "", opts: {} }, () => {}, START_GRACE_MS, true);
         await warmChecks();
@@ -494,7 +484,7 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
     }
     return result;
   } finally {
-    await worker?.terminate();
+    (worker as WorkerHandle | null)?.terminate();
     rmSync(dir, { recursive: true, force: true });
   }
 }

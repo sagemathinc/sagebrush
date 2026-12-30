@@ -10,12 +10,10 @@
 // time from when the interpreter begins it (or, absolute, from when it is posted); over it, interrupted
 // (KeyboardInterrupt), and the interpreter stopped 2 s later if it doesn't stop; a stopped interpreter runs nothing more.
 // The code runs here, as you, as `sagebrush -c` runs it.
-import { Worker } from "worker_threads";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { sessionLimits } from "./limits";
-import { requestCtrlC } from "./runtime/interrupt";
+import { commandPort, type WorkerHandle } from "./session-port";
 import { Reactive, SCOPE_SEP, type Analysis, type CellState, type RunReport } from "./notebook-reactive";
 import type { CellError } from "./notebook-graph";
 import { analyzeCell, ImportStarError } from "./dataflow";
@@ -51,19 +49,20 @@ export async function startInterpreter(o: { mode: Mode; label?: (cell: string) =
   const label = o.label ?? ((c: string) => c);
   const sinks = new Map<number, (m: any) => void>();
   const err: string[] = [];
-  let dead: string | null = null, intr: Int32Array | null = null, nextId = 1;
-  // (the CLI's own entry, exactly: no caller chooses what the interpreter's worker runs)
-  const worker = new Worker(require.main?.filename ?? process.argv[1], { workerData: { sagebrushBoardRun: { dir, importable: !own, ...(o.confine ? { confine: o.confine } : {}) }, sagebrushLimits: sessionLimits() }, stdout: true, stderr: true });
-  worker.stdout?.resume();
-  worker.stderr?.on("data", (b) => { if (err.length < 100) err.push(String(b)); });
+  let dead: string | null = null, nextId = 1;
+  // (it runs nothing more: what waits on it is over)
+  const gone = (why: string) => { dead ??= why; for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); };
+  let worker!: WorkerHandle;
   await new Promise<void>((resolve) => {
-    const late = setTimeout(() => { dead ??= `the interpreter did not start within ${START_GRACE_MS / 1000} s`; void worker.terminate(); resolve(); }, START_GRACE_MS);
-    worker.on("message", (m: any) => {
-      if (m.ready) { clearTimeout(late); intr = new Int32Array(m.$intr); return resolve(); }
+    const late = setTimeout(() => { dead ??= `the interpreter did not start within ${START_GRACE_MS / 1000} s`; worker.terminate(); resolve(); }, START_GRACE_MS);
+    worker = commandPort({ sagebrushBoardRun: { dir, importable: !own, ...(o.confine ? { confine: o.confine } : {}) } }, { stderr: (t) => { if (err.length < 100) err.push(t); } }).start((m: any) => {
+      if (m.ready) { clearTimeout(late); return resolve(); }
       sinks.get(m.id)?.(m);
+    }, (why) => {
+      clearTimeout(late);
+      gone(`the interpreter stopped (${why})`);
+      resolve();
     });
-    worker.on("error", (e: any) => { dead = String(e?.message ?? e); resolve(); for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); });
-    worker.on("exit", () => { dead ??= "the interpreter stopped"; resolve(); for (const f of [...sinks.values()]) f({ done: true, error: true, ms: 0, dead: true }); });
   });
   const send: Interpreter["send"] = (msg, on, limit = Infinity, absolute = false) => new Promise<Sent>((resolve) => {
     if (dead) return resolve({ ms: 0, error: true, timedOut: false, dead: true });
@@ -79,17 +78,17 @@ export async function startInterpreter(o: { mode: Mode; label?: (cell: string) =
     });
     const over = () => {
       timedOut = true;
-      if (intr) { Atomics.store(intr, 1, id); requestCtrlC(intr); }
-      kill = setTimeout(() => { dead = `the interpreter was stopped: ${label(msg.cell)} did not stop when interrupted`; void worker.terminate(); }, 2000);
+      worker.interrupt(id);
+      kill = setTimeout(() => { worker.terminate(); gone(`the interpreter was stopped: ${label(msg.cell)} did not stop when interrupted`); }, 2000);
     };
     if (limit < Infinity && limit > 0) timer = setTimeout(over, absolute ? clamp(limit) : START_GRACE_MS);
-    worker.postMessage({ id, code: msg.code, ...modeFlags(o.mode), ...(msg.opts ?? {}) });
+    worker.post({ id, code: msg.code, ...modeFlags(o.mode), ...(msg.opts ?? {}) });
   });
   // (warmed up first, untimed but for START_GRACE_MS: its parser, Sage's one-time load, its first imports)
   if (!dead) await send({ cell: "warm-up", code: "" }, () => {}, START_GRACE_MS, true);
   return {
     send, dead: () => dead, err,
-    close: async () => { await worker.terminate(); if (own) rmSync(dir, { recursive: true, force: true }); },
+    close: async () => { worker.terminate(); if (own) rmSync(dir, { recursive: true, force: true }); },
   };
 }
 

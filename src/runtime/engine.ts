@@ -282,6 +282,9 @@ function chooseBackend(): void {
   } catch {}
 }
 
+/** Set on a thread's global object once its session has this process's native engine (src/session-port.ts asks). */
+export const ENGINE_TAKEN = Symbol.for("sagebrush.engineTaken");
+
 /** Claim this process's native session: the control words installed in
  * INTR's shared buffer, no Stop pending, and the ledger's total source. */
 function startNative(addon: any): void {
@@ -294,6 +297,7 @@ function startNative(addon: any): void {
   native[3] = 0;
   Atomics.store(native, 0, CONTROL_VERSION);
   addon.init(native, CONTROL_VERSION, nativeTotalSource);
+  (globalThis as any)[ENGINE_TAKEN] = true;
   // (the capacity module's engine domain becomes this process's heap only once the addon is in force: an init that
   //  refuses leaves it the wasm engine's, as the session that falls back to wasm needs)
   Obj.callObj(Obj.getattr(Obj.hooks.importModule("_capacity"), "_set_native_engine"), []);

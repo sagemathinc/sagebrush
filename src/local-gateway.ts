@@ -23,12 +23,10 @@
 // same binding" are not separate checks: in this code they change only together with the conn's `closed` (see
 // fenceInvariant), which the fence asserts, failing closed.
 import { createHash, createPublicKey, webcrypto } from "crypto";
-import { Worker } from "worker_threads";
-import { fork, type ChildProcess } from "child_process";
 import type { Conn, PairServer } from "./notebook-pair";
 import { waveEnvelopeInvalid, newWaveState, waveDecide, waveRecord, waveRunResult, waveStop } from "./wave-policy";
-import { requestCtrlC } from "./runtime/interrupt";
-import { sessionLimits, setSessionLimits } from "./limits";
+import { nativeSessions, processPort, workerPort, type SessionPort, type WorkerHandle } from "./session-port";
+export { nativeSessions, processPort, sessionHost, workerPort, type SessionPort, type WorkerHandle } from "./session-port";
 import { modeFlag } from "./modes";
 
 const MiB = 1024 * 1024;
@@ -88,111 +86,6 @@ function numberProblem(v: unknown): string | null {
   if (v > Number.MAX_SAFE_INTEGER) return "range";
   return null;
 }
-
-// ---- the session Worker, behind a port (tests inject a scripted one that speaks the same messages)
-
-/** One Worker: post the session protocol's messages, interrupt runs up to an id, terminate. */
-export interface WorkerHandle {
-  post(m: any): void;
-  interrupt(upTo: number): void;
-  terminate(): void;
-}
-/** Starts Workers: each reports its messages and its exit (code, or the error) through the callbacks. */
-export interface SessionPort {
-  start(onMessage: (m: any) => void, onExit: (why: string) => void): WorkerHandle;
-}
-
-/** The production port: the Worker `sagebrush notebook` runs (src/notebook.ts notebookWorker), in `dir`.  (`entry` is
- * the CLI's own, as notebook.ts resolves it; tests pass dist/src/cli.js, and `observe` to see each Worker's events.
- * The CLI passes neither: cases v3 L41w.) */
-export function workerPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (w: Worker) => void): SessionPort {
-  return {
-    start(onMessage, onExit) {
-      const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false });
-      observe?.(worker);
-      let intr: Int32Array | null = null;
-      let gone = false;
-      worker.on("message", (m: any) => {
-        if (m?.$intr) { intr = new Int32Array(m.$intr); delete m.$intr; }
-        onMessage(m);
-      });
-      const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
-      worker.on("error", (e: any) => exit(`error: ${String(e?.message ?? e).slice(0, 200)}`));
-      worker.on("exit", (code) => exit(`exit ${code}`));
-      return {
-        post: (m) => worker.postMessage(m),
-        interrupt: (upTo) => { if (intr) { Atomics.store(intr, 1, upTo); requestCtrlC(intr); } },
-        terminate: () => { gone = true; void worker.terminate(); },
-      };
-    },
-  };
-}
-
-/** The port for a native session (design N1 r3: one native engine session per OS process, its claim never reset):
- * each Worker in a process of its own, this CLI as a session host (sessionHost below), so the Worker a Stop's
- * fallback, a restart or a takeover starts claims a new process instead of finding this one's claim taken.  The same
- * messages both ways (structured clones, the Worker's interrupt words kept in the child); terminate ends the child.
- * (`observe` sees each child, as workerPort's sees each Worker.) */
-export function processPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
-  return {
-    start(onMessage, onExit) {
-      // (no SAGEBRUSH_LIMITS: the session limits are the first message, already read and selected here; the child
-      //  reads no limits file of its own, which could differ from, or no longer be, the one this gateway read)
-      const env: NodeJS.ProcessEnv = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
-      delete env.SAGEBRUSH_LIMITS;
-      const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
-      observe?.(child);
-      // (first, the limits this gateway's Worker would have started with: the session host's Worker starts with them)
-      child.send({ $limits: sessionLimits() });
-      let gone = false;
-      const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
-      child.on("message", (m: any) => {
-        if (m && typeof m === "object" && typeof m.$exit === "string") return exit(m.$exit.slice(0, 200));
-        if (!gone) onMessage(m);
-      });
-      child.on("error", (e: any) => exit(`error: ${String(e?.message ?? e).slice(0, 200)}`));
-      child.on("exit", (code, signal) => exit(`exit ${code ?? signal}`));
-      const send = (m: any) => { if (!gone && child.connected) child.send(m); };
-      return {
-        post: (m) => send(m),
-        interrupt: (upTo) => send({ $interrupt: upTo }),
-        terminate: () => { gone = true; child.kill("SIGKILL"); },
-      };
-    },
-  };
-}
-
-/** A session host (processPort's child: this CLI with SAGEBRUSH_SESSION_HOST set to the notebook's directory): one
- * Worker as workerPort starts it, its messages relayed to the parent and the parent's to it, a {$interrupt} applied to
- * the Worker's interrupt words here; the Worker's exit is the host's, and so is the parent going away. */
-export function sessionHost(dir: string): void {
-  const send = (m: any, done?: () => void) => { if (process.connected) process.send!(m, undefined, {}, done); else done?.(); };
-  let h: WorkerHandle | null = null;
-  process.on("message", (m: any) => {
-    // (the parent's first message is its session limits (processPort): the Worker starts only then, with exactly
-    //  those; anything else first is refused by ending this host)
-    if (h === null) {
-      if (!m || typeof m !== "object" || !("$limits" in m)) return void send({ $exit: "error: no session limits" }, () => process.exit(1));
-      const lim = m.$limits;
-      if (lim !== null && !(lim && typeof lim === "object" && typeof lim.text === "string" && (lim.name === null || typeof lim.name === "string"))) {
-        return void send({ $exit: "error: malformed session limits" }, () => process.exit(1));
-      }
-      setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name });
-      h = workerPort(dir).start(
-        (w) => send(w),
-        (why) => send({ $exit: why }, () => process.exit(0)),
-      );
-      return;
-    }
-    if (m && typeof m === "object" && typeof m.$interrupt === "number") h.interrupt(m.$interrupt);
-    else h.post(m);
-  });
-  process.on("disconnect", () => process.exit(0));
-}
-
-/** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and
- * wasm not forced (as the app's engine decides it, app/engine/serve.mjs). */
-export const nativeSessions = (env: NodeJS.ProcessEnv = process.env): boolean => !!env.SAGEBRUSH_ADDON && env.SAGEBRUSH_ENGINE !== "wasm";
 
 // ---- records, runs and the binding
 

@@ -1,4 +1,9 @@
 {
+ "src/kernel.ts ::  :: import { startLimits } from \"./limits\"; #0": {
+  "class": "none",
+  "owner": "Mac app",
+  "reason": "Native session host (childPort/sessionHost): the session limits selected by the parent, handed to the session's Worker, in this process or by the child's first message; the child reads no limits file of its own. Refuses nothing of the computation."
+ },
  "src/kernel.ts :: kernelWorker :: const LINE_MAX = 1000; #0": {
   "class": "1",
   "owner": "notebook/kernel",
@@ -13,10 +18,5 @@
   "class": "1",
   "owner": "notebook/kernel",
   "row": "src-17"
- },
- "src/kernel.ts :: startWorker :: worker = new Worker(entry, { workerData: { sagebrushKernel: mode, sagebrushLimits: sessionLimits(), sagebrushPkgset: pkgset, sagebrushFigures: figures }, stdout: false, stderr: false }); #0": {
-  "class": "none",
-  "owner": "notebook/kernel",
-  "reason": "the kernel's worker started with the session's limits, its optional package set and how its figures are shown: it hands them over and refuses nothing (the limits are enforced inside the worker, by the lines registered there)"
  }
 }

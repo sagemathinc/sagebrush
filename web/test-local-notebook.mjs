@@ -251,6 +251,20 @@ ok(r.second[0] === "c 30" && /NameError: name 'z' is not defined/.test(r.second[
 await go(`${base}/nb/sub/third.ipynb/`);
 await ready();
 ok((await runCode("print(6 * 7)")).includes("42"), "(a notebook running)");
+// (its Python gone, where each notebook has a process of its own, on the native engine: said on the page and in the cell
+//  run next, until Restart)
+if (process.platform === "linux" && process.env.SAGEBRUSH_ENGINE === "native") {
+  const child = Number((await runCode("import os\nprint('pid', os.getpid())")).match(/pid (\d+)/)?.[1]);
+  ok(child > 0 && child !== server.pid && /^PPid:\s*(\d+)$/m.exec(readFileSync(`/proc/${child}/status`, "utf8"))?.[1] === String(server.pid), "its Python is a process of its own");
+  process.kill(child, "SIGKILL");
+  const said = "document.querySelector('#status').textContent === 'error: Python ended (exit SIGKILL): its variables are gone. Restart the interpreter to go on.'";
+  ok(await until(said, 15000), "its Python gone: the page says so: " + await ev("document.querySelector('#status').textContent"));
+  await put("print(3)");
+  ok(await until(`${LAST}.querySelector('.out').textContent.includes('Restart the interpreter to go on')`, 15000) && await ev(said), "...a cell run then says it too, and nothing begins again by itself");
+  await ev("document.querySelector('#restart').click()");
+  await ready();
+  ok((await runCode("print(6 * 7)")).includes("42"), "...until Restart: cells run");
+}
 server.kill();
 await new Promise((r) => (server.exitCode !== null || server.signalCode !== null ? r() : server.once("exit", r)));
 await put("print(2)");

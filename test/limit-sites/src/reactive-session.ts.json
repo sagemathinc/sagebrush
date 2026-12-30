@@ -1,9 +1,4 @@
 {
- "src/reactive-session.ts ::  :: import { sessionLimits } from \"./limits\"; #0": {
-  "class": "none",
-  "owner": "the reactive session",
-  "reason": "the session's own limits passed to its worker, not a limit of this file: board-run's reviewed interpreter rules, the same lines registered there (limit-sweep manifest B17)"
- },
  "src/reactive-session.ts :: clamp :: send(msg: { cell: string; code: string; opts?: Record<string, unknown> }, on: (m: any) => void, limitMs?: number, absolute?: boolean): Promise<Sent>; #0": {
   "class": "1",
   "disposition": {
@@ -11,6 +6,16 @@
   },
   "owner": "the reactive session",
   "reason": "an item's time limit (the caller's --timeout), interrupted when over it: board-run's reviewed interpreter rules, the same lines registered there (limit-sweep manifest B17)"
+ },
+ "src/reactive-session.ts :: gone :: const send: Interpreter[\"send\"] = (msg, on, limit = Infinity, absolute = false) => new Promise<Sent>((resolve) => { #0": {
+  "class": "none",
+  "owner": "Mac app",
+  "reason": "Native session host (childPort/sessionHost): the session limits selected by the parent, handed to the session's Worker, in this process or by the child's first message; the child reads no limits file of its own. Refuses nothing of the computation."
+ },
+ "src/reactive-session.ts :: gone :: if (m.start && limit < Infinity && limit > 0 && !started && !absolute && !timedOut) { started = true; clearTimeout(timer); timer = setTimeout(over, clamp(limit)); } #0": {
+  "class": "none",
+  "owner": "Mac app",
+  "reason": "Native session host (childPort/sessionHost): the session limits selected by the parent, handed to the session's Worker, in this process or by the child's first message; the child reads no limits file of its own. Refuses nothing of the computation."
  },
  "src/reactive-session.ts :: note :: note(await reactive.run([id], { budget: 0 })); #0": {
   "class": "1",
@@ -43,26 +48,5 @@
   },
   "owner": "the reactive session",
   "reason": "an item's time limit, and START_GRACE_MS to be begun: board-run's reviewed interpreter rules, the same lines registered there (limit-sweep manifest B17)"
- },
- "src/reactive-session.ts :: startInterpreter :: const send: Interpreter[\"send\"] = (msg, on, limit = Infinity, absolute = false) => new Promise<Sent>((resolve) => { #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the reactive session",
-  "reason": "an item's time limit (the caller's --timeout), interrupted when over it: board-run's reviewed interpreter rules, the same lines registered there (limit-sweep manifest B17)"
- },
- "src/reactive-session.ts :: startInterpreter :: const worker = new Worker(require.main?.filename ?? process.argv[1], { workerData: { sagebrushBoardRun: { dir, importable: !own, ...(o.confine ? { confine: o.confine } : {}) }, sagebrushLimits: sessionLimits() }, stdout: true, stderr: true }); #0": {
-  "class": "none",
-  "owner": "the reactive session",
-  "reason": "the session's limits handed to the interpreter's worker, now with notebook run's working folder, importability and --confine roots: board-run's reviewed interpreter rules (limit-sweep manifest B17)"
- },
- "src/reactive-session.ts :: startInterpreter :: if (m.start && limit < Infinity && limit > 0 && !started && !absolute && !timedOut) { started = true; clearTimeout(timer); timer = setTimeout(over, clamp(limit)); } #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "the reactive session",
-  "reason": "an item's time limit, from when the interpreter begins it: board-run's reviewed interpreter rules, the same lines registered there (limit-sweep manifest B17)"
  }
 }
