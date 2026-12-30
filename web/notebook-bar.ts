@@ -8,7 +8,7 @@
 // TimeTravel, ...).
 
 /** The languages' names, as the toolbar and the search say them. */
-export const LANG_NAME: Record<string, string> = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
+export const LANG_NAME: Record<string, string> = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
 // (the language menu's tooltip says what the selected language does: sage's n8 walkthrough found the Sage line shown
 // with Python selected)
 export const MODE_TITLE: Record<string, string> = {

@@ -866,7 +866,7 @@ import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/d
 // (kept project writes older than MAX_AGE_MS removed at every load, whatever project the page opens: drafts.ts)
 setTimeout(() => { if (typeof indexedDB !== "undefined") void pageDrafts().expire(Date.now() - MAX_AGE_MS).catch(() => {}); }, 5000);
 import { createNotebook, esc } from "./notebook/notebook.js";
-import { languageQuestion } from "./notebook-bar.ts";
+import { LANG_NAME, languageQuestion } from "./notebook-bar.ts";
 import { anchorOf, restoreAnchor, restoreFraction } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
 import { DOC_INDEX, DOC_UPSTREAM, STATUS_WORDS, docHead, docStatus, docWords, entryExamples, findArea, prepareIndex, prepareUpstream, requestUrl, searchIndexes, searchWithUpstream } from "./docsearch.ts";
@@ -2618,7 +2618,6 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it (notebook-bar.ts, languageQuestion),
 // or press "Run this notebook as Sage" under a cell's error.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)", octave: "MATLAB (GNU Octave)" };
 // (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
 const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());

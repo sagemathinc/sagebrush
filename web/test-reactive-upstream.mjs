@@ -274,6 +274,40 @@ try {
     await press(1);
     await until("sagebrush.notebook.cells().map((c) => c.out.textContent.trim()).join() === '1,5,3'", 60000).catch(() => {});
     ok(o5 === AS && (await out(0)) === "1" && (await out(1)) === "5" && (await out(2)) === "3", `Run all: offered under the cell it stopped at, and all of it runs (${JSON.stringify([o5, await out(0), await out(1), await out(2)])})`);
+    // (only code defines a name: not a comment, a module's own name, or a string; a function's global may)
+    for (const [first, second] of [["# factor the number", "print(factor(12))"], ["import math; print(math.sqrt(4))", "print(sqrt(4))"], ["print('factor it')", "print(factor(12))"], ["print(dict(factor=2))", "print(factor(12))"]]) {
+      await fresh("python", [first, second]);
+      await run(1); const o = await shown(1);
+      ok(o === AS, `${first}: defines nothing, so Sage is offered (${JSON.stringify(o)})`);
+    }
+    await fresh("python", ["def setup():\n    global factor\n    factor = str\nsetup()", "print(factor(12))"]);
+    await run(1); const og = (await out(1)) === "12" ? "ran" : await shown(1);
+    ok(og === "ran" || /^Run (the|a) cell that (may define|defines) factor$/.test(og), `a function's global: its cell is run or offered, not Sage (${JSON.stringify(og)})`);
+    // (Run all: the first of the failed cells that has an offer)
+    await fresh("python", ["print(4^(1/2))", "print(sqrt(4))"]);
+    await ev("(document.querySelector('#runall').click(), 1)");
+    const o7 = await shown(1), o8 = await offer(0);
+    if (o7) await press(1);
+    await until("sagebrush.notebook.cells().map((c) => c.out.textContent.trim()).join() === '2,2'", 60000).catch(() => {});
+    ok(o7 === AS && o8 === null && (await out(0)) === "2" && (await out(1)) === "2", `Run all, an error of another kind above: still offered, and all of it runs (${JSON.stringify([o7, o8, await out(0), await out(1)])})`);
+    // (an offer that is gone is kept by nothing)
+    await fresh("python", ["print(ZZ(7))"]);
+    await ev("window.__bars = [], 1");
+    for (let i = 0; i < 4; i++) { await run(0); await until("!!sagebrush.notebook.cells()[0].out.querySelector('.definer button')", 20000).catch(() => {}); await ev("(__bars.push(new WeakRef(sagebrush.notebook.cells()[0].out.querySelector('.definer button'))), 1)"); }
+    await ev("(sagebrush.notebook.clearOutputs(), 1)"); await sleep(300);
+    let kept = 4;
+    for (let i = 0; i < 20 && kept; i++) { await send("HeapProfiler.collectGarbage"); await sleep(100); kept = await ev("__bars.filter((w) => w.deref()).length"); }
+    ok(kept === 0, `offers whose outputs were cleared are let go of (${kept} of 4 kept)`);
+    // (a cell deleted, then put back once the notebook is in another language or locked: its offer as that has it)
+    await fresh("python", ["print(ZZ(7))", "1"]);
+    await run(0); await shown(0);
+    const key = (k) => ev(`(() => { const el = sagebrush.notebook.cells()[0].el; el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); return sagebrush.notebook.cells().length; })()`);
+    const high = () => ev("sagebrush.notebook.cells()[0].out.querySelector('.assage, .definer')?.getBoundingClientRect().height ?? -1");
+    const h0 = await high(); await key("d"); const n1 = await key("d");
+    await ev("(sagebrush.notebook.setMode('sage'), 1)"); const n2 = await key("z"), h1 = await high();
+    await ev("(sagebrush.notebook.setMode('python'), sagebrush.notebook.setReadOnly(true), 1)"); const h2 = await high();
+    await ev("(sagebrush.notebook.setReadOnly(false), 1)"); const h3 = await high();
+    ok(h0 > 0 && n1 === 1 && n2 === 2 && h1 === 0 && h2 === 0 && h3 > 0, `a cell put back in Sage: its offer is away, there and with edits locked, and back with Python (${JSON.stringify([h0, n1, n2, h1, h2, h3])})`);
     await fresh("python", ["print(EllipticCurve)"]);
     await ev("(sagebrush.notebook.setRunOnly?.(true), 1)");
     await run(0); const o6 = await shown(0);

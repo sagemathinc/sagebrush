@@ -4,7 +4,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: offerDefiner :: if (opts.readOnly || cell.out.querySelector(\".definer\")) return; #0": {
+  "web/notebook/notebook.js :: offerDefiner :: if (cell.out.querySelector(\".definer\")) return true; #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -12,7 +12,11 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: offerDefiner :: if (!cell.el.isConnected || !/NameError/.test(cell.out.textContent) || cell.out.querySelector(\".definer\")) return; #0": {
+  "web/notebook/notebook.js :: offerDefiner :: if (!cell.el.isConnected || !/NameError/.test(cell.out.textContent)) return false; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: offerDefiner :: if (cell.out.querySelector(\".definer\")) return true; #1": {
    "owner": "phase-2",
    "role": "host"
   },

@@ -42,6 +42,7 @@ ok(/consolePanel\(\{/.test(chrome) && /shellTerminal\(\{/.test(chrome), "…and 
 // (the question on changing the language: it doesn't say that Python code won't run in Sage)
 const q = (a, b) => languageQuestion(a, b, (m) => (m === "cpython" ? "python" : m === "octave" ? "matlab" : m));
 ok(/Most Python code runs in Sage too/.test(q("python", "sage")) && q("cpython", "sage").endsWith(q("python", "sage").split("\n\n")[1]) && !/won't run/.test(q("python", "sage") + q("sage", "python")) && /won't run as MATLAB until it is rewritten/.test(q("python", "matlab")), "the question on changing the language says what happens to the code", [q("python", "sage"), q("sage", "python"), q("python", "matlab")]);
+ok(/from MATLAB \(GNU Octave\) to Python\?/.test(q("octave", "python")), "\u2026and names each language as the menu does, Octave too", q("octave", "python"));
 ok(/confirm\(languageQuestion\(/.test(html), "\u2026and the page asks the module's");
 console.log(failures ? `${failures} FAILED, ${passes} passed` : `all ${passes} passed`);
 process.exit(failures ? 1 : 0);
