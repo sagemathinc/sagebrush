@@ -339,9 +339,9 @@ async function openIds(): Promise<Set<string> | null> {
 /** Whether another page kept text of file `k`: it may be one still open. */
 export const mayBeLeft = (k: string) => { const [place, path] = fileOf(k); return usable().some((r) => r.place === place && r.path === path && !isMine(r)); };
 /** The text a page closed since left of file `k`, for a view of this kind: this page's from here on (the newest; an older
- *  one waits for the next opening). */
-export async function takeLeft(k: string, view: "text" | "notebook"): Promise<Kept | null> {
-  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") === view);
+ *  one waits for the next opening). `last`: only one that is the last text typed. */
+export async function takeLeft(k: string, view: "text" | "notebook", last = false): Promise<Kept | null> {
+  const [place, path] = fileOf(k), its = () => usable().filter((r) => r.place === place && r.path === path && !isMine(r) && (r.row.as ?? "text") === view && !(last && r.row.old));
   let gone = await closed();
   // (a tab that crashed or was just closed may take a moment to end)
   for (const end = Date.now() + 1500; locks && Date.now() < end && its().some((r) => !gone(r)); ) { await new Promise((ok) => setTimeout(ok, 100)); gone = await closed(); }
