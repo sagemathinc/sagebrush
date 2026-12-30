@@ -10,12 +10,13 @@ import { VerbTable } from "../../host/src/verbs.ts";
 import { chatId, filler, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
 import { hostPage } from "./host-page-kit.mjs";
 
-const J = JSON.stringify, LONG = chatId(1), BIG = chatId(2), OLD = chatId(3), FEW = chatId(4), FIND = chatId(5), SMALL = chatId(9), TURNS = 900;
+const J = JSON.stringify, LONG = chatId(1), BIG = chatId(2), OLD = chatId(3), FEW = chatId(4), FIND = chatId(5), ASK = chatId(6), SMALL = chatId(9), TURNS = 900;
 await hostPage("host-long", { ms: 0 }, async (K) => {
   const { ok, ev, seen, until, send, sleep, home, origin, go } = K, dir = join(home, ".lab-box"), chats = join(dir, "chats");
   const say = (i) => (i === 3 ? { person: "Question 3: the first aardvark" } : i === 5 ? { person: "Question 5: write $\\newcommand{\\zed}{\\mathbb{Z}}\\zed$ from now on" } : i === 898 ? { agent: "Answer 898: so $\\zed/2$ it is" } : i === 870 ? { output: `${filler(1, 400)} a capybara deep in the output` } : i === 895 ? { output: `${filler(2, 400)} the end of it` } : i % 10 === 5 ? { agent: `Answer ${i}: $$\\begin{pmatrix} a & b \\\\ c & d \\\\ e & f \\end{pmatrix}$$ and ${filler(i, 30)}` } : {});
   synthChat(chats, { id: LONG, title: "Long one", turns: TURNS, say, at: Date.now() - 3e6 });
   synthChat(chats, { id: FIND, title: "To look in", turns: TURNS, say, at: Date.now() - 7e6 });
+  synthChat(chats, { id: ASK, title: "To ask again", turns: TURNS, say, at: Date.now() - 8e6 });
   // (one turn of thousands of steps)
   const steps = () => { const all = turnEvents(4, { person: "Question 4: do all of it, please", agent: "Answer 4: all done", calls: 3000 }); return all; };
   synthChat(chats, { id: BIG, title: "Big turn", turns: 4, events: (i) => (i === 4 ? steps() : turnEvents(i)), at: Date.now() - 4e6 });
@@ -27,7 +28,7 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   const calls = [], at = {}; let older = false;
   const call0 = VerbTable.prototype.call;
   VerbTable.prototype.call = async function (name, raw, ctx) {
-    calls.push([name, raw]); await at[name]?.(raw);
+    calls.push([name, raw]); const no = await at[name]?.(raw); if (no?.error) return no;
     if (older && (name === "chat.body" || name === "chat.files")) return { error: { code: -32601, message: "unknown method" } };
     const r = await call0.call(this, name, older && name === "chat.events" ? { conversation: raw.conversation, after: raw.after, ...(raw.max ? { max: raw.max } : {}) } : raw, ctx);
     return older && name === "chat.list" && r.result ? { ...r, result: { ...r.result, can: ["rename"] } } : r;
@@ -57,7 +58,10 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-write", await seen(`/stub reply to: written at once/.test(${log}.textContent) && ${atEnd}`, 10000), "…and can be written in before anything else of it has come", asked(LONG, n0));
   // (as a person's wheel does it: else the log goes on to its end as the answer is drawn)
   await sleep(500); await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop = 0, true)`);
-  ok("LO-line", await seen(`document.querySelector("#past-above span")?.getClientRects().length === 1 && document.querySelector("#past-above").textContent === "Loading earlier messages…"`, 4000), "at the top: a quiet line that earlier messages are on their way", await ev(`document.querySelector("#past-above")?.textContent`));
+  // (more of what's here may still be drawn above: on up, as a person does; never back to the end)
+  const ups = [];
+  for (let i = 0; i < 30; i++) { await sleep(100); const [y, end] = await ev(`[${log}.scrollTop, ${atEnd}]`); ups.push(end ? "end" : Math.round(y)); if (y < 1 && i > 3) break; await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop = 0, true)`); }
+  ok("LO-line", !ups.includes("end") && await seen(`document.querySelector("#past-above span")?.getClientRects().length === 1 && document.querySelector("#past-above").textContent === "Loading earlier messages…"`, 4000), "at the top: a quiet line that earlier messages are on their way", { ups, line: await ev(`document.querySelector("#past-above")?.textContent`) });
   const x0 = await places();
   free(); delete at["chat.events"];
   await seen(`[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${first - 1}:"))`, 5000); await sleep(700);
@@ -121,6 +125,62 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-find-all", !calls.slice(n4).some(([m, p]) => m === "chat.search" && ["aardvark", "capybara"].includes(p.query)) && (await answers())[0] === 1, "…all of the chat is here for it: nothing depends on how far its host has read its chats", (await answers()).slice(0, 2));
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await ev(`(document.querySelector("#past-jump button")?.getClientRects().length && document.querySelector("#past-jump button").click(), true)`);
+
+  // ---- its first message, without what's between
+  await go(`${origin}/agents/?speed=66&chat=${LONG}`);
+  // (it opens where it was left: to its end)
+  await until(`!!document.querySelector("#log .turn") && !!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(800);
+  await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`);
+  await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000); await sleep(300);
+  await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop -= 600, true)`);
+  const START = `document.querySelector("#to-start")`, first1 = `(() => { const b = document.querySelector("#log .bubble"), y = b && b.getBoundingClientRect().top - ${log}.getBoundingClientRect().top; return ${log}.scrollTop === 0 && /^Question 1:/.test(b?.textContent ?? "") && y >= 0 && y < 200; })()`;
+  await until(`${START}.getClientRects().length === 1`, 4000);
+  const n6 = calls.length; let free6; const held6 = new Promise((r) => (free6 = r));
+  at["chat.events"] = () => held6;
+  await ev(`(${START}.click(), true)`); const waits = await seen(`${START}.disabled`, 2000); free6(); delete at["chat.events"];
+  const to1 = await seen(first1, 8000), read6 = asked(LONG, n6);
+  ok("LO-start", waits && to1 && read6.length <= 4 && read6.every((p) => p.after < 2000), "To the first message: there, with only the chat's beginning read", { waits, to1, read6 });
+  ok("LO-start-back", await seen(`document.querySelector("#past-jump button")?.getClientRects().length === 1`, 2000) && await ev(`(document.querySelector("#past-jump button").click(), true)`) && await seen(`${atEnd} && !document.body.classList.contains("past-shown") && !${START}.disabled`, 10000), "…and Jump to latest goes back", await answers());
+  await ev(`(document.activeElement?.blur(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
+  ok("LO-home", await seen(first1, 8000), "the Home key, too", await ev(`${log}.scrollTop`));
+  await ev(`(document.querySelector("#past-jump button").click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
+  // (gone somewhere else while the beginning is on its way: it stays there, whenever that comes)
+  const slow = async (go, up = 600) => {
+    await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000); await sleep(300);
+    await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop -= ${up}, true)`); await until(`${START}.getClientRects().length === 1`, 4000); await sleep(200);
+    let free, came = 0; const held = new Promise((r) => (free = r)), n = calls.length; at["chat.events"] = (p) => { if (p.after === 0) { came++; return held; } };
+    await K.press(START); for (let i = 0; i < 40 && !came; i++) await sleep(50);
+    await go(); const on = !(await ev(`${START}.disabled`)), x = await places(); free(); delete at["chat.events"]; await sleep(1200);
+    return { came, on, stayed: stayed(x, await places()), past: await ev(`document.body.classList.contains("past-shown")`), n: asked(LONG, n).length };
+  };
+  const s1 = await slow(async () => { await K.press(`document.querySelector("#to-end")`); await until(atEnd, 3000); });
+  ok("LO-start-latest", s1.came === 1 && s1.on && s1.stayed && !s1.past && await ev(atEnd), "To the latest message pressed before the beginning has come: at the end, and it stays there", s1);
+  const s3 = await slow(async () => { await sleep(200); await ev(`(${log}.scrollTop = ${log}.scrollHeight, true)`); await until(atEnd, 3000); await sleep(200); }, 60);
+  ok("LO-start-end", s3.came === 1 && s3.on && s3.stayed && !s3.past && await ev(atEnd), "…scrolled back to the very end meanwhile, from a few lines above it: it stays there", s3);
+  const s4 = await slow(async () => { await sleep(200); }, 60);
+  ok("LO-start-few", s4.came === 1 && !s4.on && s4.past && (await answers())[0] === 1, "…nothing done meanwhile, from there: the first message", s4);
+  const s2 = await slow(async () => { await pick(SMALL); await sleep(300); await pick(LONG); await until(`!!document.querySelector("#log .turn")`, 5000); await sleep(500); });
+  ok("LO-start-back-again", s2.came === 1 && s2.on && s2.stayed && !s2.past, "…another chat looked at meanwhile, and this one again: where it was left", s2);
+  // (its host doesn't answer: said, and the chat stays)
+  at["chat.events"] = (p) => (p.after === 0 ? { error: { code: -32000, message: "not now" } } : undefined);
+  const x9 = await places(); await K.press(START);
+  ok("LO-start-not", await seen(`/^Couldn't go to the first message: /.test(document.querySelector("#toast").textContent) && !${START}.disabled`, 4000) && stayed(x9, await places()), "it can't be had: that's said, and nothing moves", await ev(`document.querySelector("#toast").textContent`));
+  delete at["chat.events"];
+  await ev(`(document.querySelector("#to-end").click(), true)`); await until(atEnd, 4000);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
+
+  // ---- the rest of a chat, for find, that couldn't be had is asked for again by itself; Enter meanwhile: gone to as it comes
+  await pick(ASK); await until(`/Answer ${TURNS}:/.test(${log}.textContent)`, 8000); await sleep(900);
+  let free7, tries7 = 0; const held7 = new Promise((r) => (free7 = r));
+  at["chat.events"] = (p) => (p.conversation === ASK && p.before ? (tries7++ ? held7 : { error: { code: -32000, message: "not now" } }) : undefined);
+  await find("first aardvark"); const none7 = await seen(`document.querySelector(".sb-find-count").textContent === "None here"`, 5000);
+  for (let i = 0; i < 40 && tries7 < 2; i++) await sleep(100);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await sleep(200); free7(); delete at["chat.events"];
+  ok("LO-find-enter", none7 && tries7 >= 2 && await seen(`${marked} === "first aardvark" && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "Enter while find asks its host again: the match is gone to as it comes", { none7, tries7, now: await ev(`document.querySelector(".sb-find-count").textContent`) });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 
   // ---- Turns
   await go(`${origin}/agents/?speed=62&chat=${LONG}`);

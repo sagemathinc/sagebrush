@@ -38,6 +38,8 @@ export const hooks = {
   /** A thread drawn in place of the chat shown, of the same id: the part of a host's chat the person looks at far back
    *  (host-past.ts). The first answer that isn't null. */
   threadInstead: [] as ((thread: Thread) => Thread | null)[],
+  /** The person goes to the chat's start: whether that was seen to (a chat of which only a part is here). */
+  toStart: [] as (() => boolean)[],
   /** As the person sends one from the composer, before anything of it is in the chat: its text. null: it wasn't taken. */
   sending: [] as ((text: string | null) => void)[],
   /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. True: the chat
