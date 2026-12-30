@@ -66,6 +66,7 @@ while not os.path.exists("go"): time.sleep(0.05)
 Last \\sage{6*8}.`));
 writeFileSync(at("whose.tex"), tex("The whose \\sage{6*7}."));
 writeFileSync(at("whose2.tex"), tex("The whose \\sage{6*7}."));
+writeFileSync(at("whose3.tex"), tex("The whose \\sage{6*7}."));
 writeFileSync(at("talk.tex"), "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{One}\nValue \\sage{open('talk.txt', 'a').write('t') + 2^71}\n\\end{frame}\n\\end{document}\n");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -309,6 +310,19 @@ try {
   await open("whose2.tex", "whose");
   await ev(`new Promise((ok) => { const f = document.createElement("iframe"); f.src = "/robots.txt"; f.onload = () => { const s = f.contentWindow.localStorage, l = JSON.parse(s.getItem("sb-tex-said")); s.setItem("sb-tex-said", JSON.stringify([...l, l.find((x) => x.endsWith("whose.tex")).replace("whose.tex", "whose2.tex")])); setTimeout(() => { f.remove(); ok(true); }, 300); }; document.body.append(f); })`);
   ok("TH-whose-tabs", (await run()) && (await ev(whose)) === "", "…nor one that another tab has said it of meanwhile", await ev(`[${whose}, ${status}]`));
+  // (said in the other tab while this one is still being opened: between two steps of the page's answer to the document's frame)
+  await ev(`(() => { const real = crypto.subtle.digest; crypto.subtle.digest = async function (how, data) {
+    const d = await real.call(this, how, data);
+    if (!new TextDecoder().decode(data).endsWith("whose3.tex") || crypto.subtle.digest === real) return d;
+    crypto.subtle.digest = real;
+    const l = JSON.parse(localStorage.getItem("sb-tex-said"));
+    localStorage.setItem("sb-tex-said", JSON.stringify([...l, l.find((x) => x.endsWith("whose.tex")).replace("whose.tex", "whose3.tex")]));
+    dispatchEvent(new StorageEvent("storage", { key: "sb-tex-said" }));
+    window.__whose3 = true;
+    return d;
+  }; return true; })()`);
+  await open("whose3.tex", "whose");
+  ok("TH-whose-opening", (await ev("window.__whose3 === true")) && (await run()) && (await ev(whose)) === "", "…nor one that it has said it of while this tab opens it", await ev(`[${whose}, ${status}]`));
 
   }
   if (part("stop")) {

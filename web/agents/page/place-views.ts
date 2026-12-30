@@ -284,7 +284,14 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     // (`doc`: the same each time the file of this name is opened, for this account: what was typed and not saved is found again
     //  by it, also when the sync has meanwhile kept both versions, and the file of this name is the other one. The frame's own
     //  fid is another each time: it may have been loaded before the file was chosen)
-    hello: async () => (await found, own && ((frame.contentWindow as any).__sbOthersWhy = () => ws!.othersWhy), { path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], ...(own ? { file: own } : {}), ...(kernel ? { runs: kernel.hello() } : {}), doc: (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16) }),
+    hello: async () => {
+      await found;
+      const doc = (await sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`))).slice(0, 16);
+      if (own) (frame.contentWindow as any).__sbOthersWhy = () => ws!.othersWhy;
+      // (kernel.hello() last, with nothing awaited after it: what it says of this document is told to the frame if it changes
+      //  from then on, and the frame hears that only once it has this answer)
+      return { path: o.path, address: o.address, place: loc.id, label: loc.label, acts: [], ...(own ? { file: own } : {}), ...(kernel ? { runs: kernel.hello() } : {}), doc };
+    },
     read: async (d) => {
       if (!inside(d.path)) throw new Error("not in this document's folder");
       const r = await readOf(d.path);
