@@ -24,7 +24,7 @@
 import { idOf, joinText, relayOrigin, ID_RE, PIPE_RE, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
 import { sourceOf } from "../share/source.ts";
 import { sessionResult, type Ctx, type D1, type ShareEnv } from "../share/server.ts";
-import { accountAllowed, byInvitation, KEY_ID, keyHash, keyId, MAX_KEYS, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
+import { accountAllowed, byInvitation, hostsUnder, KEY_ID, keyHash, keyId, MAX_KEYS, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
 type Limiter = { limit(o: { key: string }): Promise<{ success: boolean }> };
 export interface HostRelayServerEnv extends ShareEnv, HostRelayEnv {
@@ -181,12 +181,6 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
 }
 
 const live = (db: D1, s: { id: string; session: string }) => db.prepare("SELECT 1 AS x FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?1 AND s.account_id = ?2 AND a.deleting IS NULL").bind(s.session, s.id).first();
-/** The hosts where a token, or a key, may have something open: all of its account's, those it registered first. */
-async function hostsUnder(db: D1, id: string, account: string): Promise<string[]> {
-  const hosts = await db.prepare(`SELECT host FROM relay_token_hosts WHERE account_id = ?2
-    AND (token_id = ?1 OR token_id IN (SELECT id FROM relay_tokens WHERE account_id = ?2 AND revoked IS NULL)) GROUP BY host ORDER BY MAX(token_id = ?1) DESC`).bind(id, account).all<{ host: string }>();
-  return ((hosts as { results?: { host: string }[] }).results ?? []).map((h) => h.host).filter((h) => ID_RE.test(h));
-}
 const endToken = (env: HostRelayServerEnv, id: string, hosts: string[], account?: string) => Promise.all(hosts.map((h) =>
   env.HOST_RELAY!.get(env.HOST_RELAY!.idFromName(h)).fetch(`https://relay/revoke-token?token=${id}`, { headers: { "x-hr-id": h, ...(account ? { "x-hr-account": account } : {}) } }).catch(() => {})));
 

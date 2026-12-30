@@ -1,7 +1,7 @@
 // The hosted relay's tokens and who may use it (relay.ts, the object, and server.ts, its routes): no Durable Object
 // here, so the share API (which purges an account's relay rows) can import server.ts without the object's runtime.
 import type { D1 } from "../share/server.ts";
-import { idOf, unb64u } from "../../../host/src/relay/wire.ts";
+import { ID_RE, idOf, unb64u } from "../../../host/src/relay/wire.ts";
 
 /** What ends: the pipes one browser session admitted (its token hash), or several did, those any session of an account admitted, all of an
  *  account's pipes and registrations, or everything */
@@ -91,6 +91,12 @@ export async function bindHost(env: HostRelayEnv, t: Token, id: string, signs: b
   const row = await env.SHARE_DB!.prepare(`UPDATE relay_tokens SET bound_host = ?2, signs = COALESCE(signs, ?3)
     WHERE id = ?1 AND one_host = 1 AND revoked IS NULL AND (bound_host IS NULL OR bound_host = ?2) RETURNING id`).bind(t.id, id, signs ? Math.floor(Date.now() / 1000) : null).first<{ id: string }>();
   return !!row || !(await tokenById(env, t.id));
+}
+/** The hosts where a token, or a key, may have something open: all of its account's, those it registered first. */
+export async function hostsUnder(db: D1, id: string, account: string): Promise<string[]> {
+  const hosts = await db.prepare(`SELECT host FROM relay_token_hosts WHERE account_id = ?2
+    AND (token_id = ?1 OR token_id IN (SELECT id FROM relay_tokens WHERE account_id = ?2 AND revoked IS NULL)) GROUP BY host ORDER BY MAX(token_id = ?1) DESC`).bind(id, account).all<{ host: string }>();
+  return ((hosts as { results?: { host: string }[] }).results ?? []).map((h) => h.host).filter((h) => ID_RE.test(h));
 }
 /** Why a client with this token isn't let in, or null.  `key`: the key it named beside it and has signed with, if it did.
  *  A token that has its host counts only from that host: a signature shows which it is, and once that host has said that it

@@ -341,9 +341,11 @@ const socketsOf = async (hostId = id) => (await objects()).find((o) => o.name ==
   ok(listed && !JSON.stringify(listed).includes(made.relay_token!) && !s.d1.db.query("SELECT 1 FROM relay_tokens WHERE hash = ?").get(made.relay_token!), "relay-tokens lists it by id and label; the token itself isn't kept", listed);
   {
     // (its host is k now, for good)
+    const q = await pipe(k, h.c, { token: made.relay_token! });
     const X = newHost(), other = await register(X, made.relay_token!), no = await other.c.closed();
     const again = await register(k, made.relay_token!, 1), bare = await client(idOf(k.pub), { token: made.relay_token! }), said = await bare.closed();
     ok(!other.ok && no === 4429 && /belongs to another host/.test(other.c.reason) && again.ok && said === 4403 && /needs an update/.test(bare.reason), "…that host's alone: another is refused in words, and once its host has said that it signs the token alone opens nothing", [no, other.c.reason, again.ok, said, bare.reason]);
+    ok(q.open && (await q.c.closed()) === 4403 && p.c.code === null, "…and what the token alone had opened before that ends; the browser's stays", [q.open, q.c.code, p.c.code]);
     h.c = again.c;
   }
   ok((await cmd({ op: "relay-revoke", email: bob.email, id: listed.id })).ok === false && p.c.code === null, "relay-revoke under another account: refused");

@@ -46,7 +46,7 @@ import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { answered, ask, dueAt, QUIET_BYTES, settled, share, told, windowOf, type Flow } from "../../../host/src/relay/marks.ts";
 import { Readers } from "../../../host/src/relay/readers.ts";
 import { acceptText, b64u, connectText, ID_RE, idOf, PIPE_RE, reachText, registerText, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "../../../host/src/relay/wire.ts";
-import { accountAllowed, bindHost, keyAccount, MAX_TOKEN_HOSTS, notItsHost, sessionLive, tokenAccount, tokenById, type Ending, type HostRelayEnv, type Token } from "./tokens.ts";
+import { accountAllowed, bindHost, hostsUnder, keyAccount, MAX_TOKEN_HOSTS, notItsHost, sessionLive, tokenAccount, tokenById, type Ending, type HostRelayEnv, type Token } from "./tokens.ts";
 export type { HostRelayEnv };
 type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number } & { connectsPending: number; connectsPendingPerIp: number; hostsPending: number; heldFrames: number; recheckMs: number; unsureMs: number; hostRecheckMs: number };
 export const HOST_RELAY_LIMITS: Limits = {
@@ -79,7 +79,7 @@ type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; id: string; o
 // (`rest`: the pipe is over and this side, state closed, still gets what waits for it; then it's closed with this. With
 // what admitted the pipe, on whichever side it is: whatever ends an open pipe (a revoke, a sign-out, the session's end, a
 // disabled account, idle) ends this too. `flow` and `sent`: when it says what it has read, it goes on doing so)
-type Rest = Pick<ConnAtt, "account" | "session" | "sid" | "clientToken" | "hostToken" | "last"> & { code: number; reason: string; flow?: Flow; sent?: number };
+type Rest = Pick<ConnAtt, "account" | "session" | "sid" | "clientToken" | "key" | "hostToken" | "last"> & { code: number; reason: string; flow?: Flow; sent?: number };
 type Att = HostAtt | ConnAtt | AcceptAtt;
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -156,6 +156,24 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       else if (a.state === "open" && (any || a.hostToken === tokenId)) await this.endPipe(a.pipe!, 4403, "not admitted: the host's token was revoked");
     }
     for (const { w, r } of this.resting()) if (matches(r) && (any || r.clientToken === tokenId || r.hostToken === tokenId)) this.drop(w);
+  }
+
+  /** A token's host has said that it signs: what the token let in here, or is about to, that its
+   *  host wouldn't be let in as any more (tokens.ts notItsHost) ends */
+  async onlyItsHost(tokenId: string) {
+    const t = await tokenById(this.env, tokenId);
+    if (!t) return;
+    for (const c of this.live("connect")) {
+      const a = this.att(c) as ConnAtt, why = a.clientToken === tokenId && a.state !== "closed" ? notItsHost(t, a.key) : null;
+      if (why) { this.pre.delete(c); await this.fail(c, a, 4403, why); }
+    }
+    for (const { w, r } of this.resting()) if (r.clientToken === tokenId && notItsHost(t, r.key)) this.drop(w);
+  }
+  /** …here, and at every host of its account. Best effort: a pipe that isn't reached ends when it's looked at again */
+  async tellItsHost(t: Token, id: string) {
+    const ns = this.env.HOST_RELAY!, hosts = await hostsUnder(this.env.SHARE_DB!, t.id, t.account);
+    await Promise.all([this.onlyItsHost(t.id).catch(() => {}), ...hosts.filter((h) => h !== id).map((h) =>
+      ns.get(ns.idFromName(h)).fetch(`https://relay/its-host?token=${t.id}`, { headers: { "x-hr-id": h } }).catch(() => {}))]);
   }
 
   /** this host's row under a token being taken out (dropToken): a registration waits for it before it writes the row */
@@ -245,6 +263,10 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       // (the host's registration ends, and with it every pipe to it and every pipe the token admitted: a revoke stops
       // what's open too, not only new pipes)
       await this.revoked(url.searchParams.get("token") ?? "", req.headers.get("x-hr-account") ?? undefined);
+      return new Response("ok");
+    }
+    if (url.pathname === "/its-host") {
+      await this.onlyItsHost(url.searchParams.get("token") ?? "");
       return new Response("ok");
     }
     if (url.pathname === "/end") {
@@ -360,6 +382,8 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     let who: Token | null = null, unsure = false, itsOwn = true;
     // (with no token: by the key itself, just proved, when the person put it under their account)
     try { who = await (r.token === undefined ? keyAccount(this.env, id) : tokenAccount(this.env, r.token)); if (who) itsOwn = await bindHost(this.env, who, id, r.signs === 1); } catch { unsure = true; }
+    // (it has just said that it signs for the first time: kept, whatever becomes of this registration)
+    if (who?.one && itsOwn && !unsure && r.signs === 1 && !who.signs) this.ctx.waitUntil(this.tellItsHost(who, id).catch(() => {}));
     const now = this.att(ws);
     if (now.state !== "checking") return; // (closed, or out of time, while admission was asked)
     if (unsure) { await this.fail(ws, now, 4408, UNSURE); return; }
@@ -638,7 +662,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
     let more = false;
     const end = (w: WebSocket, k: number) => {
       if (waits(w) <= this.L.stalledBytes) close(w, k, reason);
-      else if (left && w !== left) { this.set(w, { ...(this.att(w) as AcceptAtt), rest: { code: k, reason, account: ca?.account, session: ca?.session, sid: ca?.sid, clientToken: ca?.clientToken, hostToken: ca?.hostToken, last: ca?.last, ...(ca?.reads?.[w === c ? "client" : "host"] && ca.flow ? { flow: ca.flow[w === c ? "down" : "up"], sent: ca[w === c ? "down" : "up"] } : {}) } }); more = true; }
+      else if (left && w !== left) { this.set(w, { ...(this.att(w) as AcceptAtt), rest: { code: k, reason, account: ca?.account, session: ca?.session, sid: ca?.sid, clientToken: ca?.clientToken, key: ca?.key, hostToken: ca?.hostToken, last: ca?.last, ...(ca?.reads?.[w === c ? "client" : "host"] && ca.flow ? { flow: ca.flow[w === c ? "down" : "up"], sent: ca[w === c ? "down" : "up"] } : {}) } }); more = true; }
       else this.drop(w);
     };
     // (what a side that is still there hadn't said it read: startAgain)

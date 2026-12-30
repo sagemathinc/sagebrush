@@ -274,12 +274,27 @@ const H = await hostOf(ca, "host A"), HB = await hostOf(cb, "host B");
   ok((await again.L.closedWith()) === 4403 && (await g2.leg.closedWith()) === 4403 && (await good.leg.closedWith()) === 4403 && (await wrong(await reach(t.token, S, H), 4403)), "revoked: its registration and the pipes it opened end, and it opens no other");
   const gone = await register(S, t.token, signs);
   ok(gone.okMsg === null && (await gone.L.closedWith()) === 4403, "…nor does it register: 4403");
-  // (let in by the token alone before its host said that it signs)
+  // (let in by the token alone before its host said that it signs: ended at once, long before anything is looked at again)
+  {
+    const v = await tok("signs later"), V = newSigner(), old = { ...(await register(V, v.token)), s: V };
+    const there = await reach(v.token, null, H), in1 = await through(there, H), here = await reach(v.token, null, old), in2 = await through(here, old), own = await reach(v.token, V, H), in3 = await through(own, H);
+    const other = await reach(H.t.token, null, old), in4 = await through(other, old);
+    old.L.close(); await sleep(50);
+    const t0 = Date.now(), up = await register(V, v.token, signs), codes = [await there.leg.closedWith(10_000), await here.leg.closedWith(10_000)], ms = Date.now() - t0;
+    ok(in1 && in2 && in3 && in4 && up.okMsg?.t === "ok" && codes.join() === "4403,4403" && ms < 10_000, "a host first says that it signs: the pipes its token alone opened end at once, to another host and to itself", [in1, in2, in3, in4, codes, ms]);
+    await sleep(100);
+    ok(own.leg.closed === null && other.leg.closed === null, "…and the one it signed for stays, as does another token's", [own.leg.closed, other.leg.closed]);
+    for (const l of [own.leg, other.leg, up.L]) l.close();
+  }
+  // (…and one whose host couldn't be told: as it's looked at again)
   const u = await tok("later"), U = newSigner(), first = await register(U, u.token), quick = { "x-test-limits": JSON.stringify({ recheckMs: 600 }) }, bare = await reach(u.token, null, H, quick), was = await through(bare, H);
+  const place = await db.prepare("SELECT token_id, host, account_id FROM relay_token_hosts WHERE host = ?1").bind(H.id).first();
+  await db.prepare("DELETE FROM relay_token_hosts WHERE host = ?1").bind(H.id).run();
   first.L.close(); await sleep(50);
   const now = await register(U, u.token, signs);
   // (looked at again by the alarm where the site isn't self-hosted)
   ok(first.okMsg?.t === "ok" && was && now.okMsg?.t === "ok" && (await bare.leg.closedWith(15_000)) === 4403, "a pipe the token alone opened ends once its host has said that it signs", bare.leg.closed);
+  await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(place.token_id, place.host, place.account_id).run();
   now.L.close();
   // (a token from before)
   const o = await tok("from before"); await db.prepare("UPDATE relay_tokens SET one_host = NULL WHERE id = ?1").bind(o.id).run();

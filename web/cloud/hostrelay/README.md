@@ -101,8 +101,12 @@ TODO (issue to be filed: "Agents page: a relay token for a hosted relay on anoth
 A pipe keeps what admitted it: the browser's session (its token's hash, sent to the object only) or the client's relay
 token, and the host's token. It ends, both sides, with 4403:
 - **at once** when that session signs out or the account signs out everywhere (`endHostRelay` in `server.ts`, called by
-  `web/cloud/share/server.ts`), and when either token is revoked. Other sessions' pipes and the host's own link stay. An
-  account that is disabled or deleted loses its hosts' links too, and its tokens admit nothing;
+  `web/cloud/share/server.ts`), and when either token is revoked. Other sessions' pipes
+  and the host's own link stay. An account that is disabled or deleted loses its hosts' links too, and its tokens admit
+  nothing;
+- **at once** when the host of the client's token first says that it signs (`tellItsHost` in `relay.ts`): the pipes that
+  the token alone had opened. Best effort: one that isn't reached ends at the next look, below; on a self-hosted site,
+  which has no such look, it ends with the token, the account or the server;
 - **within `recheckMs` (three minutes)** in any case: the object's alarm looks at that exact session or token again, also
   for a pipe that only receives, or while the object sleeps. If the database can't be asked, the pipe goes on until it
   could not be asked for `unsureMs` (ten minutes); then it ends with 4408, and the client may come again. A host's own link is looked at with its pipes,
