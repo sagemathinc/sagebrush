@@ -3,7 +3,7 @@
 // it (index.html makeKernel, the original of what is here; design/runner.md, the confinement design). In
 // sagebrush-notebook.js, loaded with the first notebook.
 import { WorkerKernel } from "./worker-kernel.js";
-import { RunnerWorker } from "./runner-worker.js";
+import { NOT_RUN, outsideFrame, RunnerWorker } from "./runner-worker.js";
 import { RUNNER_BROWSER } from "./runner-browser.js";
 import { createPermissions, canonicalScope } from "./permissions.js";
 import { covers, EPOCH_MAX, meetTrees, sameTrees, stateOf } from "./confine.js";
@@ -101,7 +101,7 @@ const ARM_MS = 500;
  * the question was there for a moment, counts, and only if `still()` holds (the same interpreter, the permissions as they
  * were).
  */
-function question(o: { ref: string; kernel: object; text: string; note?: string; buttons: { label: string; primary?: boolean; run(): void }[]; still(): boolean; none(): void }): boolean {
+function question(o: { ref: string; kernel: object; text: string; note?: string; buttons: { label: string; primary?: boolean; run(): void }[]; still(): boolean; none(): void; /** the person closed it unanswered (none, if not given) */ declined?(): void }): boolean {
   if (asked) return false;
   const d = document.createElement("dialog"), p = document.createElement("p"), row = document.createElement("div");
   d.className = "nb-ask nb-files-ask";
@@ -145,8 +145,9 @@ function question(o: { ref: string; kernel: object; text: string; note?: string;
     });
     row.append(b);
   }
-  d.addEventListener("cancel", (e) => { e.preventDefault(); me.close(); });
-  d.addEventListener("close", () => me.close());
+  const left = () => end(o.declined ?? o.none);
+  d.addEventListener("cancel", (e) => { e.preventDefault(); left(); });
+  d.addEventListener("close", left);
   addEventListener("blur", () => { pressed = null; }, { signal });
   document.addEventListener("visibilitychange", () => { if (document.hidden) pressed = null; }, { signal });
   document.body.append(d);
@@ -735,6 +736,10 @@ const sharedOf = (ws: Files) => shared.get(ws) ?? shared.set(ws, new Shared(ws))
 // ---- where the sealed frame can't start
 /** A worker that isn't there yet: the page's own, once the person says so. It's asked at a run, and what's sent waits. */
 class Asking {
+  /** (its own worker says so, once there: runner-worker.js outsideFrame) */
+  get outside() { return !!this.inner; }
+  /** (runner-worker.js: what waited for the frame is given to it) */
+  readonly asks = true;
   onmessage: ((e: any) => void) | null = null;
   onerror: ((e: any) => void) | null = null;
   inner: Worker | null = null;
@@ -753,7 +758,7 @@ class Asking {
       w.onmessage = (e) => this.onmessage?.(e);
       w.onerror = (e) => this.onerror?.(e);
       for (const x of this.waits.splice(0)) w.postMessage(x);
-    }, (why) => { if (this.state !== "over") this.onerror?.({ message: why }); });
+    }, (why) => { if (this.state !== "over") this.onerror?.({ message: why, said: true }); });
   }
   terminate() { this.state = "over"; this.waits = []; this.inner?.terminate(); }
 }
@@ -761,20 +766,23 @@ class Asking {
 const trusted = new Set<string>();
 /** Whether `w` runs in the page's own worker, not the sealed frame. */
 const isPlain = (w: any) => !(w instanceof RunnerWorker) || !!w.inner;
+/** What's said where another's notebook isn't run outside the frame. */
+const UNSEALED = "not run: this browser can't start the sealed frame its code runs in";
 /**
  * The worker a notebook's Python runs in here: in the sealed frame. Where that can't start, the page's own for the
  * person's own notebook (`own`, asked then); for another, only once they say so. `key`: the notebook's. The run that found it
- * out goes there too (handOver): the frame never had it.
+ * out is asked about too (Asking); in the person's own it isn't run, and says so: they press Run again.
  */
 export function sealedWorker(o: { site: string; name?: string; key: string; title(): string; own(): boolean; shown(): boolean }): any {
-  const plain = () => new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" });
-  const instead = (): any => {
+  const plain = () => { const w = new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" }); return RUNNER ? outsideFrame(w) : w; };
+  // (`found`: the frame was given up just now, with runs waiting for it)
+  const instead = (found = false): any => {
     gaveUp = true;
     if (o.own() || trusted.has(o.key)) return plain();
     return new Asking((yes, no) => {
       // (whose it is may have been learned only since)
-      if (o.own() || trusted.has(o.key)) return yes();
-      const refuse = () => no("not run: this browser can't start the sealed frame its code runs in");
+      if (o.own() || trusted.has(o.key)) return found ? no(NOT_RUN) : yes();
+      const refuse = () => no(UNSEALED);
       if (!o.shown() || !question({
         ref: o.key, kernel: o, text: `This browser can't run "${short(o.title())}" safely.`,
         note: `Sagebrush runs a notebook's code in a sealed frame, without the network and apart from this page. That frame can't start ${navigator.onLine === false ? "without a network" : "in this browser"}. Run it in the page itself only if you trust who wrote it.`,
@@ -783,7 +791,7 @@ export function sealedWorker(o: { site: string; name?: string; key: string; titl
       })) refuse();
     }, plain);
   };
-  return RUNNER && !gaveUp ? new RunnerWorker(new URL("runner/", o.site).href, { name: o.name ?? "", fallback: instead, handOver: true }) : instead();
+  return RUNNER && !gaveUp ? new RunnerWorker(new URL("runner/", o.site).href, { name: o.name ?? "", fallback: () => instead(true) }) : instead();
 }
 
 // ---- the site's package set, asked for once
@@ -820,36 +828,62 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   };
 
   // ---- the question at a change that isn't allowed
-  function askChange(w: object, path: string, changed: boolean, what: unknown, wait: { key: string; live(): boolean; reply(p: object | null): void } | null) {
+  /** Said under the cell that runs, once it is over and till it runs again. */
+  const under = (line: string) => { if (wrote && o.unsaved) wrote.note = line; else o.say(line); };
+  /** A change that nobody could be asked about, as this notebook wasn't in view: said under its cell, for when it is again. */
+  function unasked(path: string) {
+    const name = short(fileOf(path));
+    under(`The change to ${name} wasn't made: ${inView() ? "another question was open" : "this notebook wasn't shown"}, so you couldn't be asked`);
+    return { why: `not run: the change to ${name} wasn't made, as you couldn't be asked` };
+  }
+  function askChange(w: object, path: string, changed: boolean, what: unknown, wait: { key: string; live(): boolean; reply(p: object | null, declined?: string): void } | null) {
     const no = () => wait?.reply(null);
-    if (!P || !inView() || asked) return no();
+    if (!P || disposed) return no();
+    const now = P.writeTrees(ref), folder = folderOf(path), name = short(fileOf(path));
+    // (Don't allow was pressed for its folder: not asked again till this page is closed, and as any other error; but said)
+    if (P.deniedWrite(ref, path) && !changed && !now.some((t) => covers(t, path))) {
+      if (wait ? wait.live() : what !== undefined) under(`The change to ${name} wasn't made: you didn't allow this notebook to change files in ${short(folder)}. File > Permissions… changes that.`);
+      return no();
+    }
+    // (nobody can be asked: refused, and nothing after this run is run. Not one refused only as it was to be kept, later)
+    if (!inView() || asked) {
+      if (wait ? !wait.live() : what === undefined) return no();
+      const { why } = unasked(path);
+      return wait ? wait.reply(null, why) : k.endRuns(why);
+    }
     const [doing, done] = typeof what === "string" && Object.hasOwn(DOING, what) ? DOING[what] : ["change", "make the change"];
-    const now = P.writeTrees(ref), folder = folderOf(path), g = gens.get(w), name = short(fileOf(path));
-    const tell = (text: string) => { no(); question({ ref, kernel: k, text, buttons: [{ label: "OK", primary: true, run() {} }], still: () => true, none() {} }); };
+    const g = gens.get(w);
+    // (the person's own no, and what they are told to run again for: nothing after this run is run)
+    const why = `not run: the change to ${name} ${wait ? "wasn't allowed" : "isn't allowed yet"}`;
+    // (a run that can't wait here was refused already: it ends as the question comes, before the cells after it. One refused
+    // only as it was to be kept, later, names no `what`: the run that made it may be over, and none ends)
+    const end = () => { if (wait) wait.reply(null, why); else if (what !== undefined) k.endRuns(why); };
+    const declined = () => { if (!wait) return; if (wait.live()) o.say(`Not allowed: ${name} stays as it is, and nothing after this cell is run`); end(); };
+    const tell = (text: string) => { end(); question({ ref, kernel: k, text, buttons: [{ label: "OK", primary: true, run() {} }], still: () => true, none() {} }); };
     if (changed) return tell("This notebook's permissions changed while it ran. Run the cell again.");
     // (allowed since this interpreter started: from the next Run on)
     if (now.some((t) => covers(t, path))) return tell(`This change to ${name} is allowed now. Run the cell again to ${done} (the notebook's variables are cleared).`);
-    if (P.deniedWrite(ref, path)) return no(); // (said already: silent till this page is closed)
     const rev = revOf(ref), trees = now.join("\n");
     const still = () => !disposed && gens.get(w) === g && g === gen && k.worker === w && revOf(ref) === rev && P.writeTrees(ref).join("\n") === trees && (!wait || wait.live());
-    const deny = () => { no(); P.deny(ref, "write", folder); };
+    const deny = () => { declined(); P.deny(ref, "write", folder); };
+    if (!wait) end();
     if (folder === "/") {
-      question({ ref, kernel: k, text: `This notebook is trying to ${doing} ${name} at the top of ${where("/")}. To allow that, use File > Permissions….`, buttons: [{ label: "Don't allow", run: deny }, { label: "Permissions…", primary: true, run: () => { no(); permissions(); } }], still, none: no });
+      question({ ref, kernel: k, text: `This notebook is trying to ${doing} ${name} at the top of ${where("/")}. To allow that, use File > Permissions….`, buttons: [{ label: "Don't allow", run: deny }, { label: "Permissions…", primary: true, run: () => { declined(); permissions(); } }], still, none: no, declined });
       return;
     }
     const allow = (once: boolean) => () => {
       ownGrant = true;
       let ok = false;
       try { ok = P.grant(ref, "write", folder, { once }).ok; } finally { ownGrant = false; }
-      if (!ok) { no(); return o.say("This browser couldn't keep that choice"); }
+      if (!ok) { if (wait) end(); return o.say("This browser couldn't keep that choice"); }
       const pol = wait ? widen(w, folder, once) : null;
-      wait?.reply(pol);
+      wait?.reply(pol, why);
       if (!pol) o.say(`Allowed in ${folder}: run the cell again to ${done}`);
     };
     question({
       ref, kernel: k, text: `This notebook is trying to ${doing} ${name} in ${short(where(folder))}.${wait ? "" : ` If you allow it, run the cell again to ${done}.`}`,
       buttons: [{ label: "Don't allow", run: deny }, { label: "Allow once", run: allow(true) }, { label: `Allow in ${short(folder)}`, primary: true, run: allow(false) }],
-      still, none: no,
+      still, none: no, declined,
     });
   }
   /** What an Allow gives to the interpreter whose change waits for it: that folder too, in this one. */
@@ -880,8 +914,9 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     }
     return null;
   }
+  const asksRead = () => !!P && !!files && !own && !readDenied() && inView() && !asked;
   async function askRead(w: any, looked: string[], doing: "read" | "write" | "move" = "read") {
-    if (!P || !files || own || readDenied() || !inView() || asked) return;
+    if (!P || !asksRead()) return;
     const rev = revOf(ref), it = await there(looked);
     // (only something that is there: else what its code was told is so)
     if (!it || k.worker !== w || revOf(ref) !== rev || !inView() || asked) return;
@@ -891,12 +926,18 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       // (given by the change of the permissions, readsChanged)
       void giving.then(() => o.say(`${all ? "It can read this browser's files" : `It can read ${folder}`} now: run the cell again`));
     };
+    // (no, by the button or by closing it: what hasn't begun yet of the action that asked isn't run)
+    const declined = () => {
+      const more = k.pending.size > 0;
+      k.endRuns(`not run: this notebook wasn't allowed to ${doing} ${what}`);
+      if (more) o.say("Not allowed: no more cells are run");
+    };
     question({
       ref, kernel: k, text: `This notebook is trying to ${doing} ${what}${doing === "write" ? ", which is there already" : doing === "move" ? ", which it can't read" : ""}.`,
       note: `It wasn't made by you in this browser, so its code runs without your files until you let it read them.${doing === "write" ? " What it can't read it doesn't write over." : ""}`,
       // (no: for every file, till this page is closed or File's Permissions say otherwise)
-      buttons: [{ label: "Don't allow", run: () => void P.deny(ref, "read", "/") }, { label: "Allow once", run: allow(true) }, { label: all ? "Allow reading all files" : `Allow in ${short(folder)}`, primary: true, run: allow(false) }],
-      still: () => !disposed && k.worker === w && revOf(ref) === rev, none() {},
+      buttons: [{ label: "Don't allow", run: () => { declined(); P.deny(ref, "read", "/"); } }, { label: "Allow once", run: allow(true) }, { label: all ? "Allow reading all files" : `Allow in ${short(folder)}`, primary: true, run: allow(false) }],
+      still: () => !disposed && k.worker === w && revOf(ref) === rev, none() {}, declined,
     });
   }
   function give(w: any): Promise<void> {
@@ -937,7 +978,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     touched: (path) => { for (const p of [...mine.made.keys()]) if (within(p, path)) { mine.made.delete(p); if (!interp.sees(p)) k.post({ fsStale: p }); } },
     post: (m) => k.post(m), has: () => mine, sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); },
   };
-  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string };
+  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string; /** a change it wasn't let make, unasked */ note?: string };
   /** The run that what an interpreter writes now is of; and the last one of each cell. */
   let wrote: Wrote | null = null;
   const unsavedOf = new Map<string, Wrote>();
@@ -954,6 +995,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       return all.slice(0, more ? 3 : 4).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "") + `${n === 1 ? " isn't" : " aren't"} saved in this browser: ${there ? key.slice(0, -1) : key}` +
         (there ? ` ${n === 1 ? "It's" : "They're"} only in Python's memory: gone when Python stops or the page is loaded again.` : "");
     });
+    if (r.note) lines.unshift(r.note);
     if (lines.join("\n") === r.said) return;
     r.said = lines.join("\n");
     o.unsaved!(r.cell, lines);
@@ -1027,7 +1069,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       if (m.fsAsk !== undefined) {
         const a = m.fsAsk, g = gens.get(w);
         let over = false;
-        const reply = (p: object | null) => { if (!over) { over = true; k.answerAsk(m, w, p); } };
+        const reply = (p: object | null, declined?: string) => { if (!over) { over = true; k.answerAsk(m, w, p, declined); } };
         const liveAsk = () => w === k.worker && g === gen && a.epoch === epoch && k.askLive(m);
         if (!liveAsk() || !canon(a.path) || SCRATCH.test(a.path)) reply(null);
         else if (a.what === "new") {
@@ -1035,7 +1077,9 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
           if (!admit(w, a.path)) reply(null);
           else void hub.settled().then(() => files!.ws.stat(a.path)).then((e) => {
             const free = !e && liveAsk() && k.sharesEpoch && epoch < EPOCH_MAX;
-            reply(free ? { epoch: ++epoch, state: stateOf(sent), trees: sent } : null);
+            // (refused, and the person asked about it: it ends there, before the cells after it)
+            const ends = e && !own && P && !readDenied() && liveAsk();
+            reply(free ? { epoch: ++epoch, state: stateOf(sent), trees: sent } : null, !ends ? undefined : asksRead() ? `not run: ${short(fileOf(a.path))} is there already, and this notebook can't read it` : unasked(a.path).why);
             if (e) void askRead(w, [a.path], "write");
           }).catch(() => reply(null));
         }
@@ -1043,7 +1087,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
         return true;
       }
       if (m.fsRefused !== undefined) {
-        if (w === k.worker && canon(m.fsRefused)) askChange(w, m.fsRefused, m.why === "changed", m.what, null);
+        if (w === k.worker && canon(m.fsRefused)) k.fileRefused(m.fsRefused), askChange(w, m.fsRefused, m.why === "changed", m.what, null);
         return true;
       }
       if (m.fsChanged === undefined && m.fsRename === undefined && m.fsFolder === undefined) return false;

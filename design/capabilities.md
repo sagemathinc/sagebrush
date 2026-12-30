@@ -113,7 +113,7 @@ Existing workspaces can hold many files and many bytes, so moving them is bounde
 
 **Where the runner isn't there, the gate can't hold.** The page then falls back to a plain worker with the page's own origin:
 - offline, where a service worker doesn't serve a sandboxed frame;
-- a runner that doesn't answer (its frame times out, fails, or its interpreter says nothing);
+- a runner whose page can't be had for another reason (an error page in its place). One that is there but fails, or is slow, isn't given up: design/runner.md;
 - `?runner=0` on a loopback host, for tests;
 - the desktop app, **for now**. William: the desktop app should be "faster and more memory than running in browser, but still safe", so it will host the sandboxed runner and get the same gate (§10, step 5). Until then it is a fallback like the others.
 

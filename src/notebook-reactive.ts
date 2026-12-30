@@ -73,7 +73,7 @@ export type CellState =
   | { state: "queued" }
   | { state: "running" }
   | { state: "done"; ok: boolean; ms: number }
-  | { state: "stale"; why: "module" | "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval" | "changed"; note?: string; left?: object }
+  | { state: "stale"; why: "module" | "budget" | "manual" | "ancestor" | "raised" | "loaded" | "restart" | "interrupted" | "approval" | "changed" | "unstarted"; note?: string; left?: object }
   | { state: "cancelled"; by: string; why: "exception" | "error" | "interrupted" }
   // (submitted: the cell was just run, so a syntax error can be shown by running it)
   | { state: "error"; errors: CellError[]; submitted?: boolean; source?: string };
@@ -113,6 +113,11 @@ export interface ReactiveHost {
   deleted?(id: string): boolean;
   /** true where nothing can run in the notebook's language here: an action registers its cells, and what it would run is stale */
   refused?(): boolean;
+  /** when the person last asked for a run, as the host counts; an action has the count of when it was asked for (one that
+   * nobody asked for, a file's change say, the last one's) */
+  asked?(): number | undefined;
+  /** why nothing asked for at that count is to begin any more, or null: its interpreter's start was refused, or failed, since */
+  refusedSince?(asked: number | undefined): string | null;
   /**
    * Page-order scoping (optional): the new sources giving `name` one
    * defining cell, each later definition renamed (src/rename.ts
@@ -211,7 +216,8 @@ export function setTestHooks(h: ReactiveTestHooks | null): void {
   testHooks = h;
 }
 
-/** How a run ended.  `notRun`: it was not sent at all (remote approval): "skip", or "wait" for an ancestor. */
+/** How a run ended.  `notRun`: it was not sent at all (remote approval): "skip", or "wait" for an ancestor; or its
+ * interpreter didn't start ("unstarted"), which ends the action. */
 export interface ExecResult {
   ok: boolean;
   ms: number;
@@ -222,7 +228,7 @@ export interface ExecResult {
   files?: { reads: string[]; writes: string[]; imports?: string[]; roots?: string[]; moduleCache?: CachedModule[]; refused?: string[]; mods?: string[]; loaded?: [string, string[]][]; evicted?: string[] };
   /** whether it showed a value (its last expression's): undefined when the kernel doesn't say (a remote one) */
   shown?: boolean;
-  notRun?: "skip" | "wait";
+  notRun?: "skip" | "wait" | "unstarted";
   note?: string;
 }
 
@@ -283,6 +289,8 @@ export interface RunReport {
   errors: Record<string, CellError[]>;
   /** cells the Run left alone, with why: a text another program wrote after it was pressed (Seen), and what needs it */
   notRun?: string[];
+  /** why the action ended before its cells ran: its interpreter's start was refused, or failed */
+  unstarted?: string;
 }
 
 type Registered = Registration;
@@ -335,6 +343,9 @@ export class Reactive {
   private inFlight = 0;
   // (a Stop reached the running action while names were being forgotten, between its cells: none of them starts any more)
   private halted = false;
+  // (when the action in flight was asked for, as its host counts: ReactiveHost.asked; and why its interpreter didn't start)
+  private asked: number | undefined;
+  private unstarted: string | null = null;
   // (names to delete that may still be there, their deletion stopped or never run in `action`: deleted before the cells
   // of the next one there, unless a cell has defined them since; gone with the interpreter. By the host's runtime)
   private owed = new Map<string, { names: Set<string>; cells: Set<string>; session: number; action: number }>();
@@ -1131,10 +1142,12 @@ export class Reactive {
   }
 
   private serial<T>(f: () => Promise<T>): Promise<T> {
-    const session = this.session;
+    const session = this.session, asked = this.host.asked?.();
     // (each serial step is one action: remote approval's budget is per action)
     const g = async () => {
       this.actionSession = session;
+      this.asked = asked;
+      this.unstarted = null;
       this.counts.rederives = this.counts.outputsKept = 0;
       this.action++;
       this.halted = false;
@@ -1267,7 +1280,7 @@ export class Reactive {
   }
 
   private report(ran: string[], stale: string[], failed: string[], cancelled: string[]): RunReport {
-    return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors) };
+    return { ran, stale, failed, cancelled, errors: Object.fromEntries(this.errors), ...(this.unstarted === null ? {} : { unstarted: this.unstarted }) };
   }
 
   // A file edit can put a cell whose output we just recovered in a cycle.
@@ -1599,8 +1612,16 @@ export class Reactive {
     }
   }
 
+  // Whether the action's interpreter didn't start, its own start or one refused since it was asked for: nothing more of
+  // it runs, only what the person asks for after that.
+  private notStarted(): boolean {
+    this.unstarted ??= this.host.refusedSince?.(this.asked) ?? null;
+    return this.unstarted !== null;
+  }
   private async forgetNames(names: string[], cells: string[]): Promise<void> {
     const where = this.host.runtime?.() ?? "";
+    // (nothing is asked of an interpreter that didn't start: it has none of them, and one that has is told later)
+    if (this.notStarted()) return this.owe({ names, cells }, where);
     const r = await this.host.forget(names, cells);
     if (r?.stopped) this.halted = true;
     if (r?.stopped || r?.kept) this.owe({ names, cells }, where);
@@ -1791,9 +1812,11 @@ export class Reactive {
     const outFollow = new Set<string>();
     for (const id of order) {
       const isAuto = !required.has(id);
-      if (stopped) {
+      if (stopped || this.notStarted()) {
+        stopped = true;
         stale.add(id);
-        this.markStale(id, "interrupted");
+        if (this.unstarted !== null) this.markStale(id, "unstarted", this.unstarted);
+        else this.markStale(id, "interrupted");
         continue;
       }
       // (what it reads may be from another cell than when the action was planned: one above it shows no value any more, so
@@ -1878,6 +1901,13 @@ export class Reactive {
         explicit ? { explicit: true, ...(evict ? { evict } : {}) } : undefined, check);
       if (this.actionSession !== this.session) return this.report(ran, [...stale], failed, cancelled);
       // not sent at all (remote approval): stale, not run, not an error; what reads it waits too
+      if (r.notRun === "unstarted") {
+        this.unstarted = r.note ?? "";
+        stopped = true;
+        stale.add(id);
+        this.markStale(id, "unstarted", this.unstarted);
+        continue;
+      }
       if (r.notRun) {
         stale.add(id);
         this.markStale(id, r.notRun === "wait" ? "ancestor" : "approval", r.note);

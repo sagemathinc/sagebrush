@@ -474,7 +474,7 @@ export const runIn = (k, code, max) => new Promise((resolve) => {
     out(t, isErr) { if (!isErr && out.length < max) out += t; },
     done(_ms, o) { resolve({ out, stopped: o?.interrupted ? "the run was stopped" : out.length >= max ? "the results are too large" : o?.error ? "the session stopped with an error" : "" }); },
     stopped(m) { resolve({ out, stopped: String(m || "the session stopped").trim().slice(0, 300) }); },
-    skipped() { resolve({ out, stopped: "the session didn't run it" }); },
+    skipped(info) { resolve({ out, stopped: String(info?.note || "the session didn't run it").trim().slice(0, 300) }); },
   });
 });
 

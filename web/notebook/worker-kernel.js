@@ -12,6 +12,8 @@
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
+// (how long an interpreter may take to be ready before its status says it is starting)
+const STARTING_MS = 3000;
 // (the longest a hold keeps this worker's messages back: a hold waits for a save, and a save that never settles must not
 // keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
 const HOLD_MS = 10000;
@@ -206,6 +208,8 @@ export class WorkerKernel {
   static count = 0;
   // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
   static defaultLive = null;
+  /** The status of an interpreter that takes long to be ready. */
+  static STARTING = "Python is starting…";
   /** Why this interpreter doesn't run a mode (a fallback runtime's, nbformat.js FALLBACK_BASE, whose code it would take
    * for Python), or null for every mode it runs: its languages, none, or a name it doesn't know, which is Python as ever.
    * (Here, not in a module of its own: this file is also loaded alone, from its text. The runs' chunk has it by its
@@ -242,6 +246,15 @@ export class WorkerKernel {
     this.ready = false;
     this.started = Promise.resolve();
     this.startError = null;
+    // (why nothing runs here as it is, its start failed or it was closed, or null; how often a start was refused, by the
+    // runner's frame, a failure or a close, `refusal` its last reason; and that count as the person last asked for a run:
+    // asked)
+    this.unready = null;
+    this.refusals = 0;
+    this.refusal = "The interpreter was stopped.\n";
+    this.pressedAt = 0;
+    // (the files its code wasn't let change, the last ones: an agent's run says which)
+    this.refusedFiles = [];
     this.interruptFlag = null;
     // id -> a sink {start(), out(text, isErr), display(bundle, metadata), interact(spec),
     // clear(), done(ms), stopped(message), skipped()} for running code, or
@@ -260,6 +273,10 @@ export class WorkerKernel {
     this.modeState = new Map();
     this.modeClaims = new Map();
     this.modeToken = 0;
+    // (a notebook's runs not sent yet, by id: {entry, send}, `send` once the start is done; and the one sent last. One is
+    // sent as the one before it has ended, so endRuns can end the rest)
+    this.unsent = new Map();
+    this.sentRun = 0;
     this.aheadTimer = null;
     this.aheadOn = false; // reading ahead goes on: whatever ends starts its wait again
     this.aheadGot = false; // the page has the files the next step needs (the runner's: need, got, web/worker.ts)
@@ -301,8 +318,88 @@ export class WorkerKernel {
   on(event, f) { (this.listeners[event] ??= []).push(f); return () => { this.listeners[event] = this.listeners[event].filter((g) => g !== f); }; }
   emit(event, ...args) { for (const f of this.listeners[event] ?? []) f(...args); }
 
+  /** The person asks for a run now: what they ask for from here on may run, though a start was refused before. */
+  pressed() { this.pressedAt = this.refusals; }
+  /** Why a run asked for at `asked` (pressedAt then) isn't to begin any more, or null: a start was refused since, which
+   * ends all that was asked for before it (a Run all's later cells, a Run waiting behind it), and what runs by itself
+   * (an automatic rerun) until the person asks again. */
+  refusedSince(asked) { return asked === this.refusals ? null : this.refusal; }
+  /** Resolves once this interpreter is ready (true; a restart meanwhile is waited for), or its start has failed or it was
+   * closed (false; `unready` says why). With `asked` (refusals as what waits was asked for): false too where a start was
+   * refused since, as nothing asked for then is to begin. */
+  async whenReady(asked = undefined) {
+    const ok = this.ready || this.unready !== null ? this.ready : await new Promise((resolve) => {
+      const offs = [this.on("ready", () => over(true)), this.on("unready", () => over(false))];
+      const over = (ok) => { for (const off of offs) off(); resolve(ok); };
+    });
+    return ok && (asked === undefined || this.refusedSince(asked) === null);
+  }
+  // a start refused, `note` saying why: counted, before what waits for it is told
+  countRefusal(note) {
+    this.refusals++;
+    this.refusal = `${String(note).trim() || "The interpreter was stopped."}\n`;
+  }
+  /** End all that was asked for before now and hasn't begun, `note` saying why beside each: the later cells of a Run all, a
+   * Run waiting behind it, what runs by itself after them. The run under way goes on, and what the person asks for next runs. */
+  endRuns(note) {
+    this.countRefusal(note);
+    for (const entry of this.dropUnsent()) this.notRun(entry);
+  }
+  // the runs not sent yet, forgotten: their entries, to be told so
+  dropUnsent() {
+    const waits = [...this.unsent].filter(([id, { entry }]) => this.pending.get(id) === entry);
+    this.unsent.clear();
+    for (const [id] of waits) {
+      this.settleMode(id, false);
+      this.pending.delete(id);
+      this.runs.delete(id);
+      this.interrupted.delete(id);
+    }
+    return waits.map(([, { entry }]) => entry);
+  }
+  // the next run is sent, once the one sent before it has ended
+  sendNext() {
+    for (const [id, { entry, send }] of this.unsent) {
+      if (this.pending.get(id) !== entry) { this.unsent.delete(id); continue; }
+      if (!send || this.pending.has(this.sentRun)) return;
+      this.unsent.delete(id);
+      this.sentRun = id;
+      send();
+    }
+  }
+  // what waits, `entry`, told that it isn't run: a cell, whose sink can be skipped, keeps the output it has
+  notRun(entry) {
+    if (entry.skipped) entry.skipped({ notRun: "unstarted", note: this.refusal });
+    else (entry.stopped ?? entry.reply)?.(`\n${this.refusal}`);
+  }
+  // The start failed, `note` all there is to say: what waits isn't run, now or later by itself, and the next one asked
+  // starts a new worker (retryStart): nothing ever runs in one whose start failed (the correctness review's CORR-PR68-3).
+  startFailed(w, note, error = new Error(note)) {
+    if (w !== this.worker || this.startError !== null) return;
+    clearTimeout(this.startTimer);
+    this.startError = error;
+    this.ready = false;
+    this.unready = String(note).trim();
+    this.countRefusal(note);
+    w.terminate();
+    this.emit("status", "error: " + this.unready);
+    this.retireInputs();
+    const pending = [...this.pending.values()];
+    this.pending.clear();
+    this.runs.clear();
+    this.interrupted.clear();
+    // (X1: the languages' entries of an interpreter that never started are
+    // gone, so the next user action asks again; nothing asks by itself,
+    // the correctness review's X1-CODE-START)
+    this.modeState.clear();
+    this.modeClaims.clear();
+    this.emit("unready", this.unready);
+    for (const p of pending) this.notRun(p);
+  }
+
   start() {
     this.ready = false;
+    this.unready = null;
     this.context = null;
     clearTimeout(this.libTimer);
     this.libShown = false;
@@ -313,6 +410,9 @@ export class WorkerKernel {
     this.modeClaims.clear();
     const t0 = performance.now();
     const w = (this.worker = this.createWorker());
+    // (a slow start is said, once: its files may take a while to come on a slow line)
+    clearTimeout(this.startTimer);
+    this.startTimer = setTimeout(() => { if (w === this.worker && !this.ready) this.emit("status", WorkerKernel.STARTING); }, STARTING_MS);
     // (the worker's first message: its limits, web/worker.ts's init gate)
     try {
       w.postMessage({ init: { limits: this.limits } });
@@ -322,9 +422,16 @@ export class WorkerKernel {
     }
     // (a barrier: every run, interact, question and check waits for onStart,
     // e.g. the notebook's package set resolved, and durable if pinned (index.html);
-    // if it fails, what waits is stopped, and the next one starts a new
-    // worker: nothing ever runs in one whose start failed, the correctness review's CORR-PR68-3)
+    // if it fails, what waits isn't run: startFailed)
     this.startError = null;
+    // (a runner given up for the page's own interpreter meanwhile (`note`: what it says of what waited): what waits here
+    // is answered as not run, as what the runner itself held (web/notebook/runner-worker.js), and only what is asked
+    // after that runs there)
+    w.ongiveup = (note) => {
+      if (w !== this.worker) return;
+      this.endRuns(note);
+      if (!this.startDone) for (const [id, p] of [...this.pending]) w.refuse(p.reply ? { id } : { id, code: "" });
+    };
     // (with nothing to wait for, what is asked goes to the worker at once, as
     // before; else it is queued until the start is done)
     this.startDone = !this.onStart;
@@ -338,31 +445,22 @@ export class WorkerKernel {
     this.started = begun.then(() => {
       if (w === this.worker) this.startDone = true;
     }, (e) => {
-      if (w !== this.worker) return;
-      this.startError = e ?? new Error("it did not start");
-      const message = `\nThe interpreter did not start: ${String(this.startError?.message ?? this.startError).slice(0, 300)}\n`;
-      this.emit("status", "error: " + message.trim());
-      const pending = [...this.pending.values()];
-      this.pending.clear();
-      this.runs.clear();
-      this.interrupted.clear();
-      // (X1: the languages' entries of an interpreter that never started are
-      // gone, so the next user action asks again; nothing asks by itself,
-      // the correctness review's X1-CODE-START)
-      this.modeState.clear();
-      this.modeClaims.clear();
-      for (const p of pending) p.stopped(message);
+      const error = e ?? new Error("it did not start");
+      // (`whole`: the error's words are all there is to say)
+      this.startFailed(w, `${error.whole ? "" : "The interpreter did not start: "}${String(error.message ?? error).slice(0, 300)}`, error);
     });
     const handle = (ev) => {
+      // (nothing more is taken from one whose start failed)
+      if (w === this.worker && this.startError !== null) return;
       const m = ev.data;
       // (a change a run waits on: admitted here, before the page sees it, or answered no)
       if (m && m.fsAsk !== undefined) return this.takeAsk(m, w);
       if (this.onMessage?.(m, w)) return;
       if (m.initFailed !== undefined) {
-        this.emit("status", `error: This engine's settings are invalid: ${String(m.initFailed).slice(0, 300)}; ask the site's administrator.`);
-        return;
+        return this.startFailed(w, `This engine's settings are invalid: ${String(m.initFailed).slice(0, 300)}; ask the site's administrator.`);
       }
       if (m.ready) {
+        clearTimeout(this.startTimer);
         this.readyInfo = { seeded: !!m.seeded, startup: m.startup?.clock ?? [], ms: performance.now() - t0, version: m.version || "" };
         this.version = m.version || "";
         this.interruptFlag = m.interrupt ? new Int32Array(m.interrupt) : null;
@@ -387,6 +485,9 @@ export class WorkerKernel {
         this.epochShared = !!m.epoch || m.epochShared === true;
         this.context = m.context ?? null;
         this.ready = true;
+        // (what runs by itself may again, after a start refused before this one: but outside the runner's frame only once the
+        // person asks)
+        if (w.outside !== true) this.pressed();
         this.readyText = `ready (sagebrush ${this.version}, ${Math.round(performance.now() - t0)} ms)`;
         this.emit("status", this.readyText);
         this.emit("ready");
@@ -417,6 +518,16 @@ export class WorkerKernel {
       }
       const p = this.pending.get(m.id);
       if (!p) return;
+      // (a run's end: what the page does with it first, then the next)
+      if (m.id === this.sentRun && (m.done || m.skipped || (m.notRun && m.stream))) queueMicrotask(() => this.sendNext());
+      // (not run at all, its interpreter not started: a cell, whose sink can be skipped, keeps the output it has)
+      if (m.notRun && m.stream && p.skipped) {
+        this.settleMode(m.id, false);
+        this.pending.delete(m.id);
+        this.runs.delete(m.id);
+        this.interrupted.delete(m.id);
+        return p.skipped({ notRun: "unstarted", note: m.text });
+      }
       // live data (web/worker.ts's liveData): admitted, checked again and bound to this worker, its generation and
       // this run, here, for a plain worker (its buffer) and a runner's (its frame writes the answer) alike
       if (m.liveData !== undefined) {
@@ -490,10 +601,23 @@ export class WorkerKernel {
       h.then(() => { if (this.held === h) this.held = null; });
     };
     // (a worker that failed may never answer: what waits on it is told, and a
-    // new one starts, rather than waiting forever; `whole`: what it's told, all of it, from a kernel of another place)
+    // new one starts, rather than waiting forever; `whole`: what it's told, all of it, from a kernel of another place.
+    // One that failed before it was ready has run nothing: startFailed, whose next run starts the new one; `answered`: it
+    // answers what waits, or is asked later, as not run itself, web/notebook/runner-worker.js fail; `said`: its message is
+    // all there is to say)
     w.onerror = (e) => {
+      if (w !== this.worker || this.startError !== null) return;
+      if (e.answered) {
+        clearTimeout(this.startTimer);
+        this.unready = e.message;
+        this.endRuns(e.note);
+        this.emit("status", "error: " + e.message);
+        return this.emit("unready", e.message);
+      }
+      if (!this.ready && !e.whole) return this.startFailed(w, e.said ? e.message : `The interpreter did not start: ${String(e.message || "its worker couldn't be loaded").slice(0, 300)}`);
+      clearTimeout(this.startTimer);
       this.emit("status", "error: " + (e.message || e));
-      if (w === this.worker && this.pending.size) this.restart(e.whole ? `\n${e.whole}\n` : `\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
+      if (this.pending.size) this.restart(e.whole ? `\n${e.whole}\n` : `\nThe interpreter failed (${e.message || "an error in its worker"}) and was restarted; variables are gone.\n`);
     };
   }
 
@@ -509,7 +633,9 @@ export class WorkerKernel {
    * fails, src/notebook-session.ts), explicit (the reactive notebook: a run the person
    * started, not an automatic rerun; only those may run a workspace module no such run
    * loaded: web/worker.ts's import rule; kept in the journal, for its replay), evict (the
-   * workspace packages to load afresh first: an explicit run's, the reactive scheduler's)}
+   * workspace packages to load afresh first: an explicit run's, the reactive scheduler's), asked (`refusals` as the run
+   * was asked for: one whose interpreter's start was refused since isn't run; given for a notebook's run, which is sent
+   * to an interpreter in this browser once the one before it has ended: endRuns)}
    * The sink's done(ms, {error, interrupted, exited, files}) says whether the code
    * raised (interrupted: KeyboardInterrupt from interrupt()), whether a repl
    * run left its prompt (exited: exit() or quit(), the Console's), and
@@ -523,7 +649,8 @@ export class WorkerKernel {
       sink.out?.(no + "\n", true);
       return sink.done?.(0, { error: true });
     }
-    if (!this.worker) return sink.stopped?.("\nThe interpreter was stopped.\n");
+    if (!this.worker) return this.notRun(sink);
+    if (opts.asked !== undefined && this.refusedSince(opts.asked) !== null) return this.notRun(sink);
     this.retryStart();
     const id = this.nextId++;
     this.pending.set(id, sink);
@@ -534,7 +661,11 @@ export class WorkerKernel {
     // the journal when it is done ("run"))
     this.track(id, run);
     this.claim(id, opts.mode);
-    this.whenStarted(id, sink, () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget }));
+    const send = () => this.worker.postMessage({ id, code, sage: opts.mode === "sage", magma: opts.mode === "magma", matlab: opts.mode === "matlab", r: opts.mode === "r", ...(opts.repl ? { repl: true } : {}), ...(opts.clock ? { clock: opts.clock } : {}), ...(opts.figures ? { figures: opts.figures } : {}), ...(Number.isSafeInteger(opts.count) ? { count: opts.count } : {}), ...forget });
+    if (opts.asked === undefined || this.remote || this.onHost?.()) return this.whenStarted(id, sink, send);
+    const waits = { entry: sink, send: null };
+    this.unsent.set(id, waits);
+    this.whenStarted(id, sink, () => { waits.send = send; this.sendNext(); });
   }
 
   /** The sink of the run last started, while it is under way (not one still queued, nor a question). */
@@ -553,7 +684,7 @@ export class WorkerKernel {
   }
   // a worker whose start failed is replaced before anything more is asked of it
   retryStart() {
-    if (!this.startError) return;
+    if (this.startError === null) return;
     this.live.abort();
     this.worker?.terminate();
     this.start();
@@ -741,12 +872,15 @@ export class WorkerKernel {
   /** The answer to a worker's {fsAsk, buffer} (web/worker.ts: a change it waits on): `policy` ({epoch, state, trees})
    * allows it, null doesn't. A plain worker's buffer is here: the epoch stored in this page's word FIRST, then the
    * answer written, and only for the current worker; a runner's or the engine's buffer is with its holder, which does
-   * the same on {runnerAsk} (web/runner/index.html, app/engine/serve.mjs). Answered once per request. */
-  answerAsk(m, w, policy) {
+   * the same on {runnerAsk} (web/runner/index.html, app/engine/serve.mjs). Answered once per request. `declined`, where it
+   * is the person who said no: why nothing after this run is run (endRuns), before its code goes on, caught or not. */
+  answerAsk(m, w, policy, declined = null) {
     const key = m?.fsAsk?.key, e = typeof key === "string" ? this.asks.get(key) : undefined;
     if (!e || e.m !== m || e.w !== w) return;
     const live = this.askLive(m);
     this.asks.delete(key);
+    if (live && !policy) this.fileRefused(m.fsAsk.path);
+    if (live && !policy && declined !== null) this.endRuns(declined);
     this.answerRaw(m, w, live ? policy : null);
   }
   /** Whether `m`, an {fsAsk} this kernel admitted, is still a request of the run in flight in the current worker: not
@@ -780,6 +914,7 @@ export class WorkerKernel {
       this.emit("ask-retired", key);
     }
   }
+  fileRefused(path) { this.refusedFiles = [...this.refusedFiles.slice(-63), path]; }
   answerRaw(m, w, policy) {
     const key = m?.fsAsk?.key;
     if (typeof key !== "string") { if (typeof SharedArrayBuffer === "function" && m?.buffer instanceof SharedArrayBuffer) answerInput(m.buffer, () => {})(null); return; }
@@ -793,6 +928,10 @@ export class WorkerKernel {
   /** Whether a run in flight sees a new epoch at once (a word shared with this page, or with the runner's frame); false
    * without SharedArrayBuffer, where only ending the interpreter stops a run's changes at once. */
   get sharesEpoch() { return !!this.epochShared; }
+
+  /** Whether a Stop ends this interpreter and starts another, its variables gone (no shared memory to interrupt it by);
+   * known once it is ready. */
+  get stopRestarts() { return !!this.ready && !this.interruptFlag && !this.worker?.interrupt; }
 
   // Interrupt what is running: KeyboardInterrupt in the worker (Python loops
   // and the Rust engines check a flag shared with this page), keeping every
@@ -825,6 +964,9 @@ export class WorkerKernel {
       Atomics.or(this.interruptFlag, 0, 1);
       Atomics.notify(this.interruptFlag, 0);
     } else this.worker.interrupt(this.nextId - 1);
+    // (the runs waiting behind the one under way: skipped here and at once, each as the interpreter would answer it, so
+    // that however many there are, the 2 s below are the running one's alone)
+    if (this.pending.has(this.sentRun)) for (const entry of this.dropUnsent()) entry.skipped ? entry.skipped() : entry.stopped("");
     const gen = this.generation;
     setTimeout(() => {
       if (this.generation === gen && waiting.some((id) => this.pending.has(id))) this.restart(message);
@@ -864,9 +1006,14 @@ export class WorkerKernel {
   /** Stop for good: what was running or queued is told `message`. */
   close(message = "\nThe interpreter was stopped.\n") {
     clearInterval(this.flushTimer);
+    clearTimeout(this.startTimer);
     this.live.abort();
     this.worker?.terminate();
     this.worker = null;
+    // (nothing is ready any more, and what was asked for before this doesn't begin in another started after it)
+    this.ready = false;
+    this.unready = message.trim();
+    this.countRefusal(message);
     this.retireInputs();
     this.retireAsks();
     this.askKeys.clear();
@@ -875,6 +1022,7 @@ export class WorkerKernel {
     this.pending.clear();
     this.runs.clear();
     this.interrupted.clear();
+    this.emit("unready", this.unready);
     for (const p of pending) (p.stopped ?? p.reply)?.(message);
   }
 }

@@ -1,5 +1,10 @@
 # Browser runner information
 
+While a notebook's or board's interpreter runs in a plain worker because the
+sandbox's page couldn't be had (design/runner.md), the page always shows one line,
+"Running without the sandbox (offline)": before the notebook page's status, or at a
+board's corner. Nothing moves when it appears. The rest of this file is the flag's.
+
 Add `?runner-info=1` to a notebook or board URL to enable the small runner
 information UI. The flag changes presentation only; it never selects or disables
 a sandbox. It is off by default while the UI is being tried.

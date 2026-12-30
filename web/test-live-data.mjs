@@ -358,7 +358,7 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   const port = { sent: [], postMessage(m) { port.sent.push(m); } };
   const env = {
     addEventListener: (_, f) => (listener = f),
-    parent: {},
+    parent: { postMessage() {} },
     URL: { createObjectURL: () => "blob:x" },
     Blob: class {},
     Worker: class {
@@ -396,7 +396,7 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   const port = { sent: [], postMessage(m) { port.sent.push(m); } };
   const env = {
     addEventListener: (_, f) => (listener = f),
-    parent: {},
+    parent: { postMessage() {} },
     URL: { createObjectURL: () => "blob:x" },
     Blob: class {},
     Worker: class {
