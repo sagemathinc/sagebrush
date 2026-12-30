@@ -1507,7 +1507,7 @@
     body.ui-next nav.side .sec-hrow > button:not(.sec-h, [hidden]) { min-width: 38px; min-height: 36px; justify-content: center; }
     body.ui-next nav.side .sec-hrow > .sec-h { min-height: 36px; }
     body.ui-next #threads .trow .thread { min-height: 40px; } body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 40px; }
-    body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; }
+    body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; text-align: center; }
     body.ui-next #threads .thost .tnew-host { width: 40px; height: 38px; }
     body.ui-next :is(#side-board, #side-memory, #side-marks, #side-settings, #side-help):not([hidden]) { min-height: 40px; }
     .mark-b:not(.mark-msg) { width: 36px; height: 36px; }
@@ -1556,7 +1556,7 @@
     /* (the room of a sign, there or not: one that comes doesn't break a long name elsewhere) */
     #threads .thread:has(.tas) .twait { margin-left: -23px; }
     /* (it asks, and its last turn didn't end well: the ? alone, the end is in words under it) */
-    #threads .thread:has(.tas):has(.twait:not(.tstop)) .tstop { display: none; }
+    #threads .thread:has(.tas):has(.twait:not(.tstop)):has(.tstopped) .tstop { display: none; }
     body.ui-next #threads .thread:has(.tas) .tas { display: block; flex: 1 1 0; max-width: none; padding-right: 23px; white-space: normal; overflow-wrap: anywhere; color: inherit; font-size: 15px; font-weight: 500; }
     #threads .thread:has(.tas) .tname { order: 4; min-width: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
     #threads .thread:not(:has(.tas)) .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 19px; }
