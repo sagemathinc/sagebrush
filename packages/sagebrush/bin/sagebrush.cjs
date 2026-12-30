@@ -228,7 +228,8 @@ if (!runsProgram(argv)) {
     // (…and the native engine's current call ends: its control words, src/runtime/interrupt.ts stopNativeRun)
     if (intr.buffer.byteLength >= 24) {
       const c = new Uint32Array(intr.buffer, 8, 4);
-      if (Atomics.load(c, 0) === 1) Atomics.store(c, 1, Atomics.load(c, 2));
+      const was = Atomics.load(c, 1);
+      if (Atomics.load(c, 0) === 1) Atomics.compareExchange(c, 1, was, Atomics.load(c, 2));
     }
   });
   // (the worker turns on the compile cache before it loads the bundle, as

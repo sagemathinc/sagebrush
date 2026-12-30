@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { consumeCtrlC } from "../src/runtime/interrupt";
+import { consumeCtrlC, INTR_CTRL_C, requestCtrlC } from "../src/runtime/interrupt";
 
 // INTR[0] is a word of named bits (src/runtime/interrupt.ts): bit 0 Ctrl-C,
 // bit 1 a CLI frame request, bit 2 a soft stop, bit 3 an armed grading
@@ -233,3 +233,28 @@ for (const [name, bits] of [["a frame request (bit 1)", 2], ["a soft stop (bit 2
     assert.ok(r.seconds < 5, JSON.stringify(r));
   });
 }
+
+test("a Ctrl-C whose store comes late: the call that began meanwhile keeps its own Stop", () => {
+  const buffer = new SharedArrayBuffer(24), intr = new Int32Array(buffer, 0, 2), native = new Uint32Array(buffer, 8, 4), load = Atomics.load;
+  native.set([1, 0xffffffff, 7, 0]);
+  // (between the read of RUN and the store: the session's thread begins call 8, sees the Ctrl-C and stops it (engine.ts nativeCall))
+  (Atomics as any).load = (a: any, i: number) => {
+    const v = load(a, i);
+    if (a.byteOffset === 8 && i === 2) {
+      native[2] = 8;
+      if (load(intr, 0) & INTR_CTRL_C) native[1] = 8;
+    }
+    return v;
+  };
+  try {
+    requestCtrlC(intr);
+  } finally {
+    Atomics.load = load;
+  }
+  assert.deepEqual([...native], [1, 8, 8, 0]);
+  // (no call began meanwhile: the one under way ends)
+  requestCtrlC(intr);
+  native[2] = 9;
+  requestCtrlC(intr);
+  assert.deepEqual([...native], [1, 9, 9, 0]);
+});
