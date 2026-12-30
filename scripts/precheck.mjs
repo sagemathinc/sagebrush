@@ -87,19 +87,56 @@ export function nearestBase() {
   return best.ref;
 }
 
+// The tests of engine/py that load the package's files by path, so python3 runs them without the built package.
+const NO_PACKAGE = new Set(["engine/py/test_chat.py", "engine/py/test_latex_comments.py", "engine/py/test_workspace_tools.py"]);
+
+// How a touched engine/py/test_*.py runs: with python3, as CI's engine-cpython job runs it (its line's arguments
+// too), which needs the package with its compiled engine; and with the CLI where a workflow or the test's own text
+// says so.  (The CLI has no sagebrush.sage: test_audit.py was red there on every branch that touched it.)
+export function enginePyTests(f, text, lines) {
+  const out = [];
+  const cli = `node dist/src/cli.js ${f}`;
+  if ((lines.has(cli) || text.includes(cli)) && !STEPS.some((s) => s.run === cli)) out.push({ tier: "build", name: `touched: ${f} (CLI)`, run: cli });
+  const line = [...lines].find((l) => l === `python3 ${f}` || l.startsWith(`python3 ${f} `));
+  out.push({ tier: "build", name: `touched: ${f} (python3)`, run: line ?? `python3 ${f}`, needs: "python3", package: !NO_PACKAGE.has(f), inCI: !!line });
+  return out;
+}
+
+// Why python3 can't run the tests of this tree's package, or null: the sagebrush it imports must have its compiled
+// engine and this tree's Python files.  (What Rust source the engine was built from isn't known here.)
+export function packageMissing(root = ROOT, env = process.env) {
+  const program = `
+import importlib.util, pathlib, sys
+spec = importlib.util.find_spec("sagebrush")
+if spec is None or not spec.submodule_search_locations:
+    sys.exit("python3 has no sagebrush package")
+here, there = pathlib.Path(sys.argv[1]), pathlib.Path(list(spec.submodule_search_locations)[0])
+for f in sorted(here.rglob("*.py")):
+    g = there / f.relative_to(here)
+    if not g.is_file() or g.read_bytes() != f.read_bytes():
+        sys.exit("python3's sagebrush package is not this tree's: %s differs" % f.relative_to(here))
+try:
+    import sagebrush._native
+except ImportError as e:
+    sys.exit("python3's sagebrush package has no compiled engine: %s" % e)
+`;
+  const r = spawnSync("python3", ["-c", program, join(root, "engine/py/python/sagebrush")], { cwd: root, env, encoding: "utf8" });
+  return r.status === 0 ? null : (r.stderr ?? "").trim().split("\n").at(-1) || "python3 did not start";
+}
+
 // The test files the branch (and the working tree) touches, as the commands CI's suites run them with.
 export function touchedTests(base) {
   const files = new Set([
     ...git(["diff", "--name-only", "--diff-filter=AM", `${base}...HEAD`]).split("\n"),
     ...git(["diff", "--name-only", "--diff-filter=AM", "HEAD"]).split("\n"),
   ]);
-  const out = [];
+  const out = [], lines = workflowLines();
   for (const f of [...files].filter(Boolean).sort()) {
     let m;
     if ((m = /^test\/([^/]+)\.test\.ts$/.exec(f)) && !STEPS.some((s) => s.suite === f))
       out.push({ tier: "build", name: `touched: ${f}`, run: `node --test --test-timeout=300000 dist/test/${m[1]}.test.js` });
     else if (/^scripts\/test-[^/]+\.mjs$/.test(f)) out.push({ tier: "quick", name: `touched: ${f}`, run: `node ${f}` });
-    else if (/^engine\/py\/test_[^/]+\.py$/.test(f)) out.push({ tier: "build", name: `touched: ${f}`, run: `node dist/src/cli.js ${f}` });
+    else if (/^engine\/py\/test_[^/]+\.py$/.test(f)) out.push(...enginePyTests(f, readFileSync(join(ROOT, f), "utf8"), lines));
   }
   return out;
 }
@@ -142,6 +179,13 @@ function main(argv) {
     if (s.needs && !have(s.needs)) {
       results.push({ s, status: "SKIP", why: `${s.needs} not found` });
       console.log(`SKIP         ${s.name} (${s.needs} not found: CI runs it)`);
+      return;
+    }
+    const missing = s.package ? packageMissing(ROOT, env) : null;
+    if (missing) {
+      const why = `not run here: ${missing}${s.inCI ? "; CI runs it" : "; no workflow has a python3 line for it"}`;
+      results.push({ s, status: "SKIP", why });
+      console.log(`SKIP         ${s.name} (${why})`);
       return;
     }
     const log = join(logs, `${results.length}.log`);

@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { STEPS, workflowLines } from "./precheck.mjs";
+import { STEPS, enginePyTests, packageMissing, workflowLines } from "./precheck.mjs";
 import { SOURCE_PATHS, check, ensure, isPinnedSource, keepTargets, pruneTargets, sourceKey, targetFor } from "./engine-cache.mjs";
 import { MODULES, formatPins, sourceOf } from "./wasm-modules.mjs";
 
@@ -20,6 +20,37 @@ const lines = workflowLines();
 for (const s of STEPS.filter((s) => s.ci)) ok(lines.has(s.run), `a workflow runs precheck's "${s.name}": ${s.run}`);
 ok(STEPS.filter((s) => s.ci).length >= 20, "precheck runs at least 20 of CI's commands");
 ok(new Set(STEPS.map((s) => s.name)).size === STEPS.length, "precheck's step names are distinct");
+
+// a touched engine/py test runs as CI runs it: python3, with its line's arguments, and the CLI only where that is said
+const runs = (f, text = "") => enginePyTests(f, text, lines).map((s) => s.run).join(" | ");
+const audit = enginePyTests("engine/py/test_audit.py", "", lines);
+ok(runs("engine/py/test_audit.py") === "python3 engine/py/test_audit.py" && audit[0].package && audit[0].inCI, "test_audit.py runs with python3 alone, and needs the package");
+ok(runs("engine/py/test_python_floor.py") === "python3 engine/py/test_python_floor.py --wheel", "a test keeps its CI line's arguments");
+ok(runs("engine/py/test_series_ops.py") === "node dist/src/cli.js engine/py/test_series_ops.py | python3 engine/py/test_series_ops.py", "one CI runs both ways runs both ways");
+ok(runs("engine/py/test_matrix_checks.py") === "python3 engine/py/test_matrix_checks.py", "one whose CLI run is a step already isn't run by the CLI twice");
+ok(runs("engine/py/test_new.py", "    node dist/src/cli.js engine/py/test_new.py\n").startsWith("node dist/src/cli.js engine/py/test_new.py | ") && !enginePyTests("engine/py/test_new.py", "", lines)[0].inCI, "a test no workflow runs: the CLI where its own text says so, and no claim that CI runs it");
+ok(!enginePyTests("engine/py/test_chat.py", "", lines)[0].package, "a test that loads its files by path needs no package");
+
+// the package python3 imports: none, another tree's, one with no engine, this tree's
+{
+  const dir = mkdtempSync(join(tmpdir(), "precheck-package-"));
+  try {
+    const src = join(dir, "tree", "engine/py/python/sagebrush"), got = join(dir, "site", "sagebrush");
+    for (const d of [src, got]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(src, "__init__.py"), "");
+    const why = (path) => packageMissing(join(dir, "tree"), { PATH: process.env.PATH, HOME: process.env.HOME, PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONPATH: path });
+    writeFileSync(join(got, "__init__.py"), "old = 1\n");
+    ok(/not this tree's: __init__\.py differs/.test(why(join(dir, "site"))), "another version's package is refused");
+    writeFileSync(join(got, "__init__.py"), "");
+    ok(/no compiled engine/.test(why(join(dir, "site"))), "a package without its engine is refused");
+    writeFileSync(join(got, "_native.py"), "");
+    ok(why(join(dir, "site")) === null, "this tree's package with an engine is taken");
+    rmSync(got, { recursive: true });
+    ok(why(join(dir, "site")) !== null, "no package: a reason, not a red test");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 // what scripts/build-engine.mjs reads besides engine/ (the test's own list: SOURCE_PATHS must cover it)
 const BUILD_SCRIPTS = ["scripts/build-engine.mjs", "scripts/build-nd.mjs", "scripts/build-raster.mjs", "scripts/build-mp.mjs", "scripts/build-skltree.mjs", "scripts/build-algos.mjs", "scripts/algos-archive.mjs", "scripts/install-engine-wasm.mjs", "scripts/build-cloud-core.mjs"];
