@@ -375,6 +375,8 @@ export function openEnds(o: EndsOptions) {
     }
     commit({ led, out: [...st.out, ...out] });
   }
+  /** What follows a turn's name in what a sender is told of it (look, receive): another host's word of it may come in parts. */
+  const TOLD_AS = [":unsure", ...["", "-unsure"].flatMap((u) => [0, 1, 2, 3].flatMap((i) => ["", ":waits", ":again"].map((w) => `${u}${i ? `-${i * TOGETHER}` : ""}${w}`)))];
   /** Each piece of news to who is told of it now: a line for one here, which is this host's to give till that agent has it; else it
    *  goes to that one's host, whose it is from then on. One that another host may have already (`tried`) stays that one's to say.
    *  An agent that coordinates two of its projects has each end once: the other project's waits till it's known to have had it. */
@@ -392,7 +394,7 @@ export function openEnds(o: EndsOptions) {
       const its = hadBy(x.news, c.chat);
       if (has.has(its)) return [];
       // (told of that turn as one that wrote to its agent)
-      if (["", ":unsure", ":waits", ":again"].some((k) => o.told?.(c.chat, `${ENDS}${x.news!.origin === o.host ? "" : `${x.news!.origin}:`}${x.news!.turn}${k}:${c.chat}`))) return [];
+      if (TOLD_AS.some((k) => o.told?.(c.chat, `${ENDS}${x.news!.origin === o.host ? "" : `${x.news!.origin}:`}${x.news!.turn}${k}:${c.chat}`))) return [];
       if (x.host === o.host && x.to === c.chat && o.told?.(c.chat, key)) return [x];
       if (waits.has(its) || o.paused?.()) return [x.host === o.host ? (x.to ? rest : x) : { ...rest, host: o.host! }];
       const k = `${c.chat} ${x.news.kind}`;
@@ -419,10 +421,13 @@ export function openEnds(o: EndsOptions) {
         // (not connected: it has nothing of this, so what's news to a coordinator there can still go to another)
         const there = o.others?.list().find((h) => h.id === host);
         if (there && !there.connected) { const kept = st.out.filter((x) => x.host !== host || now() - x.at <= OUT_MS); if (kept.length < st.out.length) commit({ out: kept }); return; }
-        // (kept first that it may have it: an answer that gets lost doesn't have another told as well)
-        if (st.out.some((x) => x.host === host && x.news && !x.tried)) commit({ out: st.out.map((x) => (x.host === host && x.news && !x.tried ? { ...x, tried: true as const, news: { ...x.news, n: (x.news.n ?? 0) + 1 } } : x)) });
-        const l = st.out.filter((x) => x.host === host).slice(0, AT_ONCE);
-        if (!l.length || stopped) return;
+        const batch = st.out.filter((x) => x.host === host).slice(0, AT_ONCE);
+        if (!batch.length || stopped) return;
+        // (kept first that it may have these: an answer that gets lost doesn't have another told as well. What isn't sent yet can still go
+        //  to another)
+        const tries = new Map(batch.flatMap((x) => (x.news && !x.tried ? [[x, { ...x, tried: true as const, news: { ...x.news, n: (x.news.n ?? 0) + 1 } }] as const] : [])));
+        if (tries.size) commit({ out: st.out.map((x) => tries.get(x) ?? x) });
+        const l = batch.map((x) => tries.get(x) ?? x);
         // (a host from before 0.1.31 takes nothing without a list of news, nor a turn whose name has a colon in it)
         const r = there ? await o.others!.call(host, "peer.ended", { ends: l.flatMap((x) => x.end ?? []), news: l.flatMap((x) => (x.news ? { ...x.news, name: x.news.name ?? "" } : [])) }, 60_000) : null;
         if (stopped) return;
