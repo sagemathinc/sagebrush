@@ -2,8 +2,11 @@
 // (/sagebrush-share-mine.js), loaded only when it is chosen.  It lists the signed-in person's shares (GET
 // /api/share/mine, newest first), each with Copy link, Open and Delete; Delete asks first, in the dialog, then
 // DELETE /api/share/collections/<id> discards the share for good.  A share with no version yet (an older page's
-// empty one) has no page, so it isn't listed.
-import { shareStatus, signInUrl } from "./upload";
+// empty one) has no page, so it isn't listed.  Of a private one the server knows neither title nor key: both are in the browser that
+// made it (link-keys.ts), and anywhere else it can only be deleted.
+import { recordGone, shareStatus, signInUrl } from "./upload";
+import { withKey } from "./link-key";
+import { linkKeys, type LinkRow } from "./link-keys";
 import { when, linkWithCopy } from "./versions";
 
 /** Board's lines. */
@@ -17,9 +20,15 @@ export const MINE = {
   cantLoad: "Couldn't load your shares. Try again in a moment.",
   deleteFailed: "Couldn't delete it. Try again in a moment.",
   confirm: (title: string) => `Delete “${title}”? Its links stop working for everyone, and this can't be undone. Copies people already made stay theirs.`,
+  private: "Private link",
+  notFound: "Not found on Sagebrush's server now. Its key is kept in this browser.",
+  forget: "Forget this key",
+  forgetAsk: (title: string) => `Forget the key of “${title}”? If the link is found again, you can't open, copy or update it from here.`,
+  forgetFailed: "Couldn't forget it. Try again in a moment.",
+  keyless: "Its key isn't in this browser, so it can't be opened or copied here. The link still works for whoever has it.",
 };
 
-type Share = { id: string; title: string; created: number; updated: number; latest: string | null };
+type Share = { id: string; title: string; created: number; updated: number; latest: string | null; kind?: string };
 
 const STYLE = `#sbminedlg{border:1px solid var(--line);border-radius:10px;background:var(--cell);color:var(--fg);padding:14px 16px;width:min(620px,94vw)}
 #sbminedlg::backdrop{background:rgba(0,0,0,.35)}#sbminedlg .note{color:var(--muted);font-size:13px;margin:2px 0 8px}
@@ -59,24 +68,55 @@ export async function openYourShares(): Promise<void> {
     if (s.enabled) dlg.append(el("a", { className: "btn", href: signInUrl(location.pathname + location.search), textContent: "Sign in" }));
     return closed;
   }
-  let shares: Share[];
+  let shares: Share[], keys: LinkRow[] = [], lacks: LinkRow[] = [];
+  const me = s.me.account_id;
   try {
+    // (read before the list is asked for: a link made meanwhile isn't taken for one that is gone. A browser that can't say
+    //  which it has: as with none)
+    keys = await linkKeys.all(me).catch(() => []);
     const r = await fetch("/api/share/mine", { credentials: "same-origin" });
     const j = r.ok ? await r.json() : null;
     if (!Array.isArray(j?.collections)) throw new Error("not a list");
     shares = j.collections.filter((c: any) => c && typeof c.id === "string" && c.latest);
+    lacks = keys.filter((k) => k.id && !j.collections.some((c: any) => c?.id === k.id));
   } catch {
     status.textContent = MINE.cantLoad;
     return closed;
   }
   status.textContent = shares.length ? "" : MINE.empty;
   for (const c of shares) list.append(row(c));
+  // (a link that the server doesn't find: ended from another device, or the server was put back to an older copy, and nobody can
+  //  bring a key back. So the key stays, and the link is said to be not found)
+  void (async () => {
+    for (const k of lacks) if (await recordGone(k.id!)) {
+      const name = k.title || MINE.private, r = el("div", { className: "row" }), what = el("div", { className: "what" }, el("b", { textContent: name }), el("div", { className: "when", textContent: MINE.notFound }));
+      const forget = el("button", { type: "button", textContent: MINE.forget }), shown = () => r.replaceChildren(what, forget);
+      r.dataset.id = k.id!;
+      // (only the person's own word throws a key away here, asked first: nobody can bring one back)
+      forget.onclick = () => {
+        const yes = el("button", { type: "button", textContent: "Forget it" }), no = el("button", { type: "button", textContent: "Keep it" });
+        r.replaceChildren(el("span", { className: "ask", textContent: MINE.forgetAsk(name) }), yes, no);
+        no.onclick = shown;
+        yes.onclick = async () => {
+          yes.disabled = no.disabled = true;
+          try { await linkKeys.drop(k.account, k.attempt); } catch { shown(); status.textContent = MINE.forgetFailed; return; }
+          r.remove();
+          status.textContent = list.childElementCount ? "" : MINE.none;
+        };
+      };
+      shown();
+      list.append(r);
+      if (status.textContent === MINE.empty || status.textContent === MINE.none) status.textContent = "";
+    }
+  })().catch(() => {});
 
   function row(c: Share) {
-    const url = new URL(`/s/${c.id}`, location.href).href;
+    const secret = c.kind === "private", mine = secret ? keys.find((k) => k.id === c.id) : undefined;
+    const at = (path: string) => { const u = new URL(path, location.href).href; return mine ? withKey(u, mine.key) : u; };
+    const url = at(`/s/${c.id}`), name = secret ? mine?.title || MINE.private : c.title || c.id;
     const r = el("div", { className: "row" });
     r.dataset.id = c.id;
-    const what = el("div", { className: "what" }, el("b", { textContent: c.title || c.id, title: url }), el("span", { className: "when", textContent: `${c.created === c.updated ? "published" : "updated"} ${day(c.updated)}` }));
+    const what = el("div", { className: "what" }, el("b", { textContent: name, ...(secret ? {} : { title: url }) }), el("span", { className: "when", textContent: `${secret && mine ? `${MINE.private} · ` : ""}${c.created === c.updated ? "published" : "updated"} ${day(c.updated)}` }), ...(secret && !mine ? [el("div", { className: "when", textContent: MINE.keyless })] : []));
     const copy = el("button", { type: "button", textContent: "Copy link" });
     copy.onclick = () => void navigator.clipboard?.writeText(url).then(() => { copy.textContent = "Copied"; }, () => {});
     const open = el("button", { type: "button", textContent: "Open", title: "Open in a new tab" });
@@ -96,13 +136,13 @@ export async function openYourShares(): Promise<void> {
       const vs: { hash: string; created: number }[] = Array.isArray(j?.versions) ? j.versions : [];
       if (!vs.length) { me.textContent = "Couldn't load its versions. Try again in a moment."; return; }
       me.replaceChildren(...vs.map((v, i) => ({ v, n: i + 1 })).reverse().map(({ v, n }) =>
-        el("div", {}, el("span", { className: "n", textContent: `Version ${n}${v.hash === c.latest ? " (latest)" : ""} · ${when(v.created * 1000)}` }), " ", linkWithCopy(new URL(`/s/${c.id}@${v.hash.slice(0, 16)}`, location.href).href, "Open"))));
+        el("div", {}, el("span", { className: "n", textContent: `Version ${n}${v.hash === c.latest ? " (latest)" : ""} · ${when(v.created * 1000)}` }), " ", linkWithCopy(at(`/s/${c.id}@${v.hash.slice(0, 16)}`), "Open"))));
     };
-    const shown = () => { r.replaceChildren(what, vers, copy, open, del); };
+    const shown = () => { r.replaceChildren(what, ...(secret && !mine ? [] : [vers, copy, open]), del); };
     // (asked first, in the dialog; the share discarded only once the server says so, else the row stays)
     del.onclick = () => {
       const yes = el("button", { type: "button", textContent: "Delete" }), no = el("button", { type: "button", textContent: "Keep it" });
-      r.replaceChildren(el("span", { className: "ask", textContent: MINE.confirm(c.title || c.id) }), yes, no);
+      r.replaceChildren(el("span", { className: "ask", textContent: MINE.confirm(name) }), yes, no);
       no.onclick = shown;
       yes.onclick = async () => {
         yes.disabled = no.disabled = true;
@@ -113,6 +153,7 @@ export async function openYourShares(): Promise<void> {
         if (ok) {
           r.remove();
           sub?.remove();
+          if (mine) void linkKeys.drop(mine.account, mine.attempt).catch(() => {});
           // (an earlier failure's line goes; after the last one, board's line for none left)
           status.textContent = list.childElementCount ? "" : MINE.none;
         } else {

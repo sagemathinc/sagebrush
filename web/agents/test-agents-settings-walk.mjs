@@ -153,7 +153,8 @@ async function walk(W, HT) {
       const win = `!!document.querySelector('[role=dialog][aria-label="Open model"]')?.checkVisibility()`;
       const opened = await seen(win, 6000);
       await sleep(300); await key("Escape", 27); await seen(`!(${win}) && !document.querySelector("dialog[open]")`); await sleep(400);
-      const now = await P.ev(`({ over: ${shown}, box: !!document.querySelector("#editor textarea")?.checkVisibility(), search: location.search })`);
+      // (the box: the plain one, or the Markdown editor in its place, which has a textarea only while it's written in)
+      const now = await P.ev(`({ over: ${shown}, box: [...document.querySelectorAll("#editor :is(textarea, [role=textbox])")].some((e) => e.checkVisibility()), search: location.search })`);
       ok(opened && !now.over && now.box && new URLSearchParams(now.search).has("chat") && !new URLSearchParams(now.search).has(where), `${id}: “${KEYS}”: its window closed, the new chat is in sight and in the address`, { opened, ...now });
     }
     // ---- the page behind changes while something is found: another chat shown, its agent's line drawn late

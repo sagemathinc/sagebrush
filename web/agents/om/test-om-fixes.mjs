@@ -531,6 +531,12 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
   await lt.done;
   const own = [card("open"), card("denied")].map((c) => c && [c.buttons, c.allow, c.deny, c.allowed, c.denied].filter(Boolean).join());
   ok(/Allow: use it/.test(card("open")?.summary ?? "") && own[0] === "" && own[1] === "", "the paid version's card: Allow and Deny, as it says, not Continue and Stop", { own, card: card("open") });
+  // (allowed: the chat has another model then, and what anyone said about training on the prompts was said of the free one)
+  Object.assign(t.openModel, { allowCollection: true, allowBy: ["", "a"], refusedBy: ["b"] }); evs.length = 0; const n = s.bodies.length, paid = om.turn("hi", (d) => evs.push(d), "p");
+  for (let i = 0; i < 500 && !card("open"); i++) await new Promise((r) => setTimeout(r, 10));
+  paid.answer(card("open")?.id, true); await paid.done;
+  const sent = s.bodies.slice(n).filter((b) => b.includes('"messages"')).map((b) => JSON.parse(b)).map((b) => `${b.model} ${b.provider?.data_collection}`), m = t.openModel;
+  ok(sent[0] === "a/b:free deny" && sent.at(-1) === "a/b deny" && m.model === "a/b" && !["allowCollection", "allowBy", "refusedBy"].some((k) => k in m), "…the free version respects the refusal, and the paid version starts with training off and no answers", { sent, m });
   s.close();
 }
 

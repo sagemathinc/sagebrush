@@ -175,6 +175,8 @@ try {
     await P.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await P.ev(`(document.querySelector("#pane-side").click(), true)`);
+    // (the files are folded till the person opens them)
+    await P.ev(`(document.querySelector("#side-files.open") || document.querySelector("#side-files .sec-h").click(), true)`);
     await P.ev(`(() => { const dataTransfer = new DataTransfer(); for (let i = 0; i < 40; i++) dataTransfer.items.add(new File(["x"], "note-" + i + ".txt", { type: "text/plain" }));
       const place = [...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === "browser");
       for (const type of ["dragenter", "dragover", "drop"]) place.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true })); return true; })()`);

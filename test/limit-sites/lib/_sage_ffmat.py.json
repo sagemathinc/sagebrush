@@ -300,10 +300,35 @@
   "owner": "Sage matrices",
   "reason": "Asks for the memory of an elimination's field arithmetic against a share of the heap that is there; no fixed cap."
  },
- "lib/_sage_ffmat.py :: _coerced_eq :: except NotImplementedError: #0": {
+ "lib/_sage_ffmat.py :: _coerced :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_ffmat.py :: _coerced :: raise NotImplementedError(\"comparing a %s over %r with one over %r is not available in sagebrush yet\" % (kind, R, b[1])) #0": {
   "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "entries of different degrees are unequal in every common ring; otherwise the refusal stands; not a cap"
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_ffmat.py :: _coerced :: raise NotImplementedError(\"comparing a %s over %r with one over %r is not available in sagebrush yet\" % (kind, R, b[1])) #1": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_ffmat.py :: _coerced :: raise NotImplementedError(\"comparing a matrix over %r with an element of %r is not available in sagebrush yet\" % (R, b[1])) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_ffmat.py :: _coerced :: raise NotImplementedError(\"comparing a matrix over %r with one over %r is not available in sagebrush yet\" % (R, b[1])) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
+ "lib/_sage_ffmat.py :: _coerced_eq :: except NotImplementedError as e: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
  "lib/_sage_ffmat.py :: _compare_over :: except NotImplementedError: #0": {
   "class": "coverage",

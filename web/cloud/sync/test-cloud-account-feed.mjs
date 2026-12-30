@@ -11,7 +11,8 @@
 //   - the account can't say what a device is: nothing is told, and the browser connects again;
 //   - at most FEED.sockets an account (the oldest goes), and FEED.connectBurst connections at once;
 //   - the object goes out of memory with feeds open, and they are told of the next commit;
-//   - a volume's own change feed, open beside it, goes on as it does alone.
+//   - a volume's own change feed, open beside it, goes on as it does alone;
+//   - an account that may no longer have a drive is told nothing more, and its feeds are closed.
 // (Devices, and one removed: test-cloud-device.mjs. A volume's change feed: test-cloud-feed.mjs.)
 //
 //   node web/cloud/sync/test-cloud-account-feed.mjs
@@ -219,6 +220,22 @@ try {
     await sleep(500);
     ok(on.status === 101 && on.closed === null, "another session's feed stays open", on.closed);
     ok((await a2.ask()).status === 401, "and an ended session gets no other");
+  } finally { await h.stop(); }
+}
+
+// ---- the drive no longer open to the account, its feeds still open
+{
+  const h = await startCloud({ accounts: [A, B], cloud: true });
+  try {
+    const { own, browser } = await drive(h), f = await (await browser(A)).feed(), fb = await (await browser(B)).feed(), o = await own(A), vid = "a".repeat(26);
+    await o.accountFeedMoved({ vid, generation: 1 });
+    ok(await until(() => f.moves().length === 1), "(told)", f.told);
+    await o.testEnv({ SYNC_ACCOUNTS: B });
+    await sleep(1100);
+    await o.accountFeedMoved({ vid, generation: 2 });
+    ok((await until(() => f.closed !== null)) && f.closed === 4401 && f.moves().length === 1, "the drive isn't open to the account any more: its feed is closed, and told nothing", [f.closed, f.told]);
+    await (await own(B)).accountFeedMoved({ vid, generation: 3 });
+    ok((await until(() => fb.moves().length === 1)) && fb.closed === null, "another account's goes on", [fb.closed, fb.told]);
   } finally { await h.stop(); }
 }
 

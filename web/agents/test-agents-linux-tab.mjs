@@ -12,6 +12,8 @@
 //   - a tab of another account is never asked, nor answers;
 //   - that tab closed: this one has Linux again by itself;
 //   - a message sent in both at the same moment: one frame is given it, the other tab says that nothing was sent, with Retry.
+//   - a frame from before Linux could be given up (it says nothing of its memory, and refuses "leave"): it keeps no tab from
+//     having one of its own, at once, and goes at once; at a computer's window and a phone's, as is the frame of today.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-tab.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -30,15 +32,16 @@ let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const PROD = "https://sagebrush.space";
 // (asked: what the frames were given, "TAB words"; frame: each its tab's, told by the page's own ?t=)
-const site = { asked: [], keeps: false };
+const site = { asked: [], keeps: false, older: false, late: [] };
 // (the stand-in: answers a turn "frame: " and its words, but one that begins with "wait"; asked to leave, says so, or that it can't: "stopped", after
 //  its turns were)
 const SPEAKS = `<!doctype html><script>
 const at = new Map(), heard = (text) => fetch("/said?" + encodeURIComponent(text)).then((r) => r.text()).catch(() => "");
-addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
+addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); if (!OLDER) p.postMessage({ memory: { sizes: [1024], asked: 0, runs: null } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
   p.onmessage = async ({ data: { turn: t, leave, terminal, interrupt } }) => {
     if (terminal) return void heard("terminal");
     if (interrupt) return void heard("interrupt");
+    if (leave && OLDER) { await heard("leave"); return p.postMessage({ refused: { why: "unknown message" } }); }
     if (leave) {
       const how = await heard("leave");
       if (how === "stopped") for (const [id, say] of at) { at.delete(id); say({ type: "turn_finished", outcome: "interrupted" }); }
@@ -72,7 +75,8 @@ try {
     if (u.origin === "https://linux.sagebrush.space") {
       const said = u.pathname === "/said" ? decodeURIComponent(u.search.slice(1)) : u.pathname;
       site.asked.push(said);
-      return give(200, u.pathname === "/said" ? "text/plain" : "text/html", u.pathname === "/said" ? (said === "leave" && site.keeps || "ok") : SPEAKS, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
+      if (said === "/linux/frame") await sleep(site.late.shift() ?? 0);
+      return give(200, u.pathname === "/said" ? "text/plain" : "text/html", u.pathname === "/said" ? (said === "leave" && site.keeps || "ok") : SPEAKS.replaceAll("OLDER", String(site.older)), { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
     }
     if (u.origin !== PROD) return send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
     if (u.pathname === "/api/share/me") return json(200, { account_id: "a", name: "Person a", email: "a@example.com" });
@@ -229,6 +233,56 @@ try {
   await sleep(3500);
   const both = [await A.at(), await B.at()], got = site.asked.filter((x) => /: both, from [AB]$/.test(x)), lost = both.find((x) => /so nothing was sent/.test(x.log)), won = both.find((x) => /frame: both, from/.test(x.log));
   ok("LT-both", got.length === 1 && !!lost && !!won && lost !== won && lost.hint === HINT && !lost.frame && /Retry/.test(lost.log), "a message in both at the same moment: exactly one goes, the other tab says that nothing was sent, with Retry", [got, both.map(brief)]);
+
+  // ---- each frame at each size: one from before Linux could be given up, and today's
+  const blank = async () => { for (const t of [A, B]) await t.send("Page.navigate", { url: "about:blank" }); site.asked.length = 0; };
+  const sized = async (t, phone) => { await t.send("Emulation.setDeviceMetricsOverride", phone ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await t.send("Emulation.setTouchEmulationEnabled", { enabled: phone, maxTouchPoints: 5 }); };
+  const answers = (t, words) => t.until(`document.getElementById('log').innerText.includes("frame: ${words}")`, 6000), mark = (t) => t.ev(`sessionStorage.getItem("lp-sign-in-open")`);
+  for (const phone of [false, true]) {
+    const at = phone ? "-phone" : "", on = phone ? "a phone" : "a computer";
+    await blank(); for (const t of [A, B]) await sized(t, phone);
+    site.older = true;
+    await A.load(); await A.chat(); await B.load(); await B.chat();
+    await A.say("old, A"); const first = await answers(A, "old, A");
+    await sleep(300); const free = await B.at(), from = Date.now();
+    await B.say("old, B"); const second = await answers(B, "old, B"), ms = Date.now() - from;
+    await A.say("on, A"); const goes = await answers(A, "on, A");
+    ok("LT-older" + at, first && !free.hint && second && ms < 5000 && goes && frames() === 2 && !site.asked.includes("leave") && !/couldn't save/.test((await B.at()).body), `a frame that can't give Linux up, on ${on}: another tab has one of its own at once, the first goes on, and nobody is told that a disk couldn't be saved`, [first, free.hint, second, ms, goes, site.asked, brief(await B.at())]);
+    await B.press("lp-term-btn"); await sleep(300); b = await B.at();
+    ok("LT-older-terminal" + at, !b.asks && b.panel && await given("terminal"), "  ...its terminal too, without a question", brief(b));
+    await A.say("no room"); await answers(A, "no room");
+    ok("LT-older-mark" + at, (await mark(A)) === null, "  ...its sign-in open: no mark that opens an empty terminal after a reload", await mark(A));
+    await A.ev(`(dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "out" })), true)`);
+    const gone = await A.until(`!document.querySelector("iframe[src*='/linux/frame']")`, 2000);
+    ok("LT-older-out" + at, gone && !site.asked.includes("leave") && !/closed before it could say/.test((await A.at()).body), "  ...signed out: it goes at once, with no word of what may be missing", [gone, site.asked, brief(await A.at())]);
+    // (the browser frees A's lock 400 ms after A lets go of it, and B doesn't look by itself: it has to hear of it)
+    await blank(); await B.load(); await B.chat(); await B.ev(`(window.__every = window.setInterval, window.setInterval = (f, ms, ...r) => (ms === 2000 ? 0 : window.__every(f, ms, ...r)), true)`);
+    await A.load(); await A.chat();
+    await A.ev(`(() => { const p = LockManager.prototype, ask = p.request; p.request = function (n, o, f) { return ask.call(this, n, o, async (l) => { const r = await f(l); if (l) await new Promise((z) => setTimeout(z, 400)); return r; }); }; return true; })()`);
+    const [told] = await Promise.all([hint(B), A.say("old, slow lock")]); await answers(A, "old, slow lock");
+    const soon = await B.until(`document.getElementById('send-hint').hidden`, 1200); await B.say("old, B again");
+    ok("LT-older-freed" + at, told && soon && await answers(B, "old, B again"), "  ...the browser takes a moment to free what the first let go of: the other hears of it then, not at its next look", [told, soon, brief(await B.at())]);
+    // (A's frame loads slowly, B's is there first, and B has Linux only once A's is ready: B keeps nobody from it either)
+    await blank(); await A.load(); await A.chat(); await B.load(); await B.chat(); site.late = [700, 0];
+    // (at the same moment: before A's word that it has Linux is heard in B)
+    await A.ev(`(window.__post = BroadcastChannel.prototype.postMessage, BroadcastChannel.prototype.postMessage = () => {}, true)`);
+    await A.press("lp-term-btn"); await sleep(200); await B.press("lp-term-btn");
+    await A.ev(`(BroadcastChannel.prototype.postMessage = window.__post, true)`); await sleep(2500);
+    const both = [await A.at(), await B.at()].map((x) => x.frame); await A.load(); await A.chat(); await sleep(500);
+    const again = await A.at(); await A.say("old, once more");
+    ok("LT-older-both" + at, both.every(Boolean) && !again.hint && await answers(A, "old, once more"), "  ...opened in two tabs at the same moment, neither keeps the other from it after", [both, again.hint, site.asked, brief(await A.at())]);
+    site.older = false; await blank();
+    await A.load(); await A.chat(); await A.say("new, A"); await answers(A, "new, A"); await B.load(); await B.chat();
+    const says = await hint(B);
+    site.keeps = "keep"; await B.press("send-hint-act");
+    const stays = await B.until(`document.body.innerText.includes("The other tab couldn't save Linux's disk, so Linux stays there.")`, 6000) && (await A.at()).frame && !(await B.at()).frame;
+    site.keeps = false; await B.press("send-hint-act");
+    const moved = await hint(B, false) && await hint(A) && !(await A.at()).frame;
+    ok("LT-newer" + at, says && stays && moved && site.asked.filter((x) => x === "leave").length === 2, `today's frame, on ${on}: one tab at a time; a disk that can't be saved stays where it is, and that is said; saved, Linux goes over`, [says, stays, moved, site.asked]);
+    await B.say("no room"); await answers(B, "no room");
+    ok("LT-newer-mark" + at, (await mark(B)) === (phone ? "1" : null), `  ...its sign-in open: ${phone ? "a reload opens it again" : "nothing to open again"}`, await mark(B));
+  }
+  await blank(); for (const t of [A, B]) await sized(t, false);
 
   // ---- a browser that keeps nothing of Linux's: said in sight, once in each chat, and at the sign-in; and no other tab takes it away
   await B.send("Page.navigate", { url: "about:blank" }); await A.load(); await A.chat();

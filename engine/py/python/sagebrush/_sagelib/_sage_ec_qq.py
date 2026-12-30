@@ -229,13 +229,20 @@ class _PeriodLattice:
         return "Period lattice associated to %r" % (self._E,)
 
 
-def _refuse_number_field(coefficients):
-    """Refuse a curve over a number field, given by its elements only: rational ones were read as
-    rationals, and the curve was over QQ (torsion of order 6 instead of 12 for y^2 = x^3 + 1 over QQ(sqrt(-3)))."""
-    for t in coefficients:
-        if type(t).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
+def _number_field(coefficients):
+    """The number field of a curve given by its coefficients only, when one of them is an element of one (rational
+    ones were read as rationals once, and the curve was over QQ), else None.  Relative fields are refused."""
+    names = [type(t).__name__ for t in coefficients]
+    for t, name in zip(coefficients, names):
+        if name in ("_RelativeElement", "_TowerElement"):
             import _sage_ec_ff
             _sage_ec_ff.elliptic_curve(t.parent(), [0, 1])  # (its refusal, in its words)
+    if "NumberFieldElement" not in names and "_OrderElement" not in names:
+        return None
+    from _sage_ec_nf import common_field
+    return common_field(coefficients)
+
+
 # (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else
 # ComplexField's)
 _COMPLEX_CLASS = {"ComplexDoubleElement": "sage.rings.complex_double.ComplexDoubleElement"}
@@ -291,7 +298,7 @@ def construct(x, y, j, minimal_twist):
     from _sage_poly import QQ, ZZ
     if j is not None:
         if x is None:
-            _refuse_number_field((j,))
+            x = _number_field((j,))
         import _sage_ec as ec
         if y is not None:
             raise TypeError("unexpected coefficients with j")
@@ -306,6 +313,9 @@ def construct(x, y, j, minimal_twist):
                 raise ValueError("First parameter must be a ring containing %s" % (j,))
             a = ec.from_j(q, minimal_twist)
             return EllipticCurve(ZZ, a) if x is ZZ else EllipticCurve_rational_field(a)
+        if type(x).__name__ == "NumberField_absolute":
+            from _sage_ec_nf import from_j
+            return from_j(x, j)
         if not (_is_RR(x) or isinstance(x, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext))):
             raise NotImplementedError("j construction requires QQ, RR or a finite field")
         if isinstance(x, _sage_ff.IntegerModRing_):
@@ -348,11 +358,22 @@ def construct(x, y, j, minimal_twist):
     if isinstance(y, str) and (x is QQ or x is ZZ):
         E = EllipticCurve(y)
         return EllipticCurve(ZZ, E.a_invariants()) if x is ZZ else E
+    one_sequence = y is None and isinstance(x, (list, tuple))
     if y is not None:
         x = [x, y]
     if hasattr(x, "__iter__") and not isinstance(x, str):
         x = list(x)
-        _refuse_number_field(x)
+        K = _number_field(x)
+        if K is not None:
+            # (as in Sage: the coefficients come as one list or tuple, and a real one among them is a curve over RR,
+            # which Sagebrush doesn't make from a number field's elements)
+            import _sage_lang
+            if not one_sequence:
+                raise TypeError("invalid input to EllipticCurve constructor")
+            if any(isinstance(t, (float, _sage_lang.RealNumber)) or type(t).__name__ in ("RealNumberMP", "_RealLiteralMP") for t in x):
+                raise NotImplementedError("elliptic curves over a real field from elements of %s are not available in Sagebrush yet" % (K,))
+            import _sage_ec_ff
+            return _sage_ec_ff.elliptic_curve(K, x)
     if isinstance(x, (list, tuple)):
         # coefficients in GF(p) or Zmod(p) (Mod(7, 11), GF(p)(3)): the curve over that ring
         for t in x:

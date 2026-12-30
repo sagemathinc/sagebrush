@@ -5,6 +5,8 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
+import { withKey } from "../share-client/link-key";
+import { linkKeys, linksHere } from "../share-client/link-keys";
 import { accountHash } from "../sync-protocol/protocol";
 import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, lossAtSignOut, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
@@ -515,7 +517,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
-    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget: () => mayForget(true, confirm), forget: forgetHere, dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
+    if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget: () => mayForget(true, confirm), forget: () => forgetDeleted(a.id), dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
     btn.onclick = () => {
       if (!menu.hidden) return close();
       if (browsers) browsers.hidden = !host.browsers!();
@@ -557,7 +559,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (a.state !== "none") void followLock(true);
     return a;
   });
-  void askOwner(askSite, ready);
+  void askOwner(askSite, ready).then((w) => (w === "in" && !gone ? othersKeys() : undefined)).catch(() => {});
   return {
     ready,
     look(on) { if (on === looks) return; looks = on; slot.classList.toggle("sbacct-look", on); said(); },
@@ -625,6 +627,88 @@ async function mayForget(deleting: boolean, ask: (text: string) => boolean): Pro
   return ask(`${what} saved only in this browser. ${action} deletes ${them} for good.${more} ${deleting ? "Delete your account" : "Sign out"} anyway?`);
 }
 
+/** What a sign-out says of the private links whose keys are in this browser only (share-client/link-keys.ts). */
+export const linksGoing = (n: number): string => `You have ${n === 1 ? "1 private link" : `${n} private links`}. After signing out here you can't copy or update ${n === 1 ? "it" : "them"} any more. ` +
+  `${n === 1 ? "It goes on working for whoever has it, and you can still end it." : "They go on working for whoever has them, and you can still end them."}`;
+/** …and of tries at one that had no answer: the server may have made the link, and only by trying again here is it found. */
+export const triesGoing = (n: number): string => `${n === 1 ? "A private link you tried to make here had no answer, so it may exist." : `${n} private links you tried to make here had no answer, so they may exist.`} After signing out here you can't try again to find ${n === 1 ? "it" : "them"}.`;
+/** …and when this browser can't say whether it has any. */
+export const MAYBE_LINKS_GOING = "This browser can't tell whether it has the keys of private links you made. Signing out deletes any that are here, and then you can't copy or update those links any more.";
+/** The account that is signed in here for certain; null: that can't be told now. */
+async function surelyIn(): Promise<string | null> {
+  const id = ownerNow(), hash = id ? await accountHash(id) : null;
+  return id && ownerNow() === id && signedInHere() === hash && !inDoubt() ? id : null;
+}
+/** Asked only where there are such links, with the links to copy first: whether to sign out. */
+async function linksMayGo(): Promise<boolean> {
+  const before = await surelyIn(), all = await linksHere(), owner = await surelyIn();
+  if (all && !all.length) return true;
+  // (only the account's own links are told of and copied. Where it isn't certain whose any of them is, it's only said that keys go)
+  const rows = all && owner !== null && owner === before && all.every((x) => x.account === owner) ? all : null;
+  const l = (rows ?? []).filter((x) => x.id), tries = (rows ?? []).length - l.length;
+  return new Promise((done) => {
+    const dlg = accountDialog("Sign out?"), words = rows ? [...(l.length ? [linksGoing(l.length)] : []), ...(tries ? [triesGoing(tries)] : [])] : [MAYBE_LINKS_GOING];
+    const said = words.map((textContent) => Object.assign(document.createElement("p"), { textContent }));
+    dlg.classList.add("sbacct-out");
+    dlg.append(...said);
+    const text = l.map((x) => `${x.title}\n${withKey(new URL(`/s/${x.id}`, location.href).href, x.key)}`).join("\n\n");
+    // (the clipboard refused: the links themselves, to copy by hand)
+    const byHand = () => {
+      if (dlg.querySelector("textarea")) return;
+      const t = Object.assign(document.createElement("textarea"), { readOnly: true, value: text, rows: 5, ariaLabel: "Your private links" });
+      t.style.cssText = "display:block;box-sizing:border-box;width:100%;margin:0 0 10px";
+      said[0].after(t);
+      t.select();
+    };
+    const copy: [string, () => void][] = l.length ? [["Copy the links", () => { void (async () => { await navigator.clipboard.writeText(text); made[1].textContent = "Copied"; })().catch(byHand); }]] : [];
+    const made = footOf(dlg, ["Stay", () => dlg.close()], ...copy, ["Sign out", () => { done(true); dlg.close(); }]);
+    for (const b of made.slice(0, -1)) b.className = "sbacct-plain";
+    dlg.addEventListener("close", () => done(false));
+    dlg.showModal();
+    made[0].focus();
+  });
+}
+
+/** Said once another account is signed in where keys of private links are left of the one before: maybe the same person's,
+ *  and the only ones. No names, no addresses, no number: they may be somebody else's. */
+export const OTHERS_KEYS = "This browser still has keys to private links of another account. If you go on, they are removed.";
+/** How long Go back waits for the site, before it can be pressed again */
+const GO_BACK_MS = 10_000;
+let othersAsked: Promise<void> | null = null;
+/** Asks that, where it's so, before anything else is done here. Go on: they're removed. Go back: this sign-in ends, and all that
+ *  is here stays. Nothing else closes it, and until it's answered no key goes. */
+const othersKeys = (): Promise<void> => (othersAsked ??= (async () => {
+  const id = await surelyIn(), rows = id === null ? null : await linksHere();
+  if (!rows?.some((x) => x.account !== id)) return;
+  await new Promise<void>((done) => {
+    const dlg = accountDialog("Private links of another account", {}, () => false), said = document.createElement("p"), status = document.createElement("p");
+    dlg.classList.add("sbacct-out");
+    said.textContent = OTHERS_KEYS;
+    status.setAttribute("role", "status");
+    dlg.append(said, status);
+    const busy = (on: boolean, text = "") => { for (const b of [back, go]) b.disabled = on; status.textContent = text; };
+    const [back, go] = footOf(dlg, ["Go back", async () => {
+      busy(true, "Signing out…");
+      // (only while it's still the account that was asked: never somebody else, signed in since in another tab)
+      if ((await surelyIn()) !== id) return location.reload();
+      const ok = await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(GO_BACK_MS) }).then((r) => r.ok, () => false);
+      if (!ok) return busy(false, "Couldn't sign out. Try again in a moment.");
+      await setSignedInHere(null);
+      await deleteDb(SITE_KEY_DB);
+      location.reload();
+    }], ["Go on", async () => {
+      busy(true);
+      // (only while it's still the account that was asked)
+      if ((await surelyIn()) !== id) return location.reload();
+      if (!(await linkKeys.dropOthers(id!).catch(() => false))) return busy(false, "Couldn't remove them. Try again in a moment.");
+      dlg.close(); done();
+    }]);
+    back.className = "sbacct-plain";
+    dlg.showModal();
+    back.focus();
+  });
+})().finally(() => { othersAsked = null; }));
+
 /** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
  *  long as the person likes. "on": it's there. "keep": sign out, the copies left. "stay": don't sign out. */
 function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
@@ -658,8 +742,8 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
  *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about bookmarks, notes and posts that go with a
- *  sign-out, as no host has them or that can't be told. Whether to sign out. */
-export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean> } = {}): Promise<boolean> {
+ *  sign-out, as no host has them or that can't be told, and about the keys of private links. Whether to sign out. */
+export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean>; links?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
   const ask = o.confirm ?? ((t: string) => confirm(t));
@@ -671,7 +755,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
   // (asked last, but before anything open is let go of)
-  const leave = async () => (await mayForget(false, ask)) && (!o.leave || ((await o.leave()) && !drops()));
+  const leave = async () => (await mayForget(false, ask)) && (await (o.links ?? linksMayGo)()) && (!o.leave || ((await o.leave()) && !drops()));
   if (!o.leave && drops()) return false;
   // (what stays here was said, and what wasn't sent)
   if (open === "keep") return leave();
@@ -697,10 +781,17 @@ async function signOut(leave?: () => Promise<boolean>): Promise<void | boolean> 
 /** What this browser forgets once signed out: who was signed in (so every tab closes that account's files), its paired
  *  hosts (as above; the site has signed out already, so there is nothing left to ask it for, only who is signed in now),
  *  and its site keys. */
-async function forgetHere(): Promise<void> {
+async function forgetHere(keysToo = true): Promise<void> {
   await setSignedInHere(null);
-  await forgetHosts(async () => {}, askSite);
+  await forgetHosts(async () => {}, askSite, keysToo);
   await deleteDb(SITE_KEY_DB);
+}
+/** …once the account has been deleted, and its private links with it: their keys go. Any other key here is another account's, and
+ *  nobody has asked about those: they stay, as when this browser can't tell whose they are. */
+async function forgetDeleted(account: string): Promise<void> {
+  const own = linkKeys.dropOf(account).catch(() => {});
+  await forgetHere(false);
+  await Promise.race([own, new Promise((r) => setTimeout(r, 3000))]);
 }
 
 /** "Sign out everywhere…": its dialog (sign-out-everywhere.ts), in the chunk that also has the account's keys. */
@@ -715,7 +806,7 @@ async function everywhere(account: string, at: { parent: HTMLElement; returnFocu
   // (asked about edits and My files' changes first, as Sign out asks: before anything is signed out, devices too; not
   //  once the dialog is closed, which stops it)
   // (nor is Sign out's own question about My files asked in it: that one deletes this browser's copies, and this may stay)
-  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
+  const guarded = (go: () => Promise<boolean>) => leave(async () => (await signOutGuard({ confirm: (t) => dlg.open && confirm(t), links: async () => dlg.open && (await linksMayGo()) && dlg.open, unsent: pageHooks().unsent ?? (async () => 0) })) && (await go()));
   const dlg: HTMLDialogElement = m.openSignOutEverywhere({ account, leave: guarded, forget: forgetHere, signedOut: async () => { await forgetHere(); location.reload(); }, dialog: (title, mayClose) => accountDialog(title, at, mayClose) });
   // (found signed out already: the dialog says so and the page isn't loaded again by it; it is once the dialog closes, if
   //  it has that account's files open)

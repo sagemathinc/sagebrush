@@ -13,6 +13,9 @@ print(y == Y, y == X, (2*y + 1) + (3*Y + 1) == 5*Y + 2, x - X == 0)
 Z.<t> = ZZ[]
 w = Z.quotient(t^2 - 1, 'w').gen(); print(1/2/w, (1/2/w)*w == 1/2)
 w = Z.quotient(t^2 + 1, 'w').gen(); print(w + 1/2, (w + 1/2).parent())
+w = Z.quotient(t^2, 'w').gen(); A = matrix(QQ, [[1]]); M = matrix([[w]]); E = matrix(w.parent(), 1, 0); W = (w + 1/2).parent()
+print([(r, r.base_ring() == W) for r in (vector([w])*A, A*vector([w]), vector(QQ, [1])*M, M*vector(QQ, [1]))])
+print([(r.dimensions(), r.base_ring() == W) for r in (A*E, E.transpose()*A, E + matrix(QQ, 1, 0))])
 u = Z.gen(); h = u^2 + 3*u + 5
 print(h.subs(GF(7)(0)), h.subs(GF(7)(0)) == h(GF(7)(0)))
 S.<u,v> = Zmod(6)[]
@@ -63,6 +66,8 @@ print((I*L).ring() is C, (L*I).ring() is C, I*L == L*I, (I*L).gens())
     "True False True True",
     "1/2*w True",
     "w + 1/2 Univariate Quotient Polynomial Ring in w over Rational Field with modulus t^2 + 1",
+    "[((w), True), ((w), True), ((w), True), ((w), True)]",
+    "[((1, 0), True), ((0, 1), True), ((1, 0), True)]",
     "5 True",
     "u^6 + 3*u^4*v + 3*u^4 + 3*u^2*v^2 + 3*v^3 + 3*u^2 + 3*v^2 + 3*v + 1",
     "True False",

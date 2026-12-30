@@ -54,6 +54,7 @@ addEventListener("message", (e) => {
   __f.port = e.ports[0];
   __f.port.onmessage = (m) => __f.seen.push(m.data);
   __f.port.postMessage({ tells: { steers: true } });
+  __f.port.postMessage({ memory: { sizes: [1024], asked: 0, runs: null } });
   __f.port.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
 });
 __f.send = (m) => __f.port.postMessage(m);

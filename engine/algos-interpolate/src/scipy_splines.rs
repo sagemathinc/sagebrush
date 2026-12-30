@@ -31,6 +31,7 @@ fn code(e: splines::Error) -> i32 {
         Outside(_) => own(16),
         Option => own(17),
         Overflow => own(18),
+        Cancellation => own(19),
     }
 }
 
@@ -254,12 +255,12 @@ pub const ROOTS: Kernel = Kernel {
     name: "scipy-splines-roots",
     what: "Finding the roots of a piecewise polynomial",
     // copies of coefficients and breakpoints; at most k+3 points a piece and component, in lists that grow, then in one; and the
-    // derivatives of one piece, with their zeros
+    // derivatives of one piece, with their zeros: order^2 / 2 numbers of up to 32 words, where large coefficients cancel
     need: |x, len| {
         let (&[order, d, ..], &[c, x]) = (x, len) else { return Need::default() };
         let points = x * d * (order + 2.0);
         Need {
-            work: 8.0 * (c + 2.0 * x + 4.0 * points + 4.0 * order * order + 64.0 * order + 4.0 * d),
+            work: 8.0 * (c + 2.0 * x + 4.0 * points + 17.0 * order * order + 200.0 * order + 4.0 * d),
             largest: 8.0 * c.max(2.0 * points),
             results: 8.0 * points + 4.0 * d,
         }

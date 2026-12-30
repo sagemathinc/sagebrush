@@ -14,7 +14,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_splines :: assert_eq!(s.antiderivative(usize::MAX).unwrap_err(), Error::Degree); #0": {
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: errors_of_splines :: assert_eq!(s.antiderivative(usize::MAX, &mut never()).unwrap_err(), Error::Degree); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
@@ -29,7 +29,7 @@
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: no_size_is_refused_but_what_no_array_can_hold :: assert_eq!(s.antiderivative(MAX_CELLS).unwrap_err(), Error::Degree); #0": {
+ "engine/algo-interpolate-scipy-splines/tests/behaviour.rs :: no_size_is_refused_but_what_no_array_can_hold :: assert_eq!(s.antiderivative(MAX_CELLS, &mut never()).unwrap_err(), Error::Degree); #0": {
   "class": "none",
   "owner": "the packs' kernels",
   "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
