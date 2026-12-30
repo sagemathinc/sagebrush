@@ -14,6 +14,26 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
+ "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 0 by 1 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Ambient free module of rank 1 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: beside_none :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, *(repr(x.parent() if hasattr(x, \"parent\") else X) for x, X in zip((A, B), (R, S))))) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
  "lib/_sage_entries.py :: common :: raise NotImplementedError(\"a matrix with entries of %s and %s is not available in sagebrush yet\" % (R, S)) #0": {
   "class": "coverage",
   "owner": "Sage-mode matrices (entries and their ring)",

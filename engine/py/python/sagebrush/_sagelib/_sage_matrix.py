@@ -6711,6 +6711,8 @@ def _over_one(f, op, left=False):
         elif isinstance(o, Matrix) and isinstance(self, Vector) and op == "*" and _is_padic_vector(self):
             import _sage_padic
             return _sage_padic.vector_times(self, o)
+        if op in _ARITHMETIC and (_no_entries(self) or _no_entries(o)) and (r := _entries().beside_none(self, o, op, left)) is not None:
+            return r
         if op in _ARITHMETIC and ((R := _apart_ring(self)) is not None or (R := _apart_ring(o)) is not None):
             kind = type(self)
             self, o = _entries().met(self, o, op, left, R)
@@ -6727,6 +6729,10 @@ def _over_one(f, op, left=False):
 
 _ARITHMETIC = frozenset("+-*/")
 _APART = frozenset(("QuotientRing_", "_QuadraticQuotient", "RealIntervalField_"))
+
+
+def _no_entries(x):
+    return (isinstance(x, Matrix) or getattr(x, "_is_ffmatrix", False)) and not (x.nrows() and x.ncols())
 
 
 def _apart_ring(x):

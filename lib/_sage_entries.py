@@ -415,10 +415,102 @@ def without_entries(A, B, op, m, n):
         S = sa.ZZ if isinstance(B, int) and op == "*" else sa.QQ if isinstance(B, (int, _sm._F)) else _sm._ffmat()._scalar_parent(B)
         if S is None:
             return None
-    P = common(R, S)
+    P = _ring_of_none(R, S, not isinstance(B, _sm.Matrix))
     if P is None:
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent() if isinstance(B, _sm.Matrix) else S))
     return over_held(P, [[] for _ in range(m)], n)
+
+
+def _ring_of_none(R, S, scalar):
+    """The ring of what has no entries, from the rings R and S (S a scalar's: scalar); None when they don't meet. SR beside
+    intervals: no interval has to come into it. A matrix over QQ, or series over it, by a scalar over GF(p): over GF(p)."""
+    sa, ff = _sm._sa(), _sm._ffmat()
+    if _sm._is_sr(R) and type(S).__name__ == "RealIntervalField_" or _sm._is_sr(S) and type(R).__name__ == "RealIntervalField_":
+        return sa.SR
+    P = common(R, S)
+    if P is not None or not scalar:
+        return P
+    series = [X for X in (R, S) if type(X).__name__ == "SeriesRing_"]
+    B, F = (X.base_ring() if X in series else X for X in (R, S))
+    if ff._characteristic(R) or not series or B not in (sa.ZZ, sa.QQ) or not ff._characteristic(F) or not F.is_field() or len({X.variable_name() for X in series}) > 1:
+        return None
+    return (sa.LaurentSeriesRing if any(X._laurent for X in series) else sa.PowerSeriesRing)(F, series[0].variable_name(), default_prec=series[-1].default_prec())
+
+
+def beside_none(a, o, op, left):
+    """a op o (o op a when left) when one of them is a matrix without entries and either is over series, a quotient ring or
+    intervals: of the ring where entries of both would meet. None for any other two, and where the shapes don't fit.
+
+    TESTS::
+
+        sage: K = QuadraticField(5, 's'); T = QQ[['t']]; F = GF(5)[['t']]; t = T.gen(); u = F.gen(); Q = QQ['z'].quotient(polygen(QQ, 'z')^2 + 1, 'w')
+        sage: E = lambda R: matrix(R, 1, 0)
+        sage: (E(QQ)*u).base_ring(), (u*E(QQ)).base_ring(), (E(T)*GF(5)(2)).base_ring(), (E(T)*u).base_ring()
+        (Power Series Ring in t over Finite Field of size 5, Power Series Ring in t over Finite Field of size 5, Power Series Ring in t over Finite Field of size 5, Power Series Ring in t over Finite Field of size 5)
+        sage: {x.base_ring() for x in (E(SR)*RIF(2), E(RIF)*SR(2), E(RIF)/SR(2), E(SR) + E(RIF), E(RIF) - E(SR), E(SR)*matrix(RIF, 0, 1), matrix(SR, 0, 1)*vector(RIF, [1]))}
+        {Symbolic Ring}
+        sage: {(x.dimensions(), x.base_ring()) for M in (matrix(RIF, 0, 3), matrix(RIF, 3, 0)) for N in [matrix(SR, *M.dimensions())] for x in (M + N, N + M, M - N, N - M, M*pi, pi*M, M*SR(2), M*sqrt(2), M/pi)} == {((0, 3), SR), ((3, 0), SR)}
+        True
+        sage: (E(F)*QQ(2)).base_ring()
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Rational Field'
+        sage: {x.base_ring() for x in (E(K)*t, t*E(K), E(K) + E(T), E(T) - E(K), E(K)*matrix(T, 0, 1), matrix(K, 0, 1)*vector(T, [1]), matrix(T, 0, 1)*vector(K, [1]))}
+        {Power Series Ring in t over Number Field in s with defining polynomial x^2 - 5 with s = 2.236067977499790?}
+        sage: {x.base_ring() for x in (E(K)*RIF(2), E(RR)*RIF(2), E(AA)*RIF(2), E(K) + E(RIF), E(RIF)*matrix(AA, 0, 1), matrix(RIF, 0, 1)*vector([1]), vector(QQ, [1])*matrix(RIF, 1, 0))}
+        {Real Interval Field with 53 bits of precision}
+        sage: (matrix(F, 0, 1)*vector(QQ['x'], [1])).base_ring()
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 0 by 1 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Ambient free module of rank 1 over the principal ideal domain Univariate Polynomial Ring in x over Rational Field'
+        sage: (matrix(T, 0, 1)*vector(QQ, [1])).base_ring(), (vector(ZZ, [1])*matrix(Q, 1, 0)).base_ring() is Q, E(K)*matrix(T, 0, 1)
+        (Power Series Ring in t over Rational Field, True, [0])
+        sage: E(F) + E(QQ)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field'
+    """
+    ff, sa = _sm._ffmat(), _sm._sa()
+    A, B = (o, a) if left else (a, o)
+    matrix, vector = [isinstance(x, _sm.Matrix) or getattr(x, "_is_ffmatrix", False) for x in (A, B)], [isinstance(x, _sm.Vector) or _sm._is_ffvector(x) for x in (A, B)]
+    both = all(m or v for m, v in zip(matrix, vector))
+    if both:
+        R, S = A.base_ring(), B.base_ring()
+    else:
+        x = B if matrix[0] else A
+        if isinstance(x, _sm._SEQUENCES) or isinstance(x, bool) or op in "+-":
+            return None
+        c = sa.ZZ if type(x) is int else sa.QQ if isinstance(x, _sm._F) else ff._scalar_parent(x)
+        R, S = (A.base_ring(), c) if matrix[0] else (c, B.base_ring())
+    if R is None or S is None or not any(type(X).__name__ in _sm._APART or type(X).__name__ == "SeriesRing_" for X in (R, S)):
+        return None
+    if not both:
+        if op == "/" and (left or x == 0 or isinstance(x, (int, _sm._F)) and ff._characteristic(R)):
+            return None
+        m, n = (A if matrix[0] else B).dimensions()
+    elif op in "+-":
+        if not all(matrix) or A.dimensions() != B.dimensions():
+            return None
+        m, n = A.dimensions()
+    elif op == "*" and (A.ncols() if matrix[0] else len(A)) == (B.nrows() if matrix[1] else len(B)):
+        m, n = A.nrows() if matrix[0] else None, B.ncols() if matrix[1] else None
+    else:
+        return None
+    M, N = (R, S) if matrix[0] else (S, R)
+    if M is sa.AA and (op in "+-" or not both) and type(N).__name__ != "RealIntervalField_" or N is sa.AA and op in "+-" and type(M).__name__ != "RealIntervalField_":
+        # (as Sage: a matrix over AA and one of series have a product, no sum, nor a product with a series)
+        P = None
+    elif not both and type(N).__name__ == "RealIntervalField_" and ff._num_kind(M) is not None:
+        P = N if ff._ring_class(M) == "num" and "Real" in type(M).__name__ else None
+    else:
+        P = _ring_of_none(M, N, not both)
+    if P is None:
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, *(repr(x.parent() if hasattr(x, "parent") else X) for x, X in zip((A, B), (R, S)))))
+    if m is None or n is None:
+        ff._admit_size(P, 1, m if n is None else n)
+        return sa.vector(P, [0]*(m if n is None else n))
+    ff._admit_size(P, m, n)
+    return over_held(P, [[0]*n for _ in range(m)], n) if _sm._takes_entries(P) else sa.matrix(P, m, n)
 
 
 def ring_beside_numbers(A, B, product):
