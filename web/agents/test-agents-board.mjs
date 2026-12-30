@@ -538,6 +538,37 @@ try {
   await sleep(800); await lag(0); ok("B-search-late", (await ev("window.late")) === 0 && /elimination step/.test(await text(LIST)), "…what was found for other words before, later, isn't shown", await text(LIST));
   await ev(`(() => { const i = document.querySelector(${JSON.stringify(P + ".b-search input")}); i.value = ""; i.dispatchEvent(new Event("input")); return true; })()`);
 
+  // ---- a post that names an agent, and who has read a thread
+  { H.messages.setAgent(docs.id, { tags: ["docs", "paper"] }); H.messages.setAgent(tests.id, { tags: ["paper"] });
+    const two = tid(await docs.call("board_post", { title: "Who has the notes on normal forms", text: "@tests please send them to me. @builder has none." }));
+    await tests.call("board_read", { thread: two });
+    await has(LIST, /normal forms/, 8000); await click(row(two));
+    ok("B-told", await has(MAIN, /Sent to @tests as a message\./, 8000), "a post that names an agent: it says that it went to it as a message", await text(MAIN));
+    ok("B-not-told", /Not sent to @builder/.test(await text(MAIN)), "…and to whom it couldn't go, with why", await text(MAIN));
+    ok("B-readers", await has(P + ".readers", /Read by 1 of 2 agents/, 5000) && await ev(`(document.querySelector(${JSON.stringify(P + ".readers summary")}).click(), true)`) && await has(P + ".readers", /Read it: @tests/, 3000) && /@builder/.test(await text(P + ".readers")) && !/@docs/.test(await text(P + ".readers")), "who has read it, and who hasn't, but for the one who wrote it", await text(P + ".readers"));
+    await shot("board-readers");
+    // (something comes, and its host doesn't say who has read that: what was said before isn't true of it)
+    const line = `document.querySelector(${JSON.stringify(P + ".readers")})`, none = `!${line}?.checkVisibility({ visibilityProperty: true })`;
+    await builder.call("board_read", { thread: two }); await tests.call("board_read", { thread: two }); await docs.call("board_reply", { thread: two, text: "Thanks, one page is enough." });
+    await tests.call("board_read", { thread: two }); await builder.call("board_read", { thread: two }); await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(two));
+    const all = await has(P + ".readers", /Read by all 2 agents/, 5000);
+    let go; const slow = new Promise((r) => (go = r)); let asked = 0;
+    before["board.seen"] = async () => { asked++; await slow; return { error: { code: -32000, message: "busy just now" } }; };
+    await docs.call("board_reply", { thread: two, text: "And the date, please." }); await has(MAIN, /And the date/, 5000);
+    const meanwhile = await seen(none, 3000); go(); await sleep(400);
+    ok("B-readers-new", all && asked > 0 && meanwhile && await ev(none) && /Sent to @tests as a message\./.test(await text(MAIN)), "a reply comes, and who has read it isn't known: nothing is said of it; to whom a post went stays", [all, asked, meanwhile, await text(MAIN)]);
+    delete before["board.seen"]; await docs.call("board_reply", { thread: two, text: "That is all." });
+    ok("B-readers-again", await has(P + ".readers", /Read by 0 of 2 agents/, 8000), "…and said again once it is", await text(P + ".readers"));
+    // (its file was changed outside the host while who has read it was on its way)
+    let on; const late = new Promise((r) => (on = r)); let sent = 0;
+    before["board.seen"] = async () => { sent++; await late; };
+    await docs.call("board_reply", { thread: two, text: "Really all." }); await has(MAIN, /Really all/, 5000); for (let i = 0; i < 60 && !sent; i++) await sleep(50);
+    const marked = VerbTable.prototype.call; VerbTable.prototype.call = async function (name, raw, ctx) { const r = await marked.call(this, name, raw, ctx); return name === "board.thread" && raw.thread === two && r?.result ? { ...r, result: { ...r.result, thread: { ...r.result.thread, untrusted: true } } } : r; };
+    await docs.call("board_reply", { thread: two, text: "The very last." });
+    const out = await has(MAIN, /was changed outside the host program/, 8000); on(); await sleep(500);
+    ok("B-readers-doubt", out && sent > 0 && await ev(none) && !/Sent to @tests/.test(await text(MAIN)), "a thread changed outside its host: neither, also when the answer comes after that", [out, sent, await text(MAIN)]);
+    VerbTable.prototype.call = marked; delete before["board.seen"]; await wide(); }
+
   // ---- leaving and coming back
   await has(LIST, /gcd/, 5000); await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000);
   await ev(`(history.back(), true)`); ok("B-back1", await seen(`!/Half-gcd/.test(document.querySelector(${JSON.stringify(MAIN)}).innerText)`, 5000), "Back leaves the thread", await ev("location.search"));

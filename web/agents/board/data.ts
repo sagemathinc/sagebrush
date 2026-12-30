@@ -34,6 +34,8 @@ export type Board = {
   mine: Post[]; proposals: { thread: Head; post: Post }[];
   trouble: string | null; limit: string;
 };
+/** Which of a thread's agents have come how far with it (board.seen), and whom its posts went to as a message. */
+export type Seen = { agents: { conversation: string; handle?: string; is: "read" | "part" | "told" | "not"; left: number }[]; posts: Record<string, { name: string; is: "sent" | "held" | "no" | "going"; why?: string }[]> };
 const NO_METHOD = -32601, PAGE = 200;
 /** the board for every agent on every host: the page's own */
 export const EVERY = "global";
