@@ -552,6 +552,7 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const p = readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing;
   let r; try { r = await pairFromLink(p, { ...opts, device: await deviceKey(memStore()), storage: full }); } catch (e) { r = { threw: e.message }; }
   ok(r?.ok === false && /full/.test(r.message) && devices() === n0, "C8: storage full: refused before pairing, with why, and the host has no new device", r);
+  ok(r?.ok === false && r.message.endsWith("Try pairing in another browser on this device.") && !/clear|delete|erase/i.test(r.message), "C8: another browser is an option when storage is full", r);
   // (a storage that takes the room check, then fails the record's own write: the room left between confirming and saving)
   const failing = (m) => { let writes = 0; return { ...m, setItem: (k, v) => { if (++writes >= 2) throw new DOMException("quota", "QuotaExceededError"); m.setItem(k, v); } }; };
   // (a NEW pairing whose record can't be written: the host keeps the key, the person is told, and the same link,
@@ -606,13 +607,13 @@ const deadRelay = `ws://127.0.0.1:${dead.port}`;
   const why = async (link, s, over = {}) => (await pairFromLink(link, { ...opts, storage: memStorage(), loopback: async () => s, ...over })).message;
   const m = { denied: await why(only, "denied"), prompt: await why(only, "prompt"), unknown: await why(only, undefined), granted: await why(only, "granted") };
   ok(/is blocking this site/.test(m.denied) && /Apps on device/.test(m.denied) && !/couldn't be reached/.test(m.denied), "N-5: the browser says it's denied: blocked, and where to allow it", m.denied);
-  ok([m.prompt, m.unknown].every((x) => /^The host couldn't be reached\. The host may not be running, it may not accept this site, or your browser may not be letting/.test(x) && !/is blocking/.test(x)), "N-6: not denied, or the browser doesn't say: couldn't be reached, and what it may be", m);
-  ok(m.granted === "The host couldn't be reached. The host may not be running, or it may not accept this site.", "N-7: allowed: nothing about the browser, and that the host may refuse this site", m.granted);
+  ok([m.prompt, m.unknown].every((x) => /^The computer couldn't be reached\. Sagebrush may not be running, it may not accept this site, or your browser may not be letting/.test(x) && !/is blocking/.test(x)), "N-6: not denied, or the browser doesn't say: couldn't be reached, and what it may be", m);
+  ok(m.granted === "The computer couldn't be reached. Sagebrush may not be running, or it may not accept this site.", "N-7: allowed: nothing about the browser, and that the host may refuse this site", m.granted);
   const down = async () => { throw new Error("offline"); };
   const b = await why(both, "denied", { token: down });
-  ok(/^The host couldn't be reached: through the relay, .*offline\. Your browser is blocking/.test(b), "N-8: a link with both ways: why the relay failed is still said", b);
+  ok(/^The computer couldn't be reached: through the relay, .*offline\. Your browser is blocking/.test(b), "N-8: a link with both ways: why the relay failed is still said", b);
   const shut = async () => ({ failed: { code: 4403, reason: "origin refused" } });
-  ok((await why(only, "denied", { connect: shut })) === "The host couldn't be reached: origin refused.", "N-9: a socket that did open: no guess about the browser or the host");
+  ok((await why(only, "denied", { connect: shut })) === "The computer couldn't be reached: origin refused.", "N-9: a socket that did open: no guess about the browser or the host");
   const st = memStorage(); st.setItem("sb-hosts-v1", JSON.stringify([{ ...loop, port: only.port }]));
   const f = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: st, loopback: async () => "denied" });
   const g = await forgetHost({ ...loop, port: only.port }, { ...opts, storage: memStorage(), loopback: async () => "prompt" });

@@ -40,7 +40,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", websocket, fetch: asy
     if (silent) return new Response("<h1>busy</h1>", { status: 403, headers: { "content-type": "text/html" } });
     const body = r.method === "POST" ? await r.json() : null;
     if (body) posts.push({ path: u.pathname, body, origin: r.headers.get("origin") });
-    if (!me) return Response.json({ error: "not signed in" }, { status: 401 });
+    if (!me) return Response.json({ error: "not signed in", ...(byList ? { invitation: true } : {}) }, { status: 401 });
     if (!admits) return Response.json({ error: "the relay isn't enabled for this account", ...(byList ? { invitation: true } : {}) }, { status: 403 });
     // (late: the list as it is now, on its way for a while)
     if (!body) { const a = Response.json({ tokens: [...kept[me]].reverse() }, nostore); await late; return a; }
@@ -78,10 +78,10 @@ try {
   admits = false;
   await open();
   const no = await text(".sb-hosts-add");
-  ok(no === "You're signed in as ada@example.com. Hosts over this site are not open to this account." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
+  ok(no === "You're signed in as ada@example.com. This account can't connect a computer through this site." && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make, .sb-relay-tokens")`)), "an account the relay doesn't admit: that is said, and there's no line to run", no);
   await shot("closed");
   // (one that lets in whom it has invited: that, and whom to ask)
-  const INVITED = "You're signed in as ada@example.com. Connecting a host through this site is by invitation for now, and this account isn't invited. To be invited, ask the person who told you about Sagebrush.";
+  const INVITED = "You're signed in as ada@example.com. Connecting a computer through this site is by invitation for now, and this account isn't invited. To be invited, ask the person who told you about Sagebrush.";
   byList = true;
   for (const width of [1280, 393]) {
     await P.send("Emulation.setDeviceMetricsOverride", { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 });
@@ -95,7 +95,7 @@ try {
   const MSG = `${D}?.querySelector(".sb-hosts-msg")?.textContent ?? ""`, link = `#pair=${"A".repeat(26)}&host=${HOSTID}&key=${Buffer.from([9, ...Array(31).fill(0)]).toString("base64url")}&relay=${encodeURIComponent(site.replace("http", "ws") + "/relay")}`;
   const pairs = async () => { await P.ev(`(${D}?.querySelector(".sb-close, .sb-no")?.click(), location.hash = ${JSON.stringify(link)}, true)`); await seen(`!!${D}?.querySelector(".sb-yes")`); await P.ev(`(${D}.querySelector(".sb-yes").click(), true)`); await seen(`${D}?.querySelector(".sb-yes")?.textContent === "Try again"`, 10_000); return P.ev(MSG); };
   const refusedPair = await pairs();
-  ok(refusedPair === `The host couldn't be reached: not admitted. ${INVITED}`, "…a pairing link through this site: the same words, and not to sign in", refusedPair);
+  ok(refusedPair === `The computer couldn't be reached: not admitted. ${INVITED}`, "…a pairing link through this site: the same words, and not to sign in", refusedPair);
   await shot("invitation-pair");
   // (the session ends, and another tab of this browser finds that out: nobody is named in either dialog any more)
   {
@@ -108,13 +108,22 @@ try {
     await ended();
     await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000);
     const pair = await P.ev(MSG);
-    ok(pair.trim() === "The host couldn't be reached: not admitted.", "…signed out since: the pairing link's dialog names nobody any more", pair);
+    ok(pair.trim() === "The computer couldn't be reached: not admitted.", "…signed out since: the pairing link's dialog names nobody any more", pair);
     who = "acct-1"; asks401 = false;
     await P.ev(`(${D}?.querySelector(".sb-no")?.click(), true)`);
     await open();
     const before = await text(".sb-hosts-add");
     await ended();
     ok(before === INVITED && await seen(`!/@example|invit/.test(${D}?.textContent ?? "")`, 4000) && await seen(`!!${D}?.querySelector(".sb-hosts-add")?.textContent && !${D}.querySelector(".sb-hosts-wait")`), "…nor does Add a host, which says anew how one is added", { before, now: await text(".sb-hosts-add") });
+    // Here the site still offers its own relay to signed-out visitors.
+    who = "acct-1"; asks401 = false;
+    await open();
+    const account = await text(".sb-hosts-add");
+    who = null;
+    await S.ev("h.forget()");
+    const back = await seen(`!!${D}?.querySelector(".sb-hosts-signin button")`, 4000);
+    const now = await text(".sb-hosts-add");
+    ok(account === INVITED && back && !/@example|this account/.test(now) && now.includes("Connecting a computer through this site is by invitation for now."), "sign-out in another tab removes the account and leaves the invitation notice before Sign in", { account, now });
     who = "acct-1"; asks401 = false;
     await S.send("Page.navigate", { url: "about:blank" });
     await P.send("Page.bringToFront");
@@ -122,11 +131,24 @@ try {
   admits = true;
   const other = await pairs();
   ok(/not admitted: sign in/.test(other) && !/invit/.test(other), "…one that is invited and refused all the same: nothing of invitations", other);
-  byList = false;
   who = null;
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await open();
+  const signedOut = await text(".sb-hosts-add");
+  ok(signedOut.includes("Connecting a computer through this site is by invitation for now.") && !signedOut.includes("this account"), "before sign-in, an invitation-only site says so without judging an account", signedOut);
+  ok(await P.ev(`(() => { const d = ${D}; return d.querySelector(".sb-hosts-what").getBoundingClientRect().top >= 0 && d.querySelector(".sb-hosts-signin button").getBoundingClientRect().bottom <= innerHeight; })()`), "on a phone the explanation and Sign in are in view when the dialog opens");
+  for (const width of [320, 390]) {
+    await P.send("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: true });
+    const gap = await P.ev(`(() => { const d = ${D}; return d.querySelector(".sb-close").getBoundingClientRect().top - d.querySelector(".sb-hosts-signin").getBoundingClientRect().bottom; })()`);
+    ok(gap >= 0 && gap < 60, `at ${width} px Close follows Sign in without the installer's blank space`, gap);
+  }
+  await P.send("Emulation.clearDeviceMetricsOverride", {});
+  byList = false;
   await open();
   const out = await text(".sb-hosts-add");
-  ok(out === "Sign in to add a host. Sign in" && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make")`)), "nobody signed in: asked to sign in, and no line", out);
+  ok(out === "Sign in to connect a computer. Sign in" && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make")`)), "nobody signed in: asked to sign in, and no line", out);
+  const what = await text(".sb-hosts-what");
+  ok(/install/i.test(what) && /Claude Code or Codex/.test(what) && /your own subscription/.test(what), "before sign-in, what runs where and whose subscription it uses", what);
   await shot("signed-out");
   await press("Sign in");
   ok(await seen(`location.pathname.startsWith("/auth/")`), "…Sign in goes to the site's sign-in", await P.ev(`location.href`));
@@ -170,7 +192,8 @@ try {
     const first = await P.ev(`({ h: ${D}.getBoundingClientRect().height, wait: ${D}.querySelector(".sb-hosts-add").innerText.trim() })`);
     go(); slow = null; await at;
     const h = await height(), says = await P.ev(`${D}.querySelector(".sb-hosts-add").innerText.trim()`);
-    ok(first.wait === "…" && says !== "…" && h === first.h, `waiting, then ${what}, ${width} px wide: "…" at once, and the dialog keeps its height`, { first, h, says });
+    const compact = what === "signed out" && width === 360;
+    ok(first.wait === "…" && says !== "…" && (compact ? h < first.h : h === first.h), `waiting, then ${what}, ${width} px wide: "…" at once, and the dialog ${compact ? "shrinks to Sign in" : "keeps its height"}`, { first, h, says });
     admits = true; who = "acct-1"; silent = false;
   }
   await P.send("Emulation.clearDeviceMetricsOverride", {});
@@ -249,13 +272,13 @@ try {
   // (a site that offers no installer: a host that's there already needs a token as well)
   const N = await B.tab();
   await open(N, "&bare");
-  ok(/Hosts can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
+  ok(/Computers can't be added/.test(await text(".sb-hosts-add", N)) && /SB_RELAY_TOKEN/.test(await text(".sb-relay-row", N)), "a site with no installer: a token can be made for a host that's there", await text(".sb-hosts-add", N));
   admits = false;
   await open(N, "&bare");
-  ok(/Hosts can't be added.*not open to this account/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
+  ok(/Computers can't be added.*This account can't connect a computer/.test(await text(".sb-hosts-add", N)), "…not open to the account: that is said there too", await text(".sb-hosts-add", N));
   admits = true; who = null;
   await open(N, "&bare");
-  ok(/Hosts can't be added.*Sign in to make a relay token/.test(await text(".sb-hosts-add", N)) && (await N.ev(`!!${D}.querySelector(".sb-hosts-signin button")`)), "…nobody signed in: asked to sign in", await text(".sb-hosts-add", N));
+  ok(/Computers can't be added.*Sign in to make a relay token/.test(await text(".sb-hosts-add", N)) && (await N.ev(`!!${D}.querySelector(".sb-hosts-signin button")`)), "…nobody signed in: asked to sign in", await text(".sb-hosts-add", N));
   who = "acct-1";
   await N.ev(`(${D}.querySelector(".sb-close").click(), true)`);
 
@@ -275,7 +298,7 @@ try {
   await seen(`!!${D}.querySelector(".sb-relay-row code")`);
   await P.ev(`h.forget()`);
   ok(!(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)), "signed out with one on the screen: it goes");
-  ok(await seen(`${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`), "…and so does the line that asks for one: the dialog asks to sign in", await text(".sb-hosts-add"));
+  ok(await seen(`${D}.querySelector(".sb-hosts-add").textContent === "Sign in to connect a computer. Sign in"`), "…and so does the line that asks for one: the dialog asks to sign in", await text(".sb-hosts-add"));
   // (somebody else signed in, which the page learns as the dialog is open: their tokens, not the last person's)
   await open();
   await press("Make a token");
@@ -314,7 +337,7 @@ try {
 
   // (signed out in the end, and then somebody signs in, in another tab or as this one learns it: the open dialog says what it
   //  would say opened now)
-  const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`;
+  const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to connect a computer. Sign in"`;
   await Q.send("Page.navigate", { url: `${site}/agents/?ui=classic&other` });
   await Q.until(`window.ready === true`, 10_000);
   const local = `!!${D}.querySelector(".sb-hosts-reach") && !${D}.querySelector(".sb-relay-row button")`, all = [];
