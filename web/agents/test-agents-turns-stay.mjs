@@ -25,6 +25,8 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
   const read = async (n) => {
     if (await ev(`!document.querySelector("#reader-bar").hidden`)) await press("#reader-bar .rb-back");
     await until(`document.querySelectorAll("#reader-list .rl-row").length >= ${n}`);
+    // (a long list draws only the rows in view)
+    await ev(`(document.querySelector("#reader-list").scrollTop = 0, true)`); await until(`document.querySelector("#reader-list .rl-row .rl-num")?.textContent === "1"`, 5000);
     await ev(`(document.querySelectorAll("#reader-list .rl-row")[${n - 1}].click(), true)`);
     await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("${n} of")`, 5000); await sleep(150);
     await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 300; return true; })()`); await sleep(150);
@@ -127,6 +129,30 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     const b = await look(); ok("TS-newest", (await last()) && b.pos !== before && !b.go && b.end, "sent from the newest turn: the new one is opened, with no button", { before, b });
     await idle(id); await press("#reader-bar .rb-back"); await sleep(200);
     await K.say("slow from the list"); await sleep(700); const c = await look(); ok("TS-list", (await last()) && !c.go, "sent from the list: the new one is opened", c);
+    await idle(id);
+  }
+  // ---- the button fades away by itself after 8 s in sight, and the bar's count leads to the answer; not in the background, nor under the pointer
+  {
+    await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3);
+    const n = Number((await look()).pos.match(/of (\d+)/)[1]), there = () => ev(`(() => { const g = document.querySelector("#turn-go"); return !g.hidden && !g.classList.contains("fades"); })()`), mouse = (x, y) => K.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    /** how long it stays from now on, in ms (at most `max`) */
+    const stays = async (max) => { const t = Date.now(); while (Date.now() - t < max && await there()) await sleep(50); return Date.now() - t; };
+    await K.say("slow, then left alone"); await goes(/^Answering/); const t = await stays(12000); await sleep(700); const a = await look();
+    ok("TS-fades", t > 7000 && t < 9500 && !a.go && a.pos.includes("3 of") && a.top === 300, "not pressed: gone after 8 s, and nothing moves", { t, a });
+    await idle(id); await sleep(500); const b = await look();
+    ok("TS-faded-answered", !b.go && b.unread === "1 unread", "…it doesn't come back with the answer: the bar says 1 unread", b);
+    await press("#reader-bar .rb-unreadn"); await sleep(300); const c = await look();
+    ok("TS-faded-there", c.pos.startsWith(`Turn ${n + 1} of`) && !c.go, "…which goes to it", c);
+    await read(3); await K.say("slow, looked at"); await goes(/^Answering/);
+    await ev(`(Object.defineProperty(document, "hidden", { configurable: true, get: () => true }), true)`); const hid = await stays(9500); await ev(`(delete document.hidden, true)`);
+    const [x, y] = await ev(`(() => { const r = document.querySelector("#turn-go").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await mouse(x, y); await mouse(x + 2, y); const over = await stays(9500); await mouse(5, 5); const after = await stays(12000);
+    ok("TS-fades-waits", hid >= 9500 && over >= 9500 && after < 9500, "the page in the background, or the pointer on it: it waits, then goes", { hid, over, after });
+    await K.say("slow, the next one"); const again = await goes(/^Answer(ing|ed) in turn/); const d = await look();
+    ok("TS-fades-next", again && d.pos.includes("3 of"), "the next message sent has its button again", d);
+    await press("#turn-go"); await sleep(300); const back = await stays(12000); await sleep(600);
+    await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 0; return true; })()`); await sleep(300); const up = await look();
+    ok("TS-back-fades", back > 7000 && back < 9500 && !up.go, "the way back goes too", { back, up });
     await idle(id);
   }
   // ---- gone elsewhere from there: no way back that is out of date

@@ -17,7 +17,8 @@
 //     back to the list, u the next unread (high first), m mark unread, s star;
 //   - the composer stays below. A message sent from the newest item, or from the list, opens its item. Sent from an older one,
 //     that one stays as it is, at its place (for whoever goes through the turns one by one, answering as they go);
-//     a button over the composer says where the answer comes ("Answering in turn 173"), goes there, and from there back.
+//     a button over the composer says where the answer comes ("Answering in turn 173"), goes there, and from there back. It fades
+//     away by itself; the bar's "1 unread" then leads there;
 // Its state (watermark, opened, unread marks, starred, the view) is the chat's own (thread.reader): kept with the chat,
 // so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
 // In CoCalc's reader's spirit (cocalc-ai src/packages/frontend/chat/reader-view.tsx, © 2026 Sagemath, Inc., MS-RSL,
@@ -29,6 +30,9 @@ import {
   entryKey, findItem, isMarkedUnread, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
 } from "./reader-model";
+
+/** how long the button over the composer stays in sight, and its fading, in ms */
+const GO_MS = 8000, FADE_MS = 400;
 
 export interface ReaderDeps {
   /** where the Turns | Chat toggle goes (the header's slot for the chat's own tools) */
@@ -153,6 +157,7 @@ const CSS = `
   #turn-go[hidden], #turn-go[data-go="there"]:not([hidden]) + #to-end { display: none; }
   #turn-go:hover { background: light-dark(#e8e5db, #2c302d); } #turn-go:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 46px; }
+  #turn-go { transition: opacity .4s; } #turn-go.fades { opacity: 0; } @media (prefers-reduced-motion: reduce) { #turn-go { transition: none; } }
   @media (pointer: coarse) { #turn-go { min-height: 44px; border-radius: 22px; } #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 56px; } }
 `;
 
@@ -193,6 +198,9 @@ export function mountReader(d: ReaderDeps) {
   let sending: { chat: string; text: string; had: Set<string>; open: string | undefined; follow: boolean }[] = [];
   /** the messages sent from an older item, by chat; and the item gone to from there, with where the person was */
   const sentFrom = new Map<string, string[]>(), camefrom = new Map<string, { at: string; id: string; top: number }>();
+  /** how many were sent from an older item, by chat; and how long each such button has been in sight, in ms */
+  const sentNo = new Map<string, number>(), spent = new Map<string, number>();
+  let goKey = "", goOver = false, goClock = 0;
   // (what the last paint drew, for the keys and the buttons)
   let cur: { t: Thread; items: ReaderItem[]; vis: ReaderItem[]; open: ReaderItem | null } | null = null;
   let listOf = "", rowsSig = "", pendingScroll: "top" | "end" | number | null = null, listScroll: "end" | "sel" | null = null;
@@ -276,6 +284,7 @@ export function mountReader(d: ReaderDeps) {
         continue;
       }
       sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
+      sentNo.set(t.id, (sentNo.get(t.id) ?? 0) + 1);
       // (their own words, with no answer yet, are nothing unread)
       if (!it.turns.length) { st = markRead(items, it, st); setState(t, st); }
     }
@@ -303,14 +312,32 @@ export function mountReader(d: ReaderDeps) {
     const { t, items, open } = cur!, f = camefrom.get(t.id), it = f && open && find(items, f.at) === open ? find(items, f.id) : null;
     return f && it ? { it, top: f.top } : null;
   }
-  function drawGo(to: ReaderItem | null) {
-    const b = wasAt(), it = b?.it ?? to;
-    go.hidden = !it;
-    if (!it) return;
+  /** Whether the button names a turn now. It fades away after GO_MS in sight, and comes for the next message sent (the way
+   *  back: when the turn's end is reached). One that needs the person stays. */
+  function drawGo(to: ReaderItem | null): boolean {
+    const b = wasAt(), it = b?.it ?? to, id = cur!.t.id;
+    const key = !it ? "" : b ? `back ${id} ${camefrom.get(id)!.at}` : needsYou(it) ? "" : `there ${id} ${sentNo.get(id)}`;
+    const gone = !!key && (spent.get(key) ?? 0) >= GO_MS + FADE_MS;
+    if (key !== goKey) { goKey = key; goOver = false; go.classList.toggle("fades", !gone && (spent.get(key) ?? 0) >= GO_MS); }
+    go.hidden = !it || gone;
+    if (!it || gone) return false;
+    if (key && !goClock) { let at = performance.now(); goClock = window.setInterval(() => { const now = performance.now(); goTick(Math.min(now - at, 1000)); at = now; }, 200); }
     const n = numberOf(it), s = itemState(it);
     go.dataset.go = b ? "back" : "there";
     const words = b ? `Back to turn ${n}` : needsYou(it) ? `Turn ${n} needs you` : s === "running" ? `Answering in turn ${n}` : s === "waiting" ? `Waiting in turn ${n}` : s === "done" ? `Answered in turn ${n}` : `Turn ${n}: ${STATE_WORDS[s] ?? "sent"}`;
     if (go.textContent !== words) go.textContent = words;
+    return true;
+  }
+  /** The button's time in sight: not while the page is in the background, nor while the pointer or the keyboard is on it. */
+  function goTick(ms: number) {
+    if (go.hidden || !goKey || !cur?.open) { clearInterval(goClock); goClock = 0; return; }
+    if (document.hidden) return;
+    let n = spent.get(goKey) ?? 0;
+    if (goOver || go.matches(":focus-visible")) n = Math.min(n, GO_MS - 2000); else n += ms;
+    spent.set(goKey, n);
+    go.classList.toggle("fades", n >= GO_MS);
+    // (the bar's count of unread ones has its turn too, from now on)
+    if (n >= GO_MS + FADE_MS) drawBar(cur.open, stateOf(cur.t));
   }
 
   function countBadge(n: number, high: number) {
@@ -341,9 +368,9 @@ export function mountReader(d: ReaderDeps) {
     star.setAttribute("aria-pressed", String(on));
     const un = bar.querySelector<HTMLButtonElement>(".rb-unreadn")!;
     const to = answering(st);
-    drawGo(to);
+    const named = drawGo(to);
     // (the one that button names is said there)
-    const others = vis.filter((x) => x !== it && x !== to && !isRead(x, st)), oh = others.filter(isHigh).length;
+    const others = vis.filter((x) => x !== it && !(named && x === to) && !isRead(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
     un.textContent = unreadWords(others.length, oh);
   }
@@ -503,7 +530,18 @@ export function mountReader(d: ReaderDeps) {
 
   // (pressed with the mouse or a finger, the keyboard stays where it was)
   go.addEventListener("mousedown", (e) => e.preventDefault());
+  // (moved over it, not only there as it came under the pointer)
+  go.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") goOver = true; });
+  go.addEventListener("pointerleave", () => { goOver = false; });
+  // (the end of the turn gone to is reached: the way back once more)
+  let goEnd = true;
+  log.addEventListener("scroll", () => {
+    const end = log.scrollHeight - log.clientHeight - log.scrollTop < 40, came = end && !goEnd;
+    goEnd = end;
+    if (came && cur?.open && wasAt() && goKey) { spent.delete(goKey); go.classList.remove("fades"); drawBar(cur.open, stateOf(cur.t)); }
+  }, { passive: true });
   go.onclick = () => {
+    goOver = false;
     if (!cur?.open) return;
     const { t, open } = cur, b = wasAt(), focus = document.activeElement === go;
     if (b) return openItem(b.it, b.top, focus);
@@ -512,6 +550,7 @@ export function mountReader(d: ReaderDeps) {
     if (!cur.vis.includes(it)) highOnly = false;
     openItem(it, "end", focus);
     camefrom.set(t.id, { at: it.id, id: open.id, top });
+    spent.delete(`back ${t.id} ${it.id}`);
     drawGo(null);
   };
   bTurns.onclick = () => setView("turns");
