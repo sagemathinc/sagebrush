@@ -63,3 +63,8 @@ arcsin(2*x - 1) 1 2 1.57080 -1.22991
 arcsin(2*x - 1) -3 -2 -1.57080 2.47301
 arcsin(2*x - 1) 3/2 5/2 1.57080 -1.73945
 arcsin(2*x - 1) -2 2 -1.57080 2.05168
+as a float, as a complex number, and as a whole number where that is decided
+True True True True
+True 4 4 5
+True True True
+True True True True

@@ -3107,6 +3107,11 @@ class Expression:
             raise TypeError("unable to simplify to float approximation")
         if _BESSEL_I in self._s:
             return float(self.n())
+        if "F9:integrate4{" in self._s:
+            v = complex(self)
+            if v.imag:
+                raise TypeError("unable to simplify to float approximation")
+            return v.real
         re, im = _call("n", _lower_special(self._s))
         if float(im) != 0:
             raise TypeError("unable to simplify to float approximation")
@@ -3115,6 +3120,12 @@ class Expression:
     def __complex__(self):
         if self._names() or _is_directed(self._s):
             raise TypeError("unable to simplify to complex approximation")
+        if "F9:integrate4{" in self._s:
+            # (an unevaluated integral: by quadrature, as n() does)
+            v = self.n()
+            if isinstance(v, Expression):
+                raise TypeError("unable to simplify to complex approximation")
+            return complex(v)
         re, im = _call("n", _lower_special(self._s))
         return complex(float(re), float(im))
 
@@ -3127,8 +3138,15 @@ class Expression:
             if v is None:
                 v = _from_double(self)
             if v is None:
-                v = float(self)
+                v = self._decided_double()
         return int(v)
+
+    def _decided_double(self):
+        """float(self) to take a whole number from; ValueError for an integral so near one that quadrature doesn't tell."""
+        v = float(self)
+        if "F9:integrate4{" in self._s and (not _m.isfinite(v) or abs(v - round(v)) <= 1e-9 * max(1, abs(v))):
+            raise ValueError("cannot decide the whole number next to %s" % self)
+        return v
 
     def __trunc__(self):
         return int(self)
@@ -3176,7 +3194,7 @@ class Expression:
         if not isinstance(v, (int, _Fraction, float)):
             v = _rounded(self) if which == "round" else _whole(self, which)
             if v is None:
-                v = float(self)
+                v = self._decided_double()
                 if which == "round":
                     raise ValueError("cannot decide the integer nearest to %s" % self)
         return Integer(round(v) if which == "round" else getattr(math, which)(v))
@@ -4450,6 +4468,9 @@ def _real_imag(e, k):
     r = _number_parts(e)
     if r is not None:
         return r[k]
+    if "F9:integrate4{" in e._s:
+        # (an unevaluated integral: its double would lose the digits that n(100) finds)
+        return _one("fun", ("real_part", "imag_part")[k], e._s)
     from _sage_parts import constant_part
     return constant_part(e, k)
 
