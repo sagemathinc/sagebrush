@@ -321,13 +321,14 @@ one = await back(d1); two = await back(d2);
   // ---- its turn runs with a message from the other host, and one of the rider's waits behind it
   await until(async () => /@owing\b/.test(await tool(B, later, "list_agents")), 15_000);
   await send(B, later, "owing@studio", "do:gate-never from afar", { expect_reply: true }); await until(() => A.chats.isRunning(c), 15_000);
-  A.chats.takesMore = () => false; await send(A, rider, "owing", "behind it"); delete A.chats.takesMore;
+  A.chats.takesMore = () => false; await send(A, rider, "owing", "behind it"); // (the running turn takes nothing more, till it's archived)
   const r1 = came(A, rider).length, q = await call(one, "chat.archiving", p);
   // (nothing can be written down of who is to be told)
   const file = join(home, "a", "watches", "watches.json"); renameSync(file, `${file}.kept`); mkdirSync(join(file, "in-its-place"), { recursive: true });
   const no = await call(one, "chat.archive", p), still = A.chats.isRunning(c);
   rmSync(file, { recursive: true }); renameSync(`${file}.kept`, file);
   ok(q.queued === 1 && /not archived: .*to be told/.test(no.error) && still, "the sender of one that waits in it can't be told: it isn't archived, and its turn goes on", [q, no, still]);
+  delete A.chats.takesMore;
   await call(one, "chat.archive", p);
   await until(() => about(A, rider, r1).length && about(B, later, l0).length, 15_000);
   await call(one, "chat.unarchive", p); await Bun.sleep(1500); // (it looks several times: ends.ts tick)
