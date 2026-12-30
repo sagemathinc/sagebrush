@@ -28,6 +28,7 @@ if (a[0] === "adopt") {
   if (!existsSync(d + "/bin/current")) { mkdirSync(d + "/versions/0.1.4", { recursive: true }); mkdirSync(d + "/bin"); copyFileSync(process.execPath, d + "/versions/0.1.4/sagebrush-host"); symlinkSync("../versions/0.1.4/sagebrush-host", d + "/bin/current"); }
 } else if (a[0] === "upgrade") process.exit(alive() ? 0 : 1);
 else if (a[0] === "pair") { if (existsSync(H + "/pair-once") && existsSync(H + "/pairs-one")) process.exit(1); if (existsSync(H + "/pair-once")) writeFileSync(H + "/pairs-one", ""); appendFileSync(H + "/pairs", "x"); console.log("LINK-" + readFileSync(H + "/pairs", "utf8").length); }
+else if (a[0] === "wait") setInterval(() => {}, 1000);
 else if (a[0] === "browsers") console.log("BROWSER-LIST");
 else if (a[0] === "run") {
   appendFileSync(H + "/runs", JSON.stringify({ args: a, service: process.env.SB_HOST_SERVICE, token: process.env.SB_RELAY_TOKEN, path: process.env.PATH }) + "\\n");
@@ -121,9 +122,10 @@ try {
   ok(await until(() => runs().length === 3, 60_000) && (p = await one()), "an update's restart (75): started again");
   process.kill(p.host[0], "SIGKILL");
   ok(await until(() => runs().length === 4, 60_000) && (p = await one()), "a host that was killed: started again");
-  // (a program of the person's in a folder of theirs under the host's)
-  mkdirSync(join(dir, "work")); copyFileSync(Bun.which("sleep"), join(dir, "work", "mine")); chmodSync(join(dir, "work", "mine"), 0o755);
-  const theirs = Bun.spawn([join(dir, "work", "mine"), "600"]);
+  // (a program of the person's in a folder of theirs under the host's: the stand-in by another name, as a system's own
+  // program may be one of many in one file, which goes by its name)
+  mkdirSync(join(dir, "work")); copyFileSync(exe, join(dir, "work", "mine"));
+  const theirs = Bun.spawn([join(dir, "work", "mine"), "wait"]);
   r = await sh([keep, "stop"]);
   ok(r.code === 0 && !procs().host.length && !procs().keepers.length, "keep stop: nothing of it runs", { r, p: procs() });
   ok(theirs.exitCode === null && theirs.signalCode === null, "…and a program of the person's in a folder under the host's goes on");
