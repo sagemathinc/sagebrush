@@ -742,8 +742,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const unwatchInputs = host.ws.watch((c) => {
     let again = false;
     // (a folder moved, removed or put back tells only of itself: every file known in it, at any depth)
-    for (const op of c.ops ?? []) for (const at of [op.path, op.to]) if (at) for (const q of [...inputs.known.keys()]) if (q === at || q.startsWith(at + "/")) {
-      const k = inputs.known.get(q)!; if ("text" in k) inputBytes -= new TextEncoder().encode(k.text).length;
+    for (const op of c.ops ?? []) for (const at of [op.path, op.to]) if (at) for (const [q, k] of inputs.known) if ((q + "/").startsWith(at + "/")) {
+      if ("text" in k) inputBytes -= new TextEncoder().encode(k.text).length;
       inputs.known.delete(q); again = true;
     }
     if (again) { inputs.version++; request(); }
