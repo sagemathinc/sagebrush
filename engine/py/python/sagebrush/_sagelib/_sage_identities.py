@@ -444,7 +444,7 @@ def with_numbers(e, rules):
         used = {n for t in rules.values() for n in Expression(t)._names()}
         w = v
         if v._s in rules or str(v) in used:
-            used |= set(f._names())
+            used |= set(f._names()).union(*(Expression(t)._names() for t in rules))
             w = Expression(_sym_s(next(n for n in (str(v) + str(i) for i in range(1, len(used) + 2)) if n not in used)))
             f = f.subs({v: w})
         f, a, b = go(f), go(a), go(b)

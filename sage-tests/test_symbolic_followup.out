@@ -127,3 +127,4 @@ f(x).diff(x).subs({x:2,3:4}), f(x,2).diff(x).subs({2:3}), f(x).diff(x).subs({3:4
 f(x,y).diff(x,y,y).subs({x:3,y:5,7:8}), f(x,y,7).diff(x,y).subs({7:8}), f(g(x)).diff(x).subs({x:2,3:4}) -> (D[0, 1, 1](f)(3, 5), D[0, 1](f)(x, y, 8), D[0](f)(g(2))*D[0](g)(2))
 integrate(sin(sin(x)),x,0,2).subs({x:5,2:3}), abs(integrate(sin(sin(x)),x,0,2).subs({2:3}).n()-1.77649660350838) < 1e-10 -> (integrate(sin(sin(x)), x, 0, 3), True)
 integrate(sin(y*sin(x)),x,0,2).subs({y:4,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,2:3}) -> (integrate(sin(4*sin(x)), x, 0, 3), integrate(sin(x*sin(x1)), x1, 0, 3))
+integrate(sin(sin(x)),x,0,2).subs({x:5,x1:0,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,sin(x1):0,2:3}), integrate(sin(x1*sin(x)),x,0,2).subs({x:5,x1:x,2:3}) -> (integrate(sin(sin(x)), x, 0, 3), integrate(sin(x*sin(x2)), x2, 0, 3), integrate(sin(x*sin(x2)), x2, 0, 3))

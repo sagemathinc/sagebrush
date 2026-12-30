@@ -178,3 +178,5 @@ T('f(x).diff(x).subs({x:2,3:4}), f(x,2).diff(x).subs({2:3}), f(x).diff(x).subs({
 T('f(x,y).diff(x,y,y).subs({x:3,y:5,7:8}), f(x,y,7).diff(x,y).subs({7:8}), f(g(x)).diff(x).subs({x:2,3:4})', lambda: (f(x,y).diff(x,y,y).subs({x:3,y:5,7:8}), f(x,y,7).diff(x,y).subs({7:8}), f(g(x)).diff(x).subs({x:2,3:4})))
 T('integrate(sin(sin(x)),x,0,2).subs({x:5,2:3}), abs(integrate(sin(sin(x)),x,0,2).subs({2:3}).n()-1.77649660350838) < 1e-10', lambda: (integrate(sin(sin(x)),x,0,2).subs({x:5,2:3}), abs(integrate(sin(sin(x)),x,0,2).subs({2:3}).n()-1.77649660350838) < 1e-10))
 T('integrate(sin(y*sin(x)),x,0,2).subs({y:4,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,2:3})', lambda: (integrate(sin(y*sin(x)),x,0,2).subs({y:4,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,2:3})))
+x1 = var('x1')
+T('integrate(sin(sin(x)),x,0,2).subs({x:5,x1:0,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,sin(x1):0,2:3}), integrate(sin(x1*sin(x)),x,0,2).subs({x:5,x1:x,2:3})', lambda: (integrate(sin(sin(x)),x,0,2).subs({x:5,x1:0,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,sin(x1):0,2:3}), integrate(sin(x1*sin(x)),x,0,2).subs({x:5,x1:x,2:3})))
