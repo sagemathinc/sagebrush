@@ -52,6 +52,9 @@ export const PR_EVENTS = ["head", "checks", "closed", "comment", "label"] as con
 export const REPO_EVENTS = ["issue", "pr", "release", "push"] as const;
 /** one wake's line, at most */
 export const WAKE_CHARS = 32_000;
+/** Programs' messages into one conversation's running turns, at most in `ms`: so many times, so many characters. More waits
+ *  for a later time or the turn's end, so that programs can't keep a turn going or fill it. */
+export const PROGRAMS_INTO = { ms: 10 * 60_000, times: 10, chars: 56_000 };
 const PAGE = 100, MESSAGE_CHARS = 56_000, MAX_HELD = 300, FILE_WAKES_PER_HOUR = 12, MAX_LINES = 20, MAX_ENDED = 500, MAX_TAKEN = 5000, MAX_TRIES = 4;
 /** One conversation's live watches at most (one agent's runaway can't use the host's backstop alone). */
 export const PER_CONVERSATION = 200;
@@ -70,7 +73,7 @@ type Held = { line: string; key: string; at: number; from?: From; once?: true; /
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
   /** the senders' own keys of wakes delivered in the last two days */
-  taken?: { key: string; at: number }[];
+  taken?: { key: string; at: number; /** its agent is known to have read it */ read?: true }[];
   /** per conversation, the last message delivered, until its agent is known to have had it (Chats.had) */
   sent?: Record<string, Sent>;
   /** per conversation, how many times the message on its way has gone, and when it last went (saved before it goes) */
@@ -79,11 +82,11 @@ type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; 
    *  can't know whether it had the answer */
   asked?: Record<string, Held[]> };
 type Sent = { id: string; lines: Held[]; lost?: number };
-/** What may go into a running turn: what a watch says, a reminder too, and what its sender says may. (What went into one already has a turn of its own.) */
-const joins = (h: Held) => (!!h.into || !!h.job || !!h.from) && !h.fresh && !h.again;
-/** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor or job that waits. */
+/** What may go into a running turn: what a watch says, a reminder too, a program's message, and what its sender says may. (What went into one already has a turn of its own.) */
+const joins = (h: Held) => (!!h.into || !!h.job || !!h.from || sourceOf(h) === "programs") && !h.fresh && !h.again;
+/** Of what's held, what goes into a running turn now: nothing goes past an earlier line of the same watch, sensor, job or program that waits. */
 const goInto = (all: Held[], may: (h: Held) => boolean): Held[] => {
-  const waits = new Set<string>(), of = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor|job) (\w+)/.exec(h.line)?.[1] ?? h.key;
+  const waits = new Set<string>(), of = (h: Held) => { const m = /^\[(?:(?:watch|sensor|job) (\w+)|program ("[^"\n]*"))/.exec(h.line); return h.from?.watch ?? m?.[1] ?? m?.[2] ?? h.key; };
   return all.filter((h) => { if (!waits.has(of(h)) && joins(h) && may(h)) return true; waits.add(of(h)); return false; });
 };
 const MORE = "\n(More of it waits here: it comes to you next, or when you call watches again.)";
@@ -112,7 +115,7 @@ export const WATCHES_STATE: StateFormat<State> = {
     const sending = d.sending ?? {};
     if (!isObj(sending) || !Object.values(sending).every((n) => Number.isSafeInteger(n) && (n as number) > 0)) throw new Error("sending isn't counts");
     const taken = d.taken ?? [];
-    if (!Array.isArray(taken) || !taken.every((x: any) => isObj(x) && typeof x.key === "string" && Number.isFinite(x.at))) throw new Error("taken isn't keys");
+    if (!Array.isArray(taken) || !taken.every((x: any) => isObj(x) && typeof x.key === "string" && Number.isFinite(x.at) && (x.read === undefined || x.read === true))) throw new Error("taken isn't keys");
     const sent = d.sent ?? {};
     if (!isObj(sent) || !Object.values(sent).every((x) => isObj(x) && typeof x.id === "string" && Array.isArray(x.lines) && x.lines.length > 0 && x.lines.every(isHeld) && (x.lost === undefined || Number.isSafeInteger(x.lost)))) throw new Error("sent isn't messages");
     const goes = d.goes ?? {};
@@ -154,6 +157,8 @@ export type WatchesOptions = {
    *  first: it goes again); "unread", it went into a turn that ended without its agent known to have it (it goes again,
    *  saying so); null, not known now */
   had?: (chat: string, id: string) => boolean | null | "unread" | "paused";
+  /** whether its agent is known to have read it: had() is true, too, of one that never will be */
+  hasRead?: (chat: string, id: string) => boolean;
   /** a wake is given up: the host stopped each time its turn began. Said to the person, in its conversation, once;
    *  false: it can't be said now (it's kept until it can) */
   gaveUp?: (chat: string, id: string, tries: number) => boolean;
@@ -462,6 +467,15 @@ export function openWatches(o: WatchesOptions) {
     return text;
   }
   /** Whether one with this key is held, or was delivered (as far back as those are kept). */
+  /** What became of the one with this key: it waits here; it was given to its agent, which isn't known to have read it; its
+   *  agent has read it. null: none is known. */
+  function fateOf(chat: string, key: string): "waits" | "given" | "read" | null {
+    if (st.sent?.[chat] || st.sending[chat]) settle();
+    if (st.held[chat]?.some((h) => h.key === key)) return "waits";
+    if (st.sent?.[chat]?.lines.some((h) => h.key === key)) return "given";
+    const x = st.taken?.find((x) => x.key === key);
+    return x ? (x.read ? "read" : "given") : null;
+  }
   const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
@@ -508,6 +522,8 @@ export function openWatches(o: WatchesOptions) {
         st = { ...st, goes, held: { ...st.held, [chat]: [...m.lines.filter((h) => !known.delete(`${chat}/${h.key}`)).map((h) => ({ ...h, again: true as const })), ...(st.held[chat] ?? [])] }, lost: m.lost ? { ...st.lost, [chat]: (st.lost[chat] ?? 0) + m.lost } : st.lost };
         continue;
       }
+      // (had also says true of one that its agent never will have: what's told to its sender goes by the log)
+      if (had === true && m.lines.some((h) => h.once) && o.hasRead?.(chat, m.id)) { const its = new Set(m.lines.map((h) => h.key)); st = { ...st, taken: st.taken?.map((x) => (its.has(x.key) ? { ...x, read: true as const } : x)) }; }
       if (had === true) { const { [chat]: _g, ...goes } = st.goes ?? {}; st = { ...st, goes }; continue; }
       // (this host didn't stop, so it isn't one of its goes: it was held back while wake-ups are paused, and goes once they
       //  aren't; or its conversation's log couldn't be written, and it goes again in a minute)
@@ -520,6 +536,15 @@ export function openWatches(o: WatchesOptions) {
     }
     if (any) { flush(); changed(); }
   }
+  // (what programs put into each conversation's running turns lately: PROGRAMS_INTO)
+  const byPrograms = new Map<string, { at: number; size: number }[]>();
+  /** Which of a conversation's held lines from programs may go into its running turn now, asked of each in turn. */
+  const roomForPrograms = (chat: string) => {
+    const lately = (byPrograms.get(chat) ?? []).filter((x) => now() - x.at < PROGRAMS_INTO.ms);
+    if (lately.length) byPrograms.set(chat, lately); else byPrograms.delete(chat);
+    let size = lately.reduce((s, x) => s + x.size, 0);
+    return (h: Held) => sourceOf(h) !== "programs" || (lately.length < PROGRAMS_INTO.times && size + h.line.length <= PROGRAMS_INTO.chars && ((size += h.line.length), true));
+  };
   /** A conversation's held wakes sent as one message, if they can go now; whether they went. */
   function sendHeld(chat: string): boolean {
     // (asked again as it goes: what the conversation's agent may not read now is let go first)
@@ -543,7 +568,7 @@ export function openWatches(o: WatchesOptions) {
     let goers = all.length;
     if (into) {
       // (a paid model's reminders have a time between them: one that's early doesn't hold up the rest)
-      const early = !!o.budget && now() < o.budget.nextReminder(chat), mine = goInto(all, (h) => !(early && h.from?.kind === "time"));
+      const early = !!o.budget && now() < o.budget.nextReminder(chat), fits = roomForPrograms(chat), mine = goInto(all, (h) => !(early && h.from?.kind === "time") && fits(h));
       if (!mine.length) return false;
       goers = mine.length;
       if (mine.length < all.length) all = [...mine, ...all.filter((h) => !mine.includes(h))];
@@ -612,6 +637,8 @@ export function openWatches(o: WatchesOptions) {
       return false;
     }
     if (!into && r !== false) startedBy(lines, full);
+    const theirs = into ? lines.filter((h) => sourceOf(h) === "programs") : [];
+    if (theirs.length) byPrograms.set(chat, [...(byPrograms.get(chat) ?? []), { at: now(), size: theirs.reduce((s, h) => s + h.line.length, 0) }]);
     here.set(chat, before);
     delivered(chat, id, lines.length, r === false);
     if (r === false) { for (const w of st.watches) if (w.chat === chat && w.state === "armed") end(w, "its conversation is gone"); }
@@ -992,7 +1019,7 @@ export function openWatches(o: WatchesOptions) {
     /** Every live watch of a conversation ended (it was removed). */
     forget(chat: string) {
       const b = batching.get(chat); if (b) { clearTimeout(b); batching.delete(chat); }
-      failing.delete(chat);
+      failing.delete(chat); byPrograms.delete(chat);
       const { [chat]: _h, ...held } = st.held; const { [chat]: _l, ...lost } = st.lost; const { [chat]: _s, ...sending } = st.sending; const { [chat]: _t, ...sent } = st.sent ?? {}; const { [chat]: _g, ...goes } = st.goes ?? {}; const { [chat]: _a, ...asked } = st.asked ?? {};
       st = { ...st, held, lost, sending, sent, goes, asked };
       for (const w of st.watches) if (w.chat === chat && w.state === "armed") { w.state = "ended"; w.ended = "its conversation was removed"; }
@@ -1018,7 +1045,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake, shown, news, readOn,
+    wake, wakeSaved, hasWake, fateOf, shown, news, readOn,
     /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
     waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,
@@ -1049,7 +1076,7 @@ export function openWatches(o: WatchesOptions) {
         if (spent) return is("limit", spent.why, { limit: { of: spent.of, used: spent.used, limit: spent.limit } });
         if (wait === "restart") return is("restart", WAITING);
         if (f) return is("failing", f.saving ? `delivery failed: ${SAVE_FAILED}, trying again` : "delivery failed; trying again", { since: f.since, error: f.error });
-        return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : free ? is("later", WAITING, { until: free, turns: FILE_WAKES_PER_HOUR, ...(frees.some((t) => t > free) ? { first: true as const } : {}) }) : is("soon", WAITING);
+        return wait === "turn" ? is("busy", WAITING, !st.sending[conversation] && !st.sent?.[conversation] && o.into && o.takes?.(conversation) && l.every(joins) && l.every(roomForPrograms(conversation)) ? { minute: true } : {}) : until > now() ? is("later", WAITING, { until }) : free ? is("later", WAITING, { until: free, turns: FILE_WAKES_PER_HOUR, ...(frees.some((t) => t > free) ? { first: true as const } : {}) }) : is("soon", WAITING);
       });
     },
     /** Tests: run the polls and the tick now. */

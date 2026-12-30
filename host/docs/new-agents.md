@@ -37,11 +37,18 @@ A list has the same fields, and `first_text` for a message written there. A file
     sagebrush-host agent send lead,tests7 --text 'master is red' --from queue
     some-program | sagebrush-host agent send lead -
 
-NAME is an agent's name, or its chat's id. An idle agent is woken by the message; one at work gets it when its turn ends.
+NAME is an agent's name, or its chat's id. An idle agent is woken by the message; one at work gets it
+into its running turn, at its next step. While it can't take one there (it waits for your permission, say), the message
+waits, at the latest until that turn ends.
 
 - The command ends with 0 only once the host has written the message down for every agent named. After that a restart
   doesn't lose it, and it's sent once. With a name that isn't there, nothing is sent to anyone.
-- While the host restarts, the command waits up to 20 seconds for it (`--wait 60` for longer), and still sends once.
+- It says for each agent where the message stands: written down and waiting (what for), held, given, or read. "Written down"
+  doesn't mean that the agent knows of it.
+- `--until-read 60` waits up to 60 seconds until every agent named has read it. The command then ends with 0 if all have, and with 3
+  if it's written down but not known to be read by all: don't send it again, it still goes, once.
+- While the host restarts, the command waits up to 20 seconds for it (`--wait 60` for longer), and still sends once. If no
+  host answers, it ends with 4: the message may have been written down or not. Any other failure ends with 1.
 - The agent is told that a program on this computer sent it, with the word after `--from`. It never counts as your word, or as
   another agent's: any program you run here could send one.
 - It counts as a wake-up: while you have paused those, or the day's budget is used up, it's held and goes later. The command

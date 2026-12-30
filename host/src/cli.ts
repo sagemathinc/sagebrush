@@ -29,7 +29,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
                            [--account A] [--tags a,b] [--first FILE | --first-text TEXT] [--dry-run] [--dir D]
   sagebrush-host agent new --from LIST.json [--dry-run] [--dir D]
   sagebrush-host agent list [--json] [--dir D]
-  sagebrush-host agent send NAME[,NAME...] (--file F | --text T | -) [--from WORD] [--wait SECONDS] [--dir D]
+  sagebrush-host agent send NAME[,NAME...] (--file F | --text T | -) [--from WORD] [--until-read SECONDS] [--wait SECONDS] [--dir D]
   sagebrush-host agent export CHAT [FILE] [--for-other [--context]] [--dir D]
   sagebrush-host agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again] [--dir D]
   sagebrush-host agent from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]
