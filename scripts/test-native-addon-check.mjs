@@ -88,12 +88,13 @@ eq(wf.on.workflow_call ?? null, null, "it asks its caller for no secret and no i
 assert.ok(!/\bsecrets\b|github\.token|GITHUB_TOKEN|id-token|\bwrite\b/.test(wfText.replace(/^\s*#.*$/gm, "").replace(/write down the sha256/g, "")), "no secret and no right to write");
 n++;
 const ACTIONS = ["actions/checkout", "actions/download-artifact", "actions/setup-node", "actions/setup-python", "actions/upload-artifact", "dtolnay/rust-toolchain"];
+const PROGRAM_ACTIONS = ["pnpm/action-setup", "oven-sh/setup-bun"]; // (the one-file programs' jobs, started by hand)
 for (const [name, job] of Object.entries(wf.jobs)) {
   assert.ok(!("permissions" in job) && !("environment" in job) && !("secrets" in job), `${name}: no right of its own`);
   for (const s of job.steps) {
-    if (s.uses) assert.ok(ACTIONS.includes(s.uses.split("@")[0]) && /@[0-9a-f]{40}$/.test(s.uses), `${name}: ${s.uses}`);
+    if (s.uses) assert.ok(s.uses === "./.github/actions/wasm-modules" && name === "programs" || [...ACTIONS, ...(/^programs?$/.test(name) ? PROGRAM_ACTIONS : [])].includes(s.uses.split("@")[0]) && /@[0-9a-f]{40}$/.test(s.uses), `${name}: ${s.uses}`);
     if (s.uses?.startsWith("actions/checkout@")) assert.equal(s.with["persist-credentials"], false, `${name}: its checkout leaves no token`);
-    assert.ok(!s["continue-on-error"] && !s.if, `${name}: every step counts`);
+    assert.ok(!s["continue-on-error"] && (!s.if || name === "program" && s.if === "runner.os == 'macOS'"), `${name}: every step counts`);
   }
   n++;
 }
@@ -101,6 +102,8 @@ const platforms = (job) => wf.jobs[job].strategy.matrix.include.map((m) => m.pla
 eq([...platforms("linux"), ...platforms("mac")].sort(), Object.keys(PLATFORMS).sort(), "each platform built");
 eq(platforms("start").sort(), Object.keys(PLATFORMS).sort(), "each platform started");
 eq([wf.jobs.start.needs, wf.jobs.collect.needs], [["linux", "mac"], "start"], "handed over only once all have started");
+eq([wf.jobs.programs.needs, wf.jobs.programs.if, wf.jobs.program.needs], ["collect", "github.event_name == 'workflow_dispatch' && inputs.program", "programs"], "the programs: only by hand, from those addons");
+eq(wf.jobs.program.strategy.matrix.include.map((m) => m.target).sort(), ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu"], "each program started on its own platform");
 
 // release.yml: calls it with read only and no secret, and checks the sums before anything is built from the addons
 const release = yaml(".github/workflows/release.yml");

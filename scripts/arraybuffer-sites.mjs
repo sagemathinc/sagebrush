@@ -385,6 +385,9 @@ export const GENERATED = {
       "scripts/lazy-lib.mjs":
         "0dfa6d8079bff29ee17809f6b9023339de2bcfa09ed5299525edf6fe2e8d2059",
 
+      "scripts/lib-ahead.mjs":
+        "82898f426c2153291e8a7cf93c8e5dcebdccab1776d88920dc24ebe7f66712c2",
+
       "scripts/licence-files.mjs":
         "c4270c3922ccf442e6de4048012b1b0f3a72356477e69421c98d117a7292d223",
 

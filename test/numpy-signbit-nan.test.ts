@@ -14,7 +14,7 @@ test("np.signbit and np.copysign use a NaN's sign bit, as NumPy's", () => {
 });
 
 // JavaScriptCore (Bun) keeps no NaN signs: there, signbit and copysign of a
-// NaN are refused in words, and of other values still answered
+// NaN are refused in words, and of other values still answered (a NaN given another's sign is a NaN)
 test("under Bun, signbit and copysign of a NaN are refused, of other values answered", () => {
   if (spawnSync("bun", ["--version"], { stdio: "ignore" }).status !== 0) return;
   const program = [
@@ -28,5 +28,6 @@ test("under Bun, signbit and copysign of a NaN are refused, of other values answ
   ].join("\n");
   const out = execFileSync("bun", [__dirname + "/../src/cli.js", "-c", program], { encoding: "utf8" }).split("\n");
   assert.equal(out[0], "[True, False, True, False] [-1.0, -2.0]");
-  for (const line of out.slice(1, 4)) assert.match(line, /^NotImplementedError signbit and copysign of a NaN: this JavaScript engine \(JavaScriptCore, as in Bun\) does not keep NaN signs$/);
+  assert.equal(out[3], "[nan]");
+  for (const line of out.slice(1, 3)) assert.match(line, /^NotImplementedError signbit and copysign of a NaN: this JavaScript engine \(JavaScriptCore, as in Bun\) does not keep NaN signs$/);
 });
