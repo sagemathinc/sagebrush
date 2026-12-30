@@ -250,24 +250,39 @@ assert.deepEqual(modeRuns, [
 n++;
 ok(em.steps.filter((s) => "if" in s).length === 4, "engine-modes: every other step runs in every part");
 
-// ---- modes: the .sage files in two parts, the other groups in the third (test-ci-loops runs their loop)
+// ---- modes: the .sage files in three parts, the other groups in the fourth (test-ci-loops runs their loop)
 const md = ci.jobs.modes;
-ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage-1; sage-2; magma, matlab, numeric, aux, none cancelling another");
+ok(JSON.stringify(md.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","sage-3","magma, matlab, numeric, aux"]}}', "modes: the matrix is sage-1; sage-2; sage-3; magma, matlab, numeric, aux, none cancelling another");
 // (the commands that run, whole: a comment is none, and an argument, such as a filter of the files, counts)
 const commands = (run) => run.split("\n").map((l) => l.trim()).filter((l) => !l.startsWith("#") && /python3/.test(l)).map((l) => l.replace(/^group [\w-]+ (.*) \|\| rc=\$\?$/, "$1"));
 const groupRuns = md.steps.filter((s) => /-tests\/|bench\//.test(s.run ?? "")).map((s) => [s.if, commands(s.run)]);
 assert.deepEqual(groupRuns, [
-  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/2"]],
-  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/2"]],
+  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/3"]],
+  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/3"]],
+  ["matrix.part == 'sage-3'", ["python3 sage-tests/run.py -v --shard 3/3"]],
   ["matrix.part == 'magma, matlab, numeric, aux'", [
     "python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v", 'python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS"', "python3 pypi-tests/run.py", "python3 sage-tests/run_calculus.py",
   ]],
-], "modes: the seven runs, each in one part");
+], "modes: the eight runs, each in one part");
 n++;
-ok(md.steps.filter((s) => "if" in s).length === 3, "modes: every other step runs in every part");
+ok(md.steps.filter((s) => "if" in s).length === 4, "modes: every other step runs in every part");
+
+// ---- each .sage file in exactly one part of each job: what its own commands take, asked of the runner itself
+const sageFiles = readdirSync(join(root, "sage-tests")).filter((f) => /^test_.*\.sage$/.test(f)).sort();
+const sageRuns = {
+  modes: groupRuns.flatMap(([, c]) => c),
+  "engine-modes": modeRuns.flatMap(([, c]) => c),
+  "engine-native": sh.map((l) => l.trim()).filter((l) => l.startsWith("run ")).map((l) => l.slice(4)),
+};
+for (const [job, all] of Object.entries(sageRuns)) {
+  const taken = all.filter((c) => c.includes("sage-tests/run.py")).flatMap((c) =>
+    execFileSync("python3", [...c.split(" ").slice(1), "--list"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean));
+  assert.deepEqual(taken.sort(), sageFiles, `${job}: every .sage file, once`);
+  n++;
+}
 
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));
-ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 4 && runs.modes === 3, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 4 of engine-modes and 3 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
+ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 4 && runs.modes === 4, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 4 of engine-modes and 4 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
 console.log(`engine parts: ${n} checks ok`);

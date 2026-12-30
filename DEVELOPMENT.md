@@ -31,6 +31,11 @@ row file there, in sorted order, into its own run, so two PRs adding rows don't 
 position. When a shard runs much longer than the others, record the times again from a run's two-or-more
 `language-node` job logs: `node scripts/test-name-shard.mjs test/magma.test.ts --weigh LOG... > test/magma.weights.json`.
 
+`sage-tests/test_*.sage` runs in parts too (`python3 sage-tests/run.py --shard K/N`), dealt by the seconds in
+`sage-tests/run.weights.json`. A new file needs no entry: it counts as the median one. When one part runs much longer
+than the others, write the seconds again from the logs of the `modes` job's `sage-` parts, all parts of each run:
+`python3 sage-tests/run.py --weigh LOG... > /tmp/w.json && mv /tmp/w.json sage-tests/run.weights.json`.
+
 ```js
 // ci: web-runner order=125 runner=bun chrome
 // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json

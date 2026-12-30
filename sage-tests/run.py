@@ -2,7 +2,9 @@
 
     python3 sage-tests/run.py               # every sage-tests/test_*.sage
     python3 sage-tests/run.py modsym -v     # those whose name contains "modsym", with diffs
-    python3 sage-tests/run.py --shard 1/2   # the first of 2 halves (CI runs each on a machine of its own)
+    python3 sage-tests/run.py --shard 1/3   # the first of 3 parts (CI runs each on a machine of its own)
+    python3 sage-tests/run.py --shard 1/3 --list         # the names of its files, one a line; nothing runs
+    python3 sage-tests/run.py --weigh LOG...         # the files' seconds, from CI's job logs, as run.weights.json has them
     python3 sage-tests/run.py --regen       # rewrite the expected outputs with Sage
 
 Each test_*.sage runs under `sagebrush --sage`; its stdout must equal
@@ -16,14 +18,48 @@ it ran and the last lines of its stderr, with or without -v.
 Each file's line comes as it ends, with its seconds, and the 20 slowest files come once
 more at the end (wall time, with several files running at once).
 
---shard K/N takes every Nth file from the Kth on, in the files' sorted order:
-each file is in exactly one of the N shards.
+--shard K/N deals the files into N shards that take about as long as each other, by
+the seconds in run.weights.json: the longest file first, each to the shard with the
+least so far. A file that isn't in it counts as the median one, so a new file needs
+no entry. Each file is in exactly one of the N shards. When one shard runs much
+longer than the others, write run.weights.json again: --weigh takes the logs of
+whole runs (all shards of each), and a file's seconds are the median of its times.
 """
-import difflib, os, re, signal, subprocess, sys, time, concurrent.futures as cf
+import difflib, json, os, re, signal, statistics, subprocess, sys, time, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(os.path.dirname(HERE), "dist", "src", "cli.js")
 given = sys.argv[1:]
+WEIGHTS = os.path.join(HERE, "run.weights.json")
+
+
+def deal(files, k, n):
+    """Shard k of n (from 1) of the files, in their given order."""
+    try:
+        with open(WEIGHTS) as fh:
+            weights = json.load(fh)
+        middle = statistics.median(float(w + 0) for w in weights.values())
+    except (OSError, ValueError, AttributeError, TypeError) as e:    # (the shards agree on who runs what only by the same weights)
+        sys.exit("--shard can't read %s: %s" % (WEIGHTS, e))
+    load, mine = [0] * n, set()
+    for f in sorted(files, key=lambda f: (-weights.get(f, middle), f)):
+        i = load.index(min(load))
+        load[i] += weights.get(f, middle)
+        if i == k - 1:
+            mine.add(f)
+    return [f for f in files if f in mine]
+
+
+if given[:1] == ["--weigh"]:
+    times = {}
+    for log in given[1:]:
+        with open(log, errors="replace") as fh:
+            for f, seconds in re.findall(r"(?:^|\s)(test_\S+\.sage) +ok  \(\d+ lines\)  (\d+\.\d) s$", fh.read(), re.M):
+                times.setdefault(f, []).append(float(seconds))
+    if not times:
+        sys.exit("--weigh takes job logs of this runner: no file's seconds are in %s" % (" ".join(given[1:]) or "none"))
+    print(json.dumps({f: max(1, round(statistics.median(t))) for f, t in sorted(times.items()) if os.path.exists(os.path.join(HERE, f))}, indent=0))
+    sys.exit(0)
 shard = None
 if "--shard" in given:
     at = given.index("--shard")
@@ -39,7 +75,11 @@ verbose = "-v" in given
 files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".sage") and (not args or any(a in f for a in args)))
 if shard:
     total = len(files)
-    files = files[shard[0] - 1::shard[1]]
+    files = deal(files, *shard)
+if "--list" in given:
+    print("\n".join(files))
+    sys.exit(0)
+if shard:
     print("shard %d/%d: %d of %d files" % (*shard, len(files), total))
 workers = min(4, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "4"))))
 TIMEOUT = float(os.environ.get("SAGEBRUSH_SAGE_TEST_TIMEOUT", "600"))  # seconds per file
