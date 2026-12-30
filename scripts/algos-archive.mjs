@@ -57,20 +57,33 @@ export function algosParts(bytes) {
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 
-/** The file beside the command line's bundle: each module in Brotli's format, one after the other: a fifth smaller than
+/** The file beside the command line's bundle: the modules in Brotli's format, one after the other: a fifth smaller than
  * gzip's, for about 0.6 s of the build for each megabyte of modules (four at a time, in zlib's threads). */
 export const SIDE_FILE = "sagebrush-algos.bin";
-/** Its bytes, and where each area's module is in it: [offset, length, SHA-256 of the module], which the bundle has. */
+/** The areas whose modules have the big integers (engine/bigint and dashu) in them, about 120 KB each: they are one Brotli
+ * stream, which has that code once.  An area that isn't listed is only stored less well, and one that isn't there is left out. */
+const TOGETHER = new Set(("airy certify combinatorial cylinder elliptic hypergeo kummer legendre mathieu parabolic polynomials quadrature " +
+  "special spheroidal").split(" "));
+/** Modules in Brotli's format, with a window over all of them: with the usual 4 MB one doesn't see the first any more. */
+const brotli = (b) => promisify(brotliCompress)(b, { params: {
+  [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: b.length,
+  [constants.BROTLI_PARAM_LGWIN]: Math.min(constants.BROTLI_MAX_WINDOW_BITS, Math.max(constants.BROTLI_DEFAULT_WINDOW, Math.ceil(Math.log2(b.length + 16)))),
+} });
+/** Its bytes, and where each area's module is in it, which the bundle has: [offset, length, SHA-256 of the module] of a
+ * module by itself, and [offset, length, SHA-256 of the module, its offset and its length in the unpacked stream] of others. */
 export async function algosSide(bytes) {
-  const areas = {}, out = [], modules = Object.entries(algosParts(bytes));
-  const packed = await Promise.all(modules.map(([, module]) =>
-    promisify(brotliCompress)(module, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: module.length } })));
+  const areas = {}, modules = Object.entries(algosParts(bytes));
+  const streams = modules.filter(([area]) => !TOGETHER.has(area)).map((m) => [m]), big = modules.filter(([area]) => TOGETHER.has(area));
+  if (big.length) streams.push(big);
+  const packed = await Promise.all(streams.map((s) => brotli(Buffer.concat(s.map(([, module]) => module)))));
   let at = 0;
-  for (const [k, [area, module]] of modules.entries()) {
-    const z = packed[k];
-    areas[area] = [at, z.length, sha256(module)];
-    out.push(z);
-    at += z.length;
+  for (const [k, stream] of streams.entries()) {
+    let from = 0;
+    for (const [area, module] of stream) {
+      areas[area] = [at, packed[k].length, sha256(module), ...(stream.length > 1 ? [from, module.length] : [])];
+      from += module.length;
+    }
+    at += packed[k].length;
   }
-  return { file: SIDE_FILE, areas, blob: Buffer.concat(out) };
+  return { file: SIDE_FILE, areas, blob: Buffer.concat(packed) };
 }
