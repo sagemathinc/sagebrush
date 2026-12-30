@@ -553,26 +553,27 @@ test("histcounts, histogram and discretize take only edges that are fully determ
   ]);
 });
 
-test("a range's elements are a + k*d: no element of -1:0.15:0.8 is 0.05, and the last one is b", () => {
+test("a range's elements are a + k*d: 2:-0.3:-1 keeps the rounding of its products, and its last element is b", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c",
-    "y = -1:0.15:0.8; fprintf('%d %d %d\\n', size(find(y == 0.05)), find(abs(y - 0.05) < 1e-6)); " +
+    "y = 2:-0.3:-1; fprintf('%d %d %s\\n', numel(y), y(end) == -1, mat2str(find(y ~= round(y, 1)))); " +
     // (a known difference: element 4 of this range is exactly 0.3 in output recorded from MATLAB, matlab-tests/run.py's KNOWN.
     //  Here it is 0 + 3*0.1 = 0.30000000000000004: the documentation gives no rule for the last digit, so the rule is our own)
     "x = 0:0.1:0.5; fprintf('%d %d %d\\n', x(4) == 3 * 0.1, x(end) == 0.5, numel(x));"], { encoding: "utf8" });
-  assert.equal(out.trim(), "1 0 8\n1 1 6");
+  assert.equal(out.trim(), "11 1 [7 8 9 10]\n1 1 6");
 });
 
 test("rank-deficient least squares: the tolerance max(m, n)*eps*abs(R(1,1)), and basic solutions", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "A = [1 0 1; 0 1 1; 1 1 2; 2 1 3; 0 3 3]; lastwarn(''); x = A \\ [2; 2; 4; 6; 6]; disp(lastwarn); disp(mat2str(round(x' * 1e4) / 1e4));",
-    "C = [2 0; 3 0; 1 0; 1 0]; D = [6 5]; lastwarn(''); x = D/C; disp(lastwarn); disp(mat2str(x));",
+    "C = [1 2; 2 4; 3 6]; D = [9 3]; lastwarn(''); x = D/C; disp(lastwarn); disp(mat2str(round(x * 1e4) / 1e4));",
   ].join(" ")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n"), [
     // (the third column, the longest, is the sum of the others: R(1,1)^2 = 24, and b is twice it)
     "Rank deficient, rank = 2, tol =  5.438960e-15.", "[0 0 2]",
-    "Rank deficient, rank = 1, tol =  2.664535e-15.", "[0 2 0 0]",
+    // (every row a multiple of [1 2]: the longest, [3 6], alone, with (9*3 + 3*6)/45 = 1; R(1,1)^2 = 45)
+    "Rank deficient, rank = 1, tol =  4.468561e-15.", "[0 0 1]",
   ]);
 });
 
