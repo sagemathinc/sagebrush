@@ -102,7 +102,7 @@ def _last_zero(got, x, before, after, v):
     if not none.any():
         return got
     zero, outside, n = x == 0, v is not None and v == 0, x.shape[1]
-    minus = zero & np.signbit(x)
+    minus = np.signbit(np.where(zero, x, 0.0))
     if not outside and (not minus.any() or np.array_equal(minus, zero)):
         return got
     i = np.arange(n)

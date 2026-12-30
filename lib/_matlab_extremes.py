@@ -60,13 +60,13 @@ def divide_again(A, B, r):
     re_, im = np.array(q.real), np.array(q.imag)
     lost = np.isnan(re_) & np.isnan(im) & ~finite
     if np.any(lost):
-        unit = lambda t: np.copysign(np.where(np.isinf(t), 1.0, 0.0), t)
+        unit = lambda t: _m._copysign(np.where(np.isinf(t), 1.0, 0.0), t)
         whole = lambda z: np.isfinite(z.real) & np.isfinite(z.imag)
         some = lambda z: np.isinf(z.real) | np.isinf(z.imag)
         # (the signs alone: a sum of two finite products with 1, -1 or 0 that overflows has the right one)
         here, c, d = lost & some(b) & whole(a), unit(b.real), unit(b.imag)
-        re_ = np.where(here, np.copysign(0.0, a.real * c + a.imag * d), re_)
-        im = np.where(here, np.copysign(0.0, a.imag * c - a.real * d), im)
+        re_ = np.where(here, _m._copysign(0.0, a.real * c + a.imag * d), re_)
+        im = np.where(here, _m._copysign(0.0, a.imag * c - a.real * d), im)
         here, p, s = lost & some(a) & whole(b), unit(a.real), unit(a.imag)
         re_ = np.where(here, _math.inf * (p * b.real + s * b.imag), re_)
         im = np.where(here, _math.inf * (s * b.real - p * b.imag), im)
@@ -109,7 +109,7 @@ def sec_csc(A, sine):
     x, y = A.real, A.imag
     far = np.abs(y) > 700
     if np.any(far):
-        h, s = np.exp(-np.abs(y) / 2), np.copysign(1.0, y)
+        h, s = np.exp(-np.abs(y) / 2), _m._copysign(1.0, y)
         c, d = np.cos(x), np.sin(x)
         re_, im = (d, -s * c) if sine else (c, s * d)
         r = np.where(far, _m._cplx(2 * h * re_ * h, 2 * h * im * h), r)

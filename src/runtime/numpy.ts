@@ -4773,7 +4773,7 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   fmin: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.min(x, y)), c: cmaxmin(false, true) },
   arctan2: { f: CR.atan2, out: "float" },
   hypot: { f: glibcHypot, out: "float" },
-  copysign: { f: (x, y) => withSign(x, signBit(y)), out: "float" },
+  copysign: { f: (x, y) => (x !== x && !NAN_SIGN_KEPT ? x : withSign(x, signBit(y))), out: "float" },
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + Math.LN2 : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   logaddexp2: { f: (x, y) => { const m = Math.max(x, y); return x === y ? m + 1 : m + Math.LOG2E * glibcLog1p(glibcExp2(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
@@ -5942,8 +5942,9 @@ const SIGN_F = new Float64Array(1), SIGN_W = new Uint32Array(SIGN_F.buffer);
 // Whether this engine keeps a NaN's sign in a JavaScript value: V8 (Node,
 // Deno, browsers but Safari) does; JavaScriptCore (Bun, Safari) makes every
 // NaN the positive canonical one, so no NaN read from an array, or computed,
-// has a sign there, and signbit and copysign of a NaN are refused, not
-// answered from a sign that was lost.
+// has a sign there, and signbit of a NaN, and copysign with a NaN's sign, are
+// refused, not answered from a sign that was lost. (copysign of a NaN is that
+// NaN: whoever asks for its sign after is refused.)
 const NAN_SIGN_KEPT = (() => {
   const f = new Float64Array(2), w = new Uint32Array(f.buffer);
   w[1] = 0xfff80000;
@@ -5959,7 +5960,7 @@ function signBit(x: number): number {
   return SIGN_W[1] >>> 31;
 }
 function withSign(x: number, negative: number): number {
-  if (x !== x && !NAN_SIGN_KEPT) nanSignLost();
+  if (x !== x && !NAN_SIGN_KEPT) return x;
   SIGN_F[0] = x;
   SIGN_W[1] = (SIGN_W[1] & 0x7fffffff) | (negative << 31);
   return SIGN_F[0];

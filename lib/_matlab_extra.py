@@ -492,7 +492,7 @@ def sinpi_(x):
         t = np.where(lo, a, np.where(mid, a - 0.5, 1 - a))
         sn, cs = _sincospi_small(np.where(np.isfinite(t), t, 0.0))
         s = np.where(lo, sn, np.where(mid, cs, sn))
-        s = np.where(np.isfinite(r), np.copysign(s, r), np.nan)
+        s = np.where(np.isfinite(r), _m._copysign(s, r), np.nan)
     return _out(s, _cls(x))
 
 

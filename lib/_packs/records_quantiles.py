@@ -32,7 +32,7 @@ class Rows:
         if type(got) is int:
             return False
         got = got[0]
-        if not got.all() and bool((np.signbit(self._data) & (self._data == 0)).any()):
+        if not got.all() and bool(np.signbit(np.where(self._data == 0, self._data, 0.0)).any()):
             return False
         got = got.reshape(self.shape[:-1] + (len(new),))
         base = len(self._at)

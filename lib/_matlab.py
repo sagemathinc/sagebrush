@@ -34,6 +34,18 @@ import _numpy as _rt
 
 __all__ = []
 
+# The signs of arrays, NaN among them. A JavaScript engine that keeps no NaN's sign (JavaScriptCore) refuses to tell it; here
+# an element that is NaN counts as positive there: it stays NaN, or isn't looked at.
+_copysign, _signbit = np.copysign, np.signbit
+try:
+    np.signbit(np.nan)
+except NotImplementedError:
+    def _signbit(x):
+        return np.signbit(np.where(np.isnan(x), 0.0, x))
+
+    def _copysign(x, y):
+        return np.copysign(x, np.where(np.isnan(y), 0.0, y))
+
 
 def _matmul(a, b):
     """a @ b with mtimes's arithmetic: each element's sum in order. Not NumPy's matmul, whose matrix-vector
@@ -6601,7 +6613,7 @@ def _fmod(A, B):
     """C's fmod (the sign of A), exactly: numpy's mod of the magnitudes, with A's sign, a zero result's too
     (rem([-0 -0 -0], [1 Inf -2]) is [-0 -0 -0], observed MATLAB R2026b, 2026-11-21; sign(A) * ... made it +0)"""
     with np.errstate(divide="ignore", invalid="ignore"):
-        return np.copysign(np.mod(np.abs(A), np.abs(B)), A)
+        return _copysign(np.mod(np.abs(A), np.abs(B)), A)
 
 import re as _re
 
@@ -7597,7 +7609,7 @@ def _recip_inverse(name, base):
             # complex(0, 0) is Inf, as its page's numeric example shows)
             zero = (A.real == 0) & (A.imag == 0)
             if np.any(zero):
-                R.real = np.where(zero, np.copysign(np.inf, A.real), R.real)
+                R.real = np.where(zero, _copysign(np.inf, A.real), R.real)
                 R.imag = np.where(zero, 0.0, R.imag)
         return _B[base].f(nargout, _finish(R, "single" if cls == "single" else "double"))
     _B[name] = Builtin(g, name)
@@ -7670,7 +7682,7 @@ def _round_half_away(A):
     t = np.trunc(A)
     with np.errstate(invalid="ignore"):
         # (the sum of two zeros is 0: a negative zero keeps its sign)
-        return np.where(np.isfinite(A), np.copysign(t + np.trunc(2.0 * (A - t)), A), A)
+        return np.where(np.isfinite(A), _copysign(t + np.trunc(2.0 * (A - t)), A), A)
 
 
 def _by_parts(f):
@@ -7830,7 +7842,7 @@ def _round_digits(A, d, significant, single=False):
         aS = np.abs(S)
         t = np.floor(aS + 0.5)
         fast = ~keep & (aK <= 22) & (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
-        t = np.copysign(t, S)
+        t = _copysign(t, S)
         out = np.where(fast, np.where(up, t / P, t * P), X)
         slow |= ~keep & ~fast
         for j in np.flatnonzero(slow):
@@ -7854,7 +7866,7 @@ def _round_single(A, d, significant):
             t = np.floor(S + 0.5)
             # (every digit kept needs the slow path too: the multiple of 10^-d may be another single there)
             fast = slow & (S < 2.0 ** 20) & (np.abs(S - t) < 0.5 - 1e-6 - 2.0 ** -23 * S)
-            r = np.where(fast, np.copysign(t / P if d >= 0 else t * P, A), r)
+            r = np.where(fast, _copysign(t / P if d >= 0 else t * P, A), r)
         slow = slow & ~fast
     for j in np.flatnonzero(slow):
         r.flat[j] = _round_shortest(float(A.flat[j]), d, significant, True)
@@ -7873,7 +7885,7 @@ def _round_scaled(X, k):
     aS = np.abs(S)
     t = np.floor(aS + 0.5)
     fast = (aS < 2.0 ** 26) & (np.abs(aS - t) < 0.5 - 1e-6)
-    t = np.copysign(t, S)
+    t = _copysign(t, S)
     r = np.where(fast, t / P if k >= 0 else t * P, X)
     return r, ~fast & np.isfinite(X) & (X != 0)
 
@@ -8039,7 +8051,7 @@ def _mod(A, B, single=False):
         r = np.where(np.isinf(B) & ~np.isfinite(A), np.nan, r)
         r = np.where(B == 0, A, r)
         r = np.where(_whole_quot(A, B, single), 0.0, r)
-        r = np.where(r == 0, np.copysign(0.0, B), r)
+        r = np.where(r == 0, _copysign(0.0, B), r)
     return r
 
 
@@ -8047,7 +8059,7 @@ def _rem(A, B, single=False):
     with np.errstate(divide="ignore", invalid="ignore"):
         r = _fmod(A, np.where(B == 0, 1.0, B))
         # (a zero remainder has the dividend's sign, as fmod's)
-        r = np.where((r == 0) | _whole_quot(A, B, single), np.copysign(0.0, A), r)
+        r = np.where((r == 0) | _whole_quot(A, B, single), _copysign(0.0, A), r)
         return np.where(B == 0, _math.nan, r)
 
 
@@ -8646,7 +8658,7 @@ def _median_middle(lo, hi):
     with np.errstate(invalid="ignore", over="ignore"):
         if lo.dtype.kind == "c":
             return lo + (hi - lo) / 2
-        same = np.isfinite(lo) & np.isfinite(hi) & (np.signbit(lo) == np.signbit(hi))
+        same = np.isfinite(lo) & np.isfinite(hi) & (_signbit(lo) == _signbit(hi))
         return np.where(same, lo + (hi - lo) / 2, (lo + hi) / 2)
 
 
