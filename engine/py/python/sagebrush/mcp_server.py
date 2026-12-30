@@ -124,7 +124,8 @@ hermite_form, smith_form, elementary_divisors, LLL; vector([...]).
 **Polynomial systems and finite fields:** R.<x,y> = QQ[] (or GF(7)[]);
 I = ideal(x^2 + y^2 - 5, x*y - 2); I.groebner_basis(), I.dimension(),
 I.elimination_ideal([y]), and with finitely many solutions (dimension 0)
-I.vector_space_dimension(), I.variety(AA); GF(7), k.<a> = GF(2^8).
+I.vector_space_dimension(), I.variety(AA) (over GF(7): I.variety(GF(7)));
+GF(7), k.<a> = GF(2^8).
 
 **Permutation groups:** G = PermutationGroup(['(1,2,3)(4,5)', '(3,4)']),
 SymmetricGroup(n); G.order(), G.is_abelian(), G.is_solvable(), G.center(),
@@ -705,6 +706,8 @@ def _number_field_data(coeffs, proof=True):
             return "proven (ERH)"
         return "assumes " + "; ".join(unproven(assumes))
 
+    # (a line for the `sage` tool, whose variables persist: x may be anything there)
+    field = "NumberField(PolynomialRing(QQ, 'x')(%s))" % (K.polynomial().list(),)
     text = "\n".join([
         "field: %s" % K,
         "degree: %s" % K.degree(),
@@ -718,7 +721,7 @@ def _number_field_data(coeffs, proof=True):
         # (the whole result's status, from the same assumptions as the
         # structured status: never more than the data, Codex review of #14319)
         "status: %s" % _status(assumes),
-    ] + (["ERH: " + ERH_NOTE, "without it, in the `sage` tool: K.<a> = NumberField(%s); K.class_number(proof=True, unconditional=True), and the same for class_group, units, unit_group and regulator" % K.polynomial()] if len(unproven(assumes)) < len(assumes) else []) + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
+    ] + (["ERH: " + ERH_NOTE, "without it, in the `sage` tool: K.<a> = %s; K.class_number(proof=True, unconditional=True), and the same for class_group, units, unit_group and regulator" % field] if len(unproven(assumes)) < len(assumes) else []) + (["not certified: %s" % "; ".join(unproven(assumes))] if unproven(assumes) else []))
     return {"result": res, "text": text, "status": _status(assumes), "assumes": assumes}
 
 

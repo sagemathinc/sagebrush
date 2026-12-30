@@ -309,9 +309,18 @@ def structured():
     # (what it uses, where the proof is, and what to write in the `sage` tool to do without it; no file of ours)
     said = sc["text"].split("\n")[-2:]
     assert said[0] == "ERH: uses the Riemann hypothesis for the number field's L-functions, proven at https://www.math.uwaterloo.ca/~mrubinst/openai_erh/", said
-    way = "K.<a> = NumberField(%s); K.class_number(proof=True, unconditional=True)" % r["polynomial"]
+    way = "K.<a> = NumberField(PolynomialRing(QQ, 'x')([-11, 0, 0, 1])); K.class_number(proof=True, unconditional=True)"
     assert said[1] == "without it, in the `sage` tool: " + way + ", and the same for class_group, units, unit_group and regulator", said
     assert call("sage", {"code": way})["result"] == str(r["class_group"]["value"]["order"]), way
+    # (the session's variables persist: that line is about the field that was asked for, whatever x is there, and leaves x alone)
+    assert call("sage", {"code": "t = var('t'); x, y = t^2, t^3; x"})["result"] == "t^2"
+    for poly, coeffs, h in (("x^2 + 5", "[5, 0, 1]", "2"), ("x^2 + 1/2*x + 6", "[6, 1/2, 1]", None)):
+        sc = call("number_field", {"polynomial": poly})
+        way = re.search(r"in the `sage` tool: (.*), and the same for", sc["text"]).group(1)
+        assert "(%s))" % coeffs in way, way
+        order = str(sc["result"]["class_group"]["value"]["order"])
+        assert h in (None, order) and call("sage", {"code": way})["result"] == order, (way, order)
+    assert call("sage", {"code": "K.polynomial(), x"})["result"] == "(x^2 + 1/2*x + 6, t^2)"
     assert "lib/" not in sc["text"], sc["text"]
     # proof=false on a quadratic field: the quadratic algorithms without their
     # certificate, labelled by the same data (the estimate in assumes)
@@ -652,6 +661,7 @@ def words():
          "(120, False, False, 1, 7, 60, 24, ((1, 2, 3, 4, 5),), True)"),
         ("R.<x,y> = QQ[]; I = ideal(x^2 + y^2 - 5, x*y - 2); (I.groebner_basis(), I.dimension(), I.vector_space_dimension(), len(I.variety(AA)), I.elimination_ideal([y]).gens())",
          "([y^3 + 2*x - 5*y, x^2 + y^2 - 5, x*y - 2], 0, 4, 4, [x^4 - 5*x^2 + 4])"),
+        ("R.<x,y> = GF(7)[]; I = ideal(x^2 + y^2 - 5, x*y - 2); (I.dimension(), len(I.variety(GF(7))))", "(0, 4)"),
         ("k.<a> = GF(2^8); (a^255, GF(7)(3)^-1)", "(1, 5)"),
         ("N(pi, digits=50)", "3.1415926535897932384626433832795028841971693993751"),
         ("x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 + 23); (K.class_group(proof=True, unconditional=True).order(), K.class_number(proof=True, unconditional=True), "
