@@ -112,7 +112,9 @@ export type Need =
   /** the server has the account's keys no more */
   | "gone"
   /** this browser's own checks refuse the keys the server gives */
-  | "refused";
+  | "refused"
+  /** its key is kept here, and can't be read: the person forgets it, and adds this browser again */
+  | "lost";
 export class NeedsKeys extends Error {
   constructor(readonly need: Need) { super("My files can't be opened here yet: " + need); this.name = "NeedsKeys"; }
 }
@@ -268,6 +270,7 @@ const LOCKED: Record<Need, string> = {
   unseen: "not syncing yet: open Sagebrush in a browser that has these files",
   gone: "not syncing: the keys of your files are gone from the server; every file is kept here",
   refused: "not syncing: this browser can't check your keys; every file is kept here",
+  lost: "not syncing: this browser can't read its key for your files; every file is kept here",
 };
 
 /** Why one file couldn't be synced, in words for the person whose it is. */
@@ -321,8 +324,9 @@ type Msg =
   | { t: "changed" }
   /** the sync just kept both versions of these files: each tab may say so */
   | { t: "copied"; paths: string[] }
-  /** this browser's keys changed in another tab (set up, approved): each looks again */
-  | { t: "keys" }
+  /** this browser's keys changed in another tab (set up, approved): each looks again; `gone`: forgotten there, so each closes
+   *  at once, before it looks */
+  | { t: "keys"; gone?: true }
   /** another tab is about to delete this browser's copies: the files open here are let go of first… */
   | { t: "leave"; id: string }
   /** …which tab `tab` has open, still (`done`: it has let go of all it could) */
@@ -340,6 +344,10 @@ const noAccess = (e: unknown) => e instanceof CloudError && (e.code === "device"
 
 /** Whether the last to make a conflict copy of the file at `path` was `device` (conflictName, cloud-volume.ts). */
 const copyBy = (path: string, device: string) => /.* \(conflict, ([^()]*?)(?: \d+)?\)[^/]*$/.exec(path)?.[1] === device;
+
+/** My files was closed while a start or an opening of before was still at it: that one does nothing more. */
+class Closed extends Error {}
+type Going = <T>(step: T | Promise<T>) => Promise<T>;
 
 export class MyFiles {
   view: MyFilesView = { state: "starting", pending: 0, conflicts: [], held: 0, holder: false, line: "opening…" };
@@ -443,34 +451,36 @@ export class MyFiles {
     return run;
   }
   private async startIt(): Promise<MyFilesView> {
-    try { return await this.startOnce(); }
+    const going = this.going();
+    try { return await this.startOnce(going); }
     catch (e) {
-      if (this.stopped) return this.view;
+      if (this.stopped || e instanceof Closed) return this.view;
       const message = e instanceof Error ? e.message : String(e);
       this.set(this.online() && !/fetch|network|NetworkError|Load failed|in time/i.test(message) ? { state: "error", message } : { state: "offline", message });
       this.retryStart();
       return this.view;
     }
   }
-  private async startOnce(): Promise<MyFilesView> {
+  private async startOnce(going: Going): Promise<MyFilesView> {
     const { ws } = this.h;
     // (every request says this account: Cloud refuses it once another's session is the one signed in here)
-    const me = (this.me = this.client.account = await accountHash(this.h.account));
+    const me = (this.me = this.client.account = await going(accountHash(this.h.account)));
     this.since ??= this.h.since ?? Date.now();
     if (!this.ch && typeof BroadcastChannel === "function") {
       this.ch = new BroadcastChannel(this.channel());
       this.ch.onmessage = (ev) => void this.heard(ev.data as Msg);
     }
     this.liveTab();
-    let bound = await readMyFiles(ws);
+    let bound = await going(readMyFiles(ws));
     if (bound === "unreadable") { this.set({ state: "error", message: "this browser's My files record can't be read; nothing is synced (reload, or see Storage)" }); return this.view; }
     // (another account's copy: nothing synced; the files made here meanwhile are this account's, never the other's)
     if (bound && bound.account !== me) { this.observe(); this.set({ state: "other-account" }); return this.view; }
     // (the account's own volume, asked once: no route here (404) is "unavailable", unless this browser is its copy
     //  already, which stays My files offline too; any other failure (offline) is retried as the browser comes back)
     let own: string | null | undefined, stranger = false;
-    try { own = await this.client.ownVolume(); }
+    try { own = await going(this.client.ownVolume()); }
     catch (e) {
+      if (e instanceof Closed) throw e;
       // (an account with keys, in a browser that has none of them: said, with what to do)
       if (noAccess(e) && !bound) stranger = true;
       else if (e instanceof CloudError && (e.status === 404 || e.status === 401 || (e.status === 403 && e.code !== "account")) && !bound) { this.set({ state: "unavailable" }); return this.view; }
@@ -482,33 +492,33 @@ export class MyFiles {
       // (the notebook page's sync is on here, or an earlier version left one: nothing of these files changes, and nothing is
       //  asked about keys in a browser that has none, until the person says that My files takes its place here, and what that
       //  one is bringing is here)
-      await finishMove(ws, this.h.finishRead);
-      const was = await otherSync(ws, me);
+      await going(finishMove(ws, this.h.finishRead));
+      const was = await going(otherSync(ws, me));
       if (was.other && !was.yes) {
-        if (stranger) try { if ((await this.h.keys.need()) === "removed") { await this.h.keys.forget(true); this.client.forget(); } } catch (e) { console.warn("my files: keys", e); }
+        if (stranger) try { if ((await going(this.h.keys.need())) === "removed") { await going(this.h.keys.forget(true)); this.client.forget(); } } catch (e) { if (e instanceof Closed) throw e; console.warn("my files: keys", e); }
         return this.waitForOther(was.other);
       }
-      if (stranger) return await this.waitFor(await this.h.keys.need());
+      if (stranger) return await going(this.waitFor(await going(this.h.keys.need())));
       // (not this account's copy yet: it becomes one only once its volume is open here, so a browser never set up or
       //  approved stays as it was, its workspace sync too)
       // (nor when another account, or nobody, is signed in here by the time it's open)
       const left = () => { this.h.keys.close(); this.client.forget(); return this.waitFor(null); };
-      if (this.away()) return await left();
-      try { ({ vid, repo } = await this.h.keys.open(own ?? null)); } catch (e) {
+      if (this.away()) return await going(left());
+      try { ({ vid, repo } = await going(this.h.keys.open(own ?? null))); } catch (e) {
         if (e instanceof NoKeys) { this.set({ state: "unavailable" }); return this.view; }
-        const need = e instanceof NeedsKeys ? e.need : noAccess(e) ? await this.h.keys.need() : undefined;
+        const need = e instanceof NeedsKeys ? e.need : noAccess(e) ? await going(this.h.keys.need()) : undefined;
         if (need === undefined) throw e;
-        return await this.waitFor(need);
+        return await going(this.waitFor(need));
       }
-      if (takes(was.other)) await bringRecords(ws);
+      if (takes(was.other)) await going(bringRecords(ws));
       // (the account has files in Cloud: those made here before it came in go into a folder of their own)
-      const cloud = await this.namesInCloud(vid, repo);
-      const made = await this.bindNow(me, vid, was, cloud && placeFor(cloud, [...(await ws.list("/")), ...(await ws.list("/Agents").catch(() => []))], this.h.chats?.folders() ?? []));
+      const cloud = await going(this.namesInCloud(vid, repo));
+      const made = await going(this.bindNow(me, vid, was, cloud && placeFor(cloud, [...(await going(ws.list("/"))), ...(await going(ws.list("/Agents").catch(() => [])))], this.h.chats?.folders() ?? [])));
       // (a sync was turned on here, or off, meanwhile: looked at again)
-      if (made === "changed") return await this.startOnce();
+      if (made === "changed") return await this.startOnce(going);
       bound = made;
       // (signed out meanwhile: it isn't one)
-      if (!bound) return await left();
+      if (!bound) return await going(left());
       if (bound === "unreadable" || bound.account !== me) { this.set({ state: bound !== "unreadable" ? "other-account" : "error" }); return this.view; }
     } else if (own && own !== bound.vid) {
       // (the account's own volume isn't the one this copy was made with: kept as it was, said; nothing synced)
@@ -516,19 +526,19 @@ export class MyFiles {
       return this.view;
     }
     if (bound.bring) {
-      if (this.away()) return await this.waitFor(null);
+      if (this.away()) return await going(this.waitFor(null));
       // (a start before this one was cut off: nothing is moved, nor sent, before Cloud can be asked what names there are)
-      if (!repo) try { ({ repo } = await this.h.keys.open(bound.vid)); } catch (e) {
-        const need = e instanceof NeedsKeys ? e.need : noAccess(e) ? await this.h.keys.need() : undefined;
+      if (!repo) try { ({ repo } = await going(this.h.keys.open(bound.vid))); } catch (e) {
+        const need = e instanceof NeedsKeys ? e.need : noAccess(e) ? await going(this.h.keys.need()) : undefined;
         if (need === undefined) throw e;
-        return await this.waitFor(need);
+        return await going(this.waitFor(need));
       }
-      bound = await this.bringIn(bound, repo);
+      bound = await going(this.bringIn(bound, repo));
     }
     this.binding = bound;
     if (ws.ws.name === WS_DB) setFilesBound(me);
     ws.filesOf = me;
-    await this.endOldSync();
+    await going(this.endOldSync());
     this.observe();
     this.attach(vid!, this.away() ? null : repo);
     return this.view;
@@ -537,7 +547,7 @@ export class MyFiles {
   /** Not opened yet, for `need`; looked at again after a while (an approval may be finished by the other browser alone). */
   private async waitFor(need: Need | null): Promise<MyFilesView> {
     this.set({ state: "locked", need: need ?? undefined });
-    if (need === "removed") await this.removed();
+    if (need === "removed") await this.going()(this.removed());
     this.retryStart(need === null || need === "finishing" ? MY_FILES.retryMs : 2 * MY_FILES.retryMs);
     return this.view;
   }
@@ -899,8 +909,10 @@ export class MyFiles {
     this.timers.push(() => { off(); this.retrying = false; });
   }
 
-  /** This browser's keys changed (set up, approved, confirmed): opened again now, in every tab. Whether My files opened. */
-  unlock(told = false): Promise<boolean> {
+  /** This browser's keys changed (set up, approved, confirmed): opened again now, in every tab. Whether My files opened.
+   *  `gone`: its key was forgotten here: every tab closes first, this one too, and then looks. */
+  unlock(told = false, gone = false): Promise<boolean> {
+    if (gone) { this.post({ t: "keys", gone }); return this.closeAndLook(); }
     return (this.unlocking ??= (async () => {
       try {
         this.keysAt = 0;
@@ -912,6 +924,36 @@ export class MyFiles {
         return open;
       } finally { this.unlocking = null; }
     })());
+  }
+  /** This browser's key was forgotten, here or in another tab: nothing more is sent with the one in memory here, whatever became of
+   *  the look after it; every file stays. Opened again once a look finds that this browser may, and looked for again until
+   *  one has said something. Whether the first look opened it. */
+  private async closeAndLook(): Promise<boolean> {
+    const { sync } = this, run = ++this.closes;
+    this.h.keys.close();
+    this.client.forget();
+    sync?.setRepo(null);
+    this.set({ state: "locked", need: undefined });
+    // (an opening begun before this doesn't open it any more; it's waited for, or the look below would be that one)
+    await Promise.allSettled([this.opening, this.unlocking]);
+    const look = async () => {
+      if (this.stopped || this.clearing || this.sync !== sync || run !== this.closes) return false;
+      const open = await this.unlock(true).catch(() => false);
+      if (!open && !this.view.need) setTimeout(() => void look(), MY_FILES.retryMs);
+      return open;
+    };
+    return look();
+  }
+  private closes = 0;
+  /** For a start or an opening that begins now: each of its steps is awaited through this, which throws Closed once My files
+   *  was closed, or this tab's part in it ended or begun anew, since. */
+  private going(): Going {
+    const { closes } = this;
+    return async (step) => {
+      await Promise.allSettled([step]);
+      if (closes !== this.closes) throw new Closed();
+      return step;
+    };
   }
   private async restart() {
     this.halt();
@@ -945,13 +987,17 @@ export class MyFiles {
   /** The account's own volume, as Cloud says. */
   own(): Promise<string | null> { return this.client.ownVolume(); }
 
-  /** The account's browsers changed: whether this one was removed, looked at now rather than at the next sync. */
+  /** The account's browsers changed, or this browser's keys: whether this one was removed, looked at now rather than at the
+   *  next sync; or has to be approved: then nothing more is sent, and every file stays. */
   async recheck(): Promise<void> {
     if (!this.sync || this.clearing || this.leaving || this.away()) return;
-    if ((await this.h.keys.need()) !== "removed" || !this.sync || this.clearing) return;
+    const need = await this.h.keys.need();
+    if ((need !== "removed" && need !== "approve") || !this.sync || this.clearing) return;
+    if (need === "approve" && !this.sync.unlocked) return;
     this.sync.setRepo(null);
-    this.set({ state: "locked", need: "removed" });
-    await this.removed();
+    this.client.forget();
+    this.set({ state: "locked", need });
+    if (need === "removed") await this.removed();
   }
 
   // ---- the end of this browser's copy
@@ -1246,17 +1292,19 @@ export class MyFiles {
     if (!sync || this.clearing || this.away()) return Promise.resolve(false);
     if (sync.unlocked) return Promise.resolve(true);
     if (Date.now() < this.keysAt) return Promise.resolve(false);
+    const going = this.going();
     return (this.opening ??= (async () => {
       let need: Need | null = null;
       try {
-        const { repo } = await this.h.keys.open(sync.vid);
+        const { repo } = await going(this.h.keys.open(sync.vid));
         if (this.sync !== sync || this.clearing || this.away()) return false;
         sync.setRepo(repo);
         this.set({ need: undefined, ...(this.view.state === "locked" ? { state: "syncing" as const } : {}) });
         return true;
       } catch (e) {
+        if (e instanceof Closed) return false;
         if (e instanceof NeedsKeys) need = e.need;
-        else if (noAccess(e)) need = await this.h.keys.need().catch(() => null);
+        else if (noAccess(e)) try { need = await going(this.h.keys.need()); } catch (x) { if (x instanceof Closed) return false; }
         else { console.warn("my files: keys", e); return false; }
       } finally { this.opening = null; }
       this.keysAt = Date.now() + MY_FILES.keysMs;
@@ -1344,7 +1392,8 @@ export class MyFiles {
     else if (m.t === "copied") this.onCopied?.(m.paths);
     else if (m.t === "look") { if (this.view.holder) this.lookNow?.(); }
     else if (m.t === "changed") { this.recount(); this.kick(0); }
-    else if (m.t === "keys") { if (!this.sync || (this.view.holder && !this.sync.unlocked)) await this.unlock(true); }
+    else if (m.t === "keys" && m.gone) await this.closeAndLook();
+    else if (m.t === "keys") { if (!this.sync || (this.view.holder && !this.sync.unlocked)) await this.unlock(true); else await this.recheck(); }
     // (stopped until the tab that deletes lets go of the lock: the start asks for it again, and has it last)
     else if (m.t === "leave") this.leaveFor(m.id);
     else if (m.t === "using?") this.post({ t: "using", id: m.id, tab: this.tab, files: this.h.open?.() ?? null });
@@ -1670,6 +1719,7 @@ export class MyFiles {
   }
   private halt() {
     this.stopped = true;
+    this.closes++;
     this.turn = null;
     // (the lock is let go of below: another tab's from then on, until this one has it again)
     this.view = { ...this.view, holder: false };

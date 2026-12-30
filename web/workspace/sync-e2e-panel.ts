@@ -28,7 +28,7 @@ import { failedTests } from "./e2e/floor-words";
 import { e2eAccountOf } from "./e2e-here";
 import type { HeldAdd } from "./e2e/device-keys";
 import { MY_FILES_REASON } from "./my-files-bind";
-import { FORKED, NO_DEVICE, SETUP_PENDING, UPDATE_NEEDED, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
+import { FORKED, KEY_LOST, NO_DEVICE, SETUP_PENDING, UPDATE_NEEDED, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
   /** the account's key chain as the server answers it (its status, and its entries when 200) */
@@ -930,6 +930,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         // (asked again every few seconds while the other device finishes: the panel follows the add when it lands)
         wasPending = loadedFor;
       }
+      else if (code === "key_lost") out.push(line(KEY_LOST));
       else if (code === "wrong_account") out.push(line(WRONG_ACCOUNT), resetBtn());
       else if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") out.push(line(FORKED), resetBtn());
       // (no reset offered: this device's keys are fine. A setup waiting here can still be started over; asking again before

@@ -40,7 +40,7 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { e2eOn, keyBox, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { TIERED } from "./manifest.ts";
 import { chainFor, chainsOn, driveFor, type MyFilesEnv } from "./my-files-on.ts";
@@ -448,7 +448,7 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (p === "/api/sync/v1/e2e/chain" && m === "GET") {
       const from = url.searchParams.get("from") ?? "0";
       if (!/^\d{1,15}$/.test(from)) return err(400, "invalid", { message: "from" });
-      return answer(await stub.e2eChain({ account: who.id, bind, from: Number(from) }), json);
+      return answer(await stub.e2eChain({ account: who.id, bind, from: Number(from) }), (v) => json({ ...v, ...keyBox(env) }));
     }
     if (p === "/api/sync/v1/e2e/chain" && m === "POST") {
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");

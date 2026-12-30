@@ -33,7 +33,7 @@
 import { adminLength, bindPurge, sessionOf, signedWith, type ShareEnv } from "../share/server.ts";
 import { parseRange } from "../share/files.ts";
 import { accountHash, fields, hmacHex, isAddress, isNat, isSha, same, LIMITS, URL_MS, SyncError, type Result } from "../sync-protocol/protocol.ts";
-import { e2eOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
+import { e2eOn, keyBox, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "./env.ts";
 import { TIERED } from "./manifest.ts";
 import { Sha256 } from "./sha256.ts";
 import type { SyncAccount } from "./account.ts";
@@ -273,7 +273,7 @@ export async function handleSync(req: Request, env: Env): Promise<Response | nul
     if (p === "/api/sync/v1/e2e/chain" && m === "GET") {
       const from = url.searchParams.get("from") ?? "0";
       if (!/^\d{1,15}$/.test(from)) return err(400, "invalid", { message: "from" });
-      return answer(await stub.e2eChain({ account: who.id, bind, from: Number(from) }), json);
+      return answer(await stub.e2eChain({ account: who.id, bind, from: Number(from) }), (v) => json({ ...v, ...keyBox(env) }));
     }
     if (p === "/api/sync/v1/e2e/chain" && m === "POST") {
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
