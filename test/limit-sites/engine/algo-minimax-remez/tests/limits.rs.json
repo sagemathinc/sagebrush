@@ -1,0 +1,17 @@
+{
+ "engine/algo-minimax-remez/tests/limits.rs :: r_can_be_above_the_largest_double :: assert!((v / 1024.0 - s).abs() <= 1e-9 * f64::MAX / 1024.0, \"{x}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/limits.rs :: r_can_be_above_the_largest_double :: assert!(s.abs() >= f64::MAX / 1024.0 * (1.0 - 1e-9), \"{x}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/limits.rs :: spacing_of_the_samples_when_there_are_few_doubles :: let gap = x.windows(2).map(|p| p[1] - p[0]).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

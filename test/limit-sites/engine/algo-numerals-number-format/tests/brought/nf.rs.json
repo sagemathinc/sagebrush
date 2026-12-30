@@ -1,0 +1,17 @@
+{
+ "engine/algo-numerals-number-format/tests/brought/nf.rs :: column_options :: _ => Notation::Range { below: num(q[1]), above: num(q[2]), max_width: q[3].parse().unwrap() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/brought/nf.rs :: run :: (o.places, o.low, o.high, o.integer_limit) = (p[0].parse().unwrap(), num(p[1]), num(p[2]), num(p[3])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/brought/nf.rs :: run :: limit: num(f[3]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "engine/algo-linkage-record-linkage/src/blocking.rs ::  :: Tokens { column: usize, max_block: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: get :: const NONE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: new :: Pass::Tokens { column, max_block } => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: new :: ea.retain(|(d, _)| size[*d as usize] <= *max_block); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: new :: eb.retain(|(d, _)| size[*d as usize] <= *max_block); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: pairs :: if matches!(p, Built::Full | Built::Exact { .. }) && *n > max_pairs as u128 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: pairs :: if n > max_pairs as u128 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/blocking.rs :: pairs :: pub fn pairs(&self, max_pairs: usize, cancel: Cancel) -> Result<Vec<(u32, u32)>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

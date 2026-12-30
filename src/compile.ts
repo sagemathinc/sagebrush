@@ -1038,6 +1038,36 @@ R.loader.load = (name: string, from?: any) => {
   if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
   return portions.length ? namespacePackage(name, portions) : null;
 };
+// What `import name` would run, for importlib.util.find_spec, which runs none of it: [its file, whether it is a package,
+// a namespace package's directories], the file null where it isn't on sys.path (a bundled or optional package); or null.
+// Its parent is imported by then.
+R.loader.locate = (name: string) => {
+  const dot = name.lastIndexOf("."), leaf = name.slice(dot + 1);
+  if (leaf === "") return null; // (its file would be the directory's own __init__.py)
+  const parent = dot < 0 ? null : R.sysModules.$m.get(name.slice(0, dot));
+  if (dot >= 0 && (parent === undefined || parent === null || parent.__path__ === undefined)) return null;
+  if (parent?.$ns) nsRefresh(parent);
+  const dirs = pathDirs(dot < 0 ? R.importModule("sys").path : parent.__path__);
+  const reg = packageRegistry();
+  for (const d of dirs) {
+    // (outside plain Python a package Sagebrush carries comes with the library's files, as R.loader.load has it)
+    if (!R.loader.plain && dot < 0 && d === libDir() && reg !== null && Object.hasOwn(reg.modules, name)) break;
+    if (absentFrom(d, leaf)) continue;
+    const init = pathJoin(d, leaf, "__init__.py"), file = pathJoin(d, leaf + ".py");
+    if (fileExists(init)) return [init, true, null];
+    if (fileExists(file)) return [file, false, null];
+  }
+  const pkg = reg !== null && Object.hasOwn(reg.modules, name) ? reg.packages[reg.modules[name]] : optional?.plan.packages.get(optional.plan.modules.get(name) ?? "");
+  if (pkg) {
+    try {
+      return [null, Object.hasOwn(pkg.files, pathJoin(pkg.root, ...name.split("."), "__init__.py")), null];
+    } catch {
+      return null; // (the browser's worker couldn't fetch the package's list of files: an import fails too)
+    }
+  }
+  const portions = nsPortions(dirs, leaf);
+  return portions?.length ? [null, true, portions] : null;
+};
 // A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
 // it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
 function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {

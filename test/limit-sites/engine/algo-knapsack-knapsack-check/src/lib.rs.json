@@ -1,0 +1,132 @@
+{
+ "engine/algo-knapsack-knapsack-check/src/lib.rs ::  :: Limit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs ::  :: pub limited: bool, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs ::  :: pub work_limit: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_halves :: let u = inst.limit(j).expect(\"bounded profit\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_row :: for (q, c) in (r..=cap).step_by(w).enumerate() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_row :: let (p, u) = (inst.profits[j] as u128, inst.limit(j).expect(\"bounded profit\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_row :: let cap = inst.capacity as usize; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_row :: let mut row = vec![0u128; cap + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_row :: let value = row[cap]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_table :: for c in 0..=cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_table :: let (n, cap) = (inst.len(), inst.capacity as usize); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_table :: let (p, w, u) = (inst.profits[i] as u128, inst.weights[i] as usize, inst.limit(i).expect(\"bounded profit\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_table :: let (p, w, u) = (inst.profits[i] as u128, inst.weights[i] as usize, inst.limit(i).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: by_table :: let mut best = vec![vec![None::<u128>; cap + 1]; n + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: certificate :: if inst.weights[j] == 0 && inst.limit(j) != Some(c.x[j]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: forced_error :: if let Some(j) = (0..inst.len()).find(|&j| inst.limit(j).is_none()) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: forced_error :: match sum.checked_add(inst.profits[j] as u128 * inst.limit(j).unwrap() as u128) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: go :: let (p, w, u) = (inst.profits[i], inst.weights[i], inst.limit(i).expect(\"bounded profit\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: judge :: (None, Refusal::Overflow) if truth.is_none() && linear_bound(inst) == u128::MAX => Ok(()), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: judge :: Some((num, den)) if c.label != Label::Limit => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: judge :: if !req.limited && (c.label == Label::Limit || (req.eps.is_none() && c.canonical != req.canonical)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: judge :: if c.work > req.work_limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: judge :: return Err(\"more work than the limit\".into()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: judge :: return Err(\"stopped at a limit, but none was set\".into()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: limit :: pub fn limit(&self, j: usize) -> Option<u64> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack-check/src/lib.rs :: linear_bound :: let u = inst.limit(j).unwrap_or(u64::MAX) as u128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

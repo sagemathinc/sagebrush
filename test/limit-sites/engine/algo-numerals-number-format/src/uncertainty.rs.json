@@ -1,0 +1,52 @@
+{
+ "engine/algo-numerals-number-format/src/uncertainty.rs ::  :: use crate::{Basis, Dec, Error, Mode, Rounding, Style, MAX_PLACES}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: assemble :: Exponent::Fixed(k) if k.unsigned_abs() as usize <= MAX_PLACES => k, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: default :: limit: 0.001, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_p_value :: if !(0.0..=1.0).contains(&p) || !(o.limit > 0.0 && o.limit <= 1.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_p_value :: if full.cmp_abs(&limit) == Ordering::Less { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_p_value :: if limit.cmp_abs(&unit) == Ordering::Less { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_p_value :: let limit = Dec::from_f64(o.limit, Basis::AsPrinted)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_p_value :: let limit = Dec::from_f64(o.limit, o.rounding.basis)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_p_value :: return Ok(format!(\"< {}\", show(&limit, limit.places() as usize)?)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/uncertainty.rs :: format_uncertainty_asymmetric :: pub limit: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

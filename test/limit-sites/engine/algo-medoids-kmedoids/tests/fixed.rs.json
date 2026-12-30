@@ -1,0 +1,522 @@
+{
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0, 2, 4, 9], labels: &[0, 2, 1, 1, 2, 3, 3, 3, 0, 3], td: 3.8, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[0, 4, 5, 9], labels: &[0, 1, 0, 0, 1, 2, 3, 3, 0, 3], td: 3.4, td_int: None, status: Stable, swaps: &[], passes: 4 }, Out { medoids: &[0, 1, 4, 5], labels: &[0, 1, 0, 0, 2, 3, 1, 0, 0, 2], td: 5.7, td_int: None, status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[1, 4, 5, 6], labels: &[3, 0, 1, 2, 1, 2, 3, 1, 3, 3], td: 14.3, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0, 2, 9], labels: &[0, 0, 1, 1, 0, 0, 1, 1, 0, 2, 2, 0], td: 10.0, td_int: Some(10), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2, 4, 5], labels: &[1, 0, 0, 0, 1, 2, 0, 0, 0, 1, 0, 0], td: 16.0, td_int: Some(16), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[2, 4, 5], labels: &[1, 0, 0, 0, 1, 2, 0, 0, 0, 1, 0, 0], td: 16.0, td_int: Some(16), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[3, 4, 5], labels: &[1, 0, 0, 0, 1, 2, 0, 2, 1, 1, 0, 0], td: 21.0, td_int: Some(21), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0, 4, 8], labels: &[0, 2, 0, 0, 1, 0, 0, 0, 2], td: 1.2114952716955358e+37, td_int: Some(12114952716955358271385924413451979958), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[5, 7, 8], labels: &[1, 1, 1, 0, 0, 0, 0, 1, 2], td: 1.2161069577139631e+37, td_int: Some(12161069577139632081198948118613773502), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[5, 7, 8], labels: &[1, 1, 1, 0, 0, 0, 0, 1, 2], td: 1.2161069577139631e+37, td_int: Some(12161069577139632081198948118613773502), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1, 2, 3], labels: &[1, 0, 1, 2, 2, 2, 1, 1, 0], td: 1.225330329750818e+37, td_int: Some(12253303297508179964226156634580634800), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0, 4, 9], labels: &[0, 1, 0, 0, 1, 2, 2, 2, 0, 2], td: 4.3, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[0, 1, 7], labels: &[0, 1, 0, 2, 1, 1, 1, 2, 0, 2], td: 5.6, td_int: None, status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[0, 1, 3], labels: &[0, 1, 0, 2, 1, 1, 1, 2, 0, 2], td: 8.0, td_int: None, status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[3, 5, 7], labels: &[2, 1, 0, 0, 1, 1, 1, 2, 2, 2], td: 16.5, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0, 7, 8], labels: &[0, 0, 1, 1, 0, 1, 2, 1, 2], td: 9e-100, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[0, 6, 7], labels: &[0, 0, 2, 2, 0, 2, 1, 2, 1], td: 9e-100, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[0, 6, 7], labels: &[0, 0, 2, 2, 0, 2, 1, 2, 1], td: 9e-100, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[0, 2, 4], labels: &[0, 0, 1, 1, 2, 1, 2, 1, 2], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0, 7], labels: &[0, 1, 0, 0, 1, 0, 0, 1, 1], td: 1.419560065002695e+37, td_int: Some(14195600650026949831773617185882085758), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[3, 6], labels: &[0, 0, 0, 0, 0, 1, 1, 1, 0], td: 1.4241717510211223e+37, td_int: Some(14241717510211223694226873112172534144), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[3, 6], labels: &[0, 0, 0, 0, 0, 1, 1, 1, 0], td: 1.4241717510211223e+37, td_int: Some(14241717510211223694226873112172534144), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1, 8], labels: &[0, 0, 0, 0, 1, 1, 1, 1, 1], td: 1.4472301811132592e+37, td_int: Some(14472301811132593092226873112172534144), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6829650905309829e+37, td_int: Some(16829650905309827931714565884602639944), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[11, 16, 17], labels: &[0, 0, 2, 0, 1, 2, 0, 0, 2, 2, 2, 0, 1, 2, 2, 2, 1, 2, 1], td: 6300.0, td_int: Some(6300), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[8, 13, 17], labels: &[0, 0, 2, 2, 0, 2, 1, 1, 0, 2, 2, 0, 1, 1, 2, 1, 2, 2, 0], td: 10766.0, td_int: Some(10766), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[8, 13, 17], labels: &[0, 0, 2, 2, 0, 2, 1, 1, 0, 2, 2, 0, 1, 1, 2, 1, 2, 2, 0], td: 10766.0, td_int: Some(10766), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1, 2, 7], labels: &[1, 0, 1, 1, 0, 1, 2, 2, 0, 1, 0, 2, 2, 2, 0, 2, 2, 1, 1], td: 25112.0, td_int: Some(25112), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[8], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 118.0, td_int: Some(118), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46361.0, td_int: Some(46361), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2, 3, 13], labels: &[1, 0, 0, 1, 2, 2, 1, 1, 2, 0, 2, 0, 1, 2, 2, 0], td: 2350.0, td_int: Some(2350), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[2, 3, 13], labels: &[1, 0, 0, 1, 2, 2, 1, 1, 2, 0, 2, 0, 1, 2, 2, 0], td: 2350.0, td_int: Some(2350), status: Stable, swaps: &[], passes: 5 }, Out { medoids: &[1, 4, 15], labels: &[1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 2, 1, 1, 1, 2], td: 6452.0, td_int: Some(6452), status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[1, 2, 10], labels: &[2, 0, 1, 2, 2, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2, 1], td: 12196.0, td_int: Some(12196), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2, 4, 7, 10], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 3], td: 2.094900871349337e-08, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2, 3, 4, 7], labels: &[0, 0, 0, 1, 2, 2, 0, 3, 2, 1, 2], td: 7.555341394045777e-05, td_int: None, status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[3, 4, 5, 7], labels: &[0, 0, 2, 0, 1, 2, 3, 3, 1, 0, 1], td: 0.00046530352877968267, td_int: None, status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[2, 3, 5, 10], labels: &[0, 0, 0, 1, 0, 2, 0, 3, 2, 1, 3], td: 0.6688237213685447, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2, 4, 7], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 1], td: 7.556588430286276e-05, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[3, 4, 7], labels: &[0, 0, 1, 0, 1, 1, 2, 2, 1, 0, 1], td: 0.0004712506470763314, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[3, 4, 7], labels: &[0, 0, 1, 0, 1, 1, 2, 2, 1, 0, 1], td: 0.0004712506470763314, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[0, 3, 10], labels: &[0, 0, 2, 1, 2, 2, 1, 0, 0, 1, 2], td: 0.752247875493028, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2, 6, 12, 13], labels: &[2, 0, 0, 2, 3, 3, 1, 1, 3, 0, 3, 0, 2, 3, 3, 0], td: 1036.0, td_int: Some(1036), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[3, 9, 13, 15], labels: &[0, 1, 3, 0, 2, 2, 0, 0, 2, 1, 2, 1, 0, 2, 2, 3], td: 2319.0, td_int: Some(2319), status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[0, 9, 10, 15], labels: &[0, 2, 3, 0, 0, 2, 0, 0, 2, 1, 2, 1, 0, 2, 2, 3], td: 4232.0, td_int: Some(4232), status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[8, 9, 10, 15], labels: &[0, 2, 3, 0, 0, 0, 3, 0, 0, 1, 2, 1, 0, 0, 0, 3], td: 8016.0, td_int: Some(8016), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2, 7, 8], labels: &[1, 1, 0, 0, 2, 0, 1, 1, 2], td: 4.8367577147452885e+38, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2, 4, 5], labels: &[1, 1, 0, 0, 1, 2, 2, 1, 0], td: 4.864427830855853e+38, td_int: None, status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[4, 5, 8], labels: &[0, 0, 2, 0, 0, 1, 1, 0, 2], td: 4.882874574929562e+38, td_int: None, status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[1, 4, 5], labels: &[1, 0, 1, 1, 1, 2, 2, 1, 0], td: 4.928991435113836e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1, 5], labels: &[0, 0, 1, 0, 1, 1, 1, 0, 0], td: 5.788920724453037e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 38.0, td_int: Some(38), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 37.9, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.648850013792238e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[3, 11, 16, 17], labels: &[1, 0, 3, 0, 2, 0, 1, 1, 3, 3, 0, 1, 2, 3, 3, 0, 2, 3, 2], td: 4714.0, td_int: Some(4714), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[5, 7, 13, 16], labels: &[0, 1, 1, 0, 2, 0, 2, 1, 2, 1, 1, 0, 2, 2, 0, 2, 3, 2, 0], td: 8181.0, td_int: Some(8181), status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[1, 5, 13, 16], labels: &[1, 0, 0, 1, 2, 1, 2, 0, 2, 2, 0, 1, 2, 2, 1, 2, 3, 2, 1], td: 8944.0, td_int: Some(8944), status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[1, 7, 15, 16], labels: &[2, 0, 1, 3, 3, 2, 1, 1, 2, 1, 2, 3, 3, 1, 0, 2, 3, 3, 3], td: 23677.0, td_int: Some(23677), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[3, 4, 6, 12], labels: &[0, 3, 2, 0, 1, 3, 0, 2, 0, 2, 1, 1, 3], td: 6.0, td_int: Some(6), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[1, 6, 8, 11], labels: &[3, 0, 0, 1, 3, 3, 1, 1, 2, 1, 2, 3, 3], td: 5.0, td_int: Some(5), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1, 6, 8, 11], labels: &[3, 0, 0, 1, 3, 3, 1, 1, 2, 1, 2, 3, 3], td: 5.0, td_int: Some(5), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[1, 4, 7, 8], labels: &[1, 0, 0, 3, 1, 0, 2, 2, 3, 2, 1, 1, 2], td: 34.0, td_int: Some(34), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[3, 6, 12], labels: &[0, 2, 1, 0, 1, 2, 0, 1, 0, 1, 1, 2, 2], td: 10.0, td_int: Some(10), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[1, 6, 11], labels: &[2, 0, 0, 1, 2, 2, 1, 1, 0, 1, 1, 2, 2], td: 7.0, td_int: Some(7), status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[6, 8, 11], labels: &[2, 1, 0, 0, 2, 2, 0, 0, 1, 0, 1, 2, 2], td: 11.0, td_int: Some(11), status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[1, 4, 8], labels: &[1, 0, 0, 2, 1, 0, 0, 1, 2, 0, 1, 1, 0], td: 52.0, td_int: Some(52), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[3], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.2881596295455073, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 35868.0, td_int: Some(35868), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[7, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 90000000.0, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[7, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 90000000.0, td_int: None, status: Stable, swaps: &[], passes: 3 }, Out { medoids: &[2, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 2.25e+201, td_int: None, status: Limit, swaps: &[], passes: 2 }, Out { medoids: &[5, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 1, 1], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: alternate: [Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: Stable, swaps: &[], passes: 1 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: Stable, swaps: &[], passes: 2 }, Out { medoids: &[8], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: clara_0: (0, Out { medoids: &[1, 6, 7], labels: &[1, 0, 2, 0, 2, 1, 1, 2, 2], td: 1.2161069577139631e+37, td_int: Some(12161069577139632133839180339742428344), status: Limit, swaps: &[], passes: 1 }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: clara_0: (1, Out { medoids: &[2, 4, 7, 9], labels: &[1, 3, 0, 0, 1, 0, 0, 2, 0, 3, 3, 0], td: 10.0, td_int: Some(10), status: Limit, swaps: &[], passes: 1 }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: clara_0: (2, Out { medoids: &[0, 3, 7], labels: &[0, 0, 2, 1, 0, 1, 1, 2, 2], td: 9e-100, td_int: None, status: Limit, swaps: &[], passes: 1 }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: clara_0: (2, Out { medoids: &[1, 3, 7, 14], labels: &[1, 0, 0, 1, 3, 3, 2, 2, 3, 0, 0, 0, 1, 3, 3, 0], td: 1479.0, td_int: Some(1479), status: Limit, swaps: &[], passes: 1 }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: clara_0: (2, Out { medoids: &[4, 5, 11], labels: &[2, 2, 0, 1, 0, 1, 2, 2, 0, 2, 0, 2, 1, 0, 1, 0, 2, 1, 1], td: 15198.0, td_int: Some(15198), status: Limit, swaps: &[], passes: 1 }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[0, 2, 6, 9], labels: &[0, 0, 1, 1, 0, 0, 2, 1, 0, 3, 3, 2], td: 8.0, td_int: Some(8), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[1, 2, 5, 8], labels: &[0, 0, 1, 1, 3, 2, 1, 1, 3, 0, 3, 0], td: 9.0, td_int: Some(9), status: SwapOptimal, swaps: &[(3, 0, 11.0), (0, 1, 10.0), (4, 8, 9.0)], passes: 2 }, Out { medoids: &[0, 2, 4, 5], labels: &[0, 0, 1, 1, 2, 3, 1, 1, 0, 2, 1, 0], td: 11.0, td_int: Some(11), status: Limit, swaps: &[(3, 0, 11.0)], passes: 1 }, Out { medoids: &[2, 3, 4, 5], labels: &[2, 0, 0, 1, 2, 3, 0, 0, 0, 2, 0, 0], td: 15.0, td_int: Some(15), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[0, 3, 4, 9], labels: &[0, 2, 0, 1, 2, 3, 3, 1, 0, 3], td: 2.8, td_int: None, status: SwapOptimal, swaps: &[(2, 3, 2.8)], passes: 2 }, Out { medoids: &[0, 3, 4, 9], labels: &[0, 2, 0, 1, 2, 3, 3, 1, 0, 3], td: 2.8, td_int: None, status: SwapOptimal, swaps: &[(1, 0, 4.3), (5, 3, 3.9), (6, 9, 2.8)], passes: 2 }, Out { medoids: &[0, 4, 5, 6], labels: &[0, 1, 0, 0, 1, 2, 3, 0, 0, 3], td: 4.3, td_int: None, status: Limit, swaps: &[(1, 0, 4.3)], passes: 1 }, Out { medoids: &[1, 4, 5, 6], labels: &[3, 0, 1, 2, 1, 2, 3, 1, 3, 3], td: 14.3, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[0, 3, 7], labels: &[0, 0, 2, 1, 0, 1, 1, 2, 2], td: 9e-100, td_int: None, status: SwapOptimal, swaps: &[(8, 3, 9e-100)], passes: 2 }, Out { medoids: &[1, 4, 7], labels: &[1, 0, 2, 2, 1, 2, 1, 2, 2], td: 6.422853395936205e-123, td_int: None, status: SwapOptimal, swaps: &[(0, 1, 4.9e-89), (2, 3, 5e-100), (3, 5, 9.881312916824931e-123), (5, 7, 6.422853395936205e-123)], passes: 2 }, Out { medoids: &[1, 2, 4], labels: &[2, 0, 1, 1, 2, 1, 2, 1, 0], td: 4.9e-89, td_int: None, status: Limit, swaps: &[(0, 1, 4.9e-89)], passes: 1 }, Out { medoids: &[0, 2, 4], labels: &[0, 0, 1, 1, 2, 1, 2, 1, 2], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[0, 4, 9], labels: &[0, 1, 0, 0, 1, 2, 2, 2, 0, 2], td: 4.3, td_int: None, status: SwapOptimal, swaps: &[(2, 0, 4.3)], passes: 1 }, Out { medoids: &[0, 4, 9], labels: &[0, 1, 0, 0, 1, 2, 2, 2, 0, 2], td: 4.3, td_int: None, status: SwapOptimal, swaps: &[(3, 0, 9.1), (5, 1, 5.6), (7, 9, 4.6), (1, 4, 4.3)], passes: 3 }, Out { medoids: &[0, 5, 7], labels: &[0, 1, 0, 2, 0, 1, 0, 2, 0, 2], td: 9.1, td_int: None, status: Limit, swaps: &[(3, 0, 9.1)], passes: 1 }, Out { medoids: &[3, 5, 7], labels: &[2, 1, 0, 0, 1, 1, 1, 2, 2, 2], td: 16.5, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[0, 6, 9], labels: &[0, 0, 1, 1, 0, 0, 1, 2, 0, 2, 2, 1], td: 9.0, td_int: Some(9), status: SwapOptimal, swaps: &[(2, 6, 9.0)], passes: 2 }, Out { medoids: &[0, 6, 9], labels: &[0, 0, 1, 1, 0, 0, 1, 2, 0, 2, 2, 1], td: 9.0, td_int: Some(9), status: SwapOptimal, swaps: &[(5, 0, 13.0), (4, 1, 12.0), (3, 2, 11.0), (1, 9, 10.0), (2, 6, 9.0)], passes: 3 }, Out { medoids: &[0, 3, 4], labels: &[0, 0, 1, 1, 2, 0, 1, 0, 0, 2, 1, 0], td: 13.0, td_int: Some(13), status: Limit, swaps: &[(5, 0, 13.0)], passes: 1 }, Out { medoids: &[3, 4, 5], labels: &[1, 0, 0, 0, 1, 2, 0, 2, 1, 1, 0, 0], td: 21.0, td_int: Some(21), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: SwapOptimal, swaps: &[(4, 0, 1.6391540733559227e+37)], passes: 1 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: SwapOptimal, swaps: &[(4, 0, 1.6391540733559227e+37)], passes: 1 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6829650905309829e+37, td_int: Some(16829650905309827931714565884602639944), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[1, 6, 11], labels: &[2, 0, 0, 1, 2, 2, 1, 1, 0, 1, 1, 2, 2], td: 7.0, td_int: Some(7), status: SwapOptimal, swaps: &[(12, 11, 9.0), (3, 1, 7.0)], passes: 3 }, Out { medoids: &[2, 3, 11], labels: &[1, 0, 0, 1, 2, 2, 0, 2, 1, 1, 0, 2, 2], td: 9.0, td_int: Some(9), status: SwapOptimal, swaps: &[(8, 0, 30.0), (1, 2, 26.0), (0, 3, 16.0), (4, 7, 15.0), (7, 11, 9.0)], passes: 2 }, Out { medoids: &[0, 1, 4], labels: &[0, 1, 1, 0, 2, 0, 1, 2, 1, 0, 2, 2, 0], td: 30.0, td_int: Some(30), status: Limit, swaps: &[(8, 0, 30.0)], passes: 1 }, Out { medoids: &[1, 4, 8], labels: &[1, 0, 0, 2, 1, 0, 0, 1, 2, 0, 1, 1, 0], td: 52.0, td_int: Some(52), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[11, 16, 17], labels: &[0, 0, 2, 0, 1, 2, 0, 0, 2, 2, 2, 0, 1, 2, 2, 2, 1, 2, 1], td: 6300.0, td_int: Some(6300), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[11, 16, 17], labels: &[0, 0, 2, 0, 1, 2, 0, 0, 2, 2, 2, 0, 1, 2, 2, 2, 1, 2, 1], td: 6300.0, td_int: Some(6300), status: SwapOptimal, swaps: &[(1, 0, 19745.0), (2, 3, 15287.0), (3, 5, 13126.0), (0, 10, 9237.0), (10, 13, 9180.0), (7, 11, 8478.0), (13, 17, 7881.0), (5, 7, 7229.0), (7, 15, 6659.0), (15, 16, 6300.0)], passes: 4 }, Out { medoids: &[0, 2, 7], labels: &[0, 2, 1, 1, 2, 1, 2, 2, 0, 1, 0, 2, 2, 0, 0, 0, 2, 0, 1], td: 19745.0, td_int: Some(19745), status: Limit, swaps: &[(1, 0, 19745.0)], passes: 1 }, Out { medoids: &[1, 2, 7], labels: &[1, 0, 1, 1, 0, 1, 2, 2, 0, 1, 0, 2, 2, 2, 0, 2, 2, 1, 1], td: 25112.0, td_int: Some(25112), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: SwapOptimal, swaps: &[(8, 0, 93.0), (0, 1, 87.0), (1, 2, 81.0), (2, 3, 69.0), (3, 6, 64.0), (6, 12, 46.0)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 93.0, td_int: Some(93), status: Limit, swaps: &[(8, 0, 93.0)], passes: 1 }, Out { medoids: &[8], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 118.0, td_int: Some(118), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: SwapOptimal, swaps: &[(12, 0, 37424.0), (0, 2, 34747.0), (2, 3, 33131.0), (3, 5, 32428.0), (5, 10, 29322.0), (10, 11, 28927.0), (11, 13, 28750.0), (13, 17, 25650.0)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 37424.0, td_int: Some(37424), status: Limit, swaps: &[(12, 0, 37424.0)], passes: 1 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46361.0, td_int: Some(46361), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2, 4, 7, 10], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 3], td: 2.094900871349337e-08, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 4, 7, 10], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 3], td: 2.094900871349337e-08, td_int: None, status: SwapOptimal, swaps: &[(5, 0, 0.5943135373631931), (3, 1, 0.32869987754027413), (1, 4, 0.07633184014298092), (0, 6, 0.04191066722053819), (6, 7, 2.094900871349337e-08)], passes: 2 }, Out { medoids: &[0, 2, 3, 10], labels: &[0, 0, 1, 2, 1, 3, 1, 0, 0, 2, 3], td: 0.5943135373631931, td_int: None, status: Limit, swaps: &[(5, 0, 0.5943135373631931)], passes: 1 }, Out { medoids: &[2, 3, 5, 10], labels: &[0, 0, 0, 1, 0, 2, 0, 3, 2, 1, 3], td: 0.6688237213685447, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2, 4, 7], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 1], td: 7.556588430286276e-05, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 4, 7], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 1], td: 7.556588430286276e-05, td_int: None, status: SwapOptimal, swaps: &[(3, 1, 0.32895233682363656), (10, 2, 0.3287880714447373), (1, 4, 0.07640738507827506), (0, 6, 0.04198621215583234), (6, 7, 7.556588430286276e-05)], passes: 2 }, Out { medoids: &[0, 1, 10], labels: &[0, 1, 2, 2, 1, 2, 1, 0, 1, 1, 2], td: 0.32895233682363656, td_int: None, status: Limit, swaps: &[(3, 1, 0.32895233682363656)], passes: 1 }, Out { medoids: &[0, 3, 10], labels: &[0, 0, 2, 1, 2, 2, 1, 0, 0, 1, 2], td: 0.752247875493028, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2, 4, 7], labels: &[1, 0, 0, 2, 1, 1, 2, 2, 1, 0, 0, 0, 1, 1, 1, 0], td: 2205.0, td_int: Some(2205), status: SwapOptimal, swaps: &[(5, 4, 2598.0), (3, 6, 2448.0), (6, 7, 2205.0)], passes: 2 }, Out { medoids: &[2, 4, 7], labels: &[1, 0, 0, 2, 1, 1, 2, 2, 1, 0, 0, 0, 1, 1, 1, 0], td: 2205.0, td_int: Some(2205), status: SwapOptimal, swaps: &[(1, 0, 4302.0), (0, 3, 3106.0), (10, 4, 2598.0), (3, 6, 2448.0), (6, 7, 2205.0)], passes: 2 }, Out { medoids: &[0, 2, 10], labels: &[0, 1, 1, 0, 0, 2, 0, 0, 2, 1, 2, 1, 0, 2, 2, 1], td: 4302.0, td_int: Some(4302), status: Limit, swaps: &[(1, 0, 4302.0)], passes: 1 }, Out { medoids: &[1, 2, 10], labels: &[2, 0, 1, 2, 2, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2, 1], td: 12196.0, td_int: Some(12196), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2, 6, 12, 13], labels: &[2, 0, 0, 2, 3, 3, 1, 1, 3, 0, 3, 0, 2, 3, 3, 0], td: 1036.0, td_int: Some(1036), status: SwapOptimal, swaps: &[(3, 0, 1764.0), (5, 4, 1367.0), (4, 8, 1237.0), (0, 12, 1178.0), (8, 13, 1036.0)], passes: 2 }, Out { medoids: &[2, 6, 12, 13], labels: &[2, 0, 0, 2, 3, 3, 1, 1, 3, 0, 3, 0, 2, 3, 3, 0], td: 1036.0, td_int: Some(1036), status: SwapOptimal, swaps: &[(9, 0, 3811.0), (10, 1, 3763.0), (0, 3, 2338.0), (15, 5, 2328.0), (5, 6, 1452.0), (1, 9, 1443.0), (3, 12, 1311.0), (8, 13, 1139.0), (9, 2, 1036.0)], passes: 3 }, Out { medoids: &[0, 8, 10, 15], labels: &[0, 2, 3, 0, 1, 1, 0, 0, 1, 3, 2, 3, 0, 1, 1, 3], td: 3811.0, td_int: Some(3811), status: Limit, swaps: &[(9, 0, 3811.0)], passes: 1 }, Out { medoids: &[8, 9, 10, 15], labels: &[0, 2, 3, 0, 0, 0, 3, 0, 0, 1, 2, 1, 0, 0, 0, 3], td: 8016.0, td_int: Some(8016), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2, 7, 8], labels: &[1, 1, 0, 0, 2, 0, 1, 1, 2], td: 4.8367577147452885e+38, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 7, 8], labels: &[1, 1, 0, 0, 2, 0, 1, 1, 2], td: 4.8367577147452885e+38, td_int: None, status: SwapOptimal, swaps: &[(1, 0, 4.892097946966417e+38), (0, 2, 4.864427830855853e+38), (5, 3, 4.864427830855853e+38), (3, 7, 4.845981086782143e+38), (4, 8, 4.8367577147452885e+38)], passes: 2 }, Out { medoids: &[0, 4, 5], labels: &[0, 1, 1, 0, 1, 2, 2, 1, 0], td: 4.892097946966417e+38, td_int: None, status: Limit, swaps: &[(1, 0, 4.892097946966417e+38)], passes: 1 }, Out { medoids: &[1, 4, 5], labels: &[1, 0, 1, 1, 1, 2, 2, 1, 0], td: 4.928991435113836e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: SwapOptimal, swaps: &[(1, 0, 5.7335804922319085e+38), (5, 2, 5.715133748158199e+38), (0, 3, 5.6874636320476346e+38), (3, 7, 5.65979351593707e+38)], passes: 2 }, Out { medoids: &[0, 5], labels: &[0, 0, 1, 0, 1, 1, 1, 0, 0], td: 5.7335804922319085e+38, td_int: None, status: Limit, swaps: &[(1, 0, 5.7335804922319085e+38)], passes: 1 }, Out { medoids: &[1, 5], labels: &[0, 0, 1, 0, 1, 1, 1, 0, 0], td: 5.788920724453037e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: SwapOptimal, swaps: &[(1, 0, 31.0), (0, 2, 27.0)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 31.0, td_int: Some(31), status: Limit, swaps: &[(1, 0, 31.0)], passes: 1 }, Out { medoids: &[1], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 38.0, td_int: Some(38), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: SwapOptimal, swaps: &[(1, 0, 17.8), (0, 2, 16.3)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 17.8, td_int: None, status: Limit, swaps: &[(1, 0, 17.8)], passes: 1 }, Out { medoids: &[1], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 37.9, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: SwapOptimal, swaps: &[(5, 0, 6.6304032697185285e+38), (0, 2, 6.55661629342369e+38)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.6304032697185285e+38, td_int: None, status: Limit, swaps: &[(5, 0, 6.6304032697185285e+38)], passes: 1 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.648850013792238e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[3, 11, 13, 16], labels: &[1, 0, 0, 0, 2, 0, 1, 1, 2, 1, 0, 1, 2, 2, 1, 2, 3, 2, 3], td: 4426.0, td_int: Some(4426), status: SwapOptimal, swaps: &[(17, 13, 4426.0)], passes: 2 }, Out { medoids: &[5, 11, 15, 17], labels: &[1, 1, 3, 0, 0, 0, 1, 1, 2, 3, 3, 1, 0, 3, 0, 2, 2, 3, 0], td: 4736.0, td_int: Some(4736), status: SwapOptimal, swaps: &[(1, 0, 18777.0), (7, 2, 17172.0), (15, 3, 12710.0), (2, 5, 11711.0), (3, 6, 9891.0), (16, 7, 9861.0), (6, 10, 7150.0), (0, 11, 6200.0), (10, 13, 5371.0), (13, 17, 5306.0), (7, 15, 4736.0)], passes: 3 }, Out { medoids: &[0, 7, 15, 16], labels: &[0, 1, 1, 3, 3, 2, 1, 1, 2, 0, 2, 3, 3, 0, 0, 2, 3, 0, 3], td: 18777.0, td_int: Some(18777), status: Limit, swaps: &[(1, 0, 18777.0)], passes: 1 }, Out { medoids: &[1, 7, 15, 16], labels: &[2, 0, 1, 3, 3, 2, 1, 1, 2, 1, 2, 3, 3, 1, 0, 2, 3, 3, 3], td: 23677.0, td_int: Some(23677), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[3, 4, 6, 12], labels: &[0, 3, 2, 0, 1, 3, 0, 2, 0, 2, 1, 1, 3], td: 6.0, td_int: Some(6), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[1, 3, 6, 11], labels: &[1, 0, 0, 1, 3, 3, 1, 2, 1, 2, 2, 3, 3], td: 3.0, td_int: Some(3), status: SwapOptimal, swaps: &[(8, 0, 15.0), (0, 3, 10.0), (4, 5, 6.0), (7, 11, 4.0), (5, 6, 3.0)], passes: 3 }, Out { medoids: &[0, 1, 4, 7], labels: &[0, 1, 1, 0, 2, 0, 3, 3, 1, 0, 2, 2, 3], td: 15.0, td_int: Some(15), status: Limit, swaps: &[(8, 0, 15.0)], passes: 1 }, Out { medoids: &[1, 4, 7, 8], labels: &[1, 0, 0, 3, 1, 0, 2, 2, 3, 2, 1, 1, 2], td: 34.0, td_int: Some(34), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[4, 5, 7], labels: &[2, 2, 2, 1, 0, 1, 1, 2, 2], td: 1.2114952716955358e+37, td_int: Some(12114952716955358236292436266032876730), status: SwapOptimal, swaps: &[(0, 3, 1.2114952716955358e+37), (3, 5, 1.2114952716955358e+37)], passes: 2 }, Out { medoids: &[0, 4, 8], labels: &[0, 2, 0, 0, 1, 0, 0, 0, 2], td: 1.2114952716955358e+37, td_int: Some(12114952716955358271385924413451979958), status: SwapOptimal, swaps: &[(2, 0, 1.2207186437323905e+37), (3, 4, 1.2114952716955358e+37), (1, 7, 1.2114952716955358e+37), (7, 8, 1.2114952716955358e+37)], passes: 2 }, Out { medoids: &[0, 1, 3], labels: &[0, 1, 0, 2, 0, 0, 0, 0, 1], td: 1.2207186437323905e+37, td_int: Some(12207186437323906101472900708290186414), status: Limit, swaps: &[(2, 0, 1.2207186437323905e+37)], passes: 1 }, Out { medoids: &[1, 2, 3], labels: &[1, 0, 1, 2, 2, 2, 1, 1, 0], td: 1.225330329750818e+37, td_int: Some(12253303297508179964226156634580634800), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: SwapOptimal, swaps: &[(3, 0, 0.8063825772931891), (0, 1, 0.463875098243), (1, 4, 0.07680309644184637)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.8063825772931891, td_int: None, status: Limit, swaps: &[(3, 0, 0.8063825772931891)], passes: 1 }, Out { medoids: &[3], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.2881596295455073, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[5, 7], labels: &[1, 1, 1, 0, 0, 0, 0, 1, 1], td: 1.4172542219934812e+37, td_int: Some(14172542219934812848056757001608206723), status: SwapOptimal, swaps: &[(0, 3, 1.4195600650026949e+37), (3, 5, 1.4172542219934812e+37)], passes: 2 }, Out { medoids: &[5, 7], labels: &[1, 1, 1, 0, 0, 0, 0, 1, 1], td: 1.4172542219934812e+37, td_int: Some(14172542219934812848056757001608206723), status: SwapOptimal, swaps: &[(1, 0, 1.4218659080119086e+37), (8, 7, 1.419560065002695e+37), (0, 3, 1.4195600650026949e+37), (3, 5, 1.4172542219934812e+37)], passes: 3 }, Out { medoids: &[0, 8], labels: &[0, 1, 0, 0, 0, 0, 0, 0, 1], td: 1.4218659080119086e+37, td_int: Some(14218659080119086762950245149027309951), status: Limit, swaps: &[(1, 0, 1.4218659080119086e+37)], passes: 1 }, Out { medoids: &[1, 8], labels: &[0, 0, 0, 0, 1, 1, 1, 1, 1], td: 1.4472301811132592e+37, td_int: Some(14472301811132593092226873112172534144), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: SwapOptimal, swaps: &[(7, 0, 15916.0), (0, 1, 14524.0), (1, 4, 12306.0), (4, 5, 9338.0)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 15916.0, td_int: Some(15916), status: Limit, swaps: &[(7, 0, 15916.0)], passes: 1 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 35868.0, td_int: Some(35868), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[7, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 90000000.0, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[1, 2], labels: &[0, 0, 1, 1, 1, 1, 0, 1, 0], td: 250000000.0, td_int: None, status: SwapOptimal, swaps: &[(5, 0, f64::INFINITY), (8, 1, f64::INFINITY), (0, 2, 250000000.0)], passes: 2 }, Out { medoids: &[0, 8], labels: &[0, 0, 0, 1, 0, 0, 1, 1, 1], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[(5, 0, f64::INFINITY)], passes: 1 }, Out { medoids: &[5, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 1, 1], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: faster_pam: [Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: SwapOptimal, swaps: &[(8, 0, f64::INFINITY), (0, 1, f64::INFINITY), (1, 3, f64::INFINITY), (3, 6, 2.25e+201), (6, 7, 1e+201)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[(8, 0, f64::INFINITY)], passes: 1 }, Out { medoids: &[8], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[0, 2, 6, 9], labels: &[0, 0, 1, 1, 0, 0, 2, 1, 0, 3, 3, 2], td: 8.0, td_int: Some(8), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[4, 5, 6, 9], labels: &[0, 3, 2, 2, 0, 1, 2, 3, 0, 3, 3, 2], td: 8.0, td_int: Some(8), status: SwapOptimal, swaps: &[(3, 9, 9.0), (2, 6, 8.0)], passes: 3 }, Out { medoids: &[2, 4, 5, 9], labels: &[1, 3, 0, 0, 1, 2, 0, 0, 0, 3, 3, 0], td: 9.0, td_int: Some(9), status: Limit, swaps: &[(3, 9, 9.0)], passes: 2 }, Out { medoids: &[2, 3, 4, 5], labels: &[2, 0, 0, 1, 2, 3, 0, 0, 0, 2, 0, 0], td: 15.0, td_int: Some(15), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[0, 3, 4, 9], labels: &[0, 2, 0, 1, 2, 3, 3, 1, 0, 3], td: 2.8, td_int: None, status: SwapOptimal, swaps: &[(2, 3, 2.8)], passes: 2 }, Out { medoids: &[0, 3, 4, 9], labels: &[0, 2, 0, 1, 2, 3, 3, 1, 0, 3], td: 2.8, td_int: None, status: SwapOptimal, swaps: &[(1, 0, 4.3), (6, 9, 3.4), (5, 3, 2.8)], passes: 4 }, Out { medoids: &[0, 4, 5, 6], labels: &[0, 1, 0, 0, 1, 2, 3, 0, 0, 3], td: 4.3, td_int: None, status: Limit, swaps: &[(1, 0, 4.3)], passes: 2 }, Out { medoids: &[1, 4, 5, 6], labels: &[3, 0, 1, 2, 1, 2, 3, 1, 3, 3], td: 14.3, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[0, 3, 7], labels: &[0, 0, 2, 1, 0, 1, 1, 2, 2], td: 9e-100, td_int: None, status: SwapOptimal, swaps: &[(8, 3, 9e-100)], passes: 2 }, Out { medoids: &[1, 4, 7], labels: &[1, 0, 2, 2, 1, 2, 1, 2, 2], td: 6.422853395936205e-123, td_int: None, status: SwapOptimal, swaps: &[(2, 7, 9e-100), (0, 1, 6.422853395936205e-123)], passes: 3 }, Out { medoids: &[0, 4, 7], labels: &[0, 0, 2, 2, 1, 2, 1, 2, 2], td: 9e-100, td_int: None, status: Limit, swaps: &[(2, 7, 9e-100)], passes: 2 }, Out { medoids: &[0, 2, 4], labels: &[0, 0, 1, 1, 2, 1, 2, 1, 2], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[0, 4, 9], labels: &[0, 1, 0, 0, 1, 2, 2, 2, 0, 2], td: 4.3, td_int: None, status: SwapOptimal, swaps: &[(2, 0, 4.3)], passes: 2 }, Out { medoids: &[0, 4, 9], labels: &[0, 1, 0, 0, 1, 2, 2, 2, 0, 2], td: 4.3, td_int: None, status: SwapOptimal, swaps: &[(3, 2, 8.9), (7, 9, 7.7), (2, 0, 5.4), (5, 4, 4.3)], passes: 5 }, Out { medoids: &[2, 5, 7], labels: &[0, 1, 0, 2, 0, 1, 1, 2, 0, 0], td: 8.9, td_int: None, status: Limit, swaps: &[(3, 2, 8.9)], passes: 2 }, Out { medoids: &[3, 5, 7], labels: &[2, 1, 0, 0, 1, 1, 1, 2, 2, 2], td: 16.5, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[0, 6, 9], labels: &[0, 0, 1, 1, 0, 0, 1, 2, 0, 2, 2, 1], td: 9.0, td_int: Some(9), status: SwapOptimal, swaps: &[(2, 6, 9.0)], passes: 2 }, Out { medoids: &[0, 6, 9], labels: &[0, 0, 1, 1, 0, 0, 1, 2, 0, 2, 2, 1], td: 9.0, td_int: Some(9), status: SwapOptimal, swaps: &[(5, 9, 11.0), (4, 0, 10.0), (3, 6, 9.0)], passes: 4 }, Out { medoids: &[3, 4, 9], labels: &[1, 2, 0, 0, 1, 0, 0, 2, 1, 2, 2, 2], td: 11.0, td_int: Some(11), status: Limit, swaps: &[(5, 9, 11.0)], passes: 2 }, Out { medoids: &[3, 4, 5], labels: &[1, 0, 0, 0, 1, 2, 0, 2, 1, 1, 0, 0], td: 21.0, td_int: Some(21), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: SwapOptimal, swaps: &[(4, 0, 1.6391540733559227e+37)], passes: 2 }, Out { medoids: &[0], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6391540733559227e+37, td_int: Some(16391540733559226110508054032021743172), status: SwapOptimal, swaps: &[(4, 0, 1.6391540733559227e+37)], passes: 2 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.6829650905309829e+37, td_int: Some(16829650905309827931714565884602639944), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[1, 6, 11], labels: &[2, 0, 0, 1, 2, 2, 1, 1, 0, 1, 1, 2, 2], td: 7.0, td_int: Some(7), status: SwapOptimal, swaps: &[(12, 11, 9.0), (3, 1, 7.0)], passes: 3 }, Out { medoids: &[1, 6, 11], labels: &[2, 0, 0, 1, 2, 2, 1, 1, 0, 1, 1, 2, 2], td: 7.0, td_int: Some(7), status: SwapOptimal, swaps: &[(8, 3, 16.0), (4, 11, 9.0), (3, 6, 7.0)], passes: 4 }, Out { medoids: &[1, 3, 4], labels: &[1, 0, 0, 1, 2, 0, 1, 2, 1, 1, 2, 2, 0], td: 16.0, td_int: Some(16), status: Limit, swaps: &[(8, 3, 16.0)], passes: 2 }, Out { medoids: &[1, 4, 8], labels: &[1, 0, 0, 2, 1, 0, 0, 1, 2, 0, 1, 1, 0], td: 52.0, td_int: Some(52), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[11, 16, 17], labels: &[0, 0, 2, 0, 1, 2, 0, 0, 2, 2, 2, 0, 1, 2, 2, 2, 1, 2, 1], td: 6300.0, td_int: Some(6300), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[7, 9, 10], labels: &[2, 0, 0, 1, 2, 1, 2, 0, 1, 1, 2, 0, 1, 2, 2, 0, 0, 2, 1], td: 8374.0, td_int: Some(8374), status: SwapOptimal, swaps: &[(1, 10, 12045.0), (2, 9, 8374.0)], passes: 3 }, Out { medoids: &[2, 7, 10], labels: &[2, 1, 0, 0, 2, 0, 2, 1, 0, 0, 2, 1, 1, 2, 2, 1, 1, 2, 0], td: 12045.0, td_int: Some(12045), status: Limit, swaps: &[(1, 10, 12045.0)], passes: 2 }, Out { medoids: &[1, 2, 7], labels: &[1, 0, 1, 1, 0, 1, 2, 2, 0, 1, 0, 2, 2, 2, 0, 2, 2, 1, 1], td: 25112.0, td_int: Some(25112), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: SwapOptimal, swaps: &[(8, 12, 46.0)], passes: 2 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46.0, td_int: Some(46), status: SwapOptimal, swaps: &[(8, 12, 46.0)], passes: 2 }, Out { medoids: &[8], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 118.0, td_int: Some(118), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: SwapOptimal, swaps: &[(12, 17, 25650.0)], passes: 2 }, Out { medoids: &[17], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 25650.0, td_int: Some(25650), status: SwapOptimal, swaps: &[(12, 17, 25650.0)], passes: 2 }, Out { medoids: &[12], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 46361.0, td_int: Some(46361), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2, 3, 13], labels: &[1, 0, 0, 1, 2, 2, 1, 1, 2, 0, 2, 0, 1, 2, 2, 0], td: 2350.0, td_int: Some(2350), status: SwapOptimal, swaps: &[(5, 13, 2350.0)], passes: 2 }, Out { medoids: &[2, 3, 13], labels: &[1, 0, 0, 1, 2, 2, 1, 1, 2, 0, 2, 0, 1, 2, 2, 0], td: 2350.0, td_int: Some(2350), status: SwapOptimal, swaps: &[(1, 3, 3106.0), (10, 13, 2350.0)], passes: 3 }, Out { medoids: &[2, 3, 10], labels: &[1, 0, 0, 1, 2, 2, 1, 1, 2, 0, 2, 0, 1, 2, 2, 0], td: 3106.0, td_int: Some(3106), status: Limit, swaps: &[(1, 3, 3106.0)], passes: 2 }, Out { medoids: &[1, 2, 10], labels: &[2, 0, 1, 2, 2, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2, 1], td: 12196.0, td_int: Some(12196), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2, 4, 7, 10], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 3], td: 2.094900871349337e-08, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 4, 7, 10], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 3], td: 2.094900871349337e-08, td_int: None, status: SwapOptimal, swaps: &[(5, 4, 0.07633182997559262), (3, 7, 2.094900871349337e-08)], passes: 3 }, Out { medoids: &[2, 3, 4, 10], labels: &[0, 0, 0, 1, 2, 2, 0, 2, 2, 1, 3], td: 0.07633182997559262, td_int: None, status: Limit, swaps: &[(5, 4, 0.07633182997559262)], passes: 2 }, Out { medoids: &[2, 3, 5, 10], labels: &[0, 0, 0, 1, 0, 2, 0, 3, 2, 1, 3], td: 0.6688237213685447, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2, 4, 7], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 1], td: 7.556588430286276e-05, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 4, 7], labels: &[0, 0, 0, 1, 1, 1, 0, 2, 1, 1, 1], td: 7.556588430286276e-05, td_int: None, status: SwapOptimal, swaps: &[(0, 4, 0.07658426217192281), (3, 7, 0.00025244584897374716), (10, 2, 7.556588430286276e-05)], passes: 4 }, Out { medoids: &[3, 4, 10], labels: &[0, 0, 2, 0, 1, 1, 1, 1, 1, 0, 2], td: 0.07658426217192281, td_int: None, status: Limit, swaps: &[(0, 4, 0.07658426217192281)], passes: 2 }, Out { medoids: &[0, 3, 10], labels: &[0, 0, 2, 1, 2, 2, 1, 0, 0, 1, 2], td: 0.752247875493028, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2, 6, 12, 13], labels: &[2, 0, 0, 2, 3, 3, 1, 1, 3, 0, 3, 0, 2, 3, 3, 0], td: 1036.0, td_int: Some(1036), status: SwapOptimal, swaps: &[(5, 13, 1168.0), (3, 12, 1036.0)], passes: 3 }, Out { medoids: &[2, 6, 12, 13], labels: &[2, 0, 0, 2, 3, 3, 1, 1, 3, 0, 3, 0, 2, 3, 3, 0], td: 1036.0, td_int: Some(1036), status: SwapOptimal, swaps: &[(9, 3, 2386.0), (10, 6, 1484.0), (15, 2, 1310.0), (8, 13, 1168.0), (3, 12, 1036.0)], passes: 6 }, Out { medoids: &[3, 8, 10, 15], labels: &[0, 2, 3, 0, 1, 1, 0, 0, 1, 3, 2, 3, 0, 1, 1, 3], td: 2386.0, td_int: Some(2386), status: Limit, swaps: &[(9, 3, 2386.0)], passes: 2 }, Out { medoids: &[8, 9, 10, 15], labels: &[0, 2, 3, 0, 0, 0, 3, 0, 0, 1, 2, 1, 0, 0, 0, 3], td: 8016.0, td_int: Some(8016), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2, 7, 8], labels: &[1, 1, 0, 0, 2, 0, 1, 1, 2], td: 4.8367577147452885e+38, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 7, 8], labels: &[1, 1, 0, 0, 2, 0, 1, 1, 2], td: 4.8367577147452885e+38, td_int: None, status: SwapOptimal, swaps: &[(5, 2, 4.864427830855853e+38), (1, 7, 4.845981086782143e+38), (4, 8, 4.8367577147452885e+38)], passes: 4 }, Out { medoids: &[1, 2, 4], labels: &[2, 0, 1, 1, 2, 1, 0, 2, 1], td: 4.864427830855853e+38, td_int: None, status: Limit, swaps: &[(5, 2, 4.864427830855853e+38)], passes: 2 }, Out { medoids: &[1, 4, 5], labels: &[1, 0, 1, 1, 1, 2, 2, 1, 0], td: 4.928991435113836e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2, 7], labels: &[1, 1, 0, 0, 0, 0, 1, 1, 0], td: 5.65979351593707e+38, td_int: None, status: SwapOptimal, swaps: &[(5, 8, 5.6966870040844894e+38), (1, 2, 5.67824026001078e+38), (8, 7, 5.65979351593707e+38)], passes: 4 }, Out { medoids: &[1, 8], labels: &[1, 0, 1, 1, 1, 0, 1, 0, 1], td: 5.6966870040844894e+38, td_int: None, status: Limit, swaps: &[(5, 8, 5.6966870040844894e+38)], passes: 2 }, Out { medoids: &[1, 5], labels: &[0, 0, 1, 0, 1, 1, 1, 0, 0], td: 5.788920724453037e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: SwapOptimal, swaps: &[(1, 2, 27.0)], passes: 2 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 27.0, td_int: Some(27), status: SwapOptimal, swaps: &[(1, 2, 27.0)], passes: 2 }, Out { medoids: &[1], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 38.0, td_int: Some(38), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: SwapOptimal, swaps: &[(1, 2, 16.3)], passes: 2 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 16.3, td_int: None, status: SwapOptimal, swaps: &[(1, 2, 16.3)], passes: 2 }, Out { medoids: &[1], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 37.9, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: SwapOptimal, swaps: &[(5, 2, 6.55661629342369e+38)], passes: 2 }, Out { medoids: &[2], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.55661629342369e+38, td_int: None, status: SwapOptimal, swaps: &[(5, 2, 6.55661629342369e+38)], passes: 2 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 6.648850013792238e+38, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[3, 11, 13, 16], labels: &[1, 0, 0, 0, 2, 0, 1, 1, 2, 1, 0, 1, 2, 2, 1, 2, 3, 2, 3], td: 4426.0, td_int: Some(4426), status: SwapOptimal, swaps: &[(17, 13, 4426.0)], passes: 2 }, Out { medoids: &[5, 11, 15, 17], labels: &[1, 1, 3, 0, 0, 0, 1, 1, 2, 3, 3, 1, 0, 3, 0, 2, 2, 3, 0], td: 4736.0, td_int: Some(4736), status: SwapOptimal, swaps: &[(1, 10, 11635.0), (16, 9, 6761.0), (7, 11, 5585.0), (10, 17, 5203.0), (9, 5, 4736.0)], passes: 6 }, Out { medoids: &[7, 10, 15, 16], labels: &[1, 0, 0, 3, 1, 2, 1, 0, 2, 0, 1, 3, 3, 1, 1, 2, 3, 1, 3], td: 11635.0, td_int: Some(11635), status: Limit, swaps: &[(1, 10, 11635.0)], passes: 2 }, Out { medoids: &[1, 7, 15, 16], labels: &[2, 0, 1, 3, 3, 2, 1, 1, 2, 1, 2, 3, 3, 1, 0, 2, 3, 3, 3], td: 23677.0, td_int: Some(23677), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[3, 4, 6, 12], labels: &[0, 3, 2, 0, 1, 3, 0, 2, 0, 2, 1, 1, 3], td: 6.0, td_int: Some(6), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[1, 3, 6, 11], labels: &[1, 0, 0, 1, 3, 3, 1, 2, 1, 2, 2, 3, 3], td: 3.0, td_int: Some(3), status: SwapOptimal, swaps: &[(8, 3, 10.0), (4, 5, 6.0), (7, 11, 4.0), (5, 6, 3.0)], passes: 5 }, Out { medoids: &[1, 3, 4, 7], labels: &[1, 0, 0, 1, 2, 0, 1, 3, 1, 1, 2, 2, 3], td: 10.0, td_int: Some(10), status: Limit, swaps: &[(8, 3, 10.0)], passes: 2 }, Out { medoids: &[1, 4, 7, 8], labels: &[1, 0, 0, 3, 1, 0, 2, 2, 3, 2, 1, 1, 2], td: 34.0, td_int: Some(34), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[4, 5, 7], labels: &[2, 2, 2, 1, 0, 1, 1, 2, 2], td: 1.2114952716955358e+37, td_int: Some(12114952716955358236292436266032876730), status: SwapOptimal, swaps: &[(0, 5, 1.2114952716955358e+37)], passes: 2 }, Out { medoids: &[4, 5, 7], labels: &[2, 2, 2, 1, 0, 1, 1, 2, 2], td: 1.2114952716955358e+37, td_int: Some(12114952716955358236292436266032876730), status: SwapOptimal, swaps: &[(2, 7, 1.2161069577139631e+37), (1, 4, 1.2114952716955358e+37), (3, 5, 1.2114952716955358e+37)], passes: 4 }, Out { medoids: &[1, 3, 7], labels: &[1, 0, 2, 1, 2, 1, 2, 2, 2], td: 1.2161069577139631e+37, td_int: Some(12161069577139632160209296450306755765), status: Limit, swaps: &[(2, 7, 1.2161069577139631e+37)], passes: 2 }, Out { medoids: &[1, 2, 3], labels: &[1, 0, 1, 2, 2, 2, 1, 1, 0], td: 1.225330329750818e+37, td_int: Some(12253303297508179964226156634580634800), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: SwapOptimal, swaps: &[(3, 4, 0.07680309644184637)], passes: 2 }, Out { medoids: &[4], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 0.07680309644184637, td_int: None, status: SwapOptimal, swaps: &[(3, 4, 0.07680309644184637)], passes: 2 }, Out { medoids: &[3], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1.2881596295455073, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[5, 7], labels: &[1, 1, 1, 0, 0, 0, 0, 1, 1], td: 1.4172542219934812e+37, td_int: Some(14172542219934812848056757001608206723), status: SwapOptimal, swaps: &[(0, 5, 1.4172542219934812e+37)], passes: 2 }, Out { medoids: &[5, 7], labels: &[1, 1, 1, 0, 0, 0, 0, 1, 1], td: 1.4172542219934812e+37, td_int: Some(14172542219934812848056757001608206723), status: SwapOptimal, swaps: &[(1, 0, 1.4218659080119086e+37), (8, 7, 1.419560065002695e+37), (0, 5, 1.4172542219934812e+37)], passes: 4 }, Out { medoids: &[0, 8], labels: &[0, 1, 0, 0, 0, 0, 0, 0, 1], td: 1.4218659080119086e+37, td_int: Some(14218659080119086762950245149027309951), status: Limit, swaps: &[(1, 0, 1.4218659080119086e+37)], passes: 2 }, Out { medoids: &[1, 8], labels: &[0, 0, 0, 0, 1, 1, 1, 1, 1], td: 1.4472301811132592e+37, td_int: Some(14472301811132593092226873112172534144), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: SwapOptimal, swaps: &[(7, 5, 9338.0)], passes: 2 }, Out { medoids: &[5], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 9338.0, td_int: Some(9338), status: SwapOptimal, swaps: &[(7, 5, 9338.0)], passes: 2 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], td: 35868.0, td_int: Some(35868), status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[7, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 90000000.0, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[7, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 90000000.0, td_int: None, status: SwapOptimal, swaps: &[(5, 7, 90000000.0)], passes: 2 }, Out { medoids: &[7, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 0, 1], td: 90000000.0, td_int: None, status: SwapOptimal, swaps: &[(5, 7, 90000000.0)], passes: 2 }, Out { medoids: &[5, 8], labels: &[0, 1, 0, 0, 0, 0, 1, 1, 1], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs ::  :: pam: [Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: SwapOptimal, swaps: &[], passes: 1 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: SwapOptimal, swaps: &[(8, 7, 1e+201)], passes: 2 }, Out { medoids: &[7], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: 1e+201, td_int: None, status: SwapOptimal, swaps: &[(8, 7, 1e+201)], passes: 2 }, Out { medoids: &[8], labels: &[0, 0, 0, 0, 0, 0, 0, 0, 0], td: f64::INFINITY, td_int: None, status: Limit, swaps: &[], passes: 1 }], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: all :: all(\"exact\", 15, |c| p.exact(1, u64::MAX, c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: alternation :: for (q, (s, max)) in starts(r).into_iter().enumerate() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: alternation :: same(&p.alternate(s, max, &mut never()).unwrap(), &r.alternate[q], &format!(\"alternate {q}, {what}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: fewer_swaps_listed :: assert!(a.swapped == max || (max > 3 && a.swapped > 3)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: fewer_swaps_listed :: for (mut a, b) in [(full.faster_pam(start, max, &mut never()).unwrap(), short.faster_pam(start, max, &mut never()).unwrap()), (full.fast_pam1(start, max, &mut never()).unwrap(), short.fast_pam1(start, max, &mut never()).unwrap())] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: fewer_swaps_listed :: for max in [0, 2, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: optimum :: assert_eq!(p.exact(r.k, r.exact.passes - 1, &mut never()), Err(Error::NodeLimit), \"{what}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: optimum :: same(&p.exact(r.k, u64::MAX, &mut never()).unwrap(), &r.exact, what); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: samples :: for (max, want) in [(99, &r.clara), (0, &r.clara_0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: samples :: let (number, c) = p.clara(r.k, &samples, max, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: for (q, (s, max)) in starts(r).into_iter().enumerate() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.alternate(s, u64::MAX, &mut never()).unwrap(), &r.alternate[1], what); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.fast_pam1(s, max, &mut never()).unwrap(), &r.pam[q], &format!(\"fast_pam1 {q}, {what}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.fast_pam1(s, u64::MAX, &mut never()).unwrap(), &r.pam[1], what); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.faster_pam(s, max, &mut never()).unwrap(), &r.faster_pam[q], &format!(\"faster_pam {q}, {what}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.faster_pam(s, u64::MAX, &mut never()).unwrap(), &r.faster_pam[1], what); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.pam(s, max, &mut never()).unwrap(), &r.pam[q], &format!(\"pam {q}, {what}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: swaps :: same(&p.pam(s, u64::MAX, &mut never()).unwrap(), &r.pam[1], what); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/fixed.rs :: the_rest_of_the_surface :: (Error::NodeLimit, \"NodeLimit\"), (Error::OutOfMemory, \"OutOfMemory\"), (Error::Cancelled, \"Cancelled\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

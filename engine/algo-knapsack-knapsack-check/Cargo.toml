@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-knapsack-knapsack-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of knapsack results: feasibility, linear bound, and three other exact methods"
+
+[lib]
+name = "knapsack_check"
+
+# the library uses the standard library only; the tests run the pack
+
+[dev-dependencies]
+knapsack = { path = "../algo-knapsack-knapsack", package = "sagebrush-algos-knapsack-knapsack" }
+
+[lints]
+workspace = true

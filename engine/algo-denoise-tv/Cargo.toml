@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-denoise-tv"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Total-variation denoising: exact in one dimension and on grids, isotropic in the plane with a bound for its error"
+
+[lib]
+name = "tv"
+
+[lints]
+workspace = true

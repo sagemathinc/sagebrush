@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-tours-tsp-local"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Travelling salesman heuristics: constructions, 2-opt, Or-opt, Lin-Kernighan moves, seeded kicks"
+
+[lib]
+name = "tsp_local"
+
+[lints]
+workspace = true

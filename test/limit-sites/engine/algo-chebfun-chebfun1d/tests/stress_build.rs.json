@@ -1,0 +1,42 @@
+{
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: (\"+-max\", Box::new(|x| if x > 0.1 { f64::MAX } else { -f64::MAX })), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: (\"huge noise\", Box::new(|x| hash(x) * f64::MAX)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: (\"max\", Box::new(|_| f64::MAX)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: for (a, b) in [(-1.0, 1.0), (0.0, 1e-250), (-f64::MAX, f64::MAX), (1e6, 1e6 + 1e-3), (-1e-9, 1e9)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: let (max_len, most, all) = if full { (1025, 60, 1000) } else { (257, 12, 50) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: let o = Options { split, max_len, max_pieces: most, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: hostile_callbacks :: let o = Options { split, max_pieces: all, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/stress_build.rs :: whole_range_of_doubles :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

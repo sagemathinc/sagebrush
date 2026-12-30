@@ -1,0 +1,32 @@
+{
+ "engine/algo-denoise-tv/src/path.rs :: long_products :: assert_eq!(Ratio(1 << 64, 3).compare(Ratio(u64::MAX as u128, 2)), Ordering::Less); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/path.rs :: long_products :: assert_eq!(Ratio::cross((1 << 127) - 3, u64::MAX), (170141183460469231722463931679029329917, 3)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/path.rs :: long_products :: assert_eq!(Ratio::cross(u64::MAX as u128, u64::MAX), (u64::MAX as u128 - 1, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/path.rs :: path :: admit(n as u128, path_words(n as u64), max_words)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/path.rs :: path :: pub fn path(y: &[f64], step: Step, max_words: usize, cancel: Cancel) -> Result<Path, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/path.rs :: penalty :: self.joins.get(i).map(|j| quotient(i128::try_from(j.num).unwrap_or(i128::MAX), j.den, self.exponent)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

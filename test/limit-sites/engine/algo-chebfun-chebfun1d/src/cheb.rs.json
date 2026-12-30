@@ -1,0 +1,67 @@
+{
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs ::  :: use crate::{poll, Cancel, Error, MAX_COEFFS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: antiderivative :: pieces.push(Piece { a: p.a, b: p.b, c: finite(c)?, tol: p.tol, err: err.min(f64::MAX) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: compose :: let max_pieces = opts.max_pieces.max(e.len() + 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: compose :: let opts = Options { breakpoints: e, max_pieces, ..opts.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: extremal_points :: let best = |sign: f64| (0..=n).max_by(|&i, &j| (sign * v[i]).total_cmp(&(sign * v[j]))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: from_coeffs :: if c.len() > MAX_COEFFS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: map :: Ok(Piece { a: p.a, b: p.b, c: finite(c)?, tol: p.tol, err: (p.err * grow).min(f64::MAX) }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: mul :: let err = (ep * abs_sum(&q) + eq * abs_sum(&p)).min(f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: norm1 :: let max_pieces = e.len() + 10_000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: norm1 :: let opts = Options { eps: 2f64.powi(-48), breakpoints: e, split: true, max_pieces, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: product :: if deg >= MAX_COEFFS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: sum :: pieces.push(Piece { a, b, c: finite(c)?, tol, err: (ep + eq).min(f64::MAX) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/cheb.rs :: sum :: trim(&mut c, f64::EPSILON * (abs_sum(&p) + abs_sum(&q)).min(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

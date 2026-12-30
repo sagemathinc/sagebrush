@@ -1,0 +1,12 @@
+{
+ "engine/algo-tours-tsp-local/src/construct.rs :: insert_by_city :: if new.map_or(limit.map_or(true, |l| x <= l), |n| x <= n.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/construct.rs :: insert_by_city :: let limit = b.map(|b| b.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

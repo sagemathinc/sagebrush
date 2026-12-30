@@ -1,0 +1,72 @@
+{
+ "engine/algos-choosek/src/choose_k.rs :: code :: max_iter: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: kmeans :: let found = choose_k::lloyd(x, &choose_k::starts_from_uniforms(x.rows(), &u)?, self.max_iter, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: nan :: let [n, p, _, a, b, c, d, sets, box_, _, starts, max_iter, called] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: nan :: let [n, p, k, a, b, c, d, whole, _, starts, max_iter, called] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: nan :: let all = choose_k::calibrate(&x, &ks, &resamples, limits, sets as usize, scheme(box_), &mut cluster, &mut draw, &stop).map_err(|e| who.code(e))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: nan :: let limits = (Frac::new(a as u32, b as u32), Frac::new(c as u32, d as u32)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: nan :: let who = Clusterer::new(called, starts, max_iter); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: nan :: let who = Clusterer::new(called, starts, max_iter); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: new :: Clusterer { called: called != 0.0, starts: starts as usize, max_iter: max_iter as usize, unfinished: Cell::new(0), failed: Cell::new(STOPPED) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: new :: fn new(called: f64, starts: f64, max_iter: f64) -> Clusterer { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: table :: Status::MaxAtEnd => 2.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: table :: let [n, p, k, b, box_, starts, max_iter, called] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: table :: let rules = [Rule::Tibshirani, Rule::GlobalMax, Rule::FirstMax, Rule::GlobalSe, Rule::FirstSe]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-choosek/src/choose_k.rs :: table :: let who = Clusterer::new(called, starts, max_iter); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

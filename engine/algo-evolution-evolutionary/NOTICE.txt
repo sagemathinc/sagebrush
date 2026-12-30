@@ -1,0 +1,2 @@
+The eigenvalues of a symmetric matrix (`src/eig.rs`) are adapted from `dsytd2.f` and `dsteqr.f` of LAPACK 3.3.1 (BSD 3-Clause);
+the random numbers (`src/rng.rs`) from `xoshiro256plusplus.c` and `splitmix64.c` by D. Blackman and S. Vigna (public domain).
