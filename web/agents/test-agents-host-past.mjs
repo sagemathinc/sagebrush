@@ -260,6 +260,15 @@ try {
   const keys = [];
   for (const k of [0, 1]) { await openHit("walrus", k); await until(`!!window.__sbFind.state().current && window.__sbFind.state().query === "walrus"`, 8000); await sleep(300); keys.push((await find()).current.key); }
   ok("HP-two-tools", [...keys].sort().join() === "c1000_0,c1000_1", "two tool calls of a turn with the same words: each result opens its own", keys);
+  // ---- far back in a chat, a result found in what this browser keeps of it (its host hasn't answered yet)
+  let answer; const slow = new Promise((r) => (answer = r)); at["chat.search"] = (p) => (p.conversation ? undefined : slow);
+  // (till the live chat has come that far, behind what's shown)
+  await key("F", "KeyF", 70, 2 | 8);
+  for (let i = 0; i < 100; i++) if (await ev(`(() => { const i = document.querySelector(".sb-cs input[type=search]"); i.value = "numbat"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return document.querySelectorAll(".sb-cs-hit").length > 1; })()`)) break; else await sleep(200);
+  const from = await past();
+  await openHit("numbat", 1, "Answer 1300: a numbat");
+  ok("HP-kept-hit", from?.shown && (await seen(`window.__sbFind.state().query === "numbat" && window.__sbFind.state().current?.entry === "t1300"`, 5000)), "far back in a chat, a result that this browser had itself is gone to", { from, now: await find(), past: await past() });
+  answer(); delete at["chat.search"];
   const parts = [];
   // (each by its own words: what this browser keeps and what the host finds come in another order)
   for (const words of ["Answer 1300: a numbat", "another numbat"]) { await openHit("numbat", 1, words); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && document.querySelector(".sb-find-count").textContent === "${parts.length + 1} of 2"`, 8000).catch(notYet); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }

@@ -70,7 +70,8 @@ async function openHit(hit: OpenHit, closeSearch: () => void) {
   const mine = ++pressed, there = async () => (h.source === "browser" ? state.threads.some((x) => x.id === h.chat) : !!(await hostAgents?.isOn(h.source, h.chat)));
   const lost = () => toast(h.source === "browser" ? "That chat isn't in this browser any more." : "That chat isn't on that host any more.", 4000), was = state.current;
   if (!(await there())) { lost(); return; }
-  const at = h.source !== "browser" && h.seq !== undefined ? await hostAgents!.past.open(h.chat, h.seq, h.field === "title" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
+  // (0: found in what this browser keeps of the chat; its name is no place in it)
+  const at = h.source !== "browser" && (h.seq !== undefined || h.field !== "title") ? await hostAgents!.past.open(h.chat, h.seq ?? 0, h.field === "title" ? undefined : { entry: h.entry, field: h.field, key: h.key ?? "" }) : null;
   // (nor once the person has gone to another chat meanwhile)
   if (mine !== pressed || state.current !== was) return;
   if (!(await there())) { lost(); return; }
