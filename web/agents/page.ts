@@ -68,6 +68,7 @@ import "../tauri-ipc";
 import { agentKnown, agentTried, agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
 import { $, setText, toast, toastKept } from "./page/dom";
 import { mdWanted, mountMd } from "./page/md-composer";
+import { mountQuote } from "./quote";
 import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
@@ -359,6 +360,11 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+if (uiNext()) mountQuote((md) => {
+  addLine(draftOf || current().id, `${md}\n\n`);
+  const end = editor.value.length;
+  if (editor.focusAt) editor.focusAt(end); else editor.focus();
+});
 if (uiNext()) keepEnd();
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
 //  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
@@ -703,7 +709,8 @@ mountLayout();
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
 //  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
-if (!document.activeElement || document.activeElement === document.body) editor.focus();
+// (not from words being selected already: the selection would be gone)
+if ((!document.activeElement || document.activeElement === document.body) && getSelection()?.isCollapsed !== false) editor.focus();
 // (on a slow line this browser's agents come late: half a minute at most, for what's sent meanwhile waits too)
 void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise((r) => setTimeout(r, 30_000))]), known]) : offered, () => { renderHeader(); renderComposer(); }, tried);
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
