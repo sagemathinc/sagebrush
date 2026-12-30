@@ -275,6 +275,7 @@ export function chatId(had: (id: string) => boolean): string { for (;;) { const 
 export class Chats {
   private logs = new Map<string, ConversationLog>();
   private seen = new Map<string, Set<string>>();
+  private adopted = new Set<string>();
   private running = new Map<string, Turn>();
   /** what writes an event into each one's running turn */
   private telling = new Map<string, (event: Record<string, unknown>) => boolean>();
@@ -1097,6 +1098,13 @@ export class Chats {
     if (this.uncertain.has(`${chat}/${id}`)) return "unsure";
     return this.seen.get(chat)!.has(id) ? "had" : this.fell.get(chat)!.get(id) ?? null;
   }
+  /** The messages there that no turn has had for certain yet: they wait, or are on their way into the turn that runs, or
+   *  their turn couldn't begin and can be tried again. */
+  waitingIds(chat: string): string[] { return [...(this.ungiven.get(chat)?.msgs ?? []), ...this.untold(chat), ...(this.queued.get(chat) ?? [])].map((m) => m.id); }
+  /** Whether a message ever came to a conversation that's open here, or is known to it: one taken back before it came. */
+  knows(chat: string, id: string): boolean { return !!this.seen.get(chat)?.has(id) || !!this.fell.get(chat)?.has(id) || this.withdrawn.has(`${chat}\0${id}`); }
+  /** Whether its log was moved here whole and not read through since (adopt): what messages it has isn't known then. */
+  unread(chat: string): boolean { return this.adopted.has(chat); }
   /** The group that a message which hasn't been read yet is kept for here; undefined: none, or it isn't known. */
   groupOf(chat: string, id: string): string | undefined {
     return [...(this.queued.get(chat) ?? []), ...this.untold(chat), ...(this.its.get(chat) ?? []), ...(this.ungiven.get(chat)?.msgs ?? [])].find((m) => m.id === id)?.group;
@@ -1205,7 +1213,7 @@ export class Chats {
     renameSync(from, to);
     // (its log is whole and over: nothing in it runs, waits or asks, so it's opened as a new one's, not read through: a long
     //  one would hold up everything else)
-    try { this.open(new ConversationLog(to), true, asked); }
+    try { this.open(new ConversationLog(to), true, asked); this.adopted.add(meta.id); }
     catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
     this.o.onNamed?.(meta.id);
     this.o.onList?.();
@@ -2611,7 +2619,7 @@ export class Chats {
     this.o.onRemoving?.(chat, had);
     renameSync(l.dir, join(aside, `${chat}-${Date.now()}`));
     this.logs.delete(chat);
-    this.seen.delete(chat);
+    this.seen.delete(chat); this.adopted.delete(chat);
     this.fell.delete(chat);
     this.arriving.delete(chat);
     this.begun.delete(chat);
