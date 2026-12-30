@@ -43,11 +43,12 @@ import { addTab, type OpenInto, placeFor, type TabArt, type TabHow, pinTab, thre
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { boardFrame, mergeBoards } from "./place-board";
+import { keepNotes } from "../../page/notes-kept";
 import { drawTooLarge, mountPlaceTexFrame, mountShownFile, placeAddress, placeDownload, placeHead, tooLargeOver } from "./place-views";
 import { mountSpaceView, spaceFilesOf } from "./space-view";
 import { spaceOffered } from "../../workspace/space-gate";
 import { saveBlob } from "../../workspace/place-download";
-import { anyLeft, bound, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
+import { anyLeft, bound, NOTE_OF, cameFrom, fileUnkept, flush, follow, forgetTyped, inFile, isKept, keepFile, keepInTab, keepNow, leave, leftFor, leftUnder, mayBeLeft, moveLeft, onUnkept, ownNow, settling, signedOutOf, tabText, takeLeft, typedOn } from "./kept-files";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, FILE_KEPT_PREFIX, UNSAVED_PREFIX } from "../../workspace/hostlink/sign-out";
 // (?cloud=: the word as data (the license fence, scripts/check-no-server-imports.mjs))
@@ -826,6 +827,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (loc.others?.()) notOurs.add(key);
     const st = doc.state(), v = doc.unsaved() || st.kind === "conflict" || st.kind === "failed" ? keptNow() : null;
     put(v);
+    noteIn();
     // (saved, or given up for the file's: no text of a host's is left)
     if (!v && restored && st.kind === "clean") ownNow(key);
     guardLeave();
@@ -868,7 +870,12 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ file: loc.id + "\u0000" + path, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
+  // (what is typed in an open note of it, no edit of the file till the note is left: kept beside the file's text, under the
+  //  file's name, so that it goes with it as it is moved; let go once the edit it became is kept, or saved)
+  const notes = isBoard ? keepNotes(loc.id, NOTE_OF(path)) : null;
+  let noteDone = false;
+  const noteIn = () => { if (noteDone && !gone && (!doc.unsaved() || isKept(key))) { noteDone = false; notes?.keep(null); } };
+  const bd = isBoard ? boardFrame({ typing: (t) => { noteDone = t === null; if (t === null) noteIn(); else notes!.keep(t, name); }, file: loc.id + "\u0000" + path, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
   // (which of this browser's files it is: what is typed goes by that)
   let fid: string | undefined;
   const here = loc.kind === "browser", known = here ? workspace?.stat(path).then((e) => { fid = e?.fid ?? undefined; }, () => {}) : undefined;
@@ -970,8 +977,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
   const wayOf = () => loc.onChange(() => { if (!gone && !closing) paintState(); });
   let offWay = wayOf();
+  notes?.left((t) => bd!.typed(t), (why) => toast(why, 8000));
   let held: Promise<boolean> | null = null; // (its file is being renamed or moved)
-  const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  const letGo = () => { gone = true; notes?.end(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
   function show(focus = true, tried = false) {
