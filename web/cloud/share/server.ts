@@ -63,6 +63,7 @@ import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
+import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
@@ -1056,12 +1057,15 @@ async function endAllSessions(env: ShareEnv, account: string, reason: "everywher
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
   ];
-  const rs = await db.batch(reading ? [...all, reading] : all).catch((e) => {
-    // (a site whose migrations aren't that far has no such grants: the sessions end all the same)
-    if (reading && /no such (table|column)/i.test(String((e as Error)?.message))) return db.batch(all);
+  // (what a disabled account pays for ends in the same transaction: billing/block.ts)
+  const pays = disable ? shutOut(db, account, t) : [], read = reading ? [...all, reading] : all;
+  // (a site whose migrations aren't that far has no such grants, or no payments: the sessions end all the same)
+  const older = (then: () => Promise<unknown[]>) => (e: unknown) => {
+    if (/no such (table|column)/i.test(String((e as Error)?.message))) return then();
     throw e;
-  });
-  if (rs[4]) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
+  };
+  const rs = await db.batch([...read, ...pays]).catch(older(() => db.batch(read).catch(older(() => db.batch(all)))));
+  if (reading && rs.length > 4) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
@@ -1842,6 +1846,16 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
         ]
       : []),
     ...grantsPurge(db, account, h, t),
+    // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
+    // and the card that had a trial stays known, by hash.  Migration 0027 is required before this server is deployed)
+    ...(admin
+      ? [
+          db.prepare("INSERT INTO billing_ends (id, created_at) SELECT customer_id, ?2 FROM billing_accounts WHERE account_id = ?1 ON CONFLICT DO NOTHING").bind(account, t),
+          db.prepare("DELETE FROM billing_accounts WHERE account_id = ?1").bind(account),
+          db.prepare("DELETE FROM billing_checkouts WHERE account_id = ?1").bind(account),
+          db.prepare("UPDATE billing_trial_cards SET account_id = ?2, subscription_id = NULL, closed_at = ?3 WHERE account_id = ?1").bind(account, h, t),
+        ]
+      : []),
     // (the admin page's log keeps its visits, as it keeps the accounts an admin looked at: by hash)
     ...(admin ? [db.prepare("UPDATE admin_views SET admin_id = ?2 WHERE admin_id = ?1").bind(account, h)] : []),
     // (its identities' addresses, once the class lists above have been cleared of them; the identities themselves go last,
