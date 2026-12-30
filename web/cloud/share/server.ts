@@ -6,8 +6,11 @@
 //   GET  /auth/callback                WorkOS sends the user back here
 //   POST /auth/logout
 //   POST /auth/dev                     dev only: a session for a test account
-//   GET  /api/share/me                 who you are, your usage and limits
+//   GET  /api/share/me                 who you are, your usage and limits, and private_link: whether you may make a
+//                                      private link now, "yes", "no" or "unknown" (couldn't be read)
 //   GET  /api/share/mine               your collections
+//   GET  /api/share/mine/<id>[?at=]    one of them, its list, also when others don't get it (own-file.ts)
+//   GET  /api/share/mine/<id>/<version>/<sha256>   303 to a file of it at the files host, for 5 minutes
 //   POST /api/share/first-upload       {title, license, files, attempt} -> {collection, version}: a
 //                                      new share, created with its first version (its own path: a
 //                                      server from before it answers 404 and creates nothing)
@@ -16,8 +19,13 @@
 //   POST /api/share/check              {blobs: [{sha256, size}]} -> {missing}
 //   PUT  /api/share/blob/<sha256>      the bytes (R2 checks the hash)
 //   POST /api/share/collections/<id>/versions   {title, license, files} -> {version}
+//                                      (both also take kind: "private", a link whose files and title were sealed in the
+//                                      page: {kind, files} and nothing else.  Only for a paid account: 403
+//                                      plan_required; 503 plan_unknown.  A link keeps its kind: 409 other_kind)
 //   GET  /api/share/collections/<id>/versions   yours: its versions, oldest first -> {versions: [{hash, created, size, title}]}
 //   GET  /api/share/c/<id>[?at=hash]   a collection's (latest) manifest
+//   GET  /api/share/held               -> {held: true|false, links_close: true}: whether any share is held back from its readers (503: not
+//                                      known), and that private links close for others some time after their owner's plan (shown.ts)
 //   DELETE /api/share/collections/<id> delete a collection and its files
 //   POST /api/share/delete-everything  {confirm: "delete"}: all of yours
 //   POST /api/share/delete-account     {confirm: "delete my account", account}: the account itself and all it has here,
@@ -65,6 +73,9 @@ import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "..
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { shutOut } from "../billing/block.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { ownFileUrl, OWN_MAY } from "./own-file.ts";
+import { FIRST_STATE, HELD, latestShown, LINK_OPEN, linkSites, NOT_TAKEN, shownBinds, versionAt } from "./shown.ts";
+import { domainsValue, freshAfter, LINKS_GO_ON_S, PAID, paidEnded, paidNow, sitesOf } from "./paid.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
@@ -103,6 +114,8 @@ export interface ShareEnv {
   SESSION_KEY?: string;
   /** where shared files are served, the FILES_ORIGIN binding from web/content-domains.mts */
   FILES_ORIGIN?: string;
+  /** signs the addresses of synced files, and of an owner's own shared files (own-file.ts) */
+  SYNC_URL_KEY?: string;
   /** dev deployments only: "1" enables /auth/dev and default limits */
   SHARE_DEV?: string;
   DEV_AUTH_TOKEN?: string;
@@ -121,6 +134,12 @@ export interface ShareEnv {
   /** with AUTH_PROVIDER "workos": the admins who may make and revoke grants, comma-separated account ids (grants.ts
    * adminSet: parsed exactly, any malformed entry means no admins); kept in the versioned Worker config */
   SAGEBRUSH_ADMINS?: string;
+  /** with AUTH_PROVIDER "workos": the email domains that have a site licence, comma-separated (paid.ts siteDomains: exactly
+   * these; an entry that is no domain counts for nobody).  A secret of the site's Worker and the
+   * files', never in a file here */
+  SITE_LICENCE_DOMAINS?: string;
+  /** the room of a paid plan (bytes, a whole number), which each account with a site licence has too (paid.ts sitesOf) */
+  PLAN_BYTES?: string;
   /** this deployment's name in identity configuration ("id-dev"): no two environments share a key cache */
   AUTH_ENV?: string;
   /** the one origin sign-in runs on (the callback's): a request for another origin is refused */
@@ -298,9 +317,9 @@ export function returnPath(p: string | null, origin: string): string {
   try {
     const u = new URL(p, origin);
     // (and checked again as normalized: /%2e%2e//host is //host, another site, SEC-SHARE-1)
-    // (a quick link's cells, a z= or c= fragment, and an agent outside's or a host's pairing link are never kept, as signInUrl drops them in the page: not in the state
+    // (a quick link's cells, a z= or c= fragment, and an agent outside's, a host's pairing or a private link's key are never kept, as signInUrl drops them in the page: not in the state
     // cookie, nor in the redirect back)
-    const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair)=/.test(u.hash) ? "" : u.hash);
+    const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair|k)=/.test(u.hash) ? "" : u.hash);
     return u.origin === origin && out.startsWith("/") && !out.startsWith("//") ? out : "/";
   } catch {
     return "/";
@@ -1245,16 +1264,18 @@ async function localLimits(env: ShareEnv, id: string): Promise<Limits | null> {
 export class GrantsUnavailable extends Error {}
 
 /** With WorkOS sign-in: Sagebrush's free plan, with what the account's grants active now give (grants.ts grantTotals:
- * the largest storage, never a sum); read from the primary each time, so a revocation counts on the next request. */
+ * the largest storage, never a sum), and private links for whoever is paid (paid.ts); read from the primary each time, so
+ * a revocation counts on the next request. */
 async function grantLimits(env: ShareEnv, id: string): Promise<Limits> {
-  let g;
+  let g, p;
   try {
-    g = await grantTotals(env.SHARE_DB!, id, now());
+    const t = now();
+    [g, p] = await Promise.all([grantTotals(env.SHARE_DB!, id, t), paidNow(env.SHARE_DB!, id, t, sitesOf(env))]);
   } catch {
     throw new GrantsUnavailable("grants unreadable");
   }
-  if (g.count === 0) return FREE_LIMITS;
-  return { tier: "grant", storage_bytes: Math.max(FREE_LIMITS.storage_bytes, g.storage_bytes ?? 0), max_file_bytes: FREE_LIMITS.max_file_bytes, private_links: FREE_LIMITS.private_links || g.private_links };
+  if (g.count === 0 && !p.paid) return FREE_LIMITS;
+  return { tier: "grant", storage_bytes: Math.max(FREE_LIMITS.storage_bytes, g.storage_bytes ?? 0, p.storage_bytes), max_file_bytes: FREE_LIMITS.max_file_bytes, private_links: FREE_LIMITS.private_links || p.paid };
 }
 
 /** The account's limits: with WorkOS sign-in, Sagebrush's free plan and the account's grants; with "local", the
@@ -1491,6 +1512,30 @@ async function createCollection(env: ShareEnv, who: Who, body: { title?: unknown
 const LICENSE = /^[A-Za-z0-9.+\- ()]{1,64}$/;
 
 const ATTEMPT = /^[0-9a-f]{32}$/;
+/** Whether the account may make a private link now: it is paid (paid.ts); null: that couldn't be read, which is no answer, so
+ * nobody is told they aren't. */
+async function privateLinks(db: D1, env: ShareEnv, id: string): Promise<boolean | null> {
+  try { return (await paidNow(db, id, now(), linkSites(env))).paid; } catch { return null; }
+}
+/** Of an account that was paid and isn't now: when its private links stop, or stopped, opening for others (seconds).  null:
+ * neither, or it couldn't be read, and then no day is said.  (Whether one opens now is said of each: `opens` in mine().) */
+async function linksEnd(db: D1, env: ShareEnv, id: string): Promise<{ at: number } | null> {
+  const last = await paidEnded(db, id, now(), linkSites(env)).catch(() => null);
+  return last === null ? null : { at: last + LINKS_GO_ON_S };
+}
+/** The same inside the transaction that makes one: it fails unless the account is paid then. */
+const paidStill = (db: D1, env: ShareEnv, id: string, t: number) => guard(db, PAID("?1", "?2", "?3", "?4"), id, t, freshAfter(t), domainsValue(linkSites(env)));
+/** The refusal for an answer of privateLinks that isn't yes. */
+const notPaid = (may: false | null) => (may === false ? json({ error: "plan_required" }, 403) : json({ error: "plan_unknown" }, 503));
+/** What the server lists of a private link (design/e2e-encryption.md §5, sealed in the page by web/workspace/e2e/link-seal.ts):
+ * "m", its sealed manifest, and "0" up, its sealed files.  No other name, no title and nobody's name: those are sealed in "m",
+ * so a page that sent one by mistake is refused, not listened to. */
+function privateForm(body: CommitBody, files: { path: string }[]): string | null {
+  if (body.title !== undefined || body.author !== undefined || body.license !== undefined) return "a private link's title, author and license are sealed in it";
+  const names = new Set(files.map((f) => f.path));
+  if (!names.has("m") || files.length < 2 || files.some((f, i) => i < files.length - 1 && !names.has(`${i}`))) return "a private link's files are m, and 0 up";
+  return null;
+}
 const shareUrls = (cid: string, version: string) => ({ url: `/s/${cid}`, frozen: `/s/${cid}@${version.slice(0, 16)}` });
 
 /** A new version of one of the account's collections. */
@@ -1506,7 +1551,7 @@ async function commit(req: Request, env: ShareEnv, who: Who, cid: string): Promi
  * it (its response lost, the page reloaded) is answered from the receipt.
  */
 async function firstUpload(env: ShareEnv, who: Who, body: CommitBody & { attempt?: unknown }): Promise<Response> {
-  if (typeof body.title !== "string" || !body.title.trim()) return err(400, "a title is required");
+  if (body.kind !== "private" && (typeof body.title !== "string" || !body.title.trim())) return err(400, "a title is required");
   if (typeof body.attempt !== "string" || !ATTEMPT.test(body.attempt)) return err(400, "attempt: 32 hex digits");
   return commitVersion(env, who, body, null, body.attempt);
 }
@@ -1522,22 +1567,27 @@ async function replay(env: ShareEnv, owner: string, attemptHash: string, digest:
   const db = env.SHARE_DB!;
   const r = await db.prepare("SELECT request_digest, collection, version, state FROM upload_receipts WHERE owner = ?1 AND attempt_hash = ?2").bind(owner, attemptHash).first<{ request_digest: string; collection: string; version: string; state: string }>();
   if (!r) return null;
-  const live = r.state === "committed" && (await db.prepare("SELECT 1 AS x FROM collections WHERE id = ?1 AND owner = ?2").bind(r.collection, owner).first());
+  const live = r.state === "committed" && (await db.prepare("SELECT kind FROM collections WHERE id = ?1 AND owner = ?2").bind(r.collection, owner).first<{ kind: string }>());
   if (!live) return json({ error: "attempt_retired" }, 410);
-  if (r.request_digest !== digest) return json({ error: "attempt_used", collection: r.collection, version: r.version, ...shareUrls(r.collection, r.version) }, 409);
-  return json({ version: r.version, collection: r.collection, ...shareUrls(r.collection, r.version) }, 200);
+  if (r.request_digest !== digest) return json({ error: "attempt_used", collection: r.collection, version: r.version, kind: live.kind, ...shareUrls(r.collection, r.version) }, 409);
+  return json({ version: r.version, collection: r.collection, kind: live.kind, ...shareUrls(r.collection, r.version) }, 200);
 }
 
-type CommitBody = { title?: unknown; license?: unknown; author?: unknown; files?: unknown };
+type CommitBody = { kind?: unknown; title?: unknown; license?: unknown; author?: unknown; files?: unknown };
 
 /** A version: of collection `cidIn`, or (cidIn null) of a new one, made by `attempt`. */
 async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, cidIn: string | null, attempt: string | null): Promise<Response> {
   const id = who.id;
   const db = env.SHARE_DB!;
-  let col: { owner: string; latest: string | null; title: string } | null = null;
+  // (said by the page before anything is sent, and never decided here in its place)
+  const kind = body?.kind ?? "public";
+  if (kind !== "public" && kind !== "private") return err(400, "kind: public or private");
+  let col: { owner: string; latest: string | null; title: string; kind: string } | null = null;
   if (cidIn !== null) {
-    col = await db.prepare("SELECT owner, latest, title FROM collections WHERE id = ?1").bind(cidIn).first<{ owner: string; latest: string | null; title: string }>();
+    col = await db.prepare("SELECT owner, latest, title, kind FROM collections WHERE id = ?1").bind(cidIn).first<{ owner: string; latest: string | null; title: string; kind: string }>();
     if (!col || col.owner !== id) return err(404, "no such collection");
+    // (a link stays what it was made as: the other kind is another link)
+    if (col.kind !== kind) return json({ error: "other_kind", kind: col.kind }, 409);
   }
   const files = body?.files;
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES) return err(400, "files: 1 to 10000 entries");
@@ -1547,7 +1597,9 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
     if (seen.has(f.path)) return err(400, `duplicate path ${f.path}`);
     seen.add(f.path);
   }
-  const title = typeof body?.title === "string" && body.title.trim() ? body.title.trim().slice(0, 200) : col!.title;
+  const wrong = kind === "private" ? privateForm(body!, files) : null;
+  if (wrong) return err(400, wrong);
+  const title = typeof body?.title === "string" && body.title.trim() ? body.title.trim().slice(0, 200) : col?.title ?? "";
   if (body?.license !== undefined && !(typeof body.license === "string" && LICENSE.test(body.license))) return err(400, "license: an SPDX identifier");
   // (who it's by, as the publisher typed it, shown on the page as "by <it>": any names, or none (empty), never taken
   // from an account and never checked against one; plain text on one line, at most MAX_AUTHOR characters)
@@ -1563,9 +1615,15 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
   let attemptHash: string | null = null, digest: string | null = null;
   if (attempt !== null) {
     attemptHash = await sha256Hex("sagebrush-attempt\n" + attempt);
-    digest = await sha256Hex(canonical({ title, license: body?.license ?? null, author, files: listed }));
+    digest = await sha256Hex(canonical({ ...(kind === "private" ? { kind } : {}), title, license: body?.license ?? null, author, files: listed }));
     const again = await replay(env, id, attemptHash, digest);
     if (again) return again;
+  }
+  // (a private link is for an account that is paid, asked as each version is made, here and again as it's written; those it
+  // has stay as they are once that ends.  Not known: neither made, nor made public in its place)
+  if (kind === "private") {
+    const may = await privateLinks(db, env, id);
+    if (may !== true) return notPaid(may);
   }
   // (after the receipt: a retry's answer needs no limits, and what follows may wait on a grants read)
   const lim = await limits(env, who);
@@ -1585,6 +1643,7 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
   const manifest = {
     format: "sagebrush-collection",
     version: 1,
+    ...(kind === "private" ? { kind } : {}),
     collection: cid,
     created: new Date(t * 1000).toISOString(),
     title,
@@ -1615,12 +1674,12 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
     // receipt's plain INSERT fails the batch for an attempt already used, or retired by a deletion)
     ...(attemptHash !== null
       ? [
-          db.prepare("INSERT INTO collections (id, owner, title, created, updated, latest) VALUES (?1, ?2, ?3, ?4, ?4, NULL)").bind(cid, id, title, t),
+          db.prepare("INSERT INTO collections (id, owner, title, created, updated, latest, kind) VALUES (?1, ?2, ?3, ?4, ?4, NULL, ?5)").bind(cid, id, title, t, kind),
           db.prepare("INSERT INTO upload_receipts (owner, attempt_hash, request_digest, collection, version, state, created) VALUES (?1, ?2, ?3, ?4, ?5, 'committed', ?6)").bind(id, attemptHash, digest, cid, hash, t),
           ...guard(db, "(SELECT COUNT(*) FROM collections WHERE owner = ?1) <= ?2", id, MAX_COLLECTIONS),
         ]
       : []),
-    db.prepare("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes, title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(hash) DO NOTHING").bind(hash, cid, id, t, size, key, bytes, title),
+    db.prepare(`INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes, title, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ${FIRST_STATE("?9")}) ON CONFLICT(hash) DO NOTHING`).bind(hash, cid, id, t, size, key, bytes, title, kind),
   ];
   for (let i = 0; i < shas.length; i += 500) {
     const part = shas.slice(i, i + 500);
@@ -1633,6 +1692,7 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
     // live, the collection is still its own and under the version limit, and
     // every file is still held
     ...live(db, who),
+    ...(kind === "private" ? paidStill(db, env, id, now()) : []),
     ...guard(db, `EXISTS (SELECT 1 FROM collections WHERE id = ?2 AND owner = ?1)
       AND (SELECT COUNT(*) FROM versions WHERE collection = ?2) <= ?4
       AND NOT EXISTS (SELECT 1 FROM version_blobs vb WHERE vb.version = ?3 AND NOT EXISTS (SELECT 1 FROM holdings h WHERE h.account_id = ?1 AND h.sha256 = vb.sha256))`, id, cid, hash, MAX_VERSIONS),
@@ -1648,9 +1708,13 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
       const n = await db.prepare("SELECT COUNT(*) AS n FROM collections WHERE owner = ?1").bind(id).first<{ n: number }>();
       if ((n?.n ?? 0) >= MAX_COLLECTIONS) return err(403, `at most ${MAX_COLLECTIONS} collections`);
     }
+    if (kind === "private") {
+      const may = await privateLinks(db, env, id);
+      if (may !== true) return notPaid(may);
+    }
     return err(409, "the collection or its files changed; upload again");
   }
-  return json({ version: hash, collection: cid, ...shareUrls(cid, hash) }, 201);
+  return json({ version: hash, collection: cid, kind, ...shareUrls(cid, hash) }, 201);
 }
 
 // ---- reading
@@ -1676,10 +1740,11 @@ export async function sharePreview(env: ShareEnv, cid: string, at: string | null
     if (!db || !/^[a-z2-7]{12}$/.test(cid) || (at !== null && !/^[0-9a-f]{8,64}$/.test(at))) return null;
     const col = await db.prepare(`SELECT latest FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC} AND NOT ${ownerBlocked(env)}`).bind(cid).first<{ latest: string | null }>();
     if (!col?.latest) return null;
-    const v = await db.prepare("SELECT hash, title FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; title: string | null }>();
-    if (v.results.length !== 1) return null;
-    const title = `${v.results[0].title ?? ""}`.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
-    return title ? { title, version: v.results[0].hash } : null;
+    // (only a version that may be shown: shown.ts)
+    const v = at === null ? await latestShown(db, env, cid) : await versionAt(db, env, cid, at).then((x) => (x?.shown ? x : null));
+    if (!v) return null;
+    const title = `${v.title ?? ""}`.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
+    return title ? { title, version: v.hash } : null;
   } catch {
     return null;
   }
@@ -1687,16 +1752,35 @@ export async function sharePreview(env: ShareEnv, cid: string, at: string | null
 
 async function getCollection(env: ShareEnv, cid: string, at: string | null): Promise<Response> {
   const db = env.SHARE_DB!;
-  const col = await db.prepare(`SELECT title, latest, ${ownerBlocked(env)} AS blocked FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC}`).bind(cid).first<{ title: string; latest: string | null; blocked: number }>();
+  const col = await db.prepare(`SELECT latest, kind, taken_at, ${ownerBlocked(env)} AS blocked, ${LINK_OPEN("?2", "?3", "?4", "?5")} AS open FROM collections c WHERE id = ?1 AND ${OWNER_PUBLIC}`).bind(cid, ...shownBinds(env)).first<{ latest: string | null; kind: string; taken_at: number | null; blocked: number; open: number }>();
   if (!col || !col.latest) return err(404, "no such collection, or it was deleted by its owner");
   // (not a 404, which tells the owner's own page that the share is gone for good, and to forget it)
-  if (col.blocked) return err(403, "this collection isn't available");
+  if (col.blocked || col.taken_at !== null) return err(403, "this collection isn't available");
+  // (nor this: it opens again at the same address once the account is paid)
+  if (!col.open) return json({ error: "link_closed" }, 403);
   if (at && !/^[0-9a-f]{8,64}$/.test(at)) return err(400, "bad version");
-  const v = await db.prepare("SELECT hash, manifest_key FROM versions WHERE collection = ?1 AND substr(hash, 1, length(?2)) = ?2 LIMIT 2").bind(cid, at ?? col.latest).all<{ hash: string; manifest_key: string }>();
-  if (v.results.length !== 1) return err(404, "no such version");
-  const o = await env.SHARE_BUCKET!.get(v.results[0].manifest_key);
+  // (a reader's latest is the newest version that may be shown (shown.ts), the author's own newest or one before it)
+  const latest = await latestShown(db, env, cid);
+  const v = at === null ? latest : await versionAt(db, env, cid, at);
+  if (at !== null && !v) return err(404, "no such version");
+  // (as for a blocked owner, not a 404: the share is still there, and its author's page must not forget it)
+  if (!v || !latest || ("shown" in v && !v.shown)) return err(403, "this collection isn't available");
+  const o = await env.SHARE_BUCKET!.get(v.manifest_key);
   if (!o) return err(404, "no such version");
-  return json({ id: cid, version: v.results[0].hash, latest: col.latest, files_origin: env.FILES_ORIGIN ?? null, manifest: JSON.parse(await new Response(o.body).text()) });
+  return json({ id: cid, version: v.hash, latest: latest.hash, kind: col.kind, files_origin: env.FILES_ORIGIN ?? null, manifest: JSON.parse(await new Response(o.body).text()) });
+}
+
+/** Whether this site's own page asks, as the browser says it: not another site's, nor the address typed or come from elsewhere. */
+const fromOwnPage = (req: Request) => req.headers.get("sec-fetch-site") === "same-origin";
+/** A share's list as getCollection gives it, for its owner, whatever others may have of it: their newest version, or the one
+ * named.  `own`: its files are asked for at /api/share/mine/<id>/<version>/<sha256>. */
+async function ownCollection(env: ShareEnv, id: string, cid: string, at: string | null): Promise<Response> {
+  if (at !== null && !/^[0-9a-f]{8,64}$/.test(at)) return err(400, "bad version");
+  const r = await env.SHARE_DB!.prepare(`SELECT v.hash, v.manifest_key, c.latest, c.kind FROM collections c JOIN versions v ON v.collection = c.id WHERE c.id = ?1 AND c.owner = ?2 AND substr(v.hash, 1, length(COALESCE(?3, c.latest))) = COALESCE(?3, c.latest) AND ${OWN_MAY(env)} LIMIT 2`)
+    .bind(cid, id, at).all<{ hash: string; manifest_key: string; latest: string; kind: string }>();
+  const v = r.results.length === 1 ? r.results[0] : null, o = v && (await env.SHARE_BUCKET!.get(v.manifest_key));
+  if (!o) return err(404, "no such share of yours");
+  return json({ id: cid, version: v.hash, latest: v.latest, kind: v.kind, own: true, files_origin: env.FILES_ORIGIN ?? null, manifest: JSON.parse(await new Response(o.body).text()) });
 }
 
 /** one of the account's collections, its versions oldest first (the n-th is version n); 404 for a collection that isn't theirs */
@@ -1709,8 +1793,10 @@ async function versionsOf(env: ShareEnv, id: string, cid: string): Promise<Respo
 }
 
 async function mine(env: ShareEnv, id: string): Promise<Response> {
-  const r = await env.SHARE_DB!.prepare("SELECT id, title, created, updated, latest FROM collections WHERE owner = ?1 ORDER BY updated DESC").bind(id).all();
-  return json({ collections: r.results });
+  const r = await env.SHARE_DB!.prepare(`SELECT id, title, created, updated, latest, kind, (${NOT_TAKEN} AND NOT ${ownerBlocked(env)}) AS there, ${LINK_OPEN("?2", "?3", "?4", "?5")} AS open FROM collections c WHERE owner = ?1 ORDER BY updated DESC`).bind(id, ...shownBinds(env)).all<{ kind: string; there: number; open: number }>();
+  // (of a private one, whether it opens for others now: what decides it for them, not worked out a second time.  Of one that is
+  //  taken down nothing is said: neither others nor its owner has it, whatever the plan)
+  return json({ collections: r.results.map(({ there, open, ...c }) => (c.kind === "private" && there === 1 ? { ...c, opens: open === 1 } : c)) });
 }
 
 // ---- deleting
@@ -2356,6 +2442,12 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   g = p.match(/^\/api\/share\/c\/([a-z2-7]{12})$/);
   if (g && m === "GET") return getCollection(env, g[1], url.searchParams.get("at"));
+  // (public, and only yes or no: whether a share is held back from its readers, asked before a deploy; never a "no" that
+  //  wasn't read. And that this site knows LINK_OPEN)
+  if (p === "/api/share/held" && m === "GET") {
+    const r = await env.SHARE_DB.prepare(`SELECT ${HELD} AS held`).first<{ held: number }>().catch(() => null);
+    return r?.held === 0 || r?.held === 1 ? json({ held: r.held === 1, links_close: true }) : err(503, "not known now");
+  }
   if (m !== "GET" && !sameSite(req)) return err(403, "cross-site request");
   if (p === "/auth/dev" && m === "POST") {
     if (!devGates(env)) return err(404, "not found");
@@ -2408,9 +2500,19 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
+    const may = await privateLinks(env.SHARE_DB, env, id), end = may === false ? await linksEnd(env.SHARE_DB, env, id) : null;
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), private_link: may === null ? "unknown" : may ? "yes" : "no", ...(end ? { private_links_end: end } : {}), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
+  g = p.match(/^\/api\/share\/mine\/([a-z2-7]{12})(?:\/([0-9a-f]{64})\/([0-9a-f]{64}))?$/);
+  if (g && m === "GET") {
+    if (!fromOwnPage(req)) return err(403, "only this site's own page may ask for this");
+    // (a file's address may stand in a download link of that page too; the list is only for its script)
+    if (!g[2] && req.headers.get("sec-fetch-dest") !== "empty") return err(403, "only this site's own page may ask for this");
+    if (!g[2]) return ownCollection(env, id, g[1], url.searchParams.get("at"));
+    const to = await ownFileUrl(env, id, g[1], g[2], g[3]);
+    return to ? new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } }) : err(404, "no such file of yours");
+  }
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
   if (p === "/api/share/first-upload" && m === "POST") {
     const body = (await req.json().catch(() => null)) as (CommitBody & { attempt?: unknown }) | null;

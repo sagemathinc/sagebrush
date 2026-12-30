@@ -21,7 +21,7 @@
 // Production (./prod.ts) answers the same route by another rule, and is off until its settings exist:
 //   RELAY_ACCOUNTS   who: exact account ids, comma-separated, a secret set by hand (never in a file here).  Empty means
 //                    nobody.  The relay has a list of its own, which also ends open connections (web/cloud/wisp/README.md)
-//                    Or the one word "plan": every account with a plan or a trial (share/grants.ts hasPlan)
+//                    Or the one word "plan": every account that is paid, a trial too, or has a grant for it (share/paid.ts)
 //   RELAY_URL        where: the relay's origin, wss://...
 //   RELAY_HMAC       that relay's own key, never DEV's
 //   RELAY_LIMIT      tokens a minute per account; without this binding nobody gets one
@@ -36,7 +36,7 @@
 // The token is signed for that one relay: HMAC-SHA256(key, host of RELAY_URL + "\n" + "account.expiry").
 
 import type { Ctx, ShareEnv } from "../../share/server.ts";
-import { hasPlan } from "../../share/grants.ts";
+import { paidNow, sitesOf } from "../../share/paid.ts";
 import { assetKey, MAX_AGE, ticket } from "../../linux/src/ticket.ts";
 
 export interface RelayTokenEnv extends ShareEnv {
@@ -174,7 +174,7 @@ async function mayUse(env: RelayTokenEnv, account: string, nowS: number): Promis
   if (!byPlan(env)) return listed(env).has(account);
   if (!env.SHARE_DB) return null;
   try {
-    return await hasPlan(env.SHARE_DB, account, nowS);
+    return (await paidNow(env.SHARE_DB, account, nowS, sitesOf(env))).remote;
   } catch {
     return null;
   }

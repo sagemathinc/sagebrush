@@ -22,6 +22,13 @@ export const WORKERS = [
   { short: "site", name: "sagebrush-site", out: "prod", dir: "web/cloud/site" },
   { short: "files", name: "sagebrush-files", out: "files-prod", dir: "web/cloud/files" },
 ];
+/** Secrets that a Worker may have or not, each with the Workers that know it.  None is declared in cloudflare.config.ts while it
+ * may be unset, since a deploy refuses a declared secret without a value; cf's deploy keeps it.  There, it must be a secret. */
+export const MAY = new Map([
+  ["SITE_LICENCE_DOMAINS", ["sagebrush-site", "sagebrush-files"]],
+  ...["STRIPE_KEY", "STRIPE_SECRETS", "STRIPE_REFUND_KEY", "DAILY_HEARTBEAT"].map((name) => [name, ["sagebrush-site"]]),
+]);
+const may = (name, worker) => MAY.get(name)?.includes(worker.name) === true;
 export const KINDS = new Set("ai analytics_engine assets browser d1 dispatch_namespace durable_object_namespace hyperdrive images inherit json kv_namespace mtls_certificate pipelines plain_text queue r2_bucket ratelimit secret_key secret_text secrets_store_secret send_email service vectorize version_metadata workflow".split(" "));
 /** A stop in our own words; any other error is only said to have happened. */
 export class Stop extends Error {}
@@ -107,7 +114,7 @@ const one = (v) => (Array.isArray(v) && v.length === 1 && v[0]?.percentage === 1
 export function compare(want, got, worker) {
   const out = [], seen = new Set(), strange = new Map();
   for (const b of got.bindings) {
-    const w = want.bindings.get(b.name);
+    const w = want.bindings.get(b.name) ?? (may(b.name, worker) ? { type: "secret_text", fields: {} } : undefined);
     if (!w) { strange.set(kind(b.type), (strange.get(kind(b.type)) ?? 0) + 1); continue; }
     if (seen.has(b.name)) { out.push(`${b.name}: there twice`); continue; }
     seen.add(b.name);
@@ -178,6 +185,7 @@ export async function run(phase, artifact, { deployed = WORKERS.map((w) => w.sho
     if (!here && got.live) say(got.live === was[w.name] ? `${w.name}: its deploy didn't succeed; the version from before is live` : `::warning::${w.name}: its deploy didn't succeed, but another version than before is live`);
     for (const l of wrong) say(`${w.name}: ${l}`);
     if (here && !wrong.length) say(`${w.name}: ${want.bindings.size} bindings, domains, schedules and the other settings equal ours; every secret ours declares is there: ${[...want.bindings.values()].filter((b) => b.type === "secret_text").length}`);
+    if (here) for (const [name] of MAY) if (may(name, w) && !want.bindings.has(name)) say(`${w.name}: ${name}, which may be there or not: ${got.bindings.some((b) => b.name === name) ? "there" : "not there"}`);
   }
   if (seen.some((x) => x.wrong.length)) throw new Stop(before ? "PROD's settings aren't ours: nothing was deployed" : "PROD's settings aren't ours AFTER the deploy, or it isn't live: a person decides what now");
   if (!before) {

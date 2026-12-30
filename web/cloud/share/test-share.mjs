@@ -3,7 +3,7 @@
 // with a real D1 and R2 simulation; DEV's /auth/dev signs in, and the accounts' plans are the test's own (test-plans.ts).
 //
 //   node web/cloud/share/test-share.mjs
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { migrations } from "./migrations.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
@@ -281,7 +281,7 @@ for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.exam
 }
 ok((await returnOf("/s/abc?x=1#y")) === "/s/abc?x=1#y", "an ordinary return path is kept");
 // (a quick link's cells, a z= or c= fragment, are never kept)
-for (const [ret, want] of [["/?share#m=sage&z=abc-_123", "/?share"], ["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"], ["/agents/#outside=a-bot&code=ab12", "/agents/"], ["/agents/#x=1&code=ab12", "/agents/"], ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"]]) {
+for (const [ret, want] of [["/?share#m=sage&z=abc-_123", "/?share"], ["/?share#c=eyJ4", "/?share"], ["/s/abcdefghijkl#k=abc-_123", "/s/abcdefghijkl"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"], ["/agents/#outside=a-bot&code=ab12", "/agents/"], ["/agents/#x=1&code=ab12", "/agents/"], ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"]]) {
   const got = await returnOf(ret);
   ok(got === want, `the return ${ret}: ${want} (${got})`);
 }
@@ -883,8 +883,8 @@ async function purgeStatus(rid) {
     const colsOk = cols.map((c) => c.name).join() === "owner,attempt_hash,request_digest,collection,version,state,created,retired" && cols.slice(0, 7).every((c) => c.notnull === 1) && cols[7].notnull === 0 && cols[0].pk === 1 && cols[1].pk === 2;
     const ix = (await db.prepare("PRAGMA index_list(upload_receipts)").all()).results.map((i) => `${i.name}:${i.origin}:${i.partial}`).sort();
     const cx = (await db.prepare("PRAGMA index_list(collections)").all()).results.map((i) => `${i.name}:${i.origin}`).sort();
-    ok(objs.join() === "table upload_receipts upload_receipts,index upload_receipts_collection upload_receipts,index upload_receipts_retired upload_receipts" && colsOk && ix.join() === "sqlite_autoindex_upload_receipts_1:pk:0,upload_receipts_collection:c:0,upload_receipts_retired:c:1" && cx.join() === "collections_owner:c,sqlite_autoindex_collections_1:pk",
-      "S7a 0005's post-check: the table and its 2 indexes, its columns and key, and collections' indexes unchanged: " + JSON.stringify({ objs, ix, cx }));
+    ok(objs.join() === "table upload_receipts upload_receipts,index upload_receipts_collection upload_receipts,index upload_receipts_retired upload_receipts" && colsOk && ix.join() === "sqlite_autoindex_upload_receipts_1:pk:0,upload_receipts_collection:c:0,upload_receipts_retired:c:1" && cx.join() === "collections_owner:c,collections_taken:c,sqlite_autoindex_collections_1:pk",
+      "S7a 0005's post-check: the table and its 2 indexes, its columns and key, and collections' own indexes, 0030's with them: " + JSON.stringify({ objs, ix, cx }));
     const { Miniflare: M2 } = require("miniflare");
     const m2 = new M2(convertV4MiniflareOptions({ workers: [{ name: "m", modules: true, script: "export default { fetch() { return new Response(null, { status: 404 }); } }", compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"] }] }));
     const d2 = await m2.getD1Database("SHARE_DB");
@@ -1095,6 +1095,58 @@ sniffReport([
     await new Promise((r) => setTimeout(r, 100));
   }
   ok(go.status === 200 && pp.c === 0, `F3 a self-purge admitted before its session signed out goes on and deletes the account's shares (${go.status}, ${JSON.stringify(pp)})`);
+}
+
+// ---- private links: files and title sealed in the page (web/workspace/e2e/link-seal.ts); only what a server may know is here
+{
+  const P = "7e11e000-7777-4777-8777-0000000000a1", c = api((await signIn(P)).session), t = Math.floor(Date.now() / 1000), attempt = () => randomBytes(16).toString("hex");
+  const put = async (names) => { const files = []; for (const path of names) { const b = randomBytes(40), sha256 = sha(b); await c.put(`/api/share/blob/${sha256}`, b); files.push({ path, sha256, size: b.length }); } return files; };
+  const first = (body) => c.post("/api/share/first-upload", body), me = async () => (await (await c.get("/api/share/me")).json()).private_link, n = async () => (await db.prepare("SELECT COUNT(*) AS n FROM collections WHERE owner = ?1").bind(P).first()).n;
+  await plan(P, { tier: "member", storage_bytes: 100_000, max_file_bytes: 5_000, private_links: false });
+  const files = await put(["m", "0", "1"]), a1 = attempt();
+  const none = await first({ kind: "private", files, attempt: a1 }), noneBody = await none.json();
+  ok(none.status === 403 && noneBody.error === "plan_required" && (await me()) === "no" && (await n()) === 0, `PL1 without a plan: no private link, and nothing is made public in its place (${none.status}, ${JSON.stringify(noneBody)})`);
+  await db.prepare("ALTER TABLE grant_classes RENAME TO grant_classes_away").run();
+  const dark = await first({ kind: "private", files, attempt: a1 }), darkBody = await dark.json(), darkMe = await me();
+  await db.prepare("ALTER TABLE grant_classes_away RENAME TO grant_classes").run();
+  ok(dark.status === 503 && darkBody.error === "plan_unknown" && darkMe === "unknown" && (await n()) === 0, `PL2 the plan can't be read: said as that, nothing is made (${dark.status}, ${JSON.stringify(darkBody)}, ${darkMe})`);
+  await db.prepare("INSERT INTO grants (id, account_id, remote, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind("r".repeat(26), P, t - 100, t + 1e6).run();
+  ok((await first({ kind: "private", files, attempt: a1 })).status === 403 && (await me()) === "no" && (await n()) === 0, "PL2b a grant for the Linux relay alone isn't a paid account: no private link");
+  await db.prepare("INSERT INTO grants (id, account_id, private_links, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind("p".repeat(26), P, t - 100, t + 1e6).run();
+  // (a page that sends what should have been sealed is refused)
+  const F = files, bad = { title: { title: "My plans" }, "an empty title": { title: "" }, author: { author: "Ada" }, license: { license: "MIT" }, "a file's name": { files: [F[0], { ...F[1], path: "plans.txt" }, F[2]] }, "no list": { files: [{ ...F[0], path: "2" }, F[1], F[2]] }, "a gap": { files: [F[0], F[1], { ...F[2], path: "2" }] }, "the list alone": { files: [F[0]] }, kind: { kind: "secret" } };
+  const taken = [];
+  for (const [what, x] of Object.entries(bad)) if ((await first({ kind: "private", files, attempt: attempt(), ...x })).status !== 400) taken.push(what);
+  ok(!taken.length && (await n()) === 0, `PL3 a title, a name, or a file's name isn't taken for a private link (${taken})`);
+  const made = await first({ kind: "private", files, attempt: a1 }), m = await made.json(), again = await (await first({ kind: "private", files, attempt: a1 })).json();
+  ok((await me()) === "yes" && made.status === 201 && m.kind === "private" && again.collection === m.collection && again.kind === "private" && (await n()) === 1, `PL4 with a plan: made, and a try again finds it (${made.status}, ${JSON.stringify(m)})`);
+  const pub = await first({ title: "T", files, attempt: a1 }), pubBody = await pub.json();
+  ok(pub.status === 409 && pubBody.error === "attempt_used" && pubBody.kind === "private" && (await n()) === 1, `PL5 the same try as a public link: refused, and told which kind it was (${pub.status}, ${JSON.stringify(pubBody)})`);
+  const anon = await (await fetchSite(`/api/share/c/${m.collection}`)).json(), row = await db.prepare("SELECT title FROM versions WHERE collection = ?1").bind(m.collection).first(), listed = (await (await c.get("/api/share/mine")).json()).collections[0];
+  ok(anon.kind === "private" && anon.manifest.title === "" && anon.manifest.kind === "private" && anon.manifest.author === undefined && row.title === "" && listed.kind === "private", `PL6 what is served, stored and listed of it: that it's private, and no title (${JSON.stringify(anon.manifest).slice(0, 200)})`);
+  const more = await put(["m", "0"]), v = (cid, body) => c.post(`/api/share/collections/${cid}/versions`, body);
+  const v2 = await v(m.collection, { kind: "private", files: more }), open1 = await v(m.collection, { title: "T", files: more }), other = await (await first({ title: "Open", files: more, attempt: attempt() })).json(), open2 = await v(other.collection, { kind: "private", files: more });
+  const o1 = await open1.json(), o2 = await open2.json();
+  ok(v2.status === 201 && open1.status === 409 && o1.error === "other_kind" && o1.kind === "private" && open2.status === 409 && o2.kind === "public" && other.kind === "public", `PL7 a new version of a private link is private; neither kind becomes the other (${v2.status} ${open1.status} ${open2.status})`);
+  // (the plan ends between the check and the write: the write itself refuses it)
+  const control = async (p, body) => (await dispatch(mf, SITE + p, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+  const paidUntil = (at) => db.prepare("UPDATE grants SET valid_until = ?2 WHERE account_id = ?1").bind(P, at).run(), had = await n();
+  await control("/__hold", { match: "INSERT INTO collections" });
+  const racing = first({ kind: "private", files, attempt: attempt() });
+  const held = await control("/__held");
+  await paidUntil(t - 1);
+  await control("/__release", {});
+  const raced = await racing, racedBody = await raced.json(), after0 = await n();
+  await paidUntil(t + 1e6);
+  ok(held.ok && raced.status === 403 && racedBody.error === "plan_required" && after0 === had, `PL7b a plan that ends while the link is being made: none is made (${held.ok} ${raced.status} ${JSON.stringify(racedBody)} ${had} ${after0})`);
+  await paidUntil(t - 1);
+  const late = await v(m.collection, { kind: "private", files: more }), still = await (await fetchSite(`/api/share/c/${m.collection}`)).json(), gone = await c.del(`/api/share/collections/${m.collection}`), after = await fetchSite(`/api/share/c/${m.collection}`);
+  ok(late.status === 403 && still.kind === "private" && still.version === (await v2.json()).version && gone.status === 200 && after.status === 404, `PL8 once the plan ends: no new version, the link goes on, still private, and can be deleted (${late.status} ${still.kind} ${gone.status} ${after.status})`);
+  // (what the code from before the column writes and reads: the site can go back to it, and on again)
+  const was = "waybackaaaaa", row0 = await db.prepare("SELECT latest FROM collections WHERE id = ?1").bind(other.collection).first();
+  await db.prepare("INSERT INTO collections (id, owner, title, created, updated, latest) VALUES (?1, ?2, ?3, ?4, ?4, NULL)").bind(was, P, "Before", t).run();
+  const before = await db.prepare("SELECT owner, latest, title FROM collections WHERE id = ?1").bind(was).first(), next = await v(was, { title: "Before", files: more }), nextBody = await next.json(), shut = await v(was, { kind: "private", files: more }), seen = await (await fetchSite(`/api/share/c/${was}`)).json();
+  ok(before.title === "Before" && next.status === 201 && nextBody.kind === "public" && shut.status !== 201 && seen.kind === "public" && seen.manifest.title === "Before" && !!row0.latest, `PL9 a share written by the code from before is a public one, and goes on (${next.status} ${shut.status} ${JSON.stringify(seen.manifest).slice(0, 120)})`);
 }
 
 await mf.dispose();
