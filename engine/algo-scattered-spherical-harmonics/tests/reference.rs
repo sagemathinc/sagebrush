@@ -628,6 +628,52 @@ fn cross_validation_with_two_minima() {
     got.zip(c).for_each(|(got, want)| near(got, want, 2e-7, "two minima, coefficients"));
 }
 
+/// Degree 1 at the points +-x, +-y, +-z with one weight w for each pair: the three axes don't mix, s^2 = 2 w/n (3/(4 pi))/4, z^2 = w/n d^2/2 with the
+/// difference d of a pair, and the means of the pairs give the rest: a sum by hand. Its minimum is narrow, between two ends that are 32% and 80%
+/// higher: a search with 12 steps ends at the upper one. lambda, dof and gcv from 50-digit decimal arithmetic.
+#[test]
+fn cross_validation_with_a_narrow_minimum() {
+    let half = std::f64::consts::FRAC_PI_2;
+    let p = Points::new(&[half, half, half, half, 0.0, 2.0 * half], &[0.0, 2.0 * half, half, -half, 0.0, 0.0], AngleUnit::Radians).unwrap();
+    let y = [1.75, 0.75, 4.75, -11.75, 1.75, -7.75];
+    let w = [1.0, 1.0, 1.0 / 64.0, 1.0 / 64.0, 1.0 / 512.0, 1.0 / 512.0];
+    let r = fit(&p, &y, Some(&w), 1, Penalty::Gcv, Convention::new(Norm::Orthonormal, false), NC).unwrap();
+    assert_eq!(r.search, Some(SearchEnd::Interior));
+    // the minimum of a smooth function is found to half the digits
+    near(r.lambda / 1.14530248061637084512e-04, 1.0, 1e-6, "lambda");
+    near(r.effective_dof, 2.97835585837325922398, 1e-6, "dof");
+    near(r.gcv.unwrap() / 6.34538251006725451120e-01, 1.0, 1e-12, "gcv");
+}
+
+/// Two places and degree 1. F^2 = 3/(16 pi) by the addition theorem, and one direction has no data, so the condition number is sqrt(F^2/lambda + 1).
+/// The limit is 1/(eps max(n, 4)).
+#[test]
+fn the_limit_of_the_condition_number() {
+    let f2 = 3.0 / (16.0 * std::f64::consts::PI);
+    for n in [2, 100] {
+        let limit = 1.0 / (f64::EPSILON * n.max(4) as f64);
+        let list = |f: &dyn Fn(usize) -> f64| (0..n).map(f).collect::<Vec<f64>>();
+        let p = Points::new(&list(&|i| 1.0 + (i % 2) as f64), &list(&|i| 2.0 - (i % 2) as f64), AngleUnit::Radians).unwrap();
+        let run = |part: f64| fit(&p, &list(&|i| (i % 2) as f64), None, 1, Penalty::Fixed(f2 / (part * limit).powi(2)), Convention::new(Norm::Orthonormal, false), NC);
+        near(run(0.99).unwrap().condition / limit, 0.99, 1e-12, "inside");
+        let Err(Error::Undetermined { condition }) = run(1.01) else { panic!("{n}: accepted") };
+        near(condition / limit, 1.01, 1e-12, "outside");
+    }
+}
+
+/// Two points on the equator, d apart: without the constant the only singular value is F d/2. Up to F eps (4 + 16) it counts as rounding, that is up
+/// to d = 40 eps: half of that is one place for cross-validation, twice that is two.
+#[test]
+fn points_that_are_nearly_at_one_place() {
+    let half = std::f64::consts::FRAC_PI_2;
+    let run = |d: f64| {
+        let p = Points::new(&[half; 2], &[0.0, d * f64::EPSILON], AngleUnit::Radians).unwrap();
+        fit(&p, &[1.0, 2.0], None, 1, Penalty::Gcv, Convention::new(Norm::Orthonormal, false), NC)
+    };
+    assert_eq!(run(20.0), Err(Error::Undetermined { condition: f64::INFINITY }));
+    assert!(run(80.0).is_ok(), "{:?}", run(80.0));
+}
+
 /// The order of the arrays, the arithmetic of `Complex`, `resized`: exact values.
 #[test]
 fn arrays_and_numbers() {

@@ -797,3 +797,56 @@ fn nearest_from_far_away() {
     // (80 s when every point is looked at)
     assert!(t.elapsed().as_secs() < 20);
 }
+
+#[test]
+fn nearest_when_the_query_overflows_beside_tiny_points() {
+    // a 5 x 5 grid with the step 1e-300: the points are scaled by a power of two with which the queries are no doubles any more
+    let p: Vec<[f64; 2]> = (0..25).map(|i| [f64::from(i / 5) * 1e-300, f64::from(i % 5) * 1e-300]).collect();
+    let n = Nearest2::new(&p, &[0.0; 25], 1, &Options::default(), GO).unwrap();
+    let h = 1e300;
+    // the point farthest along the direction; along an axis the whole side of the grid ties, and the point nearest to the axis is nearer
+    let cases = [([h, h], 24), ([-h, h], 4), ([h, -h], 20), ([-h, -h], 0), ([h, 0.0], 20), ([0.0, h], 4), ([h, 2e-300], 22), ([-h, 3e-300], 3), ([3e-300, -h], 15), ([h, 1e299], 24), ([-1e299, -h], 0)];
+    for (q, i) in cases {
+        assert_eq!(n.indices(&[q], GO).unwrap(), [Some(i)], "{q:?}");
+    }
+    let p: Vec<[f64; 3]> = (0..27).map(|i| [i / 9, i / 3 % 3, i % 3].map(|x| f64::from(x) * 1e-300)).collect();
+    let n = Nearest3::new(&p, &[0.0; 27], 1, &Options::default(), GO).unwrap();
+    for i in 0..8 {
+        let far = [i / 4, i / 2 % 2, i % 2];
+        assert_eq!(n.indices(&[far.map(|x| if x == 1 { h } else { -h })], GO).unwrap(), [Some(2 * (9 * far[0] + 3 * far[1] + far[2]) as usize)], "{far:?}");
+    }
+}
+
+#[test]
+fn values_whose_difference_overflows() {
+    // weights 1/2, 1/4, 1/4 in a triangle, in both signs: 0.75 - 0.375 - 0.25; 1/4 each in a tetrahedron: 0.4 - 0.4 - 0.3 + 0.2
+    for s in [1.0, -1.0] {
+        let v = [1.5e308, -1.5e308, -1e308].map(|x| s * x);
+        let f = Interp2::new(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], &v, 1, &Options::default(), GO).unwrap();
+        for got in [f.linear(&[[0.25, 0.25]], &OUT_NAN, GO).unwrap(), f.natural(&[[0.25, 0.25]], &OUT_NAN, GO).unwrap()] {
+            assert!((got[0] / (s * 1.25e307) - 1.0).abs() < 1e-14, "{got:?}");
+        }
+        let v = [1.6e308, -1.6e308, -1.2e308, 0.8e308].map(|x| s * x);
+        let f = Interp3::new(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], &v, 1, &Options::default(), GO).unwrap();
+        let got = f.linear(&[[0.25; 3]], &OUT_NAN, GO).unwrap()[0];
+        assert!((got / (s * -1e307) - 1.0).abs() < 1e-14, "{got:e}");
+    }
+}
+
+#[test]
+fn a_cubic_cell_whose_neighbours_are_beyond_the_doubles() {
+    // the cubic in the small cell depends on the far vertices only through the direction to them. With 1e300 their barycentric coordinates
+    // overflow, with 1e60 they don't, and the directions agree to 1e-69
+    let u = 1e-9;
+    let run = |far: f64| {
+        let p = [[0.0, 0.0], [far, 0.0], [0.0, far], [u, u], [3.0 * u, u]];
+        let f = Interp2::new(&p, &[1.0, 2.0, 3.0, 4.0, 5.0], 1, &Options::default(), GO).unwrap();
+        let g = f.with_gradients(&[2.0 / u, -1.0 / u, 0.0, 0.0, 0.0, 0.0, -3.0 / u, 4.0 / u, 1.0 / u, 5.0 / u]).unwrap();
+        f.cubic(&g, &[[2.0 * u, 0.9 * u], [1.2 * u, 0.7 * u], [1.0 * u, 0.5 * u]], &OUT_NAN, GO).unwrap()
+    };
+    let (a, b) = (run(1e300), run(1e60));
+    assert!(b.iter().all(|x| x.is_finite()));
+    near(&a, &b, 1e-12);
+    // the element in exact fractions, as a cubic in each third of the cell
+    near(&a, &[3.2195, 2.97175, 2.53125], 1e-14);
+}

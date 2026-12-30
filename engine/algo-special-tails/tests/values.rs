@@ -71,8 +71,16 @@ fn quantiles_go_back() {
     let ps = [1e-290, 1e-100, 1e-20, 1e-5, 0.01, 0.025, 0.3, 0.4999, 0.5, 0.5001, 0.7, 0.95, 0.975, 0.9999, 1.0 - 1e-12];
     let dfs = [0.02, 0.5, 1.0, 2.0, 3.7, 10.0, 19.9, 20.1, 100.0, 12345.6, 1e7, 3e10];
     let back = |x: f64, tail: &dyn Fn(f64) -> f64, p: f64, what: &str| {
-        if x == 0.0 || x.is_infinite() || x.abs() < 1e-290 || x.abs() > 1e290 {
-            return; // beyond the floats
+        if x == 0.0 || x.is_infinite() {
+            // right only where the true value is beyond the floats: p lies between the tails at this end and at `last`. (That isn't quite the
+            // last float: the F quantiles are found as d1/d2 x, which is up to 1e11 x here.)
+            let last = if x == 0.0 { 1e-303 } else { 1e297f64.copysign(x) };
+            let (end, before) = (tail(x), tail(last));
+            assert!(end.min(before) <= p && p <= end.max(before), "{what} at {p}: {x}, but the tail at {last:e} is {before:e}");
+            return;
+        }
+        if x.is_subnormal() {
+            return; // (few digits are left)
         }
         let around = (tail(x * (1.0 + 4e-15)) - tail(x * (1.0 - 4e-15))).abs();
         assert!((tail(x) - p).abs() <= around + 4e-13 * p, "{what} at {p}: x = {x}, back {:e}", tail(x));
@@ -90,7 +98,9 @@ fn quantiles_go_back() {
                 back(f_ppf(p, d, e), &|x| f_cdf(x, d, e), p, &format!("f_ppf {d} {e}"));
                 back(f_isf(p, d, e), &|x| f_sf(x, d, e), p, &format!("f_isf {d} {e}"));
                 if e < 1e3 {
-                    back(beta_ppf(p, d, e), &|x| if x < 1.0 { beta_pq(d, e, x, 1.0 - x).0 } else { p }, p, &format!("beta_ppf {d} {e}"));
+                    // (x = 1 passes only if p is within a few roundings of x below 1)
+                    back(beta_ppf(p, d, e), &|x| if x < 1.0 { beta_pq(d, e, x, 1.0 - x).0 } else { 1.0 }, p, &format!("beta_ppf {d} {e}"));
+                    back(beta_isf(p, d, e), &|x| if x < 1.0 { beta_pq(d, e, x, 1.0 - x).1 } else { 0.0 }, p, &format!("beta_isf {d} {e}"));
                 }
             }
         }
@@ -109,6 +119,52 @@ fn quantiles_go_back() {
     }
     assert_eq!(norm_ppf(0.5), 0.0);
     assert_eq!(t_ppf(0.5, 3.0), 0.0);
+}
+
+/// Closed forms, far from 1 as well: each `want` is the inverse of an elementary tail.
+#[test]
+fn quantiles_in_closed_form() {
+    // (a rounding of the logarithm changes the result by |ln want| roundings)
+    let near = |got: f64, want: f64, what: &str| assert!((got - want).abs() <= 1e-15 * (4.0 + want.abs().ln().abs()) * want.abs(), "{what}: {got:e}, not {want:e}");
+    for k in [1, 3, 7, 12, 30, 100, 145] {
+        let p = 10f64.powi(-k);
+        // F with 2 and 2 degrees of freedom: the tail is 1/(1 + x)
+        near(f_isf(p, 2.0, 2.0), (1.0 - p) / p, "f_isf 2 2");
+        near(f_ppf(p, 2.0, 2.0), p / (1.0 - p), "f_ppf 2 2");
+        // 2 and 1: (1 + 2 x)^(-1/2)
+        near(f_isf(p, 2.0, 1.0), 0.5 * (1.0 / p - 1.0) * (1.0 / p + 1.0), "f_isf 2 1");
+        // Cauchy: 1/2 - atan(t)/pi; 2 degrees of freedom: (1 - t/sqrt(2 + t^2))/2
+        near(t_isf(p, 1.0), 1.0 / (std::f64::consts::PI * p).tan(), "t_isf 1");
+        near(t_ppf(p, 2.0), (2.0 * p - 1.0) / (2.0 * p * (1.0 - p)).sqrt(), "t_ppf 2");
+        // chi-square with 2: exp(-x/2)
+        near(chi2_ppf(p, 2.0), -2.0 * (-p).ln_1p(), "chi2_ppf 2");
+        near(chi2_isf(p, 2.0), -2.0 * p.ln(), "chi2_isf 2");
+        for b in [0.5, 1.0, 3.0, 40.0] {
+            // beta: 1 - (1 - x)^b for a = 1, x^a for b = 1
+            near(beta_ppf(p, 1.0, b), -((-p).ln_1p() / b).exp_m1(), "beta_ppf 1 b");
+            near(beta_isf(p, 1.0, b), -(p.ln() / b).exp_m1(), "beta_isf 1 b");
+            near(beta_ppf(p, b, 1.0), (p.ln() / b).exp(), "beta_ppf a 1");
+            near(beta_isf(p, b, 1.0), ((-p).ln_1p() / b).exp(), "beta_isf a 1");
+        }
+    }
+    // next to 1 and not 1: odds of 1000 to 1e12
+    for k in [10, 20, 30, 40] {
+        let q = 0.5f64.powi(k);
+        for got in [beta_ppf(1.0 - q, 1.0, 1.0), beta_isf(q, 1.0, 1.0)] {
+            assert!((got - (1.0 - q)).abs() <= 4e-15, "1 - 2^-{k}: {got:e}");
+        }
+        // the median for a = 2^k is 2^(-1/a)
+        let (got, want) = (beta_ppf(0.5, 1.0 / q, 1.0), (-q * std::f64::consts::LN_2).exp());
+        assert!((got - want).abs() <= 4e-15 && got < 1.0, "a = 2^{k}: {got:e}, not {want:e}");
+    }
+    // the median of the gamma law is a - 1/3 + 8/(405 a) + 0.0072/a^2 - ...
+    for a in [1e5, 1e7, 3e10] {
+        near(gamma_ppf(0.5, a), a - 1.0 / 3.0 + 8.0 / (405.0 * a), "gamma median");
+        near(gamma_isf(0.5, a), a - 1.0 / 3.0 + 8.0 / (405.0 * a), "gamma median");
+    }
+    // the last ones inside the floats, and the first ones outside: x = 1/(2 q^2) and about pi p^2/4
+    assert!((f_isf(1e-153, 2.0, 1.0) / 5e305 - 1.0).abs() < 1e-13 && f_isf(1e-155, 2.0, 1.0) == f64::INFINITY);
+    assert!((gamma_ppf(1e-150, 0.5) / 7.853981633974483e-301 - 1.0).abs() < 1e-13 && gamma_ppf(1e-165, 0.5) == 0.0);
 }
 
 #[test]
