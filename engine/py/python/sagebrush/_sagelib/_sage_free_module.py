@@ -6,6 +6,7 @@ from _sage_matrix import (
     _allocation_allowance, _is_sr, _bounded_list, _bounded_rows, _dim, _ffmat, _in_ring,
     _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim, _vector_ring,
 )
+from _sage_module_ops import ModuleOps
 
 
 def VectorSpace(base, n):
@@ -322,7 +323,7 @@ def _hashed(rows):
     return tuple([tuple([(x._numerator, x._denominator) if isinstance(x, _F) and x._denominator != 1 else x for x in r]) for r in rows])
 
 
-class FreeModule_:
+class FreeModule_(ModuleOps):
     """A kernel: a subspace of QQ^n or a saturated sublattice of ZZ^n,
     printed as Sage prints it.
 
@@ -873,7 +874,8 @@ def _generators(module, gens, check=False, user_basis=False):
     m = None
     if module.base_ring() is _sa().ZZ and not user_basis:
         m = Matrix(_sa().QQ, rows, module.degree())
-        m = Matrix(_sa().ZZ, m._rows, module.degree())
+        if check or all(_F(x).denominator == 1 for r in m._rows for x in r):
+            m = Matrix(_sa().ZZ, m._rows, module.degree())
     if check and any(not module._contains_entries(r) for r in rows):
         raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % gens)
     return m if m is not None else Matrix(module.base_ring(), rows, module.degree())
@@ -960,7 +962,7 @@ def _joined(r, a, b):
     return r if isinstance(T, (_AmbientZZ, VectorSpace_QQ)) else _ModuleVector(T, r)
 
 
-class _BasedModule:
+class _BasedModule(ModuleOps):
     """An ambient integer module (basis None), lattice or ordered span.
 
     Keep these parents separate from ordinary vector spaces and kernels.
@@ -1118,11 +1120,21 @@ class _BasedModule:
 
     def _span(self, gens, check):
         m = _generators(self, gens, check)
-        rows = m.row_space()._basis if m.nrows() and m.ncols() else []
+        if self._base is _sa().ZZ and m.base_ring() is not self._base:
+            from _sage_module_ops import _echelon
+            rows = _echelon(m._rows, True)
+        else:
+            rows = m.row_space()._basis if m.nrows() and m.ncols() else []
         return type(self)(self._base, self._degree, rows)
 
     def _echelon_basis(self):
-        return self.basis_matrix().row_space()._basis if self._user_basis and self._basis else self._basis
+        if not self._user_basis or not self._basis:
+            return self._basis
+        if self._entry_ring is not self._base:
+            # (a lattice with fractions: its row space over QQ is larger)
+            from _sage_module_ops import _echelon
+            return _echelon(self._basis, True)
+        return self.basis_matrix().row_space()._basis
 
     def __eq__(self, other):
         if isinstance(other, _EigenSpace):

@@ -2190,3 +2190,12 @@ So `(1/3, 1)` is in the span of `(1, 3)` and `(0.1, 0.3)` isn't, as in Sage.
 | `vector(RR['x'], [1, 3]) in (ZZ^2).span([[1,0],[0,1]])` | `False` | `True` | As over `RR` |
 
 Pinned by `sage-tests/test_module_sums_dev.sage`; the answers that agree by `sage-tests/test_module_sums.sage`.
+
+## Sums of a module over ZZ and a space over QQ
+
+`(ZZ^2).span([[2, 0]]) + (QQ^2).span([[0, 3]])` is the set of all v + w, a vector space over QQ of dimension 2 here.
+Sage 10.10 puts the two bases together and takes the module over ZZ that they span, which leaves out (0, 1/2), a vector of
+the second summand; with the space first it raises a TypeError. `M.is_submodule` of such a sum therefore answers too.
+
+`matrix(ZZ, ...).saturation()` has the Hermite basis of the saturated lattice as its rows; Sage gives another basis of the
+same lattice.

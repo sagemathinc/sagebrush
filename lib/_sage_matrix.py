@@ -4607,7 +4607,7 @@ class Matrix(_ToNumPy):
         """
         return self._symbolic("variables").variables(self)
 
-    def hermite_form(self, transformation=False):
+    def hermite_form(self, transformation=False, *, include_zero_rows=True):
         """The Hermite normal form (rows, zero rows at the bottom); over QQ,
         a field, Sage's form: forward elimination with neither pivot scaling
         nor elimination above a pivot, a row swap moving the lower row up and
@@ -4646,7 +4646,19 @@ class Matrix(_ToNumPy):
         columns, of full column rank and with two or more columns, U is one
         of the many unimodular transformations (Sage's own choice has not
         been inferred); H is Sage's.
+
+        With include_zero_rows=False the zero rows are left out, and their
+        rows of U::
+
+            sage: matrix(ZZ, [[1, 2], [2, 4]]).hermite_form(include_zero_rows=False)
+            [1 2]
         """
+        if not include_zero_rows:
+            H = self.hermite_form(transformation)
+            H, U = H if transformation else (H, None)
+            k = sum(1 for r in H._rows if any(r))
+            H = Matrix(self._base, H._rows[:k], self.ncols())
+            return (H, Matrix(self._base, U._rows[:k], self.nrows())) if transformation else H
         if self._base is _sa().QQ:
             H, U = self._hermite_field(transformation)
             return (H, U) if transformation else H
@@ -4784,6 +4796,33 @@ class Matrix(_ToNumPy):
             return tuple(perm), Matrix(QQ, [[L[i][j] if j < i else M[i][j] for j in range(n)] for i in range(m)], n)
         P = [[int(perm[j] == i) for j in range(m)] for i in range(m)]
         return Matrix(QQ, P, m), Matrix(QQ, L, m), Matrix(QQ, M, n)
+
+    def _row_lattice(self, name):
+        if self._base is not _sa().ZZ:
+            raise AttributeError("%r object has no attribute %r" % (type(self).__name__, name))
+        return (_sa().ZZ ** self.ncols()).span(self._rows)
+
+    def index_in_saturation(self):
+        """The index of the lattice of the rows in its saturation, over ZZ.
+
+        EXAMPLES::
+
+            sage: matrix(ZZ, [[2, 4, 6], [0, 3, 3]]).index_in_saturation()
+            6
+        """
+        return _sa().ZZ(self._row_lattice("index_in_saturation").index_in_saturation())
+
+    def saturation(self):
+        """A matrix over ZZ whose rows are a basis (the Hermite one) of the
+        integer vectors in the QQ-span of the rows.
+
+        EXAMPLES::
+
+            sage: matrix(ZZ, [[2, 4, 6], [0, 3, 3]]).saturation()
+            [1 0 1]
+            [0 1 1]
+        """
+        return self._row_lattice("saturation").saturation().basis_matrix()
 
     def elementary_divisors(self, algorithm=None):
         """The elementary divisors, each dividing the next: over ZZ one for

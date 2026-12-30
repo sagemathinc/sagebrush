@@ -1,0 +1,12 @@
+{
+ "lib/_sage_module_ops.py :: ModuleOps.index_in :: raise NotImplementedError(\"lattice index only defined for modules over the same base ring.\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Sage's own refusal: an index needs one ring."
+ },
+ "lib/_sage_module_ops.py :: _exact :: raise NotImplementedError(\"this operation on modules over %s is not available in sagebrush yet\" % (M.base_ring(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Modules over the symbolic ring: a kind of input, no size."
+ }
+}
