@@ -5,6 +5,7 @@
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, NOTE_DRAFTS } from "../../workspace/hostlink/sign-out";
 import { type Memory, openMemory, waiting } from "../memory/data";
+import { onUntold, untold } from "./untold";
 import type { UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { GLOBAL, heldHere, knownHere, onShut, withGlobal } from "./global";
@@ -12,6 +13,7 @@ import { ownCode, strangers } from "./global-trust";
 import { hooks, type HostButton, saysWaits } from "./hooks";
 import { onOurs, openLink } from "./host-live";
 import { openUploads } from "./memory-uploads";
+import { howToUpdate } from "./missing";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
 import { uiNext } from "./ui-flag";
@@ -43,6 +45,7 @@ function begin() {
   begun = true;
   const sync = () => memory.sync();
   onOurs.add(sync);
+  onUntold.add(() => view?.changed());
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) sync(); });
   // (signed out, here or in another tab: nothing of it stays on the page, words being typed neither)
@@ -54,10 +57,10 @@ async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./memory.js", import.meta.url).href) as Promise<Mod>).then((m) => {
     begin();
-    return (view = m.mountMemory({ memory, drafts: NOTE_DRAFTS,
+    return (view = m.mountMemory({ memory, drafts: NOTE_DRAFTS, untold,
       // (as the board's posts: an agent's Markdown cleaned, no picture fetched by itself, and nothing of a look of its own)
       markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
-      typeset: (e) => typeset(e),
+      typeset: (e) => typeset(e), update: (id) => howToUpdate(id)(),
     }));
   }, () => { opening = null; return null; });
   return opening;

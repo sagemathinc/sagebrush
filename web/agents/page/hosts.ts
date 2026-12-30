@@ -25,6 +25,7 @@ import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { setAlone } from "../../workspace/hostlink/account-local";
 import { accountHosts, onAccountHosts } from "./host-follow";
+import { untold } from "./untold";
 import { linkOf } from "./host-live";
 import { forgotSaid, type HostSaid } from "../../workspace/hostlink/drop-at";
 import { justPaired, sayApart } from "./global";
@@ -186,6 +187,8 @@ function hostsList(d: HTMLDialogElement) {
       return;
     }
   }
+  // (none here: there may be some that this browser hasn't been told of)
+  if (!list.length && untold()) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "sb-hosts-untold", textContent: untold() })); return; }
   box.innerHTML = list.length
     ? list.map((h) => `<div class="arts-item" data-id="${esc(h.id)}"><span class="sb-host-ic"></span><span><b>${esc(h.name)}</b><br><small class="muted">${esc(reachedBy(h))}</small>${others(h)}</span><span class="sb-host-acts"><button type="button" class="sb-chats">${hostAgents ? "Open" : "Chats"}</button> <button type="button" class="sb-forget">Forget</button></span></div>`).join("")
     : "";
@@ -286,7 +289,7 @@ export function openHostsDialog() {
   d.innerHTML = `<h3></h3><p class="sb-hosts-what"></p><div class="arts-list sb-hosts-list"></div><div class="sb-hosts-add"></div><div class="row"><button type="button" class="sb-close">Close</button></div>`;
   (d.querySelector(".sb-close") as HTMLButtonElement).onclick = () => d.close();
   const off = onAccountHosts(() => { const now = list(); if (now !== was) { was = now; hostsList(d); } });
-  const list = () => JSON.stringify(hostRecords().map((h) => [h.id, h.name, aboutOthers(h)]));
+  const list = () => JSON.stringify([untold(), hostRecords().map((h) => [h.id, h.name, aboutOthers(h)])]);
   let was = list();
   d.addEventListener("close", off, { once: true });
   // (a sign-out, or somebody else signed in, in this tab or another: what's here was for the last person)

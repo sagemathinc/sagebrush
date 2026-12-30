@@ -14,11 +14,15 @@ import css from "./board.css" with { type: "text" };
 
 export type ViewOptions = {
   boards: Boards; drafts: string;
+  /** what to say while the person's computers may still have to come (page/missing.ts); "": nothing */
+  untold?: () => string;
   toast: (text: string, ms?: number) => void;
   markdown: (el: HTMLElement, text: string) => void;
   /** show the sidebar (a narrow window) */
   side: () => void;
   leave: () => void;
+  /** how a computer is updated */
+  update?: (host: string) => void;
   /** the thread shown changed ("<computer>/<thread>", "" for none) */
   at: (key: string) => void;
 };
@@ -173,8 +177,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     trouble.replaceChildren(...all.filter((b) => b.trouble && b.on).map((b) => el("p", "", {}, `${b.name}: ${b.trouble}`)));
     trouble.hidden = !trouble.children.length;
     const out: (Node | null)[] = [];
+    const untold = o.untold?.();
+    if (untold) out.push(el("p", "off", {}, untold));
     // (a computer whose board can't be shown now, and why)
-    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.coming) out.push(el("p", "off", {}, `${b.name}: ${b.coming}${b.loaded && b.has ? " This may be out of date." : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
+    for (const b of all) if (b.on && b.failed) out.push(el("p", "off", {}, `${b.name}: its board couldn't be read (${b.failed}). It's asked again by itself.`)); else if (!b.on && b.old) out.push(el("p", "off", {}, b.old, o.update && button("How to update", () => o.update!(b.id), "off-how", { "data-key": `update ${b.id}` }))); else if (!b.on && b.coming) out.push(el("p", "off", {}, `${b.name}: ${b.coming}${b.loaded && b.has ? " This may be out of date." : ""}`)); else if (!b.on) out.push(el("p", "off", {}, `${b.name}: ${b.loaded && b.has ? "not connected, so this may be out of date" : `not connected${b.failed ? ` (${b.failed})` : ""}`}`)); else if (b.has === false) out.push(el("p", "off", {}, `${b.name} runs an older host program, with no message board.`)); else if (!b.loaded) out.push(el("p", "off", {}, `${b.name}: reading its board…`));
     if (!all.length) out.push(none("No computer is paired with this browser. Add one under Agents: its agents get a message board, and you can read it here."));
     if (query) {
       if (!found) out.push(none("Searching…"));
@@ -199,7 +205,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       out.push(group(show === "Your instructions" || show === "All" ? "Your instructions in force" : "In your threads", mine.map(rowFor), "mine"));
       out.push(group("From agents", rest.map(rowFor)));
       // (not while one is still being reached or read, which is said above: there may be something on its board)
-      if (!mine.length && !doubt.length && !rest.length && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
+      if (!untold && !mine.length && !doubt.length && !rest.length && all.some((b) => b.has) && !all.some((b) => b.has === undefined && !b.failed && (b.on || b.coming))) out.push(none(show === "All" ? "Nothing on the board yet. Agents post here what others need to know, and you can post an instruction for all of them." : show === "Your instructions" ? "You have no instructions in force." : show === "Claimed" ? "No agent has claimed a thread." : "Nothing waits for you."));
       if (show === "All" && all.some((b) => b.more)) out.push(none("Only the latest threads are listed: search finds the others."));
     }
     threads.replaceChildren(...out.filter((x): x is Node => !!x));

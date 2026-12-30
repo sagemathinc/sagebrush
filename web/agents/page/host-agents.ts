@@ -74,7 +74,7 @@ import { headFor, whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { coordinatorAfter, newProject } from "./projects";
 import { calledTag } from "../project-names";
-import { hostState, stateMark, whenGone } from "./host-state";
+import { hostState, needsUpdate, stateMark, unheardOf, updateWords, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
 
@@ -1866,8 +1866,8 @@ if (typeof window !== "undefined" && uiNext()) {
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;
-const stateOf = (l: Live): "on" | "wait" | "off" => (l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
-const words = (l: Live) => (l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
+const stateOf = (l: Live): "on" | "wait" | "off" => (needsUpdate(l.link) ? "off" : l.link.client ? (l.link.quiet ? "wait" : "on") : l.link.away || l.link.opening ? "wait" : "off");
+const words = (l: Live) => (needsUpdate(l.link) ? "needs an update" : l.link.client ? (l.link.quiet ? "not answering…" : "connected") : l.link.away ? `${l.link.away}…` : l.link.opening ? "connecting…" : "not connected");
 
 /** A host's own window (host-page.ts), at `view`. */
 function panel(id: string, view?: HostAt) {
@@ -1919,7 +1919,7 @@ const hostAgents: import("./state").HostAgents = {
     if (!l) return drafts.has(id) ? null : "its chat isn't here any more.";
     hostAgents.thread(id);
     await loads.get(id);
-    if (!(await openLink(l.record, l.link))) return `${l.record.name} is offline.`;
+    if (!(await openLink(l.record, l.link))) return updateWords(l.link) || `${l.record.name} is offline.`;
     const no = await l.chats.whole(id, putIn(l, id));
     return no ?? l.chats.problem(id) ?? null;
   },
@@ -2080,10 +2080,9 @@ const hostAgents: import("./state").HostAgents = {
     });
   },
   places: () => searcher.places(toSearch),
-  away: () => hostAgents.unheard()?.away ?? [],
   unheard() {
-    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed), down = (r: HostRecord) => { const k = live.get(r.id); return !!k?.link.down && !k.link.client; };
-    return l ? { asked: l.filter((r) => !down(r)).map((r) => r.name).sort(), away: l.filter(down).map((r) => r.name).sort() } : null;
+    const l = ourHosts()?.filter((r) => !live.get(r.id)?.listed);
+    return l ? unheardOf(l, (id) => live.get(id)?.link) : null;
   },
   searched: () => searcher.closed(),
   keptHere: () => searcher.size(),
@@ -2133,7 +2132,7 @@ const hostAgents: import("./state").HostAgents = {
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
       const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && (all || !empty(c))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), ...(calledOf(c) ? { handle: calledOf(c) } : {}), created: c.created, updated: c.updated, typed: Math.max(c.updated, typedAt(c.id)), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, stopped: stoppedOf(c), ...(c.cut || stoppedOf(c) ? { noAnswer: true } : {}), ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, ...(d.handle ? { handle: d.handle } : {}), created: Infinity, updated: Infinity, typed: Math.max(d.typed ?? 0, typedAt(d.thread.id), begunAt(d.thread.id)), pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
-      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), none: l.link.no?.short, linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), none: l.link.no?.short, old: needsUpdate(l.link), linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),

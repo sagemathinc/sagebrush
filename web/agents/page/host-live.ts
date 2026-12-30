@@ -89,7 +89,7 @@ export type HostLink = {
   /** …and why, in one word (host/src/sessions.ts); no: what the person can do about it, where it's the account that knows,
    *  and that in a few words */
   why?: string;
-  no?: { text: string; short: string };
+  no?: { text: string; short: string; /** its program is too old to let this browser in */ update?: true; /** the browser that added it */ by?: string };
   /** forgotten (dropLink): never opened again; a host paired again gets a new link */
   dropped: boolean;
 };

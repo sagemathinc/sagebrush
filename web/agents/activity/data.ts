@@ -4,7 +4,7 @@
 // window that shows it (view.ts) is a file of its own, fetched when it's first opened. Nothing of it is kept in this
 // browser. A computer says only that something changed (sensor.changed): its lists are then asked for again.
 import type { HostLink } from "../page/host-live";
-import { comingWords } from "../page/host-state";
+import { comingWords, updateWords } from "../page/host-state";
 import { asker, type Computers, NO_METHOD } from "../window/computers";
 import { HIDDEN } from "../window/window";
 import type { Schedule } from "../../../host/src/sensors/schedule";
@@ -34,7 +34,7 @@ type Kept = Omit<Held, "reason"> & { reason?: Held["reason"] };
 export type Budget = { limit: number; used: number; daily: number | null; paidDaily?: number; raised?: number; formula: string };
 /** One computer's. */
 export type Host = {
-  id: string; name: string; on: boolean; /** …what it does while it isn't: "connecting…"; "": offline */ readonly coming: string;
+  id: string; name: string; on: boolean; /** …what it does while it isn't: "connecting…"; "": offline */ readonly coming: string; /** it needs an update before this browser can use it: that, in words; "": it needn't */ readonly old: string;
   /** whether that computer can say (an older host program can't); undefined until it was asked */
   has?: boolean;
   failed?: string;
@@ -93,13 +93,13 @@ export function openActivity(o: Computers & { changed: () => void }) {
     for (const r of l) {
       const was = all.get(r.id), link = o.link(r);
       if (was) { was.h.name = r.name; continue; }
-      const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, get coming() { return comingWords(link); }, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [] }, gen: -1, tries: 0, again: false, link, off: () => {} };
+      const m: Mine = { h: { id: r.id, name: r.name, on: !!link.client, get coming() { return comingWords(link); }, get old() { return updateWords(link); }, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [] }, gen: -1, tries: 0, again: false, link, off: () => {} };
       const state = () => { m.h.on = !!link.client; if (!m.h.on) { m.h.failed = link.down; clearTimeout(m.retry); } else if (link.gen !== m.gen) { m.gen = link.gen; m.h.failed = undefined; m.tries = 0; void load(r.id); } o.changed(); };
       // (several changes at once are asked for together, a moment later)
       const notify = (method: string) => { if (method === "sensor.changed" || method === "job.changed") m.soon ??= setTimeout(() => { m.soon = undefined; void load(r.id); }, 250); };
       // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)
-      let coming = m.h.coming;
-      const tried = () => { if (coming !== (coming = m.h.coming)) state(); };
+      let said = m.h.coming + m.h.old;
+      const tried = () => { if (said !== (said = m.h.coming + m.h.old)) state(); };
       link.state.add(state); link.notify.add(notify); link.tried.add(tried);
       m.off = () => { link.state.delete(state); link.notify.delete(notify); link.tried.delete(tried); };
       all.set(r.id, m);

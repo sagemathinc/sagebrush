@@ -3,7 +3,7 @@
 // they change (memory.note) while the page is open; its window (view.ts) shows them. Nothing of it is kept in this browser.
 import { asker, askers, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
-import { comingWords } from "../page/host-state";
+import { comingWords, updateWords } from "../page/host-state";
 import type { Check } from "../../../host/src/checks/checks";
 import { forEvery, inTurn } from "../../../host/src/memory/read";
 
@@ -23,7 +23,7 @@ export type Note = {
   place?: string;
 };
 export type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; undone?: number; undoes?: string; by?: "person" | "gardener" };
-export type Host = { id: string; name: string; on: boolean; /** …what it does while it isn't: "connecting…"; "": offline */ readonly coming: string; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; /** what it says is wrong with its memory */ trouble?: string; /** its notes are being asked for: those here may be older */ reading?: boolean; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
+export type Host = { id: string; name: string; on: boolean; /** …what it does while it isn't: "connecting…"; "": offline */ readonly coming: string; /** it needs an update before this browser can use it: that, in words; "": it needn't */ readonly old: string; /** whether that computer has a memory to show; undefined until it was asked */ has?: boolean; failed?: string; /** what it says is wrong with its memory */ trouble?: string; /** its notes are being asked for: those here may be older */ reading?: boolean; notes: Map<string, Note>; /** the changes to notes, newest first, once they're asked for */ log?: Entry[]; /** there are older ones than these */ older?: boolean; logFailed?: string };
 /** the memory for every agent on every host: the page's own (page/global.ts) */
 export const EVERY = "global";
 const PAGE = 500, BAD_PARAMS = -32602, SLACK = 600_000;
@@ -152,7 +152,7 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
       const was = all.get(r.id), link = o.link(r);
       // (one whose notes couldn't be read, or only those changed since, is asked again)
       if (was) { was.h.name = r.name; if (link.client && whole && was.part) void load(r.id); else if (link.client && was.h.failed) void load(r.id); else if (whole && !link.client) void o.open(r); continue; }
-      const m: Mine = { h: { id: r.id, name: r.name, on: isOn(r.id, link), notes: new Map(), get coming() { return comingWords(link); } }, link, gen: -1, off: () => {}, late: new Map(), hid: new Map() };
+      const m: Mine = { h: { id: r.id, name: r.name, on: isOn(r.id, link), notes: new Map(), get coming() { return comingWords(link); }, get old() { return updateWords(link); } }, link, gen: -1, off: () => {}, late: new Map(), hid: new Map() };
       const state = () => {
         // (signed out: nothing of the page's own stays, nor of what is being read of it)
         if (r.id === EVERY && !link.client && m.gen >= 0) { all.delete(r.id); m.off(); return sync(); }
@@ -168,8 +168,8 @@ export function openMemory(o: Computers & { changed: () => void; shown: () => bo
         o.changed();
       };
       // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)
-      let coming = m.h.coming;
-      const tried = () => { if (coming !== (coming = m.h.coming)) state(); };
+      let said = m.h.coming + m.h.old;
+      const tried = () => { if (said !== (said = m.h.coming + m.h.old)) state(); };
       link.state.add(state); link.notify.add(notify); link.tried.add(tried);
       m.off = () => { link.state.delete(state); link.notify.delete(notify); link.tried.delete(tried); };
       all.set(r.id, m);

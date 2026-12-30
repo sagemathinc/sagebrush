@@ -12,6 +12,7 @@ import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
 import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
+import { howToUpdate } from "./missing";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
 import { goesOn, stoppedHere, stopWords } from "./stopped";
@@ -40,7 +41,7 @@ const stopped = () => [
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./activity.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountActivity({
-    activity, running, stopped, limit, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
+    activity, running, stopped, limit, update: (id) => howToUpdate(id)(), things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }

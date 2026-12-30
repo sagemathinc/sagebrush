@@ -108,6 +108,18 @@ ok(away.d?.open === false && away.d.gone, "signed out meanwhile: the dialog goes
 const yes = await forgot("done");
 ok(!yes.d && yes.toasts.length === 1 && /^Forgot Lab: it answered that it no longer accepts your browsers\./.test(yes.toasts[0]), "a host that did it: a line at the foot, no dialog", show(yes));
 
+// ---- chats of computers that haven't said what they have: each by its id, as two may have one name
+{
+  const S = await import("./page/host-state.ts"), down = { client: null, down: "no answer" }, old = { ...down, no: { text: "Lab needs an update before this browser can use it.", short: "Needs an update", update: true } };
+  const on = { l1: down, l2: old, d: down, n: { client: null } }, of = (...l) => S.unheardOf?.(l.map((id) => ({ id, name: { l1: "Lab", l2: "Lab", d: "Desk", n: "New" }[id] })), (id) => on[id]);
+  const u = of("l1", "l2", "n"), why = ["l1", "l2", "n", "other"].map((id) => u && S.whyUnheard(u, id)?.gone);
+  ok(why.join() === "Lab is offline,Lab needs an update,," && u && S.whyUnheard(u, "n") && S.whyUnheard(u, "other") === null, "a bookmark on one of two computers with the same name, one offline, one that needs an update: what's so of its own", why);
+  const said = [["l2", "d"], ["d"], ["l2"], ["n"]].map((l) => u && S.mayHave(of(...l)));
+  ok(said.join("|") === "Lab needs an update, and Desk is offline. The chat may be there.|Desk is offline. The chat may be there.|Lab needs an update. The chat may be there.|", "a link to a chat that isn't here: every computer it may be on, the offline one too", said);
+  const U = await import("./page/untold.ts"); let is = false, n = 0; U.onUntold.add(() => n++); const tell = U.untoldBy(() => is); tell(); is = true; tell(); tell(); is = false; tell(); tell();
+  ok(n === 2 && U.untold() === "", "what a browser that hasn't been told of its computers says: told as it comes and as it goes, not each time it's looked at", n);
+}
+
 // ---- signed out: by the keys' own names, as a browser has them
 const KEPT = ["sb-hosts-account-v1", "sb-hosts-alone-v1", "sb-hosts-let-in-v1", "sb-hosts-told-v1"];
 localStorage.setItem(KEPT[0], JSON.stringify({ account: "acct", hosts: { [lab.id]: { paired: 1, at: 1, by: "b" } }, not: [] }));

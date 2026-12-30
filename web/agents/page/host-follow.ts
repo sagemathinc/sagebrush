@@ -3,17 +3,20 @@
 // - As a host lets this browser in, it's told who this browser is in the account, if it hasn't been, then which browsers the
 //   account has removed; and it says which ones it knows.
 // - A host that refused this browser is tried again once there is something new to show it: this browser's keys, or a voucher.
+//   One that is too old for that is asked again now and then, while the page is looked at: it may have been updated.
 import type { AccountHosts, Told } from "../../workspace/hostlink/account-hosts";
 import type { ListedHost } from "../../workspace/account-list";
 import { allLinks, linkOf, onRefused, openings, openLink, sayRefused, tryAgain, type HostLink } from "./host-live";
 import { dropAt, type Dropped } from "../../workspace/hostlink/drop-at";
 import { hostKey } from "../../workspace/hostlink/device-key";
 import { hostRecords, metAs, saysWho } from "../../workspace/hostlink/hosts";
+import { untoldBy } from "./untold";
 
 let F: AccountHosts | null = null;
 /** The account's hosts; null while this browser follows none. */
 export const accountHosts = (): AccountHosts | null => (F?.follows ? F : null);
 const subs = new Set<() => void>();
+subs.add(untoldBy(() => !!F?.untold));
 /** `f` whenever they change. */
 export const onAccountHosts = (f: () => void) => { subs.add(f); return () => void subs.delete(f); };
 
@@ -94,7 +97,7 @@ queueMicrotask(() => {
     const f = accountHosts();
     if (!f || !MAY_CHANGE.has(L.why ?? "") || !f.list?.hosts.some((h) => h.id === L.record.id && h.key === L.record.key) || f.alone().includes(L.record.id)) return undefined;
     const by = f.adder(L.record.id), where = by ? `“${by}”` : "a browser that uses it";
-    return f.older.has(L.record.id) ? { text: `${L.record.name} needs an update before this browser can use it. You can update it in ${where}.`, short: "Needs an update first" }
+    return f.older.has(L.record.id) ? { text: `${L.record.name} needs an update before this browser can use it. You can update it in ${where}.`, short: "Needs an update", update: true, ...(by ? { by } : {}) }
       : { text: `${L.record.name} doesn't know this browser yet. Open Sagebrush in ${where}: that lets this one in.`, short: "Doesn't know this browser yet" };
   };
 });
@@ -110,8 +113,11 @@ async function drop(h: ListedHost, identities: string[], forget: boolean, remove
   return dropAt((m, p) => c.call(m, p), identities, forget, removed);
 }
 
+/** how often a host that is too old is asked again */
+const OLDER_MS = 30_000;
 /** The account's hosts are here (page/my-files.ts). */
 export function follow(f: AccountHosts) {
+  if (!F) setInterval(() => { if (document.visibilityState === "visible") for (const L of allLinks()) if (L.no?.update) tryAgain(L); }, OLDER_MS);
   F = f;
   saysWho.of = (h, channel) => f.identity(h, channel);
   f.connect({

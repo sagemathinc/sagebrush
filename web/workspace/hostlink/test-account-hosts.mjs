@@ -730,6 +730,19 @@ for (const own of [false, true]) {
   ok((await dropAt(at({ list: { result: { devices: [{ key: "k-me", kind: "browser", current: true }], left: [{ key: "k-gone", kind: "browser" }] } } }), ID, true)) === "done", "…this browser itself, and one that has left, don't count");
   ok(/still accepts a browser that never said whose it is/.test(forgotSaid("Lab", "unsure").text) && /browsers remove CODE/.test(forgotSaid("Lab", "unsure").run), "…in words, with what to type there");
 }
+// ---- whether there may be hosts that this browser hasn't been told of
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), told = (x) => x.on(() => x.hosts.untold);
+  await b.sync();
+  ok(told(b) === true, "no host here, and a browser that hasn't been opened since they tell each other: said");
+  await a.sync(); await b.sync();
+  ok(told(b) === false && told(a) === false, "…it was, and has none: known to be none", [told(a), told(b)]);
+  const h = machine({ name: "h" }), c = A.browser("c", { by: a }); await b.sync(); ok(told(b) === true, "…a new one of theirs may have some");
+  pair(b, h); await b.sync();
+  ok(told(b) === false, "a host here: nothing to wait for"); await c.sync();
+  A.remove(a); const d = account(), e = d.browser("e"); await e.sync();
+  ok(told(e) === false, "the person's only browser: nothing is said");
+}
 // ---- at random
 {
   let seed = Number(process.env.SEED ?? 1);

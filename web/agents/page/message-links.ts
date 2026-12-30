@@ -17,6 +17,7 @@ import { $, toast } from "./dom";
 import { fileMode, stateOfNew } from "./home";
 import { hooks } from "./hooks";
 import { onOurs } from "./host-live";
+import { mayHave } from "./host-state";
 import { renderArtifacts, uncoverChat } from "./pane";
 import { keepShown, letGo } from "./read-place";
 import { copyText, drawnThread, renderedNode, scrollToEnd } from "./render";
@@ -26,9 +27,8 @@ import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 const GONE = "That message isn't in its chat any more.", NO_CHAT = "That message is in a chat this browser doesn't have.";
-const names = (l: string[]) => (l.length > 2 ? `${l.length} hosts` : l.join(" and "));
 /** What to say of a chat this browser doesn't have: a host that can't be reached may have it. */
-const noChat = (id: string) => { if (isHostChat(id) && hostsHidden()) return "That message is in a chat that is hidden here until its account is signed in."; const away = isHostChat(id) ? hostAgents?.away() ?? [] : []; return away.length ? `${names(away)} ${away.length > 1 ? "are" : "is"} offline. The chat may be there.` : NO_CHAT; };
+const noChat = (id: string) => { if (isHostChat(id) && hostsHidden()) return "That message is in a chat that is hidden here until its account is signed in."; const u = isHostChat(id) && hostAgents?.unheard(); return (u && mayHave(u)) || NO_CHAT; };
 /** how long a message is looked for in a chat still being read, and how long a place is kept as what's above it is drawn */
 const LOOK_MS = 20_000, HOLD_MS = 1500, MARK_MS = 2200, ARRIVE_MS = 60_000;
 

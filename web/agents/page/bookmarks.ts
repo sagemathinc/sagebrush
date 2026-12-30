@@ -15,6 +15,7 @@ import { fileMode, leavePlaces, marksPlace, onlyPlace, placeMoves, showChat, sta
 import { forget, historyNow, historyOff, historyTrouble, onHistory, setHistoryOff } from "./history";
 import { hooks } from "./hooks";
 import { onOurs, ourHosts } from "./host-live";
+import { whyUnheard } from "./host-state";
 import { over } from "./left";
 import { goTo, whyNot } from "./message-links";
 import { renderArtifacts, uncoverChat } from "./pane";
@@ -52,9 +53,10 @@ function now(m: Mark): Now {
   }
   if (!isHostChat(id)) return { gone: "in another browser", why: "That chat is in the browser it was made in, and isn't here." };
   const l = ourHosts(), on = l?.find((r) => r.id === m.host), name = m.where ?? "its host";
-  if (l === null || (on && hostAgents?.unheard()?.asked.includes(on.name))) return {};
+  if (l === null) return {};
   if (!on) return { gone: `${name} isn't connected here`, why: `That chat is on ${name}, which this browser isn't connected to.` };
-  if (hostAgents?.unheard()?.away.includes(on.name)) return { gone: `${on.name} is offline`, why: `${on.name} is offline. These are the words from when you bookmarked it.` };
+  const u = hostAgents?.unheard(), no = u ? whyUnheard(u, on.id) : null;
+  if (no) return no.why ? { ...no, why: `${no.why} These are the words from when you bookmarked it.` } : {};
   return { gone: "the chat was deleted", why: "That chat was deleted. Its words stay here until you remove the bookmark." };
 }
 /** Where a press on one goes. */

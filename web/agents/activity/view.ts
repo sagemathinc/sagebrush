@@ -50,6 +50,8 @@ export type ViewOptions = {
   openChat: (id: string) => void;
   /** a computer's own window, at how many wakes a day are allowed (`paid`: for each chat on a paid model) */
   limit: (host: string, paid: boolean) => void;
+  /** how a computer is updated */
+  update?: (host: string) => void;
   /** a chat's name and its agent's, on its computer */
   chat: (host: string, conversation: string) => { title: string; agent: string } | null;
   /** a computer's chats, by name, the last used first */
@@ -216,6 +218,7 @@ export function mountActivity(o: ViewOptions): View {
   /** What a computer says before its list: how much may wake its agents, and what's held. */
   function top(h: Host): Kid[] {
     if (h.has === false) return [el("p", "act-none", {}, `${h.name} runs an older host program, which can't list what wakes its agents. Update it there.`)];
+    if (h.old) return [el("p", "act-none", {}, h.old, " ", o.update && button("How to update", `update ${h.id}`, () => o.update!(h.id)))];
     if (h.has === undefined) return [el("p", "act-none", {}, h.on ? (h.failed ? `${h.name} didn't answer: ${h.failed}. Asking again…` : `Asking ${h.name}…`) : h.coming ? `${h.name}: ${h.coming}` : `${h.name} isn't connected${h.failed ? `: ${h.failed}` : ""}.`)];
     // (what holds them, with what the person may do, and by a chat's own list an ordinary wait, in plain words. The pause is
     //  said once)
