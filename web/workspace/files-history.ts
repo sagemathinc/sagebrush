@@ -99,10 +99,10 @@ export async function showVersions(mf: MyFiles, path: string, ui: HistoryUI): Pr
   line.textContent = "Looking…";
 
   type Row = { time: number; /** another is of the same minute */ seconds?: boolean; size: number; as: string; newest: boolean; read(): Promise<Uint8Array>; back(): Promise<(() => Promise<void>) | null> };
-  let shown: HTMLElement | null = null;
+  let shown: HTMLElement | null = null, turn = 0;
   /** `v`'s text, under its row `it`, with Bring back beside it; pressed again: put away. */
   const show = async (it: HTMLElement, v: Row) => {
-    const same = shown === it;
+    const same = shown === it, mine = ++turn; // (a read answered late, its row pressed again since, says nothing)
     shown?.setAttribute("aria-expanded", "false");
     shown = null;
     view.hidden = true;
@@ -112,10 +112,10 @@ export async function showVersions(mf: MyFiles, path: string, ui: HistoryUI): Pr
     it.focus();
     let bytes: Uint8Array;
     try { bytes = await v.read(); } catch (e) {
-      if (open && shown === it) { shown = null; it.setAttribute("aria-expanded", "false"); ui.toast(`Couldn't show it: ${words(e)}`, { ms: 5000 }); }
+      if (open && mine === turn) { shown = null; it.setAttribute("aria-expanded", "false"); ui.toast(`Couldn't show it: ${words(e)}`, { ms: 5000 }); }
       return;
     }
-    if (!open || shown !== it) return;
+    if (!open || mine !== turn) return;
     const at = new Date(v.time), head = el("div", "ft-trash-view-head ft-hist-view-head"), body = el("div", "ft-trash-view-body");
     head.append(el("span", "", "Read only"));
     if (!v.newest) {

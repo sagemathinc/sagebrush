@@ -1480,10 +1480,12 @@ export class MyFiles {
     const { ws } = this.h, e = await ws.stat(path), bytes = await ws.versionById(path, id);
     if (e?.kind !== "file" || !e.fid) throw new Error("this file isn't here any more");
     if (e.sha256 === (await sha256(bytes))) return null;
-    const now = await ws.restoreVersion(path, id, { fid: e.fid, rev: e.rev ?? 0 }), was = (await ws.history(path)).at(-1);
+    // (what is there now, itself: another tab may keep versions of the file meanwhile, so which of them it is isn't said by their order)
+    const had = await ws.read(path).catch(() => null), was = had && had.entry.fid === e.fid && had.rev === (e.rev ?? 0) ? (had.content as Uint8Array) : null;
+    const now = await ws.restoreVersion(path, id, { fid: e.fid, rev: e.rev ?? 0 });
     return async () => {
-      if (!was) throw new Error("what it was isn't kept here any more");
-      await ws.restoreVersion(path, was.id!, { fid: now.fid!, rev: now.rev ?? 0 });
+      if (!was) throw new Error("what it was isn't in this browser");
+      await ws.write(path, was, { base: now.rev ?? 0, fid: now.fid!, over: true });
     };
   }
   /** The file at `path` ("/a/b.txt") made what it was in `v`, as a new version. What is there now has to be in Cloud

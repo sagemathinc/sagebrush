@@ -225,6 +225,27 @@ try {
     await a.ev(`[...document.querySelectorAll("#toast button")].find((b) => b.textContent === "Undo").click()`);
     await a.until(`${text}.then((t) => t === "and over it\\n")`, 10000).catch(() => {});
     ok(back === "typed while offline\n" && (await a.ev(text)) === "and over it\n", "…Bring back, and Undo", { back, now: await a.ev(text) });
+    // (another tab keeps a version of the file as this one is brought back: Undo is what was there, not that)
+    await a.ev(`(() => { const w = ${W}, was = w.restoreVersion; w.restoreVersion = async function (...x) { delete w.restoreVersion; const now = await was.apply(w, x); await w.keepVersion(now, new TextEncoder().encode("a draft of another tab\\n")); return now; }; return 1; })()`);
+    await a.ev(menu); await a.ev(pick);
+    const its = `[...document.querySelectorAll(".ft-hist .ft-hist-item[data-kept]")].filter((x) => x.querySelector(".ft-trash-size").textContent === "20 B")[0]`;
+    await a.until(`!!${its}`, 20000); await a.ev(`${its}.click()`);
+    await a.until(`!!${back1}`, 8000); await a.ev(`${back1}.click()`);
+    await a.until(`!document.querySelector(".ft-hist")`, 10000).catch(() => {});
+    const beside = await a.ev(text), drafts = await a.ev(`${W}.history("/words.txt").then((l) => l.at(-1).size)`);
+    await a.ev(`[...document.querySelectorAll("#toast button")].find((b) => b.textContent === "Undo").click()`);
+    await a.until(`${text}.then((t) => t !== "typed while offline\\n")`, 10000).catch(() => {});
+    ok(beside === "typed while offline\n" && drafts === 23 && (await a.ev(text)) === "and over it\n", "…a version kept by another tab meanwhile: Undo is what the file had", { beside, drafts, now: await a.ev(text) });
+    // (one pressed, another, and the first again: its first read, answered last and with an error, changes nothing)
+    await a.ev(menu); await a.ev(pick);
+    await a.until(`!!${here(1)}`, 20000);
+    await a.ev(`(() => { const w = ${W}, was = w.versionById; let n = 0; window.lateRead = new Promise((done) => { w.versionById = async function (...x) { if (n++) return was.apply(w, x); await new Promise((r) => { window.letRead = r; }); setTimeout(done, 50); throw new Error("too late"); }; }); window.readAgain = () => { delete w.versionById; }; return 1; })()`);
+    for (const i of [0, 1, 0]) await a.ev(`(${here(i)}.click(), 1)`);
+    await a.until(`!document.querySelector(".ft-hist .ft-trash-view").hidden && ${here(0)}.getAttribute("aria-expanded") === "true"`, 8000).catch(() => {});
+    await a.ev(`(window.letRead(), window.lateRead.then(() => 1))`);
+    const stays = await a.ev(`({ open: ${here(0)}.getAttribute("aria-expanded") === "true" && !document.querySelector(".ft-hist .ft-trash-view").hidden, said: /too late/.test(document.querySelector("#toast")?.textContent ?? "") })`);
+    ok(stays.open && !stays.said, "…one pressed, another, and it again: its first read, failing late, leaves it open", stays);
+    await a.ev(`(window.readAgain(), [...document.querySelectorAll(".ft-hist .row button")].find((b) => b.textContent === "Close").click(), 1)`);
     await net(false);
   } finally { await p.close(); }
 } catch (e) {
