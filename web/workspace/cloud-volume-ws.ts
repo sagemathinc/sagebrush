@@ -31,8 +31,8 @@ export const dropEmpty = async (ws: Workspace, e: Entry) => {
   return ws.remove(e.path, asRead(e), undefined, { still }).then(() => true, (x) => { if (changed(x)) return false; throw x; });
 };
 // (`make`, which the workspace refuses where a name that looks the same is taken: an empty folder of that name makes
-// way, anything else is false. An error if the name isn't taken by anything seen here)
-export const makeAt = async (ws: Workspace, p: string, make: () => Promise<unknown>): Promise<boolean> => {
+// way, unless `way` is false; anything else is false. An error if the name isn't taken by anything seen here)
+export const makeAt = async (ws: Workspace, p: string, make: () => Promise<unknown>, way = true): Promise<boolean> => {
   for (let again = true; ; again = false) {
     try {
       await make();
@@ -43,7 +43,7 @@ export const makeAt = async (ws: Workspace, p: string, make: () => Promise<unkno
       const cut = p.lastIndexOf("/");
       const like = (await ws.list(p.slice(0, cut) || "/")).find((e) => e.path !== p && e.path.lastIndexOf("/") === cut && e.path.normalize("NFC") === p.normalize("NFC"));
       if (!like) throw x;
-      if (!again || like.kind !== "folder" || !(await dropEmpty(ws, like))) return false;
+      if (!way || !again || like.kind !== "folder" || !(await dropEmpty(ws, like))) return false;
     }
   }
 };

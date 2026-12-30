@@ -1116,8 +1116,8 @@ export class MyFiles {
     const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), first: (entries) => this.asFirst(entries), away: async (at) => awayFrom(this.me, at) && awayFrom(this.me, at, await readPast(ws, vid)), disown: (e) => this.disown(e), back: () => this.takenBack(), tookBack: (ids) => this.tookBack(ids), met: (id) => this.met(id), ...(this.store ? { store: this.store } : {}) });
     // (what a pull wrote here was read from Cloud; what it put together wasn't: that counts once it is read back. Told to this
     //  sync's own record, also as the page has let go of it)
-    const write = files.write;
-    files.put = write;
+    const write: (path: string, bytes: Uint8Array, expect?: string | null, ident?: string, is?: string, copy?: string, way?: boolean) => ReturnType<typeof files.write> = files.write;
+    files.put = (path, bytes, expect, ident, is, copy) => write(path, bytes, expect, ident, is, copy, false);
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
       if (r === true) await read.pulled(path, bytes);

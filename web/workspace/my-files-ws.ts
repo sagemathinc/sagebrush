@@ -462,7 +462,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       return b;
     },
-    async write(rel, bytes, expect, ident, is) {
+    // (`way`: an empty folder of that name makes way, as for a file of the volume's)
+    async write(rel, bytes, expect, ident, is, copy, way = true) {
       here();
       rel = rel.normalize("NFC");
       const p = at(rel), kind = kindOf(p);
@@ -492,6 +493,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         const was = await still(rel, e, first ? undefined : expect);
         // (asked after `was` was read: a save since then is another revision than the one named here)
         if (!was || (first && !(await firstOf([e])).has(e)) || (is !== undefined && (await version(rel)) !== is)) return false;
+        // (an editor may have saved to the copy while we checked this notebook. Read the actual document, even
+        //  if its cached hash is recent. This check and the write are still two operations)
+        if (copy !== undefined) {
+          const other = await statFile(copy);
+          if (!other || other.remote || !(await mine(other))) return false;
+          docSha.delete(identOf(other));
+          if (!(await still(copy, other, expect))) return false;
+        }
         const { rev: base, ...expected } = was;
         const w = await ws.write(p, content, { base, expect: expected, keepEmpty: true }).catch((x) => { if (changed(x)) return null; throw x; });
         if (!w) return false;
@@ -499,14 +508,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (first) await o.adopt?.(written);
       } else {
         if (typeof expect === "string") return false;
-        await makeRoom(rel);
+        if (way) await makeRoom(rel);
         try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
-        if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
+        if (folder && (!way || folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
         let made: Entry | null = null;
         try {
-          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
+          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }, way))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
           if (full(x)) return "full";
