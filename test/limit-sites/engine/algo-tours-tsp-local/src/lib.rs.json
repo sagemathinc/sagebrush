@@ -1,0 +1,102 @@
+{
+ "engine/algo-tours-tsp-local/src/lib.rs ::  :: const MAX_DEPTH: usize = 2000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs ::  :: pub const MAX_MATRIX: usize = 1 << 16; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs ::  :: pub const MAX_POINTS: usize = (1 << 31) - 2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: check_size :: if n > MAX_MATRIX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: default :: max_depth: 50, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: fmt :: Error::BadOption => write!(f, \"neighbors or max_depth is out of range\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: fmt :: Error::TooLarge(i) => write!(f, \"entry {i} is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: fmt :: Error::TooManyCities => write!(f, \"too many cities (points: {MAX_POINTS}, matrix: {MAX_MATRIX})\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: is_symmetric :: pub max_depth: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: matrix_f64 :: if let Some(i) = a.iter().position(|&x| x > limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: matrix_f64 :: let limit = f64::MAX / (4 * (n + 64)) as f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: matrix_i64 :: if let Some(i) = a.iter().position(|&x| x > limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: matrix_i64 :: let limit = i64::MAX / (4 * (n as i64 + 64)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: points :: Rounding::None => f64::from_bits((1023 + 1000) << 52).min(f64::MAX / many), // 2^1000 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: points :: if c.abs() > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: points :: if n > MAX_POINTS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: points :: let limit = match rounding { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: run :: let mut s = search::Search::new(*t, points, lists, k, moves, opt.max_depth, order, ticker); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: solve :: if inst.symmetric && opt.improve != Improve::None && n as u64 * k as u64 > isize::MAX as u64 / 4 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/src/lib.rs :: solve :: if opt.neighbors == 0 || opt.max_depth < 3 || (opt.max_depth > MAX_DEPTH && !exact) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

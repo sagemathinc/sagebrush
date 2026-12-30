@@ -1,0 +1,17 @@
+{
+ "engine/algo-minimax-remez/tests/certificate.rs :: lower_bound_holds_for_unconverged_iterates :: assert!(r.lower <= done.upper && done.lower <= r.upper, \"{m} {k} {max_iter}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/certificate.rs :: lower_bound_holds_for_unconverged_iterates :: for max_iter in 1..8 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/certificate.rs :: lower_bound_holds_for_unconverged_iterates :: let r = best(&p, &Options { f_rel_err: 0.0, max_iter, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

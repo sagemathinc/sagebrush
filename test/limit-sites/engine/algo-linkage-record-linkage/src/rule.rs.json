@@ -1,0 +1,32 @@
+{
+ "engine/algo-linkage-record-linkage/src/rule.rs :: decision_rule :: lower: order.iter().filter(|g| non[**g] > 0.0).map(ratio).reduce(f64::max), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/rule.rs :: pattern_space :: if n > max_patterns as u64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/rule.rs :: pattern_space :: pub fn pattern_space(model: &Model, max_patterns: usize, cancel: Cancel) -> Result<Vec<(u64, f64, f64)>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/rule.rs :: take :: fn take(order: &[usize], cost: &[f64], budget: f64, split: bool) -> Vec<f64> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/rule.rs :: take :: if next.get() <= budget * (1.0 + 1e-12) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/rule.rs :: take :: share[*g] = ((budget - used.get()) / cost[*g]).clamp(0.0, 1.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

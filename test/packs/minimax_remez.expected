@@ -1,0 +1,38 @@
+memory: run True True
+exp 5: converged 4.52055119e-05 True 7 0 True
+x^1: converged 1.00000000e+00 True True 2 0 True
+x^2: converged 5.00000000e-01 True True 3 0 True
+x^4: converged 1.25000000e-01 True True 5 0 True
+x^9: converged 3.90625000e-03 True True 10 0 True
+x^13: converged 2.44140625e-04 True True 14 0 True
+|x| 2: converged 1.25000000e-01 True True 4 0 True
+|x| (4,4): converged 8.50148470e-03 True 10 0 True
+sqrt (5,5): converged 2.68957060e-04 True 12 0 True
+exp (2,1), shifted: converged 1.32195146e-02 True 5 0 True
+exp, relative error: converged 5.03040690e-04 True 6 0 True
+1/x, weight x: converged 3.33333333e-01 True True 2 0 True
+x^21 as pairs: converged 9.53674316e-07 True True 22 0 True
+exp 12, as floats: noise limit 4.03354883e-14 True 14 0 True
+T_502: converged 1.00000000e+00 True True 503 0 True
+0, type (41,1): converged (41, 1) 0.0 0.0
+|x|, 10,001 break points: converged 1.25000000e-01 True True 4 0 True
+<minimax approximation of degree 5 on [-1.0, 1.0]: error 4.52055e-05, converged> <minimax approximation of degree (2, 2) on [-1.0, 1.0]: error 8.68999e-05, converged> True (-1.0, 1.0) True True None
+[1.26606588e+00 1.13031821e+00 2.71495340e-01 4.43368500e-02
+ 5.47421000e-03 5.46140000e-04] [-1.     -0.8602 -0.4824  0.0237  0.5179  0.872   1.    ] [ 1. -1.  1. -1.  1. -1.  1.]
+float True True True True True float64 (0,) nan
+float True True True True True float64 (0,) nan
+proved True inf
+one step: not converged False
+nan: ValueError: minimax: f(-1.0) is nan; f must be finite on the whole interval
+raises: ZeroDivisionError: division by zero
+weight: ValueError: minimax: weight(-1.0) is -1.0; the weight must be positive and finite on the whole interval
+slope raises: ZeroDivisionError: division by zero
+degree: ValueError: minimax: a degree can't be negative
+degree 2.5: TypeError: 'float' object cannot be interpreted as an integer
+interval: ValueError: minimax: the interval must be finite, with a < b, no end above 2**1000 in size and no width below 2**-900
+few floats: ValueError: minimax: the interval holds too few floats for this degree
+break point: ValueError: minimax: the break points must lie in the interval
+tol: ValueError: minimax: tol must be in [1e-14, 0.5] and f_rel_err in [0, 0.5]
+max_iter: ValueError: minimax: max_iter must be positive
+complex: TypeError: minimax: the points must be real numbers
+nested noise limit

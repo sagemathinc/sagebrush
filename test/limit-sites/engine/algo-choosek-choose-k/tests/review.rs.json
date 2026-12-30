@@ -1,0 +1,52 @@
+{
+ "engine/algo-choosek-choose-k/tests/review.rs :: calibrate_has_no_largest_b :: assert_eq!(run(&[2; 17], usize::MAX).unwrap_err(), Error::Callback(\"asked\".into())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: kmeans_keeps_neighbouring_rows_apart :: let s = maximin_starts(&x, 3, 1, &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: kmeans_limits_stated_in_the_spec :: fn kmeans_limits_stated_in_the_spec() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: kmeans_on_repeated_rows_converges :: for max_iter in [100, 101] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: kmeans_on_repeated_rows_converges :: let m = lloyd(&x, &[2, 0, 1, 3], max_iter, &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: maximin_never_takes_a_row_twice :: assert_eq!(maximin_starts(&x, 3, 0, &go).unwrap(), [0, 2, 1]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: maximin_never_takes_a_row_twice :: fn maximin_never_takes_a_row_twice() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: the_passes_before_the_real_work_ask_too :: assert!(count(&|c| { maximin_starts(&x, 1, 0, c).unwrap(); }) >= 7); // 1 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: values_out_of_range_are_errors :: assert_eq!((d.count_le(Frac::new(u32::MAX, 1)), d.cdf(Frac::new(0, u32::MAX))), (Ok(1), Ok(0.0))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/review.rs :: values_out_of_range_are_errors :: for num in [0, 1, u32::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

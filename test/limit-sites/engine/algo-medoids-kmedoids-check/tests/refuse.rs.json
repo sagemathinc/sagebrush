@@ -1,0 +1,17 @@
+{
+ "engine/algo-medoids-kmedoids-check/tests/refuse.rs :: every_field_of_every_mode :: let stop = Claim { medoids: vec![2, 4], labels: vec![0, 0, 0, 1, 1, 1], td: 6.0, td_int: Some(6), status: End::Limit, swaps: vec![], passes: 1 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids-check/tests/refuse.rs :: rounding :: assert!(nearest(&sum(&[f64::MAX, f64::MAX]), f64::INFINITY) && nearest(&sum(&[f64::MAX, 1.0]), f64::MAX) && !nearest(&sum(&[f64::MAX, 1.0]), f64::INFINITY)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids-check/tests/refuse.rs :: spoiled :: put(\"status\", &|c| c.status = if c.status == End::Limit { End::Optimal } else { End::Limit }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

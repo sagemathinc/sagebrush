@@ -1,0 +1,17 @@
+{
+ "lib/_sagebrush_homes.py ::  :: \"approx\": {\"minimax_remez\": \"minimax\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_sagebrush_homes.py ::  :: \"baryrat\": \"approx.minimax\", \"humanize\": \"numbers.format_bytes\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_sagebrush_homes.py ::  :: (\"gapstat\", \"cluster.gap_statistic\"), (\"denoisetv\", \"signal.denoise_tv\"), (\"totalvariation\", \"signal.denoise_tv\"), (\"minimax\", \"approx.minimax\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

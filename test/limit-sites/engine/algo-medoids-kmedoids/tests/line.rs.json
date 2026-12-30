@@ -1,0 +1,17 @@
+{
+ "engine/algo-medoids-kmedoids/tests/line.rs :: line_and_matrix :: let b = Problem::new(Values::Int(&d), n, None, &mut never()).unwrap().exact(k, u64::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/line.rs :: small_lines :: 4 => [0.0, -0.0, 5e-324, -5e-324, f64::MAX, -f64::MAX][r.below(6)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/line.rs :: small_lines :: let x = if t % 4 == 0 { Data::I((0..n).map(|_| if t % 8 == 0 { r.below(7) as i64 - 3 } else { [i64::MIN, i64::MAX, 0, -1][r.below(4)] }).collect()) } else { Data::F((0..n).map(|_| f(&mut r)).collect()) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

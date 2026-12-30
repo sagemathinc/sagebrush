@@ -7774,6 +7774,19 @@ def _round_shortest(x, k, significant, single=False):
     return float(("-" if sign else "") + "%de%d" % (m, -k))
 
 
+def _round_all(X, k, significant):
+    """_round_shortest of each of a row of doubles, by the kernel (the same values, 6 to 20 times faster) where that
+    saves more than it costs to load: about 0.2 s the first time, where decimal, if it isn't there yet, takes 0.6 s"""
+    loaded = _sys.modules
+    if X.size >= (200 if "_packs.numerals_number_format" in loaded else 10000 if "decimal" in loaded else 1000):
+        try:
+            from _packs.numerals_number_format import round_half_away
+            return round_half_away(X, k, significant)
+        except (ImportError, MemoryError, RuntimeError):
+            pass  # (no connection, say: one at a time, as below)
+    return np.array([_round_shortest(x, k, significant) for x in X.tolist()], dtype=np.float64)
+
+
 def _round_digits(A, d, significant, single=False):
     """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a multiple of
     10^-k (k = d, or d - e with e x's decade, 10^(e-1) <= |x| < 10^e), half away from zero.
@@ -7795,7 +7808,7 @@ def _round_digits(A, d, significant, single=False):
       tie: s's one rounding moves it less than that, so floor(|s| + 0.5) is the decimal rule's
       multiple, and dividing it by (multiplying it by) the exact power is correctly rounded;
     - the rest (ties, large or tiny scales, and, for 'significant', |x| within 1e-12 of a power
-      of ten, where log10's decade may be off): one at a time, _round_shortest.
+      of ten, where log10's decade may be off): _round_shortest, or its kernel where they are many (_round_all).
 
     A single x is read as its own shortest decimal, 2.05 and not the double 2.0499999523162842 (#16716), always one at
     a time but where |s| is further from a tie than x's own rounding moves it."""
@@ -7808,8 +7821,8 @@ def _round_digits(A, d, significant, single=False):
             r, rest = _round_scaled(A, d)
             # (floor(log10|x|) >= 17 - k, all of x's digits fit, for every |x| >= 10^(18-k))
             slow = rest & (np.abs(A) < (10.0 ** (18 - d) if 18 - d <= 308 else _math.inf))
-            for j in np.flatnonzero(slow):
-                r.flat[j] = _round_shortest(float(A.flat[j]), d, False)
+            slow = np.flatnonzero(slow)
+            r.flat[slow] = _round_all(A.flat[slow], d, False)
             return r
         r = A.copy()
         fin = np.isfinite(A) & (A != 0)
@@ -7833,8 +7846,7 @@ def _round_digits(A, d, significant, single=False):
         t = np.copysign(t, S)
         out = np.where(fast, np.where(up, t / P, t * P), X)
         slow |= ~keep & ~fast
-        for j in np.flatnonzero(slow):
-            out[j] = _round_shortest(float(X[j]), d, True)
+        out[slow] = _round_all(X[slow], d, True)
         r[fin] = out
         return r
 
