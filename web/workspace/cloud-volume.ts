@@ -2266,7 +2266,11 @@ export class VolumeSync {
           size += bytes.length;
           // (one both had before they met may have to wait (`earlier`): said once that is known, before it is written)
           if (local.has(p) && baseFiles[p] === undefined && !known(p).includes(local.get(p)!)) { notSaid.add(p); continue; }
-          if (!this.files.unsynced?.(p) && !apart.has(p) && local.get(p) !== sha && !unchanged(p, sha)) expected.push({ p, from: known(p), next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
+          // (when bringing a file back, the old base was absent here. If the page closes and that
+          //  version is here on reopening, the person may have put it back. Keep it as their edit)
+          if (!this.files.unsynced?.(p) && !apart.has(p) && local.get(p) !== sha && !unchanged(p, sha)) {
+            expected.push({ p, from: local.has(p) ? known(p) : [null], next: sha, ...(local.has(p) ? {} : { ident: this.files.ident?.(p) }) });
+          }
         }
         journal.expect(expected);
       };
@@ -2454,7 +2458,7 @@ export class VolumeSync {
           }
           const ident = now === null ? journal.identFor(p) ?? this.files.ident?.(p) : undefined;
           // (one that was to be removed: only as it was then. Saved again since, as it was too, it is looked at anew)
-          const put = await journal.change(p, known(p), sha, () => this.files.write(p, bytes!, now, ident, now === null ? undefined : meant.get(p)), (r) => r === true, ident !== undefined, ident);
+          const put = await journal.change(p, now === null ? [null] : known(p), sha, () => this.files.write(p, bytes!, now, ident, now === null ? undefined : meant.get(p)), (r) => r === true, ident !== undefined, ident);
           // (no room for it here, where only some files are listed anyway)
           if (put === "full" && now === null && this.o.listOnly) { pass(p, (await this.files.full?.(EVERY)) ? "all" : "full"); break; }
           // (not taken here: only in the volume, and what this device had there is still what it agreed on)

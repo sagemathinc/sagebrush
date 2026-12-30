@@ -272,7 +272,7 @@ function memClient() {
     if (copied) return y !== x || have.includes(head) ? null : "mine was put aside, and Cloud's is gone";
     // (what is there was written by the sync when it is neither what the person had)
     const from = landed ? x : x === mine || x === typed || x === B ? B : there, want = right(from, y, head);
-    if (have.length > 1) return have.includes(head) ? (y === null || y === B || have.includes(y) ? null : "the person's isn't there") : "Cloud's isn't there";
+    if (have.length > 1) return have.includes(head) ? (y === null || (y === B && mine !== null) || have.includes(y) ? null : "the person's isn't there") : "Cloud's isn't there";
     if (y === null) return have.length === 0 || have[0] === head ? null : "deleted, and something else is there";
     // (written, and not known to be: as it was before is taken for the change not made)
     if (y === B && mine === B && have[0] === head) return null;
@@ -285,7 +285,10 @@ function memClient() {
   };
   const all = async () => {
     const wrong = []; let n = 0;
-    for (const [what, kind] of Object.entries({ "both changed": { mine: M, there: T }, "both changed, and Cloud's again": { mine: M, there: T, again: T2 }, "both changed, and here once more as it's written": { mine: M, there: T, meanwhile: T.replace("A", "C") }, "both changed, and Cloud's undone": { mine: M, there: T, again: B }, "both changed, and Cloud's undone, its time too": { mine: M, there: T, again: B, still: true }, "changed in Cloud, and undone, its time too": { mine: B, there: B.replace("0\n", ""), again: B, still: true }, "both changed, a line gone in Cloud and there again": { mine: M, there: B.replace("1\n", ""), again: B },
+    for (const [what, kind] of Object.entries({
+      "deleted here, a line added in Cloud": { mine: null, there: T },
+      "deleted here, a line removed in Cloud": { mine: null, there: B.replace("0\n", "") },
+      "both changed": { mine: M, there: T }, "both changed, and Cloud's again": { mine: M, there: T, again: T2 }, "both changed, and here once more as it's written": { mine: M, there: T, meanwhile: T.replace("A", "C") }, "both changed, and Cloud's undone": { mine: M, there: T, again: B }, "both changed, and Cloud's undone, its time too": { mine: M, there: T, again: B, still: true }, "changed in Cloud, and undone, its time too": { mine: B, there: B.replace("0\n", ""), again: B, still: true }, "both changed, a line gone in Cloud and there again": { mine: M, there: B.replace("1\n", ""), again: B },
       "both changed, and gone in Cloud": { mine: M, there: T, away: "removed" }, "both changed, and renamed in Cloud": { mine: M, there: T, away: "renamed" }, "changed in Cloud, and undone": { mine: B, there: B.replace("0\n", ""), again: B }, "changed in Cloud": { mine: B, there: B.replace("0\n", "") }, "changed in Cloud twice": { mine: B, there: B.replace("0\n", ""), again: T.replace("0\n", "") } }))
       for (const [name, act] of Object.entries(acts)) for (let stop = 0; ; stop++) {
         const r = await at(stop, act, kind);
@@ -611,6 +614,9 @@ const run = async (first, rounds, o) => {
   return { count, wrong };
 };
 {
+  // (b deleted k.md, then received it again and removed just the line a had added, after a close)
+  const retry = await run(66679, 1, { rows: true });
+  ok(!retry.wrong.length, "in rows, seed 66679: the edit after k.md came back is kept", retry.wrong[0]?.what);
   const first = Number(process.env.SEED ?? 1), rounds = Number(process.env.ROUNDS ?? 600), t0 = Date.now(), { count, wrong } = await run(first, rounds);
   console.log(`two browsers: seeds ${first} to ${first + rounds - 1}, ${((Date.now() - t0) / 1000).toFixed(1)} s: ${J(count)}`);
   for (const w of wrong.slice(0, 4)) console.log(`SEED=${w.seed}: ${w.what}`);
