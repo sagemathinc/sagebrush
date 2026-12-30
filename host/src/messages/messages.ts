@@ -14,7 +14,7 @@
 //     as material from it, never as the person's words. Its sender is the host's word (the calling conversation's
 //     handle), never anything in the call.
 //   - The guards, which alert the person and never drop silently: a third near-identical message in a row to the
-//     same agent is refused; 30 a minute per sender and 250 a day per pair stop it, and the person is told. A retried
+//     same agent is refused; 30 a minute per sender and 2,500 a day per pair stop it, and the person is told. A retried
 //     send (the same text to the same agent, while it's held or queued, however long, or within 20 s of its delivery or
 //     of its queued turn starting; across restarts too) is the same message, sent once. What looks like a credential
 //     (secrets.ts: the patterns, and the host's own secrets by value) is never sent; a known key of 8 to 15 characters
@@ -46,9 +46,11 @@ import { type Word, WORDS_MAX } from "../xchat/word.ts";
 export type { Became } from "./away.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
+export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 2500, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
 /** from all the agents of another host */
-export const HOST_MINUTE = 60, HOST_DAY = 1000, HOST_DAY_MIN = 100, HOST_DAY_MAX = 1_000_000;
+export const HOST_MINUTE = 60, HOST_DAY = 10_000, HOST_DAY_MIN = 100, HOST_DAY_MAX = 100_000;
+/** so many in a day are said to the person, once, and nothing is stopped */
+export const PAIR_SAID = 250, HOST_SAID = 1000, HOLD = "To hold all messages between agents: this host's page, Details.";
 /** a number of messages a day that the person may choose */
 const isDay = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= HOST_DAY_MIN && (x as number) <= HOST_DAY_MAX;
 const DEDUPE_DELIVERED_MS = 20_000, MAX_DEADLINE_MIN = 7 * 24 * 60;
@@ -441,6 +443,8 @@ export function openMessages(o: MessagesOptions) {
 
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
   const hostDay = () => st.hostDay ?? HOST_DAY;
+  /** (where the person has it take more from a host, two agents may write each other more too; never fewer than by itself) */
+  const pairDay = () => Math.max(PER_PAIR_DAY, Math.floor(hostDay() / 4));
   const limit: Core["limit"] = (l) => {
     const t = now();
     if (t - (alertedAt.get(l.key) ?? -Infinity) < 86_400_000) return;
@@ -482,13 +486,13 @@ export function openMessages(o: MessagesOptions) {
       return { no: `that's the same message to @${to.shown} ${REPEATS} times in a row. If nothing has changed, there's nothing to send; if you're stuck, ask the person (ask_person).` };
     }
     const minute = (sentAt.get(from.key) ?? []).filter((x) => Math.abs(t - x) < 60_000), day = (sentAt.get(pair) ?? []).filter((x) => Math.abs(t - x) < 86_400_000);
-    if (minute.length >= PER_MINUTE || day.length >= PER_PAIR_DAY) {
+    if (minute.length >= PER_MINUTE || day.length >= pairDay()) {
       const perMin = minute.length >= PER_MINUTE;
-      const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${PER_PAIR_DAY} messages to @${to.shown} in a day`;
+      const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${pairDay().toLocaleString("en")} messages to @${to.shown} in a day`;
       if (alertOnce(perMin ? `min:${from.key}` : `day:${pair}`, perMin ? 60_000 : 86_400_000, conversation, `Messages from @${from.shown} were stopped: ${why}. Its next messages go again once it's under the limit.`)) log(`[messages] stopped @${from.shown}: ${why}`);
       return { no: `${why}. The person has been told. Stop sending and wait for them.`, again: true };
     }
-    return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(from.key, [...minute, t]); sentAt.set(pair, [...day, t]); keepRates(); } };
+    return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(from.key, [...minute, t]); sentAt.set(pair, [...day, t]); if (day.length + 1 >= PAIR_SAID) alertOnce(`many:${pair}`, 86_400_000, conversation, `${PAIR_SAID} messages from @${from.shown} to @${to.shown} in a day. ${HOLD}`); keepRates(); } };
   }
 
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle, here or on another host

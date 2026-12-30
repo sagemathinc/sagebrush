@@ -18,7 +18,7 @@ import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
 import { type AgentNow, stateOf, type Wants } from "./ends.ts";
-import { type As, AWAY_MAX, type Core, type Held, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named, thatOne } from "./messages.ts";
+import { type As, AWAY_MAX, type Core, type Held, HOLD, HOST_MINUTE, HOST_SAID, MASKED, MAX_HELD, MAX_TAGS, type Named, thatOne } from "./messages.ts";
 
 type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown };
 /** The person's other hosts that work with this one. place: this one's name (address.ts placeOf); secret: what only that
@@ -529,6 +529,7 @@ export function openAway(c: Core, others: Others | undefined) {
       count = () => {
         c.sentAt.set(key, [...all, t]); g.count();
         const n = all.length + 1;
+        if (n >= HOST_SAID && n < max * NEAR) c.alertOnce(`many:${key}`, DAY, to, `${HOST_SAID.toLocaleString("en")} messages from the agents on ${place} in a day. ${HOLD}`);
         if (n >= max * NEAR) c.limit({ key: `near${max}:${key}`, tags, chat: to, text: `The agents on ${place} have sent this host ${n.toLocaleString("en")} of the ${max.toLocaleString("en")} messages that it takes from one other host in 24 hours. Once that's full, their messages wait there. ${MORE}` });
       };
     }

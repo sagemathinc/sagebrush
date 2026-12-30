@@ -22,7 +22,7 @@ const { ok, done } = check("agents-settings-walk");
 const WANT = {
   "Appearance": { is: /^Appearance/ }, "Terminal colours": { is: /^Terminal/ }, "Voice": { is: /Dictate with the microphone/ },
   "Wakes a day": { is: /^Wakes a day on lab box, at most/ }, "Wakes a day for each paid chat": { is: /^Wakes a day on lab box for each chat with a paid OpenRouter model/ }, "Pause all wake-ups": { is: /^Pause all wake-ups/ },
-  "Agents may read each other's chats": { is: /^They may read each other's chats/ }, "Hold agents' messages to each other": { is: /^Hold their messages to each other/ },
+  "Agents may read each other's chats": { is: /^They may read each other's chats/ }, "Hold agents' messages to each other": { is: /^Hold their messages to each other/ }, "Messages a day from each other host": { is: /^Messages a day from each other host/ },
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
   "Agent and model": { in: /^Agent and model/ }, "Model settings": { in: /^Model settings/ }, "What it may do": { in: /^What it may do/ }, "What it may use": { in: /^What it may use/ },

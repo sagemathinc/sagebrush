@@ -548,7 +548,7 @@ for (const offline of [false, true]) {
 {
   const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", day = () => (B.limits ?? []).map((l) => l.key.replace(/:.*/, ""));
   await W.send(0, a, to, "to see a tag"); const tags = W.messages(0)[0].params.tags, bring = (i) => { W.t += 1100; return B.M.receive(A.id, { id: `d${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: `number ${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10) % 10]}${"abcdefghij"[Math.floor(i / 100)]}` }); };
-  ok(B.M.hostDay() === 1000 && [0, 99, 1.5, "5000", 2e6, null].every((n) => !B.M.setHostDay(n).ok) && B.M.setHostDay(100).ok && B.M.hostDay() === 100, "a thousand from each other host, or what the person says: a number within reason");
+  ok(B.M.hostDay() === 10_000 && [0, 99, 1.5, "5000", 2e6, null].every((n) => !B.M.setHostDay(n).ok) && B.M.setHostDay(100).ok && B.M.hostDay() === 100, "ten thousand from each other host, or what the person says: a number within reason");
   let r; for (let i = 0; i < 78; i++) r = bring(i);
   const none = day().length; bring(78); const near = day(); for (let i = 79; i < 99; i++) r = bring(i);
   ok(none === 0 && near.join() === "near100" && r.state && B.limits[0].tags.join() === "t" && B.limits[0].chat === b && /on studio have sent this host 80 of the 100 messages/.test(B.limits[0].text), "at four fifths of it that's said, once", B.limits);
@@ -561,6 +561,10 @@ for (const offline of [false, true]) {
   ok(B.M.setHostDay(5000).ok, "the person has it take more"); await A.M.met(B.id);
   ok(held(A) === 0 && B.chats.texts(b).concat(B.chats.waiting(b)).some((t) => /one of an agent's/.test(t)) && bring(102).state, "…and what waited comes", held(A));
   B.M.setHostDay(100); W.t = at - 60_000; const still = bring(103).later; W.t = at + 120_000; ok(still === "many" && !!bring(104).state, "at that time there's room by itself", still);
+  B.M.setHostDay(5000); W.t += 86_400_000;
+  const quiet = () => B.chats.notices(b).filter((x) => /^1,000 messages from the agents on studio in a day\. To hold/.test(x)).length; for (let i = 0; i < 999; i++) { W.t += 1100; if (!B.M.receive(A.id, { id: `q${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: [...String(i)].map((d) => "abcdefghij"[d]).join("") }).state) throw new Error("not taken"); }
+  const none1 = quiet(); W.t += 1100; B.M.receive(A.id, { id: "qa", from: "by-1", tags, to: "a-1-0", text: "the thousandth" }); W.t += 1100; B.M.receive(A.id, { id: "qb", from: "by-2", tags, to: "a-1-0", text: "and one more" });
+  ok(none1 === 0 && quiet() === 1 && day().length === 2, "a thousand in a day, with room for more: one short line for the person, and nobody is stopped or woken", [none1, B.chats.notices(b), day()]);
   W.end();
 }
 // ================= at random: each message comes once, or it's said that it didn't; and in order

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
 import { ownEntries } from "../src/release/own.ts";
-import { openMessages, PER_MINUTE, REPEATS } from "../src/messages/messages.ts";
+import { openMessages, PER_MINUTE, PER_PAIR_DAY, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -80,7 +80,7 @@ try {
 
   // ---- how many it takes in a day from each other host
   const lim = (await client.call("messages.list", {})).result, set = await client.call("messages.limit", { day: 5000 }), bad = await client.call("messages.limit", { day: 5 });
-  ok(lim.day === 1000 && Array.isArray(lim.taken) && set.result?.day === 5000 && !!bad.error && (await client.call("messages.list", {})).result.day === 5000, "how many messages a day from each other host: the person's to say, by a page of theirs", [lim.day, set, bad]);
+  ok(lim.day === 10_000 && Array.isArray(lim.taken) && set.result?.day === 5000 && !!bad.error && (await client.call("messages.list", {})).result.day === 5000, "how many messages a day from each other host: the person's to say, by a page of theirs", [lim.day, set, bad]);
 
   // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
   for (const [key, fruit] of [["k7Qp-2xZ", "plum"], ["Vn3_wT8sLr5-Hd1", "fig"]]) {
@@ -353,10 +353,11 @@ try {
   const c10 = mkChats();
   let M10 = pair("part10", c10, { alert: (c, text) => alerts.push(text) });
   let r10;
-  for (let i = 0; i < 251; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
-  ok(/more than 250 messages to @beta in a day/.test(r10) && alerts.some((x) => /250 messages/.test(x)), "10: the 251st message to the same agent in a day: refused, and the person told", r10);
+  for (let i = 0; i <= PER_PAIR_DAY; i++) { r10 = M10.send(A1, "beta", `note ${i} ${"x".repeat(i % 7)}`); t += 3000; }
+  ok(/more than 2,500 messages to @beta in a day/.test(r10) && alerts.some((x) => /2,500 messages/.test(x)), "10: the 2,501st message to the same agent in a day: refused, and the person told", r10);
+  ok(alerts.length === 2 && alerts[0].startsWith("250 messages from @alpha to @beta in a day."), "…told once before, at 250, in a line, with nothing stopped", alerts);
   M10.stop(); M10 = openMessages({ dir: join(home, "part10"), chats: c10, now, retryMs: 3_600_000 });
-  ok(/more than 250 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
+  ok(/more than 2,500 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
   M10.stop();
   const al12 = [];
   const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
