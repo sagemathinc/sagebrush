@@ -298,17 +298,19 @@ _BRACES = _re.compile(r"[{}]")
 def _calls(s, pattern=_CALL):
     """The calls in the wire form s, as (name, wire), an inner one before the one around it."""
     out = {}
+    end, inside = {}, []   # (where each brace closes, found once for all calls)
+    for b in _BRACES.finditer(s):
+        if b[0] == "{":
+            inside.append(b.start())
+        elif inside:
+            end[inside.pop()] = b.end()
     for m in pattern.finditer(s):
-        i, depth, last = m.end() if m[1] is None else m.end() - 1, 0, None
-        if m[1] is None and s[i:i + 1] != "{":
+        i = m.end() if m[1] is None else m.end() - 1
+        if i not in end:
             continue
-        for b in _BRACES.finditer(s, i):
-            depth += 1 if b[0] == "{" else -1
-            if not depth:
-                last = b.end()
-                if s[last:last + 1] != "{":
-                    break
-        out[s[m.start():last]] = m[1] or "exp"
+        while i in end:
+            i = end[i]
+        out[s[m.start():i]] = m[1] or "exp"
     calls = sorted(((n, w) for w, n in out.items()), key=lambda t: len(t[1]))
     if isinstance(s, _AlgebraicWire):
         return [(n, _AlgebraicWire(w, {k: v for k, v in s.atoms.items() if k in w})) for n, w in calls]

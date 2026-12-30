@@ -11002,6 +11002,8 @@ def solve(f, *args, **kw):
         ([], [])
         sage: assume(x, 'real'); solve(exp(2*x) + exp(x) == 0, x); forget()  # sagebrush only
         [0 == e^(2*x) + e^x]
+        sage: solve(abs(x)/sqrt(x) == 0, x, explicit_solutions=True, multiplicities=True)  # sagebrush only (no value at 0)
+        ([], [])
         sage: solve((exp(x) - 1)^2 == 0, x, multiplicities=True)  # sagebrush only
         ([0 == e^(2*x) - 2*e^x + 1], [1])
         sage: solve((a*x - 1)^2 == 0, x, multiplicities=True)  # proved: 2*a^2 != 0, as a != 0 for the root
@@ -11151,7 +11153,9 @@ def solve(f, *args, **kw):
             # not proved per member); else the equation stays unsolved, as before
             new = [(s, 1) for s in kf]
         elif alg == "maxima":
-            new = [(s, _root_mult(eq, x, s) if mu else 1) for s in _sage_expr_more._sage_principal(eq, x, out)]
+            # (a multiplicity is counted only at a root where the equation has a value: abs(x)/sqrt(x) has none at 0)
+            new = [(s, _root_mult(eq, x, s) if mu else 1) for s in _sage_expr_more._sage_principal(eq, x, out)
+                   if not mu or _sage_expr_more._has_value_at(eq, x, s)]
         else:
             new = _generic(out, eq, mults)
         if alg is None and not mu and len(new) == 1 and str(new[0][0].lhs()) != str(x):

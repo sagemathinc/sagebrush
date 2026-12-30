@@ -454,6 +454,17 @@ forget()
 assume(_x > 0); assert str(solve(cos(_x)**2 == 1, _x, algorithm="maxima")) == "[x == pi]"; forget()  # Sage: [x == pi]
 assert str(solve((_a * _x - 1)**2 == 0, _x, multiplicities=True)) == "([x == (1/a)], [2])"  # as Sage
 assert str(solve(sin(_x)**2 == 0, _x, algorithm="maxima", multiplicities=True)) == "([x == 0], [2])"  # Sage: ([x == 0], [2])
+# (no value at the root, so no root and no multiplicity: it was a ValueError, division by zero)
+for _f in (abs(_x - _a)/sqrt(_x - _a), abs(_x)/sqrt(_x), abs(_x - _a)/(_x - _a)):
+    assert solve(_f == 0, _x, explicit_solutions=True, multiplicities=True) == ([], []), _f
+    assert solve(_f == 0, _x, algorithm="maxima", multiplicities=True) == ([], []), _f
+# (an infinite derivative: a simple root, as in Sage; it was the same error)
+for _f, _m in ((sqrt(_x), "([x == 0], [1])"), (sqrt(_x - _a), "([x == a], [1])"), (sqrt(_x)*(_x - 1), "([x == 0, x == 1], [1, 1])")):
+    assert str(solve(_f == 0, _x, multiplicities=True)) == _m == str(solve(_f == 0, _x, explicit_solutions=True, multiplicities=True)), _f
+# (solutions there are, and their multiplicities aren't known: never "no solutions")
+for _f in (sin(_x)/_x, sqrt(_x)*(exp(_x) - _y), sqrt(_x)*sin(_x), sqrt(_x)*(exp(_x) - 1)**2, abs(_x)):
+    assert solve(_f == 0, _x, explicit_solutions=True), _f
+    raises(NotImplementedError, solve, _f == 0, _x, explicit_solutions=True, multiplicities=True)
 assert str(solve(sexp(2 * _x) - sexp(_x) == 0, _x, algorithm="maxima")) == "[x == 0]"  # Sage: [x == 0]
 assert str(solve(sin(sexp(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == log(1/6*pi)]"  # Sage: [x == log(1/6*pi)]
 assert str(solve(sin(cos(_x)) == 0, _x, algorithm="maxima")) == "[x == 1/2*pi]"  # Sage: [x == 1/2*pi]
@@ -1293,3 +1304,23 @@ for _k in (_RR(2)**-2097152, _RF(80)(2)**-2097152):
     assert type(_r) is bool and _r is True, (_k, _r, type(_r))
 del RealNumber
 print("binomial of a bool, the result's type by k's: ok")
+
+# a substitution that makes many calls reads through its result a few times, not once for each call
+import _sage_identities as _ids
+_n = var("n")
+_f, _braces, _reads = sum(k*sin(k*_n) for k in range(1, 61)), _ids._BRACES, []
+
+
+class _Counted:
+    def finditer(self, *args):
+        _reads.append(len(args[0]))
+        return _braces.finditer(*args)
+
+
+_ids._BRACES = _Counted()
+try:
+    _r = _f.subs({_n: _x + pi})
+finally:
+    _ids._BRACES = _braces
+assert 0 < len(_reads) <= 20, len(_reads)
+print("a substitution that makes many calls: ok")

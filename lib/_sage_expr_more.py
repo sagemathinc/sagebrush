@@ -986,6 +986,7 @@ def _root_mult(eq, x, s):
     sampled), a proved nonzero
     one ends the count, and an undecided one (or past 1000) refuses with
     NotImplementedError, rather than report a lower multiplicity.
+    A root where the first derivative is infinite is a simple one: sqrt(x) at 0, as in Sage.
     (Examples: engine/py/test_audit.py.)
     """
     if str(s.lhs()) != str(x):
@@ -996,11 +997,26 @@ def _root_mult(eq, x, s):
     while True:
         d = d.diff(v)
         m += 1
-        t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
+        conds = s._conds if isinstance(s, Solution) else ()
+        try:
+            t = _zero_at(d.subs({v: s.rhs()}), conds)
+        except (ValueError, ArithmeticError):
+            # (no value there: infinite, if 1/d is proved to be 0, or 0/0 as for sqrt(x)*sin(x))
+            t = False if m == 1 and _infinite_at(d, v, s.rhs(), conds) else None
         if t is False:
             return m
         if t is None or m > 1000:
             raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
+
+
+def _infinite_at(d, v, a, conds):
+    """Whether 1/d is proved to be 0 at v = a."""
+    try:
+        q = (1 / d).simplify_rational()
+        return (_zero_at(q.numerator(normalize=False).subs({v: a}), conds) is True
+                and _zero_at(q.denominator(normalize=False).subs({v: a}), conds) is False)
+    except (ValueError, ArithmeticError):
+        return False
 
 
 def _biquadratic(eq, name):
@@ -1266,21 +1282,7 @@ def _solve_full(f, *args, **kw):
         if counted is not None:
             return out, counted
         for s in out:
-            if s.lhs()._op()[0] != "symbol" or identity:
-                mults.append(1)
-                continue
-            m, d = 0, z
-            while True:
-                d = d.diff(v)
-                m += 1
-                # (three-valued: an undecided derivative refuses rather than
-                # end the count, which reported a lower multiplicity)
-                t = _zero_at(d.subs({v: s.rhs()}), s._conds if isinstance(s, Solution) else ())
-                if t is False:
-                    break
-                if t is None or m > 1000:
-                    raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
-            mults.append(m)
+            mults.append(1 if s.lhs()._op()[0] != "symbol" or identity else _root_mult(eqs[0], v, s))
         return out, mults
     if kw.get("solution_dict"):
         return _solution_dicts(sols, 1 if one else len(names))
@@ -1324,6 +1326,9 @@ def _explicit_solutions(f, args, kw):
         sols = [sols[i] for i in keep]
         if mu:
             mults = [mults[i] for i in keep]
+            if not sols and r[0] and isinstance(f, Expression) and solve(f, *args, **dict(kw, multiplicities=False, explicit_solutions=True)):
+                # (no solutions would be wrong: sin(x)/x == 0 has x == pi*z)
+                raise NotImplementedError("solve: the multiplicities of the solutions of %s are not determined" % f)
         if sd:
             def as_dict(s):
                 if isinstance(s, Solution) and s._conds:

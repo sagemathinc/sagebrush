@@ -103,6 +103,11 @@
   "owner": "Sage kernel",
   "reason": "matched text (algorithm='maxima') that refuses nothing"
  },
+ "lib/_sage_expr_more.py :: _explicit_solutions :: raise NotImplementedError(\"solve: the multiplicities of the solutions of %s are not determined\" % f) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "solve refuses multiplicities it can't determine (an unsupported case, not a cap)"
+ },
  "lib/_sage_expr_more.py :: _irrational.algebraic :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -239,11 +244,6 @@
   "reason": "an unsupported solve feature (refused, not a cap)"
  },
  "lib/_sage_expr_more.py :: _solve_full :: raise NotImplementedError(\"solve: multiplicities=True for one equation in one variable\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "an unsupported solve feature (refused, not a cap)"
- },
- "lib/_sage_expr_more.py :: _solve_full :: raise NotImplementedError(\"solve: the multiplicity of %s is not determined\" % s) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "an unsupported solve feature (refused, not a cap)"
