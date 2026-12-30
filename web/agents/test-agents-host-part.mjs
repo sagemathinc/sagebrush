@@ -106,6 +106,8 @@ await hostPage("host-part", { ms: 0 }, async (K) => {
 
   // ---- its host off, the page loaded anew: what's kept of the chat shows its file
   const file = `/step one of it/.test(document.querySelector("#artifacts")?.textContent ?? "") && !!document.querySelector("#artifacts").getClientRects().length`;
+  // (the small one too: what this page kept was let go of above)
+  await pick(SMALL); await sleep(1000);
   await pick(FILE); const had = await seen(file, 6000); await sleep(1500);
   await H.stop();
   await ev(`(location.reload(), true)`); await sleep(500);
