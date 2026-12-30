@@ -8,6 +8,7 @@ import { PortableS3Bucket } from "../r2-s3";
 import { PortableDiskBucket } from "../r2-disk";
 import { PortableR2ObjectBody, R2ChecksumError, sha256HexOf, type PortableR2Bucket } from "../r2";
 import { startTestS3 } from "./s3-server";
+import { Database } from "bun:sqlite";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -49,6 +50,16 @@ async function contract(b: PortableR2Bucket, name: string): Promise<Row> {
     refused = e instanceof R2ChecksumError;
   }
   check(refused && (await b.head(P + "sha-bad")) === null, "a wrong sha256 is refused and nothing is stored", { refused });
+  // …and is given back as `checksums.sha256` by the put, a head and a get (whole, of a range), and is no custom metadata;
+  // an object put without one has none, nor one put again without it
+  const says = (o: { checksums: { sha256?: ArrayBuffer } } | null) => (o?.checksums.sha256 ? Buffer.from(o.checksums.sha256).toString("hex") : null);
+  const mine = await b.put(P + "sha-meta", "checked", { sha256: sha.toUpperCase(), customMetadata: { origin: "contract" } }), meta = await b.head(P + "sha-meta");
+  const said = [says(mine), says(meta), says(await b.get(P + "sha-ok")), says(await b.get(P + "sha-ok", { range: { offset: 1, length: 2 } })), says(await b.get(P + "sha-ok", { range: { offset: 1, length: 0 } }))];
+  check(said.every((x) => x === sha), "the sha256 a put was given is the object's checksum", said);
+  check(JSON.stringify(meta!.customMetadata) === JSON.stringify({ origin: "contract" }), "the checksum isn't among the custom metadata", meta!.customMetadata);
+  await b.put(P + "sha-meta", "other bytes");
+  const none = [says(put), says(await b.head(P + "a.txt")), says(await b.head(P + "sha-meta"))];
+  check(none.every((x) => x === null), "no checksum where the put was given none", none);
   out.sha256 = "ok";
 
   // ranges: offset+length, offset only, suffix; size stays the object's
@@ -164,6 +175,31 @@ async function diskCrash(root: string): Promise<Row> {
   return { objectsIndexed: all.length, sweptOrphans: swept };
 }
 
+// (a disk bucket made before the index had checksums: opened, its objects are as they were, and new ones have theirs; an
+// object that such a release replaced since doesn't keep the checksum of the bytes it had)
+async function diskOlder(root: string): Promise<string> {
+  const dir = join(root, "disk-older"), index = join(dir, "index.sqlite"), sha = await sha256HexOf(new TextEncoder().encode("new"));
+  let b = new PortableDiskBucket(dir);
+  await b.put("old", "old bytes");
+  b.close();
+  let d = new Database(index);
+  d.run("ALTER TABLE objects DROP COLUMN sha256");
+  d.close();
+  b = new PortableDiskBucket(dir);
+  const old = (await b.get("old")) as PortableR2ObjectBody, fresh = await b.put("new", "new", { sha256: sha });
+  check((await old.text()) === "old bytes" && !old.checksums.sha256 && fresh!.sha256 === sha && (await b.head("new"))!.sha256 === sha, "an index without checksums is brought up to date", old);
+  await b.put("theirs", "theirs");
+  b.close();
+  d = new Database(index);
+  d.run("UPDATE objects SET (id, size, etag) = (SELECT id, size, etag FROM objects WHERE key = CAST('theirs' AS BLOB)) WHERE key = CAST('new' AS BLOB)");
+  d.close();
+  b = new PortableDiskBucket(dir);
+  const after = await b.head("new");
+  b.close();
+  check(after!.size === 6 && after!.sha256 === undefined, "replaced by a release that keeps no checksums: none", after);
+  return "ok";
+}
+
 if (process.argv[2] === "--disk-writer") {
   const b = new PortableDiskBucket(process.argv[3]);
   process.stdout.write("writing\n");
@@ -201,6 +237,7 @@ if (want("disk")) {
   result.disk = await contract(disk, "disk");
   result.disk.sweptOrphans = disk.sweep();
   disk.close();
+  result.diskOlder = await diskOlder(root);
   result.diskCrash = await diskCrash(root);
 }
 result.ok = true;
