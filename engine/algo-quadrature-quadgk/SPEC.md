@@ -49,7 +49,7 @@ The variable is stored as a distance and x is computed from there: on a finite s
 - The paper stops everything at the first subinterval that is too short; here only that one is no longer halved.
 - tol moves with Q, so subintervals closed early can add up to more than the last tol. The paper would accept. Here all are then opened again. *If all subintervals pass the test of step 2 with the same tol, E <= tol, since the shares add up to 1;* so this ends with `Converged` or one of the other states.
 - The paper keeps one change of variable for [a, b] and only cuts at the breakpoints. With one for each segment, a waypoint may be a singular point of the kind allowed at the ends.
-- The paper halves the segments until there are 10; 10 equal parts reproduce the numbers in MathWorks' documentation (RESULTS.md).
+- The paper halves the segments until there are 10; we start with 10 equal parts.
 
 **Errors.** `Domain`: NaN limits, tolerances negative or NaN, an infinite end or waypoint of a complex path, waypoints not finite or outside [a, b]. `dim` = 0, `max_evals` = 0. `TooLarge`: more than the address space or an index holds: isize::MAX/240 components, isize::MAX/48 subintervals times `dim` at the start (2^23 and 2^25 on wasm32), 2^30 - 3 waypoints. `NonFinite { at }`: the same in the first step, and the point (for nested integrals, the first step of the outermost one, and the last two coordinates; a point nearby if a sum was too large). `Stopped`: f returned `Err(Stop)`. `Cancelled`. For real a = b, also both inf or both -inf, and for a complex path of length 0 the result is 0 and `Converged` without a call of f; a > b gives minus the integral from b to a.
 
@@ -83,7 +83,7 @@ The integral over x of integrals over y (over z), each by the method for a line;
 - Fast oscillation and strong singularities at the ends can also give a true error above the tolerance and above `err`, more rarely.
 - Functions narrow beside the interval are missed without waypoints: e^(-(x - 100)^2) on the whole line gives about 0 and `Converged`. One waypoint on the peak is not always enough, because it says nothing of the width: p/(p^2 + x^2) with p = 4.18e-12 on [-1, 1] with the waypoint 0 and tolerance 7e-5 gives 3e-5 instead of pi. Give waypoints on both sides, about the width of the peak away. A waypoint far from the peak doesn't help.
 - Underflow isn't reported. The iterated methods and the line form products from the inside out: an inner integral, or a weighted value, below about 2e-308 loses digits or becomes 0, with `Converged` and an `err` of 0, also where a long outer interval would make the result an ordinary number (f = 1e-200 on [0, 1e200] x [0, 1e-200], iterated). An interval of a few subnormal doubles can give 0.
-- MATLAB's own code was not looked at and MATLAB was not run. What agrees with MATLAB's documentation, digit for digit, is listed in RESULTS.md.
+- MATLAB's own code was not looked at and MATLAB was not run.
 
 ## Not here
 Complex limits for the double and triple integrals, waypoints for them, array-valued double integrals, `FailurePlot`, class `single` arithmetic (points and values are doubles; `single` changes the tolerances only).

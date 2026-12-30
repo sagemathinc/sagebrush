@@ -1,5 +1,5 @@
 //! Every public function and every option against fixed numbers. `numbers` is written by check/fixed_numbers.py: exact rational arithmetic with the
-//! definitions, each number rounded once. The published numbers (MathWorks' pages) are in tests/edge.rs.
+//! definitions, each number rounded once. Small cases by hand are in tests/edge.rs.
 mod numbers;
 use numbers::*;
 use pwcubic::*;

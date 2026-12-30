@@ -40,14 +40,17 @@ show("too few", "q=quadgk(@(x) sin(1e4*x),0,1,'MaxIntervalCount',20,'Waypoints',
 # (doubles beside 0.3 can't resolve it, and the error estimate can't see that)
 show("too steep", "q=integral(@(x) abs(x-0.3).^-0.7,0,1,'Waypoints',0.3); fprintf('%d',abs(q-(0.3^0.3+0.7^0.3)/0.3)<1e-3)")
 # two and three variables
-F = P + "f=@(x,y) 1./(sqrt(x+y).*(1+x+y).^2); g=@(x) 1-x; "
-show("triangle", F + "p(quad2d(f,0,1,0,g)), p(integral2(f,0,1,0,g)), p(integral2(f,0,1,0,g,'Method','tiled'))", 5)
-show("polar", F + "p(quad2d(@(t,r) f(r.*cos(t),r.*sin(t)).*r,0,pi/2,0,@(t) 1./(sin(t)+cos(t))))")
+# (over 0 < y < x < 2: 6 log(2) + pi - 6)
+F = P + "f=@(x,y) log(x.^2+y.^2); g=@(x) x; "
+show("triangle", F + "p(quad2d(f,0,2,0,g)), p(integral2(f,0,2,0,g)), p(integral2(f,0,2,0,g,'Method','tiled'))", 5)
+# (1/sqrt(r) over the half of a cardioid, r < 1 + cos(t): 16 sqrt(2)/9)
+show("polar", P + "p(quad2d(@(t,r) r./sqrt(r),0,pi,0,@(t) 1+cos(t)))")
 show("bound", "[q,e]=quad2d(@(x,y) x.*y,0,1,0,1); fprintf('%d %s',e>=0 & e<=1e-5,class(quad2d(@(x,y) x.*y,single(0),1,0,1)))")
 show("matrices", P + "p(quad2d(@(x,y) ones(size(x))*isequal(size(x),[14 14])*(x(1,1)==x(2,1))*(y(1,1)==y(1,2)),0,1,0,1))")
 show("quarter plane", P + "p(integral2(@(x,y) exp(-x-2*y),0,Inf,0,Inf))", 6)
 show("complex", P + "p(integral2(@(x,y) exp(1i*(x+y)),0,1,0,1)), p(quad2d(@(x,y) exp(1i*(x+y)),0,1,0,1))")
-show("solid", P + "p(integral3(@(x,y,z) y.*sin(x)+z.*cos(x),0,pi,0,1,-1,1,'Method','tiled'))")
+# (4/3 + 2 (e - 1/e))
+show("solid", P + "p(integral3(@(x,y,z) x.^2.*y+exp(z),0,1,0,2,-1,1,'Method','tiled'))")
 show("cancelling", P + "p(round(1e4*integral2(@(x,y) sin(40*x).*abs(y-0.37),0,1,0,1,'RelTol',1e-3)))")
 show("kink inside", P + "p(integral2(@(x,y) abs(x-0.4321)+y,0,1,0,1))", 5)
 show("too few calls", "q=quad2d(@(x,y) abs(x-y),0,1,0,1,'MaxFunEvals',20);")

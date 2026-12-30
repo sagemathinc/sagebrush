@@ -84,7 +84,7 @@ test("quadgk's warnings: an oscillating tail, a pole, NaN; its bound is not belo
 
 test("quad: absolute tolerances, a tolerance of 0, singular ends", () => {
   const cases: [string, string, string, string][] = [["sin(x)", "0", "pi", "2"], ["sqrt(x)", "0", "1", "2/3"], ["exp(x)", "1", "0", "1 - exp(1)"],
-    ["1./(x.^3 - 2*x - 5)", "0", "2", "-0.4605015338467"], ["x.^-.5", "0", "1", "2"], ["sin(8*pi*x).^2", "0", "1", ".5"], ["exp(1i*x)", "0", "pi", "2i"]];
+    ["1./(x.^2 + 2*x + 5)", "0", "3", "(atan(2) - atan(.5))/2"], ["x.^-.5", "0", "1", "2"], ["sin(8*pi*x).^2", "0", "1", ".5"], ["exp(1i*x)", "0", "pi", "2i"]];
   holds([], cases.flatMap(([f, a, b, q]) => ["1e-6", "1e-4", "1e-9"].map((t) => `abs(quad(@(x) ${f}, ${a}, ${b}, ${t}) - (${q})) <= 3*${t}`)));
   holds([], ["abs(quad(@exp, 0, 1, 0) - (exp(1) - 1)) < 1e-14", "quad(@sin, 1, 1) == 0", "isa(quad(@sqrt, single(0), 1), 'single')"]);
   refuses([["quad(@sin, 0, Inf)", /finite/], ["quad(@sin, 0, 1, -1)", /tol|positive|negative/]]);
@@ -92,7 +92,7 @@ test("quad: absolute tolerances, a tolerance of 0, singular ends", () => {
 
 test("integral2 and integral3: exact volumes, limits as functions", () => {
   holds([], ["abs(integral2(@(x,y) x.*y, 0, 1, 0, 1) - .25) < 1e-9", "abs(integral2(@(x,y) exp(-x.^2-y.^2), -Inf, Inf, -Inf, Inf) - pi) < 1e-5",
-    "abs(integral2(@(x,y) 1./(sqrt(x+y).*(1+x+y).^2), 0, 1, 0, @(x) 1-x) - (pi/4 - 1/2)) < 1e-6",
+    "abs(integral2(@(x,y) log(x.^2+y.^2), 0, 2, 0, @(x) x) - (6*log(2) + pi - 6)) < 1e-6",
     "abs(integral3(@(x,y,z) x + y.*z, 0, 1, 0, @(x) x, 0, @(x,y) y) - (1/8 + 1/40)) < 1e-9"]);
 });
 

@@ -250,10 +250,10 @@ fn as_scipy_and_matlab_give_them() {
     assert_eq!((a[2], b[2]), (zero(Kind::S, 3).unwrap().value, zero(Kind::C, 3).unwrap().value));
     assert_eq!(scipy::fresnel_zeros(0, &mut || false), Err(Error::Count));
     assert_eq!(scipy::fresnel_zeros(2, &mut || true), Err(Error::Stopped));
-    // the example in MATLAB's documentation: fresnelc([-2 0.001 1.22+0.31i])
-    for (z, re, im) in [(C64::new(-2.0, 0.0), -0.4883, 0.0), (C64::new(0.001, 0.0), 0.0010, 0.0), (C64::new(1.22, 0.31), 0.8617, -0.2524)] {
+    // three arguments of our own, by mpmath's quadrature of cos(pi t^2/2) at 50 digits
+    for (z, re, im) in [(C64::new(-1.5, 0.0), -0.44526117603982153506, 0.0), (C64::new(0.002, 0.0), 0.0019999999999921043581, 0.0), (C64::new(0.9, -0.4), 0.99286537972742863854, -0.18829956312772793999)] {
         let v = matlab::fresnelc(z);
-        assert!((v.re - re).abs() <= 5e-5 && (v.im - im).abs() <= 5e-5, "{v:?}");
+        assert!((v.re - re).abs() <= 3e-16 && (v.im - im).abs() <= 3e-16, "{v:?}");
     }
     let n = matlab::fresnelc(C64::new(f64::NAN, 0.0));
     assert!(n.re.is_nan() && n.im.is_nan());

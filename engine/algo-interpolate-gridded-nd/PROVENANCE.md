@@ -17,7 +17,7 @@ SciPy 1.18.1 (BSD-3-Clause, `LICENSE-SCIPY.txt`), source code:
 Code of other packs is used by path, none is copied here. `../sp.bspline` has a loop ported from SciPy's `_deBoor_D` (its PROVENANCE.md, with the notice); `../itp.piecewise-cubic` says what it read in its own. Who ships this crate ships those too, with their licence files.
 
 Documentation (MathWorks, R2026b, read through a page-reading tool that summarises, on 22 December 2026): `griddedInterpolant`, `interp2`, `interp3`, `interpn`, *Interpolating Gridded Data*; MATLAB Answers 233787 and 215335 for the warning that 'cubic' becomes 'spline'.
-Sizes and values from those pages are in `tests/edge.rs` where the pages give any (most show plots only). SciPy's docstring examples are there too.
+The numbers in `tests/edge.rs` for MATLAB's functions are our own, by hand; SciPy's docstring examples are there too.
 
 Black box: SciPy 1.18.1, NumPy 2.5.1 (`tools/compare_scipy.py`). No MATLAB was available.
 
