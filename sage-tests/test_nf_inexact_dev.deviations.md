@@ -31,7 +31,6 @@ Refused in words, where Sage has a number:
 | `s(1/t)` for the generator `s` over `A`. Both refuse `s(t)`, and `s` at a matrix or a polynomial in two variables over `RR` | `1.00000000000000/t` | `TypeError` |
 | `u // s` for `s` of `RR['s']`, another variable | `1/2*w*t` | `TypeError` |
 | `divmod(n, t)`, `divmod(a, t)` for a field without an embedding and for `A` | `(1, 0)` | `TypeError`, as `n // t` and `a // t` in both |
-| `p*RR(2)`, `p/RR(2)` for `p` over `A` or `CyclotomicField(1)`: a real field that is embedded in the complex numbers. Both refuse `+`, `-`, `%` and the product with a polynomial over `RR`, and have `p*CC(2)` | a polynomial over `RR` | `TypeError` |
 
 Refused in both, with another error: `float(1.5) % v` and `float(1.5) // v` over a field without an embedding are an `AttributeError` in Sage and a `TypeError` here.
 

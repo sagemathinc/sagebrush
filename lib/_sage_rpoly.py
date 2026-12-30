@@ -491,7 +491,7 @@ def at_place(x, F, *, scale=False):
     target = _place_beside(B, F)
     if target is None and scale and is_poly and _embedded(B):
         # Only a real image in a complex field can be apart from F here.
-        if B._embedding_key and B._embedding_key[0] == "AlgebraicNumber":
+        if B._chosen_root()._is_real():
             target = F
     if target is None:
         return x
