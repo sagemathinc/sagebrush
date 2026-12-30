@@ -194,13 +194,48 @@ const keysOf = (keys: EpochReader, t: Transport) => { const own = new VolumeKeys
 export const waitsForRemoval = (e: unknown): boolean => e instanceof VolumeKeyError && (e.why === "older_epoch_unseen" || e.why === "no_row_for_epoch");
 
 /** Every one of the account's volumes opened once (a recovery, before it changes anything): this browser knows their keys
- *  from then on. Throws if one doesn't open; `leave`: but for one that waits for a removal (the person was told that it opens
- *  to look and copy only, until a browser that has opened it finishes that). */
+ *  from then on. Throws if one doesn't open, but for a host's copy that waits for a removal: that one is said by itself.
+ *  `leave`: nor for another that does (the person was told that it opens to look and copy only, until a browser that has opened
+ *  it finishes that). */
 export async function openAll(keys: EpochReader, t: Transport = sameOrigin, leave = false): Promise<void> {
   const volumes = keysOf(keys, t);
   for (const { vid } of await sealedVolumes(t)) {
-    try { (await volumes(vid).open(vid)).mk.fill(0); } catch (e) { if (!leave || !waitsForRemoval(e)) throw e; }
+    try { (await volumes(vid).open(vid)).mk.fill(0); } catch (e) { if (!(leave || HOST_VOLUME_ID.test(vid)) || !waitsForRemoval(e)) throw e; }
   }
+}
+
+/**
+ * A browser, or another device, removed: the one way for the page to do it (DeviceKeys.removeDevice is only the chain's entry).
+ * What it had sealed, and this browser never opened, couldn't be sealed again after it: once the epoch is over, a key never
+ * seen here may be the removed one's own. So right before the entry each such volume is opened. The removal goes ahead
+ * whatever comes of that, after five seconds at most; `sealAgain` says then what is left.
+ */
+export async function removeBrowser(keys: EpochReader & Pick<DeviceKeys, "removeDevice">, id: string, t: Transport = sameOrigin): Promise<void> {
+  await meetAll(keys, t);
+  await keys.removeDevice(id);
+}
+/** Every volume this browser never opened, opened once. Never throws. */
+async function meetAll(keys: EpochReader, t: Transport, ms = 5000): Promise<void> {
+  const volumes = keysOf(keys, t);
+  let over = false, timer: ReturnType<typeof setTimeout> | undefined;
+  const look = async () => {
+    // (one that got no answer is asked once more, while there is time)
+    const twice = async <T>(f: () => Promise<T>): Promise<T | undefined> => {
+      try { return await f(); } catch (e) {
+        if (wantsSignIn(e) || waitsForRemoval(e) || NEVER.has(whyOf(e)) || GONE.has(codeOf(e))) throw e;
+        await new Promise((r) => setTimeout(r, 300));
+        return over ? undefined : await f();
+      }
+    };
+    const seen = firstSeen(keys.account), todo = (await twice(() => sealedVolumes(t))) ?? [];
+    const some = async () => {
+      for (let v; !over && (v = todo.shift()); ) { const { vid } = v; try { await twice(async () => { if (!(await seen.get(vid)) && !over) (await volumes(vid).open(vid)).mk.fill(0); }); } catch { /* left: sealAgain finds it */ } }
+    };
+    await Promise.all([some(), some(), some(), some()]);
+  };
+  await Promise.race([look().catch(() => {}), new Promise<void>((r) => { timer = setTimeout(r, ms); })]);
+  over = true;
+  clearTimeout(timer);
 }
 
 type Sealer = EpochReader & Partial<Pick<DeviceKeys, "codeUnfinished" | "ofCode" | "finishCode">>;
@@ -212,25 +247,32 @@ export async function unfinished(keys: Sealer, t: Transport = sameOrigin): Promi
   return (await sealedVolumes(t)).filter((v) => keys.codeUnfinished || v.epoch < currentEpoch).map((v) => v.vid);
 }
 
+/** Why a volume's key isn't sealed again yet. */
+export type Waits = "sign_in" | "unseen" | "failed";
+export type CopyWaits = { vid: string; why: Waits };
+
 /**
  * Finish what `unfinished` lists: each volume's key, opened from the epoch it is sealed for, stored for the current one.
  * A replaced recovery code's epoch is begun first, but only once each key has opened here, so that this browser can seal it.
  * To call after every removal, recovery and new recovery code, and whenever a device finds one unfinished. `left`: how many still aren't, and
  * `why` the last wasn't: `sign_in` (confirm the sign-in), `unseen` (this browser never opened the volume: one that has
- * must do it), or `failed` (try again).
+ * must do it), or `failed` (try again). `copies`: the same of the hosts' saved copies, each by itself: My files are whole
+ * without them, and a host itself may finish its own (hostlink/copy-keys.ts seal).
  */
-export async function sealAgain(keys: Sealer, t: Transport = sameOrigin): Promise<{ left: number; why?: "sign_in" | "unseen" | "failed"; error?: unknown }> {
+export async function sealAgain(keys: Sealer, t: Transport = sameOrigin): Promise<{ left: number; why?: Waits; error?: unknown; copies?: CopyWaits[] }> {
   let vids: string[];
   try { vids = await unfinished(keys, t); } catch (error) { return { left: 1, why: "failed", error }; }
   const volumes = keysOf(keys, t), out: Awaited<ReturnType<typeof sealAgain>> = { left: 0 };
-  const why = (e: { code?: string; why?: string }) => (wantsSignIn(e) ? "sign_in" : e.why === "older_epoch_unseen" ? "unseen" : "failed");
-  if (keys.codeUnfinished) try {
-    for (const vid of vids) try { (await volumes(vid).open(vid)).mk.fill(0); } catch (e) {
-      // (a host's folder that this browser never opened doesn't hold the epoch up: it's left for one that has, as after a removal)
-      if (!(HOST_VOLUME_ID.test(vid) && waitsForRemoval(e)) && !NEVER.has(whyOf(e)) && !GONE.has(codeOf(e))) throw e;
-    }
-    await keys.finishCode!();
-  } catch (error) { return { left: Math.max(1, vids.length), why: why(error as object), error }; }
+  const why = (e: { code?: string; why?: string }): Waits => (wantsSignIn(e) ? "sign_in" : e.why === "older_epoch_unseen" ? "unseen" : "failed");
+  if (keys.codeUnfinished) {
+    const own = vids.filter((v) => !HOST_VOLUME_ID.test(v));
+    try {
+      for (const vid of own) try { (await volumes(vid).open(vid)).mk.fill(0); } catch (e) { if (!NEVER.has(whyOf(e)) && !GONE.has(codeOf(e))) throw e; }
+      // (the hosts' copies as before a removal: each is opened if it can be, and none holds the epoch up)
+      await meetAll(keys, t);
+      await keys.finishCode!();
+    } catch (error) { return { left: Math.max(1, own.length), why: why(error as object), error }; }
+  }
   for (const vid of vids) {
     let mk: Uint8Array | null = null;
     try {
@@ -240,9 +282,11 @@ export async function sealAgain(keys: Sealer, t: Transport = sameOrigin): Promis
     } catch (error) {
       // (deleted meanwhile: nothing to seal)
       if (GONE.has(codeOf(error))) continue;
-      out.left++;
-      out.why = why(error as object);
+      const w = why(error as object);
       out.error = error;
+      if (HOST_VOLUME_ID.test(vid)) { (out.copies ??= []).push({ vid, why: w }); continue; }
+      out.left++;
+      out.why = w;
     } finally { mk?.fill(0); }
   }
   return out;

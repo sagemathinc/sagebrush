@@ -19,6 +19,7 @@ import { canSayYes, takes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
 import { and, type AccountHosts, type Asked, type FoundHost } from "./hostlink/account-hosts";
+import { copyWaitWords } from "./hostlink/copy-waits";
 import type { HostSaid } from "./hostlink/drop-at";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
 import { plainCode } from "./site-recovery.mjs";
@@ -661,7 +662,7 @@ export class KeysUI {
     }
   }
   private async drop(keys: Device, id: string) {
-    try { await keys.removeDevice(id); } catch (e) {
+    try { await (await this.keys.chunk()).removeBrowser(keys, id); } catch (e) {
       if (codeOf(e) === "device_unknown") return;
       if (codeOf(e) === "unconfirmed") {
         // (its answer didn't get here: gone from the list, it was removed. While that isn't known, what a removal leaves to do
@@ -891,7 +892,8 @@ export class KeysUI {
     await this.lastStep(b);
     const gone = its.filter((t) => t.box.checked).map((t) => t.host.id);
     const forgot = gone.length ? await this.hosts!.forgetSaid(gone, [x.id]) : [], hosts = (await this.hosts?.removed([x.id], sure)) ?? [];
-    return [{ text: this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.` }, ...forgot, ...hosts];
+    const copies = await copyWaitWords(this.keys.copies);
+    return [{ text: this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.` }, ...(copies ? [{ text: copies }] : []), ...forgot, ...hosts];
   }
   /** What was approved and waits for a confirmed sign-in: added, or not, by the person's word. */
   private async held(d: Device, box?: Box, session?: string) {
@@ -1136,22 +1138,37 @@ export class KeysUI {
       // (clear sends it)
       if (leave && !(await leave())) return;
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
-      const { done: cleared, open, why } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[], why: undefined }));
-      if (forgets) await this.hosts?.leave().catch(failed);
-      const forgot = !forgets || (await this.keys.forget().then(() => true, failed));
+      const at = p("");
+      let told = 0;
+      const { done: cleared, open, long, trash, why } = await this.mf.clear({ read: true, hold: true, at: (n, of) => {
+        // (many files take a while: how far it is, now and then)
+        if (Date.now() - told < 500 || of < 50) return;
+        if (!told) b.say([p("Signing out…"), at]);
+        told = Date.now();
+        at.textContent = `Looking whether Cloud has this browser's files: ${n} of ${of}`;
+      } }).catch((e) => ({ done: failed(e), open: [] as string[], long: undefined, trash: undefined, why: undefined }));
+      // (its copies stay: what opens Cloud's files here may be needed to put them right, so it's forgotten only if that's said again)
+      const forgetIt = async () => { await this.hosts?.leave().catch(failed); return this.keys.forget().then(() => true, failed); }, asksAgain = forgets && !cleared;
+      const forgot = !forgets || (!asksAgain && (await forgetIt()));
+      // (the files that stay here although the rest was deleted, and why: said also where the browser wasn't forgotten)
+      const stay = !cleared ? [] : [...(open.length ? [p(`${open.length === 1 ? "This file stays" : "These files stay"} in this browser: ${open.length === 1 ? "it's" : "they're"} still open in a tab, where something may not be saved yet.`), ...names(open)] : []),
+        ...(long?.length ? [p(`${long.length === 1 ? "This file stays" : `These ${long.length} files stay`} in this browser: ${long.length === 1 ? "its name is" : "their names are"} too long to delete here. Rename ${long.length === 1 ? "it" : "them"}${trash?.length === long.length ? ", or empty Trash," : ""} and try again.`), ...names(long)] : [])];
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");
         const what = cleared || !why ? `This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`
           : { missing: "Some of your files are missing or damaged in Cloud, so every copy in this browser stays. They may be the only ones: don't delete this site's data.",
             asked: "Cloud couldn't be asked whether it has all of your files, so every copy in this browser stays. Try again once you're connected, or sign out all the same.",
+            page: "This page couldn't check that Cloud has all of your files, so every copy in this browser stays. Reload the page and try again, or sign out all the same.",
             closed: "This browser can't open your files in Cloud, so it can't check that they're all there. Every copy in it stays." }[why] + (forgot ? "" : " This browser wasn't forgotten either.");
-        if ((await b.ask([p(what)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
+        const both = "Forget it and sign out", did = await b.ask([p(what), ...(asksAgain ? [p(why === "missing" ? "Its keys may be needed to repair your files: forget it only if another browser can open them, or you have your recovery code." : why === "closed" ? "Its keys stay here." : "It can still open your files once you sign in.")] : []), ...stay],
+          [{ label: "Stay" }, ...(asksAgain ? [{ label: both }] : []), { label: "Sign out all the same", primary: true }]);
+        if (did === "Stay") {
           location.reload();
           return;
         }
+        if (did === both && !(await forgetIt()) && (await b.ask([p("This browser wasn't forgotten: its keys are still here.")], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") { location.reload(); return; }
       }
-      else if (open.length && (await b.ask([p(`${open.length === 1 ? "This file stays" : "These files stay"} in this browser: ${open.length === 1 ? "it's" : "they're"} still open in a tab, where something may not be saved yet.`),
-        ...names(open)], [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
+      else if (stay.length && (await b.ask(stay, [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
       // (whoever signs in here next is asked afresh)
       try { for (const n of ["setup", "approve", "safe"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;

@@ -29,6 +29,7 @@ import { basename, dirname, join } from "node:path";
 import { partsOf, type Change, type Core, type Repo, type Snapshot } from "../../../web/workspace/cloud-core.ts";
 import { settleFolder, under } from "../files/place.ts";
 import { isThere, writeFileAtomic } from "../state-file.ts";
+import { openAbout, sealAbout, type About } from "./about.ts";
 import { CACHED } from "./cached.ts";
 import { mergeIndexes, RepoKey } from "./repo-key.ts";
 import type { VolumeStore } from "./s3.ts";
@@ -48,12 +49,13 @@ const TIED_MAX = 2 * FILE_MAX, TIED_FILES = 100;
 const SAVE_MS = 24 * 3600_000;
 const HEX = /^[0-9a-f]{64}$/, dec = new TextDecoder(), enc = new TextEncoder();
 
-export type Head = { snapshot: string; generation: number; host: string; time: number; index: string[] };
+/** (`about`: what the copy is of, sealed: about.ts) */
+export type Head = { snapshot: string; generation: number; host: string; time: number; index: string[]; about?: string };
 export function parseHead(b: Uint8Array): Head {
   let h: Head;
   try { h = JSON.parse(dec.decode(b)); } catch { throw new SaveError("broken", "the saved copy's HEAD can't be read"); }
   if (!h || !HEX.test(h.snapshot) || !Number.isSafeInteger(h.generation) || h.generation < 1 || !Array.isArray(h.index) || !h.index.every((i) => typeof i === "string" && HEX.test(i))) throw new SaveError("broken", "the saved copy's HEAD can't be read");
-  return { snapshot: h.snapshot, generation: h.generation, host: String(h.host ?? ""), time: Number(h.time) || 0, index: h.index };
+  return { snapshot: h.snapshot, generation: h.generation, host: String(h.host ?? ""), time: Number(h.time) || 0, index: h.index, ...(typeof h.about === "string" ? { about: h.about } : {}) };
 }
 
 export type SaveCode = "gone" | "empty" | "many" | "other-host" | "moved" | "password" | "broken" | "room";
@@ -69,6 +71,8 @@ export type SaveJob = {
   state: string;
   /** an empty folder is meant: everything in it was removed on purpose */
   emptied?: boolean;
+  /** the host's name, the folder and the home folder, for a browser that has only what opens the copy */
+  about?: Pick<About, "name" | "folder" | "home">;
 };
 export type Saved = { snapshot: string | null; generation: number; time: number; /** the last version's own time, inside it: each one's is later than that of the one before */ at: number; files: number; bytes: number; left: Left; /** files that changed while they were read, or too lately to be sure: look again soon */ again: boolean; /** the folders walked, for the host's watch (null: more than FOLDERS_TOLD) */ folders: string[] | null; steps: number };
 export type SaveOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void; step?: { bytes?: number; files?: number; tied?: number; index?: number; cache?: number; list?: number; max?: number }; now?: () => number };
@@ -407,9 +411,10 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     const tell = () => o.progress?.({ files: doneFiles, bytes: doneBytes, ofFiles: change.length, ofBytes });
     tell();
 
-    /** HEAD moved to these, from the version this save goes on from */
-    const moveHead = async (snapshot: string, index: string[]) => {
-      const h: Head = { snapshot, generation: (head?.generation ?? 0) + 1, host: job.host, time: Math.floor(now() / 1000), index };
+    /** HEAD moved to these, from the version this save goes on from; `at`: that version's own time */
+    const moveHead = async (snapshot: string, index: string[], at: number) => {
+      const generation = (head?.generation ?? 0) + 1;
+      const h: Head = { snapshot, generation, host: job.host, time: Math.floor(now() / 1000), index, ...(job.about ? { about: await sealAbout(job.password, { host: job.host, snapshot }, { ...job.about, generation, at }) } : {}) };
       const first = !head;
       if (first) keepStart(job.state, { ...readStart(job.state), head: JSON.stringify(h) });
       let e: string | null = null, x: unknown = new SaveError("moved", "something else saved there meanwhile");
@@ -432,7 +437,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
       await repo.loadIndex(merged.map((m) => m.id), async (k) => { const m = merged.find((x) => k === `index/${x.id}`); if (!m) throw Object.assign(new Error("not there"), { status: 404 }); return m.bytes; });
       await repo.list(base!, "", fetch);
       for (const m of merged) { await store.create(`repo/index/${m.id}`, m.bytes); cache.put(`index/${m.id}`, m.bytes); }
-      await moveHead(head.snapshot, merged.map((m) => m.id));
+      await moveHead(head.snapshot, merged.map((m) => m.id), base!.time_ms);
     };
 
     /** a file to be written: its bytes, or the version it's stored in already */
@@ -450,7 +455,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     const apart = async (writes: Write[]): Promise<Write[]> => {
       const s = await trusted(() => repo.edit(null, written(writes), fetch, { device: job.host, time_ms: now() }));
       await send(s);
-      await moveHead(head!.snapshot, s.index);
+      await moveHead(head!.snapshot, s.index, base!.time_ms);
       steps++; doneFiles += writes.length; doneBytes += writes.reduce((n, x) => n + x.bytes!.length, 0);
       tell();
       await fewer();
@@ -466,7 +471,7 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
       if (!base || next.tree !== base.tree) {
         if (!head && !readStart(job.state)) keepStart(job.state, {});
         await send(s);
-        await moveHead(s.snapshot, s.index);
+        await moveHead(s.snapshot, s.index, next.time_ms);
         base = next;
         steps++;
       } else if (head) await repo.loadIndex(head.index, fetch);
@@ -529,6 +534,11 @@ async function saveWith(job: SaveJob, o: SaveOptions, list: string): Promise<Sav
     for (const rest = [...goes]; part.length || rest.length; part = [], away = []) await step([...away, ...rest.splice(0, STEP_FILES * 5)], part);
     // (an empty folder is saved as one)
     if (!head) await step([], []);
+    // (the host has another name, or the same files are in another folder now: said again)
+    if (job.about) {
+      const was = head!.about === undefined ? null : await openAbout(job.password, { host: job.host, snapshot: head!.snapshot }, head!.about);
+      if (!was || was.name !== job.about.name || was.folder !== job.about.folder || was.home !== job.about.home) await moveHead(head!.snapshot, head!.index, base!.time_ms);
+    }
     db.transaction(() => { db.exec("DELETE FROM dirs"); known([...ids].map(([d, id]) => [d, [id]])); known(held); })();
     const sum = db.query("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM files").get() as { n: number; b: number };
     return { snapshot: head!.snapshot, generation: head!.generation, time: now(), at: base!.time_ms, files: sum.n, bytes: sum.b, left: w.left, again, folders: folders.length > FOLDERS_TOLD ? null : folders, steps };

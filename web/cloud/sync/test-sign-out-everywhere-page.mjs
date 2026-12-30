@@ -700,6 +700,9 @@ try {
     // (as in a browser that never opened them: what this one remembers of the volume's key is gone)
     const forgot = await P.ev(`new Promise((ok, no) => { const q = indexedDB.open("sagebrush-volume-seen-v1"); q.onerror = () => no(q.error); q.onsuccess = () => { const tx = q.result.transaction("commitments", "readwrite"), o = tx.objectStore("commitments"), all = o.getAllKeys(); let n = 0; all.onsuccess = () => { for (const k of all.result) if (String(k).endsWith("/" + "c".repeat(26))) { n++; o.delete(k); } }; tx.oncomplete = () => { q.result.close(); ok(n); }; }; })`);
     const s = await open(A8);
+    // (and a removal is unfinished since before: one of this browser's own would open them first)
+    await device("before");
+    await P.ev(`(async () => { const K = await import("/sagebrush-e2e.js"), k = await K.DeviceKeys.load(e2eAccountOf(${J(hashOf(A8))})); for (const d of await k.devices()) if (d.device.kind === "cli") await k.removeDevice(d.device.id); return true; })()`);
     [build1, slow] = [await device(BUILD), await device(SLOW)];
     await dialog();
     await P.ev(`(dlg().querySelector("input").click(), true)`);

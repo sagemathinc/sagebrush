@@ -2,16 +2,21 @@
 // drive.changed), as the few words on the host's line in Files; the dialog that turns it on for a folder, once its size
 // is said, off again, and puts a copy back on a host; and what this browser keeps so the copy opens while the host is off
 // (copy-access.ts, given by the host over its own connection). Only where this site has a place for it (/api/drive/v1/hosts), asked once a host
-// that can save is connected. The copy itself is read by the host's Files location (host-location.ts, host-copy.ts).
+// that can save is connected, and once a signed-in page opens. Where the account has a key chain, what opens a copy is
+// kept under it too (copy-keys.ts), so the copies of hosts that this browser isn't paired with open here as well: each is
+// a place of its own in Files (`savedElsewhere`, host-files.ts). The copy itself is read by the host's Files location (host-location.ts, host-copy.ts).
 import { agoWords } from "../../workspace/copied";
-import { accessStore } from "../../workspace/hostlink/copy-access";
+import { accessStore, type AccessStore, type CopyAccess } from "../../workspace/hostlink/copy-access";
+import { copyKeys, type CopyKeys, type Sealed } from "../../workspace/hostlink/copy-keys";
 import { DRIVE_API, hostCopy, type HostCopy } from "../../workspace/hostlink/host-copy";
 import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
 import { copyHidden, HOSTS_FORGOTTEN, inDoubt } from "../../workspace/hostlink/sign-out";
+import { signedInAgain, signInAgainUrl } from "../../workspace/sign-in-again";
 import { sizeText } from "../../workspace/files-tree";
 import { toast } from "./dom";
 import { type HostLink, linkOf, openLink } from "./host-live";
-import { onForgot } from "./hosts";
+import { onForgot } from "./forgot";
+import { accountHere, onAccount } from "./account-here";
 
 type Left = { big: number; bigBytes: number; other: number; unreadable: number; folders: number; full?: number; fullFiles?: number; names: { path: string; why: string }[] };
 type Status = {
@@ -20,6 +25,110 @@ type Status = {
   restore?: { folder: string; state: "running" | "done" | "stopped"; why?: string; progress?: Status["progress"]; done?: { files: number; bytes: number; had: number; kept: number; missing?: number; names: string[]; settings?: number; setting?: string } };
 };
 const access = accessStore();
+/** what opens a copy here: what its host gave this browser, or else what's sealed under the account's keys. Of the second
+ *  only how new it was is ever written here */
+const opens: AccessStore = {
+  ...access,
+  async get(host) {
+    const own = await access.get(host), at = has?.hosts.find((h) => h.host === host)?.volume;
+    // (a copy made since this browser met the host: what the host gave opens the one before)
+    const a = own && (!at || at === own.volume) ? own : byKeys.get(host) ?? own;
+    // (and what any tab has seen of this very copy since)
+    if (!a) return null;
+    const m = await access.marked(host);
+    return m?.volume === a.volume ? { ...latest(a, m), about: true } : a;
+  },
+  async saw(host, a) {
+    const k = byKeys.get(host);
+    if (!k || k.volume !== a.volume) return access.saw(host, a);
+    if (a.at === undefined || (k.at ?? -Infinity) > a.at) return;
+    byKeys.set(host, { ...k, generation: Math.max(k.generation, a.generation), at: a.at });
+    await access.mark(host, { volume: a.volume, generation: a.generation, at: a.at, name: names.get(host) ?? "" });
+  },
+};
+/** What opens a copy, with the newest that's known of it: its number, and the time, each the greater. */
+const latest = (a: CopyAccess, ...known: (Pick<CopyAccess, "generation" | "at"> | null | undefined)[]): CopyAccess => {
+  const at = Math.max(...[a, ...known].map((k) => k?.at ?? -Infinity));
+  return { ...a, generation: Math.max(...[a, ...known].map((k) => k?.generation ?? 0)), ...(at === -Infinity ? {} : { at }) };
+};
+/** the copies opened with the account's keys, while they are here; and what each host is called, as its copy says */
+const byKeys = new Map<string, CopyAccess>(), names = new Map<string, string>();
+/** …and those that wait: their key isn't sealed again since a browser was removed (e2e/volume-keys.ts), and was never seen here */
+const waiting = new Set<string>();
+/** how it went to seal what opens each host's copy for the account's other browsers and the recovery code */
+const sealed = new Map<string, { volume: string; how: Sealed }>();
+let keysFor: { account: string; keys: CopyKeys } | null = null;
+/** The account's keys, for its hosts' copies; null: nobody is signed in, as far as is known. */
+function theKeys(): CopyKeys | null {
+  const account = accountHere();
+  if (!account) return (keysFor = null);
+  if (keysFor?.account !== account) { dropByKeys(); keysFor = { account, keys: copyKeys({ account, chunk: () => import(/* @vite-ignore */ new URL("../sagebrush-e2e.js", import.meta.url).href) }) }; }
+  return keysFor.keys;
+}
+/** Seal what opens a host's copy, as the host gave it, under the account's keys (nothing without them). Which volume is
+ *  this host's is for the site to say, and the host: both, or nothing is sealed. Without a sign-in confirmed lately it
+ *  waits for one: tried again as the page is loaded, as the account's keys come, and as the host is connected anew. */
+async function sealFor(host: string, a: Pick<CopyAccess, "volume" | "password">): Promise<void> {
+  const k = theKeys(), was = sealed.get(host);
+  if (!k || copyHidden() || (was?.volume === a.volume && (was.how === "sealed" || was.how === "other"))) return;
+  if ((await askSite())?.hosts.find((h) => h.host === host)?.volume !== a.volume || theKeys() !== k || copyHidden()) return;
+  const how = await k.seal(host, a.volume, a.password);
+  if (theKeys() === k) { sealed.set(host, { volume: a.volume, how }); tell(); }
+}
+/** …for each paired host whose copy this browser opens. */
+async function sealAll() { for (const r of hostRecords()) { const a = await access.get(r.id).catch(() => null); if (a) await sealFor(r.id, a); } }
+if (typeof window !== "undefined") onAccount.add(() => void sealAll().catch((e) => console.warn("saved in Cloud: keys", e)));
+/** Every copy the site has of this account's hosts that no host gave this browser, opened with the account's keys. The hosts of those that aren't paired here, with a copy to show; null: the site didn't say. */
+export async function savedElsewhere(): Promise<HostRecord[] | null> {
+  const k = theKeys(), there = k ? await askSite() : null;
+  // (signed out meanwhile, or another account in: nothing of this one's is kept or shown)
+  const over = () => theKeys() !== k || copyHidden();
+  if (there === undefined) return null;
+  if (over()) return [];
+  const paired = new Set(hostRecords().map((r) => r.id)), out: HostRecord[] = [];
+  for (const h of [...byKeys.keys()]) if (!there?.hosts.some((x) => x.host === h)) { byKeys.delete(h); names.delete(h); }
+  waiting.clear();
+  for (const { host, volume } of there?.hosts ?? []) {
+    const own = await access.get(host);
+    if (own?.volume === volume) { byKeys.delete(host); if (paired.has(host)) continue; }
+    let password: string | null = null;
+    try { password = await k!.open(host, volume); } catch (e) { if ((e as { why?: string })?.why === "older_epoch_unseen") waiting.add(host); console.warn("saved in Cloud: keys", e); }
+    if (over()) return [];
+    if (password === null) {
+      byKeys.delete(host);
+      // (its place is there, to say so)
+      if (waiting.has(host) && !paired.has(host)) out.push({ id: host, name: names.get(host) ?? ((await access.marked(host))?.name || "A host"), key: "", paired: 0 });
+      continue;
+    }
+    const mark = await access.marked(host);
+    if (over()) return [];
+    // (the time last seen is of any copy of this host's: one it made later is later. The number is this copy's own)
+    const of = (k: Pick<CopyAccess, "volume" | "generation" | "at"> | null | undefined) => k && { at: k.at, generation: k.volume === volume ? k.generation : 0 };
+    byKeys.set(host, latest({ volume, password, folder: "", home: "", generation: 0 }, of(byKeys.get(host)), of(mark), of(own)));
+    const copy = copyOf(host), found = await copy.look().catch(() => null), about = copy.about(), older = copy.older();
+    copy.forget();
+    if (over()) return [];
+    if (about) { names.set(host, about.name); await access.mark(host, { volume, generation: about.generation, at: about.at, name: about.name }).catch(() => {}); folders.set(host, { folder: about.folder, home: about.home }); }
+    else if (mark?.name && !names.has(host)) names.set(host, mark.name);
+    // (one that's older than was seen here, or doesn't say whose it is, is a place too, that opens nothing: it isn't kept quiet)
+    if (!paired.has(host) && (found || older)) out.push({ id: host, name: names.get(host) || "A host", key: "", paired: 0 });
+  }
+  tell();
+  return out;
+}
+/** What a copy is put back with: where it goes is its own word, where it was opened without the host. */
+async function opened(host: string): Promise<CopyAccess | null> {
+  const a = await opens.get(host), f = folders.get(host);
+  return a && !a.folder ? (f ? { ...a, ...f } : null) : a;
+}
+/** Signed out, or the hosts forgotten: nothing opened with the account's keys stays. */
+export function dropByKeys() { for (const h of byKeys.keys()) folders.delete(h); byKeys.clear(); names.clear(); waiting.clear(); sealed.clear(); keysFor = null; site = null; }
+/** The copies the site has, in a word: whether they're others than before. */
+export const sitesHosts = (): string => (has?.hosts ?? []).map((h) => h.host + h.volume).sort().join();
+/** Which copy of a host's the account's keys open here now; "": none. */
+export const keyedCopy = (host: string): string => byKeys.get(host)?.volume ?? "";
+/** The host of a copy that's open here without it, as its record; null: none. */
+export const savedHost = (host: string): HostRecord | null => (byKeys.has(host) && !hostRecords().some((r) => r.id === host) ? { id: host, name: names.get(host) || "A host", key: "", paired: 0 } : null);
 /** the folder of each host's copy that this browser opens, and its home folder */
 const folders = new Map<string, { folder: string; home: string }>();
 const states = new Map<string, { status: Status; home: string }>();
@@ -34,16 +143,23 @@ setInterval(() => { if (document.visibilityState === "visible") tell(); }, 60_00
 export function onlyOwner(): void { if (copyHidden()) throw new Error(inDoubt() ? "Checking who is signed in here. Try again in a moment." : "Sign in first."); }
 /** …asked before it, and before what it gave is anybody's. */
 const owners = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => { onlyOwner(); const r = await f(...a); onlyOwner(); return r; };
+/** What lets go of each copy that's open here. */
+const openCopies = new Set<() => void>();
 /** The host's saved copy, for its Files location. */
 export function copyOf(host: string): HostCopy {
-  const c = hostCopy(host, access, () => import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href));
-  return { home: c.home, look: owners(c.look), list: owners(c.list), read: owners(c.read), version: owners(c.version), earlier: owners(c.earlier), readPast: owners(c.readPast) };
+  const c = hostCopy(host, opens, () => import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href));
+  // (let go of while it was on its way: what it gave is nobody's)
+  let turn = 0;
+  const ours = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => owners(async (...a: A): Promise<T> => { const t = turn; openCopies.add(forget); const r = await f(...a); if (t !== turn) throw new Error("The saved copy isn't open here any more."); return r; });
+  const forget = () => { turn++; openCopies.delete(forget); c.forget(); };
+  return { ...c, forget, look: ours(c.look), list: ours(c.list), read: ours(c.read), version: ours(c.version), earlier: ours(c.earlier), readPast: ours(c.readPast),
+    about: () => (copyHidden() ? null : c.about()), older: () => (copyHidden() ? false : c.older() || (waiting.has(host) ? "waits" : false)) };
 }
 /** Only these hosts' copies can still be opened here. */
 export const keepCopies = (hosts: Set<string>) => access.keepOnly(hosts);
 
 // ---- the site's part
-type Site = { limit: number; hosts: { host: string; on: boolean }[] };
+type Site = { limit: number; hosts: { host: string; volume: string; on: boolean }[] };
 let site: Promise<Site | null | undefined> | null = null, has: Site | null = null;
 /** What the site has of this account's hosts; null: it says it has no place for them, or not for this account;
  *  undefined: it didn't say, so what was known of it stays, and nothing may be concluded. */
@@ -56,7 +172,7 @@ function askSite(again = false): Promise<Site | null | undefined> {
   }).catch(() => undefined).then((s) => { if (s === undefined) site = null; else has = s; tell(); return s; }));
 }
 // (another account's hosts may be here next: what the site has of them is asked anew)
-if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => { site = has = null; folders.clear(); states.clear(); keptFor.clear(); });
+if (typeof window !== "undefined") window.addEventListener(HOSTS_FORGOTTEN, () => { for (const f of [...openCopies]) f(); site = has = null; folders.clear(); states.clear(); keptFor.clear(); dropByKeys(); });
 const SILENT = "The site didn't answer. Try again.";
 async function post(what: string, host: string, more: { grant?: string } = {}): Promise<any> {
   onlyOwner();
@@ -102,6 +218,7 @@ async function heard(L: HostLink, status: Status) {
     // (this browser may have seen a later one than the last save that ended)
     if (had) await access.saw(id, had);
     folders.set(id, { folder: a.folder, home });
+    void sealFor(id, a).catch((e) => console.warn("saved in Cloud: keys", e));
   } catch (e) { if (keptFor.get(id) === copy) keptFor.delete(id); throw e; }
 }
 /** Follow a host's saving; returns the end of it. */
@@ -146,13 +263,15 @@ function words(s: Status): string {
   if (s.state === "saving" && (s.progress?.ofBytes ?? 0) > 20_000_000) return `saving in Cloud…${percent(s.progress)}`;
   return `saved in Cloud ${agoWords(s.saved.time)}`;
 }
+/** what's sealed isn't there yet, and may be */
+const NOT_YET = new Set<Sealed>(["sign_in", "failed"]);
 /** The host's line in Files, while it's connected and its folder is saved; null: nothing to say (also of a folder that is
  *  saved, where the site has no place for it). */
 export function driveLine(host: string): string | null {
   if (!has) return null;
   const s = states.get(host)?.status;
   if (s?.restore?.state === "running") return `restoring…${percent(s.restore.progress)}`;
-  return s?.on ? words(s) : null;
+  return s?.on ? words(s) + (NOT_YET.has(sealed.get(host)?.how!) ? " · only for browsers paired with it" : "") : null;
 }
 /** Whether the folder's saving can be seen to from here: the site has a place for it, and the host can, or has one. */
 export const driveHere = (host: string): boolean => !!has && (states.has(host) || has.hosts.some((h) => h.host === host));
@@ -195,6 +314,7 @@ function backWords(r: NonNullable<Status["restore"]>, home: string): string {
 export function openDriveDialog(record: HostRecord, path?: string) {
   if (copyHidden()) return;
   const L = linkOf(record), id = record.id;
+  const over = new AbortController();
   const d = el("dialog", { className: "arts-dlg sb-drive-dlg" });
   const body = el("div"), msg = el("p", { className: "sb-hosts-msg", role: "status" });
   const close = button("Close", () => d.close()), row = el("div", { className: "row" });
@@ -245,8 +365,9 @@ export function openDriveDialog(record: HostRecord, path?: string) {
         if (!now?.on || now.volume !== g.volume || now.folder !== folder) throw new Error(`${record.name} didn't answer. Look here again in a minute.`);
         s = now;
       }
+      // (the site first: it says that this copy is this host's, before what opens it is sealed)
+      await askSite(true);
       await heard(L, s).catch((e) => console.warn("saved in Cloud:", e));
-      void askSite(true);
       choosing = false; draw();
     };
     const save = button("Save in Cloud", async (b) => {
@@ -295,7 +416,14 @@ export function openDriveDialog(record: HostRecord, path?: string) {
   }
   /** a copy put back: on which host, in which folder */
   async function putBack() {
-    const a = await access.get(id);
+    let a = await opened(id);
+    if (!a && back && !closed) {
+      // (a host of the account's that this browser never met: the account's keys open its copy, a moment after the page's start)
+      body.replaceChildren(el("h3", { textContent: `Restore the copy of ${record.name}` }), el("p", { role: "status", textContent: "One moment…" }));
+      row.replaceChildren(button("Cancel", () => { back = false; draw(); }));
+      await savedElsewhere().catch((e) => console.warn("saved in Cloud: keys", e));
+      a = await opened(id);
+    }
     if (!back || closed) return;
     const can = hostRecords().filter((r) => states.has(r.id) && linkOf(r).client);
     const on = el("select", { ariaLabel: "Host" }), to = el("input", { type: "text", ariaLabel: "Folder", spellcheck: false });
@@ -321,12 +449,25 @@ export function openDriveDialog(record: HostRecord, path?: string) {
       el("p", {}, el("label", {}, "To ", on)), el("p", {}, el("label", {}, "Folder ", to)), el("p", { textContent: "Files already there are never replaced." })]));
     row.replaceChildren(button("Cancel", () => { back = false; draw(); }), " ", go);
   }
+  /** who else opens the copy, where the account has keys for it */
+  function keysNode(there: Site["hosts"][number] | undefined): Node[] {
+    const k = there && sealed.get(id)?.how, note = (t: string, ...more: Node[]) => [el("p", { className: "muted small sb-drive-keys" }, t, ...more)];
+    if (!k || k === "none") return [];
+    if (k === "sealed") return note("Your other browsers and your recovery code open this copy too.");
+    if (k === "other") return note("Your recovery code doesn't open this copy, only browsers paired with the host do. To change that, delete the copy and save the folder again.");
+    const again = async () => { const a = await access.get(id); if (a) await sealFor(id, a); if (NOT_YET.has(sealed.get(id)?.how!)) throw new Error(sealed.get(id)?.how === "sign_in" ? "You haven't signed in again yet." : "That didn't work. Try again in a minute."); };
+    return note("Only browsers paired with the host open this copy yet, not your recovery code. ", button(k === "sign_in" ? "Sign in again" : "Try again", doing(async () => {
+      if (k === "sign_in") { window.open(signInAgainUrl(), "_blank"); say("Sign in in the new tab. It goes on here by itself."); await signedInAgain(over.signal); say(""); }
+      if (!closed) await again();
+    })));
+  }
   function see() {
     const st = states.get(id), s = st?.status, there = has?.hosts.find((h) => h.host === id);
     const at = el("p", { className: "sb-drive-state", role: "status" }), n = s?.saved;
     const shown = s?.folder && st ? (s.folder === st.home ? "The home folder" : s.folder.startsWith(st.home + "/") ? "~" + s.folder.slice(st.home.length) : s.folder) : "";
-    at.textContent = s ? (s.on ? `${shown}: ${words(s)}.` : s.volume ? `${shown}: off. The copy stays, read only.` : "Off.") : `${record.name} is off. Its saved copy is read only.`;
+    at.textContent = s ? (s.on ? `${shown}: ${words(s)}.` : s.volume ? `${shown}: off. The copy stays, read only.` : "Off.") : record.key ? `${record.name} is off. Its saved copy is read only.` : `${record.name} isn't paired with this browser. Its saved copy is read only.`;
     body.replaceChildren(el("h3", { textContent: `${record.name} in Cloud` }), at, el("p", { className: "sb-drive-size", textContent: n ? `${many(n.files, "file")}, ${sizeText(n.bytes)}.` : "" }), leftNode(n?.left),
+      ...keysNode(there),
       ...(s?.restore && st ? [el("p", { className: "sb-drive-back", role: "status", textContent: backWords(s.restore, st.home) })] : []));
     const acts: HTMLButtonElement[] = [];
     if (s?.on) {
@@ -357,7 +498,7 @@ export function openDriveDialog(record: HostRecord, path?: string) {
         return doing(async () => {
           if (L.client && s?.on) await set("drive.off");
           const r = await post("hosts/delete", id);
-          await access.drop(id);
+          await access.drop(id); byKeys.delete(id); sealed.delete(id);
           await askSite(true);
           toast(r.done ? "The saved copy is deleted." : "The saved copy is being deleted.", 3000);
           d.close();
@@ -371,7 +512,7 @@ export function openDriveDialog(record: HostRecord, path?: string) {
   let key = "";
   function draw() {
     if (closed) return;
-    const s = states.get(id)?.status, now = JSON.stringify([choosing || back, s, s && words(s), has?.hosts.find((h) => h.host === id), !!L.client]);
+    const s = states.get(id)?.status, now = JSON.stringify([choosing || back, s, s && words(s), has?.hosts.find((h) => h.host === id), sealed.get(id), !!L.client]);
     if (now === key || ((choosing || back) && key.startsWith("[true"))) return;
     key = now;
     if (back) void putBack();
@@ -380,20 +521,21 @@ export function openDriveDialog(record: HostRecord, path?: string) {
   const forgotten = () => d.close();
   onDrive.add(draw);
   window.addEventListener(HOSTS_FORGOTTEN, forgotten);
-  d.addEventListener("close", () => { closed = true; onDrive.delete(draw); window.removeEventListener(HOSTS_FORGOTTEN, forgotten); d.remove(); });
+  d.addEventListener("close", () => { closed = true; over.abort(); onDrive.delete(draw); window.removeEventListener(HOSTS_FORGOTTEN, forgotten); d.remove(); });
   if (!choosing && states.has(id) && !states.get(id)!.status.volume && !states.get(id)!.status.restore) choosing = true;
   draw();
   d.showModal();
-  if (!L.client) void openLink(record);
+  if (!L.client && record.key) void openLink(record);
 }
 
 // (a host forgotten here: its copy stays in the account, and this browser can't open it any more; asked, not decided)
 onForgot.add((h) => void (async () => {
   const now = await askSite(true), s = now === undefined ? has : now;
   if (copyHidden() || !s?.hosts.some((x) => x.host === h.id)) return;
+  const kept = sealed.get(h.id)?.how === "sealed";
   const d = el("dialog", { className: "arts-dlg sb-drive-dlg" }), msg = el("p", { className: "sb-hosts-msg", role: "status" });
-  d.append(el("h3", { textContent: "Delete its saved copy too?" }), el("p", { textContent: `The folder of ${h.name} saved in Cloud can't be opened in this browser any more. Another browser paired with the host still can.` }), msg,
-    el("div", { className: "row" }, button("Keep it", () => d.close()), " ", button("Delete it", async (b) => { b.disabled = true; try { await post("hosts/delete", h.id); d.close(); } catch (e) { b.disabled = false; msg.textContent = String((e as Error).message ?? e); } })));
+  d.append(el("h3", { textContent: "Delete its saved copy too?" }), el("p", { textContent: kept ? `The folder of ${h.name} saved in Cloud stays, and opens here read only.` : `The folder of ${h.name} saved in Cloud can't be opened in this browser any more. Another browser paired with the host still can.` }), msg,
+    el("div", { className: "row" }, button("Keep it", () => d.close()), " ", button("Delete it", async (b) => { b.disabled = true; try { await post("hosts/delete", h.id); await askSite(true); d.close(); } catch (e) { b.disabled = false; msg.textContent = String((e as Error).message ?? e); } })));
   d.addEventListener("close", () => d.remove());
   document.body.append(d);
   d.showModal();

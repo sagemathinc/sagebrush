@@ -769,7 +769,7 @@ try {
       let clis = [{ device: { id: "c1", name: "server", kind: "cli" } }], refuse = true, volumes = [], seal = { left: 1, why: "failed" }, sealed = 0; const out = {};
       const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => clis,
         removeDevice: async () => { if (refuse) throw Object.assign(new Error("x"), { code: "sign_in" }); clis = []; volumes = ["v"]; } };
-      const chunk = async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev }, unfinished: async () => volumes, sealAgain: async () => { sealed++; if (!seal.left) volumes = []; return seal; } });
+      const chunk = async () => ({ ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => dev }, removeBrowser: (k, id) => k.removeDevice(id), unfinished: async () => volumes, sealAgain: async () => { sealed++; if (!seal.left) volumes = []; return seal; } });
       const link = () => !!document.querySelector("#box a[href^='/auth/login?reauth=1']");
       await section({ chunk }).refresh();
       out.quiet = sealed === 0 && !text().includes("isn't finished");
@@ -1161,7 +1161,7 @@ try {
       const removed = [], d = (id, name, at, kind = "browser") => ({ device: { id, name, kind }, current: false, at });
       const list = [d("aaaaaaaa1", "Tablet", ${t0}), d("bbbbbbbb1", "Tablet", ${t0 + 30_000}), d("cccccccc1", "Desk", ${t0}), d("dddddddd1", "Phone", ${t0}), d("eeeeeeee1", "Phone", ${t0 + 200}), d("ffffffff1", "Lap  top", null), d("ffffffff2", "Lap top", null), d("gggggggg1", "Tablet", ${t0}, "cli")];
       const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [], heldEnrollments: async () => [], devices: async () => list, removeDevice: async (id) => { removed.push(id); }, recoveryCode: () => ({ status: async () => null }) };
-      await section({ chunk: async () => ({ ...K, unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
+      await section({ chunk: async () => ({ ...K, removeBrowser: (k, id) => k.removeDevice(id), unfinished: async () => [], DeviceKeys: { ...K.DeviceKeys, load: async () => dev } }) }).refresh();
       const lis = [...document.querySelectorAll("#box li")], rows = lis.map((l) => l.innerText), asked = [];
       T.answer = false; for (const l of lis) { l.querySelector("button").click(); asked.push(T.confirms.at(-1).split("\\n")[0].replace(/ +/g, " ")); } T.answer = true;
       lis[1].querySelector("button").click(); await wait(() => removed.length && !sec.busy()); return { rows, asked, removed }; })()`);

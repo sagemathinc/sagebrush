@@ -202,13 +202,15 @@ fn held<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+// What's in a folder, and the tree blobs down to it.
+type Beside = Arc<(Tree, Vec<String>)>;
 pub struct Repo {
     key: Key,
     index: Index,
     // The folder a file was read of last: its snapshot, its path, and what's in it. A folder's list is one blob, however
     // many files it has: read again for each of them, a large folder's would take days. (A snapshot never changes, so it's
     // never out of date.)
-    last: Mutex<Option<(String, String, Arc<Tree>)>>,
+    last: Mutex<Option<(String, String, Beside)>>,
     // …and the small packs its files were in.
     small: Mutex<Small>,
 }
@@ -286,16 +288,19 @@ impl Repo {
         tree["volume"].dir_id()?;
         Ok(tree)
     }
-    // What's in a folder: nothing when there's none; None when something on the way to it is no folder.
+    // What's in a folder: nothing when there's none; None when something on the way to it is no folder. `way`: the tree blobs
+    // read down to it.
     async fn folder(
         &self,
         id: &str,
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
+        way: &mut Vec<String>,
     ) -> Result<Option<Tree>> {
         let s = self.load(id, fetch).await?;
         let root = self.root(&s, fetch, cache).await?;
+        way.extend([s.tree.clone(), root["volume"].dir_id()?.into()]);
         let mut tree = self.tree(root["volume"].dir_id()?, fetch, cache).await?;
         if !path.is_empty() {
             check(path)?;
@@ -306,6 +311,7 @@ impl Repo {
                 if n.kind != "dir" {
                     return Ok(None);
                 }
+                way.push(n.dir_id()?.into());
                 tree = self.tree(n.dir_id()?, fetch, cache).await?;
             }
         }
@@ -318,7 +324,7 @@ impl Repo {
         fetch: &mut impl Fetch,
         cache: &mut Cache,
     ) -> Result<Tree> {
-        self.folder(id, path, fetch, cache)
+        self.folder(id, path, fetch, cache, &mut Vec::new())
             .await?
             .ok_or(Unsupported)
     }
@@ -329,7 +335,7 @@ impl Repo {
         path: &str,
         fetch: &mut impl Fetch,
         cache: &mut Cache,
-    ) -> Result<Option<Arc<Tree>>> {
+    ) -> Result<Option<Beside>> {
         if let Some((of, at, tree)) = &*held(&self.last)
             && of == id
             && at == path
@@ -337,7 +343,9 @@ impl Repo {
             return Ok(Some(tree.clone()));
         }
         held(&self.last).take(); // (let go of before the next one comes)
-        let tree = self.folder(id, path, fetch, cache).await?.map(Arc::new);
+        let mut way = Vec::new();
+        let tree = self.folder(id, path, fetch, cache, &mut way).await?;
+        let tree = tree.map(|t| Arc::new((t, way)));
         if let Some(tree) = &tree {
             *held(&self.last) = Some((id.into(), path.into(), tree.clone()));
         }
@@ -362,7 +370,7 @@ impl Repo {
             .beside(id, dir, fetch, &mut cache)
             .await?
             .ok_or(Unsupported)?;
-        let n = tree.get(name).ok_or(MissingBlob)?;
+        let n = tree.0.get(name).ok_or(MissingBlob)?;
         if n.kind != "file" {
             return Err(Unsupported);
         }
@@ -386,7 +394,7 @@ impl Repo {
         let Some(tree) = self.beside(id, dir, fetch, &mut cache).await? else {
             return Ok(false);
         };
-        let Some(n) = tree.get(name) else {
+        let Some(n) = tree.0.get(name) else {
             return Ok(false);
         };
         if n.kind != "file" || n.size != bytes.len() as u64 {
@@ -415,24 +423,21 @@ impl Repo {
         fetch: &mut impl Fetch,
     ) -> Result<Option<Vec<Value>>> {
         check(path)?;
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         let mut cache = Cache::default();
-        let s = self.load(id, fetch).await?;
-        let mut packs = BTreeMap::from([self.index.pack(Kind::Tree, &s.tree)?]);
-        let root = self.root(&s, fetch, &mut cache).await?;
-        let mut dir = root["volume"].dir_id()?.to_string();
-        let mut parts = path.split('/').peekable();
-        while let Some(part) = parts.next() {
-            packs.extend([self.index.pack(Kind::Tree, &dir)?]);
-            let tree = self.tree(&dir, fetch, &mut cache).await?;
-            match tree.get(part) {
-                Some(n) if n.kind == "dir" && parts.peek().is_some() => dir = n.dir_id()?.into(),
-                Some(n) if n.kind == "file" && parts.peek().is_none() => {
-                    for id in n.content.iter().flatten() {
-                        packs.extend([self.index.pack(Kind::Data, id)?]);
-                    }
-                }
-                _ => return Ok(None),
-            }
+        let Some(beside) = self.beside(id, dir, fetch, &mut cache).await? else {
+            return Ok(None);
+        };
+        let (tree, way) = &*beside;
+        let Some(n) = tree.get(name).filter(|n| n.kind == "file") else {
+            return Ok(None);
+        };
+        let mut packs = BTreeMap::new();
+        for id in way {
+            packs.extend([self.index.pack(Kind::Tree, id)?]);
+        }
+        for id in n.content.iter().flatten() {
+            packs.extend([self.index.pack(Kind::Data, id)?]);
         }
         let row = |(id, bytes)| json!({"id": id, "bytes": bytes});
         Ok(Some(packs.into_iter().map(row).collect()))

@@ -340,6 +340,28 @@ let state;
   ok(!(await saveIn(v, F, { ...R, state })).error && same((await copyOf(v)).files, WANT), "and the next one saves it");
 }
 
+// ---- what a copy says of itself
+{
+  const { openAbout } = await import("../../../host/src/drive/about.ts");
+  const w = await store.volume(), d = join(root, "about-folder"), about = { name: "lab box", folder: d, home: root };
+  put(d, "a.txt", "a\n", 30);
+  const read = async (o = {}) => { const { head } = await copyOf(w); return { head, a: head.about === undefined ? null : await openAbout(o.password ?? PASS, { host: o.host ?? "hostA", snapshot: o.snapshot ?? head.snapshot }, head.about) }; };
+  let r = await saveIn(w, d, { about }), g = await read();
+  const { state } = r;
+  ok(!r.error && g.a?.name === "lab box" && g.a.folder === d && g.a.home === root && g.a.generation === g.head.generation && Math.floor(g.a.at / 1000) === g.head.time, "HEAD says whose copy it is, of which folder, and which version, sealed", [r.error?.message, g]);
+  ok(!JSON.stringify(g.head).includes("lab box") && !JSON.stringify(g.head).includes("about-folder"), "none of it in the clear");
+  ok((await read({ password: "q".repeat(43) })).a === null && (await read({ host: "hostB" })).a === null && (await read({ snapshot: "0".repeat(64) })).a === null, "opened with the copy's password only, as this host's and this version's");
+  const long = g.head.about.length;
+  r = await saveIn(w, d, { about, state });
+  ok(r.steps === 0 && (await copyOf(w)).head.generation === g.head.generation, "nothing changed: HEAD as it was");
+  const was = g;
+  r = await saveIn(w, d, { about: { ...about, name: "lab two" }, state }); g = await read();
+  ok(!r.error && r.sent < 4096 && g.a?.name === "lab two" && g.head.generation === was.head.generation + 1 && g.head.snapshot === was.head.snapshot && g.a.at === was.a.at && g.head.about.length === long, "the host renamed: said with the next save, the same version of the files, no longer than before", [r.error?.message, r.sent, g]);
+  put(d, "b.txt", "b\n", 30);
+  r = await saveIn(w, d, { about: { ...about, name: "lab two" }, state }); g = await read();
+  ok(!r.error && g.a?.generation === g.head.generation && g.a.at > was.a.at, "each version says its own number and time", g);
+}
+
 // ---- sb-cloud, where there's one
 {
   const bin = process.env.SB_CLOUD_BIN;

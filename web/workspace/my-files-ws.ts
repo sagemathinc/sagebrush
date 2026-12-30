@@ -109,8 +109,9 @@ export interface Copy {
    *  for a document only pulled) */
   peek(path: string): Promise<{ bytes: Bytes; sha: string } | null>;
   /** Deletes for good each of these files that is still these bytes (path -> SHA-256 as listed), with its history, and the
-   *  folders that leaves empty. How many went. */
-  wipe(files: Map<string, string>): Promise<number>;
+   *  folders that leaves empty. How many went. `stays`: given those that can't go through Trash, their names being too
+   *  long; `trash`: for what is in Trash already. */
+  wipe(files: Map<string, string>, stays?: { path: string; trash: boolean }[]): Promise<number>;
 }
 
 /** The text the record `c` of a document goes to the volume as. */
@@ -631,48 +632,66 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const s = await sha256(bytes), a = e.kind === "file" ? undefined : load<Aliases>("aliases")[rel.normalize("NFC")];
       return { bytes, sha: a && a.local === s ? a.remote : s };
     },
-    async wipe(files) {
+    async wipe(files, stays) {
       here();
       // (what went to Trash here, each as it was put there: Trash is emptied of these alone, whatever has their names by then)
       let gone: (Entry & { rev: number })[] = [], n = 0;
       const folders = new Set<string>();
       const empty = async () => { const l = gone; gone = []; if (l.length) await ws.emptyTrash(l.map((e) => e.path), l); };
-      for (const [rel, sha] of files) {
-        let e = await statFile(rel);
-        if (!e || e.remote || !(await mine(e))) continue;
-        // (fetched, and its mark still there: in Trash, that would say that the person deleted it)
-        if (e.cloud) {
-          await o.adopt?.(e);
-          await (await ws.cloudFiles()).mark(ws, [{ was: { id: identOf(e), path: e.path, trashed: false, mark: e.cloud }, mark: null }]);
-          e = await statFile(rel);
-          if (!e || e.cloud) continue;
+      // (what is still in Trash is the person's: one of this name, or as many as it holds)
+      const inTheWay = async (file: string, x: unknown) => (x as { current?: { folderFull?: string } }).current?.folderFull === TRASH
+        || (await ws.list(TRASH)).some((e) => nameOf(e.path).normalize("NFC") === nameOf(file).normalize("NFC"));
+      // (Trash has no room for its name beside what went there before: once more with that gone; then it stays)
+      const toTrash = async (put: () => Promise<Entry>, file?: string): Promise<Entry | null> => {
+        for (let again = false; ; again = true) {
+          try { return await put(); } catch (x) {
+            if (changed(x)) return null;
+            if (!["invalid", "limit"].includes((x as { code?: string })?.code ?? "")) throw x;
+            if (again) { console.warn("my files: stays here", x); if (file) stays?.push({ path: file, trash: await inTheWay(file, x).catch(() => false) }); return null; } // (Trash not to be read: nothing said of it, and the rest goes on)
+            await empty();
+          }
         }
-        const was = await still(rel, e, sha);
-        if (!was) continue;
-        try { gone.push({ ...(await ws.remove(e.path, was)), rev: was.rev }); n++; } catch (x) { if (changed(x)) continue; throw x; }
-        if (gone.length === WIPE_AT_ONCE) await empty();
-        for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
-      }
-      // (and what is only listed here: but for what the person did to it that the volume hasn't yet)
-      const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string; e: Entry }[] = [];
-      for (const e of entries) {
-        const c = away(e), rel = relOf(e.path);
-        if (!c || rel === null || c.at !== rel || c.out || !ours(e)) continue;
-        listed.push({ path: e.path, now: tokenOf(c), e });
-        for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
-      }
-      if (listed.length) {
-        const C = await ws.cloudFiles();
-        await C.dropHistory(ws, listed.map((l) => l.e));
-        await C.unlist(ws, o.scope, listed);
-      }
-      for (const d of [...folders].sort((a, b) => b.length - a.length)) {
-        const e = await ws.stat(at(d));
-        if (e?.kind !== "folder" || (await ws.list(e.path)).length) continue;
-        const none = async () => (await ws.list(e.path)).length === 0;
-        try { gone.push({ ...(await ws.remove(e.path, asRead(e), undefined, { still: none })), rev: 0 }); } catch (x) { if (!changed(x)) throw x; }
-      }
-      await empty();
+      };
+      try {
+        for (const [rel, sha] of files) {
+          let e = await statFile(rel);
+          if (!e || e.remote || !(await mine(e))) continue;
+          // (fetched, and its mark still there: in Trash, that would say that the person deleted it)
+          if (e.cloud) {
+            await o.adopt?.(e);
+            await (await ws.cloudFiles()).mark(ws, [{ was: { id: identOf(e), path: e.path, trashed: false, mark: e.cloud }, mark: null }]);
+            e = await statFile(rel);
+            if (!e || e.cloud) continue;
+          }
+          const was = await still(rel, e, sha);
+          if (!was) continue;
+          const went = await toTrash(() => ws.remove(e.path, was), e.path);
+          if (!went) continue;
+          gone.push({ ...went, rev: was.rev }); n++;
+          if (gone.length === WIPE_AT_ONCE) await empty();
+          for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
+        }
+        // (and what is only listed here: but for what the person did to it that the volume hasn't yet)
+        const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string; e: Entry }[] = [];
+        for (const e of entries) {
+          const c = away(e), rel = relOf(e.path);
+          if (!c || rel === null || c.at !== rel || c.out || !ours(e)) continue;
+          listed.push({ path: e.path, now: tokenOf(c), e });
+          for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
+        }
+        if (listed.length) {
+          const C = await ws.cloudFiles();
+          await C.dropHistory(ws, listed.map((l) => l.e));
+          await C.unlist(ws, o.scope, listed);
+        }
+        for (const d of [...folders].sort((a, b) => b.length - a.length)) {
+          const e = await ws.stat(at(d));
+          if (e?.kind !== "folder" || (await ws.list(e.path)).length) continue;
+          const none = async () => (await ws.list(e.path)).length === 0;
+          const went = await toTrash(() => ws.remove(e.path, asRead(e), undefined, { still: none }));
+          if (went) gone.push({ ...went, rev: 0 });
+        }
+      } finally { await empty(); } // (stopped half way too: what went is in no Trash)
       return n;
     },
     watch(f) {

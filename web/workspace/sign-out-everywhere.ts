@@ -11,7 +11,8 @@
 // then sealed for the devices that are left (sealAgain); until that is done, the dialog says that it isn't, and has a button.
 import { accountHash } from "../sync-protocol/protocol";
 import { DeviceKeys, type EpochReader } from "./e2e/device-keys";
-import { sealAgain, unfinished } from "./e2e/volume-keys";
+import { copyWaitWords } from "./hostlink/copy-waits";
+import { removeBrowser, sealAgain, unfinished } from "./e2e/volume-keys";
 import { e2eAccountOf, here } from "./e2e-here";
 
 export const EVERYWHERE_URL = "/auth/logout-everywhere";
@@ -74,10 +75,13 @@ type Cli = { id: string; name: string };
 type Keys = Pick<DeviceKeys, "devices" | "removeDevice"> & EpochReader;
 /** What removing devices still has to do: nothing, or something that this browser can try again or can't do; or that can't be
  *  told now. "sign_in": once the person has confirmed their sign-in. */
-type Unsealed = null | "again" | "unseen" | "unread" | "sign_in";
+type Unsealed = null | "again" | "unseen" | "unread" | "sign_in" | { copies: string };
+/** …that this browser can't do: `copies`, only hosts' saved copies are left, in words */
+const cant = (u: Unsealed) => u === "unseen" || (typeof u === "object" && u !== null);
 const seal = async (keys: Keys): Promise<Unsealed> => {
   try { if (!(await unfinished(keys)).length) return null; } catch { return "unread"; }
-  const r = await sealAgain(keys).catch(() => ({ left: 1, why: "failed" }));
+  const r: Awaited<ReturnType<typeof sealAgain>> = await sealAgain(keys).catch(() => ({ left: 1, why: "failed" as const }));
+  if (!r.left && r.copies) return { copies: await copyWaitWords(r.copies) };
   return !r.left ? null : r.why === "unseen" || r.why === "sign_in" ? r.why : "again";
 };
 type Devices =
@@ -140,7 +144,7 @@ async function remove(keys: Keys, ids: string[] | "all", stop: () => boolean, sh
     if (stop()) break;
     tried = true;
     // (gone already, by another of the person's devices: what was asked for)
-    try { await keys.removeDevice(d.id); gone.add(d.id); } catch (e) {
+    try { await removeBrowser(keys, d.id); gone.add(d.id); } catch (e) {
       const code = (e as { code?: string })?.code;
       if (code === "device_unknown") gone.add(d.id);
       if ((signIn = code === "sign_in")) break;
@@ -230,11 +234,11 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
       const confirmIt = () => el("p", {}, el("a", { href: "/auth/login?reauth=1&return=" + encodeURIComponent(location.pathname), target: "_blank", rel: "noopener", textContent: CONFIRM_IT }));
       if (signIn && list.length) kids.push(p(SIGN_IN), confirmIt());
       if (unsealed) {
-        kids.push(p(unsealed === "unseen" ? UNSEALED_UNSEEN : unsealed === "unread" ? UNSEALED_UNREAD : unsealed === "sign_in" ? SIGN_IN_FINISH : UNSEALED));
+        kids.push(p(typeof unsealed === "object" ? unsealed.copies : unsealed === "unseen" ? UNSEALED_UNSEEN : unsealed === "unread" ? UNSEALED_UNREAD : unsealed === "sign_in" ? SIGN_IN_FINISH : UNSEALED));
         const now = button(FINISH, () => void finish(keys), true);
         now.disabled = !!busy;
         if (unsealed === "sign_in" && !(signIn && list.length)) kids.push(confirmIt());
-        if (unsealed !== "unseen") kids.push(el("p", {}, now));
+        if (!cant(unsealed)) kids.push(el("p", {}, now));
       }
     }
     body.replaceChildren(...kids);
@@ -288,7 +292,7 @@ export function openSignOutEverywhere(host: SignOutHost): HTMLDialogElement {
     say("Finishing…");
     draw();
     unsealed = await seal(keys);
-    const why = unsealed && unsealed !== "unseen" ? await notSignedIn(host.account) : null;
+    const why = unsealed && !cant(unsealed) ? await notSignedIn(host.account) : null;
     busy = null;
     if (!unsealed) stuck = false;
     say(unsealed ? why ?? "" : SEALED, !!unsealed);

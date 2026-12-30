@@ -2,6 +2,9 @@
 // UI only; host/docs/global.md). The code and this browser's copy are a file of their own (/agents/global.js), fetched once
 // it's known whose this browser is. Here: that, and its hosts; what the windows ask it (as one more host,
 // "Every host"); and what the agents in this page are given of it.
+// (first, as the modules that add to these may start before this one is through: told.ts)
+export { onBack, onMarks, onOrders, onProjects, onShut } from "./told";
+import { onBack, onMarks, onOrders, onProjects, onShut } from "./told";
 import { knowOwner } from "../../workspace/account";
 import type { FrameCall, ToolResult, ToolSchema } from "../../workspace/agent-frame-host";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
@@ -32,14 +35,12 @@ export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
 const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, lost: 0, stopped: false, refused: false, removed: false, letGo: new Set(), quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
-/** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
-export const onProjects = new Set<(p: GlobalPart | null) => void>();
+// (`onProjects`: told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as
+//  it goes; `onMarks`: as a bookmark or a line of history changes in it; `onOrders`: as the order of a project's or a host's
+//  agents does. `onShut`: as nobody is signed in any more: the windows and places with the person's words in them go;
+//  `onBack`: as somebody is again)
 const tellProjects = () => { for (const f of [...onProjects]) { try { f(here()); } catch (e) { console.warn("global:", e); } } };
-/** Told as a bookmark or a line of history changes in it (of the copy itself: onProjects). */
-export const onMarks = new Set<() => void>();
 const MARKS = new Set(["mark", "seen"]);
-/** Told as the order of a project's or a host's agents changes in it (of the copy itself: onProjects). */
-export const onOrders = new Set<() => void>();
 /** The copy, where it may be used now: everything of this page that shows or gives something of it takes it from here, and
  *  the copy's own readers ask once more (global/gate.ts). */
 const here = (): GlobalPart | null => (part?.open() ? part : null);
@@ -111,10 +112,6 @@ export async function knownHere(mine = false): Promise<boolean> {
     }
   } finally { clearTimeout(says); }
 }
-/** Told as nobody is signed in any more: the windows and places with the person's words in them go. */
-export const onShut = new Set<() => void>();
-/** …and as somebody is again. */
-export const onBack = new Set<() => void>();
 
 /** This browser's copy, opened once it's known whose it is; null when it can't be. `pressed`: the person opens a window of it,
  *  so what they left open is asked again. */

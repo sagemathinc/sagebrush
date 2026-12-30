@@ -116,7 +116,7 @@ export const no = (status: number, code: string, message: string) => json(status
 const fromVol = <T>(r: VolResult<T>, ok: (v: T) => Response): Response => {
   if ("ok" in r) return ok(r.ok);
   const e = r.error;
-  return json(e.status, { error: { code: e.code, message: e.message, ...(e.full ? { full: e.full } : {}) }, ...(e.head ? { head: e.head } : {}) });
+  return json(e.status, { error: { code: e.code, message: e.message, ...(e.full ? { full: e.full } : {}), ...(e.absent ? { absent: e.absent } : {}) }, ...(e.head ? { head: e.head } : {}) });
 };
 
 /** Whether the request comes from this site's own pages: Origin, or (a GET may carry none) Sec-Fetch-Site. */
