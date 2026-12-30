@@ -2100,8 +2100,11 @@ try {
       const t = Number(jobText(n).match(/^ {4}timeout-minutes: (?:\$\{\{.* \|\| )?(\d+)/m)?.[1]);
       ok(parts.length > 1 && JSON.stringify(parts) === JSON.stringify(Object.keys(x.parts)) && t === x.timeout_minutes, `SPLITS.${n} has ci.yml's parts in its order, and its timeout (${JSON.stringify(parts)}, ${t})`);
       const sum = Object.values(x.parts).reduce((a, b) => a + b, 0);
-      // (a setup is under a sixth of the whole: one more for each part after the first)
-      ok(sum >= x.whole && sum < (1 + (parts.length - 1) / 6) * x.whole, `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);
+      // (a setup is under a sixth of the whole: one more for each part after the first.  A row with a longer one names it, and
+      //  then its parts add up to exactly that)
+      const more = (parts.length - 1) * (x.setup ?? x.whole / 6);
+      ok(x.setup === undefined ? sum >= x.whole && sum < x.whole + more : x.setup > x.whole / 6 && x.setup < Math.min(...Object.values(x.parts)) && sum === x.whole + more,
+        `... which add up to the whole and ${parts.length - 1} more setups (${sum} of ${x.whole} s)`);
     }
   }
   {
