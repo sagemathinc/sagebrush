@@ -3,10 +3,10 @@
 //   node --test web/cloud/deploy/test-prod.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { order, floor, artifactFloor, verifyServed } from "./prod.mjs";
+import { order, floor, artifactFloor, verifyServed, held, knowsStates, knowsLinks, readHeld, KNOWS_STATES, KNOWS_LINKS, SAYS_LINKS } from "./prod.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -52,6 +52,77 @@ test("prod floor: FLOOR.json counts only as the artifact's MANIFEST lists it", (
     put('{"compat":3,"x":1}\n');
     assert.equal(artifactFloor(d), null, "another shape");
     assert.equal(floor(artifactFloor(d), 5).ok, false);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+test("prod held: while PROD holds shares back, a release whose site or files host doesn't know their states is refused", async () => {
+  const d = mkdtempSync(join(tmpdir(), "held-"));
+  try {
+    const put = (out, text, name = "index.js") => { const at = join(d, out, "output/v0/workers/default/bundle/chunks"); mkdirSync(at, { recursive: true }); writeFileSync(join(at, name), text); };
+    const knows = `const a="EXISTS (SELECT 1 FROM meta m WHERE ${KNOWS_STATES} AND m.v = 'on')";`;
+    const said = (status, body) => readHeld("https://x.test", async (u) => { assert.equal(String(u), "https://x.test/api/share/held"); return new Response(body, { status }); });
+    const yes = await said(200, '{"held":true}'), no = await said(200, '{"held":false}'), before = await said(401, '{"error":"sign in first"}');
+    put("prod", "old"); put("files-prod", "old");
+    assert.deepEqual(knowsStates(d), { site: false, files: false, says: false });
+    assert.match(held(yes, knowsStates(d)).reason, /site and files Workers don't know .*, and PROD holds shares back$/);
+    assert.equal(held(yes, knowsStates(d)).ok, false);
+    assert.equal(held(no, knowsStates(d)).ok, true, "nothing is held back");
+    assert.equal(held(before, knowsStates(d)).ok, true, "PROD hasn't the states");
+    // (one of the two is not enough, whichever it is; and a source map isn't code)
+    // (a site that knows them and can't say whether it holds shares back)
+    put("prod", knows); put("files-prod", knows);
+    assert.deepEqual(knowsStates(d), { site: true, files: true, says: false });
+    for (const a of [yes, no, before, null]) assert.match(held(a, knowsStates(d)).reason, /knows the states of shares and has no \/api\/share\/held/);
+    for (const a of [yes, no, before, null]) assert.equal(held(a, knowsStates(d)).ok, false, "states without the address");
+    put("files-prod", `${knows}if(p==="/api/share/held")x();`);
+    assert.equal(held(before, knowsStates(d)).ok, false, "the address in the files host's code is no address of the site's");
+    // (and in another file of the site's code, as a bundle may be cut)
+    put("prod", 'if(p==="/api/share/held")y();', "other.js");
+    assert.deepEqual(knowsStates(d), { site: true, files: true, says: true });
+    assert.equal(held(before, knowsStates(d)).ok, true, "the first release with the states and the address");
+    rmSync(join(d, "files-prod"), { recursive: true });
+    put("prod", knows); put("files-prod", knows, "index.js.map");
+    assert.deepEqual(knowsStates(d), { site: true, files: false, says: true });
+    assert.equal(held(yes, knowsStates(d)).ok, false, "the files host is old");
+    assert.equal(held(yes, { site: false, files: true, says: false }).ok, false, "the site is old");
+    put("files-prod", knows);
+    assert.equal(held(yes, knowsStates(d)).ok, true);
+    // (an answer that isn't one stops an old release)
+    for (const [s, b] of [[503, '{"error":"busy"}'], [200, "<html>"], [200, '{"held":"no"}'], [200, '{"held":null}'], [200, '{"held":false,"x":1}'], [200, "null"], [404, '{"error":"not found"}'], [401, "{}"]]) assert.equal(held(await said(s, b), { site: false, files: false }).ok, false, `${s} ${b}`);
+    assert.equal(held(null, null).ok, false);
+    rmSync(join(d, "files-prod"), { recursive: true });
+    assert.throws(() => knowsStates(d), "no Worker there");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+test("prod links: once PROD closes private links, a release whose site or files host doesn't know the rule is refused", async () => {
+  const d = mkdtempSync(join(tmpdir(), "links-"));
+  try {
+    const put = (out, text) => { const at = join(d, out, "output/v0/workers/default/bundle"); mkdirSync(at, { recursive: true }); writeFileSync(join(at, "index.js"), text); };
+    const states = `"${KNOWS_STATES}";`, says = 'if(p==="/api/share/held")x();', rule = `\`EXISTS (SELECT 1 ${KNOWS_LINKS}\${y})\`;`, saysRule = `z({held:h,${SAYS_LINKS}:!0});`;
+    const go = (a) => held(a, knowsStates(d), knowsLinks(d)), said = (status, body) => ({ status, body });
+    const closes = [said(200, { held: false, links_close: true }), said(200, { held: true, links_close: true })], doesnt = [said(200, { held: false }), said(200, { held: true }), said(401, { error: "sign in first" })];
+    const none = [null, said(503, { error: "not known now" }), said(200, null), said(200, { held: false, links_close: false }), said(200, { held: false, links_close: "yes" }), said(200, { links_close: true }), said(200, { links_close: true, held: false }), said(200, { held: false, links_close: true, x: 1 }), said(404, { error: "not found" }), said(401, {})];
+    // (it knows the states, and not the rule)
+    put("prod", states + says); put("files-prod", states);
+    assert.deepEqual(knowsLinks(d), { site: false, files: false, says: false });
+    for (const a of closes) { assert.equal(go(a).ok, false); assert.match(go(a).reason, /site and files Workers don't know when private links close, and PROD closes them/); }
+    for (const a of doesnt) assert.equal(go(a).ok, true, `PROD hasn't the rule: ${JSON.stringify(a)}`);
+    for (const a of none) { assert.equal(go(a).ok, false, `no answer: ${JSON.stringify(a)}`); assert.match(go(a).reason, /a STOP for a person/); }
+    // (one of the two is not enough)
+    put("files-prod", states + rule);
+    for (const a of closes) assert.match(go(a).reason, /site Worker doesn't know when/);
+    put("prod", states + says + rule + saysRule); put("files-prod", states);
+    for (const a of closes) assert.match(go(a).reason, /files Worker doesn't know when/);
+    // (both: whatever PROD says, so that one that is broken can be mended)
+    put("files-prod", states + rule);
+    assert.deepEqual(knowsLinks(d), { site: true, files: true, says: true });
+    for (const a of [...closes, ...doesnt, ...none]) assert.equal(go(a).ok, true);
+    // (a site with the rule whose answer doesn't say so is always refused)
+    put("prod", states + says + rule);
+    for (const a of [...closes, ...doesnt, ...none]) { assert.equal(go(a).ok, false); assert.match(go(a).reason, /doesn't say so/); }
+    // (a release without the states, with nothing held back, all the same)
+    put("prod", "old"); put("files-prod", "old");
+    assert.equal(go(closes[0]).ok, false, "without both");
+    assert.equal(go(doesnt[0]).ok, true);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 test("prod verify: a place that still answers with the old version is asked again, for up to 2 minutes; an answer that stays wrong fails", async () => {

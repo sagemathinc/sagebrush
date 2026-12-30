@@ -219,14 +219,19 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await p("GET", {}, as(ALICE), { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" })).status === 403, "an unconfigured Linux origin: 403");
 
   // "plan": the accounts with a plan, asked of the grants
-  const plan = (rows, saw = []) => ({ ...on, RELAY_ACCOUNTS: " plan ", SHARE_DB: { prepare: () => ({ bind: (...a) => ({ first: async () => { saw.push(a); if (rows === "down") throw new Error("D1"); return rows === "none" ? null : { yes: rows.includes(a[0]) ? 1 : 0 }; } }) }) } });
+  const plan = (rows, saw = []) => ({ ...on, RELAY_ACCOUNTS: " plan ", SHARE_DB: { prepare: () => ({ bind: (...a) => ({ first: async () => { saw.push(a); if (rows === "down") throw new Error("D1"); return rows === "none" ? null : { open: 1, plan: rows.includes(a[0]) ? NOW + 86400 : null, given: null, seen: null, room: null, class_room: null, remote: 0 }; } }) }) } });
   const saw = [];
   ok((await json(await p("GET", plan([ALICE], saw)))).may === true && (await json(await p("GET", plan([BOB])))).may === false && (await json(await p("GET", plan([ALICE]), as(null)))).may === false, "plan, GET: true with a plan, false without and signed out");
-  ok(saw.length === 1 && saw[0].join() === `${ALICE},${NOW}`, "  ...asked once, of this account, now", saw);
+  ok(saw.length === 1 && saw[0].slice(0, 2).join() === `${ALICE},${NOW}`, "  ...asked once, of this account, now", saw);
   ok((await whole(plan([BOB]), as(ALICE))) === '{"may":false}', "  ...and a no by that rule says nothing of an invitation");
   t = await json(await p("POST", plan([ALICE])));
   ok(relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && (await p("POST", plan([BOB]))).status === 403 && (await p("POST", plan([ALICE]), as(null))).status === 401, "plan, POST: a token with a plan, 403 without, 401 signed out");
   for (const [what, e] of [["fails", plan("down")], ["has no row", plan("none")], ["isn't bound", { ...on, RELAY_ACCOUNTS: "plan" }]]) ok((await p("GET", e)).status === 503 && (await p("POST", e)).status === 503, `plan, and the database ${what}: 503, never a yes or a no`);
+  // a site licence: its domains go to the question, and its yes counts as a plan's
+  const site = (list) => ({ ...on, RELAY_ACCOUNTS: "plan", SITE_LICENCE_DOMAINS: list, PLAN_BYTES: "50000000000", SHARE_DB: { prepare: () => ({ bind: (_a, _t, _f, domains) => ({ first: async () => ({ open: 1, plan: null, given: null, seen: JSON.parse(domains).includes("example.edu") ? NOW : null, room: null, class_room: null, remote: 0 }) }) }) } });
+  ok((await json(await p("GET", site(" Example.edu ")))).may === true && relayAccepts((await json(await p("POST", site("example.edu")))).token, KEY, NOW * 1000, "relay.example.com") === ALICE, "plan, an address with a site licence: true, and a token");
+  ok((await json(await p("GET", site("nonsense,example.edu")))).may === true, "  ...also with a bad entry beside it");
+  for (const list of [undefined, "example.org", "nonsense"]) ok((await json(await p("GET", site(list)))).may === false && (await p("POST", site(list))).status === 403, "  ...and not without its domain on the list", list);
   // (the session itself can't be read: the site's own lookup, with a session's cookie and without)
   const own = { nowS: () => NOW }, signedIn = { cookie: "__Host-sb_session=" + "a".repeat(43) }, down = { prepare: () => { throw new Error("D1"); } };
   for (const accounts of ["plan", ALICE]) {
