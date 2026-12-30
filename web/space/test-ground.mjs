@@ -39,7 +39,7 @@ await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 // (a room of a whole repository: this checkout's files, as a space's tree carries them (paths and lengths), and links
 //  between the first files of the top-level folders, so the room has links to draw)
-const files = execFileSync("git", ["ls-files"], { cwd: join(here, "..", ".."), encoding: "utf8" }).split("\n").filter(Boolean)
+const files = execFileSync("git", ["ls-files"], { cwd: join(here, "..", ".."), encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean)
   .map((p) => [p, Math.max(1, Math.round(statSync(join(here, "..", "..", p), { throwIfNoEntry: false })?.size / 40) || 1)]);
 const firsts = [...new Map(files.map(([p], k) => [p.split("/")[0], k])).values()].slice(0, 12);
 const tree = { name: "sagebrush", commit: "", base: "/", files, imports: firsts.slice(1).map((k, i) => [firsts[i], k]) };
