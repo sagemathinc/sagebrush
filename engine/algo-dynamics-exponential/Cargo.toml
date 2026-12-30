@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-dynamics-exponential"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Exponential integrators for stiff semilinear systems"
+
+[lib]
+name = "nu_ode_exponential"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[lints]
+workspace = true

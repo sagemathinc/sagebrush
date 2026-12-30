@@ -2201,7 +2201,13 @@ bessel: nothing.
 
 biology: nothing.
 
-boundary: nothing.
+boundary:
+- `engine/algo-boundary-bvp-collocation`: `solve_newton`, `estimate_rms_residuals`, `estimate_fun_jac`, `estimate_bc_jac`, `modify_mesh` and `solve_bvp` of SciPy
+  1.18.1's `scipy/integrate/_bvp.py` (BSD-3-Clause): the damped Newton iteration, the residual's samples, the difference
+  quotients, the rule that adds nodes and the main loop; and the argument checks, messages and result of `solve_bvp`
+  (`lib/_packs/boundary_bvp_collocation.py`). The elimination, the stopping test and the removal of nodes are our own.
+  Two problems of `test/packs/boundary_bvp_collocation.py` are the examples on SciPy 1.18.1's page of `solve_bvp`. The licence is
+  beside the source: `LICENSE-SCIPY.txt`.
 
 bounded: nothing.
 
@@ -2246,6 +2252,11 @@ curves: nothing.
 cylinder: nothing.
 
 dates: nothing.
+
+delays:
+- `engine/algo-delays-dde`: The numbers of the Runge-Kutta (2,3) pair, the rule for the first step and the step size control of SciPy 1.18.1's
+  `scipy/integrate/_ivp/rk.py` and `common.py` (BSD 3-Clause), rewritten in Rust: see the section SciPy, and
+  engine/algo-delays-dde/LICENSE-SCIPY.txt.
 
 density:
 - `engine/algo-density-dbscan`: The argument checks and messages of scikit-learn's `dbscan`, in `lib/_packs/density_dbscan.py`: see the section scikit-learn.
@@ -2298,6 +2309,10 @@ hypergeo: nothing.
 hypothesis: nothing.
 
 image: nothing.
+
+implicit:
+- `engine/algo-implicit-dae-bdf`: The step, its error and order control, the Newton iteration, the difference Jacobian and the first step are adapted from
+  DDASSL, DDASTP, DDAJAC, DDAWTS and DDANRM of SLATEC 4.1 (L. R. Petzold; public domain; LICENSE-SLATEC.txt), rewritten in Rust.
 
 interior:
 - `engine/algo-interior-interior-filter`: The crate itself adapts nothing. Beside it, `lib/_packs/interior_interior_filter.py` has the arguments, checks, messages and result
@@ -2391,7 +2406,39 @@ nonlinear:
 
 normals: nothing.
 
-ode: nothing.
+ode:
+- `engine/algo-ode-adams-pece`: The step of `DSTEPS` in SLATEC 4.1's `dsteps.f` (L. F. Shampine and M. K. Gordon's Adams PECE code; a work of the
+  United States Government, in the public domain), rewritten in Rust: the update of the modified divided differences and
+  the choice of order and step.  The rest of the crate is Sagebrush's own (`engine/algo-ode-adams-pece/PROVENANCE.md`).
+- `engine/algo-ode-rosenbrock`: The coefficients and the interpolant of Rodas5P from OrdinaryDiffEq.jl's `rosenbrock_tableaus.jl` and
+  `rosenbrock_interpolants.jl` (MIT); the increments of the difference Jacobian after `num_jac` of SciPy 1.18.1's
+  `scipy/integrate/_ivp/common.py` (BSD 3-Clause); the double-shift QR iteration after `dlahqr` of LAPACK 3.12.0
+  (modified BSD). The licences are beside the source: `LICENSE-ORDINARYDIFFEQ.txt`, `LICENSE-SCIPY.txt`, `LICENSE-LAPACK.txt`.
+  
+  OrdinaryDiffEq.jl, for the coefficients and the interpolant of Rodas5P:
+  
+  Copyright (c) 2016-2020: ChrisRackauckas, Yingbo Ma, Julia Computing Inc, and
+  other contributors:
+  
+  https://github.com/SciML/OrdinaryDiffEq.jl/graphs/contributors
+  
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+  
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
 
 optimize:
 - `engine/algo-diffevol`: SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.

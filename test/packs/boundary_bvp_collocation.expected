@@ -1,0 +1,58 @@
+bratu 0 True 145 5 The algorithm converged to the desired accuracy. (2, 145) float64 (144,) [[0.0, 0.10479, 0.14054, 0.10479, 0.0], [0.54935, 0.28432, 0.0, -0.28432, -0.54935]] None
+bratu, upper 0 True 439 7 The algorithm converged to the desired accuracy. (2, 439) float64 (438,) [[0.0, 2.6173, 4.0915, 2.6173, 0.0], [10.8469, 9.6051, 0.0, -9.6051, -10.8469]] None
+parameter 1 False 997 7 The maximum number of mesh nodes is exceeded. (2, 997) float64 (996,) [[0.0, 1.0, 0.0, -1.0, 0.0], [6.28319, 0.0, -6.28319, 0.0, 6.28319]] [6.28319]
+jacobians 1 False 997 7 The maximum number of mesh nodes is exceeded. (2, 997) float64 (996,) [[0.0, 1.0, 0.0, -1.0, 0.0], [6.28319, 0.0, -6.28319, 0.0, 6.28319]] [6.28319]
+singular term 0 True 175 6 The algorithm converged to the desired accuracy. (2, 175) float64 (174,) [[1.0, 0.98462, 0.94118, 0.87671, 0.8], [0.0, -0.24237, -0.44291, -0.57647, -0.64]] None
+complex 0 True 456 7 The algorithm converged to the desired accuracy. (2, 456) complex128 (455,) [[(1+0j), (2.14785-1.13076j), (2.3609-1.3007j), (1.55629-0.38418j), 1j], [(6.01303-5.535j), (2.89186-2.94932j), (-1.24414+1.67935j), (-5.01368+5.21351j), (-7.0409+5.15305j)]] None
+complex, jacobians 0 True 456 7 The algorithm converged to the desired accuracy. (2, 456) complex128 (455,) [[(1+0j), (2.14785-1.13076j), (2.3609-1.3007j), (1.55629-0.38418j), 1j], [(6.01303-5.535j), (2.89186-2.94932j), (-1.24414+1.67935j), (-5.01368+5.21351j), (-7.0409+5.15305j)]] None
+max_nodes 1 False 5 1 The maximum number of mesh nodes is exceeded. (2, 5) float64 (4,) [[0.0, 0.1, 0.14, 0.1, 0.0], [0.55, 0.28, 0.0, -0.28, -0.55]] None
+fewer than the guess 1 False 5 1 The maximum number of mesh nodes is exceeded. (2, 5) float64 (4,) [[0.0, 0.1, 0.14, 0.1, 0.0], [0.55, 0.28, 0.0, -0.28, -0.55]] None
+integers 0 True 109 6 The algorithm converged to the desired accuracy. (2, 109) float64 (108,) [[0.0, 0.10479, 0.14054, 0.10479, 0.0], [0.54935, 0.28432, 0.0, -0.28432, -0.54935]] None
+float32, strided, read-only 0 True 145 5 The algorithm converged to the desired accuracy. (2, 145) float64 (144,) [[0.0, 0.10479, 0.14054, 0.10479, 0.0], [0.54935, 0.28432, 0.0, -0.28432, -0.54935]] None
+lists 0 True 136 5 The algorithm converged to the desired accuracy. (2, 136) float64 (135,) [[0.0, 0.29401, 0.56975, 0.81006, 1.0], [1.1884, 1.15145, 1.04291, 0.86954, 0.64209]] None
+   Iteration    Max residual  Max BC residual  Total nodes    Nodes added
+['1', '1.05e-04', '5', '4']
+['2', '1.39e-05', '9', '8']
+['3', '1.80e-06', '17', '0']
+Solved in 3 iterations, number of nodes 17.
+Maximum relative residual: 1.80e-06
+Maximum boundary residual
+
+BVPResult scipy.integrate._bvp ['OptimizeResult'] ['message', 'niter', 'p', 'rms_residuals', 'sol', 'status', 'success', 'x', 'y', 'yp'] <class 'int'> <class 'bool'> <class 'int'> <class 'str'>
+PPoly (4, 16, 2) 1 True True True [-0.39, -0.96]
+dims_x ValueError `x` must be 1 dimensional.
+order ValueError `x` must be strictly increasing.
+dims_y ValueError `y` must be 2 dimensional.
+columns ValueError `y` is expected to have 5 columns, but actually has 3.
+dims_p ValueError `p` must be 1 dimensional.
+verbose ValueError `verbose` must be in [0, 1, 2].
+S ValueError `S` is expected to have shape (2, 2), but actually has (3, 3)
+fun ValueError `fun` return is expected to have shape (2, 5), but actually has (5,).
+bc ValueError `bc` return is expected to have shape (2,), but actually has (3,).
+one ValueError at least 2 breakpoints are needed
+none IndexError index 0 is out of bounds for axis 0 with size 0
+nan_x ValueError `x` must be strictly increasing or decreasing.
+max_nodes TypeError '>' not supported between instances of 'int' and 'NoneType'
+raises ZeroDivisionError division by zero
+text ValueError could not convert string to float: 'a'
+tol 1 13 [('UserWarning', '`tol` is too low, setting to 2.22e-14')]
+nan_f 2 5 []
+nan_y 2 5 []
+singular 2 5 []
+empty_p 0 5 []
+modulus True True
+strided p True [2. 1.]
+strided True 0.56975
+strided, complex True [3.-1.j]
+ours
+complex 2+1j 0 True
+a missed NaN False 2
+no solution of the boundary conditions 3 False
+memory: 11 shapes, refused after the start: 0
+True True 1 1 1
+the residual, integrated again: 1
+1 0.51844 -0.44115
+2 0.21264 -0.11726
+3 0.07946 -0.02380
+4 0.02930 -0.00429
+the mean at an interface, a jump of 3: 2.5

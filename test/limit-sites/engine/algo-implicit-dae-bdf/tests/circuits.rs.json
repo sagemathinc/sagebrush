@@ -1,0 +1,17 @@
+{
+ "engine/algo-implicit-dae-bdf/tests/circuits.rs :: combined_summed_node_by_node :: Err(Error::Stopped(Stop::MaxSteps, _)) => 0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/circuits.rs :: combined_summed_node_by_node :: let o = Options { max_steps: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/circuits.rs :: combined_with_limits :: fn combined_with_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

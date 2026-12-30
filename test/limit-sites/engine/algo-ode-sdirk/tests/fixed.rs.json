@@ -1,0 +1,37 @@
+{
+ "engine/algo-ode-sdirk/tests/fixed.rs :: defaults_and_refusals :: assert_eq!((o.first_step, o.first_limit, o.max_step, o.max_steps, o.dense, o.fixed_steps), (None, None, None, None, false, None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/fixed.rs :: defaults_and_refusals :: assert_eq!((o.pair, &o.rtol, &o.atol, o.norm), (Pair::TrBdf2, &Tol::Scalar(1e-3), &Tol::Scalar(1e-6), Norm::Max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/fixed.rs :: guess_outside_the_domain :: let o = Options { rtol: Tol::Scalar(1.0), atol: Tol::Scalar(1.0), first_step: Some(2.0), max_step: Some(2.0), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/fixed.rs :: two_steps :: for (name, m, y, max, rms, mid) in numbers::TWO { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/fixed.rs :: two_steps :: for (norm, estimates) in [(Norm::Max, max), (Norm::Rms, rms)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/fixed.rs :: whole_runs :: for (problem, name, rms, first_step, max_step, rejected, t, y, errors) in numbers::WHOLE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/fixed.rs :: whole_runs :: let o = Options { pair: pair(name), norm: if rms { Norm::Rms } else { Norm::Max }, first_step, max_step, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

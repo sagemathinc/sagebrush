@@ -24,6 +24,7 @@ outputs on small systems (observed 2026-11-24) fix what the pages leave open:
 import math as _math
 
 import numpy as np
+from _numpy import _admit_work
 
 import _matlab as _m
 from _matlab import _bi, _err, _istext, _text
@@ -1209,3 +1210,103 @@ def lsqr_(nargout, *args):
     if nargout < 2:
         _report("lsqr", flag, relres, it, stop, tol)
     return _outputs(nargout, x, flag, relres, it, resvec, extra=[_col(np.array(lsvec, dtype=np.float64))])
+
+
+def _real_vector(v, fname, what):
+    if _istext(v) or not _m._isnumlike(v) or _m.class_(v) not in ("double", "single"):
+        raise _err("%s: %s must be single or double." % (fname, what))
+    if len(_m._dims(v)) > 2 or min(_m._dims(v)) != 1:
+        raise _err("%s: %s must be a vector." % (fname, what))
+    return _vec(v)
+
+
+def _expmv_matrix(A, n):
+    """A's rows, columns and values, and its class; a function handle's matrix from its products with the unit vectors,
+    some columns at a time"""
+    if _m._iscallable(A):
+        real = _vec(_m._call(A, [_m.Char("real"), _m._unmat(np.zeros((0, 0)))]))
+        rows, cols, vals, step = [], [], [], max(1, min(n, (1 << 22) // n))
+        for a in range(0, n, step):
+            I = np.zeros((n, min(n, a + step) - a))
+            I[np.arange(a, a + I.shape[1]), np.arange(I.shape[1])] = 1
+            Y = _m._mat(_m._call(A, [_m.Char("notransp"), _m._unmat(I)]))
+            if Y.shape != I.shape:
+                raise _err("expmv: A('notransp',X) must return a matrix of the size of X.")
+            r, c = np.nonzero(Y)
+            rows.append(r)
+            cols.append(c + a)
+            vals.append(Y[r, c])
+        r, c, v = (np.concatenate(x) for x in (rows, cols, vals))
+        return r, c, v.real if real.size == 1 and real[0] else v, "double"
+    if _istext(A) or not _m._isnumlike(A) or _m.class_(A) not in ("double", "single"):
+        raise _err("expmv: A must be a single or double matrix or a function handle.")
+    d = _m._dims(A)
+    if len(d) > 2 or d[0] != d[1]:
+        raise _err("expmv: A must be a square matrix.")
+    if d[0] != n:
+        raise _err("expmv: b must have as many rows as A.")
+    if type(A) is _m.Sparse:
+        return A.ir, _sp._cols(A), A.pr.astype(np.complex128 if A.pr.dtype.kind == "c" else np.float64), _m.class_(A)
+    M = _m._mat(A)
+    r, c = np.nonzero(M)
+    return r, c, M[r, c], _m.class_(A)
+
+
+def _exponential_times(M, b, times):
+    """expm(t*M)*b at each of the times, the exact way where the product's terms cancel or expm(t*M) is too large for double"""
+    from scipy.sparse.linalg._solve import LostByRounding, _expm_times, _once
+
+    expm = _once(lambda M: _m._mat(_m._B["expm"].call(1, [_m._unmat(M)])))
+    try:
+        if not (np.iscomplexobj(M) or np.iscomplexobj(b)):
+            return [_expm_times(M, b, t, expm) for t in times]
+        # [[re, -im], [im, re]] acts on (re, im) as the complex matrix does
+        n, M, b = b.size, np.block([[M.real, -M.imag], [M.imag, M.real]]), np.concatenate((b.real, b.imag))
+        pairs = [_expm_times(M, b, t, expm) for t in times]
+    except LostByRounding as e:
+        raise _err("expmv: %s." % e)
+    out = np.empty((len(pairs), n), np.complex128)
+    for y, pair in zip(out, pairs):
+        y.real, y.imag = pair[:n], pair[n:]
+    return list(out)
+
+
+@_bi("expmv")
+def expmv_(nargout, *args):
+    """F = expmv(A, b, t): expm(t*A)*b without expm(t*A), a column for each element of t (1 by default).  A is a matrix,
+    full or sparse, or a function handle A(flag, X): flag 'real', whether the matrix is real; 'notransp', its product
+    with X.  A small matrix goes through expm; a larger one through Krylov spaces (lib/_packs/dynamics_exponential.py),
+    with an error proven below 1e-9 of the result, or expm where that can't be proven.  Where terms cancel so that doubles lose
+    the result (beyond order 25: all but some three digits), it is computed from the exact numbers, up to order 100; beyond
+    that expmv says so and gives none"""
+    if not 2 <= len(args) <= 3:
+        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.")
+    b = _real_vector(args[1], "expmv", "b")
+    if _m._dims(args[1])[1] != 1:
+        raise _err("expmv: b must be a column vector.")
+    t = _real_vector(args[2], "expmv", "t") if len(args) == 3 else np.ones(1)
+    if t.dtype.kind == "c":
+        raise _err("expmv: t must be real.")
+    n = b.size
+    r, c, v, cls = _expmv_matrix(args[0], n)
+    if "single" in [_m.class_(x) for x in args[1:]]:
+        cls = "single"
+    F, wide = None, 2 if "c" in (v.dtype.kind, b.dtype.kind) else 1
+    if n * wide >= 200:
+        try:
+            from _packs import dynamics_exponential as _side
+            F = _side.apply(n, r, c, v, b.reshape((-1, 1)), t)
+        except (ImportError, RuntimeError):
+            # (no connection: expm still does what it can)
+            if n > 2000:
+                raise
+        except OverflowError:
+            raise _err("expmv: the result is too large for double.")
+        F = None if F is None else F[:, :, 0].T
+    if F is None:
+        # (expm keeps some matrices of A's size)
+        _admit_work(48 * wide * n * n, "expm(t*A)")
+        M = np.zeros((n, n), dtype=v.dtype)
+        M[r, c] = v
+        F = np.stack(_exponential_times(M, b, t.tolist()), axis=1)
+    return _m._finish(np.ascontiguousarray(F.T), cls)

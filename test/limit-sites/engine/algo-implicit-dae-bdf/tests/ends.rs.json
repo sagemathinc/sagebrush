@@ -1,0 +1,7 @@
+{
+ "engine/algo-implicit-dae-bdf/tests/ends.rs :: run :: let opt = Options { rtol: Tol::Scalar(rtol), atol: Tol::Scalar(atol), norm: Norm::Max, max_step: Some((end - t0).abs() / 10.0), first_step_ends: false, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

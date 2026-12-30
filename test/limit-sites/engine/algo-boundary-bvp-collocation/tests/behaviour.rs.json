@@ -1,0 +1,77 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: analytical_jacobians_agree_with_differences :: let o = Options { rtol: 1e-9, max_nodes: 5000, ..Options::solve_bvp() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: bad_input_is_refused :: Options { max_meshes: 0, ..o.clone() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: bad_input_is_refused :: for x in [vec![], vec![0.0], vec![0.0, 0.0], vec![0.0, 1.0, 0.5], vec![0.0, 0.0, 1.0], vec![0.0, 1.0, 1.0], vec![0.0, 0.5, 0.5, 0.5, 1.0], vec![0.0, f64::NAN], vec![0.0, f64::INFINITY], vec![f64::MIN, f64::MAX]] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: complex_boundary_residuals_by_their_modulus :: assert!(s.converged() && (s.y()[0] - 1.000008).abs() < 1e-15 && s.max_bc < 1e-15, \"{:e}\", s.max_bc); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: complex_boundary_residuals_by_their_modulus :: assert!(s.converged() && s.y()[0] == 1.0 && (s.max_bc - 8e-6 * 2f64.sqrt()).abs() < 1e-15, \"{:e}\", s.max_bc); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: complex_problem_through_pairs :: let spread = |s: &Solution| { let r = s.residuals(); let h: Vec<f64> = s.x().windows(2).map(|w| w[1] - w[0]).collect(); r.iter().zip(&h).map(|(r, h)| r / h.powi(3)).fold((f64::MAX, 0.0f64), |(a, b), t| (a.min(t), b.max(t))) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: defaults_solve_a_known_problem :: assert_eq!((Options::bvp4c(3).max_nodes, Options::solve_bvp().max_nodes), (333, 1000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: non_finite_values :: assert_eq!((s.status, s.max_residual()), (Status::MeshLimit, f64::INFINITY)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: non_finite_values :: let s = solve(&mut c, &one, &Options { max_nodes: 2, ..o.clone() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: problems_without_a_good_answer :: assert!(s.converged() == (s.max_bc <= 1e-300), \"{:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: problems_without_a_good_answer :: assert!(s.status == Status::MeshLimit && s.newton_converged && s.x().len() <= 20 && s.max_residual() > 1e-10); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: problems_without_a_good_answer :: assert_eq!(s.status, Status::IterationLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: problems_without_a_good_answer :: let s = solve(&mut sine(), &guess(5), &Options { max_meshes: 1, rtol: 1e-10, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: problems_without_a_good_answer :: let s = solve(&mut sine(), &guess(5), &Options { rtol: 1e-300, max_nodes: 5000, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/behaviour.rs :: problems_without_a_good_answer :: let tight = Options { rtol: 1e-10, max_nodes: 20, ..Options::solve_bvp() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

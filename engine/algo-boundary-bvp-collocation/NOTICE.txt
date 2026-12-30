@@ -1,0 +1,6 @@
+`solve_newton`, `estimate_rms_residuals`, `estimate_fun_jac`, `estimate_bc_jac`, `modify_mesh` and `solve_bvp` of SciPy
+1.18.1's `scipy/integrate/_bvp.py` (BSD-3-Clause): the damped Newton iteration, the residual's samples, the difference
+quotients, the rule that adds nodes and the main loop; and the argument checks, messages and result of `solve_bvp`
+(`lib/_packs/boundary_bvp_collocation.py`). The elimination, the stopping test and the removal of nodes are our own.
+Two problems of `test/packs/boundary_bvp_collocation.py` are the examples on SciPy 1.18.1's page of `solve_bvp`. The licence is
+beside the source: `LICENSE-SCIPY.txt`.

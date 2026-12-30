@@ -1,0 +1,57 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: a_moved_node_is_refused :: let c = Claim { x: s.x(), y, yp, n: 2, g: &[y[0], y[y.len() - 2]], k: 0, rtol: 1e-6, bc_tol: 1e-6, floor: (o.weight == Weight::Max).then_some(&floor[..]) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: both :: [Options { rtol, atol: vec![rtol], max_nodes, ..Options::bvp4c(n) }, Options { rtol, max_nodes, ..Options::solve_bvp() }] #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: both :: let max_nodes = 100_000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: orders_on_uniform_meshes :: assert_eq!((s.status, s.x().len()), (Status::MeshLimit, m + 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: orders_on_uniform_meshes :: l.push(uniform(m, &l2).max_residual()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: orders_on_uniform_meshes :: let o = Options { rtol: 1e-13, max_nodes: 0, ..Options::solve_bvp() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: orders_on_uniform_meshes :: r.push(s.max_residual()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: the_reported_residual_is_the_one_that_was_asked_for :: (0..2).map(|j| ((slope[j] - f[j]) / if weight == Weight::Max { f[j].abs().max(1.0) } else { 1.0 + f[j].abs() }).powi(2)).sum::<f64>() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: the_reported_residual_is_the_one_that_was_asked_for :: .fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: the_reported_residual_is_the_one_that_was_asked_for :: let kinds = [(Weight::Max, IntervalNorm::L2), (Weight::Max, IntervalNorm::Rms), (Weight::OnePlus, IntervalNorm::L2), (Weight::OnePlus, IntervalNorm::Rms)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/worked.rs :: the_reported_residual_is_the_one_that_was_asked_for :: let ratio = s.max_residual() / integral(&s, w, n); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

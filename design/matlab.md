@@ -36,6 +36,9 @@ and runs on a runtime library with MATLAB's semantics:
     `'omitnan'`, filled NaNs are left out). For a vector and no `dim`,
     quantile and prctile return `p`'s orientation ("the same length as
     p"; only generated code follows the data's);
+  - **lib/_packs/delays_dde.py** (dde23, over the kernel of engine/algo-delays-dde; ddeset, ddeget, the call and
+    deval's part are in lib/_matlab_ode.py and need no kernel): the Bogacki-Shampine pair with a second error
+    estimate, mesh points where a low derivative may jump; engine/algo-delays-dde/SPEC.md.
   - **lib/_matlab_ode.py** (lazy, its own chunk matlab-ode: stubs in lib/_matlab.py
     import it on the first call): odeset, odeget, ode45, ode23 and deval:
     the options, outputs, events' shapes and plots around the integration,
@@ -52,7 +55,8 @@ and runs on a runtime library with MATLAB's semantics:
     two equal ones are taken; an event is a change of sign in a step or
     arrival at 0 at its end, found to two spacings of t (a value of 0 at
     the start is none), and one that ends the integration is the last row of
-    t and y only where tspan has two times; MinStep ends the integration
+    t and y only where tspan has two times (ode113, ode15i and the stiff
+    solvers add it in both cases); MinStep ends the integration
     where the tolerances ask for a shorter step, and must be less than
     MaxStep; a plot comes after (not during) the integration when there is
     no output. Mass and the DAE options are refused, and so are an

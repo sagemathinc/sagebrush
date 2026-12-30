@@ -15189,7 +15189,7 @@ _lazy_family("_matlab_everyday", (
     "swapbytes", "rgb2hsv", "hsv2rgb", "bitget", "bitset", "bitcmp"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
-for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
+for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr", "expmv"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
 
 # (lib/_matlab_json.py: jsonencode and jsondecode, lazy too)
@@ -15207,8 +15207,11 @@ _lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogr
 _lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "fmincon", "lsqcurvefit", "lsqlin", "linprog", "intlinprog",
                                "quadprog", "coneprog", "secondordercone"))
 
-# (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
-_lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))
+# (lib/_matlab_ode_stiff.py: the stiff ODE solvers, the implicit one, and decic)
+_lazy_family("_matlab_ode_stiff", ("decic", "ode15i", "ode15s", "ode23s", "ode23tb"))
+
+# (lib/_matlab_bvp.py: boundary value problems)
+_lazy_family("_matlab_bvp", ("bvp4c", "bvpget", "bvpinit", "bvpset", "bvpxtend"))
 
 
 def _keep_single(name, data=(0,), keep=()):
@@ -15458,8 +15461,8 @@ _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", 
            "missing", "ismissing", "anymissing", "standardizeMissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))
-# (lib/_matlab_ode.py, odeset, odeget, ode45, ode23 and deval: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
-_lazy_family("_matlab_ode", ("deval", "ode23", "ode45", "odeget", "odeset"))
+# (lib/_matlab_ode.py, odeset, odeget, ode45, ode23, ode113, deval and dde23's: lazy, its own chunk matlab-ode (web/lib-chunks.mts))
+_lazy_family("_matlab_ode", ("dde23", "ddeget", "ddeset", "deval", "ode113", "ode23", "ode45", "odeget", "odeset"))
 # (datetime, duration and calendarDuration, design/matlab-datetime.md: lazy too, in matlab-more)
 _lazy_family("_matlab_datetime", ("datetime", "NaT", "duration", "milliseconds", "seconds", "minutes", "hours", "days",
                                   "years", "calendarDuration", "calyears", "calquarters", "calmonths", "calweeks",

@@ -1,0 +1,32 @@
+{
+ "engine/algo-implicit-dae-bdf/tests/worked.rs :: a_slow_decay_over_a_long_time :: let o = Options { atol: Tol::Vector(vec![1e-9, 1e-10, 1e-9]), norm: Norm::Max, ..tight(1e-4, 0.0) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/worked.rs :: failures_are_values :: bad(run(&[1.0], &[-1.0], steps(0.0, 1.0), Options { max_order: 6, ..o.clone() }), Value); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/worked.rs :: failures_are_values :: let s = stop(run(&[1.0], &[-1.0], steps(0.0, 1.0), Options { max_steps: 5, ..o.clone() }), Stop::MaxSteps); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/worked.rs :: failures_are_values :: stop(run(&[1.0], &[-1.0], Output::Times(vec![0.0, 1.0]), Options { max_steps_between: Some(3), ..o.clone() }), Stop::MaxSteps); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/worked.rs :: linear_index_one :: for norm in [Norm::Rms, Norm::Max, Norm::Whole] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/worked.rs :: refuses_inconsistent :: let s = solve(robertson, Jacobian::Differences, None, &Y0, &[0.0; 3], &Output::Times(vec![0.0, 40.0]), &Options { start_limit: f64::INFINITY, ..tight(1e-6, 1e-10) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

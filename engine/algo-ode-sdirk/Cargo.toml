@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-ode-sdirk"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Stiff systems M y' = f(t, y) by TR-BDF2 and ESDIRK pairs of orders 4(3) and 5(4)"
+
+[lib]
+name = "ode_sdirk"
+
+[dependencies]
+
+[dev-dependencies]
+sdirk_check = { path = "../algo-ode-sdirk-check", package = "sagebrush-algos-ode-sdirk-check" }
+
+[lints]
+workspace = true

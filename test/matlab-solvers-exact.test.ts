@@ -174,7 +174,7 @@ test("the ODE solvers: an event value that is exactly 0 is an event at the first
   const ev = (v: string, term = 1) => `odeset('Events', @(t,y) deal(${v}, ${term}, 0))`;
   checks([
     [`[t,y,te] = ode45(@(t,y) -1, [0 10], 10, ${ev("10-t")});`, "isequal(te, 10) && t(end) == 10"],
-    ...["ode45", "ode23", "ode15s", "ode23s"].flatMap((s): [string, string][] => [
+    ...["ode45", "ode23", "ode113", "ode15s", "ode23s"].flatMap((s): [string, string][] => [
       [`[t,y,te] = ${s}(@(t,y) -1, [0 10], 3, ${ev("double(y>0)")});`, "numel(te) == 1 && abs(te - 3) < 1e-13 && t(end) == te"],
       [`[t,y,te] = ${s}(@(t,y) [y(2);-9.8], [0 5], [10;0], ${ev("max(y(1),0)")});`, "numel(te) == 1 && abs(te - sqrt(20/9.8)) < 1e-3"],
       [`[t,y,te] = ${s}(@(t,y) 1, [10 0], 0, ${ev("double(t>4)", 0)});`, "numel(te) == 1 && abs(te - 4) < 1e-13"],

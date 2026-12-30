@@ -1,0 +1,132 @@
+{
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 1, first_step: None, max_step: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #4": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #5": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: None, #6": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: None, max_step: Some(0.15), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 12, first_step: Some(0.001), max_step: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 2, first_step: None, max_step: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 2, first_step: None, max_step: Some(0.0125), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 3, first_step: None, max_step: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: max_order: 4, first_step: None, max_step: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"backwards\", f: 1, t0: 5.0, tf: -2.0, y0: &[1.0, 0.5], rtol: 1e-05, atol: &[1e-07], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"defaults\", f: 0, t0: 0.0, tf: 10.0, y0: &[1.0], rtol: 0.001, atol: &[1e-06], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"first_step\", f: 0, t0: 0.0, tf: 3.0, y0: &[1.0], rtol: 0.001, atol: &[1e-06], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"from_rest\", f: 3, t0: 0.0, tf: 3.0, y0: &[1.0], rtol: 0.001, atol: &[1e-05], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"jump\", f: 6, t0: 0.0, tf: 2.0, y0: &[0.5], rtol: 0.001, atol: &[1e-05], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"jump_order_2\", f: 6, t0: 0.0, tf: 2.0, y0: &[0.5], rtol: 0.01, atol: &[0.01], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"max_step\", f: 0, t0: 0.0, tf: 3.0, y0: &[1.0], rtol: 0.001, atol: &[1e-06], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"order_1\", f: 1, t0: 0.0, tf: 1.0, y0: &[1.0, 0.5], rtol: 0.001, atol: &[0.001], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"order_3\", f: 1, t0: 0.0, tf: 5.0, y0: &[1.0, 0.5], rtol: 1e-05, atol: &[1e-05], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"stiff\", f: 4, t0: 0.0, tf: 3.5, y0: &[1.0], rtol: 0.01, atol: &[0.01], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"tight\", f: 0, t0: 2.5, tf: 10.5, y0: &[1.0], rtol: 1e-06, atol: &[1e-08], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed/values.rs ::  :: name: \"vector_max\", f: 2, t0: 0.0, tf: 6.0, y0: &[2.0, 0.001], rtol: 0.0001, atol: &[0.001, 1e-07], norm: \"Max\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

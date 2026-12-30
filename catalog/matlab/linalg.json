@@ -441,5 +441,34 @@
     "tags": [
       "linear algebra"
     ]
+  },
+  {
+    "name": "expmv",
+    "kind": "function",
+    "signature": "F = expmv(A, b)\nF = expmv(A, b, t)",
+    "summary": "The matrix exponential times a vector, expm(t*A)*b, without expm(t*A).",
+    "doc": "A is a square matrix, full or sparse, b a column vector and t a real vector, 1 by default; F has a column for each element of t. A can be a function handle: A('notransp', X) returns A*X, and A('real', []) whether A is real. For a large sparse matrix this takes far less time and memory than expm. Single input gives single output.",
+    "examples": [
+      {
+        "code": "A = [2 -1 0; -1 2 -1; 0 -1 2]; b = [1; 2; 3];\nF = expmv(A, b, [0 0.5 1])",
+        "expected": "\nF =\n\n    1.0000    1.1845    4.5795\n    2.0000    0.9522   -8.2523\n    3.0000    6.6210   19.3576\n\n"
+      },
+      {
+        "code": "n = 10000; e = ones(n, 1); A = spdiags([e -2*e e], -1:1, n, n);\nF = expmv(A, e); F([1 2 n/2])",
+        "expected": "\nans =\n\n    0.5238\n    0.8323\n    1.0000\n\n"
+      }
+    ],
+    "differs": [
+      "A large matrix for which the error can't be shown to be small (far from normal) goes through expm, which takes long and may need too much memory.",
+      "A function handle is turned into a matrix by its products with the unit vectors, so it saves neither time nor memory.",
+      "The messages for wrong arguments are Sagebrush's own: MATLAB's page shows none."
+    ],
+    "status": "partial",
+    "see_also": [
+      "expm"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
   }
 ]

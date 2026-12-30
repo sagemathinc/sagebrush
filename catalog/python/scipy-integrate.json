@@ -361,5 +361,27 @@
     ],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.solve_bvp",
+    "kind": "function",
+    "signature": "(fun, bc, x, y, p=None, S=None, fun_jac=None, bc_jac=None, tol=0.001, max_nodes=1000, verbose=0, bc_tol=None)",
+    "summary": "The solution of a boundary value problem dy/dx = fun(x, y, p), bc(y(a), y(b), p) = 0, by collocation with control of the residuals.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import solve_bvp\nx = np.linspace(0, 1, 6)\nsol = solve_bvp(lambda x, y: np.vstack((y[1], 4 * y[0])), lambda ya, yb: np.array([ya[0] - 1, yb[0]]), x, np.zeros((2, 6)))\nround(float(sol.sol(0.5)[0]), 3)",
+        "expected": "0.324\n"
+      }
+    ],
+    "differs": [
+      "The digits below tol, and now and then the mesh and niter, differ from SciPy's: a success also asks for a converged Newton iteration, and Newton's method is tried a second time with smaller steps before it gives up.",
+      "A residual that is NaN is never within the tolerance, where SciPy can report success.",
+      "Where the functions aren't finite the status is 2, as in SciPy, but the message says so.",
+      "A linear problem at an eigenvalue, which has no solution, can end as a success with very large values, as in SciPy: its discrete equations are no worse conditioned than those of solvable problems nearby. For a few such problems one of the two succeeds and the other reaches max_nodes.",
+      "A run that can't satisfy the boundary conditions (status 3) ends on the third such mesh, or at rounding level, not after 10 iterations.",
+      "A NaN for tol, or a negative or NaN bc_tol, is a ValueError; SciPy runs and fails. With bc_tol=0 the residuals must be exactly 0, which rounding can prevent."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
   }
 ]

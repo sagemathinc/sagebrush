@@ -1,0 +1,26 @@
+two delays: 1.00000 0.15000 2.15750 0.99000 0.84933 2.30093 0.36000 1.28067 1.70044 -2.85772 -1.15233 1.75610
+another initial value: 0.25000 -0.17179 0.33747 0.45633
+a jump of f: 0.29874 1.64955 0.36004 1.71645 1.39375 2.63203 2.05307 3.51480
+a short delay: 0.30919 1.04655 0.98166 0.78687
+a run in parts: [True, True]
+the same earlier values: (True, True)
+many breaks: (True, True)
+an event ends a run, another goes on: 0.75000 0.25000 1.00000 0.37500 0.50000 1.00000 0.37500
+directions: 0.0000 1.5708 6.2832 7.8540 1 2 1 2
+deval: 1.00000 -0.75000 -2.00000 -1.00000 single
+     2     0
+a declared jump: 0.65000000000000
+a pole: Warning: dde23: at t = 1.00127 the step size fell below the spacing of the numbers there, so the tolerances cannot be met; the solution so far is returned.
+1.00
+an error in the function: my:id
+a run inside a run: 0.500000
+no delays: 0.367879
+@(t,y,Z) y, 0, 1, [0 2]: dde23: the delays must be positive and finite.
+@(t,y,Z) y, 1, 1, [2 0]: dde23: tspan must be increasing, t0 < tf.
+@(t,y,Z) y, 1, NaN, [0 2]: dde23: the initial value must be finite.
+@(t,y,Z) [y y], 1, 1, [0 2]: dde23: the DDE function must return a column vector of length 1.
+@(t,y,Z) 1, 1, 0, [0 5], ddeset('Events',@(t,y,Z) deal(y-2,t>1,0)): dde23: isterminal and direction of the event function must not change during a run in Sagebrush.
+@(t,y,Z) y, 1, 1, [0 1], odeset('Mass',1): ddeset: unrecognized property name 'Mass'.
+@(t,y,Z) y, 1: Not enough input arguments.
+options: 1e-07 on 7 1
+need: refused after the start 0, enough of them True

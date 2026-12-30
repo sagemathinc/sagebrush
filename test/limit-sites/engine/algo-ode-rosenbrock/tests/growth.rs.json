@@ -1,0 +1,67 @@
+{
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: a_full_mass_matrix_is_reported :: let o = Options { mass: mass.map(<[f64]>::to_vec), max_steps: Some(max_steps), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: a_full_mass_matrix_is_reported :: let run = |m, mass: Option<&[f64]>, given: bool, max_steps| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: absent_species :: assert!((s.y_end[turn[0]] + s.y_end[turn[1]] - 0.8).abs() < 1e-3 && s.stats.limited == 0, \"{:?}\", s.stats); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: doubt_has_a_price_limit :: assert!(s.stats.limited > 20 && s.stats.spectra < 8, \"{:?}\", s.stats); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: doubt_has_a_price_limit :: fn doubt_has_a_price_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: finite_elements :: assert!(s.y_end.iter().all(|y| (y - 1.0).abs() < 0.01) && s.stats.limited + s.stats.failed > 0, \"{m:?} {n} {:?}\", s.y_end); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: finite_elements :: assert_eq!((s.stats.spectra, s.stats.limited, s.stats.failed), (0, 0, 0), \"{m:?} {n}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: hidden_in_a_large_system :: let o = Options { autonomous: true, mass, max_steps: Some(3000), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: no_false_alarm :: assert_eq!((s.stats.limited, s.stats.failed), (0, 0), \"{m:?} {given}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: no_false_alarm :: assert_eq!((s.stats.limited, s.stats.failed), (0, 0), \"{m:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: random_kinetics :: let off = y.iter().zip(want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: rate_of_growth :: let top = s.t.iter().zip(&s.y).filter(|(t, _)| **t > 80.0).map(|(_, y)| y[0].abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/growth.rs :: the_measurement_keeps_the_accuracy :: let off = y.iter().flatten().zip(right.iter().flatten()).map(|(a, b)| (a - b).abs() / (rtol * b.abs())).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

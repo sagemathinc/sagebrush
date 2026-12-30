@@ -1,0 +1,22 @@
+{
+ "engine/algo-ode-rosenbrock/src/eig.rs :: bound :: rows.min(cols.into_iter().fold(f64::NEG_INFINITY, f64::max)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/eig.rs :: hard_cases :: assert!(each(2, &[f64::MAX, f64::MAX, -f64::MAX, f64::MAX], |_, _, _| {})); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/eig.rs :: near_zero :: if off.fold(0.0, f64::max) < 1e-26 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/eig.rs :: spread :: self.left.iter().map(|l| e.iter().map(|e| l.iter().zip(e).map(|(l, e)| (l * e).abs()).sum::<f64>()).sum::<f64>()).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}
