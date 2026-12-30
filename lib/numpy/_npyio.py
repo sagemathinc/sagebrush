@@ -612,10 +612,6 @@ _KEYS = {"descr", "fortran_order", "shape"}
 _HEADER_LIMIT = 10000
 
 
-def _objects(what):
-    raise NotImplementedError("%s: an array of objects is stored as a pickle, which isn't supported yet" % what)
-
-
 def _npy_head(a):
     shape, fortran = a.shape, a.flags.f_contiguous and not a.flags.c_contiguous
     text = "{'descr': %r, 'fortran_order': %r, 'shape': %r, }" % (a.dtype.str, fortran, shape)
@@ -631,16 +627,17 @@ def _npy_head(a):
     return _MAGIC + bytes(version) + struct.pack(form, size) + text.encode(coding).ljust(size - 1) + b"\n"
 
 
-def _npy_bytes(a, allow_pickle, what):
+def _npy_bytes(a, allow_pickle, fix_imports=True):
     if a.dtype.kind == "O":
         if not allow_pickle:
             raise ValueError("Object arrays cannot be saved when allow_pickle=False")
-        _objects(what)
+        import pickle
+        return _npy_head(a) + pickle.dumps(a, protocol=4, fix_imports=fix_imports)
     return _npy_head(a) + a.tobytes("A" if a.flags.f_contiguous else "C")
 
 
 def save(file, arr, allow_pickle=True, fix_imports=True):
-    data = _npy_bytes(np.asarray(arr), allow_pickle, "np.save")
+    data = _npy_bytes(np.asarray(arr), allow_pickle, fix_imports)
     if hasattr(file, "write"):
         file.write(data)
         return
@@ -662,8 +659,9 @@ def _exactly(f, size, what):
     return data
 
 
-def _npy_read(f, allow_pickle, limit, real=False):
-    """The array at the place where the binary file f stands; real: f is a file of the disk, read to its end at the most"""
+def _npy_read(f, allow_pickle, limit, real=False, how=None):
+    """The array at the place where the binary file f stands; real: f is a file of the disk, read to its end at the most;
+    how: pickle.load's keyword arguments, for an array of objects"""
     import ast
     magic = _exactly(f, 8, "magic string")
     if magic[:6] != _MAGIC:
@@ -708,7 +706,11 @@ def _npy_read(f, allow_pickle, limit, real=False):
     if dtype.kind == "O":
         if not allow_pickle:
             raise ValueError("Object arrays cannot be loaded when allow_pickle=False")
-        _objects("np.load")
+        import pickle
+        try:
+            return pickle.load(f, **(how or {}))
+        except UnicodeError as e:
+            raise UnicodeError("Unpickling a python object failed: %r\nYou may need to pass the encoding= option to numpy.load" % (e,)) from e
     count = 1
     for n in shape:
         count *= n
@@ -746,6 +748,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
         file = io.BytesIO(file)  # (the contents of a .npy file themselves: Sagebrush's own)
     own = not hasattr(file, "read")
     f = open(os.fspath(file), "rb") if own else file
+    how = {"encoding": encoding, "fix_imports": fix_imports}
     try:
         magic = f.read(6)
         if not magic:
@@ -753,10 +756,14 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
         f.seek(-len(magic), 1)
         if magic[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
             own = False  # (the archive closes it)
-            return NpzFile(f, own_fid=f is not file, allow_pickle=allow_pickle, max_header_size=max_header_size)
+            return NpzFile(f, own_fid=f is not file, allow_pickle=allow_pickle, pickle_kwargs=how, max_header_size=max_header_size)
         if magic != _MAGIC:
             if allow_pickle:
-                raise NotImplementedError("np.load: pickle files aren't supported yet")
+                import pickle
+                try:
+                    return pickle.load(f, **how)
+                except Exception as e:
+                    raise pickle.UnpicklingError("Failed to interpret file %r as a pickle" % (file,)) from e
             raise ValueError("This file contains pickled (object) data. If you trust the file you can load it unsafely using the "
                              "`allow_pickle=` keyword argument or `pickle.load()`.")
         if mmap_mode:
@@ -766,7 +773,7 @@ def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="A
                 # (what is written into the array has to reach the file)
                 raise NotImplementedError("np.load: mmap_mode=%r isn't supported, only 'r' and 'c'" % (mmap_mode,))
         import io
-        a = _npy_read(f, allow_pickle, max_header_size, own or hasattr(f, "name") and not isinstance(f, io.BytesIO))
+        a = _npy_read(f, allow_pickle, max_header_size, own or hasattr(f, "name") and not isinstance(f, io.BytesIO), how)
         if mmap_mode == "r":
             a.setflags(write=False)
         return a
@@ -837,7 +844,7 @@ class NpzFile(Mapping):
         if data[:6] != _MAGIC:
             return data
         import io
-        return _npy_read(io.BytesIO(data), self.allow_pickle, self.max_header_size)
+        return _npy_read(io.BytesIO(data), self.allow_pickle, self.max_header_size, how=self.pickle_kwargs)
 
     def __repr__(self):
         name = self.fid if isinstance(self.fid, str) else getattr(self.fid, "name", "object")
@@ -953,16 +960,18 @@ def _savez(file, args, named, allow_pickle, deflate):
         if key in named:
             raise ValueError("Cannot use un-named variables and keyword %s" % key)
         named[key] = a
-    # (every array made and checked before the file is opened)
+    # (every array made and checked before the file is opened, and its objects pickled, once: what can't be leaves an older
+    # file as it was)
     named = {key: np.asanyarray(a) for key, a in named.items()}
+    pickled = {}
     for key, a in named.items():
         if a.dtype.kind == "O":
-            _npy_bytes(np.asarray(a), allow_pickle, "np.savez")
+            pickled[key] = _npy_bytes(np.asarray(a), allow_pickle)
         if len(key) > 16000 and len(key.encode("utf-8")) > 0xFFFF - 4:
             raise ValueError("np.savez: a name of more than 65,531 bytes")
     if not deflate and sum(a.nbytes for a in named.values()) > 0xFFFFFF00:
         raise NotImplementedError("np.savez: an archive of 4 GiB or more isn't supported yet")
-    members = ((key + ".npy", _npy_bytes(np.asarray(a), allow_pickle, "np.savez")) for key, a in named.items())
+    members = ((key + ".npy", pickled.pop(key) if key in pickled else _npy_bytes(np.asarray(a), allow_pickle)) for key, a in named.items())
     if hasattr(file, "write"):
         _zip_write(file, members, deflate)
         return
