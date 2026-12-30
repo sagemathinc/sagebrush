@@ -39,11 +39,14 @@
 // - A file this browser keeps from the last time (locations.ts recent) is shown at once and asked about after: from
 //   there on it's as if read then, so the place's version is looked at as after a change elsewhere (read again and shown
 //   if it's another, asked if the person has typed meanwhile), and the place unreachable leaves it shown.
+// - A file is said to be saved once its place has confirmed the write: with the sum of exactly the text sent (where it
+//   gives sums), and, where it knows its files wherever they are by now (where()), with that version still the file's. Else
+//   it's read again, over the version the person's text came from: their text stays till the file has it, or they choose.
 // - Close: the newest text written first, then what still isn't written kept as a copy beside the file (name
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
 import { lf, withEnds } from "./line-ends";
-import { type FileLocation, type LocationEntry, isGone } from "./locations";
+import { type FileLocation, type LocationEntry, type WriteResult, isGone } from "./locations";
 import { copyPath } from "./copy-name";
 import { sha256Bytes } from "./sha256-bytes";
 
@@ -182,7 +185,7 @@ export class LocationDoc {
     return this.changedElsewhere();
   }
 
-  state(): DocState { return this.copying ? { kind: "saving" } : this.st; }
+  state(): DocState { return this.refused ? { kind: "failed", why: "what you typed last is only here in the editor" } : this.copying ? { kind: "saving" } : this.st; }
   writable(): boolean { return this.loc.writable() && (this.st.kind !== "gone" || !!this.st.goesOn) && (this.base !== null || this.draft !== null); }
   /** whether an edit made now is kept here (the version it's made over is known): else a view takes none */
   holds(): boolean { return this.base !== null || this.draft !== null; }
@@ -379,6 +382,7 @@ export class LocationDoc {
     const t = Date.now(), { path } = this;
     const heard = this.ev.reading?.(this.base?.version ?? null, async () => { const [v] = await within(this.loc.versions([path]), 5000, path); return v && !("missing" in v) ? v.version : null; });
     const r = await within(this.loc.read(this.path), this.base ? Math.max(READ_MS, 4 * this.readMs) : OPEN_MS, this.path);
+    this.sums = r.sha256 === (await sha256Bytes(r.bytes));
     waits();
     this.readMs = Math.max(this.readMs, Date.now() - t);
     if (heard && !r.copied) { const f = dec(r.bytes); if (f) heard(f.text, r.version); }
@@ -395,18 +399,27 @@ export class LocationDoc {
     this.sent = this.sent.filter((x) => x.on === sha && (x.over === null || x.over > asked));
   }
 
-  /** The person typed: their text is `t`. Written after the caller's debounce, with save(). */
-  edit(t: string) {
-    if (!this.alive) return;
+  /** The person typed: their text is `t`. Written after the caller's debounce, with save(). False: it isn't taken, so it's
+   *  in the view alone, and state() says so till something typed is taken again. */
+  edit(t: string): boolean {
+    const taken = this.take(t);
+    if (this.refused !== !taken) { this.refused = !taken; if (this.alive) this.ev.state(); }
+    return taken;
+  }
+  private refused = false; // (typed, and not taken)
+  private take(t: string): boolean {
+    if (!this.alive) return lf(t) === this.latest && !this.refused;
     // (typed over a file that went: asked (Save as new), never dropped, nor taken for saved if the file comes back)
     if (this.st.kind === "gone" && this.base && lf(t) !== this.latest) {
       this.latest = lf(t);
       this.theirs = null;
       this.set({ kind: "conflict", why: "missing" });
-      return;
+      return true;
     }
-    if (this.st.kind === "gone" || (this.st.kind === "loading" && !this.draft) || (this.base === null && this.draft === null)) return;
+    // (nothing new; or typed where the file isn't shown, or not read yet)
+    if (this.st.kind === "gone" || (this.st.kind === "loading" && !this.draft) || (this.base === null && this.draft === null)) return lf(t) === this.latest;
     this.latest = lf(t);
+    return true;
   }
 
   /** Resolves once the file's opening read has answered, whatever it said. */
@@ -424,15 +437,17 @@ export class LocationDoc {
   }
 
   /** Its file is about to be renamed or moved: nothing of it is read or written till stay() or moved(), what's written
-   *  meanwhile waiting in line. Resolves once a write on its way has answered. */
-  async hold(): Promise<void> {
+   *  meanwhile waiting in line. Resolves once a write on its way has answered; false: none did in `ms`, or one that never
+   *  answered may still land, so moved now, its text could go to where the file was. */
+  async hold(ms = Infinity): Promise<boolean> {
     this.moves++;
     this.held ??= new Promise((r) => { this.go = r; });
     // (what a look at it, or a read, on its way says is of before)
     this.checkNo++;
     if (this.reading && this.st.kind !== "loading") { this.readNo++; this.unread = true; }
     this.recheck = true;
-    while (this.writing) await new Promise((r) => setTimeout(r, 20));
+    for (const t0 = Date.now(); this.writing || this.flying(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() - t0 > ms) return false;
+    return true;
   }
   /** It wasn't renamed or moved after all. */
   stay() { if (this.moves) { this.moves--; void this.goOn(this.unread); } else if (!this.held) this.lookAgain(); }
@@ -455,7 +470,7 @@ export class LocationDoc {
     await this.queue;
   }
 
-  private hear() { const t = this.ev.typed?.(); if (t !== null && t !== undefined) this.edit(t); }
+  private hear() { const t = this.ev.typed?.(); if (t !== null && t !== undefined) this.take(t); }
 
   /** The version read just now can't be shown by the view (not a notebook, say): the text there didn't come from it, so
    *  nothing is written over it unasked. */
@@ -489,6 +504,23 @@ export class LocationDoc {
     await this.queue;
   }
 
+  /** Its place registered anew: from where `o`, the doc of this very file on the place as it was, left off, with nothing of the
+   *  person's unsaved there: what's shown is known to come from that version, so what's typed from now on is taken; and the
+   *  file is read there, as after any change. Called right after the constructor; false: it can't, restore. */
+  from(o: LocationDoc): boolean {
+    if (!this.alive || !o.base || o.st.kind !== "clean" || o.unsaved() || o.asking || o.refused || o.disputed !== null) return false;
+    this.readNo++; // (the opening read isn't made)
+    this.base = { ...o.base };
+    this.form = o.form;
+    this.saved = this.latest = o.latest;
+    this.sent = o.sent.map((x) => ({ ...x, over: x.over ?? Date.now() + WRITE_MS }));
+    this.sums = o.sums;
+    this.ofCopy = o.ofCopy;
+    this.st = { kind: "clean" };
+    this.opened = Promise.resolve().then(() => this.read());
+    return true;
+  }
+
   /** Write the newest text, on the base it came from. Resolves when this write (and those before it) are done. */
   save(): Promise<void> {
     const no = ++this.writeNo;
@@ -502,8 +534,8 @@ export class LocationDoc {
     return this.queue;
   }
 
-  /** One of our own writes: changes told while it's on its way are looked at after it answers; a read still on its way
-   *  is older than it, and never applied over it. */
+  /** One of our own writes: changes told while it's on its way are looked at after it answers; a read still on its way as
+   *  it begins, or as it ends, is older than it, and never applied over it: looked at again then, instead. */
   private async ours<T>(f: () => Promise<T>): Promise<T> {
     this.writing++;
     this.readNo++;
@@ -512,7 +544,7 @@ export class LocationDoc {
     const p = f().finally(() => { if (late) { this.recheck = true; this.lookAgain(); } });
     try { return await within(p, WRITE_MS, this.path); }
     catch (e) { late = true; throw e; }
-    finally { this.writing--; this.done++; }
+    finally { this.writing--; this.done++; this.readNo++; if (this.reading) this.recheck = true; }
   }
   /** A write of ours on its way (`value` over the version `on`): remembered until the location's answer; thrown if there
    *  was none, and then it may have landed. */
@@ -528,14 +560,14 @@ export class LocationDoc {
     return r;
   }
   /** Write `out` (the person's text `value` as the file has it) over the version `sha`. */
-  private put(value: string, out: string, { sha, version }: { sha: string; version: string }): ReturnType<FileLocation["writeIfUnchanged"]> {
+  private put(value: string, out: string, { sha, version }: { sha: string; version: string }): Promise<WriteResult | { unsure: true }> {
     const before = this.sent; // (those that may still land, or have since the file was read: one from before a reload of the page too)
     const write = async (sha: string, on: string, current: () => boolean) => {
       const told = this.ev.writing && (await this.ev.writing(value, on));
       if (told && !current()) { told(null); throw new Error("not written: it was closed, or took too long"); }
-      const r = await this.loc.writeIfUnchanged(this.path, enc.encode(out), sha);
+      const bytes = enc.encode(out), r = await this.loc.writeIfUnchanged(this.path, bytes, sha);
       told?.("ok" in r ? r.version : null);
-      return r;
+      return !("ok" in r) || (await this.confirmed(r, bytes, sha)) ? r : { unsure: true as const };
     };
     return this.send(value, sha, async (current) => {
       const r = await write(sha, version, current);
@@ -546,6 +578,24 @@ export class LocationDoc {
       if (f.text === value) return { ok: true, version: now.version, sha256: now.sha256 };
       return current() ? write(now.sha256, now.version, current) : r;
     });
+  }
+  private sums = false; // (its place's sha256 is one of the bytes, as it was read last: a computer's is a word of its own for them)
+  /** Whether the place says that the file, where it is now, is what was written over `base`: `bytes`, as the version `r`. One that
+   *  can't say where its files are, or doesn't answer now, has said it with the write. Of a later version of the same file, what
+   *  was written was taken, and it's read after this, unless the file is as it was before the write again. */
+  private async confirmed(r: { version: string; sha256: string }, bytes: Uint8Array, base: string): Promise<boolean> {
+    if (this.sums && r.sha256 !== (await sha256Bytes(bytes))) return false;
+    if (!this.loc.where) return true;
+    const v = await within(this.loc.versions([this.path]), 5000, this.path).then((x) => x[0], () => null);
+    if (v === null) return true;
+    if (!v || "missing" in v) return false;
+    if (v.version === r.version) return true;
+    const file = this.loc.fileOf?.(r.version);
+    if (!file || this.loc.fileOf!(v.version) !== file) return false;
+    const now = await this.fetch().catch(() => null);
+    if (!now || now.sha256 === base || this.loc.fileOf!(now.version) !== file) return false;
+    this.recheck = true;
+    return true;
   }
   /** A change told while it couldn't be looked at: looked at now, if it can be. */
   lookAgain() {
@@ -572,6 +622,8 @@ export class LocationDoc {
     try { r = await this.put(value, out, on); }
     catch (e) { if (this.alive) this.set({ kind: "failed", why: msg(e) }); this.lookAgain(); return; }
     if (!this.alive) return;
+    // (not confirmed: read, and the person's text weighed against that as unsaved still)
+    if ("unsure" in r) { await this.read(); this.lookAgain(); return; }
     // (changed there meanwhile: read, to merge the two, or ask; a write before this one never answered: asked)
     if ("conflict" in r && this.ev.merge && known) { await this.read(); return; }
     if ("conflict" in r && !known) this.undone = true;
@@ -732,6 +784,7 @@ export class LocationDoc {
         this.lookAgain();
         return;
       }
+      if ("unsure" in r) { this.theirs = null; again(CHANGED_AGAIN); this.lookAgain(); return; }
       this.failedChoice = "conflict" in r ? CHANGED_AGAIN : null;
       this.took(r, value, out);
       this.lookAgain();
@@ -786,6 +839,7 @@ export class LocationDoc {
     // (read as a change elsewhere is: text of the person's that isn't saved is never replaced by it, they're asked)
     // (never opened yet: there's nothing to write, so nothing waits for it)
     if (this.st.kind === "away") return (this.base ? this.line(async () => { await this.read(); }) : this.read()).then(() => this.queue);
+    this.refused = false;
     if (this.st.kind === "failed") this.st = { kind: "saving" };
     return this.save();
   }

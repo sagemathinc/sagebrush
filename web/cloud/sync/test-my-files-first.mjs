@@ -325,6 +325,14 @@ try {
     a = await page(0, "first-6f"); await a.ev(OPEN); await boot(a, "dev 6f", F); await both(a, b);
     ok(J(await a.ev(`[chats.all, chats.open]`)) === J([[nameAt(1) + "/Agents/plot 7"], [nameAt(1) + "/y.txt", "/gone.txt"]]), "6: closed before a chat was told that its folder, and a file open beside it, are moved: both go on where they are", [await a.ev(`[chats.all, chats.open]`), Object.keys(await a.ev(`files()`))]);
     await shut(a);
+    // (one of them open beside a chat, a save of it still on its way: none is moved, and that is said; they go once it's there)
+    a = await fresh(0, "first-6h"); await a.ev(`(window.told = [], window.free = false, window.chats = { folders: () => [], moved() {}, moving(from) { const free = window.free; return Object.assign((to) => { window.told.push([from, to]); }, { held: Promise.resolve(free) }); } }, true)`);
+    await a.ev(`put("/w.txt", "being saved")`); await a.ev(`(void boot("dev 6h", ${J(F)}), true)`); await a.until(`window.mf?.view.saving === "/w.txt"`, 20000).catch(() => {});
+    const waits = await a.ev(`(async () => ({ view: [mf.view.state, mf.view.saving], at: !!(await ws.stat("/w.txt")), told }))()`);
+    await a.ev(`(window.free = true, true)`); await both(a, b);
+    const went = await a.ev(`(async () => ({ saving: mf.view.saving ?? null, at: !!(await ws.stat("/w.txt")), told: told.filter((x) => x[1]).map((x) => x[1]) }))()`);
+    ok(J(waits.view) === J(["locked", "/w.txt"]) && waits.at && waits.told.every((x) => x[1] === null) && waits.told.length > 0 && went.saving === null && !went.at && went.told.length === 1 && went.told[0].endsWith("/w.txt"), "6: a file still being saved as they are to be moved: none goes till it's saved, and it's said", { waits, went });
+    await shut(a);
     // (too large for Cloud)
     await as(0, G);
     a = await fresh(0, "first-6g"); await a.ev(`(async () => { await put("/s.txt", "s"); await ws.putFile("/huge.bin", new Uint8Array(64 * 1024 * 1024 + 1)); return true; })()`);

@@ -175,6 +175,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      // (its file about to be renamed or moved: all that was written on it saved first; not in time, the file stays where it is)
+      h.settle = async () => { if (!(await Promise.race([h.leave!(), new Promise<boolean>((no) => setTimeout(no, 10_000, false))]))) throw new Error(`${name} is still being saved. Try again in a moment.`); };
       h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {
