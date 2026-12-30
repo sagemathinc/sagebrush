@@ -2330,6 +2330,14 @@ jobs:
     needs: changes
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-rust,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (two parts at the same time, Dec 30 2026: a change to many packs, and the long tier, which tests all of them, came near
+    #  the limit. Each part builds the workspace and runs half of the tests, nextest's --partition; what isn't nextest's (the
+    #  doctests, the audits, the bench) runs in part 1 alone. The matrix keeps the job's id: ci's needs.engine-rust.result
+    #  is success only when both parts' are)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     # (35 since Dec 28 2026: 14 to 16 min in the middle, but 23.7 on a slow machine, and two trains' were cut off at 25 with
     #  nothing failed)
     timeout-minutes: 35
@@ -2357,7 +2365,8 @@ jobs:
         with:
           workspaces: engine
           cache-bin: false
-          save-if: ${{ github.event_name != 'merge_group' }}
+          # (one cache for both parts: its key has the job's id, not the part. Part 1 builds all that part 2 does, and saves it)
+          save-if: ${{ github.event_name != 'merge_group' && matrix.part == 1 }}
       # (the Smith form's work estimate test writes every row it scores to a report in the
       # target directory, before asserting anything about it; a cached copy from an earlier
       # run must not pass for this one's)
@@ -2421,9 +2430,10 @@ jobs:
           # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
           skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"
           packs=(); while IFS= read -r a; do [ -z "$a" ] || packs+=("$a"); done < "$RUNNER_TEMP/packs"
-          "$CARGO_NEXTEST" nextest run --workspace ${packs[@]+"${packs[@]}"} --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
+          "$CARGO_NEXTEST" nextest run --workspace ${packs[@]+"${packs[@]}"} --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --partition slice:${{ matrix.part }}/2 --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
+        if: matrix.part == 1
         working-directory: engine
         run: |
           packs=(); while IFS= read -r a; do [ -z "$a" ] || packs+=("$a"); done < "$RUNNER_TEMP/packs"
@@ -2432,13 +2442,16 @@ jobs:
       # so the workspace run above runs none of them; each is a binary of its own, the audit's
       # counters being process-wide)
       - name: the ledger's audit allocator tests (feature ledger-audit)
+        if: matrix.part == 1
         working-directory: engine
         run: cargo test -p sagebrush-ledger --features ledger-audit --test alloc --test alloc_moving
       # (the number-field order's memory under the ledger's auditing allocator: every allocation reserved
       # first, transients included; the test file runs nothing without its feature)
       - name: the number-field order's memory, audited (feature ledger-audit)
+        if: matrix.part == 1
         working-directory: engine
         run: cargo test -p sagebrush-classgroup --features ledger-audit --test nf_order_audit
+      # (the test that writes it is in one of the two parts: only that part has a report to show and to upload)
       # The report, pass or fail: its rows per corpus and seed in the job summary, the file
       # itself as an artifact.  Report-only: a missing report (the test isn't on this branch)
       # is a line in the summary, never a failure.
@@ -2454,7 +2467,7 @@ jobs:
               echo
               echo "Every row (the run's units and each stage's estimate) is in the artifact smith-estimate-report."
             else
-              echo "No report in this run (the estimate test isn't on this branch, or didn't run)."
+              echo "No report in this run (the estimate test is in the other part, isn't on this branch, or didn't run)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -2470,7 +2483,7 @@ jobs:
       # built, so it adds the example's own build and about half a minute of timing; this runner's times, the
       # trend from run to run, not a comparison with any other library)
       - name: the medium big-integer bench report
-        if: always()
+        if: always() && matrix.part == 1
         continue-on-error: true
         working-directory: engine
         run: |
