@@ -473,8 +473,13 @@ try {
     // (no saved board; its outputs' cache keeps a name beside it, page.ts)
     // (the workspace's own record of itself, design/workspace-durability.md A.1, isn't a board)
     // (nor is who is signed in here, as the page's account control keeps it: workspace/signed-in.ts)
-    const left = await ev("Object.keys(localStorage).filter((k) => !(k.endsWith('#outputs') || k.startsWith('sagebrush-workspace-marker') || k.startsWith('sagebrush-signed-in')))");
+    const left = await ev("Object.keys(localStorage).filter((k) => !(k.endsWith('#outputs') || k.startsWith('sagebrush-workspace-marker') || k.startsWith('sagebrush-signed-in') || k.startsWith('sb-draft')))");
     check(left.length === 0, `Revert left the edits saved: ${left.join(", ")}`);
+    // (a draft: only the note that it is settled may stay, a tag and a time, which keeps an older tab from bringing it back: agents/page/kept-files.ts)
+    const drafts = await ev("[localStorage, sessionStorage].flatMap((s) => Object.entries(s)).filter(([k, v]) => k.startsWith('sb-draft') && !(k.startsWith('sb-draft-settled:') && /^[0-9]+$/.test(v))).map(([k]) => k)");
+    check(drafts.length === 0, `Revert left a draft: ${drafts.join(", ")}`);
+    const words = await ev("[localStorage, sessionStorage].flatMap((s) => Object.entries(s)).filter(([, v]) => ['A new note', 'with $x^2$'].some((w) => v.includes(w))).map(([k]) => k)");
+    check(words.length === 0, `Revert left what was typed: ${words.join(", ")}`);
     // Tidy forgets positions
     await ev("window.sagebrush.board.edit((d) => { d.nodes[0].x = 5000; d.nodes[0].y = 5000; })");
     await ev("document.querySelector('[data-sbb=tidy]').click()");
