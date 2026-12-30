@@ -2596,7 +2596,7 @@ autorunEl.onchange = () => {
   nb.setBudget(budgetOf(autorunEl.value));
   autoLabel();
 };
-runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
+runStaleEl.onclick = () => nb.runStale({ stale: true });
 let staleShown = 0;
 function showReactiveBar() {
   const r = nb.reactive;
@@ -2609,7 +2609,7 @@ function showReactiveBar() {
     autorunEl.value = v;
     autoLabel();
   }
-  const s = r?.staleSummary();
+  const s = nb.staleNow();
   runStaleEl.hidden = !s?.cells.length;
   if (s?.cells.length) {
     // (an estimate from the cells' last run times: "+" when some were never timed)
