@@ -1,0 +1,172 @@
+{
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs ::  :: use crate::{poll, wrap, zeros, Cancel, Error, Pace, MAX_SINGLE_DEGREE}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: at :: (m + self.lmax as isize) as usize * (self.lmax + 1) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: columns :: fn columns(lmax: usize, degree: &mut dyn FnMut(usize, &mut [Pair]), cancel: Cancel) -> Result<(Columns, Vec<i64>), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: columns :: for l in 0..=lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: columns :: let mut c = Columns::new(lmax)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: columns :: let mut e = zeros::<i64>(lmax + 1)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: columns :: let mut z = zeros::<Pair>(2 * lmax + 1)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: d_column :: fn d_column(lmax: usize, a: usize, b: isize, seed: Sc, negative: bool, t: f64, q: &Roots, tiny: bool, out: &mut [f64], pace: &mut Pace) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: d_column :: for l in a..=lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: d_column :: if l == lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: d_column :: pace.step(16 * 1024.min(lmax + 1 - l))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: new :: Ok(Columns { lmax, v: zeros((2 * lmax + 1) * (lmax + 1))? }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: new :: fn new(lmax: usize) -> Result<Columns, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: new :: fn new(lmax: usize, pace: &mut Pace) -> Result<Roots, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: new :: let mut i = zeros::<f64>(2 * lmax + 2)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: new :: let mut s = zeros::<f64>(2 * lmax + 2)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: d_column(lmax, a, b, seed, j % 2 == 1, h.t, &roots, false, &mut d, &mut pace)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: for a in 0..=lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: let lm = lmax as isize; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: let lmax = c.lmax; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: let mut g = Columns::new(lmax)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: let n = lmax + 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotate :: let roots = Roots::new(lmax, &mut pace)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: for l in 0..=self.lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: for l in 0..=self.lmax { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: let (c, e) = columns(self.lmax, &mut |l, z| self.wide(l, PHYSICS, z), cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: let (c, e) = columns(self.lmax, &mut |l, z| self.wide_complex(l, PHYSICS.cs_phase, &mut p, z), cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: let mut a = ComplexCoeffs::zeros(self.lmax, self.conv)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: let mut a = RealCoeffs::zeros(self.lmax, self.conv)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: let mut p = zeros::<Pair>(2 * self.lmax + 1)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: rotated :: let mut p = zeros::<Pair>(self.lmax + 1)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: wigner_d :: if l > MAX_SINGLE_DEGREE { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: wigner_d :: lmax: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/src/rotate.rs :: wigner_d :: return Err(Error::Degree { max: MAX_SINGLE_DEGREE, got: l }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

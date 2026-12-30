@@ -1,4 +1,5 @@
 // ci: web-runner order=270 runner=bun
+// ci: inline (ci.yml)
 // History's static census (web/history/census.mjs) and its control: the tree as it is passes, every site classified;
 // a fixture with one new readwrite transaction on "entries", outside the map, fails it, named.
 //   bun web/history/test-history-census.mjs
@@ -36,7 +37,7 @@ const directDeletes = (files) => {
   const out = [];
   for (const p of files) {
     const rel = p.startsWith(web) ? p.slice(web.length + 1) : p, lines = readFileSync(p, "utf8").split("\n");
-    if (/(^|\/)test-|-cases\.js$|\.page\.js$/.test(rel)) continue;
+    if (/(^|\/)test-|-cases\.js$|\.page\.js$|^workspace\/cloud-rows\.mjs$/.test(rel)) continue; // (cloud-rows.mjs: rows of test-cloud-two-tabs)
     lines.forEach((l, i) => { if ((DIRECT.test(l) || /\bst\.delete\(/.test(l) && /boards|notebooks/.test(lines.slice(Math.max(0, i - 3), i + 1).join("\n"))) && !helperOk(rel, l)) out.push(`${rel}:${i + 1}: ${l.trim().slice(0, 120)}`); });
   }
   return out;

@@ -36,18 +36,20 @@
 // Where the workspace can't be opened, boards are kept in localStorage as
 // before.  window.sagebrush.workspace is the workspace as an agent sees it
 // (§8.2), its changes credited to agent:page.
+import { notebookPage } from "../notebook-page";
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
-import { ITEM_MODES, anyCode, isBoard, type BoardDoc, type BoardMode } from "./doc";
+import { ITEM_MODES, anyCode, carryFields, cleanDoc, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
 import { FallbackKernel, fallbackMenus } from "../notebook/fallback-kernel.js";
 import { BoardCode, siteEngine } from "./code";
 import { createRunnerPill } from "../notebook/runner-pill.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
-import { OWN_ENGINE, chooseEngine, fileEngine, publicLatestEngine, EngineRecovery } from "./engine";
+import { OWN_ENGINE, chooseEngine, engineFromParent, fileEngine, publicLatestEngine, EngineRecovery } from "./engine";
 import { IdbOutputCache, MemoryOutputCache, carriedOutputs } from "./outcache";
 import { boardFromText, fromMermaid } from "./mermaid";
 import { localFollow } from "./local-follow";
 import { embedded, engineRef, exportHtml, fileOutputs } from "./export";
+import { Written } from "./written";
 import { explainRefusedPictures } from "./refused";
 import { Images, keepHere } from "./images";
 import { boardPictureFiles, copyBoardPictures, filePictureNames } from "../workspace/board-pictures";
@@ -56,7 +58,8 @@ import { BoardRecordStore, boardKind, journalId } from "./journal";
 import { canon, boardMerge3 } from "./merge";
 // (a TimeTravel version's merge (history.ts recordInto): the journal's ledger, no deadline, the same on every device)
 const pageMerge = (base: any[], head: any[], local: any[]) => boardMerge3(base, head, local, { work: 2_000_000 });
-import { mountBoard, type BoardHost, type BoardTimeTravel } from "./mount";
+import { takeIn } from "./take";
+import { mountBoard, type BoardHost, type BoardTimeTravel, type FromElsewhere } from "./mount";
 import { DOC_INDEX, prepareIndex, type DocEntry } from "../docsearch";
 import { keepOffline } from "../keep-offline";
 import { answerChannel, type AnswerChannel } from "./channel";
@@ -86,7 +89,7 @@ import { langOf } from "../code/langs";
 import { codeUrl } from "../code/url";
 import { openGallery } from "../examples/open";
 import { mountBrowser } from "../workspace/browser";
-import { mountAccount } from "../workspace/account";
+import { followFiles, mountAccount } from "../workspace/account";
 import { mountAgentPairing } from "../workspace/agent-ui";
 import { pairLink } from "../workspace/pair-link";
 import { handOver } from "../workspace/pair-handoff";
@@ -437,7 +440,7 @@ const keepsNothing = () => (ws ? ws.others : !APART && noVersions());
 // (nor as a version of a board of the files.  With no workspace, one that didn't open in time, as well: what is kept here
 // is brought into the files by the next page)
 const noVersions = () => (ws ? ws.others : filesLocked() || othersHere());
-const keepsNotWhy = () => (ws || !filesLocked() ? OTHERS_WHY : LOCKED_WHY);
+const keepsNotWhy = () => ws?.othersWhy ?? (ws || !filesLocked() ? OTHERS_WHY : LOCKED_WHY);
 setSaveGate(() => (noVersions() ? keepsNotWhy() : null));
 const local = /^local:[0-9a-f]{12}$/.test(source);
 // (whether a board's code runs in the runner here: an opaque-origin sandboxed frame, design/runner.md; ?runner=0 only
@@ -627,7 +630,7 @@ let editCh: EditChannel | null = null;
 // (pictures by reference, when the host grants them: edit-pictures.ts)
 let pics: PictureChannel | null = null;
 let editShowing: Promise<void> = Promise.resolve();
-const editSubs = new Set<(d: BoardDoc, notice?: string) => void | Promise<void>>();
+const editSubs = new Set<(d: BoardDoc, notice?: string, from?: FromElsewhere) => unknown>();
 type EditingState = { allowed: boolean; hidden?: boolean; why?: string };
 // (`sagebrush board open`'s page: why it has no Edit)
 const LOCAL_READ_ONLY = "Read only: this page follows the board's file and shows each version of it as it is saved. To change the board, change the file (in your editor, or have your agent rewrite it); to edit it in the browser instead, open the file at https://sagebrush.space/board/ (its menu's Open…).";
@@ -667,6 +670,31 @@ function showKept(copies: readonly Kept[]) {
     return row;
   }));
 }
+/** Whether changes that couldn't be saved are kept here (a copy of a board whose changes were all saved has none). */
+const unsavedKept = (ch: EditChannel) => ch.copies().some((c) => c.txs.length > 0);
+/** What is being written ended, and every edit answered by the host: false if one isn't in 4 s, editing has ended, or
+ *  changes that couldn't be saved are kept here to download. */
+async function settleEdits(ch: EditChannel): Promise<boolean> {
+  if (!mountedYet) return true;
+  await Promise.race([mounted.keepWriting().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  for (const until = Date.now() + 4000; !ch.isEnded && (ch.pending || mounted.unkept()); ) {
+    if (Date.now() > until) return false;
+    ch.flush();
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return !mounted.writing() && !mounted.unkept() && !(ch.isEnded && ch.pending) && !unsavedKept(ch);
+}
+let mountedYet = false;
+// (?pane=1 in a frame: a file open in a pane of a page that has its own head over it: no name of ours there, and a board
+// nobody named shown by its file's)
+const framedPane = fromParent && q.get("pane") === "1";
+let fileTitle = "";
+// (…and the same for a board of this browser's in the Agents page's pane, ?embed=1)
+const paneHere = q.get("embed") === "1" && window.parent !== window;
+if (paneHere && local && ws) fileTitle = splitExt(nameOf((await ws.pathOf("board", source.slice(6)).catch(() => undefined)) ?? ""))[0].slice(0, 200);
+// (…its code runs here, not where the file is: the files it writes are named, with Download)
+const written = framedPane ? new Written() : null;
+if (framedPane) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > [data-sbb="home"] { display: none !important; } [data-sbb="top"] > [data-sbb="title"] { margin-left: 2px !important; }' }));
 if (fromParent) {
   // (nothing it says is secret: to any parent; the nonce only once)
   const said = /^#sb-nonce=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(location.hash);
@@ -679,6 +707,7 @@ if (fromParent) {
     addEventListener("message", (e) => {
       const m = e.data;
       if (e.source !== parent || !m || m.sagebrush !== "board" || m.version !== 1 || typeof m.text !== "string") return;
+      if (framedPane && typeof m.name === "string") fileTitle = m.name.replace(/\.board\.json$|\.[^.]*$/i, "").slice(0, 200);
       let notice = "", doc: BoardDoc;
       try {
         doc = boardFromText(m.text, typeof m.name === "string" ? m.name : undefined, (md) => { notice = md; });
@@ -690,7 +719,11 @@ if (fromParent) {
       if (first) {
         // (its channel: the port given with it, to a frame given a nonce; name and revision echoed as posted)
         const port = e.ports?.[0], revision = m.revision === undefined || m.revision === null ? null : typeof m.revision === "string" && m.revision.length <= 200 ? m.revision : undefined;
-        if (port && given && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
+        if (port && given && typeof m.page === "string") {
+          let id = m.page;
+          host.page = { id, show: (page) => { if (id !== page) port.postMessage({ sagebrush: "page", version: 1, page: (id = page) }); } };
+        }
+        if (port && given && !m.pageOnly && revision !== undefined) answers = answerChannel(port, typeof m.name === "string" ? m.name : null, revision);
         host.answers = answers;
         // (editing granted: a revision, a port given with a nonce, and a board an editable one's size)
         if (port && given && m.edit === true && typeof revision === "string" && utf8Length(m.text) <= EDIT_BOUNDS.boardBytes) {
@@ -698,10 +731,17 @@ if (fromParent) {
             // (pictures by reference: the board names them only, and their bytes come apart: the host's own
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
+            // (whether something is being written, not an edit yet, or kept here to download: the host asks before its page is left)
+            let writing = false, keeps = false, changed = false;
+            const sayWriting = () => {
+              const on = mountedYet ? mounted.writing() : false, kept = !!editCh && unsavedKept(editCh);
+              const dirty = on && mounted.noteChanged();
+              if (on !== writing || kept !== keeps || dirty !== changed) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept), changed: (changed = dirty) });
+            };
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)
-              show: (d, note) => {
-                const toEditor = () => Promise.all([...editSubs].map((f) => f(d, note)));
+              show: (d, note, from) => {
+                const toEditor = () => Promise.all([...editSubs].map((f) => f(d, note, from)));
                 if (!p) return toEditor();
                 // (the pictures the host has: its own board's, never the unsaved ones over it: CORR-PICREF-1)
                 for (const n of editCh?.hostPictures() ?? []) p.hostHas.add(n);
@@ -709,10 +749,24 @@ if (fromParent) {
                 return (editShowing = editShowing.then(() => p.fetch(names)).then(toEditor).then(() => {}, (e) => console.warn("board: pictures not fetched:", e)));
               },
               allowed: (on, why) => setEditing({ allowed: on, ...(why ? { why } : {}) }),
-              kept: (c) => showKept(c),
+              kept: (c) => { showKept(c); sayWriting(); },
               say: (md) => setEditing({ ...editingNow, why: md }),
             }, undefined, { pictures: p ? byReference(p) : inlinePictures({ sizeOf: (n) => host.images.sizeOf(n), dataUrl: (n) => host.images.dataUrl(n) }) }));
-            port.addEventListener("message", (ev) => { if (!p?.receive(ev.data)) ch.receive(ev.data); });
+            // (in the site's own pane, that page gives the engine's parts, from the browser's cache)
+            const parts = new Map<string, (b: ArrayBuffer | null) => void>();
+            if (framedPane) engineFromParent((engine, name) => new Promise((done) => {
+              const id = crypto.randomUUID?.() ?? `${Math.random()}${Date.now()}`, t = setTimeout(() => parts.get(id)?.(null), 60_000);
+              parts.set(id, (b) => { clearTimeout(t); parts.delete(id); done(b); });
+              port.postMessage({ sagebrush: "engineGet", version: 1, id, engine, name });
+            }));
+            port.addEventListener("message", (ev) => {
+              if (ev.data?.sagebrush === "enginePart" && ev.data.version === 1) return parts.get(ev.data.id)?.(ev.data.bytes instanceof ArrayBuffer ? ev.data.bytes : null);
+              if (p?.receive(ev.data)) return;
+              // (the host about to close the frame: what is being written kept, and all of it sent, before it answers)
+              if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then((ok) => { sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
+              ch.receive(ev.data);
+            });
+            setInterval(sayWriting, 300);
             port.start();
             (window as any).sagebrushEdit = ch;
             (window as any).sagebrushImages = host.images;
@@ -752,7 +806,9 @@ if (fromParent) {
 // HARD-7F9-1), and is tried again with it.
 const SESSION = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
 let wsSeq = 0, wsRev = 0; // (the workspace record's revision this page last loaded or wrote)
-let wsWriting: Promise<void> = Promise.resolve(), wsRefused: Error | null = null;
+let wsAt: BoardDoc | null = null; // (and that revision's document: what a change made elsewhere is merged from; null: not known)
+let wsTaken = -1; // (saves of the views up to this one are in what the page shows since: adoptWrite)
+let wsWriting: Promise<void> = Promise.resolve(), wsRefused: (Error & { /** of an edit that was never on its way to being written */ edit?: true }) | null = null;
 // (this board can't be written in this tab, as found when it was loaded: its content isn't in this browser yet (a
 // board listed from another device), or its journal couldn't be opened.  Edit isn't offered, so nothing is typed that
 // couldn't be kept, and the page says so, with the way back to the files.  Never, by itself, a reason to keep the
@@ -849,22 +905,23 @@ function boardRenameSoon(id: string, title: unknown) {
 }
 function wsSave(id: string, d: BoardDoc, bridge?: string) {
   // (a board that can't be written here: this edit isn't kept, said, and so leaving is held back from now on)
-  if (wsBlocked) { wsRefused = wsBlocked; throw wsBlocked; }
-  const w = ws!, refused = wsRefused;
+  const w = ws!, refused = wsRefused, no = (e: Error) => (wsRefused = Object.assign(e, { edit: true as const }));
+  // (this save went well: what was refused before it is in it; an edit refused since isn't)
+  const went = () => { if (!wsRefused?.edit || wsRefused === refused) wsRefused = null; };
+  if (wsBlocked) throw no(wsBlocked);
   // (the workspace quarantined, being reset, or reset or upgraded elsewhere: nothing kept, not even the pending
   // copy in localStorage, and said: the correctness review's CORR-2A4-2 on 0eefec71)
   // (another account in since this page was opened: the pending copy too would be the files' own account's at the next load.
   // One kept before that is, and stays)
   if (w.quarantined || w.closed || w.others) {
-    wsRefused = new Error(w.others ? OTHERS_WHY : w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled");
-    throw wsRefused;
+    throw no(new Error(w.othersWhy ?? (w.closed ? "the workspace was reset or upgraded in another tab: reload this page" : "this browser's copy of your workspace was lost, is missing changes, or is being reset: nothing can be changed until that is settled")));
   }
   // (the board journal: a tab that isn't this board's writer (another has it open) keeps nothing,
   // and says so at its first edit)
   if (journalOn && jstore && !jstore.writer && jstore.viewOnly) {
-    wsRefused = new Error(`${jstore.viewOnly}: this tab can't save it`);
-    throw wsRefused;
+    throw no(new Error(`${jstore.viewOnly}: this tab can't save it`));
   }
+  if (wsAt) d = carryFields(wsAt, d);
   let journaled = true;
   const text = journalOn ? "" : JSON.stringify(d), header = bridge ?? `${SESSION}:${++wsSeq}:${wsRev}`, epoch = wsEpoch;
   if (bridge) wsBridge = { header: bridge, epoch };
@@ -879,8 +936,10 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
   logSave("save", d, epoch, wsRev);
   wsWriting = wsWriting.then(async () => {
     if (wsLatest.get(epoch) !== d) return logSave("passed over", d, epoch);
+    // (what it holds is on the board shown since, whose own save comes after this one)
+    if (epoch <= wsTaken) { wsLatest.delete(epoch); dropPending(id, header + "\n"); return logSave("taken in", d, epoch); }
     try {
-      if (epoch !== wsEpoch) {
+      if (epoch !== wsEpoch || wsCopy?.epoch === epoch) {
         // (made on the view before a conflict: into that conflict's copy,
         // never over the board; the copy is a board like any other: written
         // only over its own revision, else a new copy, CORR-105-1)
@@ -908,12 +967,13 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       if (!path) {
         path = await adoptBoard(w, id, d);
         wsRev = 1;
+        wsAt = d;
         // (the board journal: its row made first, then its store opened, whose load stamps it with `d`, its one
         // version: that is this save)
         if (journalOn) {
           wsRev = (await openJournal(id)).recovered.doc.rev;
           logSave("adopted", d, epoch, wsRev);
-          wsRefused = null;
+          went();
           if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
           return;
         }
@@ -941,11 +1001,12 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
         if (typeof out === "string") throw new Error(out);
         if (out.conflict) throw Object.assign(new Error("this board was changed elsewhere"), { code: "conflict" });
         wsRev = out.rev;
+        wsAt = d;
         logSave(out.late ? "written, entry late" : "written", d, epoch, wsRev);
         if (out.late) console.warn("workspace: a board's entry not updated after its save:", out.late);
         // (kept, without each version: said, as the notebook page says it)
         if (typeof out.saved === "string") showBusyNotice(out.saved);
-        wsRefused = null;
+        went();
         // (the pending copy being brought in, now in a kept save of its view: dropped, only if still its own)
         if (wsBridge && wsBridge.epoch === epoch) { dropPending(id, wsBridge.header + "\n"); wsBridge = null; }
         if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
@@ -957,8 +1018,9 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       // written over, CORR-AA2-1)
       // (always with a base: a page that knows no revision writes nothing over anything, it conflicts)
       wsRev = (await w.write(path, d, { tag: header, base: wsRev })).rev;
+      wsAt = d;
       logSave("written", d, epoch, wsRev);
-      wsRefused = null;
+      went();
       if (wsLatest.get(epoch) === d) {
         wsLatest.delete(epoch);
         dropPending(id, header + "\n");
@@ -966,19 +1028,31 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
     } catch (e: any) {
       if (e?.code === "conflict") {
         logSave("conflict", d, epoch, wsRev);
-        await wsConflict(w, id, d, header, epoch);
+        // (merged into what is shown, the save under way with it; else both kept)
+        if (await adoptWrite(w, id)) { if (wsLatest.get(epoch) === d) wsLatest.delete(epoch); went(); dropPending(id, header + "\n"); }
+        else await wsConflict(w, id, d, header, epoch);
       }
-      else wsRefused = e instanceof Error ? e : new Error(String(e));
+      else throw e;
     }
+  }).catch((e) => {
+    // A conflict read can fail too. Keep the pending edit and let the next save try again.
+    wsRefused = e instanceof Error ? e : new Error(String(e));
   });
   // (the board journal: the refusal's own words, "Not kept in this browser: …")
   if (refused && !journaled) throw journalOn ? refused : new Error(STORAGE_REFUSED);
+}
+/** Recovery can return an in-memory proof (at/from, proof) alongside the
+ * document. Compare the stored fields so those additions aren't mistaken
+ * for unknown board fields, while preserving any that really are on disk. */
+async function journalRevision(w: Workspace, id: string) {
+  const rec = await jstore.load();
+  return rec?.proof ? w.journalRecord(id) : rec;
 }
 /** The board changed elsewhere (an agent, another tab) since this page last
  * read or wrote it: both kept.  This page's version becomes a board of its
  * own; only once that is written is its pending copy dropped; then the
  * board shows the other version, saying so (CORR-AA2-1). */
-const wsSubs = new Set<(d: BoardDoc, notice?: string, from?: { held?: true; fenced?: true }) => unknown>();
+const wsSubs = new Set<(d: BoardDoc, notice?: string, from?: FromElsewhere) => unknown>();
 async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string, epoch: number) {
   try {
     const title = safeTitle(d.title) + " (your changes, made while it changed elsewhere)";
@@ -988,31 +1062,39 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
     if (journalOn && jstore) {
       // (the board journal: the version from elsewhere read by the store's load again, whose recovery stamps it and
       // keeps it as a version when the history's head isn't it, the load's rule)
-      const rec = await jstore.load();
+      const rec = await journalRevision(w, id);
       cur = rec ? { content: stripBoard(rec), rev: rec.rev } : null;
     } else {
       const path = await w.pathOf("board", id);
       cur = path ? await w.read(path) : null;
     }
     if (!cur || !isBoard(cur.content)) return;
+    if (formatError(cur.content)) {
+      // This view keeps writing its own copy. Never advance the revision of the unreadable original.
+      if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
+      showBusyNotice(`This page can't read all of the other version. Your changes are kept separately in "${title}".`);
+      return;
+    }
     // (a new view from here, as the board is about to show the other
     // version: saves made on the old one, typed while this was handled,
     // carry the old epoch and go to the copy; only then the new base)
     if (epoch === wsEpoch) wsEpoch++;
     wsRev = cur.rev;
+    wsAt = cur.content as BoardDoc;
     if (wsLatest.get(epoch) === d) wsLatest.delete(epoch);
     const notice = `**This board was changed elsewhere while you edited it.** Its version is shown; yours is kept as a board of its own, "${title}".`;
     // (the other version's new and changed code waits for the person's Run, as any write made elsewhere)
-    for (const f of wsSubs) await f(cur.content as BoardDoc, notice, { held: true });
+    for (const f of wsSubs) await f(cur.content as BoardDoc, notice, { held: true, instead: true });
   } catch (e: any) {
     wsRefused = e instanceof Error ? e : new Error(String(e));
   }
 }
-/** This board written elsewhere (an agent paired with the notebook page, another tab of this browser): shown here at
- * once, as a reload would show it; its new and changed code waits for the person's Run, whoever wrote it (write
- * access isn't leave to run code, and a write doesn't say who made it). Read after this page's
- * own save in flight (the same queue), so this page's own write is known by its revision and passed over; while a
- * save of this page's waits, nothing: that save meets the write as a conflict, and both are kept (wsConflict). */
+/** This board written elsewhere (an agent, another tab of this browser): put into what is shown here at once, item by
+ * item (take.ts), whatever the person did or does here meanwhile; the page's own is then saved over it. Its new and
+ * changed code waits for the person's Run, whoever wrote it (write access isn't leave to run code, and a write doesn't
+ * say who made it). Read after this page's own save in flight (the same queue), so this page's own write is known by its
+ * revision and passed over. What can't be merged: nothing is shown, and the page's next save meets the write as a
+ * conflict, and both are kept (wsConflict); with nothing of the page's own, it is shown as it is. */
 let wsFollowing = false;
 function followWrites(w: Workspace, id: string) {
   if (wsFollowing) return;
@@ -1027,25 +1109,49 @@ function followWrites(w: Workspace, id: string) {
     }, 100);
   });
 }
-async function adoptWrite(w: Workspace, id: string) {
-  if (wsLatest.size || wsCopy) return;
+/** Whether what was written elsewhere is in what this page shows now. */
+async function adoptWrite(w: Workspace, id: string): Promise<boolean> {
+  if (wsCopy?.epoch === wsEpoch) return false;
   let cur: { content: unknown; rev: number } | null;
   if (journalOn && jstore) {
-    const rec = await jstore.load();
+    // This tab hears its own writes too. Leave its journal open on the revision it already has.
+    // Loading it again starts recovery and takes the history away from a save in progress.
+    if ((await w.boardProvenance(id))?.rev === wsRev) return false;
+    const rec = await journalRevision(w, id);
     cur = rec ? { content: stripBoard(rec), rev: rec.rev } : null;
   } else {
     const path = await w.pathOf("board", id);
     cur = path ? await w.read(path) : null;
   }
-  if (!cur || cur.rev === wsRev || !isBoard(cur.content) || wsLatest.size) return;
-  // (shown first, fenced: an edit made here meanwhile (while its pictures were read) wins, and this page then keeps the
-  // revision it had, so that edit's save meets the write as a conflict and both are kept (wsConflict); only a version
-  // shown, with no save of this page's waiting, becomes the one this page writes over)
-  let shown = true;
-  for (const f of wsSubs) if ((await f(cur.content as BoardDoc, undefined, { held: true, fenced: true })) === false) shown = false;
-  if (!shown || wsLatest.size || wsCopy) return;
-  wsEpoch++;
-  wsRev = cur.rev;
+  if (!cur || cur.rev === wsRev || !isBoard(cur.content)) return false;
+  if (formatError(cur.content)) return false;
+  const theirs = cleanDoc(cur.content as BoardDoc), was = wsAt && cleanDoc(wsAt), rev = cur.rev;
+  // The editor sees embedded pictures by their content names. Compare like with like, including on first load.
+  if (was) await host.images.absorb(was);
+  let taken = false;
+  const from: FromElsewhere = {
+    asRead: cur.content as BoardDoc,
+    held: true,
+    with: (mine) => {
+      // (what this page last had to save isn't in the board shown, as when it is brought in while the board is loaded:
+      // both kept, wsConflict)
+      const last = wsLatest.get(wsEpoch);
+      if (last && last !== mine && canon(cleanDoc(last)) !== canon(mine)) return null;
+      if (was) { const m = takeIn(was, mine, theirs); if (m) return { doc: m.doc, own: !m.same, base: was, ...(m.same ? {} : { theirs }) }; }
+      // (not to be merged: only over a board with nothing of its own)
+      return wsLatest.size ? null : { doc: theirs, own: false };
+    },
+    // (from here on this page writes over that revision; what it had to save is in the board shown)
+    shown: () => {
+      if (taken) return;
+      taken = true;
+      wsTaken = wsEpoch++;
+      wsRev = rev;
+      wsAt = cur.content as BoardDoc;
+    },
+  };
+  for (const f of wsSubs) await f(theirs, undefined, from);
+  return taken;
 }
 /** The pending copy of `id` dropped, only if it still starts with `prefix` (its own). */
 function dropPending(id: string, prefix: string) {
@@ -1100,12 +1206,13 @@ async function journalLoad(id: string, path: string, pend: ReturnType<typeof rea
     blockBoard(err, why, "This board can't be changed in this browser now.");
     const rec = await ws!.read(path).catch(() => null);
     wsEpoch++;
-    if (rec) wsRev = rec.rev;
+    if (rec) { wsRev = rec.rev; wsAt = rec.content as BoardDoc; }
     return rec && isBoard(rec.content) ? { doc: rec.content as BoardDoc, original: null, notice: say(why) } : { doc: blankBoard("python"), original: null, notice: say(why) };
   }
   const settled = js.recovered.doc;
   wsEpoch++;
   wsRev = settled.rev;
+  wsAt = stripBoard(settled) as BoardDoc;
   if (pend && pend !== "unread") {
     if (typeof settled.hash === "string" && (await js.hashOf(pend.doc)) === settled.hash) dropPending(id, pend.header + "\n");
     else {
@@ -1175,7 +1282,7 @@ function openEntry(e: Entry, how: "here" | "tab") {
   // (a file: in the LaTeX editor or the code page, as the file panel opens one (openFile below); a gallery's LaTeX copy
   //  is one, #18167. Neither: nothing to open it in here)
   if (e.kind === "file") return void (openTex(e, how === "tab") || openCode(e, how === "tab"));
-  const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
+  const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : notebookPage(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)
   if (how === "tab" && desktopApp) return void TAURI!.core.invoke("window_open", { at: "/?wsopen=" + encodeURIComponent(e.path), doc: e.path }).catch((err: any) => alert(`${e.path} didn't open in a new window: ${err?.message ?? err}`));
@@ -1344,6 +1451,7 @@ let storageHere: (() => void) | null = null;
 const fallbackPage = file ? "" : new URL("../fallback/", import.meta.url).href;
 let fallbackAvailable: Promise<boolean> | undefined;
 const host: BoardHost = {
+  ...(framedPane || paneHere ? { titleOf: (d: BoardDoc) => (!d.title || /^untitled( board)?$/i.test(d.title) ? fileTitle || undefined : undefined) } : {}),
   fallbacks: !NO_SYNC && !file && !TAURI && window === top && window.isSecureContext ? {
     enabled: fallbackMenus(),
     available: () => fallbackAvailable ??= fetch(fallbackPage, { redirect: "error", signal: AbortSignal.timeout(15000) })
@@ -1397,11 +1505,26 @@ const host: BoardHost = {
         // (made just now from a file: what its conversion said, and what its upload said)
         const conv = [takeNotice(), takeConverted(id)].filter(Boolean).join("\n\n");
         if (conv) notice = conv + (notice ? "\n\n" + notice : "");
-        const path = await ws.pathOf("board", id);
+        let path = await ws.pathOf("board", id);
         // (listed from another device, its content not here: boards' contents don't sync (board/journal.ts sync.on false),
         // so it won't arrive, and the page says so, not that it's on its way (William's M9 (g)); nothing to show or
         // write; said, with the way back to the files, Edit not offered; nothing here holds the page (DEV sync bug #4))
-        const entry = path ? await ws.stat(path).catch(() => undefined) : undefined;
+        let entry = path ? await ws.stat(path).catch(() => undefined) : undefined;
+        // (in Cloud, listed here without its contents: fetched; else said, with the way back to the files)
+        if (path && entry?.remote && entry.cloud) {
+          const listed = entry;
+          // (by its identity from here on: it may have been renamed meanwhile, and another made at its old name)
+          try {
+            await ws.fetched(entry);
+            path = await ws.pathOf("board", id);
+            entry = path ? await ws.stat(path) : undefined;
+            if (!path) throw new Error("it was deleted meanwhile");
+          } catch (e) {
+            const why = e instanceof Error ? e : new Error(String(e));
+            blockBoard(why, `**This board couldn't be opened:** ${why.message}. Reload the page to try again.`, "This board couldn't be opened.");
+            return { doc: { ...blankBoard((listed as { mode?: string }).mode ?? "python"), title: splitExt(nameOf(listed.path))[0] }, original: null, notice: `**This board couldn't be opened:** ${why.message}. Reload the page to try again.` };
+          }
+        }
         if (path && entry?.remote) {
           const why = "**This board was made on another device.** Boards don't sync yet, so its content isn't in this browser and it can't be opened here. Open it on the device that made it.";
           blockBoard(new Error(`${path}'s content isn't in this browser: boards don't sync yet`), why, "This board was made on another device. Boards don't sync yet.");
@@ -1421,6 +1544,7 @@ const host: BoardHost = {
                 // (the record is the one the copy was made on, or an earlier save of the session that left it: the copy is newer)
                 wsEpoch++;
                 wsRev = rec.rev;
+                wsAt = rec.content as BoardDoc;
                 wsSave(id, pend.doc);
                 return { doc: pend.doc, original: null };
               }
@@ -1438,6 +1562,7 @@ const host: BoardHost = {
             }
             wsEpoch++;
             wsRev = rec.rev;
+            wsAt = rec.content as BoardDoc;
             return { doc: rec.content, original: null, ...(notice ? { notice } : {}) };
           }
         }
@@ -1447,6 +1572,7 @@ const host: BoardHost = {
             await adoptBoard(ws, id, pend.doc);
             wsEpoch++;
             wsRev = 1;
+            wsAt = pend.doc;
             // (the board journal: the row made, then its store's load stamps it; the copy dropped only after)
             if (journalOn) wsRev = (await openJournal(id)).recovered.doc.rev;
             dropPending(id, pend.header + "\n");
@@ -1510,13 +1636,13 @@ const host: BoardHost = {
     },
     // (a board of the workspace: its version from elsewhere, when this page's write met it: CORR-AA2-1)
     ...(local && ws ? {
-      subscribe(f: (d: BoardDoc, notice?: string, from?: { held?: true; fenced?: true }) => unknown) { wsSubs.add(f); return () => { wsSubs.delete(f); }; },
+      subscribe(f: (d: BoardDoc, notice?: string, from?: FromElsewhere) => unknown) { wsSubs.add(f); return () => { wsSubs.delete(f); }; },
       // (Edit not offered while the board can't be written here: blockBoard)
       editing(f: (s: { allowed: boolean; why?: string }) => void) { blockedSubs.add(f); f(wsBlocked ? { allowed: false, why: wsBlockedWhy } : { allowed: true }); return () => { blockedSubs.delete(f); }; },
     } : {}),
     // (a frame: the host's changes, and whether Edit is offered at all)
     ...(fromParent ? {
-      subscribe(f: (d: BoardDoc, notice?: string) => void | Promise<void>) { editSubs.add(f); return () => { editSubs.delete(f); }; },
+      subscribe(f: (d: BoardDoc, notice?: string, from?: FromElsewhere) => unknown) { editSubs.add(f); return () => { editSubs.delete(f); }; },
       editing(f: (s: EditingState) => void) { editingSubs.add(f); f(editingNow); return () => { editingSubs.delete(f); }; },
     } : {}),
     // (a board on this computer: each new version of the file shown in place, one read at a time, the latest
@@ -1602,7 +1728,7 @@ const host: BoardHost = {
   code: !file ? () => new BoardCode({ ...siteEngine(new URL("../", import.meta.url), runnerHere), makeFallback: host.fallbacks?.make }, { gate: holdsStorage ? { mayRun } : undefined, observeRunner: (kernel, mod) => runnerPill.watch(kernel, (w: any) => { const x = w?.raw ?? w; return x instanceof mod.RunnerWorker && !x.inner; }) })
     // (a frame's, always the engine it was built with: a posted board can't ask for another, DOC-A75-3)
     // (one for each language the board's items are in: Sage's with its library, item 16)
-    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable }))) : undefined,
+    : ref ? (d, mode) => new BoardCode(engineRecovery.track(mode, (unavailable) => fileEngine(() => (publicEngine ? publicLatestEngine() : chooseEngine(ref, fromParent ? "pinned" : d.engine)).then((e) => ((chosen = e.id), e)), { sage: mode === "sage", math: document.getElementById("sb-math")?.textContent, unavailable })), written ? { runner: true, onMessage: (m) => void written.heard(m) } : undefined) : undefined,
   engineRecovery: file && ref && !fromParent ? () => !publicEngine ? engineRecovery.action(() => { publicEngine = true; }) : null : undefined,
   // KaTeX, the notebook's (its stylesheet and fonts beside it); an exported
   // file carries the module as text: imported from a Blob
@@ -1670,6 +1796,7 @@ const host: BoardHost = {
   titleEdited: (t) => { if (local && ws) boardRenameSoon(source.slice(6), t); },
   // (an exported file is itself the saved board: Ctrl/Cmd+S is the browser's, CORR-2C4-1)
   saveKey: !file,
+  savedElsewhere: () => !!editCh,
   // (the engine's parts, compressed, with the Sage library: every language
   // runs, after the board's is changed too)
   exportPython: () => (OWN_ENGINE ? "8 MB" : null),
@@ -1712,7 +1839,7 @@ const host: BoardHost = {
     } : undefined,
   } : undefined,
   // (an exported file's or a frame's empty board opens as any other)
-  editBlank: !file,
+  editBlank: !file || framedPane,
   // the function search beside a code item being written: the notebook's
   // indexes, at the site's root, each fetched once (a failure: tried again
   // at the next search); not in an exported file, which has no site
@@ -1732,13 +1859,24 @@ if (openAsFailed && host.store) {
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
+mountedYet = true;
 // (for the page whose pane this is in, of this very origin: Activity)
 if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
+// (in a page's pane: that the board is drawn, for it to take its "Opening…" away)
+if (window.parent !== window && (framedPane || q.get("embed") === "1")) void mounted.opened.catch(() => {}).then(() => requestAnimationFrame(() => parent.postMessage({ sagebrush: "shown", version: 1 }, "*")));
 // (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's
 //  editor, and hears whether everything here is kept, {t: "may-close", id, ok}; only from the frame's own parent, of this
 //  very origin. Marked in one step with the board: from here there may be something to keep)
 if (q.get("embed") === "1" && window.parent !== window) {
   document.documentElement.dataset.asks = "may-close";
+  // (the pane has the site's name, the account and the file's name: here only a title of the board's own)
+  const at = (k: string) => document.querySelector<HTMLElement>(`#board [data-sbb="${k}"]`), title = at("title");
+  for (const k of ["home", "acct"]) at(k)?.style.setProperty("display", "none");
+  if (title) {
+    const own = () => title.style.setProperty("visibility", title.querySelector("input") || !/^(Untitled( board)?)?$/.test(title.textContent!.trim()) ? "visible" : "hidden");
+    new MutationObserver(own).observe(title, { childList: true, characterData: true, subtree: true });
+    own();
+  }
   addEventListener("message", (e) => {
     if (e.source !== parent || e.origin !== location.origin || e.data?.t !== "may-close") return;
     const id = e.data.id;
@@ -1746,10 +1884,15 @@ if (q.get("embed") === "1" && window.parent !== window) {
   });
 }
 // the account, right of Share (../workspace/account.ts): Sign in, or your initial and its menu; the site's board page
-// only, not a board saved as a file; hidden for any other answer
+// only, not a board saved as a file, nor in the Agents page's pane, which has its own; hidden for any other answer
 {
   const slot = document.querySelector<HTMLElement>('#board [data-sbb="acct"]');
-  if (slot && !file) mountAccount(slot, { storage: () => storageHere?.() });
+  if (slot && !file && !paneHere) mountAccount(slot, { storage: () => storageHere?.() });
+}
+// (its account no longer signed in here: this board's last changes kept first, or asked about)
+if (ws) {
+  let kept: string | null = null;
+  followFiles({ others: () => ws!.others, flush: async () => { kept = ""; kept = await unsettled(); }, unsaved: () => (kept === null ? 0 : 1), close: (why) => ws!.letGo(why) });
 }
 // (N-2's offer focused once the caption shows it)
 if (offerNotebook) {
@@ -1881,6 +2024,7 @@ export { cachedStore, IdbDocCache, merge3, docHash } from "./cached";
 // (?embed=1 in a frame of this site's own: the Agents page's pane beside a chat, which has its own file browser: no
 //  sidebar and no Files button here, as the LaTeX editor's embed (William, Dec 15: the board "appears all wrong" there))
 const inPane = q.get("embed") === "1" && window.parent !== window;
+if (inPane) document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-sbb="top"] > [data-sbb="home"] { display: none !important; }' }));
 // The file browser (design §4): a sidebar on the left, over the board's
 // left edge (which moves aside), shown and hidden by Files in the window's top-left corner (workspace/files-toggle.ts),
 // remembered with the notebook page's; on every board the workspace is open for, this browser's or not

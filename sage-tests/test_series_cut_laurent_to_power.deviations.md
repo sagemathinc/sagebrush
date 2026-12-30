@@ -1,0 +1,2 @@
+# test_series_cut_laurent_to_power: recorded deviations from Sage 10.10
+Lines 135, 151, 167 and 183, `Zq P 1/(1+x) z/h`, `Zq L …`, `Qq P …` and `Qq L …`, are Sagebrush's output. Sage prints `0` for the third entry, the coefficient of z^3 of `z/(1/(1 + x))`; Sagebrush prints `O(3^4)`. The coefficient cancels, so only its first four digits are known to be 0. The same rule for other calls: design/sage-deviations/series-cancelled-coefficients.md.

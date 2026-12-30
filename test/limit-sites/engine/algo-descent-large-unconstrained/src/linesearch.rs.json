@@ -1,0 +1,42 @@
+{
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs ::  :: pub max_evaluations: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: line_search :: if max_evaluations == 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: line_search :: let rules = Rules { c1, c2, noise, max_evaluations }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: line_search :: max_evaluations: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: line_search :: return Err(Error::BadOption(\"max_evaluations\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: search :: let cap = c.a + 0.66 * (u.a - c.a); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: search :: next = if c.a > l.a { next.min(cap) } else { next.max(cap) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/src/linesearch.rs :: search :: while evals < rules.max_evaluations { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

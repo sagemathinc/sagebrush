@@ -11,6 +11,7 @@ import { hostAgents, dictation, draftOf, editor, linuxFor, linuxOf, pageAgent, s
 import { clearContext } from "./chat-polish";
 import { filesOnWay } from "./md-composer";
 import { fitComposer } from "./composer-size";
+import { sendWaits } from "./first-paint";
 import { uiNext } from "./ui-flag";
 
 // ---------------------------------------------------------------------------
@@ -32,6 +33,8 @@ export function submit(mode: UserEntry["mode"]) {
     void chooseLinuxAgent(true);
     return;
   }
+  // (as the page starts: which agent it has isn't known yet)
+  if (mode !== "note" && sendWaits(editor.value)) return;
   // (nobody answers here yet: the words stay in the box, and the ways to an agent are shown)
   if (mode !== "note" && editor.value.trim() && noAgent(current())) return showWays();
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)
@@ -39,13 +42,15 @@ export function submit(mode: UserEntry["mode"]) {
   dictation.finish();
   // (the composer is drawn anew as it's emptied: the caret stays in it, for the next message; by touch, only if it was)
   const at = document.activeElement, stay = !!at?.closest("#editor") || (!!at?.closest(".composer") && matchMedia("(pointer: fine)").matches);
-  if (!session.submit(editor.value, mode)) return;
-  for (const f of hooks.sent) f(current());
+  for (const f of hooks.sending) f(editor.value.trim());
+  if (!session.submit(editor.value, mode)) { for (const f of hooks.sending) f(null); return; }
+  let stays = false;
+  for (const f of hooks.sent) if (f(current()) === true) stays = true;
   editor.value = "";
   fitComposer();
   putDraft(draftOf || current().id, "", true);
   renderAll();
-  scrollToEnd(true);
+  if (!stays) scrollToEnd(true);
   if (stay) editor.focus();
 }
 

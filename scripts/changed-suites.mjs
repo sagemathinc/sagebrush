@@ -3,7 +3,7 @@
 // Under PR CI fast (.github/pr-ci-fast) an ordinary pull request ran none of the browser suites, not even one it wrote
 // or changed: the first run of a new suite was a train's, and a red one there sent every pull request of the train back.
 // So a fast pull request that changes a suite's file runs that file, in one job, whatever job the suite belongs to:
-// scripts/ci-paths.mjs turns the web-runner job on, and there `node scripts/web-tests.mjs run web-runner` runs the
+// scripts/ci-paths.mjs turns the web-runner job on, and there `node scripts/web-tests.mjs run web-runner --shard 1/1` runs the
 // changed suites instead of its own list (runChanged).  One setup, and only the suites changed; the same suites run in
 // their own jobs, with all the others, in the train.
 //
@@ -53,6 +53,7 @@ const GROUND = {
   "web-browser/terminal.4": { ...TERMINAL, after: [["node", "app/build-frontend.mjs"]] },
   "web-browser/latex": { build: { SAGEBRUSH_LATEX_PREVIEW: "test" } },
   "web-artifacts.1": { build: { SAGEBRUSH_AGENTS: "1" } },
+  "web-artifacts-files.1": { build: { SAGEBRUSH_AGENTS: "1" } },
   // (the CLI a host's notebooks run on, built again to hold the page, as in its own job)
   "web-artifacts-hosts.1": { build: { SAGEBRUSH_AGENTS: "1" }, after: [["node", "scripts/build-cli.mjs"]] },
   "web-sync.4": { before: SITE },
@@ -74,7 +75,7 @@ export const LEFT_OUT = {
   "sync-slowed": "the long tier's: the sync suites slowed down",
   // (its preparation is a program of the hosted service's own tree, which has another license: a file here may not name it,
   // scripts/check-no-server-imports.mjs)
-  "web-sync.10": HOSTED, "web-sync.11": HOSTED, "web-sync.12": HOSTED, "web-sync.13": HOSTED,
+  "web-sync.10": HOSTED, "web-sync.11": HOSTED, "web-sync.12": HOSTED, "web-sync.13": HOSTED, "web-sync.14": HOSTED,
   inline: "a workflow runs it by a step of its own, with what that step prepares (another browser, a server, a build)",
   "interrupt-matrix": "a job of its own, by the clock: nothing may run beside it",
 };

@@ -13,9 +13,9 @@ The page for people is https://sagebrush.space/agents/connect/: two choices, eac
 
 A host is a computer of yours where Claude Code or Codex works for you, with your own subscriptions, on that computer's files. You talk to it from the [Agents page](https://sagebrush.space/agents/), over an end-to-end encrypted channel. To add one, open the page's hosts dialog and run the command it shows, in a terminal on that computer; then open the pairing link the command prints.
 
-- **Where the dialog is:** in the new Agents page, **Add a host** on Home, or **+ Host** beside Files. In the classic one, **Hosts** at the top.
+- **Where the dialog is:** in the new Agents page, choose **Connect a computer** on Home or beside Files. In the classic one, **Hosts** at the top.
 - **If there is no such button:** the page doesn't offer hosts in this browser yet.
-- **If the dialog says "Hosts can't be added from this site yet":** this site doesn't offer the installer.
+- **If the dialog says "Computers can't be added from this site yet":** this site doesn't offer the installer.
 - **Notebooks:** one you open from a host's files runs in your browser, not on the host. Its file stays on the host.
 
 The older `sagebrush remote` is gone. Run from a current version, it prints one sentence that names hosts.
@@ -31,13 +31,13 @@ A small program on your computer runs Claude with your own Claude login. You cha
 On sagebrush.space:
 
 ```
-npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz
+npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz
 ```
 
 On dev.sagebrush.space, the testing site:
 
 ```
-npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz --origin https://dev.sagebrush.space
+npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz --origin https://dev.sagebrush.space
 ```
 
 The sha256 of that file is `b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da`.

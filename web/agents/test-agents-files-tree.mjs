@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=22 runner=bun chrome
+// ci: web-artifacts-files.1 order=22 runner=bun chrome
 // The Agents page's next UI (?ui=next), page landing N3: the Files tree (web/workspace/files-tree.ts) on This browser's
 // location (web/workspace/location-browser.ts, through place-io.ts). The New menu's nine items, each with what it makes;
 // New notebook typed in place, made as a notebook in this browser and opened beside the chat, its row marked as the file
@@ -103,6 +103,30 @@ try {
   ok("FT-place", await ev(`${placeRow()}.getAttribute('aria-expanded') === 'true' && /This browser/.test(${placeRow()}.textContent)`), "This browser is a place of the tree, open the first time it's seen");
   ok("FT-no-classic", await ev(`!document.querySelector('#side-files-body .sbfiles')`), "the next UI's Files is the tree, not the classic file browser");
 
+  // ---- a place's heading: its dot beside its name, its buttons on the same line, and nothing below moves as they show
+  {
+    const AT = () => `(() => { const r = ${placeRow()}, t = (q) => { const b = r.querySelector(q).getBoundingClientRect(); return { y: b.top + b.height / 2, w: b.width, right: b.right }; }, n = r.querySelector(".ft-name"); return { h: r.getBoundingClientRect().height, right: r.getBoundingClientRect().right, name: t(".ft-name"), dot: t(".ft-dot"), acts: t(".ft-acts"), said: r.querySelector(".ft-dot").getAttribute("aria-label"), cut: n.scrollWidth > n.clientWidth }; })()`, at = () => ev(AT());
+    const inLine = (a, h) => a.h === h && a.acts.w > 40 && Math.abs(a.dot.y - a.name.y) < 4 && Math.abs(a.acts.y - a.name.y) < 4 && a.acts.right <= a.right;
+    await ev(`(document.activeElement?.blur(), true)`);
+    const still = await at();
+    // (all of them, as for a pointer over it: a browser with no pointer shows one, till the row is chosen)
+    const shown = await ev(`(() => { ${placeRow()}.classList.add("sel"); return ${AT()}; })()`);
+    ok("FT-heading", still.acts.w < shown.acts.w && inLine(shown, still.h) && !shown.cut && shown.said === "on this device", "This browser's buttons show beside its name and its dot, its row as high as before", { still, shown });
+    // (chosen and named in one go with the look at it: the tree may be drawn again in between)
+    const long = await ev(`(() => { ${placeRow()}.classList.add("sel"); ${placeRow()}.querySelector(".ft-name").textContent = "Development workstation in the lab"; return ${AT()}; })()`);
+    ok("FT-heading-long", inLine(long, still.h) && long.cut, "a long name is cut short: neither its dot nor its buttons go to another line", long);
+    await ev(`(${placeRow()}.querySelector(".ft-name").textContent = "This browser", ${placeRow()}.classList.remove("sel"), true)`);
+  }
+  // (a model named by a long id, on a phone: its words break rather than run out of the chat)
+  {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+    const r = await ev(`(() => { const d = document.createElement("div"); d.className = "turn"; d.innerHTML = '<div class="who"><span class="avatar">*</span>Claude <span class="who-info">custom_instruction_model_v2_with_an_even_longer_name_than_that_which_no_phone_shows_on_one_line · thinking: low</span></div>'; document.getElementById("log").append(d); const b = d.querySelector(".who-info").getBoundingClientRect(); d.remove(); return { right: b.right, w: b.width }; })()`);
+    ok("FT-phone-model", r.w > 100 && r.right <= 390, "a model's long id breaks within the phone's width", r);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    // (beside a mouse and a touch screen both: by its rule, as a page can't be given both here)
+    ok("FT-touch-plus", await ev(`[...document.styleSheets].flatMap((s) => [...s.cssRules]).some((x) => x.conditionText === "(any-pointer: coarse)" && [...x.cssRules].some((y) => /tnew-host/.test(y.selectorText) && y.style.opacity === "1"))`), "a section's + always shows where there's a touch screen, also beside a mouse");
+  }
+
   // ---- the New menu: its nine items, each with the extension it makes
   await ev(`(${placeRow()}.querySelector('.ft-plus').click(), true)`);
   await until(`!!document.querySelector('.ft-menu')`, 5000);
@@ -123,6 +147,37 @@ try {
   ok("FT-new-opened", true, "…and opened beside the chat, in a tab");
   await until(`${row("/Primes.ipynb")}?.classList.contains('shown')`, 5000).catch(() => {});
   ok("FT-shown", await ev(`${row("/Primes.ipynb")}?.classList.contains('shown') === true`), "the file shown beside the chat is marked in the tree");
+
+  // A notebook with its interpreter started stays open through the rename, including the store's change of title.
+  const pane = `document.querySelector("#artifacts .pane-host:not([hidden])")`;
+  const saved = `${pane}?.querySelector(".hnb-saved")?.textContent`;
+  await until(`!!${pane}?.querySelector(".file-body:not(.nb-opening) .cell .ed textarea")`);
+  const kernel = `${pane}.querySelector(".hnb-kstate")`;
+  await click(kernel);
+  await click(`${pane}.querySelector(".hnb-kacts button")`);
+  await until(`${kernel}.dataset.state === "idle" && ${saved} === "Saved"`, 60000);
+  // Wait for the editor's subscription as well as the change to the file tab.
+  const title = async (name, act) => {
+    await ev(`(() => { window.__retitled = false; const ch = new BroadcastChannel("sagebrush-notebooks"); ch.onmessage = (e) => { if (e.data.doc?.name === ${JSON.stringify(name)}) { window.__retitled = true; ch.close(); } }; })()`);
+    await act();
+    await until(`window.__retitled && !!document.querySelector('#artifacts [data-tab="/${name}.ipynb"]')`);
+    return ev(saved);
+  };
+  const rename = async () => {
+    await click(`${row("/Primes.ipynb")}.querySelector(".ft-more")`);
+    await pick("Rename");
+    await typeName("Numbers");
+  };
+  const blank = await title("Numbers", rename);
+  await until(`!!document.querySelector("#toast:not([hidden]) .toast-act")`);
+  const back = await title("Primes", undo);
+  ok("FT-rename-blank", blank === "Saved" && back === "Saved", "Rename and Undo keep an untouched notebook Saved after starting its interpreter", { blank, back });
+  await ev(`(${pane}.querySelector(".cell .ed textarea").focus(), true)`);
+  await send("Input.insertText", { text: "print(41)" });
+  await click(`${pane}.querySelector(".cell .runb")`);
+  await until(`${pane}?.querySelector(".cell .out")?.innerText.trim() === "41" && ${saved} === "Saved"`, 60000);
+  await title("Numbers", rename);
+  ok("FT-rename-notebook", await ev(`${saved} === "Saved" && ${pane}.querySelector(".cell .out")?.innerText.trim() === "41"`), "Rename here: the open notebook still says Saved and keeps its output", await ev(saved));
 
   // ---- New folder
   await ev(`(${placeRow()}.click(), ${placeRow()}.click(), true)`);
@@ -147,12 +202,29 @@ try {
 
   // ---- Delete: to the Trash, with Undo
   await focusRow(row("/notes.md"));
+  const beside = await ev(`(() => { const l = [...${row("/notes.md")}.parentElement.querySelectorAll('.ft-row')], i = l.indexOf(${row("/notes.md")}), n = l[i].dataset.path, up = (r) => r.dataset.path?.split("/").length === n.split("/").length && !r.classList.contains("place") && r.dataset.place === l[i].dataset.place; return (l.slice(i + 1).find(up) ?? l[i - 1])?.dataset.path; })()`);
   await key("Delete", { vk: 46 });
   await until(`!${row("/notes.md")}`, 5000);
+  ok("FT-trash-focus", (await ev(`document.activeElement?.dataset?.path`)) === beside && !!beside, "Delete: the row beside it has the focus, not the top of the list", [await ev(`document.activeElement?.dataset?.path ?? document.activeElement?.className`), beside]);
   ok("FT-trash", /notes\.md moved to This browser's Trash/.test(await toastText()) && (await settled([null], "/notes.md")), "Delete: gone from its folder at once, to This browser's Trash, said with Undo", [await toastText(), await state("/notes.md")]);
+  // (Copy in the chat says so meanwhile: beside that message, whose Undo stays, also once the other has gone)
+  await ev(`(navigator.clipboard.writeText = () => Promise.resolve(), document.querySelector('#copychat').click(), true)`);
+  const both = await until(`/Copied the chat/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 3000).catch(() => false) && await toastText();
+  const goneAgain = await until(`!/Copied the chat/.test(document.querySelector('#toast').textContent)`, 5000).catch(() => false);
+  ok("FT-undo-stays", /Copied the chat/.test(both) && /notes\.md moved to This browser's Trash/.test(both) && goneAgain && /^notes\.md moved to This browser's Trash.*Undo/.test(await toastText()), "a chat copied just then: said too, and the Undo stays", [both, await toastText()]);
   await undo();
   await until(`!!${row("/notes.md")}`, 10000);
   ok("FT-trash-undo", await settled(["# Notes\n\nalpha\n"], "/notes.md"), "Undo: put back where it was, its text kept", await state("/notes.md"));
+  // (what is said of the files next is in that message's place: a delete that fails; below, a file put back from the Trash,
+  //  and an upload)
+  await ev(`(() => { const l = ${REG}, was = Object.getOwnPropertyDescriptor(l, "trash"); window.__trashBack = () => { delete l.trash; if (was) Object.defineProperty(l, "trash", was); }; l.trash = async () => { await new Promise((r) => setTimeout(r, 300)); throw new Error("Permission denied"); }; return true; })()`);
+  await focusRow(row("/notes.md"));
+  await key("Delete", { vk: 46 });
+  await until(`/Not deleted/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 8000).catch(() => {});
+  const failed = await toastText();
+  await ev(`(window.__trashBack(), true)`);
+  ok("FT-trash-failed", /^Not deleted: .*Permission denied/.test(failed) && !/moved to|Undo/.test(failed), "a delete that fails: that alone is said, with no Undo", failed);
+  await until(`!!${row("/notes.md")}`, 10000);
   // (the Trash's own list: a file deleted, listed there, put back from it)
   await make("/old.txt", "old");
   await until(`!!${row("/old.txt")}`, 10000);
@@ -165,6 +237,8 @@ try {
   const listed = await ev(`[...document.querySelectorAll('.ft-trash .ft-trash-name')].map((x) => x.textContent)`);
   ok("FT-trash-list", listed.includes("old.txt"), "the Trash row: what was deleted, listed", listed);
   await ev(`([...document.querySelectorAll('.ft-trash .ft-trash-item')].find((x) => x.querySelector('.ft-trash-name')?.textContent === 'old.txt').querySelector('button.primary').click(), true)`);
+  await until(`/old\\.txt/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '') && !/moved to/.test(document.querySelector('#toast').firstChild.textContent)`, 8000).catch(() => {});
+  ok("FT-trash-restored", /old\.txt/.test(await toastText()) && !/moved to|Undo/.test(await toastText()), "put back from the Trash just after it was deleted: that is said, and the Undo is gone", await toastText());
   await until(`!!${row("/old.txt")}`, 10000);
   ok("FT-trash-restore", await there("/old.txt"), "…and put back from there");
   await ev(`(document.querySelector('.ft-trash button:not(.primary)')?.click(), document.querySelector('.ft-trash')?.remove(), true)`);
@@ -345,6 +419,14 @@ try {
   await moveHere("/slow3", 1500);
   const t3 = await cancelled("slow3");
   ok("FT-cancel-small", /stays where it was$/.test(t3.replace(/\s*[×✕]?\s*$/, "")) && (await thereStill("/slow3")) === 2 && (await inTree("/slow3")).length === 0, "a small folder's move cancelled as its files are read: it stays where it was, nothing is left there", { t3, n: await thereStill("/slow3"), there: await inTree("/slow3") });
+  // (the place it was moved to doesn't answer as it stops: what's there is said to be there still, not to be others')
+  await onMachine("/slow4", 8);
+  await moveHere("/slow4", 1200);
+  await made("/slow4/f0.txt");
+  await ev(`(() => { const L = ${REG}; window.__versions = L.versions; L.versions = async () => { throw new Error("the place is away"); }; return true; })()`);
+  const t4 = await cancelled("slow4");
+  await ev(`(() => { ${REG}.versions = window.__versions; return true; })()`);
+  ok("FT-cancel-away", /what was copied of it is still in This browser, as slow4/.test(t4) && (await thereStill("/slow4")) === 8 && (await inTree("/slow4")).includes("/slow4/f0.txt"), "a move stopped while the place it goes to doesn't answer: nothing is gone, and what was copied is said to be there still", { t4, there: await inTree("/slow4") });
 
   const d1 = await drag(row("/drag.txt"), row("/docs"), false);
   await until(`${REG}.versions(['/docs/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);
@@ -449,6 +531,12 @@ try {
   await until(`${REG}.versions(['/uploaded.txt']).then((v) => !('missing' in v[0]))`, 10000);
   ok("FT-upload", (await text("/uploaded.txt")) === "from this computer" && /Uploaded 1 file/.test(await toastText()), "Upload…: the file written to the folder, said", await toastText());
 
+  await until(`!!${row("/many/f000.txt")}`, 5000);
+  await focusRow(row("/many/f000.txt"));
+  await key("Delete", { vk: 46 });
+  await until(`!!document.querySelector('#toast:not([hidden]) .toast-act')`, 8000);
+  // (the location chosen: + uploads into the folder of what is chosen, here /many otherwise)
+  await focusRow(placeRow());
   // (two uploads of one name at once: both kept, the second as a copy)
   await ev(`(() => {
     const i = document.querySelector('#side-files-body input[type=file]');
@@ -456,6 +544,9 @@ try {
     return true;
   })()`);
   ok("FT-upload-two", await settled(["first", "second"], "/work.txt", "/work (copy).txt"), "two uploads of work.txt at once: both there, the second as work (copy).txt", await state("/work.txt", "/work (copy).txt"));
+  await until(`/^Uploaded/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? '')`, 8000).catch(() => {});
+  const near = await ev(`(() => { const t = document.querySelector('#toast'); return { text: t.textContent, near: t.classList.contains('near'), close: !!t.querySelector('.toast-x'), undo: !!t.querySelector('.toast-act') }; })()`);
+  ok("FT-upload-near", /^Uploaded/.test(near.text) && near.near && near.close && !near.undo, "an upload's message soon after a delete's: beside the side panel, with its Close", near);
 
   ok("FT-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

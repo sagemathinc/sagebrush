@@ -41,7 +41,7 @@ test("&& and ||: an object array's property (a list of 2 values) is an error, no
       "s.f && true", "false || c{:}", "c1{:} || false"]),
     "if b.flag && ~c1{1}, disp('if ok'), end",
   ].join("\n") }, "main.m"));
-  const dot = "err A dot '.' indexing expression produced a comma-separated list with 2 values where only a single value is allowed.";
+  const dot = "err One value is needed here, but this field or property has 2, one for each element of the array; index the array first, as in s(1).name.";
   assert.deepEqual(out, [
     dot, dot, "ok 1", "ok 0", "ok 1", dot,
     "err A brace '{}' indexing expression produced a comma-separated list with 2 values where only a single value is allowed.",
@@ -68,6 +68,6 @@ test("&& and ||: an object array's method is called once with the array, not a l
   ].join("\n") }, "main.m"));
   assert.deepEqual(out, [
     "called with 2", "ok 1", "called with 2", "ok 1", "called with 2", "ok 1", "called with 1", "ok 0",
-    "err A dot '.' indexing expression produced a comma-separated list with 2 values where only a single value is allowed.",
+    "err One value is needed here, but this field or property has 2, one for each element of the array; index the array first, as in s(1).name.",
   ]);
 });

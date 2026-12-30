@@ -1,0 +1,17 @@
+{
+ "engine/algo-metrics-calibration/src/curve.rs ::  :: pub maximum_error: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/src/curve.rs :: calibration_curve :: let mut out = Curve { bins: with_room(m.min(n))?, expected_error: 0.0, maximum_error: 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/src/curve.rs :: calibration_curve :: out.maximum_error = out.maximum_error.max(off.over(size)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

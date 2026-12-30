@@ -5,6 +5,9 @@
 
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
+import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
+import { agentName } from "./programs.ts";
+
 export type Emit = (event: Record<string, unknown>) => void;
 
 /** A program's thoughts come whole, one event each, and the page joins those with nothing between them: a blank line goes
@@ -35,7 +38,7 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  never left recorded as on its way). `read`, of a steer: called once the agent is known to have it (the model has
  *  answered a request made with it in); until then the agent may be going on with what it was doing, and a turn ended
  *  before that never had it. */
-export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void): boolean; interrupt(): void; done: Promise<string> };
+export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean, ids?: string[]): boolean; interrupt(): void; done: Promise<string> };
 
 /** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
 export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
@@ -44,7 +47,13 @@ export const endOf = (p: { exitCode: number | null; signalCode?: string | null }
 
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */
-export type Account = { id: string; configDir?: string };
+export type Account = { id: string; configDir?: string; subscription?: { id: string; identity?: string }; limitedFrom?: string; /** …moved to from this one, signed out */ signedOutFrom?: string; /** …moved to from this one, not at its limit but nearly (0..1 of that window) */ nearlyFrom?: { id: string; of: "five" | "week" | "other"; used: number } };
+
+/** A turn that ended because its program isn't signed in on this host (or its sign-in is no longer good): the error's code,
+ *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way
+ *  that isn't here. */
+export const NOT_SIGNED_IN = "host_not_signed_in";
+export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account, kind: "signin" as EndKind });
 
 /** A tool call's body as the page shows it opened: its input, then its output, each capped. */
 export const TOOL_INPUT_CAP = 4096, TOOL_OUTPUT_CAP = 16384;
@@ -76,28 +85,48 @@ export function agentEnv(env: Record<string, string | undefined> = process.env):
  *  the conversation (false: none waits with that text), so whatever it answers after has it; `request`: a new request's
  *  answer began; `work`: the agent said or did something. */
 export function steerReads() {
-  type Steer = { read: () => void; text?: string };
+  type Steer = { read: () => void; text?: string; onConfirmation?: boolean };
+  const pending: Steer[] = [];
   let given: Steer[] = [], next: Steer[] = [], now: Steer[] = [];
-  // (said to be in the conversation before the program's answer that it took them was read here; worked: and answered)
-  let early: { text: string; worked: boolean }[] = [];
   return {
-    /** `sure`: it's in the request being made. */
-    add(read?: () => void, text?: string, sure = false) {
-      if (!read) return;
-      const e = early.find((x) => x.text === text);
-      if (e) early = early.filter((x) => x !== e);
-      if (e?.worked) read(); else (e || sure ? now : given).push({ read, text });
+    // Codex can confirm the message and even act on it before turn/steer replies.
+    // Listen from the start, but only include accepted messages in step().
+    sending(text: string, read: () => void, onConfirmation: boolean) {
+      const x = { text, read, onConfirmation };
+      pending.push(x);
+      return (accepted: boolean) => {
+        const i = pending.indexOf(x);
+        if (i < 0) return true; // already confirmed, even if the program exited before replying
+        pending.splice(i, 1);
+        if (accepted) given.push(x);
+        return accepted;
+      };
+    },
+    add(read?: () => void, text?: string) { if (read) given.push({ read, text }); },
+    inPrompt(read: (() => void) | undefined, onConfirmation: boolean) {
+      if (read) now.push({ read, onConfirmation });
     },
     took(text: string): boolean {
-      for (const l of [next, given]) { const i = l.findIndex((x) => x.text === text); if (i >= 0) { now.push(...l.splice(i, 1)); return true; } }
-      early.push({ text, worked: false });
+      for (const l of [next, given, pending]) {
+        const i = l.findIndex((x) => x.text === text);
+        if (i < 0) continue;
+        const [x] = l.splice(i, 1);
+        if (x.onConfirmation) x.read(); else now.push(x);
+        return true;
+      }
       return false;
+    },
+    // A single new prompt can contain both the person's words and other agents' messages.
+    prompt() {
+      const confirmed = now.filter((x) => x.onConfirmation);
+      now = now.filter((x) => !x.onConfirmation);
+      for (const x of confirmed) x.read();
     },
     step() { next.push(...given); given = []; },
     next() { if (!next.length) next.push(...given.splice(0, 1)); },
     request() { now.push(...next); next = []; },
     /** some that the agent isn't known to have yet */
-    waits: () => given.length + next.length + now.length > 0,
-    work() { const r = now; now = []; for (const e of early) e.worked = true; for (const x of r) x.read(); },
+    waits: () => pending.length + given.length + next.length + now.length > 0,
+    work() { const r = now; now = []; for (const x of r) x.read(); },
   };
 }

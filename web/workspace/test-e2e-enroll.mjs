@@ -153,6 +153,17 @@ try {
   })()`);
   ok(low.code === "no_crypto" && low.posts === 0, "N: a browser below the floor is refused before it makes keys; nothing is posted", low);
 
+  // (…and with keys that don't come back from IndexedDB: the same, each under its name)
+  for (const alg of ["Ed25519", "X25519"]) {
+    const r = await PN2.ev(`(async () => {
+      const real = IDBObjectStore.prototype.get, result = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "result"), t = transport("A"); let posts = 0, got = null;
+      IDBObjectStore.prototype.get = function (k) { const r = real.call(this, k); Object.defineProperty(r, "result", { get() { const v = result.get.call(r); return v?.privateKey?.algorithm.name === ${J(alg)} ? null : v; } }); return r; };
+      try { const r = await K.DeviceKeys.enroll("old", await idOf("A"), (m, p, b) => { if (m !== "GET") posts++; return t(m, p, b); }); await r.cancel(); } catch (e) { got = { code: e.code, tests: e.tests }; } finally { IDBObjectStore.prototype.get = real; }
+      return { ...got, posts, left: (await indexedDB.databases()).filter((d) => d.name.startsWith("sagebrush-e2e-try")).length };
+    })()`);
+    ok(r.code === "no_crypto" && J(r.tests) === J([`${alg.toLowerCase()}Stored`]) && r.posts === 0 && r.left === 0, `N: a browser that loses ${alg} keys in IndexedDB is refused, by that test's name; nothing is posted, nothing left`, r);
+  }
+
   // ---- a cancel before phase 5: the keys and the session go; E's approval goes nowhere
   const s2 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("phone", await idOf("A"), transport("A")); return req.session; })`);
   const e2 = PE.ev(`code(async () => { window.ap2 = await keys.approveEnrollment(${J(s2.ok)}, fast); return await ap2.code(fast); })`);
@@ -742,9 +753,9 @@ try {
     await PE.ev(`code(() => apF.approve())`);
     const n = await PN.ev(`code(async () => { let code = null; try { await rq.approved({ ...fast, signal: ctlN.signal }); } catch (e) { code = e.code; }
       const p5 = (await fetch("/api/sync/v1/e2e/enroll/${s}/5", { headers: { "x-test-as": "F" } })).status;
-      await rq.cancel().catch(() => {}); const idF = await idOf("F"); return { code, p5, left: (await pendingKeys()).filter((k) => String(k).includes(idF)).length }; })`);
+      await rq.cancel().catch(() => {}); const idF = await idOf("F"); return { code, p5, left: (await pendingKeys()).filter((k) => String(k).includes(idF) && !String(k).startsWith("O:")).length }; })`);
     await PE.ev(`code(() => apF.cancel())`);
-    ok(n.ok?.code === "cancelled" && n.ok?.p5 === 404 && n.ok?.left === 0, "N: a Cancel as the approval arrives is honoured before the commit: approved() refuses, no last step is posted, nothing is left pending", n);
+    ok(n.ok?.code === "cancelled" && n.ok?.p5 === 404 && n.ok?.left === 0, "N: a Cancel as the approval arrives is honoured before the commit: approved() refuses, no last step is posted, nothing is left pending (but that it was begun here)", n);
   }
   {
     // (b) E's Cancel as phase 5 arrives: complete() refuses before storing the add; nothing is appended

@@ -87,10 +87,17 @@ pass, and CI runs them.
   bool drops its imaginary part with NumPy's `ComplexWarning` (`astype`, assignment, `out=`, and `sum`, `prod`,
   `mean`, `cumsum` and `cumprod` with a real `dtype=`). The warning names the operation as NumPy's does ("in cast";
   "in add" and so on when a ufunc writes into an integer `out=`; "in reduce" for a reduction into one), and
-  `np.errstate`/`np.seterr` set whether it warns, is ignored or raises `FloatingPointError` (their 'call', 'print'
-  and 'log' modes are not supported for 'invalid' yet). Sagebrush gives one warning per call: NumPy casts the first
+  `np.errstate`/`np.seterr` set whether it warns, is ignored or raises `FloatingPointError`. Sagebrush gives one warning per call: NumPy casts the first
   element of `min`/`max` (and of an accumulation, "in accumulate") into `out=` on its own, so it may give a second
   warning, or say "in cast" when only that element is invalid.
+
+- **Floating-point errors:** `np.errstate` and `np.seterr` with 'raise' or 'print' are obeyed by array operations,
+  reductions, casts, matrix products and NumPy's numbers, in NumPy's words. 'call' and 'log' raise NumPy's `NameError`
+  (`np.seterrcall` isn't there). By default NumPy warns; Sagebrush does so for sums, for casts to
+  integers and for int64 and uint64 numbers, but `np.array([1.0]) / 0` and `np.float64(1) / 0` give `inf` in silence. An error is raised after
+  `out=` is written, as in NumPy. An underflow inside a complex power, one that NumPy reports only on some processors
+  (`log1p`, `tan` and their like of a subnormal number), and one in `linalg.norm` or `linspace` aren't noticed;
+  `linalg.norm([1e308, 1e308])` is finite here and overflows in NumPy.
 
 ## What is there
 
@@ -173,6 +180,9 @@ pass, and CI runs them.
   `np.polynomial`: NumPy's own package (`Polynomial`, `Chebyshev`,
   `Legendre`, `Laguerre`, `Hermite`, `HermiteE` with domains and windows, and
   their modules' functions), imported when first used, as NumPy imports it.
+  `roots` gives the companion matrix's eigenvalues, as NumPy does, where each of them is a root to about 1e-13; else (multiple,
+  clustered or badly scaled roots), and above degree 75 (complex coefficients: 16), the roots by a kernel
+  (`engine/algo-roots-poly-roots`), which NumPy doesn't have: `np.roots([1, -3, 3, -1])` is `[1., 1., 1.]`.
   Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
   `zlahqr` algorithm, in Python), and complex least squares an equivalent
   real problem. The eigenvalues (and roots) come in `zlahqr`'s order; near a

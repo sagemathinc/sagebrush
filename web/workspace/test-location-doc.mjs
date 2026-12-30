@@ -9,6 +9,7 @@ import { Worker } from "node:worker_threads";
 import { LocationDoc } from "./location-doc.ts";
 import { mergeText, resolveText } from "./review/merge3.ts";
 import { placesIn } from "./text-place.ts";
+import { followed } from "./followed-file.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -914,6 +915,11 @@ for (const gone of [false, true]) {
   { const L = stand({ "/u13.txt": "A" }); let p = page(L, "/u13.txt"); await clean(p.d); await L.theirs("/u13.txt", "odd"); await until(() => p.d.text() === "odd"); p.d.edit("mine"); p.d.dispute();
     const kept = { text: p.d.text(), base: p.d.baseSha() }; p.d.dispose(); const { d } = open(L, "/u13.txt"); void d.restore(kept.text, kept.base); await asked(d, "changed");
     ok(L.now("/u13.txt") === "odd" && d.text() === "mine", "L15: asked about a version the view can't show, put back after a rename: asked again", { file: L.now("/u13.txt"), st: d.state() }); }
+  // (a version the view can't show, then one it can: a change on each side is joined again)
+  { const L = stand({ "/u18.txt": "A" }); const d = new LocationDoc(L, "/u18.txt", { text: (t) => { if (t === "odd") d.cantShow(); }, state: () => {}, merge: (_b, m, t) => `${m}+${t}` }); await clean(d);
+    await L.theirs("/u18.txt", "odd"); await until(() => d.unshown()); await L.theirs("/u18.txt", "B"); await until(() => d.text() === "B"); await clean(d);
+    L.quiet = true; await L.theirs("/u18.txt", "C"); L.quiet = false; d.edit("BB"); await d.save(); await clean(d);
+    ok(L.now("/u18.txt") === "BB+C", "L18: after a version the view couldn't show, changes on both sides are joined as before", { file: L.now("/u18.txt"), st: d.state() }); }
   // (gone, typed over, back)
   { const L = stand({ "/u14.txt": "A" }); const { d } = open(L, "/u14.txt"); await clean(d); await L.theirs("/u14.txt", null); await until(() => d.state().kind === "gone"); d.edit("AB");
     ok(d.state().kind === "conflict" && d.state().why === "missing" && d.unsaved(), "L16: typed over a file that went: asked (Save as new)", d.state());
@@ -1207,6 +1213,98 @@ for (const theirs of [false, true]) {
   ok(o.d.text() === "typed before the reload" && o.d.unsaved() && o.d.state().kind !== "conflict", "unsaved text put back after a reload: kept, the copy not asked about", o.d.state());
   copied = null; L2.canWrite = true; L2.poke();
   ok(await until(() => o.d.state().kind === "conflict") && o.d.text() === "typed before the reload", "…and weighed against the place's own file once it's back", o.d.state());
+  o.d.dispose();
+}
+
+// A file of this browser's own (DocEvents.beside): what can't be put together is a copy beside it at once, nothing asked.
+{
+  const beside = (L, path, made = []) => {
+    const states = [], shown = [], own = followed(L, () => d.unsaved());
+    const d = new LocationDoc(own, path, { text: (t) => shown.push(t), state: () => states.push(d?.state().kind), merge: (b, m, t) => { const r = mergeText(b, m, t); return typeof r === "string" ? r : r?.clean ? r.text : null; }, beside: (e, why) => { own.goOn(e); made.push([e.path, why]); } });
+    return { d, states, shown, made };
+  };
+  const place = (files) => stand(files, { fileOf: (v) => "f" + (ids.get(v) ?? v), where: async (f) => at(f) });
+  // (each file's id: the version it began with)
+  let ids = new Map(), L, at = () => null;
+  const start = (files) => {
+    ids = new Map(); const own = new Map();
+    L = place(files);
+    const read = L.read, versions = L.versions, create = L.create, write = L.writeIfUnchanged, id = (p, v) => { if (!own.has(p)) own.set(p, p + v); ids.set(v, own.get(p)); };
+    L.read = async (p) => { const r = await read(p); id(p, r.version); return r; };
+    L.versions = async (ps) => { const r = await versions(ps); for (const x of r) if (!x.missing) id(x.path, x.version); return r; };
+    L.create = async (p, b) => { const e = await create(p, b); id(p, e.version); return e; };
+    L.writeIfUnchanged = async (p, b, sha) => { const r = await write(p, b, sha); if (r.ok) id(p, r.version); return r; };
+    L.moveNow = async (a, b) => { const t = L.now(a); own.set(b, own.get(a)); own.delete(a); L.quiet = true; await L.theirs(a, null); L.quiet = false; await L.theirs(b, t); };
+    at = (f) => [...own].find(([p, x]) => "f" + x === f && L.now(p) !== null)?.[0] ?? null;
+  };
+  for (const [what, theirs, why] of [["changed elsewhere in the same place", "theirs\n", "changed"], ["deleted elsewhere", null, "missing"]]) {
+    start({ "/a.txt": "one\n" });
+    const o = beside(L, "/a.txt");
+    await o.d.ready();
+    o.d.edit("mine\n"); await L.theirs("/a.txt", theirs); void o.d.save();
+    ok(await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n") && L.now("/a.txt") === theirs && JSON.stringify(o.made) === JSON.stringify([["/a (copy).txt", why]]) && !o.states.includes("conflict"), `beside: ${what}: what was typed is in a copy at once, never asked, the file as it is`, [o.made, o.states, L.now("/a.txt"), L.now("/a (copy).txt")]);
+    o.d.edit("mine\nmore\n"); await o.d.save();
+    ok(L.now("/a (copy).txt") === "mine\nmore\n" && L.now("/a.txt") === theirs && o.made.length === 1, "…and what is typed from then on goes there", [L.now("/a (copy).txt"), L.now("/a.txt")]);
+    ok((await o.d.close()) === null && L.creates.length === 1, "…closed: no other copy", L.creates);
+  }
+  // (typed on while the copy is made)
+  start({ "/a.txt": "one\n" });
+  { const make = L.create; L.create = async (...x) => { o.d.edit("mine, on\n"); return make(...x); }; }
+  let o = beside(L, "/a.txt"); await o.d.ready();
+  o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+  ok(await until(() => L.now("/a (copy).txt") === "mine, on\n") && L.now("/a.txt") === "theirs\n" && o.d.state().kind === "clean", "beside: typed on as the copy is made: in the copy too", [L.now("/a (copy).txt"), o.d.state()]);
+  o.d.dispose();
+  // (no room for a copy: asked, the text still here)
+  start({ "/a.txt": "one\n" });
+  const make1 = L.create; L.create = async () => { throw new Error("full"); };
+  o = beside(L, "/a.txt"); await o.d.ready();
+  o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+  ok(await until(() => o.d.state().kind === "conflict") && o.d.text() === "mine\n" && o.d.unsaved() && /full/.test(o.d.failedChoice ?? "") && o.states.at(-1) === "conflict", "beside: no copy can be made: asked, and why, the text still here", [o.d.state(), o.d.failedChoice, o.states]);
+  // (there's room again: what was asked is still for them to answer)
+  L.create = make1; await L.theirs("/a.txt", "theirs again\n"); void o.d.keepMine();
+  ok(await until(() => /changed again/.test(o.d.failedChoice ?? "")) && o.d.state().kind === "conflict" && L.creates.length === 0, "…changed once more as they answer: asked again, no copy by itself", [o.d.state(), o.d.failedChoice, L.creates]);
+  await o.d.keepMine();
+  ok(L.now("/a.txt") === "mine\n" && o.d.state().kind === "clean", "…Keep mine writes it", [L.now("/a.txt"), o.d.state()]);
+  o.d.dispose();
+  // (that copy gone too, whatever its name was by then: never the file at the first path, another's by now)
+  for (const [what, name, orig, copy] of [["deleted", "/a (copy).txt", "theirs\n", "/a (copy).txt"], ["renamed, then deleted", "/b.txt", "theirs\n", "/a (copy).txt"], ["deleted, and the first file too", "/a (copy).txt", null, "/a (copy).txt"]]) {
+    start({ "/a.txt": "one\n" });
+    o = beside(L, "/a.txt"); await o.d.ready();
+    o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+    await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n");
+    if (name !== "/a (copy).txt") await L.moveNow("/a (copy).txt", name);
+    if (orig === null) await L.theirs("/a.txt", null);
+    await L.theirs(name, null);
+    const gone = await until(() => o.d.state().kind === "gone"), shown = o.d.text();
+    o.d.edit("mine, on\n"); await o.d.save();
+    ok(await until(() => L.now(copy) === "mine, on\n") && gone && shown === "mine\n" && L.now("/a.txt") === orig && o.d.state().kind === "clean" && o.d.path === "/a.txt", `beside: the copy ${what}: said to be gone, and what is typed next is a copy again, the first file as it is`, [gone, shown, L.now("/a.txt"), L.now(copy), o.d.state()]);
+    o.d.dispose();
+  }
+  // (…with no room for a copy then: asked, and Save as new takes neither the first file nor its question)
+  start({ "/a.txt": "one\n" });
+  o = beside(L, "/a.txt"); await o.d.ready();
+  o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+  await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n");
+  await L.theirs("/a (copy).txt", null); await until(() => o.d.state().kind === "gone");
+  { const make = L.create; L.create = async () => { throw new Error("full"); }; o.d.edit("mine, on\n"); await until(() => o.d.state().kind === "conflict"); await o.d.saveAsNew(); L.create = make; }
+  const why = o.d.state(); await o.d.saveAsNew();
+  ok(why.kind === "conflict" && why.why === "missing" && await until(() => L.now("/a (copy).txt") === "mine, on\n") && L.now("/a.txt") === "theirs\n" && o.d.state().kind === "clean", "beside: the copy gone and no room for another: asked, and Save as new is a copy, the first file as it is", [why, o.d.state(), o.d.failedChoice, L.now("/a.txt"), L.now("/a (copy).txt")]);
+  o.d.dispose();
+  // (…the first name free: Save as new is there, and goes on there)
+  start({ "/a.txt": "one\n" });
+  o = beside(L, "/a.txt"); await o.d.ready();
+  o.d.edit("mine\n"); await L.theirs("/a.txt", "theirs\n"); void o.d.save();
+  await until(() => o.d.state().kind === "clean" && L.now("/a (copy).txt") === "mine\n");
+  await L.theirs("/a.txt", null); await L.theirs("/a (copy).txt", null); await until(() => o.d.state().kind === "gone");
+  { const make = L.create; L.create = async () => { throw new Error("full"); }; o.d.edit("mine, on\n"); await until(() => o.d.state().kind === "conflict"); L.create = make; }
+  await o.d.saveAsNew(); o.d.edit("mine, on and on\n"); await o.d.save();
+  ok(L.now("/a.txt") === "mine, on and on\n" && L.now("/a (copy).txt") === null && o.d.state().kind === "clean", "…and with the first name free, Save as new is that file from then on", [L.now("/a.txt"), L.now("/a (copy).txt"), o.d.state()]);
+  o.d.dispose();
+  // (put back after a reload over another version: asked, as it was)
+  start({ "/a.txt": "theirs\n" });
+  o = beside(L, "/a.txt");
+  await o.d.restore("mine\n", "another");
+  ok(o.d.state().kind === "conflict" && L.creates.length === 0, "beside: a text put back after a reload, the file another by then: asked", [o.d.state(), L.creates]);
   o.d.dispose();
 }
 

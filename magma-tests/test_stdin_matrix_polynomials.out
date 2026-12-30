@@ -1,0 +1,407 @@
+Integer Ring
+Integer Ring
+Rational Field
+Rational Field
+
+>> BaseRing(v);
+           ^
+Runtime error in 'BaseRing': Bad argument types
+Argument types given: FldFunRatUElt[FldFin]
+
+
+>> BaseRing(u);
+           ^
+Runtime error in 'BaseRing': Bad argument types
+Argument types given: FldFunRatUElt[RngInt]
+
+
+>> BaseRing("a");
+           ^
+Runtime error in 'BaseRing': Bad argument types
+Argument types given: MonStgElt
+
+
+>> BaseRing(3);
+           ^
+Runtime error in 'BaseRing': Bad argument types
+Argument types given: RngIntElt
+
+
+>> BaseRing([1]);
+           ^
+Runtime error in 'BaseRing': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+1
+1
+
+>> CharacteristicPolynomial(true);
+                           ^
+Runtime error in 'CharacteristicPolynomial': Bad argument types
+Argument types given: BoolElt
+
+
+>> CharacteristicPolynomial(Vector([1,2]));
+                           ^
+Runtime error in 'CharacteristicPolynomial': Bad argument types
+Argument types given: ModTupRngElt[RngInt]
+
+
+>> CharacteristicPolynomial(P);
+                           ^
+Runtime error in 'CharacteristicPolynomial': Bad argument types
+Argument types given: RngUPol[FldRat]
+
+x^3
+Integer Ring
+Rational Field
+
+>> CoefficientRing(E);
+                  ^
+Runtime error in 'CoefficientRing': Bad argument types
+Argument types given: FldFin
+
+
+>> CoefficientRing(v);
+                  ^
+Runtime error in 'CoefficientRing': Bad argument types
+Argument types given: FldFunRatUElt[FldFin]
+
+
+>> CoefficientRing(1/2);
+                  ^
+Runtime error in 'CoefficientRing': Bad argument types
+Argument types given: FldRatElt
+
+
+>> CoefficientRing(Integers());
+                  ^
+Runtime error in 'CoefficientRing': Bad argument types
+Argument types given: RngInt
+
+
+>> CoefficientRing(aa);
+                  ^
+Runtime error in 'CoefficientRing': Bad argument types
+Argument types given: RngMPolElt
+
+-3/2
+-4823/1069200*x^5 - 27337/356400*x^4 - 18989/97200*x^3 + 178811/118800*x^2 + 
+    185543/59400*x - 7/3
+12*$.1 + 34
+12*$.1^4 + 21*$.1^3 + 71*$.1^2 + 90*$.1 + 68
+4*g + 4
+2*g^2 + 3*g
+4*g^4 + 2*g^3 + 4*g^2 + 1
+3*s^5 + 2*s^4 + 5*s^3 + 6*s^2 + 5*s + 2
+4*s^6 + 5*s^4 + s^3 + s + 3
+3*s^6 + s^5 + 6*s^4 + 2*s^2 + 5*s
+3/11*x - 35/11
+76873/12942468*x^4 + 25895761/258849360*x^3 + 297718121/517698720*x^2 + 
+    43292903/36978480*x - 1218683/704352
+7/55*x^2 + 3/11*x - 238/55
+
+>> Interpolation([Rationals()|], [GF(7)|1,2]);
+                ^
+Runtime error in 'Interpolation': Arguments have different lengths
+
+
+>> Interpolation([GF(5)|1,2], [E|1,2]);
+                ^
+Runtime error in 'Interpolation': Arguments have different rings
+
+
+>> Interpolation(E, x);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: FldFin, RngUPolElt[FldRat]
+
+
+>> Interpolation(E, [Rationals()|1,1]);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: FldFin, SeqEnum[FldRatElt]
+
+
+>> Interpolation(3, E);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: RngIntElt, FldFin
+
+
+>> Interpolation(3, [Rationals()|1,2]);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: RngIntElt, SeqEnum[FldRatElt]
+
+
+>> Interpolation(3, <1,2>);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: RngIntElt, Tup
+
+
+>> Interpolation([GF(7)|1,2], E);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: SeqEnum[FldFinElt], FldFin
+
+
+>> Interpolation([1..3], x);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngUPolElt[FldRat]
+
+
+>> Interpolation({1,2}, [Rationals()|1,1]);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: SetEnum[RngIntElt], SeqEnum[FldRatElt]
+
+
+>> Interpolation(<1,2>, x);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: Tup, RngUPolElt[FldRat]
+
+
+>> Interpolation(<1,2>, [GF(5)|1,2]);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: Tup, SeqEnum[FldFinElt]
+
+
+>> Interpolation(<1,2>, [Integers()|]);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: Tup, SeqEnum[RngIntElt]
+
+
+>> Interpolation(<1,2>, <1,2>);
+                ^
+Runtime error in 'Interpolation': Bad argument types
+Argument types given: Tup, Tup
+
+
+>> Interpolation([GF(5)|1,6], [E|1,2]);
+                ^
+Runtime error in 'Interpolation': Elements of argument 1 are not distinct
+
+
+>> Interpolation([1,2], [GF(7)|1,2]);
+                ^
+Runtime error in 'Interpolation': Ring is not a field
+
+
+>> Interpolation([1..3], [1..3]);
+                ^
+Runtime error in 'Interpolation': Ring is not a field
+
+
+>> Interpolation([Integers()|], [Rationals()|1..3]);
+                                ^
+Runtime error in [ ... ]: Invalid sequence universe
+
+g^3 + 3*g^2 + 4*g + 4
+g^3 + g + 3
+h + 1
+s^2 + 2*s + 1
+s^5 + 3*s^4 + 6*s^3 + 5*s^2 + 2*s + 4
+w^6
+w^2
+w^7*h
+w^5*h^4 + 2*h^3 + w*h^2 + w^3*h + w^7
+w^5*h^4 + h^3 + w*h^2 + w^2*h + w
+w^6*h^5 + w*h^4 + w^6*h^3 + w^2*h^2 + 2*h + w
+w^2*h^4 + w^5*h^3 + w^5*h^2 + w^5*h + 1
+ww^8
+ww^5
+ww^8*kk + ww^14
+ww^5*kk^3 + ww^15*kk^2 + ww^20*kk + 4
+x
+1
+
+>> MinimalPolynomial(true);
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: BoolElt
+
+
+>> MinimalPolynomial(Vector([1,2]));
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: ModTupRngElt[RngInt]
+
+
+>> MinimalPolynomial(x);
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> MinimalPolynomial(P);
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: RngUPol[FldRat]
+
+
+>> MinimalPolynomial([1]);
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> MinimalPolynomial([[1,2],[3,4]]);
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: SeqEnum[SeqEnum[RngIntElt]]
+
+
+>> MinimalPolynomial({1});
+                    ^
+Runtime error in 'MinimalPolynomial': Bad argument types
+Argument types given: SetEnum[RngIntElt]
+
+x
+x - 1/2
+x^8 + 53/3*x^7 + 4009/36*x^6 + 4243/18*x^5 - 46943/108*x^4 - 32279/12*x^3 - 
+    3067151/1296*x^2 + 3685759/648*x + 12159169/1296
+x^4 + 53/6*x^3 + 50/3*x^2 - 1057/36*x - 3487/36
+x^6 + 1/3*x^5 + 541/36*x^4 + 665/18*x^3 + 6695/108*x^2 + 775/3*x + 24025/81
+x^3 + 1/6*x^2 + 15/2*x + 155/9
+x^6 - 6*x^5 + 3/2*x^4 + 41/2*x^3 + 321/16*x^2 + 15/2*x + 1
+x^5 - 2*x^4 - 13/2*x^3 - 11/2*x^2 - 31/16*x - 1/4
+z^3 + 2*z^2 + z
+z^2 + z
+z^3 - 8*z - 7
+z^3 - 8*z - 7
+z^4 - z^3 + 2*z + 70
+z^4 - z^3 + 2*z + 70
+x^2 + 3*x + 9/4
+x + 3/2
+x^4 + 4*x^3 - 4*x^2 - 16*x + 16
+x^2 + 2*x - 4
+x^4 - 2*x^3 + x^2
+x^2 - x
+z^4
+z^2
+z^2 + 2*z + 1
+z + 1
+z^6 - 4*z^5 + 4*z^4
+z^4 - 4*z^3 + 4*z^2
+x^5 - 6*x^4 + 12*x^3 - 8*x^2
+x^4 - 6*x^3 + 12*x^2 - 8*x
+z + 3
+z + 3
+z + 2
+z + 2
+z^4 - 9*z^3 + 30*z^2 - 44*z + 24
+z^3 - 7*z^2 + 16*z - 12
+$.1^6 + 14*$.1^5 + 8*$.1^4 + 38*$.1^3 + 44*$.1^2 + 54*$.1 + 20
+$.1^3 + 7*$.1^2 + 30*$.1 + 11
+g^2
+g
+g^4
+g^2
+g^2 + 3*g + 1
+g + 4
+s^2 + 6*s + 2
+s + 3
+s^4 + 4*s^3 + 4*s^2
+s^2 + 2*s
+s^2 + s + 2
+s + 4
+s^6 + s^5 + 3*s^4 + 5*s^3 + 6*s^2 + 4*s + 2
+s^3 + 4*s^2 + 4*s + 4
+y^4
+y
+y^6
+y^2
+y^2 + 1
+y + 1
+y^2 + 1
+y + 1
+y^8 + y^4
+y^3 + y
+z^2
+z
+z^2 - 4*z + 4
+z - 2
+z^2 - 4*z + 4
+z - 2
+$.1
+$.1
+$.1 + 93
+$.1 + 93
+$.1 + 57
+$.1 + 57
+$.1^6
+$.1
+$.1^2
+$.1
+$.1^8 + $.1^6 + $.1^5 + 2*$.1^4 + 2*$.1^3 + 2*$.1 + 1
+$.1^7 + 2*$.1^6 + 2*$.1^5 + 2*$.1^4 + 2*$.1^2 + $.1 + 1
+$.1^3 + 2
+$.1 + 2
+g + 2
+g + 2
+g^2
+g^2
+g^2 + 2*g + 2
+g^2 + 2*g + 2
+g^8 + g^7 + 3*g^4 + 2*g^3 + g^2 + 2*g + 4
+g^8 + g^7 + 3*g^4 + 2*g^3 + g^2 + 2*g + 4
+s
+s
+s + 6
+s + 6
+s^2
+s
+s^3
+s
+s^2
+s^2
+s^2 + 4*s + 3
+s^2 + 4*s + 3
+s^4 + 2*s^3 + 5*s^2 + 4*s + 4
+s^3 + 5*s^2 + 6*s + 1
+s^6 + 4*s^4 + 3*s^3 + 4*s^2 + 6*s + 4
+s^3 + 2*s + 5
+x^2 - 2*x + 1
+x^2 - 2*x + 1
+x^3 - 9/2*x^2 + 27/4*x - 27/8
+x - 3/2
+y + 1
+y + 1
+y^8
+y^3
+y^2 + 1
+y^2 + 1
+h + w^7
+h + w^7
+kk + ww^8
+kk + ww^8
+h^2 + h + 1
+h + 2
+h^2 + w*h + w^2
+h + w^5
+h^2 + w^5*h + w^2
+h + w
+kk^2 + 3*kk + 1
+kk + 4
+h^4 + 2*h^3 + w^7*h^2 + w^2*h + 2
+h^2 + h + w^6
+h^2 + h + 1
+h^2 + h + 1
+h^3 + w^3
+h^2 + w^5*h + w^2
+kk^4 + 2*kk^3 + ww^9*kk^2 + ww^19*kk + ww^2
+kk^4 + 2*kk^3 + ww^9*kk^2 + ww^19*kk + ww^2
+kk^8 + 2*kk^7 + kk^6 + 2*kk^5 + 3*kk^3 + kk^2 + 3*kk + 1
+kk^6 + kk^5 + kk^4 + 2*kk^3 + 4*kk^2 + kk + 4
+kk^8 + kk^7 + 2*kk^6 + 3*kk^5 + 2*kk^3 + 2*kk^2 + 4*kk + 1
+kk + 2
+kk^4 + kk^3 + ww^2*kk^2 + ww^17*kk + ww^23
+kk^4 + kk^3 + ww^2*kk^2 + ww^17*kk + ww^23
+kk^4 + ww^21*kk^3 + ww^10*kk^2 + ww^5*kk + ww^16
+kk^2 + ww^15*kk + ww^8

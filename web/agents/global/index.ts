@@ -1,16 +1,25 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
-import { signKey } from "../../workspace/hostlink/sign-key";
-import { COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
+import { type SignKey, signKey } from "../../workspace/hostlink/sign-key";
+import { BY_ITSELF, COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
+import { othersEver, signedInSince } from "../../workspace/signed-in";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
-import { openCarry } from "../../../host/src/global/carry";
-import { openCopy } from "./copy";
-import { browserDb } from "./db";
+import { openCarry, type Peer, type Reply } from "../../../host/src/global/carry";
+import { openCopy, type Row } from "./copy";
+import { inBrowser, newPageId } from "./db";
+import { openGate } from "./gate";
+import { type History, keyOf, openHistory } from "./history";
+import { openMarks } from "./marks";
 import { openNotes } from "./notes";
+import { openOrders } from "./orders";
+import { openProjects } from "./projects";
 import { openServe } from "./serve";
+import { storedIn, type Use } from "./stored";
 import { openTogether } from "./together";
 import { openTools } from "./tools";
+import { findBookmark } from "../../../host/src/tools/find-bookmark";
+import { seenIn } from "../../../host/src/global/marks";
 
 /** Held, shared, by each change from the moment it's asked for (the click) till it's in the storage. */
 const WRITES = "sb-global-writes", locks = typeof navigator === "undefined" ? undefined : navigator.locks;
@@ -20,7 +29,7 @@ let from: number | undefined;
 /** A change begins. One that was asked for before the look that last found nothing written here (its click may still have
  *  waited in this page) has them asked after all. That look's time is kept with the lock held, so a change either is in the
  *  storage by then or finds it; and in the database, for one tab's localStorage may be behind another's. */
-function beginIn(db: ReturnType<typeof browserDb>): Promise<() => void> {
+function beginIn(db: ReturnType<typeof storedIn>): Promise<() => void> {
   // (the click's own time: its handler may run, and draw, a while after)
   const ago = Math.max(0, performance.now() - (from ?? (globalThis.event?.timeStamp || Infinity))), at = Date.now() - ago, own = exact() - ago;
   const ask = async () => {
@@ -39,22 +48,56 @@ function beginIn(db: ReturnType<typeof browserDb>): Promise<() => void> {
   });
 }
 
-/** Written in this browser, by the person or an agent (not what the page says of their hosts by itself). */
-const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host";
+/** Written in this browser, by the person or an agent (not what the page says of their hosts by itself, nor what they opened). */
+const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && !BY_ITSELF.has(r.rec.kind);
 
-export async function openGlobal() {
-  const db = browserDb(), chan = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null;
+/** What it's made of: the browser's own, but for the tests. `told`: it's over for good (gate.ts), so it's to be opened anew. */
+export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void };
+export const openGlobal = (told?: () => void) => openPart({ use: inBrowser, newId: newPageId, signer: signKey, chan: typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null, told });
+export async function openPart(o: PartOptions) {
+  // (before anything of it is read)
+  const gate = openGate(o.told), db = storedIn(o.use, o.newId, gate), chan = o.chan;
+  // ---- the ways out, each by the gate: the person's signature, a call to a host, an answer to a window or an agent
+  const signer = async (): Promise<SignKey> => { const k = await o.signer(); return { key: k.key, sign: (t) => gate.through(() => k.sign(t)) }; };
+  const host = (p: Peer): Peer => ({ id: p.id, call: (m, x) => gate.through(() => p.call(m, x, gate.open)) });
   // (another tab's writes that come while this one still reads: read after)
-  const early: [string[], unknown?][] = [];
-  let heard = (ids: string[], went?: unknown) => { early.push([ids, went]); }, last: Promise<unknown> = Promise.resolve();
-  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); else if (e.data?.went) heard([], e.data.went); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids, went) => chan?.postMessage(went ? { went } : ids), begin: () => beginIn(db) });
-  // (one after another, as they were told)
-  heard = (ids, went) => { last = last.then(async () => copy.heard(ids.length ? await db.get(ids) : [], went)).catch(() => {}); };
+  const early: [string[], boolean][] = [];
+  let heard = (ids: string[], afresh: boolean) => { early.push([ids, afresh]); };
+  // (a tab with an earlier version of this page says what went to make room in its own way)
+  if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string"), false); else if (e.data?.went) heard([], true); };
+  const tell = (ids: string[]) => { if (!gate.over()) chan?.postMessage(ids); };
+  const copy = await openCopy({ db, signer, tell, gate, begin: () => beginIn(db) }).catch((e) => { gate.close(); chan?.close(); throw e; });
+  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => tell([]) });
+  // (what can't be read now is read by and by: it's not certain who is signed in for a moment, say, and then it is)
+  let later: ReturnType<typeof setTimeout> | undefined, wait = 1000;
+  heard = (ids, afresh) => { copy.heard(ids, afresh).then(() => { wait = 1000; return board.heard(); }, () => { if (gate.over()) return; clearTimeout(later); later = setTimeout(() => heard([], true), wait); wait = Math.min(2 * wait, 60_000); }); };
   for (const x of early) heard(...x);
-  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
+  const marks = openMarks(copy);
+  let history: History | null = null;
+  const serve = openServe(notes, board), tools = openTools(notes, board, (a) => findBookmark(a, { marks: marks.all(), seen: history?.all() ?? seenIn(copy.all(), Date.now(), keyOf) }));
+  /** What was opened here while nobody was signed in is the account's that signs in: nothing is asked for that alone. Where
+   *  another account was signed in here before, it's nobody's, and goes; a computer that has it already gets an empty list in
+   *  its place. (What waits for an account that is known, copyOf, is that one's.) */
+  const dropVisits = async () => {
+    if (!othersEver()) return;
+    const since = signedInSince(), its = (r: Row) => !r.from && BY_ITSELF.has(r.rec.kind) && r.got < since;
+    await copy.turn(async () => {
+      const had = new Map([...copy.rows()].filter((r) => its(r) && r.rec.kind === "seen").map((r) => [r.rec.of, r.rec.data as { device: object }]));
+      if (had.size) await copy.makeAll([...had].map(([of, d]) => ({ kind: "seen", of, data: { device: d.device, items: [] }, by: "person" })), true);
+    });
+    await copy.leaveOut(its);
+  };
   return {
-    copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
+    dropVisits,
+    /** whether it may be used now; for good not: it's opened anew */
+    open: gate.open, over: gate.over,
+    copy, notes, board, marks, projects: openProjects(copy), orders: openOrders(copy),
+    /** what they opened; `name`: what this browser is called there */
+    historyOf: (name: string) => (history ??= openHistory(copy, { name })),
+    together: openTogether(copy),
+    carry: { ...carry, met: (p: Peer) => carry.met(host(p)) },
+    call: (method: string, p?: unknown): Promise<Reply> => gate.through(() => serve(method, p)).catch((e) => ({ error: { code: -32603, message: `it couldn't be done in this browser: ${(e as Error).message}` } })),
+    tools: { ...tools, call: (...a: Parameters<typeof tools.call>) => gate.through(() => tools.call(...a)), started: (...a: Parameters<typeof tools.started>) => gate.open() && tools.started(...a) },
     /** What is called right after this was asked for at `at` (performance.now). */
     since(at: number) { from = at; setTimeout(() => { if (from === at) from = undefined; }, 0); },
     /** whether something here was written in this browser */
@@ -66,12 +109,20 @@ export async function openGlobal() {
       const look = async () => {
         if ((await db.load()).rows.some((r) => mine(r) && check(r.rec).ok)) return true;
         try { await db.settled(at); } catch {}
+        // (another account came in meanwhile: nothing is settled by this)
+        gate.ask();
         none();
         return false;
       };
-      return locks ? await locks.request(WRITES, { signal: AbortSignal.timeout(8000) }, look) : look();
+      // (outside the lock: it's a change like any, and would wait for that. Before, so that nothing of it is ever shown; and
+      //  after, for what another tab was writing)
+      const nobodys = copyOf() === null;
+      if (nobodys) await dropVisits();
+      const is = locks ? await locks.request(WRITES, { signal: AbortSignal.timeout(8000) }, look) : await look();
+      if (nobodys) await dropVisits();
+      return is;
     },
-    /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
+    /** …how many notes, posts and bookmarks, the projects' names, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {
       const l = [...copy.rows()].map((r) => ({ from: r.from, at: r.since ?? r.got, id: r.id, ...r.rec })).filter((r) => !r.from && (r.kind === "note" || r.kind === "post"));
@@ -82,11 +133,11 @@ export async function openGlobal() {
         if (!was || signed(r) > signed(was) || (signed(r) === signed(was) && inOrder([copy.get(was.id)!, copy.get(r.id)!], copy.of(r.of))[1].id === r.id)) each.set(k, r);
       }
       const all = [...each.values()].sort((a, b) => signed(b) - signed(a) || b.at - a.at), notes = all.filter((r) => r.kind === "note").length;
-      return { notes, posts: all.length - notes, words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
+      return { notes, posts: all.length - notes, bookmarks: marks.all().length, projects: [...openProjects(copy).all().values()].map((p) => p.name), words: all.map((r) => (r.kind === "note" ? String(r.data.description) : [r.data.title, String(r.data.text).trim()].filter(Boolean).join(": "))) };
     },
     /** The person says that what was written here is theirs: also what a key this browser had before signed. */
     async keepAsMine() { for (const key of new Set([...copy.rows()].filter((r) => !r.from && isSigned(r.rec.by)).map((r) => (r.rec.by as { key: string }).key))) if (key !== copy.key) await copy.vouch(key, true); },
-    stop() { carry.stop(); copy.stop(); chan?.close(); },
+    stop() { history?.stop(); gate.close(); clearTimeout(later); carry.stop(); copy.stop(); chan?.close(); },
   };
 }
 export type GlobalPart = Awaited<ReturnType<typeof openGlobal>>;

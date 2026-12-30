@@ -20,6 +20,8 @@ export const LATEX_LAZY = {
   ALGORITHMS: "dist/sagebrush-latex-algorithms.js",
   EXAM: "dist/sagebrush-latex-exam.js",
   FIGURES: "dist/sagebrush-latex-figures.js",
+  FRAME: "dist/sagebrush-latex-frame.js",
+  SANDBOX: "dist/sagebrush-latex-sandbox.js",
   BOXES: "dist/sagebrush-latex-boxes.js",
   MATH: "dist/sagebrush-latex-math.js",
   FRONTMATTER: "dist/sagebrush-latex-frontmatter.js",
@@ -84,6 +86,9 @@ export const LATEX_LAZY_CAPS = {
   EXAM: kib("the LaTeX exam chunk", 7, 3),
   // (TikZ's drawing, engine/figures.mjs with tikz.mjs and tikz-plot.mjs: a document without pictures never pays for it)
   FIGURES: kib("the LaTeX figures chunk", 99, 39),
+  // (the editor's own page, /tex-frame/, frame.ts with boot-place.ts: loaded only by the Agents page, for a .tex of a
+  //  host or of My files)
+  FRAME: kib("the LaTeX editor's own page's chunk", 122, 51),
   // (journal classes' front matter, engine/frontmatter.mjs: revtex, aastex and elsarticle; an article never pays for it)
   FRONTMATTER: kib("the LaTeX front matter chunk", 17, 7),
   // (geometry's options read into the page, engine/geometry.mjs: fetched when a document loads geometry)
@@ -101,7 +106,7 @@ export const LATEX_LAZY_CAPS = {
   LENGTHS: kib("the LaTeX lengths chunk", 10, 5),
   // (the lists' options, engine/lists.mjs: enumitem's and enumerate's labels, resume and series, calc's expressions:
   //  fetched when a document loads one of them)
-  LISTS: kib("the LaTeX lists chunk", 29, 11),
+  LISTS: kib("the LaTeX lists chunk", 32, 13),
   // (macros and column specifications for what KaTeX lacks, engine/mathfix.mjs: a document whose formulas KaTeX draws as
   //  written never pays for it)
   MATH: kib("the LaTeX math fix-ups' chunk", 15, 6),
@@ -122,7 +127,9 @@ export const LATEX_LAZY_CAPS = {
   // (Run's code, run-core.mjs: fetched on the first Run. The page imports it only lazily, never eagerly)
   RUN: kib("the LaTeX Run chunk", 22, 9),
   // (how code items' results are shown, engine/sageshow.mjs)
-  SAGESHOW: kib("the LaTeX code results chunk", 10, 5),
+  SAGESHOW: kib("the LaTeX code results chunk", 12, 5),
+  // (the classes that page's Run starts Sage with, sandbox.ts: fetched at the first Run there)
+  SANDBOX: kib("the LaTeX editor's own page's Run classes", 54, 20),
   // (a shared talk's view: loaded by the share page, for a .tex only)
   SHARE: kib("the LaTeX shared talk's chunk", 5, 3),
   // (tabular, tabular*, tabularx and longtable, engine/tables.mjs: fetched when a document has a table)

@@ -60,18 +60,22 @@ try {
   for (let i = 0; i < 300 && !targets?.some((t) => t.type === "page"); i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (cdp.onopen = r));
-  let n = 0, exceptions = [], requests = [];
+  let n = 0, exceptions = [], requests = [], who = []; // (who: what the page hears of who is signed in, while that's this test's to say)
   const waiting = new Map();
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Fetch.requestPaused") { const a = who.length > 1 ? who.shift() : who[0]; void send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: a ? a[0] : 503, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify(a?.[1] ?? {})).toString("base64") }); }
     else if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
   const send = (method, params = {}) => new Promise((r) => { const i = ++n; waiting.set(i, r); cdp.send(JSON.stringify({ id: i, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`${String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split("\n")[0]}, asked: ${expression.slice(0, 300)}`); return r.result?.value; };
   const seen = async (expr, ms = 15_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+  /** done as soon as what it's done to is there: the page draws its rows and dialogs anew at any time, and a press that comes
+   *  before is made once it has. (Only what isn't there throws here; past `ms` that's said) */
+  const act = async (expression, ms = 15_000) => { for (const end = Date.now() + ms; ; await sleep(50)) try { return await ev(expression); } catch (e) { if (Date.now() >= end) throw e; } };
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: join(root, "state") });
@@ -80,11 +84,11 @@ try {
   const ROWS = "#side-files-body .ft-row:not(.ft-place):not(.ft-trashrow):not(.ft-note)";
   const row = (name) => `[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === ${JSON.stringify(LOC)} && r.dataset.path.split("/").pop() === ${JSON.stringify(name)})`;
   /** a place or folder opened, if it isn't: it may be open and its rows still on their way, and a press would close it */
-  const unfold = (sel) => ev(`(() => { const r = ${sel}; if (r.getAttribute("aria-expanded") !== "true") r.click(); return true; })()`);
+  const unfold = (sel) => act(`(() => { const r = ${sel}; if (r.getAttribute("aria-expanded") !== "true") r.click(); return true; })()`);
   const place = `[...document.querySelectorAll("#side-files-body .ft-row.ft-place")].find((r) => r.dataset.place === ${JSON.stringify(LOC)})`;
   const line = () => ev(`(${place})?.textContent ?? ""`);
-  const press = (sel) => ev(`(${sel}.click(), true)`);
-  const menu = async (sel) => { await ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`); return ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.textContent)`); };
+  const press = (sel) => act(`(${sel}.click(), true)`);
+  const menu = async (sel) => { await act(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`); return ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => b.textContent)`); };
   const pick = (label) => press(`[...document.querySelectorAll('.ft-menu button')].find((b) => b.textContent.startsWith(${JSON.stringify(label)}))`);
   const dlg = `document.querySelector('dialog.sb-drive-dlg[open]')`, inDlg = (label) => `[...${dlg}.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)})`;
   const art = `document.querySelector('#artifacts')?.textContent ?? ""`;
@@ -126,6 +130,17 @@ try {
   await menu(row("proj"));
   await pick("Save in Cloud…");
   ok(await seen(`/^4 files, \\d+ B\\. Sending it takes under a minute/.test(${dlg}?.querySelector('.sb-drive-size')?.textContent ?? "")`), "the dialog counts first: the files, their size and how long", await ev(`${dlg}?.textContent`));
+  // (more files than can be saved, as a host would say it: which folders to leave out, before anything is made or sent)
+  const said = [], normal = H.drive.look, crowd = { files: 426500, bytes: 1_200_000_000, folders: 8, stopped: "files", counted: true, most: 300000, leave: [{ rule: "data/frames", files: 420000 }], left: { big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, full: 0, fullFiles: 0, names: [] } };
+  const words = () => ev(`[${dlg}.querySelector('.sb-drive-size').textContent, ${dlg}.querySelector('.sb-drive-fewer').innerText.replace(/\\s+/g, " "), ${inDlg("Save in Cloud")}.disabled].join(" | ")`), toggle = () => ev(`(() => { const g = ${dlg}.querySelector('input[type=checkbox]'); g.checked = !g.checked; g.dispatchEvent(new Event("change")); return true; })()`);
+  H.drive.look = async (o) => { said.push(o.skip.join()); return said.length === 1 ? { ...crowd, folder: o.folder } : said.length === 2 ? { ...crowd, folder: o.folder, stopped: null, files: 6500, bytes: 7_000_000, left: { ...crowd.left, folders: 1, full: 1, fullFiles: 350000, names: [{ path: "big", why: "full" }] } } : normal(o); };
+  await toggle();
+  ok(await seen(`!!${inDlg("Leave it out")}`) && (await words()) === "426,500 files, 1.12 GB. At most 300,000 can be saved. The rest fits without: | data/frames: 420,000 files Leave it out | true", "too many files: said before anything else, with the folder to leave out", await words());
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-many.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  await press(inDlg("Leave it out"));
+  ok(await seen(`!${inDlg("Save in Cloud")}.disabled`) && said.join("|") === "|data/frames" && /^6,500 files, .*Sending it takes under a minute/.test(await words()) && /350,000 files in 1 folder with too many/.test(await ev(`${dlg}.querySelector('.sb-drive-left').textContent`)), "left out: counted again without it, and what's left out is said", [said, await words(), await ev(`${dlg}.querySelector('.sb-drive-left').textContent`)]);
+  H.drive.look = normal; await ev(`(() => { const p = ${dlg}.querySelector('select'), f = p.value; p.dispatchEvent(new Event("change")); return true; })()`); await toggle();
+  await seen(`/^4 files/.test(${dlg}.querySelector('.sb-drive-size').textContent) && !${inDlg("Save in Cloud")}.disabled`);
   ok((await ev(`${dlg}.querySelector('select').value`)) === "/proj" && (await drives()) === 0 && H.drive.status().on === false, "for the folder it was opened on; nothing is made or sent till it's pressed");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-choose.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
   // (once it's pressed, what was counted is what is saved: nothing else can be chosen till it's over)
@@ -342,6 +357,30 @@ try {
   ok(await settled(), "…and all of it is back", await line());
 
   // ---- paused, and turned off
+  {
+    // (a folder outside the home folder that stopped being saved, as its host would say it: what to leave out is asked of
+    //  that one, as it's saved)
+    const D = H.drive, was = [D.status, D.look], skip = Array.from({ length: 99 }, (_, i) => `n${i}`), full = [{ path: "raw/in", files: 350_000 }], asked = [];
+    const names = [{ path: "raw/in", why: "full" }, ...Array.from({ length: 19 }, (_, i) => ({ path: `link${i}`, why: "other" }))];
+    let rules = skip;
+    D.status = () => ({ ...was[0].call(D), state: "stopped", why: "many", full, folder: "/srv/data", git: true, skip: rules });
+    D.look = async (o) => { asked.push([o.folder, o.git, o.skip.length]); return { ...crowd, folder: o.folder, files: 900, full, leave: o.skip.length < 100 ? [{ rule: "/raw in/", files: 350_000 }] : [], left: { ...crowd.left, other: 19, full: 1, fullFiles: 350_000, names } }; };
+    const say = () => { H.transport.notify("drive.changed", D.status()); return seen(`/too many files right in raw\\/in \\(350,000\\)/.test((${place})?.textContent ?? "")`); };
+    const named = await say();
+    await menu(place); await pick("Saved in Cloud…"); await seen(`!!${inDlg("Leave some out…")}`);
+    await press(inDlg("Leave some out…"));
+    ok(named && await seen(`!!${inDlg("Leave it out")}`) && JSON.stringify(asked) === '[["/srv/data",true,99]]' && (await ev(`${dlg}.querySelector('select').selectedOptions[0].textContent`)) === "/srv/data", "a folder outside the home folder with too many files by now: that one is counted, as it's saved, not the home folder", [named, asked, await words()]);
+    ok((await words()) === "900 files, 1.12 GB. Too many files right in raw/in (350,000). The rest fits without: | raw in: 350,000 files Leave it out | true" && (await ev(`[...${dlg}.querySelectorAll('.sb-drive-left div')].map((x) => x.textContent)[0]`)) === "raw/in" && (await ev(`${dlg}.querySelectorAll('.sb-drive-left div').length`)) === 20, "…the folder is named, first among what's left out, and what to leave out", await words());
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-full.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    const choose = (v) => ev(`(() => { const p = ${dlg}.querySelector('select'); p.value = ${JSON.stringify(v)}; p.dispatchEvent(new Event("change")); return p.value; })()`);
+    await choose("/"); await until(() => asked.length === 2); await choose("//srv/data"); await until(() => asked.length === 3);
+    ok(asked[1][0] === home && asked[1][2] === 0 && JSON.stringify(asked[2]) === '["/srv/data",true,99]', "another one, and that one again: as it's saved", asked);
+    await press(inDlg("Leave it out"));
+    ok(await seen(`/100 names and folders are left out already, and that's the most: choose a smaller folder\\./.test(${dlg}.querySelector('.sb-drive-size').textContent) && !${inDlg("Leave it out")}`) && asked.at(-1)[2] === 100, "with the list of what's left out full: that's said, and no button that can't work", await words());
+    await press(inDlg("Cancel"));
+    [D.status, D.look] = was; H.transport.notify("drive.changed", D.status());
+    await seen(`/saved in Cloud/.test((${place})?.textContent ?? "") && !/not saved/.test((${place})?.textContent ?? "")`);
+  }
   await menu(place);
   await pick("Saved in Cloud…");
   await press(inDlg("Pause"));
@@ -445,13 +484,13 @@ try {
     ok(await seen(`${width} === 30 && /read only · saved copy/.test(${says})`), "one opened now: from the copy, and said to be", [await ev(width), await ev(says)]);
     start();
     ok(await seen(`${width} === 30 && /read only/.test(${says}) && !/copy|connected/.test(${says})`, 40_000), "the host back, the same picture there: not said to be the copy any more", await ev(says));
-    // (a board: the same)
+    // (a board, which is edited in its place: the same)
     await press(row("plan.board.json"));
-    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && /Shown live from the file/.test(${says})`);
+    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && ${says} === "Saved"`);
     stop();
-    ok(first && await seen(`/Read only · lab box isn't connected/.test(${says})`) && (await sleep(1000), /isn't connected/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
+    ok(first && await seen(`/^Not connected/.test(${says})`) && (await sleep(1000), /^Not connected/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
     start();
-    ok(await seen(`/Shown live from the file/.test(${says})`, 40_000), "…and is live again after", await ev(says));
+    ok(await seen(`${says} === "Saved"`, 40_000), "…and is its file again after", await ev(says));
     // (the site has no place for hosts' folders any more, while this host's is saved)
     H.drive.set({ paused: false });
     ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000), "(its line, and a file's versions, while the site has a place for it)", await line());
@@ -474,8 +513,27 @@ try {
   // (the list of hosts can't be read: that isn't a list with none)
   await ev(`(() => { const k = "sb-hosts-v1", v = localStorage.getItem(k); localStorage.setItem(k, "{"); window.dispatchEvent(new Event("sb-hosts-changed")); return new Promise((r) => setTimeout(() => { localStorage.setItem(k, v); window.dispatchEvent(new Event("sb-hosts-changed")); r(true); }, 700)); })()`);
   // (what's in it: an empty one is made by whoever looks)
-  const rows = await ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-copies-v1"); r.onerror = () => done(-1); r.onsuccess = () => { const db = r.result, end = (n) => { db.close(); done(n); }; if (!db.objectStoreNames.contains("rows")) return end(0); const q = db.transaction("rows").objectStore("rows").count(); q.onsuccess = () => end(q.result); q.onerror = () => end(-1); }; })`);
+  const count = () => ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-host-copies-v1"); r.onerror = () => done(-1); r.onsuccess = () => { const db = r.result, end = (n) => { db.close(); done(n); }; if (!db.objectStoreNames.contains("rows")) return end(0); const q = db.transaction("rows").objectStore("rows").count(); q.onsuccess = () => end(q.result); q.onerror = () => end(-1); }; })`);
+  const rows = await count();
   ok(rows === 1, "the list of hosts unreadable for a moment: what opens their copies stays", rows);
+
+  // ---- it isn't certain who is signed in, or nobody is: the copy is out of sight, isn't asked for, and what opens it stays
+  for (const [it, says] of [["it isn't certain who is signed in", [[200, { account_id: "somebody-else", name: "Ada", email: "ada@example.com", usage: 0, limits: null }], null]], ["nobody is signed in", [[401, { error: "sign in first" }]]]]) {
+    // (signed out, the page loads itself again: for a moment it has no body)
+    const notice = `!!document.getElementById("signed-out")`, text = `((document.body?.innerText ?? "") + [...document.querySelectorAll("textarea, dialog")].map((e) => e.value ?? e.textContent).join())`, look = async () => { await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`); };
+    const opened = async () => { await seen(`/read only copy/.test((${place})?.textContent ?? "")`, 40_000); await unfold(place); await seen(`!!${row("proj")}`); await unfold(row("proj")); await seen(`!!${row("notes.txt")}`); await press(row("notes.txt")); return seen(`(${art}).includes(${JSON.stringify(SECRET)}) || ${text}.includes(${JSON.stringify(SECRET)})`); };
+    ok(await opened() && await versionsOf("notes.txt", 1), "(a file open from the copy, and its versions)", await ev(text));
+    who = says; await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
+    await look();
+    const gone = `${notice} && !/notes\\.txt|lab box/.test(${text}) && !${text}.includes(${JSON.stringify(SECRET)}) && !document.querySelector("dialog.sb-drive-dlg")`;
+    ok(await seen(gone), `${it}: the file, its versions and its host are out of sight`, await ev(text));
+    await sleep(500); requests = [];
+    await go(`${origin}/agents/?speed=20`); await sleep(1500);
+    ok(await seen(gone, 3000) && !requests.some((u) => u.includes("/api/drive/")), "…also in a page loaded then, which asks the site for nothing of it", [await ev(text), requests.filter((u) => u.includes("/api/drive/"))]);
+    ok((await count()) === 1, "…and what opens the copy is still here", await count());
+    await send("Fetch.disable"); await look();
+    ok(await seen(`!${notice}`) && await opened(), "the same person after all: the copy opens again", await line());
+  }
 
   // ---- signed out: nothing here opens the copy
   ok(dbs.includes("sagebrush-host-copies-v1") , "(what opens the copy is kept in this browser)", dbs);
@@ -495,6 +553,9 @@ try {
   const out = `[...document.querySelectorAll('.sbacct-menu *')].find((b) => b.children.length === 0 && b.textContent.trim() === "Sign out")`;
   await seen(`!!${out}`);
   await press(out);
+  const sure = `[...document.querySelectorAll('dialog.sbacct-ask[open] button')].find((b) => b.textContent === "Sign out")`;
+  await seen(`!!${sure}`);
+  await press(sure);
   await sleep(1500);
   ok(await seen(`indexedDB.databases().then((x) => !x.some((d) => d.name === "sagebrush-host-copies-v1"))`), "signed out: what opened the copy is gone from this browser", await isDb());
 

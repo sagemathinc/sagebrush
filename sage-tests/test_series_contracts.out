@@ -102,9 +102,9 @@ R(0).common_prec(R(1)) -> +Infinity
 (xl^-1 + O(xl^0)).derivative() -> -x^-2 + O(x^-1)
 (xl^-2 + O(xl^-1)).derivative() -> -2*x^-3 + O(x^-2)
 (xl^-1 + O(xl^0)).derivative().prec() -> -1
-(xl + O(xl^1)).derivative() -> 0
-O(xl^0).derivative() -> 0
-O(xl^1).derivative() -> 0
+(xl + O(xl^1)).derivative() -> O(x^0)
+O(xl^0).derivative() -> O(x^-1)
+O(xl^1).derivative() -> O(x^0)
 (xl^-1+O(xl^0)).derivative(2) -> 2*x^-3 + O(x^-2)
 O(x^5)/x -> O(x^4)
 (O(x^5)/x).parent() -> Power Series Ring in x over Rational Field
@@ -191,19 +191,19 @@ x.reverse(precision=20) -> x + O(x^20)
 x.common_prec(O(x^3)) -> 3
 (xl^-1).common_prec(xl) -> +Infinity
 (xl+O(xl^4)).common_prec(xl) -> 4
-(xl + O(xl^1)).derivative().prec() -> +Infinity
-O(xl^0).derivative().prec() -> +Infinity
-O(xl^1).derivative().prec() -> +Infinity
-O(xl^2).derivative() -> 0
+(xl + O(xl^1)).derivative().prec() -> 0
+O(xl^0).derivative().prec() -> -1
+O(xl^1).derivative().prec() -> 0
+O(xl^2).derivative() -> O(x^1)
 (xl+O(xl^3)).derivative() -> 1 + O(x^2)
 (x+O(x^1)).derivative() -> O(x^0)
 O(x^1).derivative() -> O(x^0)
 O(x^1).derivative().prec() -> 0
 O(x^0).derivative() -> O(x^-1)
-O(xl^-1).derivative() -> 0
-O(xl^-1).derivative().prec() -> +Infinity
+O(xl^-1).derivative() -> O(x^-2)
+O(xl^-1).derivative().prec() -> -2
 (xl^-3+O(xl^-1)).derivative() -> -3*x^-4 + O(x^-2)
-(xl^2+O(xl^1)).derivative() -> 0
+(xl^2+O(xl^1)).derivative() -> O(x^0)
 (x^3).derivative(2) -> 6*x
 (x^3).derivative(x,2) -> 6*x
 (x^3).derivative(2,x) -> 6

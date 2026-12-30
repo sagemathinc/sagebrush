@@ -1522,6 +1522,14 @@ for (const how of ["seal", "flush"]) for (const part of [false, true]) {
     assert.ok(!t.r.hasUnsealed());
   });
 }
+await row("cleared twice in a row: a version made from the start of the first is forgotten too, though its time is later and its parent isn't known here", async () => {
+  const at = (time, parents) => ({ ...envelope(1), time, parents }), t = setup({ initial: [at("id6", ["id3"]), at("id7", ["id6"])] });
+  clearing.postMessage({ from: "another tab", id: historyId(t.session, path), clear: true, at: "id5" });
+  for (let i = 0; i < 200 && !t.r.cleared.size; i++) await new Promise((r) => setTimeout(r, 5));
+  t.history.add(at("id8", ["id5"]));
+  await t.r.seal();
+  assert.deepEqual(timesIn(t), ["id8"]);
+});
 clearing.close();
 console.log((checks - failed) + "/" + checks + " passed");
 if (failed) process.exit(1);

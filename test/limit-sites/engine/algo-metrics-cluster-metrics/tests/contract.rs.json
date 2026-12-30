@@ -1,0 +1,87 @@
+{
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: cancelling :: (\"adjusted\", 9, Box::new(|f| big.adjusted_mutual_info(Mean::Max, Rule::Exact, f).map(drop))), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: cancelling :: let (r, total) = run(u64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: cancelling_the_information :: |t, f| t.normalized_mutual_info(Mean::Max, f).err(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: errors_and_their_order :: assert_eq!(Contingency::from_counts(2, 2, &[(0, 0, MAX_POINTS), (1, 0, 1)]), Err(Error::TooMany)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: errors_and_their_order :: assert_eq!(Contingency::from_counts(2, 2, &[(0, 0, u64::MAX), (1, 0, u64::MAX)]), Err(Error::TooMany)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: errors_and_their_order :: assert_eq!(f(&[], usize::MAX, &[1, 2]), Err(Error::Length)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: exactly_one_for_nested_partitions :: for m in [Mean::Arithmetic, Mean::Geometric, Mean::Min, Mean::Max] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: largest_total :: assert!((e * 2.0 * MAX_POINTS as f64 - 1.0).abs() < 1e-8, \"{e}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: largest_total :: assert_eq!((t.adjusted_rand(), t.rand(), t.fowlkes_mallows(), t.normalized_mutual_info(Mean::Max, &mut || false).unwrap()), (1.0, 1.0, 1.0, 1.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: largest_total :: let h = MAX_POINTS / 2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: largest_total :: let n = MAX_POINTS as u128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: largest_total :: let q = MAX_POINTS / 4; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: no_panic_on_extreme_input :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: no_panic_on_extreme_input :: let vals = [0.0, -0.0, 1.0, -1.0, f64::MAX, -f64::MAX, f64::MIN_POSITIVE, f64::from_bits(1), 1e200, -1e-200, 0.1, 3e-310]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: no_panic_on_extreme_input :: let y: Vec<i64> = (0..n).map(|_| [i64::MIN, i64::MAX, 0, 1][r.below(4) as usize]).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: renaming_reordering_exchanging :: for m in [Mean::Arithmetic, Mean::Geometric, Mean::Min, Mean::Max] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-cluster-metrics/tests/contract.rs :: renaming_reordering_exchanging :: let far = |v: &[i64]| v.iter().map(|&l| (l - 4) * (i64::MAX / 5)).collect::<Vec<_>>(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

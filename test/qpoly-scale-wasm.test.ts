@@ -6,22 +6,22 @@
 // and the call must trap within the deadline after T, counted in the CPU
 // time this thread ran after T where Linux reports it: a runner that
 // deschedules the thread adds wall time the engine never ran (#14393: 275 ms
-// of wall time after T on a loaded 4-vCPU VM). A sampler thread reads this
-// thread's CPU clock (/proc/PID/task/PID/schedstat) every millisecond and
-// keeps the last reading taken at or before T, so the CPU time after it
-// bounds the engine's work after T from above, a millisecond or so loose;
-// the engine's own polls can't, since a call's first poll may come long after
-// it starts (its parse polls none).
+// of wall time after T on a loaded 4-vCPU VM). The clock
+// (/proc/PID/task/PID/schedstat) is read before the call and at each of the
+// engine's questions up to T: the CPU time after the last reading bounds the
+// engine's work after T from above, by at most one stretch between two
+// questions. (A sampler thread read it before; a busy runner that starved the
+// sampler left its last reading long before T.)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Worker } from "node:worker_threads";
 
 // (a smoke deadline for a shared CI runner, where parallel test files contend
 // for the CPUs: the engine's 2^20-unit poll cadence, a few ms of work, is
 // pinned strictly by the native Stop tests)
 const DEADLINE_MS = 200;
+// (at 0.02 the engine still reads the request.)
 // (a Stop at a fraction f of the calibration call is tested only when the
 // call's rest after the flag, ms (1 - f), is at least twice the deadline: a
 // call that ignored the flag would then run visibly past it. A fixed shape
@@ -32,21 +32,8 @@ const MIN_REST_MS = 2 * DEADLINE_MS;
 
 // (this thread's CPU clock, in ns, where Linux reports it: the main thread's id is the process id)
 const SCHEDSTAT = `/proc/${process.pid}/task/${process.pid}/schedstat`;
-const cpuNs = () => Number(readFileSync(SCHEDSTAT, "utf8").split(" ")[0]);
-// (the sampler: while ctl[0] is 1, every millisecond it reads the CPU clock, then the time, and keeps the reading
-// in out[1] while the time is at or before out[0], T on the shared epoch clock; out[1] stays NaN until it has one)
-const SAMPLER = `
-const { workerData } = require("node:worker_threads");
-const { readFileSync } = require("node:fs");
-const ctl = new Int32Array(workerData.sab, 0, 2), out = new Float64Array(workerData.sab, 8, 2);
-for (;;) {
-  if (Atomics.load(ctl, 1) === 1) break;
-  if (Atomics.load(ctl, 0) === 1) {
-    const c = Number(readFileSync(workerData.path, "utf8").split(" ")[0]);
-    if (performance.timeOrigin + performance.now() <= out[0]) out[1] = c;
-    Atomics.wait(ctl, 1, 0, 1);
-  } else Atomics.wait(ctl, 1, 0, 5);
-}`;
+const HAS_CPU = existsSync(SCHEDSTAT);
+const cpuNs = () => (HAS_CPU ? Number(readFileSync(SCHEDSTAT, "utf8").split(" ")[0]) : NaN);
 
 let flag: () => number = () => 0;
 const mod = new WebAssembly.Module(readFileSync(join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm")));
@@ -108,53 +95,46 @@ for (const [name, fn, a, b] of shapes) {
     const ms = returned - t0;
     if (full.includes("unknown fn")) return;
     assert.ok(full.startsWith('{"ok"'), full.slice(0, 200));
-    const fracs = [0.25, 0.5].filter((frac) => ms * (1 - frac) >= MIN_REST_MS);
+    const fracs = [0.02, 0.25, 0.5].filter((frac) => ms * (1 - frac) >= MIN_REST_MS);
     if (fracs.length === 0) {
       t.skip(`${name}: the call took ${ms.toFixed(1)} ms here, too short to leave ${MIN_REST_MS} ms after a Stop at a quarter of it (the native Stop tests pin the poll cadence)`);
       return;
     }
-    const sab = new SharedArrayBuffer(24);
-    const ctl = new Int32Array(sab, 0, 2), out = new Float64Array(sab, 8, 2);
-    const sampler = existsSync(SCHEDSTAT) ? new Worker(SAMPLER, { eval: true, workerData: { sab, path: SCHEDSTAT } }) : null;
-    try {
-      for (const frac of fracs) {
-        // (the instance made before T: its instantiation isn't the Stop's)
-        const e = instance();
-        const T = performance.now() + ms * frac;
-        out[0] = performance.timeOrigin + T;
-        out[1] = NaN;
-        Atomics.store(ctl, 0, 1);
-        flag = () => (performance.now() >= T ? 1 : 0);
-        // (the engine's own end: its return, or the trap)
-        let trapped = false;
-        let after: number;
-        let cpu = NaN;
-        try {
-          after = call(e, req).returned;
-          if (sampler) cpu = cpuNs();
-        } catch {
-          if (sampler) cpu = cpuNs();
-          after = performance.now();
-          trapped = true;
-        }
-        flag = () => 0;
-        Atomics.store(ctl, 0, 0);
-        // (the engine's work after T: the wall time after T, or the CPU time after the sampler's last reading
-        // at or before T, whichever is smaller; both bound it from above)
-        const cpuMs = (cpu - out[1]) / 1e6;
-        const work = Number.isNaN(cpuMs) ? after - T : Math.min(after - T, cpuMs);
-        const why = `${(after - T).toFixed(2)} ms of wall time after the flag, ${Number.isNaN(cpuMs) ? "no CPU reading" : `${cpuMs.toFixed(2)} ms of CPU`}`;
-        // (a call that finished before T had nothing to stop)
-        if (!trapped) {
-          assert.ok(work <= DEADLINE_MS, `${name}: ran past the flag without trapping (${why})`);
-          continue;
-        }
-        assert.ok(work <= DEADLINE_MS, `${name}: the Stop took too long (${why})`);
+    for (const frac of fracs) {
+      // (the instance made before T: its instantiation isn't the Stop's)
+      const e = instance();
+      const T = performance.now() + ms * frac;
+      let before = cpuNs();
+      flag = () => {
+        const c = cpuNs();
+        if (performance.now() >= T) return 1;
+        before = c;
+        return 0;
+      };
+      // (the engine's own end: its return, or the trap)
+      let trapped = false;
+      let after: number;
+      let cpu: number;
+      try {
+        after = call(e, req).returned;
+        cpu = cpuNs();
+      } catch {
+        cpu = cpuNs();
+        after = performance.now();
+        trapped = true;
       }
-    } finally {
-      Atomics.store(ctl, 1, 1);
-      Atomics.notify(ctl, 1);
-      await sampler?.terminate();
+      flag = () => 0;
+      // (the engine's work after T: the wall time after T, or the CPU time after the last question
+      // before T, whichever is smaller; both bound it from above)
+      const cpuMs = (cpu - before) / 1e6;
+      const work = Number.isNaN(cpuMs) ? after - T : Math.min(after - T, cpuMs);
+      const why = `${(after - T).toFixed(2)} ms of wall time after the flag, ${Number.isNaN(cpuMs) ? "no CPU reading" : `${cpuMs.toFixed(2)} ms of CPU`}`;
+      // (a call that finished before T had nothing to stop)
+      if (!trapped) {
+        assert.ok(work <= DEADLINE_MS, `${name}: ran past the flag without trapping (${why})`);
+        continue;
+      }
+      assert.ok(work <= DEADLINE_MS, `${name}: the Stop took too long (${why})`);
     }
   });
 }
@@ -168,4 +148,17 @@ test("poly_compose: more than 2^32 work units is no refusal (x 2^524288 at 2^335
   // (2^34078720, compared apart so that a failure prints a few characters only)
   assert.equal(out.slice(0, 200), `{"ok":"1${"0".repeat(192)}`);
   assert.ok(out === `{"ok":"1${"0".repeat(8519680)}"}`);
+});
+
+// (the request is read three times before an op starts: for a series op's name, for a capped op's, for the bound on
+// its parsed form; a host without a clock, as here, is asked in each of them)
+test("a long request is read with a question at least every 64 KB, so a Stop is heard before the op starts", () => {
+  const n = 8 << 20;
+  let asked = 0;
+  flag = () => (asked++, 0);
+  assert.match(call(instance(), `{"x":"${"a".repeat(n)}","fn":"no such fn"}`).out, /unknown fn/);
+  assert.ok(asked >= 3 * (n / 65536 - 1), `${asked} questions`);
+  flag = () => 1;
+  assert.throws(() => call(instance(), `{"x":"${"a".repeat(n)}","fn":"no such fn"}`));
+  flag = () => 0;
 });

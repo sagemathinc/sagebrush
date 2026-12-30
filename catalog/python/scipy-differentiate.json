@@ -1,0 +1,69 @@
+[
+  {
+    "name": "scipy.differentiate.derivative",
+    "kind": "function",
+    "signature": "(f, x, *, args=(), kwargs=None, tolerances=None, maxiter=10, order=8, initial_step=0.5, step_factor=2.0, step_direction=0, preserve_shape=False, callback=None)",
+    "summary": "The derivative of a function at each element of an array, by finite differences.",
+    "doc": "The step is divided by `step_factor` until two estimates agree to `tolerances` (`atol`, `rtol`). `f` is called with an array and must work element by element. The result has `df`, `error` (an estimate), `success`, `status`, `nit`, `nfev` and `x`.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.differentiate import derivative\nr = derivative(np.exp, 1.0)\n(round(float(r.df), 10), bool(r.success))",
+        "expected": "(2.7182818285, True)\n"
+      },
+      {
+        "code": "import numpy as np\nfrom scipy.differentiate import derivative\nderivative(np.sin, np.array([0.0, 1.0, 2.0])).df.round(8)",
+        "expected": "array([ 1.        ,  0.54030231, -0.41614684])\n"
+      }
+    ],
+    "differs": [
+      "A derivative is a success only where the rounding of f and of the points allows it: a few right values that SciPy calls a success are not one here, and a step rounded away gives NaN."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "calculus"
+    ]
+  },
+  {
+    "name": "scipy.differentiate.jacobian",
+    "kind": "function",
+    "signature": "(f, x, *, tolerances=None, maxiter=10, order=8, initial_step=0.5, step_factor=2.0, step_direction=0)",
+    "summary": "The Jacobian matrix of a function of several variables, by finite differences.",
+    "doc": "`f` takes an array of shape $(m, \\ldots)$ and returns one of shape $(k, \\ldots)$; `df[i, j]` is $\\partial f_i / \\partial x_j$.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.differentiate import jacobian\njacobian(lambda x: np.stack([x[0]**2 + x[1], np.sin(x[0]*x[1])]), np.array([1.0, 2.0])).df.round(6)",
+        "expected": "array([[ 2.      ,  1.      ],\n       [-0.832294, -0.416147]])\n"
+      }
+    ],
+    "differs": [
+      "A derivative is a success only where the rounding of f and of the points allows it: a few right values that SciPy calls a success are not one here, and a step rounded away gives NaN."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "calculus"
+    ]
+  },
+  {
+    "name": "scipy.differentiate.hessian",
+    "kind": "function",
+    "signature": "(f, x, *, tolerances=None, maxiter=10, order=8, initial_step=0.5, step_factor=2.0)",
+    "summary": "The matrix of second derivatives of a function of several variables, by finite differences.",
+    "doc": "`f` takes an array of shape $(m, \\ldots)$ and returns one of shape $(\\ldots)$; `ddf[i, j]` is $\\partial^2 f / \\partial x_i \\partial x_j$.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.differentiate import hessian\nhessian(lambda x: x[0]**2*x[1] + x[1]**3, np.array([1.0, 2.0])).ddf.round(6)",
+        "expected": "array([[ 4.,  2.],\n       [ 2., 12.]])\n"
+      }
+    ],
+    "differs": [
+      "A derivative is a success only where the rounding of f and of the points allows it: a few right values that SciPy calls a success are not one here, and a step rounded away gives NaN."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "calculus"
+    ]
+  }
+]

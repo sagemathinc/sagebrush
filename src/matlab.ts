@@ -1315,6 +1315,10 @@ interface Scope {
   vars: Set<string>; // names known to be variables here
   globals: Set<string>;
   persistents: Set<string>;
+  /** a nested function's: the persistent variables of the functions it is nested in that it shares, each with the
+   * function it belongs to, and the functions' names, which tell it from another function's nested one of its name */
+  sharedPers?: Map<string, string>;
+  key?: string;
   caps?: Set<string>; // in an anonymous function: captured names that may be functions (_m.NOVAR)
   anon?: boolean; // an anonymous function's body: its parameters and captures are Python locals
   imports?: string[]; // a function's or a script file's import list (import ns.name, import ns.*): its names' lookups get it
@@ -1365,6 +1369,8 @@ const importsName = (name: string, imports?: string[]): boolean => !!imports && 
 // (cellfun is not one: the few names it takes as text are the built-ins, whatever the code has of the name)
 const TAKES_NAME = new Set(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral integral2 integral3 " +
   "quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s ode23s ode23t ode23tb eigs").split(" "));
+// (of these, the ones with a rule of their own for a nested function's name: str2func's page says that it sees none)
+const NOT_NESTED = new Set(["str2func", "nargin", "nargout"]);
 
 /** the names a statement list assigns (for loops' bodies and functions) */
 function assigned(stmts: Stmt[], out = new Set<string>()): Set<string> {
@@ -1430,7 +1436,7 @@ function nestedAssigned(f: FuncDef, out = new Set<string>()): Set<string> {
 
 /** a nested function's surroundings: the variables of each function it is nested in, outermost first, and the nested
  * functions it can call, by name, as their Python names, and the imports it inherits */
-interface Nest { has: Set<string>[]; fns: Map<string, string>; imports?: string[] }
+interface Nest { has: Set<string>[]; fns: Map<string, string>; imports?: string[]; pers: Map<string, string>; key: string }
 
 /** whether an assignment grows its own variable, c = [c, x] or s.f = [s.f; x]: the old value's elements then move to the
  * new one (_m._cat's keep) instead of being copied */
@@ -1443,6 +1449,33 @@ function growsSelf(lv: LValue, rhs: Expr): boolean {
 /** the names a function's nested functions, at any depth, use */
 function nestedUsed(f: FuncDef, out = new Set<string>()): Set<string> {
   for (const n of f.nested ?? []) nestedUsed(n, usedNames(n.body, out));
+  return out;
+}
+
+/** the last argument of _m.paren and _m.paren_r for a function's arguments that read nothing of a global or persistent
+ * variable where they are written, so none is one's value or part of it: no change of one has to look for them (_m._lent).
+ * Not said of values kept in a temporary, whose origin the text doesn't show. Outside functions a script or a loaded file
+ * may have declared a name global, which the text doesn't show either: asked when the call runs */
+const freshArg = (list: string, args: Expr[], scope: { fn: unknown }): string => {
+  if (list === "[]" || /_m\.(?:global|persistent)_get\(|\b_t\d/.test(list)) return "";
+  const names = new Set<string>();
+  if (!scope.fn) for (const a of args) freeNames(a, names);
+  return names.size ? `, _m._base_globals.isdisjoint(${JSON.stringify([...names])})` : ", True";
+};
+
+/** the names a statement list declares persistent (with global: or global) */
+function persistentNames(stmts: Stmt[], out = new Set<string>(), global = false): Set<string> {
+  const more = (b: Stmt[]) => persistentNames(b, out, global);
+  for (const s of stmts) {
+    switch (s.k) {
+      case "global": if (global) for (const n of s.names) out.add(n); break;
+      case "persistent": for (const n of s.names) out.add(n); break;
+      case "for": case "while": more(s.body); break;
+      case "if": for (const [, b] of s.clauses) more(b); if (s.els) more(s.els); break;
+      case "switch": for (const [, b] of s.cases) more(b); if (s.otherwise) more(s.otherwise); break;
+      case "try": more(s.body); more(s.handler); break;
+    }
+  }
   return out;
 }
 
@@ -1655,6 +1688,10 @@ class Emitter {
     const nfns = new Map(opts.nest?.fns ?? []);
     for (const n of f.nested ?? []) nfns.set(n.name, `_nf_${pyName(n.name)}`);
     const scope: Scope = { fn: f, vars: new Set([...shared, ...fromNested]), globals: new Set(), persistents: new Set(), imports, nfns: nfns.size ? nfns : undefined };
+    if (opts.nest) {
+      scope.key = `${opts.nest.key}/${f.name}`;
+      scope.sharedPers = new Map([...opts.nest.pers].filter(([v]) => sharedSet.has(v)));
+    }
     this.emit(`def ${py}(_nargout, *_a):`);
     this.indent(() => {
       if (shared.length) this.emit(`nonlocal ${shared.map(pyName).join(", ")}`);
@@ -1690,7 +1727,10 @@ class Emitter {
       // (its nested functions, defined first: callable anywhere in it, as MATLAB's are)
       if (f.nested) {
         const has = new Set([...own, ...locals, ...shared]);
-        const nest: Nest = { has: [...(opts.nest?.has ?? []), has], fns: nfns, imports };
+        const pers = new Map(opts.nest?.pers ?? []);
+        for (const v of has) if (!sharedSet.has(v)) pers.delete(v);
+        for (const v of persistentNames(f.body)) pers.set(v, this.persistKey(scope));
+        const nest: Nest = { has: [...(opts.nest?.has ?? []), has], fns: nfns, imports, pers, key: scope.key ?? f.name };
         for (const n of f.nested) this.funcDef(n, { py: nfns.get(n.name), nest });
       }
       this.emit(`_L = ${f.line}`);
@@ -1819,7 +1859,8 @@ class Emitter {
     const varargout = f.outs[f.outs.length - 1] === "varargout";
     // (an output that is also an argument may still be the caller's value: b = f(a) of function x = f(x))
     // (one that a nested function uses may be read or changed later, through a handle to that function)
-    const kept = nestedUsed(f);
+    // (and one that is a global: its value stays the global's)
+    const kept = persistentNames(f.body, nestedUsed(f), true);
     const out = (n: string) => (kept.has(n) ? `_m.cp_def(${pyName(n)})` : !f.params.includes(n) ? pyName(n) : n === "varargin" ? `_m.cp(${pyName(n)})` : `_m.own(${pyName(n)}, _a)`);
     return `_m.ret(_nargout, [${f.outs.map(out).join(", ")}], ${JSON.stringify(f.name)}, ${varargout ? "True" : "False"})`;
   }
@@ -1933,14 +1974,15 @@ class Emitter {
 
   /** the function whose persistent variables code in scope names: its file and its name */
   persistKey(scope: Scope): string {
-    const name = scope.fn?.name ?? "";
+    const name = scope.key ?? scope.fn?.name ?? "";
     return JSON.stringify(this.path ? `${this.path}>${this.classCtx ? this.classCtx + "." : ""}${name}` : name);
   }
 
   /** after a variable changes: globals and persistents are written back */
   afterAssign(name: string, scope: Scope) {
     if (scope.globals.has(name)) this.emit(`_m.global_set(${JSON.stringify(name)}, ${pyName(name)})`);
-    if (scope.persistents.has(name)) this.emit(`_m.persistent_set(${this.persistKey(scope)}, ${JSON.stringify(name)}, ${pyName(name)})`);
+    const key = this.persistOf(name, scope);
+    if (key !== undefined) this.emit(`_m.persistent_set(${key}, ${JSON.stringify(name)}, ${pyName(name)})`);
   }
 
   cond(e: Expr, scope: Scope): string {
@@ -2074,7 +2116,7 @@ class Emitter {
         return "1";
       }
       // (a list's elements chosen before the right side too)
-      const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
+      const base = this.isStored(lv.name, scope) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
       paths[k] = this.pathList(lv, base, scope, changed);
       poss[k] = this.fresh();
       this.emit(`${poss[k]} = _m.cs_select(${base}, ${paths[k]}, ${JSON.stringify(lv.name)}${ctx})`);
@@ -2094,7 +2136,8 @@ class Emitter {
       const name = r.k === "field" ? JSON.stringify(r.name) : `_m.fieldname(${this.expr(r.name, scope)})`;
       code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
     }
-    else code = this.expr(r, scope);
+    // ([b] = a: a's value is copied, as in b = a)
+    else code = this.valueExpr(r, scope);
     this.emit(`${t} = _m.nout(${code}, ${n})`);
     let off = "0";
     s.lhs.forEach((lv, k) => {
@@ -2120,7 +2163,7 @@ class Emitter {
   /** the value an assignment to lv (a variable, or fields of one) is about to replace, None when there is none */
   oldValue(lv: LValue, scope: Scope): string {
     const name = pyName(lv.name);
-    const base = scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${inWorkspace(name)} else None)`;
+    const base = this.isStored(lv.name, scope) ? this.varRead(lv.name, scope) : scope.fn ? name : `(${name} if ${inWorkspace(name)} else None)`;
     const path = lv.path.map((p) => `("f", ${JSON.stringify((p as Extract<Expr, { k: "field" }>).name)})`);
     return path.length ? this.peekCall(base, `[${path.join(", ")}]`, false) : base;
   }
@@ -2128,8 +2171,8 @@ class Emitter {
   /** the value of lv's variable that an assignment to a part of it changes, None when there is none */
   storeBase(lv: LValue, scope: Scope): string {
     const name = pyName(lv.name);
-    return scope.globals.has(lv.name) ? this.ownedRead(lv.name, scope)
-      : scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${this.inWs(name, lv.name, scope)} else None)`;
+    return this.isStored(lv.name, scope) ? this.ownedRead(lv.name, scope)
+      : scope.fn ? name : `(${name} if ${this.inWs(name, lv.name, scope)} else None)`;
   }
 
   /** lv's path with an `end` in it, made once, in order, into a list the ends read (so a computed subscript,
@@ -2169,7 +2212,7 @@ class Emitter {
   /** the subscripts of one of several targets, made before any of them is assigned */
   makeSubs(lv: LValue, changed: Set<string>, scope: Scope): Made | undefined {
     if (!lv.path.some((p) => p.k === "index" || p.k === "dynfield")) return undefined;
-    const base = scope.globals.has(lv.name) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
+    const base = this.isStored(lv.name, scope) ? this.varRead(lv.name, scope) : this.storeBase(lv, scope);
     const plain = this.plainSubs(lv);
     if (!plain) return { path: this.pathList(lv, base, scope, changed) };
     (lv.path[0] as Extract<Expr, { k: "index" }>).frame.code = base;
@@ -2198,7 +2241,7 @@ class Emitter {
       (lv.path[0] as Extract<Expr, { k: "index" }>).frame.code = base;
       const subs = made?.subs ?? plain.map((a) => this.expr(a, scope));
       const own = this.classCtx && this.ownIndex;
-      if (scope.globals.has(lv.name)) {
+      if (this.isStored(lv.name, scope)) {
         // (a global: the index and the value first, which may call functions
         // that change it, then the registry's value at that point as the base)
         const t = this.fresh();
@@ -2218,7 +2261,7 @@ class Emitter {
     if (made?.path || lv.path.some((p) => p.k === "index" && p.frame.used)) {
       // (a global keeps its order, the path and the value first, then the registry's value as base)
       const tp = made?.path ?? this.pathList(lv, base, scope);
-      if (scope.globals.has(lv.name)) {
+      if (this.isStored(lv.name, scope)) {
         const tv = this.fresh();
         this.emit(`${tv} = ${value}`);
         this.emit(`${name} = ${this.assignCall(base, tp, tv)}`);
@@ -2237,7 +2280,7 @@ class Emitter {
         parts.push(`(${p.brace ? '"b"' : '"p"'}, ${this.argList(p.args, scope, false, p.frame)})`);
       }
     }
-    if (scope.globals.has(lv.name)) {
+    if (this.isStored(lv.name, scope)) {
       // (a global: the path and the value first, then the registry's value)
       const tp = this.fresh(), tv = this.fresh();
       this.emit(`${tp} = [${parts.join(", ")}]`);
@@ -2281,7 +2324,7 @@ class Emitter {
 
   /** whether e names a function's or an anonymous function's own variable, which may have no value (_m.Undef) */
   isLocal(e: Expr, scope: Scope): e is Extract<Expr, { k: "id" }> {
-    return e.k === "id" && !!(scope.fn || scope.anon) && this.isVar(e.name, scope) && !scope.globals.has(e.name) && !scope.caps?.has(e.name);
+    return e.k === "id" && !!(scope.fn || scope.anon) && this.isVar(e.name, scope) && !this.isStored(e.name, scope) && !scope.caps?.has(e.name);
   }
 
   /** whether a name is a function of this file that its code can call directly: a local function, or a nested one */
@@ -2302,16 +2345,37 @@ class Emitter {
     return `(${JSON.stringify(py)} in globals() and _m.wsvar(${py}))`;
   }
 
-  /** a variable's value where it is read: a global's from the shared
-   * registry at that point, since any call (even earlier in the same
-   * expression) may have changed it, as MATLAB's global page says */
-  varRead(name: string, scope: Scope): string {
-    return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : pyName(name);
+  /** the key of the function whose persistent variable `name` is here: this one, or one it is nested in */
+  persistOf(name: string, scope: Scope): string | undefined {
+    return scope.persistents.has(name) ? this.persistKey(scope) : scope.sharedPers?.get(name);
   }
 
-  /** a variable's value where an assignment changes it in place: a global's not still an argument (_m.global_own) */
+  /** whether a variable lives in a registry that other calls change too: a global or a persistent one */
+  isStored(name: string, scope: Scope): boolean {
+    return scope.globals.has(name) || this.persistOf(name, scope) !== undefined;
+  }
+
+  /** the variables that save, whos and the like see: a persistent one's value is the registry's, since another call of the
+   * function may have changed it (a global's too: _m._ws_value) */
+  wsNames(scope: Scope): string {
+    const own = scope.fn ? [...new Set([...scope.persistents, ...(scope.sharedPers?.keys() ?? [])])] : [];
+    if (!own.length) return scope.fn ? "locals()" : "globals()";
+    return `{**locals(), ${own.map((n) => `${JSON.stringify(pyName(n))}: ${this.varRead(n, scope)}`).join(", ")}}`;
+  }
+
+  /** a variable's value where it is read: a global's or a persistent one's
+   * from the registry at that point, since any call (even earlier in the same
+   * expression) may have changed it, as MATLAB's global page says; a call of
+   * the function by itself changes its persistent variables */
+  varRead(name: string, scope: Scope): string {
+    const key = this.persistOf(name, scope);
+    return scope.globals.has(name) ? `_m.global_get(${JSON.stringify(name)})` : key !== undefined ? `_m.persistent_get(${key}, ${JSON.stringify(name)})` : pyName(name);
+  }
+
+  /** a variable's value where an assignment changes it in place: one in a registry not still an argument (_m.global_own) */
   ownedRead(name: string, scope: Scope): string {
-    return scope.globals.has(name) ? `_m.global_own(${JSON.stringify(name)})` : pyName(name);
+    const key = this.persistOf(name, scope);
+    return scope.globals.has(name) ? `_m.global_own(${JSON.stringify(name)})` : key !== undefined ? `_m.persistent_own(${key}, ${JSON.stringify(name)})` : pyName(name);
   }
 
   /** the private-folder argument of a lookup at run time (_m.fn, _m.handle), "" for code in no file */
@@ -2340,19 +2404,19 @@ class Emitter {
     // (in a function the name is surely a function's, so an end is not in an index of it)
     const list = this.argList(args, scope, false, scope.fn && !scope.caps?.has(name) ? undefined : frame);
     const k = args[0]?.k;
-    const scoped = this.nameScope(scope);
-    if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout})`;
+    const scoped = this.nameScope(scope, !!scope.nfns && TAKES_NAME.has(name) && !NOT_NESTED.has(name));
+    if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !scoped) return `_m.paren_r(${list}, ${base}, ${nargout}${freshArg(list, args, scope)})`;
     return `_m.paren_n(${list}, ${base}, ${nargout}, ${scoped})`;
   }
 
   /** what resolves a function's name given as text as this code does (_m.paren_n's scope), null where that is no
-   * different from any other code */
-  nameScope(scope: Scope): string | null {
-    if (!(this.fileFns || this.pv || scope.imports || this.ownTop)) return null;
+   * different from any other code; nested: with the names of the nested functions it sees (feval's note, the others' refusal) */
+  nameScope(scope: Scope, nested = false): string | null {
+    if (!(nested || this.fileFns || this.pv || scope.imports || this.ownTop)) return null;
     // (_m.handle's arguments, in order; one constant, so a call given a handle pays almost nothing for them)
     const scoped = `${this.classCtx ? this.ctxLit() : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
     const own = this.fnNames.size ? `(${[...this.fnNames].map((n) => JSON.stringify(n)).join(", ")},)` : "()";
-    return `(${scoped}, ${own})`;
+    return `(${scoped}, ${own}${nested ? [...scope.nfns!.keys()].map((n) => `, ${JSON.stringify(n)}`).join("") : ""})`;
   }
 
   /** a call of builtin, with what its built-in functions read of the code that calls them: the counts of the function
@@ -2362,7 +2426,7 @@ class Emitter {
     const a = args[0], name = a?.k === "str" ? a.v : null;
     const kw = [this.classCtx ? this.ctxLit() : "None", scope.fn ? "(_a, _nargout)" : "None"];
     if (name === null || name === "mfilename") kw.push(`mfile=_m.mfilename_in(${this.mfile}, pv=False)`);
-    if (name === null || WORKSPACE_FNS.has(name)) kw.push(`ns=${scope.fn ? "locals()" : "globals()"}${wsDecl(name ?? "whos", scope).replace(", ", ", decl=")}`);
+    if (name === null || WORKSPACE_FNS.has(name)) kw.push(`ns=${this.wsNames(scope)}${wsDecl(name ?? "whos", scope).replace(", ", ", decl=")}`);
     const names = name === null || TAKES_NAME.has(name) ? this.nameScope(scope) : null;
     if (names) kw.push(`names=${names}, own=globals()`);
     return `_m.builtin_in(${f}, ${kw.join(", ")})`;
@@ -2455,7 +2519,7 @@ class Emitter {
         }
         if (e.name === "nargin" && scope.fn) return "_m.nargs(_a)";
         if (e.name === "nargout" && scope.fn) return "_m.nargs(_nargout)";
-        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope) && !this.imported(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${scope.fn ? "locals()" : "globals()"}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
+        if (WORKSPACE_FNS.has(e.name) && !this.isFn(e.name, scope) && !this.imported(e.name, scope)) return `_m.ws_call(${JSON.stringify(e.name)}, ${this.wsNames(scope)}, [], 1${wsDecl(e.name, scope)}${this.pvArg()})`;
         return this.importCall(e.name, [], "1", scope) ?? `_m.val(${this.lookup(e.name, scope)})`;
       }
       case "end": {
@@ -2640,7 +2704,7 @@ class Emitter {
           const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout}${this.pvArg()})`;
           return `(${own} if _m.ws_own(${JSON.stringify(f.name)}${this.pvArg()}) is not None else ${lowered})`;
         }
-        const ns = scope.fn ? "locals()" : "globals()";
+        const ns = this.wsNames(scope);
         // (clear import in a script file: an error, as in a function, never the caller's list cleared)
         const a0 = e.args[0];
         if (f.name === "clear" && this.inScriptFile && e.args.length === 1 && a0.k === "str" && a0.v === "import" && !this.isVar("import", scope)) return `_m.clear_functions(["import"], kw=True)`;
@@ -2659,6 +2723,9 @@ class Emitter {
         // (display(X) of a variable shows its name)
         const shown = f.name === "display" && e.args.length === 1 ? e.args[0] : undefined;
         if (shown?.k === "id" && this.isVar(shown.name, scope)) base = `_m.display_as(${base}, ${JSON.stringify(shown.name)})`;
+        // (maskedPattern(X) and namedPattern(X) of a variable take its name)
+        const x = (f.name === "maskedPattern" || f.name === "namedPattern") && e.args.length === 1 ? e.args[0] : undefined;
+        if (x?.k === "id" && this.isVar(x.name, scope)) base = `_m.name_as(${base}, ${JSON.stringify(x.name)})`;
         if (f.name === "builtin") base = this.builtinCall(base, e.args, scope);
         return this.callR(f.name, e.args, base, nargout, scope, e.frame);
       }
@@ -2681,7 +2748,8 @@ class Emitter {
     else base = this.expr(f, scope, true);
     base = this.onceBase(e.frame, base);
     if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope, false, e.frame)}, ${nargout}${this.ctxArg()})`;
-    return `_m.paren(${base}, ${this.argList(e.args, scope, false, e.frame)}, ${nargout})`;
+    const list = this.argList(e.args, scope, false, e.frame);
+    return `_m.paren(${base}, ${list}, ${nargout}${f.k === "id" ? freshArg(list, e.args, scope) : ""})`;
   }
 
   /** an index's base as the code that makes it: when an end refers to the index and the

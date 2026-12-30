@@ -269,6 +269,11 @@ def inv(A):
         _unsupported("reconstructing this sparse format")
 
 
+def _doubles(a):
+    # SciPy computes the norms of single precision reals in double.
+    return a.astype(float) if np.can_cast(a.dtype, float) else a
+
+
 def norm(x, ord=None, axis=None):
     """Matrix or vector norm of a sparse array."""
     if not hasattr(x, "toarray"):
@@ -287,15 +292,20 @@ def norm(x, ord=None, axis=None):
             if x.format in ("coo", "dok"):
                 raise IndexError("tuple index out of range")
             return x.count_nonzero()
-        return np.linalg.norm(_dense(x), ord=ord, keepdims=True)
+        # (SciPy keeps the axis for the orders 1, 2 and inf only)
+        return np.linalg.norm(_doubles(_dense(x)), ord=ord, keepdims=ord in (None, 1, 2, np.inf, -np.inf))
     a = _dense(x)
     if axis is None or isinstance(axis, tuple) and len(axis) == 2:
         if ord == -2:
             _unsupported("smallest singular value norm")
         if ord not in (None, "fro", "f", 1, -1, 2, np.inf, -np.inf):
             raise ValueError("Invalid norm order for matrices.")
+        if ord not in (None, "fro", "f", 2):
+            a = _doubles(a)
     elif ord == 0:
         return np.count_nonzero(a, axis=axis).astype(np.int32)
+    else:
+        a = _doubles(a)
     return np.linalg.norm(a, ord=ord, axis=axis)
 
 

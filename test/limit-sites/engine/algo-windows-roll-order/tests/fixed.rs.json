@@ -1,0 +1,22 @@
+{
+ "engine/algo-windows-roll-order/tests/fixed.rs :: forward_indexer :: let max = |min_periods| rolling_max(&[1.0, 2.0, 3.0], &w, &Options { min_periods, ..Options::default() }, &mut || false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/tests/fixed.rs :: long_windows :: assert_eq!((last(Op::Min), last(Op::Max), last(Op::Median)), (0.0, 199.0, 99.5)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/tests/fixed.rs :: operation :: \"max\" => Op::Max, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order/tests/fixed.rs :: operation :: ties: TIES[[\"average\", \"min\", \"max\"].iter().position(|h| *h == f[1]).unwrap()], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -31,9 +31,9 @@ if "--regen" in sys.argv:
 
 files = sorted(f for f in os.listdir(PRE) if f.startswith("test_") and f.endswith(".py"))
 own = "--own" in sys.argv
-# These call histogram or pass arrays, which need NumPy, as in Sage. The other files run without it: the Sage layer itself
+# These call histogram, pass arrays or numbers of NumPy's or are about NumPy, as in Sage. The other files run without it: the Sage layer itself
 # must not depend on it.
-NUMPY = {"test_plot_extras.py", "test_plot_pdf.py"}
+NUMPY = {"test_arithmetic_functions_numpy.py", "test_cusps_no_numbers.py", "test_hecke_operator_constants.py", "test_integer_names_numpy.py", "test_integers_numpy.py", "test_integer_types.py", "test_integers_numpy_raw.py", "test_matrix_numpy_numbers.py", "test_plot_extras.py", "test_plot_pdf.py", "test_symbolic_index.py"}
 have_numpy = importlib.util.find_spec("numpy") is not None
 if "--numpy" in sys.argv:
     if not have_numpy or not NUMPY <= set(files):

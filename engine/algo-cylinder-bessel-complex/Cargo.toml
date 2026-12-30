@@ -1,0 +1,21 @@
+[package]
+name = "sagebrush-algos-cylinder-bessel-complex"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "spf_bessel_complex"
+
+# (src/dd.rs asks for it: with it f64::sqrt and f64::mul_add)
+
+[features]
+default = ["std"]
+std = []
+
+[dev-dependencies]
+spf_bessel_int = { path = "../algo-bessel-bessel-int", package = "sagebrush-algos-bessel-bessel-int" }
+
+[lints]
+workspace = true

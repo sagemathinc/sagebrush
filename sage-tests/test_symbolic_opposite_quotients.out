@@ -1,0 +1,68 @@
+((x-y)/(y-x)).numerator() -> -1
+((x-y)/(y-x)).denominator() -> 1
+((y-x)/(x-y)).numerator() -> -1
+((y-x)/(x-y)).denominator() -> 1
+((x-y)/(2*y-2*x)).numerator() -> -1
+((x-y)/(2*y-2*x)).denominator() -> 2
+((x-y)/(y-x)/(x+1)).numerator() -> -1
+((x-y)/(y-x)/(x+1)).denominator() -> x + 1
+((x-y)/((y-x)*x)).numerator() -> -1
+((x-y)/((y-x)*x)).denominator() -> x
+(((x+1)*(y-x)/(x-y))^-1).numerator() -> -1
+(((x+1)*(y-x)/(x-y))^-1).denominator() -> x + 1
+((x-y)/(y-x) + 1/x).numerator() -> -x + 1
+((x-y)/(y-x) + 1/x).denominator() -> x
+((x-y)/(y-x) + (x+1)/(x-1)).numerator() -> 2
+((x-y)/(y-x) + (x+1)/(x-1)).denominator() -> x - 1
+((x-y-1)/(y-x+1)).numerator() -> -1
+((x-y-1)/(y-x+1)).denominator() -> 1
+((a-b)/(b-a)).numerator() -> -1
+((a-b)/(b-a)).denominator() -> 1
+((x-pi)/(pi-x)).numerator() -> -1
+((x-pi)/(pi-x)).denominator() -> 1
+((x-sqrt(2))/(sqrt(2)-x)).numerator() -> -1
+((x-sqrt(2))/(sqrt(2)-x)).denominator() -> 1
+((x-y)/(y-x)).numerator_denominator() -> (-1, 1)
+((y-x)/(x-y)).numerator_denominator() -> (-1, 1)
+((x-y)/(2*y-2*x)).numerator_denominator() -> (-1, 2)
+((x-y)/(y-x)/(x+1)).numerator_denominator() -> (-1, x + 1)
+((x-y)/((y-x)*x)).numerator_denominator() -> (-1, x)
+(((x+1)*(y-x)/(x-y))^-1).numerator_denominator() -> (-1, x + 1)
+((x-y)/(y-x) + 1/x).numerator_denominator() -> (-x + 1, x)
+((x-y)/(y-x) + (x+1)/(x-1)).numerator_denominator() -> (2, x - 1)
+((x-y-1)/(y-x+1)).numerator_denominator() -> (-1, 1)
+((a-b)/(b-a)).numerator_denominator() -> (-1, 1)
+((x-pi)/(pi-x)).numerator_denominator() -> (-1, 1)
+((x-sqrt(2))/(sqrt(2)-x)).numerator_denominator() -> (-1, 1)
+((x-y)/(x-y)).numerator_denominator() -> (1, 1)
+((x-1)/(1-x)).numerator_denominator() -> (-1, 1)
+((x^2-y^2)/(y-x)).numerator_denominator() -> (-x - y, 1)
+((x-y)^2/(y-x)).numerator_denominator() -> (-x + y, 1)
+((x-y)/(y-x)^2).numerator_denominator() -> (1, x - y)
+((x-y)^2/(y-x)^3).numerator_denominator() -> (-1, x - y)
+((x-y)/(y^2-x^2)).numerator_denominator() -> (-1, x + y)
+((2*x-2*y)/(3*y-3*x)).numerator_denominator() -> (-2, 3)
+((x-y)*(y-z)/((y-x)*(z-y))).numerator_denominator() -> (1, 1)
+((x-y)/(y-x)+(y-z)/(z-y)).numerator_denominator() -> (-2, 1)
+((x-y)/z+(y-x)/z).numerator_denominator() -> (0, 1)
+((sin(x)-y)/(y-sin(x))).numerator_denominator() -> (-1, 1)
+((x-I)/(I-x)).numerator_denominator() -> (-1, 1)
+((I*x-I*y)/(y-x)).numerator_denominator() -> (-I, 1)
+((x-y)/(I*y-I*x)).numerator_denominator() -> (-1, I)
+((x/2-y/2)/(y-x)).numerator_denominator() -> (-1, 2)
+((x-y)/(y/3-x/3)).numerator_denominator() -> (-3, 1)
+((x^3-1)/(1-x)).numerator_denominator() -> (-x^2 - x - 1, 1)
+((x*y-1)/(1-x*y)).numerator_denominator() -> (-1, 1)
+((x-y+1)/(y-x+1)).numerator_denominator() -> (-x + y - 1, x - y - 1)
+((a*x-b*x)/(b*y-a*y)).numerator_denominator() -> (-x, y)
+((x-y)/(y-x)).numerator(), ((x-y)/(y-x)).denominator() -> (-1, 1)
+((x^2-2*x*y+y^2)/(y-x)).numerator_denominator() -> (-x + y, 1)
+((x-y)*(x+y)/((y-x)*(x+1))+1).numerator_denominator() -> (-y + 1, x + 1)
+((x^n-y)/(y-x^n)).numerator_denominator() -> (-1, 1)
+((exp(x)-1)/(1-exp(x))).numerator_denominator() -> (-1, 1)
+((sqrt(x)-1)/(1-sqrt(x))).numerator_denominator() -> (-1, 1)
+((sqrt(2)*x-sqrt(2))/(1-x)).numerator_denominator() -> (-sqrt(2), 1)
+[bool(real(x^k)+I*imag(x^k)==x^k) for k in (2,3,12,17,25)] -> [True, True, True, True, True]
+bool(real((x+y)^5)+I*imag((x+y)^5)==(x+y)^5) -> True
+real(x^5) -> 5*imag_part(x)^4*real_part(x) - 10*imag_part(x)^2*real_part(x)^3 + real_part(x)^5
+imag(x^4) -> -4*imag_part(x)^3*real_part(x) + 4*imag_part(x)*real_part(x)^3

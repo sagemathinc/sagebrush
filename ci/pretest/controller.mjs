@@ -63,21 +63,27 @@ export const DURATIONS = (() => {
 //  as many parts, and for a timeout no longer than the one here: after a refresh, or for a part added or a timeout
 //  raised, each part weighs as any other job's combination does.  runs: how many parts the job had before, when it
 //  was split already: its median is then one part's, and whole is all of them together)
-// (the .sage files in halves, Dec 26 2026: whole is the sum of the parts' medians in 12 green master runs of that day,
-//  and a half is half of the Sage step with a setup of its own)
+// (web-hosts: the suites' medians in 23 runs of Dec 28 2026, two at a time, and 86 s of setup in each part)
+// (web-artifacts: the same, in 18 runs, with 130 s of setup and builds in each.  language-node: three shards' medians of
+//  that day, 60 s of setup in each, in four.  engine-modes: the medians of 20 runs, 53 s of setup in each; the .sage
+//  files in three parts for two)
+// (web-sync: the parts' medians in five green master runs of Dec 29 2026, about 110 s of setup in each; hosted-long took two
+//  suites, 13 and 8 minutes, from hosted-sync and hosted-ui.  The short tier's parts: the long tier has one more)
+// (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
 export const SPLITS = {
-  "engine-modes": { since: "2026-12-26", timeout_minutes: 35, runs: 2, whole: 2568, parts: { "sage-1": 1022, "sage-2": 1022, "magma, matlab": 569 } },
-  "engine-native": { since: "2026-12-26", timeout_minutes: 45, runs: 3, whole: 3691, parts: { "sage-1": 966, "sage-2": 966, corpora: 826, node: 993 } },
-  modes: { since: "2026-12-26", timeout_minutes: 40, runs: 2, whole: 2429, parts: { "sage-1": 869, "sage-2": 869, "magma, matlab, numeric, aux": 739 } },
+  "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
+  "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
+  "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 } },
+  "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
+  "web-runner": { since: "2026-12-30T06:40", timeout_minutes: 40, whole: 2040, parts: { "1/2": 1102, "2/2": 1113 } },
+  "web-sync": { since: "2026-12-29T19:00", timeout_minutes: 40, runs: 11, whole: 11161, parts: { core: 730, "core-b": 498, client: 396, pwa: 951, lti: 933, "lti-b": 795, "hosted-sync": 990, "hosted-site": 1054, "hosted-ui": 1470, "hosted-tiered": 1384, "hosted-long": 1410, "hosted-portable": 734 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
-// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh)
-export const ESTIMATES = {
-  "web-artifacts-hosts": { since: "2026-12-26", timeout_minutes: 20, runs: 1, minutes: 7.9, from: "its six suites, 5.1 minutes on 4 CPUs, two at a time, and 2.8 of setup and builds, in web-artifacts' run of Dec 25" },
-};
+// (none now: the refresh of Dec 28 2026 measured web-artifacts-files and web-artifacts-hosts)
+export const ESTIMATES = {};
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
   const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
   if (!x || Number.isFinite(Number(durations?.minutes?.[j.name]))) return null;
@@ -616,10 +622,11 @@ const WORKER_DETAILS = Symbol("worker details");
 const WORKER_DIAG = Symbol("worker diagnostics");
 export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
-// (8 shards (the coordinator, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
-//  32 by default (the 128 spot-vCPU quota / 4; app.json's "workers" overrides it): a run uses 8; a replay runs at most
-//  floor(workers / 8) heads at once)
-export const SHARDS = 8;
+// (11 shards since Dec 28 2026: with the medians of that day the jobs are about 970 GitHub-minutes, 122 a shard at 8, past the
+//  guard of 96 (scripts/test-pretest.mjs); at 11 the heaviest is 90.  8 before (the coordinator, Dec 8), for ~440.  vm.mjs
+//  caps workers at 32 by default (the 128 spot-vCPU quota / 4; app.json's "workers" overrides it): a run uses 11; a replay
+//  runs at most floor(workers / 11) heads at once)
+export const SHARDS = 11;
 export function parseArgs(argv) {
   const a = { shards: SHARDS, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
   for (let i = 0; i < argv.length; i++) {

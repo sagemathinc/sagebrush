@@ -1,5 +1,5 @@
 // The DEV drive on the notebook page, loaded only for ?cloud=. (?cloud=mock: the mock Cloud in the Files section.)
-import type { Workspace } from "./api.ts";
+import type { Entry, Workspace } from "./api.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { wasmCore } from "./cloud-core-wasm.ts";
 import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
@@ -16,6 +16,9 @@ import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
 import { DriveKeys } from "./my-files-keys.ts";
 import { KeysUI } from "./my-files-keys-ui.ts";
+import { bringFrom, ownSource } from "./bring-from.ts";
+export { showDeleted, showVersions } from "./files-history.ts";
+import type { Asker } from "./new-browser-ask.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -83,7 +86,10 @@ function words(s: SyncState): string {
     case "idle":
       return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
         (s.too_large?.length ? ` — not synced, over 64 MiB, kept here: ${named(s.too_large)}` : "") +
-        (s.name_taken?.length ? ` — not synced, the name is in use here by something else: ${named(s.name_taken)}` : "");
+        (s.name_taken?.length ? ` — not synced, the name is in use here by something else: ${named(s.name_taken)}` : "") +
+        (s.trouble ? ` — couldn't be synced, tried again: ${named(Object.keys(s.trouble))}` : "") +
+        (s.deletions ? ` — deletions that wait for that: ${s.deletions}` : "") +
+        (s.replaced ? ` — replaced here, and that waits for it too: ${named(s.replaced)}` : "");
     case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
     case "volume-missing": return "Cloud: this volume no longer exists on the server; every file in its folder is kept here";
     case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";
@@ -262,18 +268,41 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
   }
 }
 
+/** The questions about a new browser alone (new-browser-ask.ts), for the account with this hash, on a page that doesn't run
+ *  My files; null if this browser isn't one of the account's. */
+export async function bootAsker(hash: string): Promise<Asker | null> {
+  const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ hash, core: CORE, client });
+  // (removed meanwhile: what is being asked is over too)
+  const recheck = async () => { await keys.need(); if (!keys.current) ui.stop(); };
+  // (a page with a dialog of its own open isn't asked over it: approving a browser from the Storage panel is one, and
+  //  File → Open, which is no <dialog>, another; but over the Storage panel itself it is, where sync was just turned on)
+  const open = () => [...document.querySelectorAll<HTMLElement>("dialog[open], [aria-modal=true]:not([aria-label=Storage])")].some((x) => x.getClientRects().length > 0);
+  const ui: KeysUI = new KeysUI({
+    view: { state: "saved", need: null, vid: null, pending: 0 }, onChange: () => () => {}, unlock: async () => false,
+    recheck, clear: async () => ({ done: false, wiped: 0, kept: 0, open: [] }), lookOther: async () => null, useHere: async () => null,
+  }, keys, "", open);
+  const stop = () => { ui.stop(); keys.close(); };
+  try { if (await keys.need()) { stop(); return null; } } catch (e) { stop(); throw e; }
+  return { get over() { return keys.current === null; }, stop };
+}
+
 /** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
  *  browser's workspace as its copy, and what the person is asked about its keys (`ui`). Started here, in the Cloud chunk, so
  *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
-export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; device?: string; leave?: MyFilesHost["leave"] }): { mf: MyFiles; ui: KeysUI } {
+export function bootMyFiles(ws: Workspace, o: { account: string; email?: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: MyFilesHost["finishRead"]; chats?: MyFilesHost["chats"]; device?: string; leave?: MyFilesHost["leave"]; open?: MyFilesHost["open"] }): { mf: MyFiles; ui: KeysUI } {
   const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ account: o.account, core: CORE, client });
   const host: MyFilesHost = {
     ws, account: o.account, client, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
     removed: (r) => ui.removed(r),
     leave: (over) => { ui.clearing(over); return o.leave?.(over) ?? { files: [], left: Promise.resolve([]) }; },
-    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
+    ...(o.open ? { open: o.open } : {}), bring: (e) => bringFile(ws, e, () => {}),
+    ...(o.chats ? { chats: o.chats } : {}), ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}), ...(o.finishRead ? { finishRead: o.finishRead } : {}),
   };
   const mf = new MyFiles(host), ui: KeysUI = new KeysUI(mf, keys, o.email);
   void mf.start().catch((e) => console.warn("my files:", e));
   return { mf, ui };
 }
+
+const own = ownSource(CORE);
+/** The contents of a file of My files that is listed here without them, fetched (bring.ts asks, on any page). */
+export const bringFile = (ws: Workspace, e: Entry, progress: (bytes: number) => void): Promise<void> => bringFrom(ws, e, own, progress);

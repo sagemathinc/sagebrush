@@ -243,6 +243,22 @@
    "owner": "continued fractions",
    "status": "open",
    "what": "The existing bounds on cumulative convergent size and computation work moved to the iterator for lazy slices. Review these together with the other continued fraction bounds for memory admission and opt-in work limits."
+  },
+  {
+   "id": "FU-B5-5",
+   "keys": [
+    "engine/hmf/src/definite.rs :: new_charpoly :: if sp.dimension() > MAX_DIMENSION { #0",
+    "engine/hmf/src/definite.rs :: new_charpoly :: if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS { #0",
+    "engine/hmf/src/definite.rs :: new_charpoly :: return Err(format!(\"dimension {} is above {} (unsupported)\", sp.dimension(), MAX_DIMENSION)); #0",
+    "engine/hmf/src/defnew.rs :: new :: if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS { #0",
+    "engine/hmf/src/defweightnew.rs :: new :: if total_p1.saturating_mul(classes.len() as u128) > MAX_TOTAL_POINTS { #0",
+    "engine/hmf/src/defweightnew.rs :: new :: if ws.dimension() > MAX_DIMENSION { #0",
+    "engine/hmf/src/defweightnew.rs :: new :: return Err(format!(\"S_k(M) for a divisor M of the level has dimension {}, above {} (unsupported)\", ws.dimension(), MAX_DIMENSION)); #0",
+    "engine/hmf/src/rqf.rs :: primes_of_bounded_norm :: return Err(format!(\"the bound {} is above 2^40 (unsupported)\", bound)); #0"
+   ],
+   "owner": "HMF engine",
+   "status": "open",
+   "what": "The fixed bounds of the Hilbert modular forms engine (MAX_DIMENSION, MAX_TOTAL_POINTS, primes of norm up to 2^40) were there before these functions were rewritten and refuse in words. Let the memory that is left and the opt-in work limits decide instead."
   }
  ],
  "note": "The sweep's follow-ups, the source of truth (plan-limit-sites-sweep-r3 section 2): {id FU-<batch>-<n>, status open|fixed|withdrawn, keys, what, owner, withdrawn_because; fixed_by {pr?, commit?} is optional history, checked when given}. A fixed one needs no fixed_by: master's squash merge puts the fix and the status in one commit, its provenance. An open one has at least one active key, and its active keys and the entries pointing to it agree; no active key points to a fixed or withdrawn one.",

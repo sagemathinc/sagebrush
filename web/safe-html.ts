@@ -14,6 +14,7 @@
 // with an https address becomes a link to it, opened in a new tab: nothing
 // is embedded or fetched until a person clicks it.
 
+import { cocalcBlob } from "./cocalc-blob";
 import { decodeHTMLAttribute } from "entities/decode";
 import { PixelBudget, dataUrl, imageSize, pictureKey } from "./image-size";
 import { filePathOf, isFileEntry } from "./workspace/image-store";
@@ -48,24 +49,6 @@ export interface SafeOptions {
   cocalcBlobs?: string | null;
 }
 
-// A CoCalc notebook's pasted picture (plan v3.24 §7, sagebrush#4192): `/blobs/<name>?uuid=<uuid>`, served by CoCalc
-// without auth (the uuid is the capability). Only that exact form: a file name, then the uuid and nothing else, in that
-// case (CoCalc writes them lower case; `/BLOBS/`, `UUID=` or an upper-case uuid is not one). The name is what
-// encodeURIComponent writes: letters, digits, `_.-!~*'()` and percent escapes (`My%20plot.png`, sagebrush#5398), read
-// once as UTF-8 (cocalcBlob; written again with encodeURIComponent): not only dots, `.%2E` included (`..` would climb
-// to the site's root), and no `/`, `\` or control character (C0, DEL or C1) in it. An address is read as the browser
-// reads an attribute value (cocalcBlobSrc), and only then checked.
-const COCALC_BLOB = /^\/blobs\/((?:[\w.!~*'()-]|%[0-9A-Fa-f]{2}){1,200})\?uuid=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-// (a CoCalc pasted picture's name, its escapes decoded once, and uuid; null if not one: a malformed escape or one
-// that isn't UTF-8, or a name that is only dots or has a `/`, `\` or control character, \p{Cc})
-function cocalcBlob(src: string): { name: string; uuid: string } | null {
-  const m = COCALC_BLOB.exec(src.trim());
-  if (!m) return null;
-  let name: string;
-  try { name = decodeURIComponent(m[1]); } catch { return null; }
-  if (/^\.+$/.test(name) || /[/\\\p{Cc}]/u.test(name)) return null;
-  return { name, uuid: m[2] };
-}
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
 // (whether `origin` is this page's own, as the browser compares them: by its parsed origin, so a case or default-port
 // spelling of the same one is the same; false outside a page; true for one that doesn't parse, a port over 65535, so
@@ -157,6 +140,13 @@ export function keepRemotePictures(from: ParentNode, to: ParentNode): void {
   for (const [k, img] of loaded) now.get(k)?.replaceWith(img);
 }
 
+/** The type of an attachment's picture that is shown, wherever it is in the bundle: PNG and then JPEG before the rest, as
+ * nbconvert's. */
+export function pictureOf(att: object): string | undefined {
+  const pictures = Object.keys(att).filter((mime) => DATA_IMG.test(`data:${mime};`));
+  return ["image/png", "image/jpeg"].find((m) => pictures.includes(m)) ?? pictures[0];
+}
+
 export function safeImage(src: string, o: SafeOptions = {}): string | null {
   const s = src.trim();
   const a = /^attachment:(.+)$/.exec(s);
@@ -170,10 +160,8 @@ export function safeImage(src: string, o: SafeOptions = {}): string | null {
       const p = filePathOf(att, o.fileFolder ?? null), got = p && o.fileImage ? o.fileImage(p) : null;
       return got && /^blob:/.test(got.url) && (o.pixels ?? new PixelBudget(Infinity)).take(got, "file\n" + p) === null ? got.url : null;
     }
-    // (the bundle's picture wherever it is in it, PNG and then JPEG before the rest as nbconvert's, its base64 maybe
-    //  split into lines, as nbformat allows)
-    const pictures = Object.keys(att).filter((mime) => DATA_IMG.test(`data:${mime};`));
-    const mime = ["image/png", "image/jpeg"].find((m) => pictures.includes(m)) ?? pictures[0];
+    // (its base64 maybe split into lines, as nbformat allows)
+    const mime = pictureOf(att);
     if (mime === undefined) return null;
     const data: unknown = att[mime], b64 = Array.isArray(data) ? data.join("") : data;
     if (typeof b64 !== "string") return null;

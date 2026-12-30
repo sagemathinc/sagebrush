@@ -69,7 +69,7 @@ test("rmmissing: entries of a vector, rows or columns of a matrix, MinNumMissing
   assert.deepEqual(field(got, "min0"), ["[1 0]", "[true true true]"]);
   assert.deepEqual(field(got, "loc"), ["[1 3]", "[false true false true]"]);
   assert.deepEqual(field(got, "cls"), ["single", "[1 2 3]", "int8", "[true false]"]);
-  assert.deepEqual(field(got, "cplx"), ["[1+2i 3+0i]"]);
+  assert.deepEqual(field(got, "cplx"), ["[1+2i 3]"]);
   assert.deepEqual(field(got, "empty"), ["[0 3]", "[1 0]"]);
   assert.deepEqual(field(got, "nd"), ["[1 2 2]"]);
   assert.match(field(got, "badmin")[0], /nonnegative integer/);
@@ -225,8 +225,8 @@ test("fillmissing on complex data: each part filled as that part alone, an infin
     "F = fillmissing(B, 'constant', 7 - 2i); fprintf('const|%.17g|%.17g\\n', real(F(2)), imag(F(2)));",
     "try, fillmissing(B, 'median'), catch e, fprintf('median|%s\\n', e.message), end",
   ]);
-  // (the real parts 1 _ 3 give 2; the imaginary parts Inf _ Inf give Inf - Inf, NaN: still missing, so not marked)
-  assert.deepEqual(field(got, "a"), ["2", "NaN", "0"]);
+  // (the real parts 1 _ 3 give 2; the imaginary parts Inf _ Inf give Inf, the line between two equal values)
+  assert.deepEqual(field(got, "a"), ["2", "Inf", "1"]);
   // (every method, with an infinite imaginary part (B) and an infinite real part (C): each part as filled alone)
   for (const m of ["linear", "spline", "pchip", "nearest", "previous", "next", "mean"])
     for (const k of ["B", "C"]) assert.deepEqual(field(got, `${m}_${k}`), ["1", "1"], `${m}_${k}`);

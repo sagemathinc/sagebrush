@@ -3,7 +3,7 @@
 // (host/src/main.ts) with real shells, over a link that can be cut and is slow: the shell from a host's page and a host
 // chat's header; hidden and shown, and across a reload, as it was left; typing while the link is down, in once and in
 // order; what a program asked of the terminal isn't answered again, and text entered while that is drawn again goes; a shell in a folder from Files; its end, and a new
-// one; a host without a terminal says to update it; a forgotten host's screen goes from the page.
+// one; the host started again: a new shell each by itself; a host without a terminal says to update it; a forgotten host's screen goes from the page.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-term.mjs
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { retryAfter } from "./page/term-retry.ts";
 import { TermError } from "../../host/src/term/terms.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 
@@ -23,6 +24,18 @@ const ok = (id, cond, msg, detail) => {
   if (!cond) fails++;
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 400) : ""}`);
 };
+
+// Elapsed waits without the time spent connecting. A host that announced its shutdown may
+// already be back in the gap between 1.5 and 3.5 seconds. Later attempts stay where they were.
+{
+  const times = (restarting) => {
+    let at = 0;
+    return Array.from({ length: 9 }, (_, i) => (at += retryAfter(i, restarting)));
+  };
+  const again = times(true), broken = times(false);
+  ok("HT-sooner", again[3] === 2500 && !broken.includes(2500), "an extra attempt after two and a half seconds only for an announced restart", { again, broken });
+  ok("HT-later", again.filter((_, i) => i !== 3).every((t, i) => t === broken[i]) && broken[8] - broken[7] === 15_000, "the earlier and later attempts stay put, and a broken connection backs off as before", { again, broken });
+}
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -36,19 +49,19 @@ Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ " });
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const opts = (name, dir) => ({ dir: join(home, dir), name, home, work: join(home, "work"), origins: [origin], site: origin, port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
-const H = startHost(opts("lab box", ".host-a"));
+let H = startHost(opts("lab box", ".host-a"));
 // (a host from before it had terminals)
 const register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) { if (!v.name.startsWith("term.")) register.call(this, v); };
 const OLD = startHost(opts("old box", ".host-old"));
 VerbTable.prototype.register = register;
 
-// (the way to it: 60 ms each way, and cut and refused while `down`)
+// (the way to it: 60 ms each way, what was sent before a close too, and cut and refused while `down`)
 const link = { down: false, ms: 60, socks: new Set() };
 const flush = (s) => { if (!s.up || !s.q?.length) return; const n = s.write(s.q); s.q = s.q.subarray(Math.max(0, n)); };
 const later = (s, d) => { const b = Buffer.from(d); setTimeout(() => { s.q = Buffer.concat([s.q ?? Buffer.alloc(0), b]); flush(s); }, link.ms); };
 const way = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: {
-  open(c) { if (link.down) { c.end(); return; } link.socks.add(c); c.up = true; c.early = []; void Bun.connect({ hostname: "127.0.0.1", port: H.transport.loopbackPort, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { c.end(); } } }); },
+  open(c) { if (link.down) { c.end(); return; } link.socks.add(c); c.up = true; c.early = []; void Bun.connect({ hostname: "127.0.0.1", port: H.transport.loopbackPort, socket: { open(h) { h.up = true; h.peer = c; c.peer = h; for (const d of c.early) later(h, d); }, data(h, d) { later(c, d); }, drain: flush, close() { setTimeout(() => c.end(), link.ms + 20); } } }).catch(() => c.end()); },
   data(c, d) { if (c.peer) later(c.peer, d); else c.early?.push(Buffer.from(d)); }, drain: flush, close(c) { link.socks.delete(c); c.peer?.end(); } } });
 const cut = () => { link.down = true; for (const s of link.socks) { s.peer?.terminate?.(); s.terminate?.(); } };
 
@@ -128,17 +141,37 @@ try {
   await until(`!!${btn("New chat")} || true`);
   await ev(`(document.querySelector('dialog[open]')?.close(), true)`);
   ok("HT-button", await seen(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 10000), "a chat on the host has one in its header", await ev(`document.querySelector('.ht-open')?.outerHTML ?? "none"`));
-  // (hidden again while the terminal's script still loads: it stays hidden, and nothing is opened)
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-remote-terminal.js*" }] });
+  // (the terminal's script, held on its way; past the browser's cache, where nothing is)
+  const hold = async () => { paused = null; await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-remote-terminal.js*" }] }); };
+  const held = async () => { for (let i = 0; i < 100 && !paused; i++) await sleep(50); };
+  const letGo = async () => { await send("Fetch.continueRequest", { requestId: paused }); await send("Fetch.disable"); await send("Network.setCacheDisabled", { cacheDisabled: false }); };
+  // (hidden again while it still loads: it stays hidden, and nothing is opened)
+  await hold();
   await press(`document.querySelector('.ht-open')`);
   await until(`/Loading/.test(${said})`, 5000);
   await press(`${D}.querySelector('.ht-hide')`);
-  for (let i = 0; i < 100 && !paused; i++) await sleep(50);
-  await send("Fetch.continueRequest", { requestId: paused });
-  await send("Fetch.disable");
+  await held();
+  await letGo();
   await until(`performance.getEntriesByType('resource').some((e) => e.name.includes('sagebrush-remote-terminal.js'))`);
   await sleep(700);
   ok("HT-load-hidden", !!paused && await ev(`${D}.hidden && !${D}.querySelector('.ht-tab')`) && H.terms.list({ key: "" }).length === 0, "hidden while it loads: it stays hidden, and no shell is started");
+  // (…and the person typing elsewhere by the time it has: the keyboard stays there, or the rest of it would be the shell's)
+  await ev(`(window.before = 1, true)`);
+  await send("Page.reload");
+  await until(`window.before === undefined && document.readyState === "complete" && document.querySelector('.ht-open')?.hidden === false && !!document.querySelector('#editor textarea')`);
+  await hold();
+  await ev(`(document.querySelector('.ht-open').focus(), document.querySelector('.ht-open').click(), true)`);
+  await held();
+  await ev(`(document.querySelector('#editor textarea').focus(), true)`);
+  await type("echo to the ");
+  await letGo();
+  const opened = await has(/^\$/m, 15000);
+  await sleep(300);
+  await type("agent");
+  await sleep(300);
+  ok("HT-load-typing", opened && !!paused && /echo to the agent$/.test(await ev(`document.querySelector('#editor').innerText + (document.querySelector('#editor textarea')?.value ?? "")`)) && !/agent/.test(await ev(text)), "opened once its script is there, the person typing a message by then: the message has it all, the shell nothing", [!!paused, opened, await ev(`[document.activeElement?.className, document.querySelector("#editor").innerText, document.querySelector("#editor textarea")?.value]`), await ev(text)]);
+  await ev(`(() => { const t = document.querySelector('#editor textarea'); if (!t) return false; t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await press(`${D}.querySelector('.ht-hide')`);
   ok("HT-button-hides", await ev(`(() => { const b = document.querySelector('.ht-open'), was = b.hidden; b.hidden = true; const d = getComputedStyle(b).display; b.hidden = was; return d; })()`) === "none", "with the terminal's styles in the page its button still goes where there's none");
   await press(`document.querySelector('.ht-open')`);
   ok("HT-open", await has(/^\$/m, 15000), "it opens the host's shell", await ev(text).catch(() => "?"));
@@ -146,7 +179,40 @@ try {
   ok("HT-runs", await has(/^a42b$/m), "what's typed runs there", await ev(text));
   const pid = async () => Number(/mypid=(\d+)\./.exec((await ev(text)).split("\n").filter((l) => /^mypid=\d/.test(l)).at(-1) ?? "")?.[1]);
   const first = await pid();
-  ok("HT-quiet", (await ev(said)) === "" && await ev(`${D}.querySelectorAll('.ht-head button:not([hidden]):not(.ht-tab)').length === 2`), "connected, it says nothing; ⋯ and ✕ are its only buttons", await ev(said));
+  ok("HT-quiet", (await ev(said)) === "" && await ev(`${D}.querySelectorAll('.ht-head button:not([hidden]):not(.ht-tab)').length === 4`), "connected, it says nothing; its look, full screen, ⋯ and ✕ are its only buttons", await ev(said));
+  ok("HT-beside", await ev(`document.querySelector('#who').nextElementSibling === document.querySelector('.ht-open') && document.body.classList.contains('chat-on-host')`), "its button is beside the chat's agent, and is the only terminal's there");
+
+  // ---- the panel: moved by its head, resized from its edges, light or dark, whole on the screen; all kept
+  const rect = () => ev(`(() => { const r = ${D}.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const cols = () => ev(`${D}.querySelector('.ht-body:not([hidden]) .xterm-rows > div').getBoundingClientRect().width`);
+  const drag = async (x, y, dx, dy) => {
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    for (const f of [0.5, 1]) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + dx * f, y: y + dy * f, button: "left", buttons: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x + dx, y: y + dy, button: "left", clickCount: 1 });
+    await sleep(150);
+  };
+  const near = (a, b) => ["x", "y", "w", "h"].every((k) => Math.abs(a[k] - b[k]) < 1.5);
+  const p0 = await rect(), at0 = await ev(`(() => { const r = ${D}.querySelector('.ht-say').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await drag(at0.x, at0.y, -300, 120);
+  const p1 = await rect();
+  ok("HT-move", near(p1, { ...p0, x: p0.x - 300, y: p0.y + 120 }), "dragged by its head: moved, its size as it was", { p0, p1 });
+  const c0 = await cols();
+  await drag(p1.x + 4, p1.y + p1.h - 4, -160, 90);
+  const p2 = await rect();
+  ok("HT-resize", near(p2, { x: p1.x - 160, y: p1.y, w: p1.w + 160, h: p1.h + 90 }) && (await cols()) > c0 + 100, "dragged at a corner: larger, the opposite corner where it was, and the shell with it", { p1, p2 });
+  await drag(at0.x - 300, at0.y + 120, 4000, 4000);
+  const p3 = await rect();
+  ok("HT-inside", p3.x + p3.w <= 1601 && p3.y + p3.h <= 901, "dragged past the window's edge: it stays whole on the screen", p3);
+  const bg = () => ev(`getComputedStyle(${D}).backgroundColor`), ink = () => ev(`getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color`), light = [await bg(), await ink()];
+  await press(btn("Dark", D)); await sleep(200);
+  const dark = [await bg(), await ink()], lum = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0);
+  ok("HT-look", lum(dark[0]) < 150 && lum(dark[1]) > 500 && lum(light[0]) > 650 && lum(light[1]) < 200, "light as the page is, then dark: each readable", { dark, light });
+  await press(btn("Full screen", D)); await sleep(200);
+  const p4 = await rect();
+  await press(btn("Smaller", D)); await sleep(200);
+  ok("HT-full", p4.w > 1570 && p4.h > 870 && near(await rect(), p3), "full screen, and back to its place", p4);
+  ok("HT-keep", await ev(`!!localStorage.getItem('sb-host-term-place') && localStorage.getItem('sb-term-theme') === 'dark'`), "its place, size and look are kept in this browser");
+  await press(btn("Light", D));
 
   // ---- hidden and shown
   await press(`${D}.querySelector('.ht-hide')`);
@@ -189,8 +255,8 @@ try {
   await send("Page.reload");
   await until(`window.before === undefined && document.readyState === "complete"`);
   await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
-  await press(`document.querySelector('.ht-open')`);
-  ok("HT-reload", await has(/asked/, 15000) && H.terms.list({ key: "" }).length === was, "after a reload: the same shell, with what it showed", await ev(text).catch(() => "?"));
+  ok("HT-reload", await has(/asked/, 15000) && H.terms.list({ key: "" }).length === was, "after a reload: the terminal is there again, the same shell, with what it showed", await ev(text).catch(() => "?"));
+  ok("HT-reload-keys", await ev(`!${D}.contains(document.activeElement)`), "…the keyboard left where it is", await ev(`document.activeElement?.className`));
   await sleep(800);
   // (the page, starting, gave the message box the caret: a click in the terminal)
   await ev(`(${D}.querySelector('.ht-body:not([hidden]) textarea').focus(), true)`);
@@ -221,7 +287,7 @@ try {
     ok("HT-size-kept", size() === "101x31", "…nor does its window's size become the shell's", size());
     await key("Enter", "Enter", 13);
     await sleep(500);
-    ok("HT-size-used", size() !== "101x31" && size() !== mine, "typed in here, it has this page's size", size());
+    ok("HT-size-used", size() === mine, "typed in here, it has this page's size", { now: size(), mine });
     await line("printf '\\033[6n'; echo ask''ed2");
     await has(/^asked2/m);
     await sleep(500);
@@ -253,17 +319,30 @@ try {
   await sleep(300);
   const reload = async () => { await ev(`(window.before = 1, true)`); await send("Page.reload"); await until(`window.before === undefined && document.readyState === "complete"`); await until(`!!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000); };
   await reload();
+  ok("HT-back-up", await seen(`!${D}?.hidden && ${D}.querySelector('.ht-tab[aria-selected=true]')?.textContent === "proj"`, 15000) && await has(/KEPT=/), "a folder's shell that was shown is, after a reload", await ev(`${D}?.innerText ?? ""`));
   await press(`document.querySelector('.ht-open')`);
   ok("HT-back-tab", await seen(`${D}?.querySelectorAll('.ht-tab').length === 2 && ${D}.querySelector('.ht-tab[aria-selected=true]').textContent === "Terminal on lab box"`, 15000), "after a reload a folder's shell is back beside the host's", await ev(`${D}?.innerText ?? ""`));
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
   await line("echo st=$KEPT.");
   ok("HT-back-same", await has(/^st=present\./m), "…the same one", await ev(text));
+  // (…also when the host refuses to join it just then: it's asked again, and neither ended nor begun anew)
+  {
+    const attach = H.terms.attach, close = H.terms.close, runs = () => H.terms.list({ key: "" }).filter((t) => t.kind === "folder").map((t) => t.run).join(), was = runs();
+    let no = 0, closed = 0;
+    H.terms.attach = function (v, id, ...r) { if (id !== "main" && no++ < 2) throw new TermError("too much waits here", "busy"); return attach.call(this, v, id, ...r); };
+    H.terms.close = function (v, id) { if (id !== "main") closed++; return close.call(this, v, id); };
+    await reload();
+    ok("HT-back-busy", await seen(`/trying again/.test(${said})`, 15000) && await has(/^st=present\./m, 15000) && no === 3 && !closed && !!was && runs() === was, "a folder's shell that can't be joined at once after a reload: it's joined a moment later, the same one", { no, closed, was, runs: runs(), said: await ev(said) });
+    H.terms.attach = attach; H.terms.close = close;
+  }
+  await press(`${D}.querySelector('.ht-hide')`);
   // (someone at the terminal's button before the page has quite started: the message box doesn't take the focus from there)
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const t = setInterval(() => { const b = document.querySelector(".ht-open"); if (b && !b.hidden && b.checkVisibility()) { clearInterval(t); b.focus(); } }, 0); }` });
   await reload();
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   await sleep(1000);
   ok("HT-load-focus", await ev(`document.activeElement?.classList.contains("ht-open")`), "the page's start leaves the focus where the person put it", await ev(`[document.activeElement?.tagName, document.activeElement?.className]`));
+  ok("HT-back-hidden", await ev(`!${D} || ${D}.hidden`), "one hidden before a reload stays so");
   const terminalHere = async () => {
     // (offered once the host is connected again)
     for (let i = 0; i < 30 && !(await ev(`!!${here1}`)); i++) {
@@ -283,12 +362,17 @@ try {
   // (one that ended while the page was being loaded again: its last output and its end, not another in its place)
   await line("exec sh -c 'sleep 1.5; echo final=$((6*7)); exit 7'");
   await sleep(300);
+  await press(`${D}.querySelector('.ht-hide')`);
   await reload();
   for (let i = 0; i < 100 && H.terms.list({ key: "" }).some((t) => t.kind === "folder"); i++) await sleep(50);
   await terminalHere();
   ok("HT-back-ended", await has(/^final=42/m, 15000) && await seen(`/The shell ended \\(7\\)/.test(${said})`), "a folder's shell that ended during a reload: Terminal here shows the last of its output, and how it ended", [await ev(text), await ev(said)]);
   await press(btn("New shell", D));
   ok("HT-back-new", await has(/^\$/m) && !/final/.test(await ev(text)) && (await ev(said)) === "", "…and New shell starts one there", await ev(text));
+  // (the one shown is gone from the host by the time the page is back, and another takes its place: not the keyboard too)
+  await ev(`(() => { const k = "sb-host-terms-v1", l = JSON.parse(sessionStorage.getItem(k)).filter((x) => !x.up), h = l[0].host; sessionStorage.setItem(k, JSON.stringify([...l, { host: h, id: "tgone", name: "gone", what: { folder: "/proj/sub" } }, { host: h, up: "tgone" }])); return true; })()`);
+  await reload();
+  ok("HT-back-gone", await seen(`!${D}?.hidden && ${D}.querySelectorAll('.ht-tab').length === 1 && ${D}.querySelector('.ht-tab[aria-selected=true]')?.textContent === "proj"`, 15000) && await has(/^\$/m) && await ev(`!${D}.contains(document.activeElement)`), "after a reload the one that was shown has ended: another is shown, the keyboard left where it is", await ev(`[${D}?.innerText, document.activeElement?.className]`));
   await press(`document.querySelector('.ht-open')`);
   await until(`${D}.querySelectorAll('.ht-tab').length === 2`);
   await press(`[...${D}.querySelectorAll('.ht-tab')].find((x) => x.textContent === "proj")`);
@@ -463,6 +547,8 @@ try {
     // (the page made anew: the shell runs on, and this page hasn't joined it yet)
     const anew = async (ms) => {
       link.ms = 60;
+      // (hidden, so it isn't there again by itself)
+      if (await ev(`!!${D} && !${D}.hidden`)) await press(`${D}.querySelector('.ht-hide')`);
       await ev(`(window.before = 1, true)`);
       await send("Page.reload");
       await until(`window.before === undefined && document.readyState === "complete"`);
@@ -619,6 +705,190 @@ try {
   await press(`document.querySelector('.ht-open')`);
   ok("HT-hidden-end", await seen(`!${D}.hidden && ${D}.querySelectorAll('.ht-tab').length === 1`, 5000) && await has(/^\$/m) && await ev(`document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "the shell ended while hidden: one press shows a new one, with the keyboard", await ev(`${D}.innerText`));
 
+  // ---- the host is started again (an update): its shells end with it, and each is there anew by itself, in its folder
+  {
+    const anew = "The host restarted: this is a new shell.", kinds = () => H.terms.list({ key: "" }).map((t) => t.kind).sort().join();
+    const again = () => { H = startHost(opts("lab box", ".host-a")); };
+    const tab = (i) => press(`${D}.querySelectorAll('.ht-tab')[${i}]`);
+    await until(`!!${row}`, 15000);
+    await ev(`(${row}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 300 })), true)`);
+    await until(`!!${here1}`, 5000);
+    await press(`(${here1}.closest('button') ?? ${here1})`);
+    await seen(`${D}.querySelectorAll('.ht-tab').length === 2`);
+    await has(/\$\s*$/);
+    await line("cd sub; echo be''fore");
+    await has(/^before$/m);
+    H.stop();
+    ok("HT-restarting", await seen(`${said} === "restarting…" && !${btn("New shell", D)}`, 5000), "the host stops for an update: it says it's restarting, and asks for nothing", await ev(said));
+    await sleep(1200);
+    again();
+    ok("HT-anew", await seen(`${said} === ${JSON.stringify(anew)}`, 25000) && await has(/^\$\s*$/) && kinds() === "folder,shell", "the host is back: a new shell each by itself, and it says so", [await ev(said), await ev(text), kinds()]);
+    cut();
+    await until(`/reconnecting/.test(${said})`);
+    link.down = false;
+    ok("HT-anew-still", await seen(`${said} === ${JSON.stringify(anew)}`, 10000), "the notice stays across a reconnect until the person types", await ev(said));
+    await line("pwd");
+    ok("HT-anew-folder", await has(/^\/.*\/proj$/m) && await seen(`${said} === ""`, 3000), "…in the folder it was opened for; the words go as the person types", [await ev(text), await ev(said)]);
+    await tab(0);
+    await line("echo ma''in");
+    ok("HT-anew-shell", await has(/^main$/m) && !/before/.test(await ev(text)), "…and the host's shell too", await ev(text));
+    // (this page hears nothing of it: a laptop that slept)
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    await line("rm -rf important");
+    H.stop();
+    again();
+    link.down = false;
+    ok("HT-anew-away", await seen(`${said}.includes("this is another shell than it was for")`, 25000) && await has(/^\$\s*$/), "started again while this page was away: a new shell by itself, and what was typed for the old one isn't typed into it", [await ev(said), await ev(text)]);
+    await press(btn("Type again", D));
+    await line("echo on''wards");
+    ok("HT-anew-on", await has(/^onwards$/m) && !/important/.test(await ev(text)) && kinds() === "folder,shell", "…typing goes on", [await ev(text), kinds()]);
+    // (another window opens the new one first, and closes: this page joins that one, and says that it's new)
+    for (const [id, stop, words] of [["HT-anew-joined", () => { H.stop(); again(); }, anew], ["HT-other-joined", () => H.terms.endOne({ key: "" }, "main"), "The shell ended: this is another one."]]) {
+      await line("cd proj; echo th''ere");
+      await has(/^there$/m);
+      cut();
+      await seen(`/reconnecting/.test(${said})`);
+      stop();
+      const other = { id: "other", key: Buffer.alloc(32, 7).toString("base64url"), notify: () => true, onClose: () => {} };
+      for (let i = 0; i < 100 && H.terms.list({ key: "" }).some((t) => t.kind === "shell"); i++) await sleep(20);
+      await H.terms.open(other, "main", { cols: 100, rows: 30 });
+      link.down = false;
+      const told = await seen(`${said}.includes(${JSON.stringify(words)})`, 25000);
+      ok(id + "-two", told && await seen(`${said}.includes(${JSON.stringify(words)}) && ${said}.includes("Open in 2 windows")`, 3000), "the notice also says another window has it open", await ev(said));
+      H.terms.close(other, "main");
+      await sleep(400);
+      const still = await ev(said);
+      await line("echo ne''xt");
+      ok(id, told && still === words && await has(/^next$/m) && await seen(`${said} === ""`, 3000), "…and one that another window opened first: this page says that it's new, until the person types", [told, still, await ev(said), await ev(text)]);
+    }
+    // (one that ended by itself, the host running: it's said, as before)
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    H.terms.endOne({ key: "" }, "main");
+    link.down = false;
+    ok("HT-ended-stays", await seen(`/ended while this page was away/.test(${said}) && !!${btn("New shell", D)}`, 25000), "…and a shell that ended by itself, the host running on, still says so and waits", await ev(said));
+    await press(btn("New shell", D));
+    await has(/^\$/m);
+    await tab(1);
+    // End during automatic reopening, before the folder is known or while the open is on its way.
+    for (const method of ["fs.home", "term.open"]) {
+      const call = VerbTable.prototype.call;
+      let release, held = false, attaching = false;
+      const gate = new Promise((r) => { release = r; });
+      VerbTable.prototype.call = async function (name, raw, ctx) {
+        if (name === "term.attach" && raw.id !== "main") attaching = true;
+        if (attaching && name === method && raw.id !== "main") { held = true; await gate; }
+        return call.call(this, name, raw, ctx);
+      };
+      try {
+        H.stop();
+        await until(`${said} === "restarting…"`);
+        again();
+        for (let i = 0; !held && i < 500; i++) await sleep(40);
+        await sleep(300); // the missing-shell answer has reached the page
+        await more("End this shell");
+        await sleep(500); // any End sent for the old run gets there before the reply
+      } finally { VerbTable.prototype.call = call; release(); }
+      const ended = await seen(`!!${btn("New shell", D)}`, 5000);
+      await sleep(400);
+      ok(method === "fs.home" ? "HT-end-home" : "HT-end-reopening", held && ended && kinds() === "shell", "End while restarting leaves no folder shell and offers a new one", [held, kinds(), await ev(said)]);
+      if (!ended) { await more("End this shell"); await until(`!!${btn("New shell", D)}`); }
+      if (method === "fs.home") { await press(btn("New shell", D)); await until(`/\\$/.test(${text}.trim())`); }
+    }
+    await more("Close this one");
+    await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
+  }
+
+  // ---- on a phone: its keys, and pasting (web/term/test-touch-paste.mjs has the field itself, in each browser)
+  {
+    const reopen = async () => {
+      await ev(`(window.before = 1, true)`);
+      await send("Page.reload");
+      await until(`window.before === undefined && !!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
+      await until(`${D} && !${D}.hidden && !!${D}.querySelector('.xterm-rows') || (document.querySelector('.ht-open').click(), false)`, 15000);
+      await has(/\$\s*$/);
+    };
+    ok("HT-mouse", await ev(`!${D}.querySelector('.ht-keys, .term-paste')`), "with a mouse there are no such keys, and no Paste");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await reopen();
+    const K = `${D}.querySelector('.ht-body:not([hidden]) + .ht-keys')`, F = `${D}.querySelector('.term-paste textarea')`;
+    const tap = async (sel) => { const [x, y] = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(150); };
+    const paste = async (t) => { await tap(btn("Paste", K)); await ev(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(t)}); ${F}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`); };
+    // (what the browser answers a page that asks for the clipboard; refused: the field)
+    const clip = (t) => ev(`(Object.defineProperty(navigator, "clipboard", { value: { readText: async () => { const t = ${JSON.stringify(t)}; if (t === null) throw new DOMException("no", "NotAllowedError"); return t; } }, configurable: true }), true)`);
+    await clip("echo one''press-1\n");
+    await tap(btn("Paste", K));
+    ok("HT-press", await has(/echo one''press-1$/m) && !(await has(/^onepress-1/m, 400)) && await ev(`!${F}`), "one press: the clipboard's text is at the shell's prompt, not run, with no field", await ev(text));
+    await tap(btn("Enter", K));
+    ok("HT-press-run", await has(/^onepress-1$/m), "…and the row's Enter runs it", await ev(text));
+    await clip("echo two''a\necho two''b\n");
+    await tap(btn("Paste", K));
+    ok("HT-press-lines", await ev(`${F}?.value === "echo two''a\\necho two''b"`) && !(await has(/two/, 400)), "several lines wait in the field, not run", await ev(text));
+    await tap(btn("Send 2 lines", D));
+    // (its first output may stand right behind the second line, which the terminal shows as it comes)
+    ok("HT-press-sent", await has(/twoa$/m) && !(await has(/twob/, 400)), "…and go with Send, the last one not run", await ev(text));
+    await tap(btn("Enter", K));
+    await has(/^twob$/m);
+    await clip(null);
+    await tap(btn("Paste", K));
+    const room = [];
+    for (const [width, height] of [[390, 664], [360, 560], [664, 390]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      room.push(await ev(`(() => { const t = ${D}.querySelector('.ht-body:not([hidden])').getBoundingClientRect(), f = ${F}.getBoundingClientRect(), k = ${K}.getBoundingClientRect(); return { h: t.height, field: f.height, fits: f.bottom <= t.top && f.left >= 0 && [...document.querySelectorAll('.term-paste button')].every((b) => b.getBoundingClientRect().right <= innerWidth) && k.bottom <= innerHeight, size: parseFloat(getComputedStyle(${F}).fontSize) }; })()`));
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `host-${width}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    }
+    ok("HT-paste-room", room.every((r) => r.h >= 100 && r.field >= 44 && r.fits && r.size >= 16), "on a phone, upright and on its side: Paste's field above the terminal, which has room", room);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await sleep(400);   // (as above: a tap goes by where its button is, once that size is drawn)
+    await tap(btn("Cancel", D));
+    ok("HT-paste-cancel", await until(`!${F}`, 3000), "Cancel: the field is gone");
+    await paste("echo pas''ted-1\r\n");
+    ok("HT-paste", await has(/echo pas''ted-1$/m) && !(await has(/^pasted-1/m, 400)) && await ev(`!${F}`), "what's pasted is at the shell's prompt, not run", await ev(text));
+    await tap(btn("Enter", K));
+    ok("HT-paste-run", await has(/^pasted-1$/m) && (await ev(text)).split("echo pas''ted-1").length === 2, "…once, and the row's Enter runs it", await ev(text));
+    ok("HT-paste-kept", await ev(`!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("ted-1") && !document.querySelector('#editor').textContent.includes("ted-1")`), "…and it's nowhere else on the page");
+    // (the host not reached: what's in the field stays there, short or long, and goes once it's sent again to the same shell)
+    const put = (t) => ev(`(${F}.value = ${t}, true)`), field = () => ev(`${F}?.value.length`);
+    cut();
+    await seen(`/reconnecting/.test(${said})`);
+    await tap(btn("Paste", K));
+    const kept2 = [];
+    for (const t of [`"echo st''ays"`, `"x".repeat(65537)`]) { await put(t); await tap(btn("Send", D)); kept2.push(await field(), await ev(said)); }
+    ok("HT-paste-away", kept2[0] === 12 && kept2[2] === 65537 && !kept2.some((x) => /Not typed|what you typed/.test(x)), "the host not reached: what Paste's field has stays in it with Send", kept2);
+    await put(`"echo st''ays"`);
+    link.down = false;
+    const back = await seen(`${said} === ""`, 25000) && await field() === 12;
+    await tap(btn("Send", D)); await tap(btn("Enter", K));
+    ok("HT-paste-back", back && await has(/^stays$/m) && await ev(`!${F}`), "…and goes to that same shell with Send, once it's reached", [back, await ev(said), await ev(text)]);
+    // (started again: another shell. What was in the field, or came from the clipboard, for the old one isn't for it)
+    for (const [id, begin, end] of [["HT-paste-anew", async () => { await tap(btn("Paste", K)); await put(`"rm -rf important"`); await ev(`(window.field = ${F}, true)`); }, () => ev(`window.field.value === ""`)],
+      ["HT-press-anew", async () => { await ev(`(navigator.clipboard.readText = () => new Promise((r) => { window.say = r; }), true)`); await tap(btn("Paste", K)); }, () => ev(`(window.say("rm -rf important"), true)`)]]) {
+      await line("echo be''fore"); await has(/^before$/m);
+      await begin();
+      cut();
+      await seen(`/reconnecting/.test(${said})`);
+      H.stop(); H = startHost(opts("lab box", ".host-a"));
+      link.down = false;
+      const told = await seen(`${said}.includes("this is another shell than it was for")`, 25000), prompt = await has(/^\$\s*$/);
+      const over = await end();
+      await sleep(500);
+      ok(id, told && prompt && over && await ev(`!${F}`) && !/important/.test(await ev(text)), "the shell replaced by another one: what Paste had for the old one doesn't reach it, and it says so", [told, prompt, over, await ev(said), await ev(text)]);
+      await press(btn("Type again", D));
+    }
+    await clip(null);
+    await tap(btn("Paste", K));
+    await ev(`(window.field = ${F}, window.field.value = "secret", document.querySelector('.ht-hide').click(), true)`);
+    ok("HT-paste-hidden", await ev(`!document.querySelector('.term-paste') && window.field.value === ""`), "the terminal hidden: the field is emptied and gone");
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ev(`(window.before = 1, true)`);
+    await send("Page.reload");
+    await until(`window.before === undefined && document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
+  }
+
   // ---- a host without a terminal
   ok("HT-old-paired", await pairWith(OLD), "a second host is paired: an older one");
   await ev(`(document.querySelector('dialog[open]')?.close(), true)`);
@@ -627,8 +897,23 @@ try {
   ok("HT-old", await seen(`/older version/.test(${said}) && /sagebrush-host upgrade/.test(${said})`, 15000), "it says to update the host, and how", await ev(said));
 
   // ---- forgotten: its screen goes
-  await ev(`(localStorage.setItem("sb-hosts-v1", "[]"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  const records = await ev(`localStorage.getItem("sb-hosts-v1")`), forget = () => ev(`(localStorage.setItem("sb-hosts-v1", "[]"), window.dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  await forget();
   ok("HT-forgotten", await seen(`${D}.hidden && !${D}.querySelector('.ht-body')`, 5000), "the hosts forgotten: their screens go from the page");
+  // (…also one whose script still loads by then)
+  await ev(`(localStorage.setItem("sb-hosts-v1", ${JSON.stringify(records)}), window.before = 1, true)`);
+  await send("Page.reload");
+  await until(`window.before === undefined && !!document.querySelector('.thost .tnew-host')`, 20000);
+  await press(`document.querySelector('.thost .tnew-host')`);
+  await until(`document.querySelector('.ht-open')?.hidden === false`, 10000);
+  await hold();
+  await press(`document.querySelector('.ht-open')`);
+  await held();
+  await forget();
+  await letGo();
+  await until(`performance.getEntriesByType('resource').some((e) => e.name.includes('sagebrush-remote-terminal.js') && e.responseEnd)`);
+  await sleep(700);
+  ok("HT-load-forgotten", !!paused && await ev(`${D}.hidden && !${D}.querySelector('.ht-body, .ht-tab')`), "…also one whose script still loads by then: nothing of it comes", [!!paused, await ev(`${D}.outerHTML.slice(0, 900)`)]);
   ok("HT-errors", exceptions.length === 0, "no error in the page", exceptions);
   code = fails ? 1 : 0;
 } catch (e) {

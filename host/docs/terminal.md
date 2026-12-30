@@ -46,6 +46,14 @@ program is gone, so that none is completed afterwards.
 - When a program doesn't read, at most 1 MiB of typing waits; more is refused, and nothing of that call is typed.
 - Once a part of what was typed is refused, the page sends nothing typed after it until the person has seen that and goes on:
   the rest of a line without its beginning would be another command.
+- Output goes out at once, and in pieces at least 5 ms apart while more keeps coming.
+- The host says when a program hides what's typed, as when it asks for a password (`hidden` in the answers, `term.hidden`
+  as it changes). It's read from the terminal's own settings: line editing by the terminal, without its echo. A shell edits
+  its line and echoes by itself, so it isn't taken for one. A program that reads a password in raw mode, as `ssh` does for
+  one asked on the far side, isn't seen this way.
+- On a far host the page shows typing at a prompt before its echo is back. That is drawn over the terminal and never sent
+  or kept, only where the echo was seen, and it's gone once the output says otherwise. The page's rules are in
+  `web/term/predict.ts`.
 
 - With the shell open in more than one page, one is in use: the last the person went to or typed in (`term.resize` with
   `use`). The shell has that page's size, and only that page answers what a program asks of its terminal, such as where the

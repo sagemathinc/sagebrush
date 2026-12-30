@@ -17,6 +17,9 @@ const LIST_PAGE = 2000, LIST_PAGE_MAX = 5000;
 /** how often a folder that keeps changing is listed again, a little later each time */
 const LIST_TRIES = 5, LIST_WAIT_MS = 250;
 
+/** at most this many entries looked at for one download, links and all else that's left out too */
+export const ENTRIES_MAX = 100_000;
+
 type Call = <T>(method: string, params: unknown, ms?: number) => Promise<T>;
 type Slice = { data: string; size: number; etag: string };
 const reasonOf = (e: unknown) => (e as { reason?: string } | null)?.reason;
@@ -78,10 +81,11 @@ export async function readInParts(call: Call, path: string, part: (bytes: Uint8A
 
 type Entry = { name?: unknown; kind?: string; size?: number; mtime?: number };
 type Listed = { entries?: Entry[]; total?: number; version?: string; truncated?: boolean };
-type WalkOptions = { signal?: AbortSignal; found?: (files: number) => void; wait?: (ms: number) => Promise<void> };
+/** (`sure`: an answer that doesn't say how many there are in all, as an older host's, is refused too) */
+type WalkOptions = { sure?: boolean; signal?: AbortSignal; found?: (files: number) => void; wait?: (ms: number) => Promise<void> };
 /** All that's in one folder (the host's path), as it was at one moment: its pages are all of one version of it, or it's
  *  listed again from its start; one that never holds still is refused, never given in part. `page` may refuse more. */
-async function listing(call: Call, path: string, page: (all: Entry[]) => void, o: WalkOptions): Promise<Entry[]> {
+export async function listing(call: Call, path: string, page: (all: Entry[]) => void, o: WalkOptions): Promise<Entry[]> {
   const wait = o.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   for (let again = 0; again <= LIST_TRIES; again++) {
     if (again) await unlessStopped(wait(LIST_WAIT_MS * 2 ** (again - 1)), o.signal);
@@ -90,6 +94,7 @@ async function listing(call: Call, path: string, page: (all: Entry[]) => void, o
       const r = await unlessStopped(call<Listed>("fs.list", { path, offset: all.length, limit: again ? LIST_PAGE_MAX : LIST_PAGE, hidden: true }), o.signal);
       if (r?.truncated) throw refusal("a folder in it holds more than the host lists", "too_large");
       if (!Array.isArray(r?.entries)) throw refusal("the host's answer isn't a folder's listing", "refused");
+      if (o.sure && typeof r.total !== "number") throw refusal("this host doesn't say whether a folder's list is whole: update Sagebrush on it", "refused");
       if (version !== undefined && r.version !== version) break;
       version = r.version;
       for (const e of r.entries) all.push(e);
@@ -103,7 +108,7 @@ async function listing(call: Call, path: string, page: (all: Entry[]) => void, o
 }
 /** What's in the folder `dir` (a path of the location; `abs` gives the host's), folders first, at most `max.files` files
  *  and `max.folders` folders of `max.bytes` in all, wherever they are; links, and what can't be had, left out and
- *  counted. */
+ *  counted, up to ENTRIES_MAX with the rest. */
 export async function walk(call: Call, abs: (p: string) => Promise<string>, dir: string, max: { files: number; folders: number; bytes: number }, o: WalkOptions = {}): Promise<FolderWalk> {
   const out: FolderWalk = { files: [], folders: [], bytes: 0, left: nothingLeft() };
   const many = (n: number, most: number, what: string) => { if (n > most) throw refusal(`more than ${most.toLocaleString("en")} ${what}, too many to download at once`, "too_large"); };
@@ -111,6 +116,7 @@ export async function walk(call: Call, abs: (p: string) => Promise<string>, dir:
     let files = out.files.length, folders = out.folders.length;
     for (const e of all) if (e?.kind === "file") files++; else if (e?.kind === "dir") folders++;
     many(files, max.files, "files"); many(folders, max.folders, "folders");
+    many(out.files.length + out.folders.length + out.left.links + out.left.others + all.length, ENTRIES_MAX, "files, folders and links");
   };
   const queue = [dir];
   for (let d; (d = queue.shift()) !== undefined; ) {

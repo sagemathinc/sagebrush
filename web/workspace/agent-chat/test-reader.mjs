@@ -94,6 +94,9 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(M.isRead(items[2], st) && !M.isRead(items[1], st) && (st.w === undefined || st.w < items[1].last), "opened out of order: read, and the watermark never passes an unread one", st);
   st = M.markRead(items, items[1], st);
   check(items.every((it) => M.isRead(it, st)) && st.w === items[2].last, "all opened: the watermark at the newest", st);
+  // (of a chat of which only the end is here: a turn before that may be unread)
+  const end = M.markRead(items, items[2], { w: 150 }, true);
+  check(M.isRead(items[2], end) && !M.isRead(items[1], end) && end.w === 150 && M.markRead(items.slice(2), items[2], { w: 150 }, true).w === 150, "opened with only the chat's end here: read, and the watermark stays", end);
   // (a new reply: the item's stamp changes, unread)
   t.entries.push(user("d", "four", { time: 400 }));
   items = M.readerItems(t);
@@ -146,6 +149,54 @@ const shape = (items) => items.map((it) => it.entries.map((e) => (e.kind === "us
   check(/sign-in expired/.test(failed("claude_login_expired")) && !/RAW/.test(failed("claude_login_expired")) && /claude auth login/.test(failed("claude_not_signed_in")), "a sign-in error: the page's own words, as the chat says it, never the agent's text", failed("claude_login_expired"));
   check(failed("other") === "Error: RAW ERROR SAMPLE", "…another error: as the chat says it", failed("other"));
   check(row({}) === "Working…" && row({ outcome: "interrupted" }) === "Interrupted" && row({ outcome: "error", error: { code: "x", message: "y" } }, ["Half done. More."]) === "Half done.", "…running, interrupted; a reply before the error: the reply");
+}
+
+// ---- tried again: the last attempt is what's said
+{
+  const { replyOrState } = await import("./reader.ts");
+  const failed = (id, texts, extra = {}) => done(id, texts, 101, { outcome: "error", error: { code: "x", message: "Retry failed" }, ...extra });
+  const one = M.readerItems(thread([user("p", "go"), failed("t0", ["Partial text"], { answers: "p", retried: true }), failed("t1", [], { answers: "p" })]));
+  check(one.length === 1 && replyOrState(one[0]) === "Error: Retry failed", "a retry that failed without a reply: its error, not the first attempt's words", replyOrState(one[0]));
+  check(replyOrState(M.readerItems(thread([user("p", "go"), failed("t0", [], { error: { code: "no_provider", message: "No provider is allowed." } })]))[0]) === "No provider is allowed.", "an error whose words are a sentence of their own: said as the chat says it");
+  // (the first attempt from before turns said what they answer)
+  const old = [user("a", "A"), done("tA", ["r"], 90), user("p", "go"), failed("t0", [], { retried: true })];
+  check(JSON.stringify(shape(M.readerItems(thread([...old, done("t1", ["ok"], 110, { answers: "p" })])))) === JSON.stringify(["a+tA", "p+t0+t1"]), "an old failed turn tried again: with its message and the retry", shape(M.readerItems(thread([...old, done("t1", ["ok"], 110, { answers: "p" })]))));
+  check(JSON.stringify(shape(M.readerItems(thread([...old, failed("t1", [], { retried: true }), done("t2", ["ok"], 120, { answers: "p" })])))) === JSON.stringify(["a+tA", "p+t0+t1+t2"]) && JSON.stringify(shape(M.readerItems(thread(old)))) === JSON.stringify(["a+tA", "p+t0"]), "…twice; and before the retry begins");
+}
+
+// ---- several messages one turn ran for, as its host says
+{
+  const t = thread([user("a", "A", { ran: "t1" }), done("t1", ["r"], 101), user("b", "B", { ran: "t2" }), user("c", "C", { ran: "t2" }), done("t2", ["both"], 110), user("z", "Z", { ran: "t3" }), done("t3", ["r"], 120)]);
+  const items = M.readerItems(t);
+  check(JSON.stringify(shape(items)) === JSON.stringify(["a+t1", "b+c+t2", "z+t3"]) && items[1].start.id === "b" && items.every((it) => M.itemState(it) === "done"), "two that waited ran in one turn: both with it, and the next message with its own", shape(items));
+  // (one still waiting for a later turn isn't this turn's)
+  const some = thread([user("b", "B", { ran: "t2" }), user("c", "C"), done("t2", ["r"], 110)]);
+  check(JSON.stringify(shape(M.readerItems(some))) === JSON.stringify(["b+t2", "c"]), "…one that wasn't in it waits", shape(M.readerItems(some)));
+}
+
+// ---- a message the agent refused before its turn
+{
+  const { replyOrState } = await import("./reader.ts");
+  const no = user("a", "A", { receipt: "rejected", receipt_reason: "busy" }), items = M.readerItems(thread([no, user("b", "B"), done("t1", ["r"], 110)]));
+  check(JSON.stringify(shape(items)) === JSON.stringify(["a", "b+t1"]) && M.itemState(items[0]) === "rejected" && /^Not delivered: /.test(replyOrState(items[0])), "refused: not waiting for a turn, and it takes no other's", [shape(items), replyOrState(items[0])]);
+}
+
+// ---- how long it ran: as the chat says it
+{
+  const it = (extra) => M.readerItems(thread([user("a", "q"), turn("t1", ["r"], { started: 1000, ...extra })]))[0];
+  check(M.itemDuration(it({ finished: 13_000, outcome: "completed", prep_ms: 10_000 })) === 2000 && M.itemDuration(it({ prep_ms: 10_000 }), 14_000) === 3000, "a turn's time without getting its model ready, over or running", M.itemDuration(it({ finished: 13_000, outcome: "completed", prep_ms: 10_000 })));
+}
+
+// ---- marks of a message that goes into another item's turn
+{
+  const s = user("s1", "also X", { mode: "queued", steers: true, time: 105 }), t1 = turn("t1", ["working"]), t = thread([user("a", "go"), t1, s]);
+  let items = M.readerItems(t), st = { w: 1000 };
+  st = M.markUnread(items[1], M.setStarred(items[1], true, st));
+  Object.assign(s, { mode: "steer", receipt: "delivered" }); t1.parts.push({ kind: "steer", id: "s1" });
+  items = M.readerItems(t);
+  check(items.length === 1 && M.isStarred(items[0], st) && !M.isRead(items[0], st), "a starred, unread steer delivered into the running turn: that item is starred and unread", { items: shape(items), st });
+  const off = M.setStarred(items[0], false, M.markRead(items, items[0], st));
+  check(!M.isStarred(items[0], off) && M.isRead(items[0], off) && !off.s && !off.u, "…and both can be taken off it", off);
 }
 
 // ---- needs you, and stars (no archive)

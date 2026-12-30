@@ -34,6 +34,9 @@ export interface SyncEnv {
    * included); anything else, or unset, admits only the lists.  One variable, so closing admission again is
    * unbinding it */
   SYNC_ADMIT?: string;
+  /** "1": the notebook page's own sync is closed: nobody begins it, and an account that has it reads and deletes what is
+   * stored, and writes nothing (closed()). The lists above say, as before, whose requests are answered at all. Unset: open */
+  SYNC_CLOSED?: string;
   /** DEV only, a text binding in the reviewed config: comma-separated synthetic account ids that may sync too (the
    * DEV end-to-end check's accounts); never bound in production, and unset means none */
   SYNC_TEST_ACCOUNTS?: string;
@@ -44,6 +47,9 @@ export interface SyncEnv {
   /** design/e2e-encryption.md PR 2c: "1" turns on the E2E key chain and the enrollment mailbox, and only where
    * SHARE_DEV is "1" (DEV); unset, off */
   SYNC_E2E?: string;
+  /** "1": an account whose plan stopped including sync has its synced data deleted at its deadline, by the account
+   * object's alarm (lapsedDeletes()). Anything else, or unset: its clock runs and is shown, and deletes nothing */
+  SYNC_LAPSED_DELETES?: string;
   COCALC_ORIGIN?: string;
   COCALC_CLIENT_SECRET?: string;
   SHARE_DEV?: string;
@@ -90,6 +96,23 @@ export function tieredOn(env: SyncEnv): boolean {
 export function e2eOn(env: SyncEnv): boolean {
   return env.SYNC_E2E === "1" && env.SHARE_DEV === "1";
 }
+
+/** Whether a clock may delete an account's synced data after its plan stopped including sync (SYNC_LAPSED_DELETES "1", and
+ * nothing else). Off, the data stays, read-only, until the person deletes it or the account, and a plan with sync again
+ * brings it back whenever that is. Turning it on is William's decision; and since deadlines may have passed meanwhile, and
+ * no email has told anybody, those have to be set anew first. */
+export function lapsedDeletes(env: SyncEnv): boolean {
+  return env.SYNC_LAPSED_DELETES === "1";
+}
+
+/** Whether the notebook page's own sync takes nothing new (SYNC_CLOSED "1"). What is kept says nothing of it: an account
+ * is as its plan has it, so no plan's end is counted from here, and unset it goes on as it was. My files isn't meant. */
+export function closed(env: SyncEnv): boolean {
+  return env.SYNC_CLOSED === "1";
+}
+/** …as said to whoever asks to begin, and to whoever writes */
+export const CLOSED_BEGIN = "This sync can't be turned on any more. Your files stay in this browser.";
+export const CLOSED_WRITE = "this sync takes no changes any more; what it has can be read and deleted";
 
 /** Whether `account` may sync here (§11): every signed-in account when SYNC_ADMIT is exactly "all" (its plan governs
  * the rest: sync on or off, storage, files, reads); else only those listed, in SYNC_ACCOUNTS or, on DEV only (SHARE_DEV

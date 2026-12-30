@@ -32,11 +32,13 @@ def quiver(self, *args, color=_K, cmap=None, norm=None, label=None, alpha=None, 
     from matplotlib.colors import Normalize
     if len(args) not in (2, 3, 4, 5):
         raise TypeError("quiver() takes from 2 to 5 positional arguments but %d were given" % len(args))
-    if kw.get("data", 0) is None:
-        del kw["data"]
-    if "data" in kw:
-        raise NotImplementedError("quiver(..., data=...): arguments looked up by name in data are not supported by "
-                                  "Sagebrush's matplotlib yet")
+    data = kw.pop("data", None)
+    if data is not None:
+        from matplotlib.pyplot import _in_data
+        color, cmap, norm, label, alpha, scale, scale_units, units, angles, width, headwidth, headlength, headaxislength, \
+            minshaft, minlength, pivot, *args = (_in_data(data, v) for v in (
+                color, cmap, norm, label, alpha, scale, scale_units, units, angles, width, headwidth, headlength,
+                headaxislength, minshaft, minlength, pivot, *args))
     # (matplotlib's _parse_args: each argument at least 1-d)
     A = [np.atleast_1d(np.asarray(a)) for a in args]
     X = Y = C = None

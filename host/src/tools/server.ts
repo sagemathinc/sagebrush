@@ -5,7 +5,10 @@
 //   bun host/src/tools/server.ts   (started by the agent, from its MCP config)
 import { request } from "node:http";
 
-export const SERVER_NAME = "sagebrush";
+/** The host's own name for it, which no server of the person's has: sagebrush-mcp, the mathematics server that people add
+ *  to their agents, is "sagebrush". Under one name Codex mixes the two entries, or refuses both, and
+ *  Claude Code drops theirs. */
+export const SERVER_NAME = "sagebrush_host";
 const URL_ = process.env.SB_HOST_URL ?? "", TOKEN = process.env.SB_HOST_TOKEN ?? "";
 // (only the host's own loopback endpoint: a URL from anywhere else would get the token)
 const LOOPBACK = /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(URL_);
@@ -57,7 +60,8 @@ async function handle(m: any) {
   if (m.method === "tools/call") {
     const r = await host("/tools/call", { name: m.params?.name, arguments: m.params?.arguments ?? {} });
     const text = r.ok ? String(r.json?.text ?? "") : r.text, isError = r.ok ? !!r.json?.isError : true;
-    return out({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) } });
+    const pictures = (r.ok && Array.isArray(r.json?.images) ? r.json.images : []).map((x: any) => ({ type: "image", data: String(x?.data ?? ""), mimeType: String(x?.mimeType ?? "") }));
+    return out({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }, ...pictures], ...(isError ? { isError: true } : {}) } });
   }
   out({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: `no method ${String(m.method).slice(0, 64)}` } });
 }

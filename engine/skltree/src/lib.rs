@@ -12,6 +12,7 @@
 //! - [`data`]: datasets (X as float32, y as float64, the missing-value mask),
 //!   handed over once and kept by handle, so every tree of an ensemble shares
 //!   one copy;
+//! - [`region`]: the memory they are in, grown by pages and compacted;
 //! - [`work`]: the Stop polls every data-sized loop makes (`tick`, `Ticker`);
 //! - [`rng`], [`sort`], [`partition`]: scikit-learn's XorShift, its introsort
 //!   and its dense partitioner, checked against real scikit-learn's own test
@@ -19,13 +20,14 @@
 //! - `wasm` (wasm32 only): the module's exports, the runtime's
 //!   src/runtime/skltree.ts their one caller.
 //!
-//! Memory: the heap is engine/wasmheap's, bounded at its source; the host
-//! admits each call's growth (page-rounded) before it makes it, and sets the
-//! bound to exactly that (`skt_begin`).  Every allocation here is fallible
-//! (`try_reserve_exact`): a refused one is the call's error code, not a trap.
+//! Memory: the datasets' region is the only thing that grows the module's
+//! memory, and never by more than the pages the host allowed it for the call
+//! (`skt_begin`): beyond that a dataset is refused, with an error code, not a
+//! trap.  The heap has what is left of the pages the module starts with.
 
 pub mod data;
 pub mod partition;
+pub mod region;
 pub mod rng;
 pub mod sort;
 pub mod work;

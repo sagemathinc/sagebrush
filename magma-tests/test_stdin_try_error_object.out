@@ -1,0 +1,197 @@
+P: >> g := function(x) return x/0; end function;
+                            ^
+
+T: 
+h(
+    y: 3
+)
+g(
+    x: 3
+)
+
+O: Runtime error in '/': Division by zero
+
+
+h(
+    y: 3
+)
+g(
+    x: 3
+)
+>> g := function(x) return x/0; end function;
+                            ^
+Runtime error in '/': Division by zero
+
+
+>> try Factorization("a"); catch e e; print e; #Sprint(e); end try;
+                    ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: MonStgElt
+
+
+>> try Factorization("a"); catch e e; print e; #Sprint(e); end try;
+                    ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: MonStgElt
+
+176
+>> q := procedure(x) error Error(x); end procedure;
+                     ^
+
+true
+q(
+    x: 3
+)
+>> q := procedure(x) error Error(x); end procedure;
+                     ^
+Runtime error: 3
+q(
+    x: 4
+)
+>> q := procedure(x) error Error(x); end procedure;
+                     ^
+Runtime error: 4
+>> try error Error("abc"); catch e e; e`Object; end try;
+       ^
+Runtime error: abc
+abc
+>> try error Error(5); catch e e; Type(e`Object); end try;
+       ^
+Runtime error: 5
+RngIntElt
+false
+
+>> e`Position;
+    ^
+Runtime error in `: Attribute 'Position' for this object is valid but not 
+assigned
+
+[ 1, 2 ]
+
+>> e eq 1;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: Err, RngIntElt
+
+
+>> {e};
+   ^
+Runtime error in { ... }: Invalid set universe (no hashing algorithm)
+
+true
+true
+true
+
+>> e`foo := 5;
+    ^
+Runtime error in :=: Bad LHS for indexed assign
+[ 1, 2 ]
+
+>> try error "u"; catch e e`Traceback; end try;
+                           ^
+Runtime error in `: Attribute 'Traceback' for this object is valid but not 
+assigned
+
+
+w(
+    x: 5
+)
+>> w := procedure(~x) x := 5; x := x/0; end procedure;
+                                    ^
+Runtime error in '/': Division by zero
+
+5
+
+w(
+    x: 5
+)
+>> w := procedure(~x) x := 5; x := x/0; end procedure;
+                                    ^
+Runtime error in '/': Division by zero
+
+5
+
+p(
+    a: [ 5, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 5, 1 ]
+
+p(
+    a: [ 1, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[
+    [ 1 ],
+    [ 2 ]
+]
+
+q(
+    b: [ 4, 1 ]
+)
+p(
+    a: [ 4, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 4, 1 ]
+
+q2(
+    n: 3
+)
+p(
+    a: [ 3, 1 ]
+)
+>> p := procedure(~a) Append(~a, 1); a[1] := a[9]; end procedure;
+                                              ^
+Runtime error in '[]': Index 1 (9) should be in the range [1 .. 2]
+
+[ 0, 1 ]
+5
+caught: Runtime error in 'div': Division by zero
+
+-1
+bad 0
+1
+1/2
+
+>>   try i := 5; catch e 1; end try;
+         ^
+User error: Bad use of identifier 'i'
+
+>>   try print 1/i; catch e continue; end try;
+                            ^
+User error: A 'continue' can only be used inside a loop
+
+>> try x := 1; end try;
+               ^
+User error: bad syntax
+
+>> try catch e 1; end try;
+       ^
+User error: bad syntax
+
+>> try 1; catch e end try;
+                  ^
+User error: bad syntax
+
+>> try catch := 5;
+       ^
+User error: bad syntax
+no cycle
+
+>> (1,2);
+   ^
+Runtime error in elt< ... >: No permutation group context in which to create 
+cycle
+
+1 7
+7

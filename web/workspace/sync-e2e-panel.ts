@@ -1,4 +1,4 @@
-// The Sync panel's end-to-end encryption section (plan notes m2-e2e-opt-in-plan; DEV only: drawn only where the E2E
+// The Storage panel's end-to-end encryption section (plan notes m2-e2e-opt-in-plan; DEV only: drawn only where the E2E
 // routes answer). What it offers depends on the account's key chain and this browser's sync:
 // - no chain, and sync never used for the account: "Turn on encrypted sync…": a confirm (what end-to-end means here,
 //   and that losing this browser's keys and the recovery code loses the files), the browser's name, genesis
@@ -24,8 +24,10 @@
 // The recovery code lives only in the dialog's closure while it is open: never stored, logged or kept in the DOM
 // after it closes (a JS string can't be zeroed; the reference is dropped).
 import { learnMore } from "../docs-link";
+import { failedTests } from "./e2e/floor-words";
 import { e2eAccountOf } from "./e2e-here";
 import type { HeldAdd } from "./e2e/device-keys";
+import { MY_FILES_REASON } from "./my-files-bind";
 import { FORKED, NO_DEVICE, SETUP_PENDING, UPDATE_NEEDED, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
@@ -37,6 +39,8 @@ export type E2EPanelDeps = {
   hash(): Promise<string | null>;
   /** this browser's sync for the account: whether on, and whether it was used here or for the account before */
   sync(): { on: boolean; used: boolean };
+  /** whether sync is offered in this browser (sync-panel.ts): if not, neither its setup nor a way in for a new browser is */
+  offer(): boolean;
   /** turn sync on, by the panel's own flow (its lease and first sync); with `expect`, only if that is still the
    * verified account (the request names it, so the server refuses it for another) */
   enable(expect?: string): Promise<void>;
@@ -60,17 +64,17 @@ const btn = (text: string, onclick: () => void, cls = "") => { const b = h("butt
 
 export const TURN_ON_CONFIRM = "Turn on end-to-end encrypted sync for your account?\n\nYour files will be encrypted in this browser before they are synced: the server can't read them. This browser gets its own keys, and you get a recovery code, shown once. If you lose both this browser's keys and the recovery code, your encrypted files can't be recovered by anyone.";
 export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption keys for your account will be deleted. To sync here again you'll need another of your devices or your recovery code. If you have neither, your encrypted files can't be recovered: not by you, and not by Sagebrush.";
-export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
+export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
 export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use. To remove it, choose Remove beside its name, in a browser that has your files.";
-export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
+export const SETUP_INTRO = "Open Sagebrush in a browser that already has your files: it asks there about this one. If it doesn't, open its Storage panel (Storage… in the Files menu), choose Approve a new device…, and enter this setup code:";
 export const COMPARE_HERE = "Type these digits in your other device:";
 export const COMPARE_THERE = "Type the six digits that the new browser shows:";
 export const KEYS_GONE = "The keys of this account's files are gone from the server, so nothing was turned on. Every file here is kept.";
 export const NOT_THOSE = "Those aren't the digits. Look again.";
 export const ONLY_DIGITS = "Approve only a browser that you are setting up yourself. It chose its name itself: only the digits tell that it's yours.";
-export const TURN_ON_SIGN_IN = "To turn on encrypted sync, first confirm that it's you by signing in again (this opens a new tab). Then choose Turn on encrypted sync again.";
+export const TURN_ON_SIGN_IN = "To turn on sync, first confirm that it's you by signing in again (this opens a new tab). Then choose Turn on sync… again.";
 export const REMOVE_SIGN_IN = "To remove a device, first confirm that it's you by signing in again (this opens a new tab). Then choose Remove again.";
 export const UNFINISHED_LINE = "Removing a device isn't finished yet: until it is, a new browser can't open My files. It's tried again whenever this opens.";
 export const UNFINISHED_SIGN_IN = "Removing a device isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.";
@@ -165,7 +169,7 @@ function enrollWords(e: unknown): string {
   if (code === "wrong_account") return WRONG_ACCOUNT;
   if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return FORKED;
   if (code === "unsupported_op") return UPDATE_SETUP;
-  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so it can't be set up here. Update it or use the desktop app.";
+  if (code === "no_crypto") return `This browser can't keep end-to-end keys safely${failedTests(e)}, so it can't be set up here. Update it or use the desktop app.`;
   return "The setup couldn't finish. Check your connection and start again.";
 }
 
@@ -211,7 +215,7 @@ function failWords(e: unknown): string {
   if (code === "plaintext_log") return USED_LINE;
   if (code === "wrong_account") return WRONG_ACCOUNT;
   if (code === "keys_gone") return KEYS_GONE;
-  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so encryption can't be turned on here. Update it or use the desktop app.";
+  if (code === "no_crypto") return `This browser can't keep end-to-end keys safely${failedTests(e)}, so encryption can't be turned on here. Update it or use the desktop app.`;
   // (the server's answer lost: whether it was turned on isn't known until the page reads the account again)
   if (code === "server" && /reload/.test(message)) return "It isn't known whether end-to-end encryption was turned on. Reload the page to see.";
   if (code === "server") return "End-to-end encryption couldn't be turned on. Try again.";
@@ -614,7 +618,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       await typed6(d, stop, code, a.device.name);
       d.show(line("Sending your approval…"));
       await a.approve();
-      d.show(line("The digits match. Now choose They match in the new browser."), cancel());
+      d.show(line("The digits match. Now click \"They match\" in the new browser."), cancel());
       const dd = d;
       await a.complete({ signal: stop.signal, onCommit: () => dd.show(line("Adding the new browser…")) });
       sent = true;
@@ -895,7 +899,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         if (mine !== gen) return;
         out.push(line(ON_LINE));
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
-        if (reason) out.push(line(reason));
+        // (the panel says that itself, with the way there)
+        if (reason && reason !== MY_FILES_REASON) out.push(line(reason));
         for (const x of waiting)
           out.push(line((x.cli ? cliHeldLine : heldLine)(x.name), "note warn"), h("p", {},
             reauth(), " ",
@@ -916,7 +921,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         const rest = h("div");
         out.push(rest);
         void finishRemoval(k, rest).catch(() => {});
-      } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp()), " ", btn("Use your recovery code…", () => void recover())));
+      } else if (code === null && !deps.offer()) out.length = 0;
+      else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp()), " ", btn("Use your recovery code…", () => void recover())));
       // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
       else if (code === "no_device") out.push(line(REMOVED_LINE), resetBtn());
       else if (code === "enroll_pending") {
@@ -935,7 +941,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         clearTimeout(pendingTimer);
       }
       else out.push(line("Can't check end-to-end encryption right now."));
-    } else {
+    } else if (!deps.offer()) out.length = 0;
+    else {
       const s = deps.sync();
       if (s.on || s.used) out.push(line(USED_LINE));
       else out.push(line("Encrypt your files in this browser before they are synced, so the server can't read them."), btn("Turn on encrypted sync…", () => void turnOn()));

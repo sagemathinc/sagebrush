@@ -1,0 +1,12 @@
+{
+ "engine/algos-mixtures/src/gmm_em.rs :: sizes :: let [n, d, k, of, reg, tol, max_iter, last] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-mixtures/src/gmm_em.rs :: sizes :: let options = Options { kind, reg, tol, max_iter: max_iter as u32, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

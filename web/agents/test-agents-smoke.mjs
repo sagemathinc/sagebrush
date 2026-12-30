@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=21 runner=bun chrome
+// ci: web-artifacts-files.1 order=21 runner=bun chrome
 // The Agents page's smoke test, run for each UI: the new page (the default, page/ui-flag.ts; "next" here) and the old one
 // (?ui=old; "classic" here). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
 // second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
@@ -93,7 +93,6 @@ try {
     }
     await sleep(300);
   };
-  /** A message sent through the composer (the editor focused, the text typed, Ctrl+Enter), and its turn waited out. */
   /** Words in the box of a first visit's own chat: in use then, so that New chat makes a second. */
   const use = async () => {
     await until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, 5000);
@@ -103,7 +102,8 @@ try {
     await send("Input.insertText", { text: "kept words" });
     await sleep(200);
   };
-  const say = async (text, wait) => {
+  /** Words typed in the composer (the editor focused), not sent. */
+  const typed = async (text) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
@@ -111,6 +111,10 @@ try {
     await until(`!!document.querySelector('#editor textarea')`);
     await ev(`document.querySelector('#editor textarea').focus()`);
     await send("Input.insertText", { text });
+  };
+  /** A message sent through the composer (Shift+Enter), and its turn waited out. */
+  const say = async (text, wait) => {
+    await typed(text);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
     await until(wait, 30000);
     await sleep(500); // (the chats' save, 300 ms after the last change)
@@ -133,7 +137,8 @@ try {
     await until(`!document.querySelector('.sb-find').hidden && document.activeElement === document.querySelector('.sb-find input')`, 5000);
     await send("Input.insertText", { text: "Fourier" });
     await until(`window.__sbFind.state().count >= 1`, 5000).catch(notYet);
-    await sleep(100);
+    // (the chat's other messages may still be drawn, each with more matches: counted once the number has held for half a second)
+    for (let n = -1, held = 0, i = 0; held < 5 && i < 100; i++) { const c = await ev(`window.__sbFind.state().count`); held = c === n ? held + 1 : 0; n = c; await sleep(100); }
     const f1 = await findState();
     ok("SM-next-find", f1.shown && f1.count >= 1 && f1.label === `${f1.index + 1} of ${f1.count}` && f1.cur && f1.thread === first, "Ctrl+F: the find bar, its count (\"i of n\"), the current match highlighted", f1);
     if (f1.count >= 2) { await key("Enter", "Enter", 13); await sleep(50); }
@@ -174,7 +179,6 @@ try {
     await sleep(200);
     const fo = await findState();
     ok("SM-next-search-open", fo.shown && fo.thread === second && fo.query === "can you do" && fo.count >= 1 && fo.current?.kind === "user" && fo.cur, "…a result opens its chat, the find bar at the hit", fo);
-    await click(".sb-cs button[aria-label='Close search']");
     await ev(`document.querySelector('.sb-find input').focus()`);
     await key("Escape", "Escape", 27);
     ok("SM-next-search-closed", await ev(`document.querySelector('.sb-cs').hidden && !document.getElementById('threads').hidden && document.querySelector('.sb-find').hidden`), "…closed: the chat list back");
@@ -276,7 +280,7 @@ try {
     ok(`SM-${ui}-reload`, same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
     // (S2: a macro defined in the chat, and a built-in one: rendered in the next UI; the classic page as before, unknown:
     //  KaTeX draws an unknown command in its error colour)
-    await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden`);
+    await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden && /plot a Fourier series/.test([...document.querySelectorAll('#log .turn')].pop()?.textContent)`); // (its reply said to its end: what's found below is counted)
     await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(notYet);
     const m = await ev(`(() => { const u = [...document.querySelectorAll('#log .user')].pop(); return { math: u?.querySelectorAll('.math').length ?? 0, katex: u?.querySelectorAll('.math .katex').length ?? 0, errs: u?.querySelectorAll('.katex-error, .katex [style*="cc0000"], .katex [style*="204, 0, 0"]').length ?? 0, html: u?.innerHTML.slice(0, 300) }; })()`);
     ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
@@ -370,13 +374,13 @@ try {
     await click("#home [data-home=chat]");
     await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);
     const c = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { search: location.search, main: document.querySelector('main').getBoundingClientRect().width, x: ${vis("#chat-close")}, howto: ${vis("#howto")}, connect: ${vis("#connect")}, wordmark: d('.top .wordmark'), tasks: d('#tasks'), on: !!document.querySelector('#threads .thread.on') }; })()`);
-    ok("N1-new-agent", c.main > 600 && c.x && c.on, "Home's New agent: a chat shown, its ✕ in the header, its row marked in the list", c);
+    ok("N1-new-agent", c.main > 600 && !c.x && c.on, "Home's New agent: a chat shown, no ✕ in its header, its row marked in the list", c);
     ok("N1-header-clean", !c.howto && !c.connect && c.wordmark === "none" && c.tasks === "none", "the next UI's header: no Use your own Claude, no Connect Claude, no wordmark; no Tasks heading", c);
     const chatUrl = c.search;
-    // (the chat's ✕: Home, a new history entry; Back: the chat; Forward: Home)
-    await click("#chat-close");
+    // (the brand: Home, a new history entry; Back: the chat; Forward: Home)
+    await click("#brand");
     await until(`document.body.classList.contains('file-main') && /^\\?home/.test(location.search)`, 5000);
-    ok("N1-close", true, "the chat's ✕ goes Home, the address ?home");
+    ok("N1-close", true, "from a chat the brand goes Home, the address ?home");
     await ev(`(history.back(), true)`);
     await until(`!document.body.classList.contains('file-main') && location.search === ${JSON.stringify(chatUrl)}`, 5000).catch(notYet);
     const back = await place();
@@ -415,7 +419,7 @@ try {
     await click(rowSel);
     await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(notYet);
     const bc = await ev(`({ home: document.body.classList.contains('file-main'), main: document.querySelector('main').getBoundingClientRect().width, pane: document.getElementById('artifacts').getBoundingClientRect().width, search: location.search, toHome: !!document.querySelector('#artifacts #to-home'), x: ${vis("#chat-close")} })`);
-    ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the chat's ✕ giving way to the pane's", bc);
+    ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the only ✕ the pane's", bc);
     // (N1b: "☰ Artifacts (n)" follows the file just opened from the tree, without the chat being drawn again)
     const at = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, tabs: document.querySelectorAll('#artifacts [data-tab]').length }; })()`);
     ok("N1b-arts-top-tree", at.shown && at.text === `☰ Artifacts (${at.tabs})` && at.tabs >= 1, "a file opened from the Files tree beside a chat: ☰ Artifacts (n) shows it at once", at);
@@ -466,6 +470,8 @@ try {
       const was = await ev(`location.search`);
       await click("#new");
       await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search) && location.search !== ${JSON.stringify(was)}`, 5000);
+      // (words in its box: an empty chat is listed only while it's shown)
+      await typed("words");
       return ev(`new URLSearchParams(location.search).get('chat')`);
     };
     const older = await newChat(), gone = await newChat();
@@ -564,7 +570,7 @@ try {
     //  checked as it is, then turned off here, so the page is as on a computer with a mouse)
     const other = `[...document.querySelectorAll('#threads .trow')].find((r) => !r.querySelector('.thread.on'))`;
     const touch = await ev(`[...document.querySelectorAll('#threads .trow .thread-more')].map((b) => getComputedStyle(b).visibility)`);
-    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads/.test(r.cssText) && /thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
+    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads .trow .thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
     const turnedOff = await mouseOnly(true);
     // (a row not selected: its ⋯ hidden, then shown under the pointer and with the focus in its row)
     const moreVis = () => ev(`getComputedStyle(${other}.querySelector('.thread-more')).visibility`);
@@ -620,7 +626,7 @@ try {
     };
     const rows = () => ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.dataset.thread)`);
     await use();
-    for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await sleep(200); }
+    for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await use(); } // (an empty chat is listed only while it's shown)
     const [a, b, c] = await rows();
     await keyed(b, "Rename");
     await send("Input.insertText", { text: "Named by key" });
@@ -667,8 +673,8 @@ try {
     const gone = await ev(`(() => { const e = document.activeElement; e.hidden = true; void e.offsetTop; return e.id; })()`); await sleep(150);
     const m5 = await on(); await ev(`(document.getElementById(${JSON.stringify(gone)}).hidden = false, true)`); await press("Escape");
     ok("SM-key-send-gone", gone === "send-primary" && m5 === "note" && (await on()) === "send-mode", "the send menu's entry that has the focus goes: the next has it, and Escape still goes back to the button", { gone, m5, on: await on() });
-    // (a long list: the chat pinned is moved to its top, and is in sight there, and when it's unpinned)
-    for (let k = 0; k < 24; k++) { await ev(`(document.querySelector("#new").click(), true)`); await sleep(60); }
+    // (a long list, each with words typed in it: the chat pinned is moved to its top, and is in sight there, and when it's unpinned)
+    for (let k = 0; k < 24; k++) { await ev(`(document.querySelector("#new").click(), true)`); await sleep(60); await use(); }
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 650, deviceScaleFactor: 1, mobile: false }); await sleep(200);
     const seenRow = () => ev(`(() => { const r = document.activeElement.getBoundingClientRect(), l = document.querySelector("#threads").getBoundingClientRect(); return [r.top >= l.top - 1 && r.bottom <= l.bottom + 1, Math.round(r.top), Math.round(l.top), Math.round(l.bottom)]; })()`);
     const last = (await rows()).at(-1), n24 = (await rows()).length;
@@ -697,7 +703,7 @@ try {
     const card = await ev(`(() => { const b = document.querySelector('.lp-dlg .om-open-opt'); return b && { text: b.textContent, pi: !!b.querySelector('svg.pi-mark'), cards: document.querySelectorAll('.lp-dlg .lp-two .lp-agent').length, note: document.querySelector('.lp-dlg .om-where-note')?.textContent ?? null }; })()`);
     ok("N1-chooser-card", !!card && /Open model/.test(card.text) && /WebLLM/.test(card.text) && card.pi && card.cards === 3 && /run in this browser/.test(card.note ?? ""), "the agent chooser: Claude, Codex and an Open model card with Pi's mark, and the line about where they run", card);
     await ev(`(document.querySelector('.lp-dlg .om-open-opt').click(), true)`);
-    const picker = `[...document.querySelectorAll('h2')].find((h) => h.textContent === 'Open model in this browser')`;
+    const picker = `[...document.querySelectorAll('h2')].find((h) => h.textContent === 'Use an open model')`;
     await until(`!!${picker}`, 20000).catch(notYet);
     const pk = await ev(`({ picker: !!${picker}, chooser: !!document.querySelector('.lp-dlg') })`);
     ok("N1-chooser-picker", pk.picker && !pk.chooser, "the Open model card: the chooser closes, the open models' picker opens", pk);

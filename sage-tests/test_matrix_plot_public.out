@@ -1,0 +1,57 @@
+1 MatrixPlot defined by a 2 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+1 MatrixPlot defined by a 2 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+1 MatrixPlot defined by a 2 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+1 MatrixPlot defined by a 2 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+1 MatrixPlot defined by a 2 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+1 MatrixPlot defined by a 2 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+TypeError unable to convert 1.00000000000000*I to float; use abs() or real_part() as desired
+1 MatrixPlot defined by a 2 x 3 data grid [('xmax', 2.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+[('xmax', 2.5), ('xmin', -0.5), ('ymax', 1.5), ('ymin', -0.5)]
+1 MatrixPlot defined by a 2 x 3 data grid [('xmax', 1.0), ('xmin', -1.0), ('ymax', 5.0), ('ymin', 2.0)]
+[('xmax', 1.0), ('xmin', -1.0), ('ymax', 5.0), ('ymin', 2.0)]
+1 MatrixPlot defined by a 1 x 2 data grid [('xmax', 1.5), ('xmin', -0.5), ('ymax', 0.5), ('ymin', -0.5)]
+[('xmax', 1.5), ('xmin', -0.5), ('ymax', 0.5), ('ymin', -0.5)]
+TypeError mat must be a Matrix or a two dimensional array
+ValueError cannot convert entries to floating point numbers
+1 MatrixPlot defined by a 1 x 0 data grid [('xmax', 0.5), ('xmin', -1.5), ('ymax', 0.5), ('ymin', -0.5)]
+[('xmax', -0.5), ('xmin', -0.5), ('ymax', 0.5), ('ymin', -0.5)]
+AttributeError 'list' object has no attribute 'get_subdivisions'
+[('aspect_ratio', 1), ('axes', False), ('flip_y', True), ('frame', True), ('ticks_integer', True), ('title_pos', (0.5, 1.05))]
+cmap Greys
+colorbar False
+colorbar_options [('format', None), ('orientation', 'vertical')]
+flip_y True
+marker .
+norm None
+subdivision_options [('boundaries', None), ('style', None)]
+subdivisions False
+vmax None
+vmin None
+[('aspect_ratio', 1), ('axes', False), ('flip_y', False), ('frame', True), ('ticks_integer', True)]
+cmap ['red', 'blue']
+colorbar True
+colorbar_options [('format', None), ('orientation', 'horizontal')]
+flip_y False
+marker .
+norm value
+subdivision_options [('boundaries', None), ('style', None)]
+subdivisions False
+vmax 1
+vmin 0
+[('aspect_ratio', 1), ('axes', False), ('flip_y', True), ('frame', True), ('ticks_integer', True), ('title_pos', (0.5, 1.05))]
+cmap Greys
+colorbar False
+colorbar_options [('format', None), ('orientation', 'vertical')]
+flip_y True
+marker .
+norm None
+subdivision_options [('boundaries', [[1], [1]]), ('style', {'color': 'red'})]
+subdivisions True
+vmax None
+vmin None

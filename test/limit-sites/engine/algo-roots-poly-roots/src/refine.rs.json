@@ -1,0 +1,42 @@
+{
+ "engine/algo-roots-poly-roots/src/refine.rs :: centre :: const MAX_CLUSTER: usize = 100; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: polygon_starts :: if lr > LN_MAX + (2.0 * n as f64).ln() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: refine :: let q = s.z.iter().zip(&d.radius).map(|(z, r)| relative(z, r)).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: split_cluster :: if !(2..=MAX_CLUSTER).contains(&m) || m > p.deg() || ix.iter().any(|&i| s.exact[i]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: split_cluster :: let r = ix.iter().map(|&i| (s.z[i] - c).abs() + d.radius[i]).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: sweeps :: const LN_MAX: f64 = 709.7828; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: sweeps :: for _ in 0..max { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/src/refine.rs :: sweeps :: pub(crate) fn sweeps(p: &Poly, s: &mut State, max: usize, cancel: Cancel) -> Result<bool, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,87 @@
+pade exp ndarray float64 (4,) [0.0166666667 0.15 0.6 1]
+pade exp ndarray float64 (3,) [0.05 -0.4 1]
+pade n ndarray float64 (2,) [0.333333333 1]
+pade n ndarray float64 (3,) [0.166666667 -0.666666667 1]
+pade m0 ndarray float64 (6,) [0.00833333333 0.0416666667 0.166666667 0.5 1 1]
+pade m0 ndarray float64 (1,) [1]
+pade all ndarray float64 (1,) [1]
+pade all ndarray float64 (6,) [-0.00833333333 0.0416666667 -0.166666667 0.5 -1 1]
+pade ints ndarray float64 (4,) [0.25 0.5 0.75 1]
+pade ints ndarray float64 (2,) [-1.25 1]
+pade tuple ndarray float64 (3,) [0.05 0.4 1]
+pade tuple ndarray float64 (4,) [-0.0166666667 0.15 -0.6 1]
+pade float32 ndarray float32 (3,) [-11.5 -4 1]
+pade float32 ndarray float32 (2,) [-6 1]
+pade complex ndarray complex128 (3,) [-1,-4 3.66666667,-1 0,1]
+pade complex ndarray complex128 (3,) [0.333333333,2 -1,-1.66666667 1,0]
+pade complex64 ndarray complex64 (2,) [2,-1.5 0,1]
+pade complex64 ndarray complex64 (2,) [-1.5,0 1,0]
+pade reversed ndarray float64 (4,) [0.0833333333 0.05 0.00833333333 0.00833333333]
+pade reversed ndarray float64 (3,) [6 -4 1]
+pade one ndarray float64 (1,) [7]
+pade one ndarray float64 (1,) [1]
+pade poly1d 2.71794871794872
+deprecated no error [('DeprecationWarning', '`pade` is deprecated and will be removed in SciPy 1.20.0. Use `mpmath.pade` instead.')]
+m too large ValueError Order of q <m> must be smaller than len(an)-1.
+n < 0 ValueError Order of p <n> must be greater than 0.
+m + n ValueError Order of q+p <m+n> must be smaller than len(an).
+m < 0 ValueError negative dimensions are not allowed
+m a float TypeError slice indices must be integers or None or have an __index__ method
+singular LinAlgError A singular matrix detected: slice(s) [0] are singular.
+nan ValueError array must not contain infs or NaNs
+bool TypeError The numpy boolean negative, the `-` operator, is not supported, use the `~` operator or the logical_not function instead.
+objects ValueError object arrays are not supported
+ill-conditioned no error [('DeprecationWarning', '`pade` is deprecated and will be removed in SciPy 1.20.0. Use `mpmath.pade` instead.'), ('LinAlgWarning', 'An ill-conditioned matrix detected: slice 0 has rcond = 1.666666666666667e-301.')]
+runge ndarray float64 (15,) [-0.457333333 1.82933333 -3.20133333 3.65866667 -3.65866667 3.65866667 -3.65866667 3.65866667 -3.65866667 3.65866667 -3.65866667 3.65866667 -3.20133333 1.82933333 -0.457333333]
+runge ndarray float64 () [0.92402512]
+runge ndarray float64 (3,) [0.0384615385 0.0516332982 0.0727002967]
+runge ndarray float64 (2, 2) [0.991141703 0.0525898478 0.0908151738 0.205819175]
+runge ndarray float64 (0,) []
+runge ndarray float64 (2,) [nan 0.488240953]
+poles ndarray complex128 (10,) [-2.49998791,-1.79351118 -2.49998791,1.79351118 -0.834280589,-2.17889198 -0.834280589,2.17889198 0,-4.28620874 0,4.28620874 0.834280589,-2.17889198 0.834280589,2.17889198 2.49998791,-1.79351118 2.49998791,1.79351118]
+poles ndarray complex128 (14,) [-5.14966317,0 -4.09150427,-0.623808198 -4.09150427,0.623808198 -2.55870353,-0.775821191 -2.55870353,0.775821191 -1.21597049,-0.905621147 -1.21597049,0.905621147 1.21597049,-0.905621147 1.21597049,0.905621147 2.55870353,-0.775821191 2.55870353,0.775821191 4.09150427,-0.623808198 4.09150427,0.623808198 5.14966317,0]
+d 0 ndarray float64 (3,) [0.843175218 0 3.21448468]
+d 1 ndarray float64 (3,) [0.968085106 0 6.22]
+d 6 ndarray float64 (3,) [0.148716518 0 79.6]
+three axes ndarray float64 (2, 2, 3) [0.712509675 1.90903154 5.45595491 1.14986455 0.772639319 0.712509675 4.74736842 1.8 -1.46315789 1.90526316 3.01052632 4.74736842]
+three axes ndarray float64 (1, 2, 2, 3) [0.879522431 2.08529305 5.02541606 3.33027523 1.11926606 -0.403669725 1.26329595 0.746472504 0.879522431 2.24770642 3.70642202 3.33027523]
+three axes ndarray float64 (2, 3) [-0.272727273 -1.54545455 4.36363636 3.09090909 4.36363636 -0.272727273]
+ints ndarray float64 (2,) [4.52232143 -4.22321429]
+float32 ndarray float32 (2,) [-0.183824 1.20833]
+complex values ndarray complex128 (2,) [0.5,0.25 6,36]
+complex values ndarray complex128 (2,) [3.07340266,4.79479442 0,0]
+complex values ndarray complex128 () [6,2]
+left out ndarray float64 (3,) [1.5 2.8 2.2]
+strided ndarray float64 (5,) [85.5625 52.5625 27.5625 10.5625 1.5625]
+residues complex128 complex128 () [-3.5,0]
+no nodes ValueError `d` must satisfy 0 <= d < n
+d = n ValueError `d` must satisfy 0 <= d < n
+d a float TypeError 'float' object cannot be interpreted as an integer
+lengths ValueError `x` be of size 6 but got size 7.
+two axes ValueError `x` must be 1-D.
+no axis ValueError `y` must be at least 1-D.
+nan ValueError `x` must be finite.
+bool TypeError numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+d by position TypeError FloaterHormannInterpolator.__init__() takes 3 positional arguments but 4 were given
+residues NotImplementedError Residues not implemented for multi-dimensional data.
+roots NotImplementedError Roots not implemented for multi-dimensional data.
+ours
+far ndarray float64 (2,) [20003 -1999997]
+far ndarray float64 (1,) [1e+09]
+infinity ndarray float64 (2,) [-1 -1]
+infinity ndarray float64 (1,) [nan]
+complex nodes ndarray complex128 (2,) [0.3,0.2 2,0]
+counts 36 38
+counts 6 8 4.472136
+complex nodes 0 8 True
+uint8 ndarray float64 (1,) [0.176183644]
+uint8 ndarray float64 (3,) [1.88888889 2.22222222 1]
+too few left ValueError `d` must satisfy 0 <= d < n, and of the nodes only 2 are left: different ones with finite values
+geometric fits ndarray float64 (1,) [1]
+geometric fits ndarray float64 (2,) [1 -1]
+rational fits ndarray float64 (2,) [1 1]
+rational fits ndarray float64 (3,) [1 0 1]
+complex fits ndarray complex128 (1,) [1,0]
+complex fits ndarray complex128 (2,) [1,0 0,-1]
+exp fits ndarray float64 (4,) [1 0.6 0.15 0.0166666667]
+exp fits ndarray float64 (3,) [1 -0.4 0.05]

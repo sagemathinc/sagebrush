@@ -15,14 +15,18 @@
 //     (↑/↓ or k/j), Star, Mark unread. Opening marks it read; it stays read while it is shown (a tab in front);
 //   - keys, where nothing else takes them (never in the composer or a dialog): j/↓ and k/↑ move, Enter or o opens, Esc
 //     back to the list, u the next unread (high first), m mark unread, s star;
-//   - the composer stays below; a message sent opens its item.
+//   - the composer stays below. A message sent from the newest item, or from the list, opens its item. Sent from an older one,
+//     that one stays as it is, at its place (for whoever goes through the turns one by one, answering as they go);
+//     a button over the composer says where the answer comes ("Answering in turn 173"), goes there, and from there back.
 // Its state (watermark, opened, unread marks, starred, the view) is the chat's own (thread.reader): kept with the chat,
 // so it survives reloads, and merged across tabs with it (thread-merge.ts). The open item is this tab's.
 // In CoCalc's reader's spirit (cocalc-ai src/packages/frontend/chat/reader-view.tsx, © 2026 Sagemath, Inc., MS-RSL,
 // William Stein's own code); plain DOM, in the page's look.
+import { undelivered } from "./view";
 import { errorLine, type Thread, type UserEntry } from "./events";
+import { messageKey } from "./preface";
 import {
-  entryKey, findItem, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
+  entryKey, findItem, isMarkedUnread, isRead, isStarred, itemDuration, itemMeta, itemPriority, itemState, itemTokens, markAllRead, markRead, markUnread, needsYou, origin,
   originLabel, readerItems, replyLine, setStarred, startLine, viewOf, type Entry, type ReaderItem, type ReaderState,
 } from "./reader-model";
 
@@ -31,8 +35,12 @@ export interface ReaderDeps {
   slot: HTMLElement;
   /** the chat shown in the main area, or null (a task's view: no reader there) */
   thread(): Thread | null;
+  /** whether the chat is in view, not something else in its place (the person's files, in Home) */
+  shown?(): boolean;
   /** keep the chats (the change to `thread.reader`) */
   save(): void;
+  /** the chat has more before what's here of it: what loads some of that, or all; null: it's all here */
+  before?(t: Thread): ((all: boolean) => Promise<void>) | null;
   /** draw the chat's log again (the page's renderThread, which asks paint() what to show) */
   redraw(): void;
   /** the log is about to show an item just opened, or the whole chat, from where this puts it */
@@ -66,9 +74,9 @@ const tok = (n: number) => (n < 1000 ? `${n}` : n < 10_000 ? `${(n / 1000).toFix
 export function replyOrState(it: ReaderItem): string {
   const reply = replyLine(it), state = itemState(it), error = it.turns.at(-1)?.error;
   if (reply) return reply;
-  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : state === "unsent" ? "Not sent: open it to send it" : error ? errorLine(error.code, error.message) : state === "interrupted" ? "Interrupted" : "";
+  return state === "running" ? "Working…" : state === "away" ? "Not connected: connect to see how it went" : state === "waiting" ? "Waiting for its turn" : state === "unsent" ? "Not sent: open it to send it" : state === "rejected" ? undelivered(it.start!) : error ? errorLine(error.code, error.message, true) : state === "interrupted" ? "Interrupted" : "";
 }
-const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting", unsent: "not sent" };
+const STATE_WORDS: Record<string, string> = { running: "running", away: "not connected", error: "error", interrupted: "interrupted", waiting: "waiting", unsent: "not sent", rejected: "not delivered" };
 
 const CSS = `
   .rd-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
@@ -76,12 +84,16 @@ const CSS = `
   .top .rd-toggle button { border: 0; border-radius: 0; background: var(--card); font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
   .top .rd-toggle button + button { border-left: 1px solid var(--line); }
   .top .rd-toggle button[aria-pressed="true"] { background: var(--side); color: var(--ink); font-weight: 600; }
-  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: #fff; border-radius: 8px; padding: 0 5px; font-weight: 600; }
+  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: light-dark(#fff, #10140f); border-radius: 8px; padding: 0 5px; font-weight: 600; }
   .rd-toggle .rd-n[hidden] { display: none; }
   body.reader-list #log { display: none !important; }
   #reader-list[hidden], #reader-bar[hidden] { display: none !important; }
   body.task-shown #reader-list, body.task-shown #reader-bar { display: none !important; }
   #reader-list { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 16px 8px; outline: none; }
+  #reader-list .rl-before { max-width: 860px; margin: 0 auto; padding: 8px 2px; font-size: 13px; color: var(--muted); }
+  #reader-list .rl-before[hidden] { display: none; }
+  #reader-list .rl-before button { font: inherit; font-size: 12.5px; padding: 2px 10px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
+  #reader-list .rl-before button:disabled { color: var(--muted); cursor: progress; }
   #reader-list .rl-head { position: sticky; top: 0; z-index: 2; background: var(--bg); display: flex; align-items: center; gap: 8px; max-width: 860px; margin: 0 auto; padding: 10px 2px 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
   #reader-list .rl-head .grow { flex: 1; }
   #reader-list .rl-head button { font: inherit; font-size: 12.5px; padding: 2px 10px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
@@ -90,8 +102,8 @@ const CSS = `
   #reader-list .rl-head label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
   #reader-list .rl-body { position: relative; max-width: 860px; margin: 0 auto; }
   #reader-list .rl-row { position: absolute; left: 0; right: 0; height: ${ROW}px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 3px solid transparent; }
-  #reader-list .rl-row:hover { background: #f3f1ea; }
-  #reader-list .rl-row.sel { background: #ece9e0; }
+  #reader-list .rl-row:hover { background: light-dark(#f3f1ea, #262926); }
+  #reader-list .rl-row.sel { background: light-dark(#ece9e0, #2a2d2b); }
   #reader-list:focus-visible .rl-row.sel { outline: 2px solid var(--accent2); outline-offset: -2px; }
   #reader-list .rl-row.needs { border-left-color: var(--accent); }
   #reader-list .rl-row.low .rl-start, #reader-list .rl-row.low .rl-who { color: var(--muted); }
@@ -109,16 +121,16 @@ const CSS = `
   #reader-list .rl-reply { overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--muted); }
   #reader-list .rl-row.unread .rl-reply { color: var(--ink); }
   #reader-list .rl-chip { flex: none; font-size: 11px; border-radius: 8px; padding: 0 6px; border: 1px solid var(--line); color: var(--muted); }
-  #reader-list .rl-chip.needs { border-color: #e5b567; color: #8a4b08; background: #fff8ea; font-weight: 600; }
-  #reader-list .rl-chip.error { border-color: #e2b9b0; color: var(--bad); }
-  #reader-list .rl-chip.running { border-color: #b9d7b5; color: var(--ok); }
-  #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: #e2a08c; color: #a3361c; background: #fff2ec; font-weight: 650; }
+  #reader-list .rl-chip.needs { border-color: light-dark(#e5b567, #714f0d); color: light-dark(#8a4b08, #da9f70); background: light-dark(#fff8ea, #222522); font-weight: 600; }
+  #reader-list .rl-chip.error { border-color: light-dark(#e2b9b0, #654a44); color: var(--bad); }
+  #reader-list .rl-chip.running { border-color: light-dark(#b9d7b5, #3c5039); color: var(--ok); }
+  #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: light-dark(#e2a08c, #825345); color: light-dark(#a3361c, #f08d74); background: light-dark(#fff2ec, #2e231e); font-weight: 650; }
   #reader-list .rl-chip.low, #reader-bar .rl-chip.low { color: var(--muted); }
   #reader-list .rl-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); }
   #reader-list .rl-row.unread .rl-time { color: var(--ink); font-weight: 600; }
-  #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: #c9c5b8; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
-  #reader-list .rl-star.on { color: #d19a00; }
-  #reader-list .rl-star:hover { background: rgba(0,0,0,.06); }
+  #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
+  #reader-list .rl-star:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); }
   #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
   #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
   body.reader-item #log:focus { outline: none; }
@@ -127,13 +139,18 @@ const CSS = `
   #reader-bar button:disabled { color: var(--muted); cursor: default; opacity: .6; }
   #reader-bar .rb-back { font-weight: 600; }
   #reader-bar .grow { flex: 1; }
-  #reader-bar .rb-star.on { color: #d19a00; }
+  #reader-bar .rb-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-bar .rb-unreadn:not([hidden]) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #reader-bar [hidden] { display: none; }
   #reader-bar .rl-chip { font-size: 11px; border-radius: 8px; padding: 0 6px; border: 1px solid var(--line); }
-  #reader-bar .rl-chip.needs { border-color: #e5b567; color: #8a4b08; background: #fff8ea; font-weight: 600; }
-  #reader-bar .rl-chip.error { border-color: #e2b9b0; color: var(--bad); }
-  #reader-bar .rl-chip.running { border-color: #b9d7b5; color: var(--ok); }
+  #reader-bar .rl-chip.needs { border-color: light-dark(#e5b567, #714f0d); color: light-dark(#8a4b08, #da9f70); background: light-dark(#fff8ea, #222522); font-weight: 600; }
+  #reader-bar .rl-chip.error { border-color: light-dark(#e2b9b0, #654a44); color: var(--bad); }
+  #reader-bar .rl-chip.running { border-color: light-dark(#b9d7b5, #3c5039); color: var(--ok); }
+  #turn-go { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); max-width: calc(100% - 24px); min-height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 14px; font: inherit; font-size: 13px; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 17px; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  #turn-go[hidden], #turn-go[data-go="there"]:not([hidden]) + #to-end { display: none; }
+  #turn-go:hover { background: light-dark(#e8e5db, #2c302d); } #turn-go:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 46px; }
+  @media (pointer: coarse) { #turn-go { min-height: 44px; border-radius: 22px; } #turn-go[data-go="back"]:has(+ #to-end:not([hidden])) { bottom: 56px; } }
 `;
 
 export function mountReader(d: ReaderDeps) {
@@ -157,17 +174,25 @@ export function mountReader(d: ReaderDeps) {
   const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Turns");
-  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
+  list.innerHTML = `<div class="rl-head"><span class="rl-count"></span><button type="button" class="rl-unread" title="Go to the first unread turn (u)"></button><span class="grow"></span><button type="button" class="rl-allread">Mark all read</button><label class="rl-high" title="Only the turns the agent marked high, and those that need you"><input type="checkbox" class="rl-hi"> High only</label><label title="In this browser, open every chat you haven't set either way in the Turns view"><input type="checkbox" class="rl-dflt"> Open chats in Turns</label></div><div class="rl-before" hidden><span role="status"></span> <button type="button" class="rl-more">Load more</button> <button type="button" class="rl-all">Load all</button></div><div class="rl-body"></div><div class="rl-none" hidden>No high-priority turns. <button type="button" class="rl-showall">Show all</button></div>`;
   log.after(list);
+  // (over the composer, where the button to the chat's end is, which goes to the same turn: one of the two)
+  const go = el("button", { type: "button", id: "turn-go", hidden: true });
+  document.getElementById("to-end")?.before(go);
   const body = list.querySelector<HTMLElement>(".rl-body")!;
 
   // (this tab's: the item open in each chat, the row selected in each list, whether only high ones are shown)
   const opened = new Map<string, string>();
   const selected = new Map<string, string>();
   let highOnly = false;
+  /** the messages being sent, each till it's in the chat (a host's comes a moment later): its words, the chat's messages before
+   *  it, what was open, and whether its item is opened then */
+  let sending: { chat: string; text: string; had: Set<string>; open: string | undefined; follow: boolean }[] = [];
+  /** the messages sent from an older item, by chat; and the item gone to from there, with where the person was */
+  const sentFrom = new Map<string, string[]>(), camefrom = new Map<string, { at: string; id: string; top: number }>();
   // (what the last paint drew, for the keys and the buttons)
   let cur: { t: Thread; items: ReaderItem[]; vis: ReaderItem[]; open: ReaderItem | null } | null = null;
-  let listOf = "", rowsSig = "", pendingScroll: "top" | "end" | null = null, listScroll: "end" | "sel" | null = null;
+  let listOf = "", rowsSig = "", pendingScroll: "top" | "end" | number | null = null, listScroll: "end" | "sel" | null = null;
 
   const stateOf = (t: Thread): ReaderState => t.reader ?? {};
   function setState(t: Thread, st: ReaderState) {
@@ -193,7 +218,7 @@ export function mountReader(d: ReaderDeps) {
     if (t) { bTurns.setAttribute("aria-pressed", String(view(t) === "turns")); bLog.setAttribute("aria-pressed", String(view(t) !== "turns")); }
     if (!t || !active) {
       document.body.classList.remove("reader-list", "reader-item");
-      bar.hidden = true; list.hidden = true; cur = null;
+      bar.hidden = true; list.hidden = true; go.hidden = true; cur = null;
       // (the Turns button says how many are unread, from the continuous chat too: in a chat that has been read in
       //  Turns (one that never was has no read state: nothing to count against))
       const st = t ? stateOf(t) : {};
@@ -206,12 +231,13 @@ export function mountReader(d: ReaderDeps) {
     // (a chat in the Turns view for the first time: what's there was seen in the chat, so it starts read; what comes
     //  from now on is unread until opened)
     if (st.w === undefined && !st.o && !st.u) { st = markAllRead(items, st); setState(t, st); }
+    st = arrived(t, items, st);
     const openId = opened.get(t.id);
     let open = openId ? find(items, openId) : null;
     if (openId && !open) opened.delete(t.id);
     if (open && open.id !== openId) opened.set(t.id, open.id);
-    // (open, and this tab in front: read, and kept read as it grows)
-    if (open && !document.hidden && (st.o?.[open.id] !== open.stamp || st.u?.includes(open.id))) { st = markRead(items, open, st); setState(t, st); }
+    // (open, in view, and this tab in front: read, and kept read as it grows)
+    if (open && !document.hidden && d.shown?.() !== false && (st.o?.[open.id] !== open.stamp || isMarkedUnread(open, st))) { st = markRead(items, open, st, !!d.before?.(t)); setState(t, st); }
     const vis = highOnly ? items.filter((it) => it === open || isHigh(it)) : items;
     cur = { t, items, vis, open };
     const unread = items.filter((it) => !isRead(it, st)), high = unread.filter(isHigh).length;
@@ -221,14 +247,67 @@ export function mountReader(d: ReaderDeps) {
       document.body.classList.add("reader-item");
       list.hidden = true; bar.hidden = false;
       drawBar(open, st);
-      if (pendingScroll) { const how = pendingScroll; pendingScroll = null; queueMicrotask(() => { log.scrollTop = how === "top" ? 0 : log.scrollHeight; }); }
+      if (pendingScroll !== null) { const how = pendingScroll; pendingScroll = null; queueMicrotask(() => { log.scrollTop = how === "top" ? 0 : how === "end" ? log.scrollHeight : how; }); }
       return open.entries;
     }
     document.body.classList.remove("reader-item");
     document.body.classList.add("reader-list");
-    bar.hidden = true; list.hidden = false;
+    bar.hidden = true; list.hidden = false; go.hidden = true;
     drawList(t, vis, st, unread, high);
     return [];
+  }
+
+  /** A message sent just now is in the chat (and not one from elsewhere): its item opened, or noted while the person stays
+   *  where they read. It's told by its words and by not having been there before, for the reader isn't given the id it was
+   *  sent with: the very same words, sent at the same moment on another page, can be taken for it. */
+  function arrived(t: Thread, items: ReaderItem[], st: ReaderState): ReaderState {
+    for (const s of sending.filter((x) => x.chat === t.id)) {
+      const u = t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker && !e.theirs && e.text.trim() === s.text && !s.had.has(messageKey(e.id)));
+      const it = u && items.find((x) => x.entries.includes(u));
+      if (!u || !it) continue;
+      sending = sending.filter((x) => x !== s);
+      for (const x of sending) x.had.add(messageKey(u.id));
+      if (s.follow) {
+        // (not once the person has gone elsewhere meanwhile)
+        if (opened.get(t.id) === s.open) { opened.set(t.id, it.id); selected.set(t.id, it.id); pendingScroll = "end"; }
+        continue;
+      }
+      sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
+      // (their own words, with no answer yet, are nothing unread)
+      if (!it.turns.length) { st = markRead(items, it, st); setState(t, st); }
+    }
+    return st;
+  }
+  const numberOf = (it: ReaderItem) => (cur!.vis.indexOf(it) + 1) || cur!.items.indexOf(it) + 1;
+  /** Where the answer to what was sent from an older item comes, or further on came and isn't read yet: the one that runs first. */
+  function answering(st: ReaderState): ReaderItem | null {
+    const { t, items, open } = cur!, keys = sentFrom.get(t.id);
+    if (!keys || !open) return null;
+    const busy = (it: ReaderItem) => ["running", "waiting", "away", "unsent"].includes(itemState(it));
+    const at = items.indexOf(open), its: ReaderItem[] = [], left: string[] = [];
+    for (const k of keys) {
+      const it = find(items, k);
+      // (read, and nothing more to come: no longer looked for)
+      if (it && !busy(it) && isRead(it, st)) continue;
+      left.push(k);
+      if (it && it !== open && (busy(it) || items.indexOf(it) > at)) its.push(it);
+    }
+    if (left.length < keys.length) sentFrom.set(t.id, left);
+    return its.find((it) => itemState(it) === "running") ?? its.at(-1) ?? null;
+  }
+  /** Where the person was before that button took them to the item open now. */
+  function wasAt() {
+    const { t, items, open } = cur!, f = camefrom.get(t.id), it = f && open && find(items, f.at) === open ? find(items, f.id) : null;
+    return f && it ? { it, top: f.top } : null;
+  }
+  function drawGo(to: ReaderItem | null) {
+    const b = wasAt(), it = b?.it ?? to;
+    go.hidden = !it;
+    if (!it) return;
+    const n = numberOf(it), s = itemState(it);
+    go.dataset.go = b ? "back" : "there";
+    const words = b ? `Back to turn ${n}` : needsYou(it) ? `Turn ${n} needs you` : s === "running" ? `Answering in turn ${n}` : s === "waiting" ? `Waiting in turn ${n}` : s === "done" ? `Answered in turn ${n}` : `Turn ${n}: ${STATE_WORDS[s] ?? "sent"}`;
+    if (go.textContent !== words) go.textContent = words;
   }
 
   function countBadge(n: number, high: number) {
@@ -244,12 +323,12 @@ export function mountReader(d: ReaderDeps) {
     if (needsYou(it)) return `<span class="rl-chip needs">needs you</span>`;
     const s = itemState(it);
     const w = STATE_WORDS[s], p = itemPriority(it);
-    return (p === "high" ? `<span class="rl-chip high">high</span>` : "") + (w ? `<span class="rl-chip ${s === "running" ? "running" : s === "error" ? "error" : ""}">${w}</span>` : "") + (p === "low" && inBar ? `<span class="rl-chip low">low</span>` : "");
+    return (p === "high" ? `<span class="rl-chip high">high</span>` : "") + (w ? `<span class="rl-chip ${s === "running" ? "running" : s === "error" || s === "rejected" ? "error" : ""}">${w}</span>` : "") + (p === "low" && inBar ? `<span class="rl-chip low">low</span>` : "");
   }
 
   function drawBar(it: ReaderItem, st: ReaderState) {
     const vis = cur!.vis, k = vis.indexOf(it);
-    (bar.querySelector(".rb-pos") as HTMLElement).textContent = `Turn ${k + 1} of ${vis.length}`;
+    (bar.querySelector(".rb-pos") as HTMLElement).textContent = `Turn ${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
     (bar.querySelector(".rb-state") as HTMLElement).innerHTML = chip(it, true);
     (bar.querySelector(".rb-prev") as HTMLButtonElement).disabled = k <= 0;
     (bar.querySelector(".rb-next") as HTMLButtonElement).disabled = k >= vis.length - 1;
@@ -258,7 +337,10 @@ export function mountReader(d: ReaderDeps) {
     star.textContent = on ? "★ Starred" : "☆ Star";
     star.setAttribute("aria-pressed", String(on));
     const un = bar.querySelector<HTMLButtonElement>(".rb-unreadn")!;
-    const others = cur!.items.filter((x) => x !== it && !isRead(x, st)), oh = others.filter(isHigh).length;
+    const to = answering(st);
+    drawGo(to);
+    // (the one that button names is said there)
+    const others = vis.filter((x) => x !== it && x !== to && !isRead(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
     un.textContent = unreadWords(others.length, oh);
   }
@@ -267,11 +349,18 @@ export function mountReader(d: ReaderDeps) {
     const first = listOf !== t.id;
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < ROW;
     if (first) { listOf = t.id; rowsSig = ""; listScroll = selected.has(t.id) ? "sel" : "end"; }
-    (list.querySelector(".rl-count") as HTMLElement).textContent = `${vis.length} turn${vis.length === 1 ? "" : "s"}`;
-    const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!;
-    ub.textContent = unreadWords(unread.length, high);
+    const more = d.before?.(t) ?? null, bf = list.querySelector<HTMLElement>(".rl-before")!;
+    bf.hidden = !more;
+    if (more) {
+      bf.querySelector("span")!.textContent = loading.has(t.id) ? "Loading earlier turns…" : "Earlier turns aren't loaded.";
+      for (const b of bf.querySelectorAll("button")) b.disabled = loading.has(t.id);
+    }
+    (list.querySelector(".rl-count") as HTMLElement).textContent = `${more ? "Latest " : ""}${vis.length} turn${vis.length === 1 ? "" : "s"}`;
+    // (those in the list: with High only, no others)
+    const ub = list.querySelector<HTMLButtonElement>(".rl-unread")!, here = highOnly ? high : unread.length;
+    ub.textContent = unreadWords(here, high);
     ub.title = high ? "Go to the first unread high-priority turn (u)" : "Go to the first unread turn (u)";
-    ub.disabled = !unread.length;
+    ub.disabled = !here;
     (list.querySelector(".rl-allread") as HTMLButtonElement).disabled = !unread.length;
     (list.querySelector(".rl-hi") as HTMLInputElement).checked = highOnly;
     (list.querySelector(".rl-dflt") as HTMLInputElement).checked = turnsDefault();
@@ -282,16 +371,28 @@ export function mountReader(d: ReaderDeps) {
     else if (listScroll === "sel") { const k = vis.findIndex((it) => it.id === selected.get(t.id)); listScroll = null; if (k >= 0) scrollRow(k); else list.scrollTop = list.scrollHeight; }
     rows(t, vis, st);
   }
+  /** the chats whose earlier turns are on their way */
+  const loading = new Set<string>();
+  for (const [cls, all] of [[".rl-more", false], [".rl-all", true]] as const) list.querySelector<HTMLButtonElement>(cls)!.onclick = () => {
+    const t = cur?.t, more = t && d.before?.(t), end = list.scrollHeight - list.scrollTop;
+    if (!t || !more || loading.has(t.id)) return;
+    loading.add(t.id);
+    redraw();
+    // (the rows in view stay where they are)
+    void more(all).finally(() => { loading.delete(t.id); redraw(); if (cur?.t.id === t.id && !cur.open) { list.scrollTop = list.scrollHeight - end; redraw(); } });
+  };
+  /** Where the rows begin in what the list scrolls. */
+  const rowsTop = () => body.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop;
   function scrollRow(k: number) {
     const head = (list.querySelector(".rl-head") as HTMLElement).offsetHeight;
-    const top = body.offsetTop + k * ROW, bot = top + ROW;
+    const top = rowsTop() + k * ROW, bot = top + ROW;
     if (top - head < list.scrollTop) list.scrollTop = top - head - 4;
     else if (bot > list.scrollTop + list.clientHeight) list.scrollTop = bot - list.clientHeight + 4;
   }
   /** The rows in view (and a few around them): only those are in the page. Every word in them is the chat's text,
    *  escaped; the classes are from fixed sets. */
   function rows(t: Thread, vis: ReaderItem[], st: ReaderState) {
-    const top = Math.max(0, list.scrollTop - body.offsetTop);
+    const top = Math.max(0, list.scrollTop - rowsTop());
     const a = Math.max(0, Math.floor(top / ROW) - OVERSCAN), b = Math.min(vis.length, Math.ceil((top + (list.clientHeight || 800)) / ROW) + OVERSCAN);
     const sel = selected.get(t.id);
     const now = Date.now();
@@ -303,8 +404,9 @@ export function mountReader(d: ReaderDeps) {
       const ms = itemDuration(it, now), n = itemTokens(it);
       const stats = [it.turns.length ? dur(ms) : "", n ? `${tok(n)} tokens` : ""].filter(Boolean).join(" · ");
       const startT = startLine(it) || (o === "agent" ? "On its own" : "");
-      // (the agent's subject: the row's title, what started it under it; without one, what started it, and the reply)
-      const title = subject || startT, second = subject ? startT : reply;
+      // (the agent's subject: the row's title, what started it under it, or the error it ended with, having said nothing;
+      //  without one, what started it, and the reply)
+      const title = subject || startT, second = subject && (itemState(it) !== "error" || replyLine(it)) ? startT : reply;
       html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
@@ -321,8 +423,9 @@ export function mountReader(d: ReaderDeps) {
   // ---- acts
   function redraw() { rowsSig = ""; d.redraw(); }
   /** An item opened, its log scrolled to its top or end (`how` null: left where it is, for the caller to scroll). */
-  function openItem(it: ReaderItem | undefined, how: "top" | "end" | null = "top", focus = true) {
+  function openItem(it: ReaderItem | undefined, how: "top" | "end" | number | null = "top", focus = true) {
     if (!it || !cur) return;
+    camefrom.delete(cur.t.id);
     opened.set(cur.t.id, it.id);
     selected.set(cur.t.id, it.id);
     pendingScroll = how;
@@ -394,6 +497,19 @@ export function mountReader(d: ReaderDeps) {
     if (v === "log") queueMicrotask(() => { log.scrollTop = log.scrollHeight; });
   }
 
+  // (pressed with the mouse or a finger, the keyboard stays where it was)
+  go.addEventListener("mousedown", (e) => e.preventDefault());
+  go.onclick = () => {
+    if (!cur?.open) return;
+    const { t, open } = cur, b = wasAt(), focus = document.activeElement === go;
+    if (b) return openItem(b.it, b.top, focus);
+    const it = answering(stateOf(t)), top = log.scrollTop;
+    if (!it) return;
+    if (!cur.vis.includes(it)) highOnly = false;
+    openItem(it, "end", focus);
+    camefrom.set(t.id, { at: it.id, id: open.id, top });
+    drawGo(null);
+  };
   bTurns.onclick = () => setView("turns");
   bLog.onclick = () => setView("log");
   bar.querySelector<HTMLButtonElement>(".rb-back")!.onclick = () => back();
@@ -455,18 +571,21 @@ export function mountReader(d: ReaderDeps) {
     paint,
     /** Whether a chat is read in the Turns view. */
     turns: (t: Thread) => view(t) === "turns",
-    /** The person sent a message from the composer: in the Turns view, its item opened (a steer's: its turn's). */
-    sent() {
+    /** The person sends a message from the composer: what the chat had before it, and what they read. null: it wasn't taken. */
+    sending(text: string | null) {
+      if (text === null) { sending.pop(); return; }
       const t = d.thread();
-      if (!t || view(t) !== "turns") return;
-      const items = readerItems(t);
-      let u: UserEntry | undefined;
-      for (let i = t.entries.length - 1; i >= 0; i--) { const e = t.entries[i]; if (e.kind === "user" && !e.marker) { u = e; break; } }
-      const it = u ? items.find((x) => x.entries.includes(u!)) : items.at(-1);
-      if (!it) return;
-      opened.set(t.id, it.id);
-      selected.set(t.id, it.id);
-      pendingScroll = "end";
+      if (!t || !text || view(t) !== "turns") return void sending.push({ chat: "", text: "", had: new Set(), open: undefined, follow: true });
+      const items = readerItems(t), open = opened.get(t.id), it = open ? find(items, open) : null;
+      // (the same words again: those from before didn't go)
+      sending = [...sending.filter((x) => x.chat && (x.chat !== t.id || x.text !== text)), { chat: t.id, text, open, follow: !it || it === items.at(-1), had: new Set(t.entries.filter((e) => e.kind === "user").map((e) => messageKey(e.id))) }];
+    },
+    /** …and has sent it. True: they stay where they read, an older item, so the page isn't scrolled. */
+    sent(): boolean {
+      const t = d.thread(), s = sending.at(-1);
+      if (!t || s?.chat !== t.id) return false;
+      arrived(t, readerItems(t), stateOf(t));
+      return !s.follow;
     },
     /** In the Turns view, the item holding an entry (a message's id or a turn's turn_id) opened, so the page draws it
      *  (find in the chat going to a hit, which it then scrolls to itself); without moving focus. False: the reader is off, or no item holds it. */

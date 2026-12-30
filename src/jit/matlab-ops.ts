@@ -9,7 +9,7 @@ import { glibcPow } from "../runtime/libm";
 import { T, isinstance } from "../runtime/object";
 import { type Inst, type ScalarTy, type Ty, NONE, OPAQUE, arr, scalar, tuple, tyKey, union } from "./ir";
 import { type Contract, joinStructural, refuse } from "./infer";
-import { type Ctx, H, INTR, bail } from "./rt";
+import { type Ctx, H, POLL, bail } from "./rt";
 import { matlabHost } from "./state";
 
 export const NUM = scalar("f64", "ml"), LOGICAL = scalar("bool", "ml");
@@ -60,7 +60,7 @@ export interface MInst extends Inst { note?: Note }
 
 // ------------------------------------------------------------------ arrays
 
-const poll = (c: Ctx) => { if (INTR[0] & 17) H.intr(c); };
+const poll = (c: Ctx) => { if (POLL() & 17) H.intr(c); };
 // (MATLAB refuses an array of 5 GB or more here, lib/_matlab.py _made; the interpreter says so)
 const MOST = 2 ** 29;
 /** An array of n elements, zeros, where this host has room for it; else the interpreter's to refuse. */
@@ -223,33 +223,26 @@ export function lastOf(_: Ctx, start: number | boolean, stop: number | boolean, 
   if (!Number.isInteger(b) && (step > 0 ? last > b || last + step <= b : last < b || last + step >= b)) return bail("this range");
   return n < 0 ? a - step : last;
 }
-// (Python's round of a double: to the nearest whole number, a tie to the even one)
-function halfEven(x: number): number {
-  const f = Math.floor(x), d = x - f;
-  return d < 0.5 ? f : d > 0.5 ? f + 1 : f % 2 === 0 ? f : f + 1;
-}
-/** start:step:stop by lib/_matlab.py's _colon_plan: how many steps it has (-1: no element), and its last element. */
-function plan(a: number, d: number, b: number): [number, number] {
+/** The elements of start:step:stop, whose step is not a whole constant: none of a range of whole numbers, which
+ * rangeSteps and rangeAt count directly; of any other the row lib/_matlab.py makes (lib/_matlab_colon.py has the rule). */
+export function rangeRow(_: Ctx, start: any, step: any, stop: any): NDArray {
+  const a = +start, d = +step, b = +stop;
   if (![a, d, b].every((v) => Math.abs(v) <= EXACT) || Object.is(a, -0)) return bail("this range");
-  if (d === 0 || (a < b && d < 0) || (b < a && d > 0)) return [-1, a];
-  if (Number.isInteger(a) && Number.isInteger(d)) {
-    const n = Math.floor((b - a) / d);
-    return [n, a + n * d];
-  }
-  if (a === b) return [0, a];
-  let n = halfEven((b - a) / d);
-  const tol = 2 * 2.220446049250313e-16 * Math.max(Math.abs(a), Math.abs(b));
-  if ((d > 0 ? 1 : -1) * (a + n * d - b) > tol) n -= 1;
-  const last = a + n * d;
-  return n > EXACT ? bail("this range") : [n, Math.abs(last - b) <= tol ? b : last];
+  if (Number.isInteger(a) && Number.isInteger(d)) return empty([0, 1], D.float64);
+  let row: any;
+  try { row = matlabHost.range!(a, d, b); } catch (e) { return isinstance(e, T.KeyboardInterrupt) ? (() => { throw e; })() : bail("this range"); }
+  return row instanceof NDArray ? row : bail("this range");
 }
-export const rangeSteps = (_: Ctx, a: any, d: any, b: any) => plan(+a, +d, +b)[0];
-export const rangeLast = (_: Ctx, a: any, d: any, b: any) => plan(+a, +d, +b)[1];
-/** Element k (from 0) of the range with n steps: the second half counted back from the last (_colon_iter). */
-export function rangeAt(_: Ctx, start: any, step: any, n: number, last: number, k: number): number {
-  const a = +start, d = +step;
-  if (2 * k === n) return (a + last) / 2;
-  return 2 * k < n ? a + k * d : last - (n - k) * d;
+/** How many steps the range of rangeRow's operands has (-1: no element). */
+export function rangeSteps(_: Ctx, start: any, step: any, stop: any, row: NDArray): number {
+  const a = +start, d = +step, b = +stop;
+  if (!(Number.isInteger(a) && Number.isInteger(d))) return row.size - 1;
+  if (d === 0 || (d > 0 ? a > b : a < b)) return -1;
+  return Math.floor(((d > 0 ? Math.floor(b) : Math.ceil(b)) - a) / d);
+}
+/** Element k (from 0) of that range. */
+export function rangeAt(_: Ctx, start: any, step: any, row: NDArray, k: number): number {
+  return row.size ? row.data[row.offset + k * row.strides[0]] : +start + k * +step;
 }
 
 /** a^b of two real numbers, lib/_matlab.py's power; a complex result is the interpreter's. */

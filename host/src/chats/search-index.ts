@@ -24,6 +24,7 @@ import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync, rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { apply, newThread, type Thread, type Turn } from "../../../web/workspace/agent-chat/events.ts";
+import { partKey } from "../../../web/workspace/message-link.ts";
 import { fieldsOf, matcher, matches, snippet, type Field, type SearchOptions } from "../../../web/workspace/agent-chat/search.ts";
 import { CREDENTIAL, scrubCredentials, scrubPieces } from "../secrets.ts";
 import { INVISIBLE_SRC } from "../checks/checks.ts";
@@ -31,7 +32,7 @@ import { addText, noTexts, shownOf, takenBack, type Text } from "../xchat/texts.
 import type { LogEvent } from "./log.ts";
 
 /** the version of its file: another one's is made again (so is one made when other things looked like a credential, or other characters were invisible) */
-export const INDEX_VERSION = 1 + (Number(hash(`4\n${CREDENTIAL.source}\n${INVISIBLE_SRC}`)) % 0x7ffffffe);
+export const INDEX_VERSION = 1 + (Number(hash(`5\n${CREDENTIAL.source}\n${INVISIBLE_SRC}`)) % 0x7ffffffe);
 export const QUERY_MAX = 500;
 /** a doc is this much of a text, at most, and begins again so far before the last one's end that a match is whole in one */
 export const DOC = 32_000, OVER = 2 * QUERY_MAX + 2;
@@ -57,6 +58,8 @@ export const SEARCH_MS = 1500, MAX_HITS = 300, CHAT_WORDS = 20, CHAT_TOOLS = 5, 
  *  it (1: after the first steer). */
 export type IndexHit = { conversation: string; seq: number; t: number; entry: string; kind: "user" | "turn"; field: Field; key?: string; piece?: number; n: number; more?: true; snippet?: { text: string; start: number; end: number } };
 export type SearchAnswer = {
+  /** A wake delivered during a reply splits it into pieces too. */
+  wakePieces: true;
   hits: IndexHit[];
   /** there are more than these */
   more: boolean;
@@ -296,9 +299,12 @@ export class ChatIndex {
     const p = e.params as Record<string, any>;
     if (e.method === "chat.message" && typeof p.text === "string") {
       const u = this.unit(c, USER, typeof p.id === "string" ? p.id : `#${e.seq}`, "");
+      // A wake, like the person's guidance, splits the reply at its delivery. The page keeps its first
+      // occurrence and never searches the line itself (made, below).
+      if (p.author === "host" && typeof p.id === "string" && !u.e) u.e = e.seq;
       if (p.author === "person" && typeof p.id === "string") {
         // (sent again: it's no longer in the turn it went into)
-        if (u.p) for (const t of this.turnsAt(c, u.e)) for (let i = 0; i < t.cuts.length; i += 2) if (t.cuts[i] === u.p) { t.cuts[i + 1] = e.seq; t.dirty = true; }
+        this.outOf(c, u, e.seq);
         u.e = e.seq; u.p = 0;
       }
       this.touch(u, e);
@@ -307,6 +313,10 @@ export class ChatIndex {
       // (it isn't in the chat any more, and has no text; sent again after all, it's as if for the first time)
       const u = this.unit(c, USER, p.id, "", true);
       if (u) { u.e = u.p = 0; this.touch(u, e); this.settle(u); }
+    } else if (e.method === "chat.receipt" && p.state === "queued" && typeof p.id === "string") {
+      // (nor is one whose turn was over before its agent had it)
+      const u = this.unit(c, USER, p.id, "", true);
+      if (u?.p) { this.outOf(c, u, e.seq); u.e = u.spans.at(-1)!; u.p = 0; u.dirty = true; c.units.set(at(u), u); if (!u.queued) { u.settled = false; this.settle(u); } }
     } else if (e.method === "chat.receipt" && p.state === "delivered" && typeof p.id === "string" && c.run) {
       const u = this.unit(c, USER, p.id, "", true), t = this.turn(c, c.run)!;
       if (u?.e && !(u.p && u.e === t.first)) { u.e = t.first; u.p = e.seq; u.dirty = true; c.units.set(at(u), u); t.cuts.push(e.seq, 0); t.dirty = true; if (!u.queued) { u.settled = false; this.settle(u); } }
@@ -326,6 +336,10 @@ export class ChatIndex {
       if (u ? u.kind === SAID || ev.type === "tool_call_started" : ev.type === "turn_finished") for (const x of c.units.values()) if (x !== u && !x.settled && x.entry === turn && (!u || x.kind === SAID)) this.settle(x);
     }
     if (c.last % SETTLE_EVENTS === 0) for (const x of c.units.values()) if (!x.settled && e.seq - x.spans.at(-1)! > SETTLE_EVENTS) this.settle(x);
+  }
+  /** A steer is taken out of the turn it went into. */
+  private outOf(c: Chat, u: Unit, seq: number) {
+    if (u.p) for (const t of this.turnsAt(c, u.e)) for (let i = 0; i < t.cuts.length; i += 2) if (t.cuts[i] === u.p) { t.cuts[i + 1] = seq; t.dirty = true; }
   }
   private touch(u: Unit, e: LogEvent) {
     if (u.spans.length && u.spans.at(-1) === e.seq - 1) u.spans[u.spans.length - 1] = e.seq; else u.spans.push(e.seq, e.seq);
@@ -724,21 +738,36 @@ export class ChatIndex {
     hits.sort((x, y) => { const a = places.get(x)!, b = places.get(y)!, i = a.findIndex((v, k) => v !== b[k]); return i < 0 ? 0 : a[i] - b[i]; });
     // (removed meanwhile: not found)
     const left = hits.filter((h) => this.o.get(h.conversation)), unread = this.unread(one ? [a.conversation!] : this.o.ids());
-    return { hits: left, more: !whole || cut.size > 0, cut: [...cut].filter((id) => this.o.get(id)), ...(reading ? { reading } : {}), ...(unread.length ? { unread } : {}) };
+    return { hits: left, wakePieces: true, more: !whole || cut.size > 0, cut: [...cut].filter((id) => this.o.get(id)), ...(reading ? { reading } : {}), ...(unread.length ? { unread } : {}) };
+  }
+
+  /** Where a message is in its conversation's log: the event that has the person's message `entry` (sent again: the last),
+   *  or the first of the turn `entry`, or of the message of that turn whose id has the digest `part`
+   *  (web/workspace/message-link.ts). null: it isn't in the index. */
+  seqOf(conversation: string, entry: string, part?: string): number | null {
+    const c = this.chats.get(conversation);
+    if (!c || !this.db) return null;
+    try {
+      if (part === undefined) return this.unit(c, USER, entry, "", true)?.spans.at(-1) ?? this.turn(c, entry)?.first ?? null;
+      const open = [...c.units.values()].filter((u) => u.kind === SAID && u.entry === entry).map((u) => ({ key: u.key, first: u.spans[0] }));
+      const kept = (this.st("SELECT key, spans FROM units WHERE chat = ? AND kind = ? AND entry = ?").all(c.n, SAID, plain(entry)) as { key: string; spans: string }[]).map((r) => ({ key: r.key, first: nums(r.spans)[0] }));
+      return [...open, ...kept].find((u) => partKey(u.key) === part)?.first ?? null;
+    } catch (e) { this.trouble(e, "couldn't be read"); return null; }
   }
 
   /** The agents' search (xchat.ts): the texts of their reading that hold the query (any case), newest first, but not the
-   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it. It's given
-   *  the texts as the log has them, and so is who asked, who cleans each whole before any of it is shown. */
-  texts(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
-  private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean) {
+   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it (its
+   *  conversation and seq too). It's given the texts as the log has them, and so is who asked, who cleans each whole
+   *  before any of it is shown. */
+  texts(query: string, may: (id: string) => boolean, max: number, also: (text: string, conversation: string, seq: number) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
+  private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string, conversation: string, seq: number) => boolean) {
     if (!this.db) throw new Error(this.problem!);
     const all = !this.reading(), chats = new Map([...this.chats.values()].filter((c) => may(c.id) && this.o.get(c.id)).map((c) => [c.n, c])), until = performance.now() + SEARCH_MS, hits: IndexText[] = [];
     let more = false, whole = all;
     for (const table of ["words", "lines"] as const) {
       let n = 0, full = false;
       const done = await this.scan(query, {}, table, AGENTS, chats, until, () => this.stopped, (u, x) => {
-        if (!also(x.raw!)) return;
+        if (!also(x.raw!, u.c.id, x.seq)) return;
         if (++n > max) { more = full = true; return "stop"; }
         hits.push({ conversation: u.c.id, seq: x.seq, t: x.t, who: x.who, text: x.raw! });
       });

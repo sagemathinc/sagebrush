@@ -3,9 +3,19 @@
   "class": "coverage",
   "owner": "Sage arithmetic"
  },
+ "lib/_sage_rdf.py :: _exponent :: \"\"\"e with 2^(e-1) <= max |entry| < 2^e, for real and imaginary parts; 0 for zeros.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
  "lib/_sage_rdf.py :: _norm :: except NotImplementedError: # (sagebrush's numpy has no complex singular values) #0": {
   "class": "none",
   "owner": "Sage arithmetic",
   "reason": "the 2-norm of a complex matrix goes on by the real matrix of twice the size where the browser's NumPy has no complex singular values; refuses nothing"
+ },
+ "lib/_sage_rdf.py :: _shifted :: \"\"\"z*2^e, exact unless it leaves the doubles; OverflowError when it is too large.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage matrices",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
  }
 }

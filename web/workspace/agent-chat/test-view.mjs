@@ -3,10 +3,11 @@
 // the thread is checked as it's applied (states and kinds from their sets, an artifact's language a short name, counts
 // numbers), and the view escapes and checks again what it draws, for a thread kept from before (localStorage).
 //   bun web/workspace/agent-chat/test-view.mjs
-const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [] }; return e; };
+const fakeEl = (tagName) => { const e = { tagName, className: "", innerHTML: "", children: [], append: (...x) => void e.children.push(...x), querySelectorAll: () => [], querySelector: () => null }; return e; };
 globalThis.document = { createElement: fakeEl };
 const { apply, newThread, errorLine, codeLine, dropWithheldInputs, withoutWithheld, TOOL_INPUT_MAX } = await import("./events.ts");
 const { turnNode, userNode, toolHtml, artifactLabel, liveWords, prepHtml, keepDetails, forgetDetails } = await import("./view.ts");
+const { modelWords } = await import("./use-box.ts");
 
 const results = [];
 const check = (ok, what, detail) => { results.push([!!ok, what]); if (!ok) console.log("FAIL", what, JSON.stringify(detail)?.slice(0, 500)); };
@@ -41,6 +42,7 @@ check(/Code · python/.test(artifactLabel(t.artifacts[1])) && artifactLabel(t.ar
 
 // ---- a thread kept from before (localStorage), never through apply: the view checks and escapes on its own
 const kept = { kind: "code", id: "k", title: "k", lang: HOSTILE, body: "" };
+check(artifactLabel({ kind: "code", title: "a.txt", path: "/a.txt" }) === "Text" && artifactLabel({ kind: "code", title: "a.txt.py", path: "/a.txt.py" }) === "Code", "a plain text file's card says Text");
 check(!bad(artifactLabel(kept)) && artifactLabel(kept) === "Code", "a kept artifact with a hostile language: its label shows none (as text, never markup)", artifactLabel(kept));
 check(!bad(artifactLabel({ ...kept, lang: "<b>x" })) && artifactLabel({ ...kept, lang: "c++" }) === "Code · c++", "…a language with markup characters isn't a name; c++ is", [artifactLabel({ ...kept, lang: "<b>x" }), artifactLabel({ ...kept, lang: "c++" })]);
 const tool = toolHtml({ call: "x", tool: "terminal", name: "sh", summary: "ls", status: HOSTILE, output: "" });
@@ -59,6 +61,12 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
     const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
     check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const wake = { kind: "user", id: "w", mode: "note", marker: "woken", text: "Came in while it worked: <disk>" };
+    const mark = turnNode({ ...t, entries: [wake] }, { ...turn, parts: [{ kind: "steer", id: "w" }] }, hooks).innerHTML;
+    check(mark.includes('class="marker" role="separator"') && mark.includes("<span>Came in while it worked: &lt;disk&gt;</span>") && !mark.includes("inline-steer"), "a wake inside a turn is a separator with plain text", mark);
+    const other = { ...delivered, theirs: true };
+    const steered = turnNode({ ...t, entries: [other] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
+    check(userNode({ ...other, mode: "sent" }, hooks.md).innerHTML.includes("Someone else") && steered.includes("Someone else") && !inline.includes("Someone else"), "someone else's words are marked in ordinary messages and inside turns", steered);
     const busy = userNode({ kind: "user", id: "r", mode: "steer", text: "go", receipt: "rejected", receipt_reason: "busy", context: "[updates]" }, hooks.md).innerHTML;
     check(busy.includes("Task updates weren’t sent to the agent") && !busy.includes("also told") && busy.includes("<pre>[updates]</pre>"), "busy steer disclosure says the updates were not sent", busy);
     check(/<details class="told" data-k="told:c"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
@@ -72,6 +80,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tag({ receipt: "queued", receipt_reason: "not_steerable" }) === "Queued until this turn ends: this turn can't take guidance", "queued by a turn that refuses guidance (a review or a compaction): said so");
   check(tag({ receipt: "queued", receipt_reason: HOSTILE }) === "Queued, runs next" && tag({ receipt: HOSTILE }) === "Steering: the agent reads it at its next step", "a hostile receipt or reason: fixed words only");
   check(userNode({ kind: "user", id: "s", mode: "steer", text: "go" }, hooks.md).className === "user steer", "class steer");
+  check(tag({ mode: "sent", receipt: "rejected", receipt_reason: "busy" }) === "Not delivered: the agent had too many messages waiting" && tag({ mode: "sent", receipt: "rejected" }) === "Not delivered: the agent didn't take it" && tag({ mode: "sent" }) === undefined, "a message refused before its turn: said so under it", tag({ mode: "sent", receipt: "rejected" }));
   {
     // (a message only the person may send again: said, with Send where the page can)
     const e = { kind: "user", id: "u", mode: "queued", unsent: true, text: "go" };
@@ -222,6 +231,11 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(info("i1") === "claude-opus-5-5 · thinking: low", "W3: a changed effort replaces it", info("i1"));
   te("i1", { type: "turn_info", model: HOSTILE, effort: "Very High" });
   check(info("i1") === "claude-opus-5-5 · thinking: low", "W3: malformed fields change nothing", info("i1"));
+  check(modelWords("claude-sonnet-4-5-20250929") === "Sonnet 4.5" && modelWords("gpt-6.3-astra") === "GPT-6.3-Astra" && modelWords("gpt-6") === "GPT-6" && ["gpt-oss-120b", "claude-opus", "claude-3-5-sonnet", "claude-opus-5-6[1m]", "x/claude-opus-5-6"].every((m) => modelWords(m) === m), "a model by the name people know it by, any other id as it is");
+  {
+    const next = turnNode(th, th.entries.find((e) => e.kind === "turn" && e.turn_id === "i1"), { ...hooks, next: true }).innerHTML;
+    check(/<span class="who-info" title="claude-opus-5-5">Opus 5\.5 · thinking: low<\/span>/.test(next) && !/<div class="who-info">/.test(next), "W3: the next UI: the model by its name beside the agent's, its exact id in the title", next.slice(0, 400));
+  }
   te("i2", { type: "turn_started" });
   check(info("i2") === null, "W3: a new turn shows nothing until its own turn_info (nothing carried over)");
   te("i2", { type: "turn_info", effort: "medium" });
@@ -261,6 +275,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(notIn === NOT_IN, "SI-2: claude_not_signed_in is drawn in the page's words", notIn);
   const other = unesc(drawn("authentication_failed", "Invalid API key · Fix external API key"));
   check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
+  check(errorLine("credit_busy", "OpenRouter says so", true) === "OpenRouter says so", "SI-3b: credit held by the account's other requests: its own sentence alone, as for credit used up", null);
   const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
   check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
   check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: an error given by its code only says the same", null);
@@ -280,11 +295,13 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(!turn.parts.some((p) => p.kind === "thinking") && !/Thinking/.test(turnNode(th, turn, hooks).innerHTML), "#1789: thinking deltas with no text make no part and no Thinking disclosure", turn.parts);
   e({ type: "thinking_delta", text: "Let me look at the files." });
   e({ type: "thinking_delta", text: " Then plot." });
-  const html = turnNode(th, turn, { ...hooks, next: true }).innerHTML;
+  // (while there's nothing but it, the turn's last line says so and opens it; a row of its own after)
+  check(!/<details/.test(turnNode(th, turn, { ...hooks, next: true }).innerHTML), "a turn that has only thought so far: no row that comes and goes", turnNode(th, turn, { ...hooks, next: true }).innerHTML);
+  const html = turnNode(th, { ...turn, outcome: "completed" }, { ...hooks, next: true }).innerHTML;
   check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
   // (a host puts a blank line before a thought that follows another; the person's steer may have come between them)
   apply(th, { seq: ++n, type: "user_message", id: "s1", text: "also", mode: "steer", turn_id: "k1" }, 1000);
-  const two = { ...turn, parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
+  const two = { ...turn, outcome: "completed", parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
   check(/<div>Then plot\.<\/div><\/details>/.test(turnNode(th, two, { ...hooks, next: true }).innerHTML), "a thought drawn with no empty lines above it", turnNode(th, two, { ...hooks, next: true }).innerHTML);
   // (as a host sends them, a file between two of them: one the chat has already, written again, leaves nothing between)
   {
@@ -292,7 +309,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     let q = 0; const send = (id, ...es) => { const to = thoughtsApart((x) => apply(t, { seq: ++q, turn_id: id, ...x }, 1000)); for (const x of [{ type: "turn_started" }, ...es]) to(x); };
     const file = { type: "artifact", id: "f.md", kind: "markdown", title: "f.md", body: "x" }, think = (text) => ({ type: "thinking_delta", text });
     send("n1", think("One."), file, think("**Two**")); send("n2", think("One."), file, think("**Two**"));
-    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, x, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
+    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, { ...x, outcome: "completed" }, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
     check(JSON.stringify(shown) === JSON.stringify([["One.", "**Two**"], ["One.\n\n**Two**"]]), "a file between two thoughts: a new one stands between them; one written again doesn't, and a blank line does", shown);
   }
   const kept = newThread("t-th2", "T");
@@ -419,7 +436,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(all === WHO + `<details class="tool ok"><summary><span class="ok">✓</span><span class="ti">▸</span><code>ls</code><span class="meta">1.5 s</span></summary><pre class="out">a</pre></details><div class="attention open" data-attention="q" data-instance=""><div class="att-title">⚠ Allow?</div><details class="att-detail"><summary>All of the request</summary><pre>d</pre></details><div class="att-state">No answer</div></div><div class="status done"><details class="meta"><summary>3 tokens</summary><span>New input: 1 · Output: 2</span></details></div>`, "RV-2: classic: a tool, a prompt and the token line, exactly as before", all);
   // (item 12)
   const [, py] = run("py", start, { type: "tool_call_started", call: "c", tool: "run_python", name: "Ran Python", summary: "", input: "\n# example\nprint(1)" });
-  check(/Ran Python <code>print\(1\)<\/code>/.test(toolHtml(py.tools.c, true)) && /Ran Python <code><\/code>/.test(toolHtml(py.tools.c)), "RV-12: a Python call without a summary: its code's line (classic as before)", toolHtml(py.tools.c, true));
+  check(/Running Python <code>print\(1\)<\/code>/.test(toolHtml(py.tools.c, true)) && /Ran Python <code><\/code>/.test(toolHtml(py.tools.c)), "RV-12: a Python call without a summary: its code's line (classic as before)", toolHtml(py.tools.c, true));
   // (item 13)
   const dl = { type: "model_prep", state: "download", text: "Downloading", total: 1000000000, frac: 0.4 };
   const [pth, pt] = run("pr", start, dl);
@@ -441,7 +458,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   globalThis.requestAnimationFrame = (f) => frames.push(f);
   const draw = () => {
     const on = {}, pre = { scrollTop: 0, isConnected: true, addEventListener: (n, f) => (on[n] = f) };
-    keepDetails({ querySelectorAll: () => [{ dataset: { k: "tool:c" }, open: true, addEventListener() {}, querySelectorAll: () => [pre] }] }, "scroll|u");
+    const det = { dataset: { k: "tool:c" }, className: "tool", children: [], open: true, addEventListener() {}, querySelectorAll: () => [pre] };
+    pre.closest = () => det;
+    keepDetails({ querySelectorAll: () => [det] }, "scroll|u");
     return { pre, scroll: (y) => { pre.scrollTop = y; on.scroll(); } };
   };
   draw().scroll(120);
@@ -468,15 +487,27 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(tp.tools.k1.input === "\nimport re\n" + HOSTILE && tp.tools.k2.input === undefined && tp.tools.k3.input.length === TOOL_INPUT_MAX, "apply: a tool's input kept when it's a string, capped", { k2: tp.tools.k2.input, k3: tp.tools.k3.input?.length });
   const h1 = toolHtml(tp.tools.k1, true);
   check(/data-k="tool:k1"/.test(h1) && /<pre class="in">import re\n/.test(h1) && h1.indexOf('class="in"') < h1.indexOf('class="out"') && !/<img/i.test(h1), "an opened Python row: its code (leading blank lines dropped, escaped), then its output; keyed by its call", h1);
+  check(/Running Python/.test(toolHtml(tp.tools.k2, true)) && /Ran Python/.test(h1) && /Ran Python/.test(toolHtml(tp.tools.k2)) && /Edited/.test(toolHtml({ call: "e", tool: "edit", name: "Edited", summary: "a.py", status: "unknown" }, true)), "a step says what it's doing while it runs, then what it did", toolHtml(tp.tools.k2, true));
+  check((h1.match(/class="(?:ok|bad|ti|spinner)"/g) ?? []).length === 1 && /class="ok">✓<\/span><span class="ti"/.test(toolHtml(tp.tools.k1)), "one mark a row; without `next`, the tick and the kind, as before", h1);
   check(!/<code>/.test(toolHtml(tp.tools.k2, true)) && /<code><\/code>/.test(toolHtml(tp.tools.k2)), "an empty code chip: not drawn in the next UI; drawn as before without it");
   // (a model getting ready: one card, replaced in place, never in Thinking; its ready time not counted as the turn's)
   e3({ type: "model_prep", state: "download", text: "Downloading Qwen" + HOSTILE, done: 1.43e9, total: 2.39e9 });
   e3({ type: "model_prep", state: "load", text: "Loading onto the GPU", frac: 0.57 });
   const preps = tp.parts.filter((p) => p.kind === "prep");
   check(preps.length === 1 && preps[0].state === "load" && preps[0].frac === 0.57 && !tp.parts.some((p) => p.kind === "thinking"), "model_prep: one card per turn, replaced in place, nothing in Thinking", tp.parts);
+  // (Linux getting ready in this tab: when it last said something new is the event's time, which a computer's log says too)
+  {
+    const lx = (time, more = {}) => { const t = newThread("lx", "x"); for (const [i, d] of [{ type: "turn_started" }, { type: "model_prep", state: "load", step: "linux", text: "Starting Linux", ...more }].entries()) apply(t, { seq: i + 1, turn_id: "t", ...d }, time); return t.entries.find((x) => x.kind === "turn").parts.find((x) => x.kind === "prep"); };
+    const bad = '1"><img src=x onerror=alert(1)>', p = lx(bad), html = [prepHtml(p), prepHtml({ ...p, linux: { ...p.linux, at: bad } }), prepHtml(p, false, bad)].join("");
+    check(!/<img|onerror/.test(html) && /data-at="\d+"/.test(html), "Linux's card: a time that isn't a number stays out of the page", html.slice(0, 300));
+    const said = (ms, more) => /prep-quiet"( hidden)?><span role="status">([^<]*)/.exec(prepHtml(lx(Date.now() - ms, more), false, Date.now())).slice(1);
+    check(said(25_000)[1] === "Nothing has moved for 20 seconds." && said(25_000, { slow: true })[0] === " hidden" && said(75_000, { slow: true })[1] === "This step has taken 70 seconds so far. On a slow connection or device it can take some minutes.", "…nothing new for 20 seconds is said; at a step that says nothing for long, not before a minute, and what it may be", [said(25_000), said(25_000, { slow: true }), said(75_000, { slow: true })]);
+  }
   e3({ type: "model_prep", state: "bogus", text: "x" });
   e3({ type: "model_prep", state: "load", text: "x", frac: 7 });
   check(tp.parts.filter((p) => p.kind === "prep").length === 1 && tp.parts.find((p) => p.kind === "prep").frac === undefined, "model_prep: an unknown state is ignored, a fraction outside 0..1 dropped");
+  const unknown = prepHtml({ kind: "prep", state: "load", text: "", program: "Codex", done: 250000, frac: 0.4 });
+  check(unknown.includes("Downloading Codex") && unknown.includes("250 kB") && !/value=|%/.test(unknown), "host install without a total: amount only, indeterminate bar");
   const ph = prepHtml({ kind: "prep", state: "download", text: "Downloading " + HOSTILE, done: 1.43e9, total: 2.39e9 });
   check(/1\.43\u00a0GB of 2\.39\u00a0GB/.test(ph) && /<progress max="1" value="0\.5983">/.test(ph) && !/<img/i.test(ph), "a download card: its bytes and its bar, escaped", ph);
   e3({ type: "model_prep", state: "ready", text: "Qwen ready (downloaded 2.39 GB, 14 s)", ms: 14000 });
@@ -499,6 +530,53 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(!/tok\/s/.test(classic) && !/\$0\.0012/.test(classic), "without the next UI: no speeds or cost in the footer, as before", classic);
   e3({ type: "turn_usage", usage: { input_tokens: 1, output_tokens: 1, prefill_tps: -5, decode_tps: 1e9, cost_usd: Infinity } });
   check(tp.usage.prefill_tps === undefined && tp.usage.decode_tps === undefined && tp.usage.cost_usd === undefined, "speeds and cost that aren't sane numbers are dropped", tp.usage);
+}
+
+// ---- the box a click on the tokens opens (use-box.ts): what the turn ran on, its tokens by kind, its cost in words
+{
+  const next = { ...hooks, next: true };
+  const box = (usage, ...before) => {
+    const th = newThread("ub", "T"); let n = 0;
+    for (const e of [{ type: "turn_started" }, { type: "turn_info", model: "claude-opus-5-6", effort: "medium" }, ...before, { type: "turn_usage", ...usage }]) apply(th, { seq: ++n, turn_id: "b", ...e }, 1000);
+    return (end = "completed", by) => { apply(th, { seq: ++n, turn_id: "b", type: "turn_finished", outcome: end }, 9000); if (by) th.entries.at(-1).cut = { by }; return turnNode(th, th.entries.at(-1), next).innerHTML; };
+  };
+  const usage = { input_tokens: 1200, output_tokens: 90, cache_read_tokens: 5000, cache_write_tokens: 30 };
+  const OPUS = { model: "claude-opus-5-6", effort: "medium", input_tokens: 1000, output_tokens: 80, cache_read_tokens: 5000, cache_write_tokens: 30, thinking_tokens: 40, cost_usd: 0.4 }, SUB = { model: "claude-haiku-5-5", by: "subagent", input_tokens: 200, output_tokens: 10, thinking_tokens: 0, cost_usd: 0.0213 };
+  const words = (h) => (/<div class="use-box">.*?<\/div>/s.exec(h)?.[0] ?? "").replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
+  const one = words(box({ usage, models: [OPUS], paid: "plan" })());
+  check(one === "|Model|Opus 5.6|Thinking level|medium|New input|1,200|Read from cache|5,000|Written to cache|30|Output|90 (40 thinking)|Time|8.0 s|Paid|in your subscription|API price|about $0.40|All usage|", "the box: model, thinking level, each kind of token, the time, and on a subscription the API price beside what was paid", one);
+  const two = words(box({ usage, models: [OPUS, SUB], paid: "key" })());
+  check(/\|Opus 5\.6, medium\|6,110 tokens\|Haiku 5\.5 \(subagent\)\|210 tokens\|/.test(two) && /\|Paid\|about \$0\.42\|An estimate, by the prices of its API: paid with your API key\.\|/.test(two) && !/API price/.test(two), "…two models: what each used, one cost for both; on a key it's what was paid, and an estimate", two);
+  const part = words(box({ usage, models: [OPUS, { ...SUB, cost_usd: undefined }], paid: "plan" })());
+  // (200 new at $0.10 and 10 out at $0.50 a million: too little to show beside the other's $0.40)
+  check(/\|Paid\|in your subscription\|API price\|about \$0\.40\|All/.test(part), "…a model whose program didn't say its cost: by the price table", part);
+  const some = words(box({ usage, models: [OPUS, { model: "gpt-stub", input_tokens: 5, output_tokens: 1 }], paid: "plan" })());
+  check(/\|API price\|at least \$0\.40\|No price known for gpt-stub\.\|/.test(some), "…one no price is known of beside it: the sum is a least one, and says so", some);
+  const none = words(box({ usage, models: [{ model: "gpt-stub", input_tokens: 5, output_tokens: 1 }] })());
+  check(/\|No price known for gpt-stub\.\|/.test(none) && !/\$/.test(none), "…none known at all: no sum", none);
+  const est = words(box({ usage, models: [{ model: "claude-opus-5-6", input_tokens: 1e6, output_tokens: 0, est_usd: 9, prices: "2025-01-01" }] })());
+  check(/\|API price\|about \$9\.00\|All/.test(est), "…a turn from when prices were others: what it came to then", est);
+  const old = words(box({ usage })());
+  check(/\|Model\|Opus 5\.6\|/.test(old) && !/API|subscription/.test(old), "…a record from before: what it has, and nothing of its cost", old);
+  const open = words(box({ usage, models: [{ model: "z-ai/glm", from: "openrouter", input_tokens: 1200, output_tokens: 90, cost_usd: 0.0012 }] })());
+  check(/\|Paid\|\$0\.0012\|What OpenRouter charged\.\|/.test(open) && !/API price/.test(open), "…an open model: what OpenRouter charged", open);
+  const GLM = { model: "z-ai/glm", from: "openrouter", input_tokens: 1200, output_tokens: 90 };
+  const guess = words(box({ usage, models: [{ ...GLM, est_usd: 0.02, prices: "2026-12-20" }] })());
+  check(/\|Paid\|about \$0\.02\|An estimate: OpenRouter didn't say what it charged, so it's by its prices of Dec 20, 2026\.\|/.test(guess), "…of which it didn't say: an estimate, called one, by its prices of that day", guess);
+  const free = words(box({ usage, models: [{ ...GLM, cost_usd: 0 }] })());
+  check(/\|Paid\|\$0\|What OpenRouter charged\.\|/.test(free), "…a free one: $0", free);
+  const nil = words(box({ usage, models: [GLM] })());
+  check(/\|No price known for z-ai\/glm\.\|/.test(nil) && !/Paid/.test(nil), "…one with no price kept: said", nil);
+  const bound = words(box({ usage, models: [{ ...GLM, searches: 2, est_usd: 0.01, prices: "2026-12-20", missingSearchPrice: true }] })());
+  check(bound.includes("at least $0.01") && bound.includes("No price known for web searches"), "unpriced searches leave the token estimate as a lower bound", bound);
+  const both = words(box({ usage, models: [OPUS, { ...GLM, cost_usd: 0.01 }], paid: "plan" })());
+  check(/\|Paid\|\$0\.01\|Paid\|in your subscription\|API price\|about \$0\.40\|/.test(both) && !/0\.41/.test(both), "…both kinds in one turn: two numbers, never added", both);
+  const cut = box({ usage, models: [OPUS] })("interrupted");
+  check(/<div class="status">Interrupted<\/div>/.test(cut) && /6,320 tokens/.test(cut) && /its last request may count more/.test(words(cut)), "a turn that was stopped shows what it used too", cut);
+  const theirs = box({ usage, models: [OPUS] })("interrupted", "person");
+  check(/<div class="status">You stopped this turn<\/div>/.test(theirs) && /6,320 tokens/.test(theirs), "…and one on a host that the person stopped", theirs);
+  const evil = box({ usage, models: [{ model: HOSTILE, input_tokens: 5, cost_usd: 1 }], paid: HOSTILE }, { type: "turn_info", model: HOSTILE })();
+  check(!bad(evil) && !/subscription|key/.test(words(evil)), "…and nothing an agent sends is markup in it", words(evil));
 }
 
 // ---- the classic view stays as it was when an agent sends the next UI's fields; keys that don't move (a review, Dec 21)
@@ -525,11 +603,19 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   k({ type: "text_delta", message: "m", revision: 1, text: "a" });
   k({ type: "thinking_delta", text: "think B" });
   const turn = tk.entries.find((x) => x.kind === "turn");
-  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, turn, { ...hooks, next: true }).innerHTML)?.[1];
+  const keyOf = (txt) => new RegExp(`data-k="(think:[^"]+)"[^>]*><summary>Thinking</summary><div>${txt}<`).exec(turnNode(tk, { ...turn, outcome: "completed" }, { ...hooks, next: true }).innerHTML)?.[1];
   const before = keyOf("think B");
   // (a revision drops the message part before it: B moves up one place)
   turn.parts.splice(turn.parts.findIndex((p) => p.kind === "message"), 1);
   check(before && keyOf("think B") === before && keyOf("think A") !== before, "a thinking block keeps its key when parts before it go", { before, after: keyOf("think B") });
+}
+
+// ---- a key on a host, in one line
+{
+  const { keyLine, askedNow } = await import("./credit-help.ts"), now = Date.now(), i = { limit: 20, remaining: 15.86, expires: null, at: now - 7200e3 };
+  const got = [keyLine("…1c96", "lab box", i, { is: "now", t: now }), keyLine("…1c96", "lab box", { ...i, limit: null, remaining: null }, { is: "asking" }), keyLine("set", "lab box", null, { is: "failed" }), keyLine("…1c96", "lab box", i, { is: "failed" }), keyLine("…1c96", "lab box", { ...i, at: undefined }), keyLine("…1c96", "lab box", i, { is: "now", t: now - 600e3 }), ...["sk-or-v1-ac8...123", "sk-or-v1-0123456789abcdef", "x".repeat(70) + "...123"].map((label) => keyLine("…1c96", "lab box", { ...i, at: undefined, label })), keyLine("…1c96", "lab box", { ...i, at: undefined, reset: "monthly" })];
+  check(got[0] === "Key ending in c96 is on lab box · $15.86 left of $20 on this key · asked just now" && got[1] === "Key ending in c96 is on lab box · no credit limit · asking OpenRouter…" && got[2] === "A key is on lab box · OpenRouter didn't say what's left" && /on this key · OpenRouter didn't answer now: as of .*\d:\d\d\s[AP]M$/.test(got[3]) && got[4].endsWith("on this key") && /asked at .*\d:\d\d\s[AP]M$/.test(got[5]) && got[6].startsWith("Key sk-or-v1-ac8...123 is on") && got[9].endsWith("on this key (resets monthly)") && got.slice(7).every((x) => x.startsWith("Key ending in c96 is on")), "a key on a host: which, what's left, and when that was asked", got);
+  check(askedNow(i, { ...i, at: now }).is === "now" && askedNow(i, i).is === "failed" && askedNow(i, undefined).is === "failed" && askedNow(null, i).is === "now", "an answer from before isn't one of now");
 }
 
 // ---- the next UI's chat polish (N6a): Retry on a failed or interrupted turn, Pi's mark for an open model in this tab,
@@ -546,13 +632,42 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/data-retry="same">Retry</.test(html) && /data-retry="other">Retry with another model…</.test(html), "a failed turn: Retry, and Retry with another model for an open model", html);
   check(!/data-retry="other"/.test(next({ retryable: () => ({ other: false }) })) && !/data-retry/.test(next({ retryable: () => null })), "…only Retry where there's no other model to choose; none where it can't be retried");
   check(!/data-retry/.test(turnNode(th, t, hooks).innerHTML), "classic: no Retry");
+  // (credit used up: the page of OpenRouter's that helps, beside Retry, and on a turn that can't be tried again too)
+  {
+    const was = t.error, agent = t.agent, C = "https://openrouter.ai/settings/credits", K = "https://openrouter.ai/settings/keys";
+    const hrefs = (code, message, over, who = agent) => { t.error = { code, message }; t.agent = who; const h = next(over); return [...h.matchAll(/<a class="credit-link" href="([^"]*)" target="_blank" rel="noopener noreferrer">/g)].map((m) => m[1]).join(" "); };
+    const rows = [
+      ["credit_limit", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", K], ["no_credits", "x", C], ["credit_busy", "x", C],
+      ["credit", "OpenRouter says: This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.", `${C} ${K}`],
+      // (a host's program from before those codes: its words for the key's limit; for the account's credits they may be a guess)
+      ["credit_limit", "This key's own credit limit is used up. Your OpenRouter account may still have credit: raise the key's limit there, or use another key", K],
+      ["credit_limit", "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key", `${C} ${K}`], ["credit_limit", "Your OpenRouter key is out of credit.", `${C} ${K}`],
+      // (another provider's error, whatever it says)
+      ["model", "This request would exceed your available credits.", ""], ["open_model", "Insufficient credits on your plan", ""], ["model", "You can only afford 1144. To increase, visit https://openrouter.ai/settings/credits", ""],
+      ["model", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", ""], ["model", "The model is overloaded", ""],
+    ];
+    for (const who of ["Open model", "Claude Opus 5.6 · OpenRouter in browser", "Codex Mini · OpenRouter in browser"]) {
+      const got = rows.map(([c, m]) => hrefs(c, m, {}, who));
+      check(got.every((x, i) => x === rows[i][2]), `a credit error links to the page of OpenRouter's that helps, by its code: the balance, the key's limit, or both; no other error does, whatever it says (${who})`, got.map((x, i) => [rows[i][1].slice(0, 60), x, rows[i][2]]).filter(([, a, b]) => a !== b));
+    }
+    check(hrefs("credit_busy", "x", { retryable: () => null }) === C, "…without Retry too");
+    const words = (code, message) => { hrefs(code, message, {}, "Open model"); return next().match(/<div class="turn-error">([^<]*)/)[1].replace(/&#39;|&#x27;/g, "'"); };
+    const told = rows.map(([c, m]) => words(c, m));
+    check(told[1] === "Your OpenRouter account is low on credits. This isn't the key's limit." && [0, 4].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && /^Your OpenRouter account is low on credits: .*still running\.$/.test(told[2]) && [3, 5, 6].every((i) => told[i] === rows[i][1]) && [7, 8, 9, 10, 11].every((i) => told[i] === `Error: ${rows[i][1]}`), "…and says which it is, and that it isn't the other; its own words where that can't be told, and every other error's", told);
+    t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
+    {
+      const but = (code, over) => { t.error = { code, message: "OpenRouter: the key was refused (401)" }; return [...next(over).matchAll(/data-retry="(\w+)"/g)].map((m) => m[1]).join(); };
+      check(but("key_refused", { newKey() {} }) === "key,same,other" && but("key_refused", {}) === "same,other" && but("model", { newKey() {} }) === "same,other", "a key that was refused: Replace key, before Retry; beside no other error", but("key_refused", { newKey() {} }));
+    }
+    t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
+  }
   t.retried = true;
   check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
   delete t.retried;
   check(/<svg class="pi-mark"/.test(html) && /data-agent="open"/.test(html) && !/<svg class="pi-mark"/.test(turnNode(th, t, hooks).innerHTML), "an open model in this tab: Pi's mark (the next UI); classic: ✳ as before");
   t.agent = "Claude";
   check(!/pi-mark/.test(next()), "Claude: ✳, never Pi's mark");
-  check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
+  check(html.includes("Your OpenRouter key is out of credit") && !html.includes("Error: Your OpenRouter") && errorLine("no_provider", "No provider", true) === "No provider" && errorLine("model", "x", true) === "Error: x" && errorLine("connection", "It was cut off", true) === "It was cut off", "a key's used-up credit and no provider: in their own words, not \"Error: \"");
   check(turnNode(th, t, hooks).innerHTML.includes("Error: Your OpenRouter key is out of credit") && errorLine("no_provider", "No provider") === "Error: No provider", "classic: both said as before, after \"Error: \"", turnNode(th, t, hooks).innerHTML);
   // (an open model's "seems stuck" question: its own buttons' words, and what it says once answered)
   const q = newThread("t-q", "T"); let qs = 0; const qe = (x) => apply(q, { seq: ++qs, turn_id: "q", ...x }, 1000);

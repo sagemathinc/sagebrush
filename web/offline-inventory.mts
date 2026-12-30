@@ -15,10 +15,14 @@ export const OFFLINE_CAPS = Object.freeze({
   // 80 MiB from Dec 25 2026 (coordinator ruling, SIZE): 75,139,391 stored bytes at 36ea7e8b, 358,081 under 72 MiB, again
   // ordinary growth (about 1 MB in 12 hours); this leaves about 8.7 MB. sw.js (catalogOk) and
   // scripts/offline-size-gate.mjs (CAPS) hold the same number.
-  stored: 80 * 1024 * 1024,
+  // 92 MiB from Dec 27 2026 (coordinator ruling): raised once for all the work known then. 80,792,888 stored bytes in
+  // #25759's build (8a24d5ce); MATLAB's two stacks, R's remaining parts, the open Sage, Magma and Python changes and the packs'
+  // Python add about 15.9 MB, and #25194 takes 5.9 MB out: about 90.8 MB, so about 6% stays free.
+  stored: 92 * 1024 * 1024,
   // 18 MiB (was 16 MiB) from Dec 25 2026 (coordinator ruling): 15,853,684 at fe7c2164, 5.5% left; at that ratio of
   // transfer to stored, 16 MiB would be reached at about 79.5 MB stored, before the stored cap.
-  transfer: 18 * 1024 * 1024,
+  // 20 MiB from Dec 27 2026 (the same ruling): 17,100,549 then, about 18.9 MB with the same work.
+  transfer: 20 * 1024 * 1024,
   maxEntry: 16 * 1024 * 1024,
   inventoryRaw: 8192,
   inventoryGzip: 3072,
@@ -26,11 +30,11 @@ export const OFFLINE_CAPS = Object.freeze({
 
 export type OfflineItem = {
   id: string;
-  kind: "engine" | "mode" | "package" | "modules" | "docs" | "myst" | "plotly" | "pdf" | "tzdata";
+  kind: "engine" | "mode" | "package" | "modules" | "docs" | "myst" | "tzdata";
   title: string;
   /** library groups (web/lib-chunks.mts), or a rule naming non-library files */
   groups?: string[];
-  rule?: "engine" | "docs" | "myst" | "plotly" | "pdf" | "tzdata";
+  rule?: "engine" | "docs" | "myst" | "tzdata";
   /** other items this one needs to be useful offline (shown, never fetched automatically) */
   needs?: string[];
   /** an item the page can't use yet: counted by every control and cap here, but the service worker drops it when it
@@ -94,13 +98,10 @@ export function itemOfGroup(group: string): string {
 
 const CHUNK = /^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\.[0-9a-f]{16}\.json$/;
 /** the rule or group of a LAZY path */
-function classify(path: string): { rule: "engine" | "docs" | "myst" | "plotly" | "pdf" | "tzdata" } | { group: string } {
+function classify(path: string): { rule: "engine" | "docs" | "myst" | "tzdata" } | { group: string } {
   if (/^sagebrush-engine\.wasm\?h=[0-9a-f]+$/.test(path)) return { rule: "engine" };
   // (an index, and its mode's upstream names: web/upstream-names.mts)
   if (/^docs-(?:index(?:-[a-z]+)?|upstream-[a-z]+)\.json$/.test(path)) return { rule: "docs" };
-  if (path === "sagebrush-plotly.js") return { rule: "plotly" };
-  // (the Files panel's PDF preview: its chunk and PDF.js's worker beside it)
-  if (/^sagebrush-pdf[.-]/.test(path)) return { rule: "pdf" };
   if (path === "sagebrush-myst.js") return { rule: "myst" };
   if (path.startsWith("lib/tzdata/")) return { rule: "tzdata" };
   const m = CHUNK.exec(path);
@@ -143,8 +144,6 @@ export function offlineInventory(lazy: string[], stored: Map<string, number>, tr
   for (const id of [...byItem.keys()].filter((k) => k.startsWith("pkg-")).sort()) add({ id, kind: "package", title: packageTitles[id] ?? id.slice(4), groups: [...groupsOf.get(id)!].sort() });
   add({ id: "modules", kind: "modules", title: "Other Python modules", groups: [...(groupsOf.get("modules") ?? [])].sort() });
   add({ id: "docs", kind: "docs", title: "Documentation search", rule: "docs" });
-  add({ id: "plotly", kind: "plotly", title: "Plotly figures", rule: "plotly" });
-  add({ id: "pdf", kind: "pdf", title: "PDF previews", rule: "pdf" });
   add({ id: "myst", kind: "myst", title: "MyST documents", rule: "myst" });
   add({ id: "tzdata", kind: "tzdata", title: "Time zones", rule: "tzdata" });
   if (byItem.size) throw new Error(`offline inventory: unplaced items ${[...byItem.keys()].join(", ")}`);

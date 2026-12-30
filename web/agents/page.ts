@@ -18,7 +18,7 @@
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
 import { isHostChat } from "../workspace/hostlink/sign-out";
-import "../workspace/pair-link";
+import "../workspace/pair-arrive";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
 import "./page/host-files";
@@ -44,6 +44,7 @@ import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
+import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
 import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
@@ -64,37 +65,45 @@ import { mountVersionStamp } from "../version";
 import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
-import { agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
-import { $, setText, toast } from "./page/dom";
+import { agentKnown, agentTried, agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
+import { $, setText, toast, toastKept } from "./page/dom";
 import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
-import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft, typedAt } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
+import { allOf, copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, partHere, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, openFromSide, showLocked, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
-import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
+import { loadAfresh, loading, onCalledOff, reload, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
-import { workspaceOpened } from "./page/my-files";
-import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { startPageSync } from "../workspace/page-sync";
+import { notebooksLate, workspaceOpened } from "./page/my-files";
+import { loadOlder } from "./page/locked";
+import { openLaunched } from "./page/launched";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountSettings } from "./page/settings";
+import { followTheme } from "../workspace/theme";
 import { followFiles } from "../workspace/account";
+import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
+import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
+import "./page/usage";
 import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
@@ -102,11 +111,14 @@ import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
 import "./page/host-term";
+// (and its links to messages)
+import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { setNewHere, watchSidebarPress } from "./page/sidebar";
+import { startsIn } from "./page/projects";
+import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -206,6 +218,31 @@ async function comeBack() {
   // (and once more with everything held, right before it goes: what was changed while the others answered)
   loadAfresh(allKept);
 }
+/** The newer build's Reload (page/page-version.ts): once everything in the pane and the chats is saved, what was opened or
+ * changed meanwhile too. What can't be keeps the page, which goes on as before. */
+async function reloadKept() {
+  const goOn = () => {
+    if (back) return stay(true);
+    setHold("");
+    for (const h of hosts.values()) h.stay?.();
+    // (what isn't saved asks by itself when the page is left, as ever)
+    askFirst(false); unsure.clear(); chatsLate = false;
+  };
+  // (and once more with everything held, right before it goes)
+  for (const hold of ["", "all"] as const) {
+    if (hold) setHold(hold);
+    let asked: Host[];
+    do {
+      asked = [...hosts.values()];
+      if (await allKept()) continue;
+      const where = chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "an open file";
+      goOn();
+      return toast(`Not reloaded: a change in ${where} isn't saved. To reload without it, use the browser's own Reload.`, 8000);
+    } while ([...hosts.values()].some((h) => !asked.includes(h)));
+  }
+  await new Promise((off) => reload(off));
+  goOn();
+}
 /** What a document that stays says of itself: `unsaved`, that a change is in it alone. */
 function older(unsaved: boolean) {
   const why = unsaved ? `kept because a change in ${chatsHere || chatsLate || chatStore?.leaveAtRisk() ? "a chat" : "the pane"} isn't saved. Copy what you need from it, then reload.` : "kept because loading the current version was stopped. Reload to get it.";
@@ -252,7 +289,7 @@ const dictation = mountDictation({
     if ((draftOf || current().id) === conv) {
       editor.add(join(editor.value));
       putDraft(conv, editor.value);
-    } else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+    } else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); }
   },
   toast: (t, ms) => toast(t, ms),
 });
@@ -267,7 +304,7 @@ const addLine = (chat: string, line: string) => {
   // (what is there kept as it is, every space of it; the line after a blank line)
   const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
   if (draftOf === conv) { editor.add(join(editor.value), true); putDraft(conv, editor.value, true); }
-  else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+  else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); } // (an empty chat with a draft is listed)
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
 mountToEnd();
@@ -275,7 +312,8 @@ const attachments = mountAttach({
   composer: $(".composer"),
   area: $("main"),
   conversation: () => draftOf || current().id,
-  create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
+  // (a file brought in, as an upload: not one made here)
+  create: (path, bytes) => (workspace ? workspace.create(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
   append: addLine,
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
@@ -321,13 +359,15 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+if (uiNext()) keepEnd();
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
 //  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
 //  the chat's ✕, as the prototype has 🔍 and Turns | Chat)
 if (hooks.start.length) {
   const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
   headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
-  $("#arts-top").before(headerTools);
+  // (the classic page's header has no room to spare for it, nor anything in it)
+  if (uiNext()) $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
@@ -347,7 +387,7 @@ const delegateUi = mountDelegate({
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
-  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
+  openPath: () => { const a = current().artifacts.find((x) => x.id === shownFile()); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
@@ -398,18 +438,34 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newInBrowser())) void newInBrowser(); };
-setNewHere(() => void newInBrowser());
-async function newInBrowser() {
-  if (!(await leaveFiles())) return;
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newHere())) void newHere(); };
+const newHere = (project?: string) => newInBrowser().then((made) => { if (made && project) startsIn(project); return made; });
+setNewHere(newHere);
+// (the + in a phone's header, on Home and over a file: where the person last worked (something said, or typed), at once; asked where there are several
+//  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
+  if (!b) return;
+  const all = hostAgents?.hosts() ?? [];
+  if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
+  const its = all[0]?.chats ?? [], last = (l: number[]) => Math.max(0, ...l.filter(Number.isFinite)), used = state.threads.filter((t) => t.entries.length || typedAt(t.id));
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.typed ?? c.updated)) >= last(used.flatMap((t) => [lastIn(t), typedAt(t.id)]))));
+  // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
+  if (!fileMode) editor.focus();
+  if (there) hostAgents!.create(all[0].id); else newHere();
+});
+async function newInBrowser(): Promise<boolean> {
+  if (!(await leaveFiles())) return noneTaken(), false;
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (!(await mayLeaveThread())) return;
+  if (!(await mayLeaveThread())) return noneTaken(), false;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
-  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
+  if (!uiNext() || !shownUnused()) session.newThread();
+  takenAsNew(state.current);
   setOpenArtifact(null);
   renderAll();
   editor.focus();
   document.body.classList.remove("nav-open");
+  return true;
 }
 mountSideToggle();
 if (uiNext()) {
@@ -425,10 +481,13 @@ if (uiNext()) {
   }, () => void (stayedLinux(), home === undefined ? renderAll() : goHome(true, home)));
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
-if (uiNext()) watchPageBuild();
+if (uiNext()) watchPageBuild({ reload: reloadKept });
+// (light or dark, as chosen; and Settings, where it is: page/settings.ts)
+if (uiNext()) { followTheme(); mountSettings(); }
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
+mountBookmarksPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -454,6 +513,8 @@ addEventListener("keydown", (e) => {
 // (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
 //  this browser is running now, which is left to it)
 { const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (one of a tab that is gone, by its lock: at once, and again a little later, should the browser still be letting go of it)
+if (chatStore) for (const ms of [0, 1000, 5000]) setTimeout(() => void chatStore!.liveGone().then((some) => { if (some) session.lookNow(); }), ms);
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the
@@ -486,15 +547,34 @@ installAgentHistory({
   IdbStore,
 });
 let retrying = false;
+/** What it does with the files it has open is said by its account hooks (page/my-files.ts). */
+const HOOKED = { close() {} };
 let stopReviewButton: (() => void) | null = null; // (the "Review changes" button shown while a branch exists)
 async function openWorkspace(again = false): Promise<boolean> {
   let why = "", locked = false;
   try {
     followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
-    setWorkspace(await Workspace.open());
+    const w = await Workspace.open();
+    // (what this page has may be another account's, in here since it was loaded)
+    if (again && othersHere()) { w.letGo(OTHERS_WHY); throw Object.assign(new Error(OTHERS_WHY), { code: "locked" }); }
+    setWorkspace(w);
+    followFiles(HOOKED);
+    // (this browser's files lost, or missing changes: said, with the person's choices; until then nothing here changes, and
+    //  My files doesn't sync)
+    const loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
+    loss();
+    w.onDurability(loss);
     mountSideFiles();
+    openLaunched(w, (e) => openFromSide(e, "here"));
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
+    // (what this browser kept before its files were listed, or while they couldn't be opened: listed with them)
+    (globalThis.requestIdleCallback ?? ((f: () => void, _?: object) => setTimeout(f, 0)))(() => void loadOlder().then((m) => {
+      void m.apartLine($("#side-files-body"), toast);
+      return m.bringOlder(w, { open: (e) => void openFromSide(e, "here"), toast, toastKept });
+    }).catch((e) => console.warn("older files:", e)), { timeout: 2_000 });
+    // (the account's sync, where it's on in this browser: what is changed here goes up with no other page open)
+    if (workspace) void startPageSync(workspace, notebooksLate);
     // (the next UI: ?cloud= loads the Cloud chunk as the notebook page does (?cloud=mock: the mock Cloud's volumes as
     //  Files locations), so the Files tree beside the chat shows them)
     if (uiNext() && workspace) bootCloudFromAddress(workspace);
@@ -506,13 +586,19 @@ async function openWorkspace(again = false): Promise<boolean> {
     // (the files here are an account's My files, and it isn't signed in (signed-in.ts))
     locked = (e as { code?: string })?.code === "locked";
   }
+  filesKnown();
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
   if (workspace) { stopReviewButton?.(); stopReviewButton = showWhenBranches(workspace, $("#review")); }
-  $("#ws-error").hidden = !!workspace;
+  // (an account's files, and it isn't signed in here: said where the files would be; nothing went wrong)
+  // (the next UI. The classic one has no Files beside the chat: it says so here; so does each once another account has been in
+  //  since this page was loaded, and its own is in again)
+  const inFiles = locked && uiNext() && filesLocked();
+  $("#ws-error").hidden = !!workspace || inFiles;
+  showLocked(inFiles, () => $("#ws-retry").click());
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace || inFiles ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";
@@ -540,7 +626,7 @@ answerAgentsLive(() => pairing?.state === "granted", {
     if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); renderAll(); }
   },
 });
-void checkOtherTab();
+const known = agentKnown(), tried = agentTried();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkOtherTab(); });
 // (the person's review of an agent's branches: in a dialog, its chunk fetched at the first click)
 $("#review").onclick = () => { if (workspace) void openReviewDialog(workspace.reviewHost(), new URL("../", import.meta.url)); };
@@ -552,12 +638,11 @@ $("#ws-retry").onclick = async () => {
   b.setAttribute("aria-busy", "true");
   b.setAttribute("aria-disabled", "true");
   setText(b, "Retrying…");
+  let there = false;
   try {
     if ((await openWorkspace(true)) && workspace && !over) {
+      there = true;
       mountPairing(workspace);
-      // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
-      // a dialog (the pairing link's) has taken it)
-      if (document.activeElement === b || document.activeElement === document.body) $("#connect").focus();
     }
   } finally {
     retrying = false;
@@ -565,15 +650,18 @@ $("#ws-retry").onclick = async () => {
     b.removeAttribute("aria-disabled");
     setText(b, "Retry");
     renderHeader();
+    // (the focused [Retry] was inside the message that just hid: focus goes to the next step that is on the screen, once the
+    // header is as it stays: Connect Claude, the choice of an agent, New chat, or Home's own (a phone's list is closed, the
+    // section may be folded), unless a dialog (the pairing link's) has taken it)
+    if (there && (document.activeElement === b || document.activeElement === document.body)) ["#connect", "#who", "#new", '[data-home="chat"]'].map((q) => document.querySelector<HTMLElement>(q)).find((e) => e?.checkVisibility({ visibilityProperty: true }))?.focus();
   }
 };
 $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
-// (the help box's command for this site: the release's line, with --origin where the agent doesn't trust this page's
-//  origin by default, as on a DEV or preview site (#1604))
+// Outside production, ask for a link back to this site (#1604).
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
 $("#all-arts-chat").onclick = () => artifactBrowser();
-$("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
+$("#copychat").onclick = () => { const c = current(); void copyText(async () => { const t = await allOf(c); return threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }); }, "Copied the chat", partHere(c)); };
 
 mountWhoPopover();
 renderHeader();
@@ -607,10 +695,12 @@ mountLayout();
   if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
-//  come in the message box, and Enter send them)
+//  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
 if (!document.activeElement || document.activeElement === document.body) editor.focus();
-void firstDone(offered, () => { renderHeader(); renderComposer(); });
+// (on a slow line this browser's agents come late: half a minute at most, for what's sent meanwhile waits too)
+void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise((r) => setTimeout(r, 30_000))]), known]) : offered, () => { renderHeader(); renderComposer(); }, tried);
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
 if (uiNext()) startLinuxMay();
-keepOffline("/agents/");
+// (its own address: the site's first page, or /agents/ in a build that has the notebook page there: web/build.ts SITE_MOVED)
+keepOffline(location.pathname === "/" ? "/" : "/agents/");

@@ -1,0 +1,37 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: evidence :: let r = go(&mut p, &[1.0], None, &Options { max_step: 1e-20, ..opts(Method::Bfgs) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: hess_vec :: let r = go(&mut Nan, &[1.0], None, &Options { max_step: 1e-20, ..opts(m) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: hessian :: let o = Options { gtol: 1e-6 / d, max_iterations: 300, ..opts(m) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: pairs_and_units :: let r = go(&mut p, &[0.0], None, &Options { max_iterations: 1, max_step: 1000.0, keep_log: true, ..opts(Method::Lbfgs) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: pairs_and_units :: minimize(&mut rosen(1.0, 1.0), &[-1.2, 1.0], None, &Options { warm, max_iterations: 0, ..opts(Method::Lbfgs) }, Hooks::default()).map(|r| r.warm.pairs.len()) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: sizes :: assert_eq!(smallest_curvature(&mut op, usize::MAX, 5, 1e-7, None), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/round2.rs :: trial_lengths :: go(&mut p, &[x0], None, &Options { gtol: 0.0, max_evaluations: 3, second_check: SecondCheck::Never, ..opts(m) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

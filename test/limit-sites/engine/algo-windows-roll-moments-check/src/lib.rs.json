@@ -1,0 +1,12 @@
+{
+ "engine/algo-windows-roll-moments-check/src/lib.rs :: judge :: if matches!(kind, Kind::Sum | Kind::Cov(_) | Kind::WSum) && (out.is_infinite() || want.is_infinite() && out.abs() < f64::MAX) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments-check/src/lib.rs :: judge :: let out = out.clamp(-f64::MAX, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

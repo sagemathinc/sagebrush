@@ -25,7 +25,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { PortableActor, type ActorOptions, type PortableState, type RuntimeHooks } from "./actor";
-import { emptyLog, fsyncPath, gate, openDatabase } from "./disk-gate";
+import { emptyLog, fsyncPath, gate, openDatabase, syncNew } from "./disk-gate";
 
 export interface ClassDef {
   /** Construct the server class for one object, given its state (and its object, for gated bindings). */
@@ -68,6 +68,7 @@ export class PortableRuntime {
     mkdirSync(opts.stateDir, { recursive: true });
     this.index = openDatabase(join(opts.stateDir, "runtime.sqlite"));
     this.index.run("PRAGMA journal_mode=WAL");
+    syncNew(join(opts.stateDir, "runtime.sqlite"));
     this.index.run("PRAGMA synchronous=FULL");
     {
       const r = this.index.query("SELECT * FROM pragma_journal_mode(), pragma_synchronous()").get() as { journal_mode: string; synchronous: number };

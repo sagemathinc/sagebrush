@@ -1,0 +1,32 @@
+{
+ "engine/algo-density-dbscan/tests/definition.rs :: extreme_sizes :: let units = [f64::from_bits(1), f64::from_bits(1000), f64::MIN_POSITIVE, 1e-200, 1e-162, 1e-154, 1e-10, 1.0, 1e10, 1e100, 1e153, 1e154, 1e200, f64::MAX / 8.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/definition.rs :: integers_exactly :: let base = if big { i64::MAX - 20 } else { 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/definition.rs :: integers_exactly :: let far = dbscan_int(&[i64::MIN, i64::MAX], 2, 1, IntMetric::Power(u32::MAX), IntRadius { num: u128::MAX, den: 1 }, 1, Search::Tree, None, &mut || false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/definition.rs :: integers_exactly :: let num = if big && r.below(3) == 0 { u128::MAX - r.below(3) as u128 } else { 1 + r.below(60) as u128 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/definition.rs :: pairs_at_the_edge :: _ => (Metric::Chebyshev, gaps().fold(0.0, f64::max)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-density-dbscan/tests/definition.rs :: whole_weights_at_the_limit :: fn whole_weights_at_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (max_iter, tol, max_cluster_size) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,8 +1,68 @@
 {
+ "src/runtime/index.ts :: callerFrame :: const saved = frameState.captureLimit; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: for (const limit of [40, Infinity]) { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: frameState.captureLimit = limit; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: frameState.captureLimit = saved; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerFrame :: return sites.length < limit ? undefined : null; #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the innermost Python frame, whose __future__ features and globals exec, eval and compile take: 40 JS frames are read first, then the whole stack (Infinity) when none of them is Python's, and the capture's own setting is put back; it refuses nothing"
+ },
+ "src/runtime/index.ts :: callerNamespace :: if (inClass && fn !== \"eval\") raise(T.NotImplementedError, `${fn} called by another name in a class body is not supported yet: pass globals() and locals()`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a refusal in words of something not supported yet (eval or exec by another name in a function or class body; a frame's co_flags), no size limit"
+ },
+ "src/runtime/index.ts :: callerNamespace :: if (names === null) raise(T.NotImplementedError, `${fn} called by another name can't tell the caller's local variables here yet: pass globals() and locals()`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a refusal in words of something not supported yet (eval or exec by another name in a function or class body; a frame's co_flags), no size limit"
+ },
+ "src/runtime/index.ts :: check :: if (hidden.has(k)) raise(T.NotImplementedError, `${fn} called by another name can't read the caller's local variable '${k}' yet: pass globals() and locals()`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a refusal in words of something not supported yet (eval or exec by another name in a function or class body; a frame's co_flags), no size limit"
+ },
+ "src/runtime/index.ts :: check :: if (k === Obj.NS_LOCALS) raise(T.NotImplementedError, `locals() in code that ${fn} runs, called by another name, can't show the caller's local variables yet: pass globals() and locals()`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a refusal in words of something not supported yet (eval or exec by another name in a function or class body; a frame's co_flags), no size limit"
+ },
+ "src/runtime/index.ts :: delName :: Ty.getset(codeType, \"co_flags\", (c) => (c.mode === \"frame\" ? raise(T.NotImplementedError, \"co_flags of a frame's code object is not supported yet\") : c.future)); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "a refusal in words of something not supported yet (eval or exec by another name in a function or class body; a frame's co_flags), no size limit"
+ },
  "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
   "class": "none",
   "owner": "the display formatters (agents UI)",
   "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: formatOne :: if (limit === null && firefoxStacks && raisedFrames(e).cut) out.push(`  [the outermost calls are missing: Firefox keeps only the last ${framesKept()} JavaScript calls]\\n`); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "Firefox's own limit: it keeps the innermost 128 JavaScript frames of a stack whatever Error.stackTraceLimit says. No limit of ours; a traceback that misses frames says so"
+ },
+ "src/runtime/index.ts :: framesKept :: const framesKept = (): number => (stacksAreText() && firefoxStacks ? Math.min(FIREFOX_FRAMES, Error.stackTraceLimit) : Error.stackTraceLimit); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "Firefox's own limit: it keeps the innermost 128 JavaScript frames of a stack whatever Error.stackTraceLimit says. No limit of ours; a traceback that misses frames says so"
  },
  "src/runtime/index.ts :: interrupted :: if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError); #0": {
   "class": "none",

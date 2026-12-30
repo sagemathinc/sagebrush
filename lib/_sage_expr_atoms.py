@@ -391,6 +391,27 @@ def _signs_out(s, every=False):
     return _reduce_atoms(_combine("subs", s, *rules)) if rules else s
 
 
+def _without_zeros(s):
+    """s with each sum in it that is exactly 0, as AA(2).sqrt() - sqrt(2), replaced by 0; None if it has none."""
+    from _sage_qqbar import _from_expr
+    rules, todo = [], [s]
+    while todo:
+        t = todo.pop()
+        if not isinstance(t, _AlgebraicWire) or _atom(t) is not None:
+            continue
+        op = _call("operator", t)
+        if op[0] == "add":
+            try:
+                if not _from_expr(Expression(t)):
+                    rules.extend((t, "n0/1;"))
+                    continue
+            except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+                pass
+        todo.extend(op[1:])
+    r = _combine("subs", s, *rules) if rules else s
+    return None if r == s else r
+
+
 def _held(name, args):
     """The call of a function with hold=True: the arguments as they are."""
     return _combine("fun", name, *[_function_argument(t) for t in args])

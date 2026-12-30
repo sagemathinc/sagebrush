@@ -171,9 +171,8 @@ try {
   check(!saved.includes(mine[0]) && saved.length === clean.length, "8: saved, the listener is taken away again", { clean, saved });
 
   // 10. a save that failed with nothing typed (a script's change: an untrusted input event), then a key of the person's
-  // own while another tab has the writer lock: the failed save alone asks nothing, and the key records that the person
-  // worked but can't arm the prompt while this tab is read-only.  The moment it becomes writable, setReadOnly re-checks
-  // the pending failed save and arms the prompt; once a later save succeeds, nothing is asked again.
+  // own while another tab has the writer lock. The failed save alone asks nothing. After the key, the page protects
+  // the unsaved work even while read-only. Becoming writable keeps that protection until a successful save.
   await settled();
   const clean10 = await unloadKeys();
   await ev("(window.__save = window.sagebrush.notebook.store.save, window.sagebrush.notebook.store.save = () => Promise.reject(new Error('refused for the test')), 1)");
@@ -186,11 +185,13 @@ try {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
   await sleep(100);
   const keyed = await unloadKeys();
-  check(J(keyed) === J(clean10), "10: a key of the person's own while the failed notebook is read-only: no listener yet", { clean10, keyed });
+  check(keyed.length === clean10.length + 1, "10: a key while read-only protects the failed save", { clean10, keyed });
+  const asks = () => ev("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()");
+  check(await asks(), "10: leaving while read-only asks first");
   await ev(`(window.sagebrush.notebook.store.readOnly = null, window.sagebrush.notebook.setReadOnly(false), 1)`);
   const writable10 = await unloadKeys();
-  check(writable10.length === clean10.length + 1, "10: when the failed notebook becomes writable: the listener at once", { clean10, writable10 });
-  check((await ev("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")) === true, "10: ...and leaving is asked about");
+  check(J(writable10) === J(keyed), "10: becoming writable keeps the same listener", { keyed, writable10 });
+  check(await asks(), "10: leaving still asks first");
   await ev("(window.sagebrush.notebook.store.save = window.__save, 1)");
   await type(1, "b10 saved again");
   await sleep(2000);

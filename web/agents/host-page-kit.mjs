@@ -94,10 +94,10 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
     await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`); await sleep(300); };
     const CONN = `document.querySelector("#threads .thost .conn")?.classList`, LOG = `(document.querySelector("#log")?.innerText ?? "")`;
-    const dlg = `document.querySelector("dialog.host-page-dlg[open]")`, reached = `[...(${dlg}?.querySelectorAll("dd") ?? [])][1]`;
+    const dlg = `document.querySelector("dialog.host-page-dlg[open]")`, reached = `[...(${dlg}?.querySelectorAll("dt") ?? [])].find((x) => x.textContent === "Reached")?.nextElementSibling`;
     const said = (h, id) => (h.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message").map((e) => e.params.text);
     const K = {
-      ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said,
+      ok, ev, seen, until, send, go, home, origin, relay, relayUrl, far, logs, exceptions, sleep, chrome, said, cdpPort,
       press: (sel) => ev(`(${sel}.click(), true)`),
       /** what the host's own window says under Details of how it's reached, once it's like `re` (or after `ms`) */
       async way(re = /ms there and back$/, ms = 10000) {
@@ -116,17 +116,18 @@ export async function hostPage(name, { ms = 100, chromeArgs = [], /** the page i
         await until(`${CONN}?.contains("on") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(id)}`);
         return id;
       },
-      /** from now on: whatever the list of hosts shows of this one but that it's connected (`away`) */
-      listen: () => ev(`(() => { window.away = []; window.ear?.disconnect(); const look = () => { const c = ${CONN}; if (c && !c.contains("on")) window.away.push(String(c)); }; look(); (window.ear = new MutationObserver(look)).observe(document.querySelector("#threads"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); return true; })()`),
+      /** from now on: whatever the list of hosts shows of this one but that it's connected (`away`, and when: `awayAt`) */
+      listen: () => ev(`(() => { window.away = []; window.awayAt = []; window.ear?.disconnect(); const look = () => { const c = ${CONN}; if (c && !c.contains("on")) { window.away.push(String(c)); window.awayAt.push(Date.now()); } }; look(); (window.ear = new MutationObserver(look)).observe(document.querySelector("#threads"), { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); return true; })()`),
       quiet: () => ev(`window.away.length === 0`),
       /** `n` messages for the chat, one every `ms`: each a turn, with its answer */
       async talk(h, id, word, n, ms) { for (let i = 1; i <= n; i++) { h.chats.send(id, { id: `m-${word}-${i}`, text: `${word} ${i}.` }); await sleep(ms); } },
       /** whether each of them is answered in the chat once, in order (those that waited together have one answer, with all of
-       *  them in it) */
+       *  them in it). A long chat opens with its last messages, and those before them are drawn when the page has the time
+       *  (render.ts TAIL): they're waited for, but nothing else is */
       async heard(word, n, ms = 20000) {
         const got = () => ev(`(() => { const c = document.querySelector("#log")?.cloneNode(true); c?.querySelectorAll(".user").forEach((x) => x.remove()); return [...(c?.textContent ?? "").matchAll(/${word} (\\d+)\\./g)].map((m) => Number(m[1])); })()`);
         let r = [];
-        for (const t = Date.now(); !(r = await got()).includes(n) && Date.now() - t < ms; ) await sleep(50);
+        for (const t = Date.now(); (!(r = await got()).includes(n) || r[0] > 1) && Date.now() - t < ms; ) await sleep(50);
         return { ok: r.join() === Array.from({ length: n }, (_, i) => i + 1).join(), got: r };
       },
       /** written in the chat's box and sent, as a person does */

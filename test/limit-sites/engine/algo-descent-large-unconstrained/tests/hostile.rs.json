@@ -1,0 +1,12 @@
+{
+ "engine/algo-descent-large-unconstrained/tests/hostile.rs :: pick :: [0.0, 0.0, 1.0, 1.0, 3.7, 1e-8, 1e8, 1e-160, 1e160, 1e-308, 1e308, 5e-324, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-large-unconstrained/tests/hostile.rs :: wild_functions :: max_iterations: 30, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

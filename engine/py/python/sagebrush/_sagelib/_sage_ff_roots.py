@@ -456,14 +456,16 @@ def _FiniteFieldElement_sqrt(self, extend=False, all=False):
     K = self._parent
     if not self:
         return [self] if all else self
-    if not self.is_square():
+    q = K._q
+    large = K._p != 2 and q >= 2 ** 16
+    r = _tonelli_shanks(self) if large else None
+    if r is None and (large or not self.is_square()):
         if all:
             return []
         if extend:
             raise NotImplementedError()
         raise ValueError("must be a perfect square.")
-    q = K._q
-    table = K._log_table() if K._p != 2 and q < 2 ** 16 else None
+    table = K._log_table() if K._p != 2 and not large else None
     h = K._small_generator() if table is not None else None
     if K._p == 2:
         r = self ** (q // 2)
@@ -475,22 +477,62 @@ def _FiniteFieldElement_sqrt(self, extend=False, all=False):
         if h != g:
             k = k * pow(logs[K._index(h)], -1, q - 1) % (q - 1)
         r = h ** (k // 2)
-    else:
-        # Tonelli-Shanks in the cyclic group of order q - 1
-        Q, S = q - 1, 0
-        while Q % 2 == 0:
-            Q //= 2
-            S += 1
-        z = K.multiplicative_generator()
-        M, c, t, r = S, z ** Q, self ** Q, self ** ((Q + 1) // 2)
-        while not t.is_one():
-            i, t2 = 0, t
-            while not t2.is_one():
-                t2 = t2 * t2
-                i += 1
-            b = c ** (2 ** (M - i - 1))
-            M, c, t, r = i, b * b, t * b * b, r * b
+    elif not large:
+        r = _tonelli_shanks(self)
     return [r, -r] if all and K._p != 2 else ([r] if all else r)
+
+
+def _tonelli_shanks(x):
+    """A square root of x != 0 in GF(q), q odd, or None (H. Cohen, A Course in Computational Algebraic Number Theory,
+    algorithm 1.5.1).
+
+    With q - 1 = 2^S Q, Q odd, and c of order 2^S, it is x^((Q + 1)/2) c^k with 0 <= k < 2^(S - 1).  So c, which is
+    z^Q for a z that is no square, decides which of the two roots this is."""
+    K = x._parent
+    Q, S = K._q - 1, 0
+    while Q % 2 == 0:
+        Q //= 2
+        S += 1
+    b = x ** (Q // 2)
+    r = x * b
+    t = r * b
+    c = None
+    while not t.is_one():
+        # (the order of t is 2^i)
+        i, u = 1, t * t
+        while not u.is_one():
+            i, u = i + 1, u * u
+        if i == S:
+            # (only in the first round: x^((q - 1)/2) = -1)
+            return None
+        if c is None:
+            c, M = _nonsquare(K) ** Q, S
+        for _ in range(M - i - 1):
+            c = c * c
+        r, c, M = r * c, c * c, i
+        t = t * c
+    return r
+
+
+def _nonsquare(K):
+    """The element whose powers _tonelli_shanks works with: the field's multiplicative generator, but for p > 2^20 the
+    first of a, a + 1, a + 2, ... that is no square, a the field's generator (the same if a generates the
+    multiplicative group).  It needs no factors of q - 1.
+
+    EXAMPLES::
+
+        sage: from _sage_ff_roots import _nonsquare  # sagebrush only
+        sage: p = 2^61 - 1; R.<t> = GF(p)[]; _nonsquare(GF(p^2, 'a', modulus=t^2 + 1))  # sagebrush only
+        a + 4
+    """
+    if K._p < 2 ** 20:
+        return K.multiplicative_generator()
+    if K._root_unit is None:
+        z = K.gen()
+        while z.is_square():
+            z = z + 1
+        K._root_unit = z
+    return K._root_unit
 
 # (FiniteFieldElement.log, moved from _sage_ff: its docstring is there)
 def _FiniteFieldElement_log(self, base, order=None, check=False):
@@ -679,7 +721,7 @@ def _Polynomial_ff_factor(self, **kwds):
 
 # (Polynomial_ff.roots, moved from _sage_ff: its docstring is there)
 def _algebraic_roots(f, R):
-    """[(root, multiplicity)] in R of a polynomial f over AA or QQbar: a linear one, or one with rational coefficients."""
+    """[(root, multiplicity)] in R of a polynomial f over AA or QQbar: a linear one, or one of any degree."""
     sa = _sa()
     c = f._c
     if len(c) == 2:
@@ -688,7 +730,8 @@ def _algebraic_roots(f, R):
         return [] if R is _sage_qqbar.AA and not r._is_real() else [(R(r), 1)]
     if all(a._is_rational() for a in c):
         return sa.PolynomialRing(sa.QQ, f._ring._name, _internal=True)([sa.QQ(a) for a in c]).roots(R)
-    raise NotImplementedError("roots of a polynomial over %r with irrational coefficients" % f._ring._base)
+    import _sage_eigen
+    return [(R(r), e) for r, e in _sage_eigen.closed_roots(c) if R is not _sage_eigen._aa() or r._is_real()]
 
 
 def _Polynomial_ff_roots(self, ring=None, multiplicities=True, algorithm=None):

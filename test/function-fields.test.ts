@@ -44,7 +44,8 @@ test("rational functions of any size: no limits of their own on degree, coeffici
 test("a power too large to hold is an explained error, and the session goes on", () => {
   const r = run("F<x> := FunctionField(Rationals());\ny := x^(10^9);\ny := (x + 1)^(10^9);\nx;\n");
   assert.equal(r.signal, null);
-  assert.equal((r.stdout.match(/This computation is larger than Sagebrush allows/g) ?? []).length, 2);
+  // (the memory left decides: 10^9 coefficients need 33 GB for x^(10^9), 97 GB for (x + 1)^(10^9))
+  assert.equal((r.stdout.match(/Not enough memory for this computation\.\s+A power of degree 1000000000 of a polynomial needs about/g) ?? []).length, 2);
   assert.match(r.stdout, /\nx\n$/);
   assert.doesNotMatch(r.stdout + r.stderr, /Traceback|RangeError/);
 });

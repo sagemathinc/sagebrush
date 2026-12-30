@@ -11,11 +11,13 @@
 
 import { type Phrase, written } from "./spoken";
 
+import { icon } from "../workspace/icons";
+
 export const DICTATION_COPY = {
   start: "Dictate",
   stop: "Stop dictating and add the words to the message",
   title: "Dictate: speak, then click again to add your words to the message",
-  ask: "Dictation sends your voice to your browser's speech service (Google's, in Chrome) to turn it into text.",
+  ask: "Dictation sends your voice to your browser's speech service (Google's, in Chrome).",
   turnOn: "Turn on",
   notNow: "Not now",
   listening: "Listening (your browser's speech service)…",
@@ -54,22 +56,40 @@ export interface DictationHost {
 
 // (the person turned dictation on in this browser: "1"; absent, it asks first)
 const ON_KEY = "sb-dictation-on-v1";
-const isOn = () => { try { return localStorage.getItem(ON_KEY) === "1"; } catch { return false; } };
-const setOn = (on: boolean) => { try { on ? localStorage.setItem(ON_KEY, "1") : localStorage.removeItem(ON_KEY); } catch {} };
+export const dictationOn = () => { try { return localStorage.getItem(ON_KEY) === "1"; } catch { return false; } };
+export const setDictation = (on: boolean) => { try { on ? localStorage.setItem(ON_KEY, "1") : localStorage.removeItem(ON_KEY); } catch {} };
+/** A choice made in another window, including clearing this site's storage. */
+export function onDictationChange(changed: (on: boolean) => void) {
+  const other = (e: StorageEvent) => {
+    if ((e.key === ON_KEY || e.key === null) && e.storageArea === localStorage) changed(e.newValue === "1");
+  };
+  window.addEventListener("storage", other);
+  return () => window.removeEventListener("storage", other);
+}
 const join = (a: string, b: string) => (!a ? b : !b ? a : a + " " + b);
 
 export function mountDictation(h: DictationHost) {
   const Ctor = ((globalThis as any).SpeechRecognition ?? (globalThis as any).webkitSpeechRecognition) as (new () => Recognition) | undefined;
   if (!Ctor) return { finish() {}, available: false };
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}) => Object.assign(document.createElement(tag), props);
-  const btn = el("button", { id: "mic", type: "button", title: DICTATION_COPY.title, textContent: "🎤" });
+  const btn = el("button", { id: "mic", type: "button", title: DICTATION_COPY.title });
+  btn.append(icon("mic"));
   btn.setAttribute("aria-label", DICTATION_COPY.start);
   btn.setAttribute("aria-pressed", "false");
   // (asked next to the mic, before anything is heard: where the voice goes, Turn on or Not now)
   const ask = el("span", { id: "mic-ask", className: "mic-ask", hidden: true });
-  const on = el("button", { type: "button", textContent: DICTATION_COPY.turnOn });
+  const on = el("button", { type: "button", className: "primary", textContent: DICTATION_COPY.turnOn });
   const not = el("button", { type: "button", textContent: DICTATION_COPY.notNow });
   ask.append(el("span", { textContent: DICTATION_COPY.ask }), " ", on, " ", not);
+  /** Asked, or put away: with Escape too (which then stops no turn), or by going on to something else. */
+  const asked = (shown: boolean, back = !shown) => {
+    ask.hidden = !shown;
+    if (shown) ask.setAttribute("role", "dialog"); else ask.removeAttribute("role");
+    if (back) btn.focus();
+  };
+  ask.setAttribute("aria-label", DICTATION_COPY.start);
+  document.addEventListener("keydown", (e) => { if (ask.hidden || e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); asked(false); }, true);
+  document.addEventListener("pointerdown", (e) => { if (!ask.hidden && !ask.contains(e.target as Node) && !btn.contains(e.target as Node)) asked(false, false); }, true);
   // (while listening: what is heard so far, and Discard and Turn off; mounted once, so the keyboard stays on them)
   const status = el("span", { id: "mic-status", className: "mic-status", hidden: true });
   status.setAttribute("role", "status");
@@ -77,7 +97,9 @@ export function mountDictation(h: DictationHost) {
   const heardEl = el("span", { className: "mic-heard" });
   const off = el("button", { type: "button", className: "link", textContent: DICTATION_COPY.turnOff });
   const discard = el("button", { type: "button", className: "link", textContent: DICTATION_COPY.discard });
-  status.append(label, " ", heardEl, " ", discard, " · ", off);
+  const wordsBox = el("span", { className: "mic-words" });
+  wordsBox.append(label, " ", heardEl);
+  status.append(wordsBox, discard, off);
   h.before.before(btn, ask, status);
 
   let rec: Recognition | null = null;
@@ -98,6 +120,8 @@ export function mountDictation(h: DictationHost) {
     status.hidden = !listening;
     heardEl.textContent = !listening ? "" : written(interim ? [...heard, { text: interim, after: gap ?? 0 }] : heard, lang, h.draft(conv), false) || (/^en\b/i.test(lang) ? DICTATION_COPY.marks : "");
     heardEl.classList.toggle("hint", listening && !heard.length && !interim);
+    // (the last words heard are in sight)
+    wordsBox.scrollTop = wordsBox.scrollHeight;
   }
   function start() {
     if (rec) return; // (one at a time)
@@ -173,14 +197,16 @@ export function mountDictation(h: DictationHost) {
   }
   btn.onclick = () => {
     if (rec) return finish();
-    if (isOn()) return start();
-    ask.hidden = !ask.hidden; // (asked; a second click on the mic puts the question away)
+    if (dictationOn()) return start();
+    asked(!!ask.hidden); // (a second click on the mic puts the question away)
     if (!ask.hidden) setTimeout(() => on.focus(), 0); // (after the click's own handling, which may move focus)
   };
-  on.onclick = () => { setOn(true); ask.hidden = true; btn.focus(); start(); };
-  not.onclick = () => { ask.hidden = true; btn.focus(); };
-  off.onclick = () => { finish(); setOn(false); btn.focus(); };
+  on.onclick = () => { setDictation(true); asked(false); start(); };
+  not.onclick = () => asked(false);
+  off.onclick = () => { finish(); setDictation(false); btn.focus(); };
   discard.onclick = () => { drop(); btn.focus(); };
+  // (two windows can both be visible. Turn off ends this recording even if Voice is turned on again at once)
+  onDictationChange((on) => { if (!on) finish(); });
   // (never in the background: a hidden tab stops listening)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") finish(); });
   return { finish, available: true };

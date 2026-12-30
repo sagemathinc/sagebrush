@@ -3,9 +3,10 @@
 //! PSAGE took the new subspace to be the kernel of one degeneracy map per
 //! prime p | N, which is too large when forms of level N/p occur twice
 //! (degeneracy.rs). Here the newspace is described through the Hecke
-//! algebra away from N, using two standard facts (Donnelly-Voight 2016,
-//! section 2, properties (1)-(3), with Shemanske-Walling for multiplicity
-//! one):
+//! algebra away from N, using two standard facts (Shemanske-Walling,
+//! "Twists of Hilbert modular forms", section 3: Proposition 3.2 with
+//! Theorems 3.5 and 3.6; for S_2(N) also Donnelly-Voight 2016, section 2,
+//! properties (1)-(3)):
 //!
 //!   S_2(N) = sum over M | N of d(N/M) copies of S_2^new(M)
 //!

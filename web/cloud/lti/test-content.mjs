@@ -991,10 +991,13 @@ if (part("1")) {
   const th = await slowCase(990, "h");
   ok(th.c.outcome === "done" && th.c.sends_in_protected === 1 && th.c.decision_to_end_ms <= 125_200 && th.wr.every((r) => r.ok) && th.afterW >= 2, `D4 r2, the handoff: a queued call reaching the front at decision + 9.9 s waits for the protected part (${JSON.stringify({ decision_to_end: th.c.decision_to_end_ms, sends: th.c.sends_in_protected, after: th.afterW })})`);
   // the correctness review's D4-2 trace (D4 r3 §4, the weaker guarantee): six retained assignment tickets (120 s each) wait out a hold
-  // of ≈ 5 s, then run one at a time, each ≈ 28 s (below the 30 s deadline): the fifth ticket expires DURING its call
+  // of ≈ 5 s, then run one at a time, each ≈ 25.5 s (below the 30 s deadline): the fifth ticket expires DURING its call
   // (which commits: definitive), the sixth AT THE FRONT (409 ticket_expired); the sixth's operation restarts with a new
   // ticket, and every operation's effect lands exactly once
-  await seam({ scale: 50, bucket: "reset" });
+  // (×5, not ×50: the fifth begins ≈ 13 s before its ticket's end and ends ≈ 12 s after it, and has 4.5 s left to its
+  // deadline, so a machine's pause of 2 s, or 0.9 s in a call, doesn't count; and the clock runs on all through the
+  // call, as its deadline's timer does, so a deadline cut to the ticket's rest is noticed)
+  await seam({ scale: 5, bucket: "reset" });
   const lease0 = (await q("SELECT until FROM sweep_lease")).until;
   const bump = [{ sql: "UPDATE sweep_lease SET until = until + 1 WHERE one = 1" }];
   const six = [];
@@ -1003,16 +1006,15 @@ if (part("1")) {
   const doneAt = [];
   const runs = six.map((t, i) => cgate("write", t.id, bump).then((o) => ((doneAt[i] = Date.now()), o)));
   await sleep(20);
-  await seam({ skew: 5000, seam: { op: "delay", ms: 560, count: 6, writes_only: true } });
-  // (the gate's clock at the release: ×50 from here, so each completion's gate time follows from its real time)
+  await seam({ skew: 5000, seam: { op: "delay", ms: 5100, count: 6, writes_only: true } });
+  // (the gate's clock at the release: ×5 from here, so each completion's gate time follows from its real time)
   const rel = await gstate();
   const relReal = Date.now(), relGate = rel.probe_meta.now;
   await seam({ hold: false });
   const outs = await Promise.all(runs);
-  const tk = (await gstate()).tickets;
   await seam({ skew: 0, scale: 1, clear_seam: true });
-  const gateDone = (i) => relGate + (doneAt[i] - relReal) * 50;
-  const expiresOf = (i) => tk.find((x) => x.id === six[i].id)?.expires ?? 0;
+  const gateDone = (i) => relGate + (doneAt[i] - relReal) * 5;
+  const expiresOf = (i) => six[i].expires;
   const atFront = outs.filter((o) => !o.ok && o.code === "ticket_expired").length;
   const during = outs.filter((o, i) => o.ok && gateDone(i) > expiresOf(i)).length;
   ok(atFront >= 1 && during >= 1 && outs.every((o) => o.ok || o.code === "ticket_expired"), `D4-2: after a hold, retained tickets' slow queued writes: at least one ticket expires DURING its call (the call commits: definitive) and at least one AT THE FRONT (409 ticket_expired) (${atFront} at the front, ${during} during a call; ${outs.map((o) => o.ok || o.code)})`);

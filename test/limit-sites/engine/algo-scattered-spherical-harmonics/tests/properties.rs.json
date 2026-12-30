@@ -1,0 +1,127 @@
+{
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: argument_errors :: assert_eq!(ComplexCoeffs::zeros(usize::MAX, std()), Err(Error::Degree { max: MAX_DEGREE, got: usize::MAX })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: argument_errors :: assert_eq!(RealCoeffs::zeros(MAX_DEGREE + 1, std()), Err(Error::Degree { max: MAX_DEGREE, got: MAX_DEGREE + 1 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: argument_errors :: assert_eq!(wigner_d(usize::MAX, 0, 0, 1.0, NC), Err(Error::Degree { max: MAX_SINGLE_DEGREE, got: usize::MAX })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: argument_errors :: for w in [GaussianWidth::Sigma(1e149), GaussianWidth::Sigma(1e200), GaussianWidth::Sigma(f64::MAX), GaussianWidth::Fwhm(f64::MAX)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: fits :: assert_eq!(e(&y, None, MAX_DEGREE + 1, Penalty::None), Error::Degree { max: MAX_DEGREE, got: MAX_DEGREE + 1 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: grid_errors :: assert_eq!(Grid::for_degree(GridKind::Equiangular, usize::MAX, NC).unwrap_err(), Error::Degree { max: MAX_DEGREE, got: usize::MAX }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: grid_errors :: assert_eq!(Grid::new(GridKind::Equiangular, MAX_LATITUDES, MAX_LONGITUDES, 0.0, NC).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: grid_errors :: assert_eq!(Grid::new(GridKind::Equiangular, usize::MAX, 2, 0.0, NC).unwrap_err(), Error::GridShape); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: grid_errors :: assert_eq!(Grid::new(kind, least, 9, 0.0, NC).unwrap().max_degree(), 4); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: grid_errors :: assert_eq!(analyze(&g, &vec![0.0; (least - 1) * 9], 4, std(), NC), Err(Error::GridTooSmall { max: 3, got: 4 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: grid_errors :: assert_eq!(analyze(&g, &vec![0.0; least * 8], 4, std(), NC), Err(Error::GridTooSmall { max: 3, got: 4 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: assert_eq!(legendre_at(&[u32::MAX], &[0], &[1.0], 0, NC), Err(Error::Degree { max: MAX_SINGLE_DEGREE, got: u32::MAX as usize })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: assert_eq!(table.len(), 3 * (lmax + 1) * (mmax + 1) * n); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: for (lmax, mmax) in [(0usize, 0usize), (0, 2), (1, 1), (7, 9), (40, 40), (700, 4)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: for a in (0..=lmax).rev().filter(|a| lmax < 100 || a % 97 == 0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: for a in b..=lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: for b in 0..=mmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: for b in 0..=mmax.min(lmax) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: let few = legendre_table(lmax, mmax, &theta, diff, NC).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: let one = legendre(lmax, b, t, plain, NC).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: let table = legendre_table(lmax, mmax, &theta, 2, NC).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: let x = [0, 1, 2].map(|d| table[((d * (lmax + 1) + a) * (mmax + 1) + b) * n + i]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: many_arguments :: want.push([0, 1, 2].map(|d| table[((d * (lmax + 1) + a) * (mmax + 1) + b) * n + i])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: names :: assert!(Error::GridTooSmall { max: 3, got: 4 }.to_string().contains('3')); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-scattered-spherical-harmonics/tests/properties.rs :: round_trips_and_orthonormality :: assert!(g.max_degree() >= l); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

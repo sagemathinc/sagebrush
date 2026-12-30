@@ -57,6 +57,19 @@ class Tableau:
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
 
+    # (lexicographic order: a tableau is the list of its rows, a row the list of its entries)
+    def __lt__(self, other):
+        return self._rows < other._rows if isinstance(other, Tableau) else NotImplemented
+
+    def __le__(self, other):
+        return self._rows <= other._rows if isinstance(other, Tableau) else NotImplemented
+
+    def __gt__(self, other):
+        return self._rows > other._rows if isinstance(other, Tableau) else NotImplemented
+
+    def __ge__(self, other):
+        return self._rows >= other._rows if isinstance(other, Tableau) else NotImplemented
+
     def __hash__(self):
         return hash(tuple(tuple(r) for r in self._rows))
 

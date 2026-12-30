@@ -9,9 +9,11 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here. Its last characters are typed back
 //   once it's saved, and all of it whenever the person checks it, from the list: there, what there is if this browser is lost.
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
+import { failedTests } from "./e2e/floor-words";
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
-import { canSayYes, type Shown } from "./my-files-other";
+import { ROOM, type Setting } from "./my-files-room";
+import { canSayYes, takes, type Shown } from "./my-files-other";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
@@ -54,7 +56,7 @@ dialog.mfk .mfk-bad { color: var(--err, #a33); }
 dialog.mfk .mfk-small { font-size: 13px; opacity: .8; }
 dialog.mfk .mfk-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 14px 0 0; }
 dialog.mfk button { font: inherit; padding: 6px 13px; border-radius: 8px; border: 1px solid var(--line, #d4d4cb); background: transparent; color: inherit; cursor: pointer; }
-dialog.mfk button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
+dialog.mfk button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: light-dark(#fff, #10140f); }
 dialog.mfk button:disabled { opacity: .5; cursor: default; }
 dialog.mfk input[type=text], dialog.mfk input[type=password] { box-sizing: border-box; width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #d4d4cb); background: transparent; color: inherit; }
 dialog.mfk input.mfk-six { font: 600 26px/1.2 ui-monospace, monospace; letter-spacing: .12em; text-align: center; }
@@ -68,7 +70,7 @@ dialog.mfk .mfk-row button { grid-row: 1 / span 2; grid-column: 2; }
 dialog.mfk .mfk-safe { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line, #d4d4cb); font-size: 13px; }
 dialog.mfk .mfk-safe i { box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .45; }
 dialog.mfk .mfk-safe i.ok { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); opacity: 1; }
-dialog.mfk .mfk-safe i.look { background: #c08a00; border-color: #c08a00; opacity: 1; }
+dialog.mfk .mfk-safe i.look { background: #c08a00; border-color: light-dark(#c08a00, #af7f15); opacity: 1; }
 dialog.mfk .mfk-safe i.none { visibility: hidden; }
 dialog.mfk .mfk-safe i.none + span { opacity: .75; }
 dialog.mfk .mfk-safe button { padding: 3px 10px; }
@@ -158,10 +160,30 @@ function wrong(e: unknown): string {
     case "recovery_failed": return "That code doesn't open your files.";
     case "older_epoch_unseen": case "no_row_for_epoch": return "Removing a browser wasn't finished, so this can't go on yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed here, and your code stays good.";
     case "unconfirmed": return "It isn't known yet whether that worked. Reload this page to see.";
-    case "no_crypto": return "This browser can't keep keys safely. Update it, or use another.";
+    case "no_crypto": return `This browser can't keep keys safely${failedTests(e)}. Update it, or use another.`;
     case "forked": case "chain_fork": case "chain_reset": case "chain_unanchored": case "unsupported_op": return "This browser can't check your keys. Reload the page, and try again.";
     default: return navigator.onLine === false ? "This browser is offline. Try again once it isn't." : "That didn't work. Check your connection and try again.";
   }
+}
+
+/** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
+
+/** (what a browser or a password app offers to keep is a password: the sign-in page is on this site too) */
+const NOTE = "It isn't your password. Keep it as a note, not as this site's password.";
+const CLEARED = "Your files open only in this browser, and an iPhone or iPad can clear a site's data when you haven't been there for a while. Without the code, nobody could open them any more.";
+/** Whether this browser's storage may go by itself while the person is away: every browser on an iPhone or iPad, unless the
+ *  site is on the home screen. (An iPad says it's a Mac, one with a touch screen.) */
+export const clearsItself = (n = navigator as Navigator & { standalone?: boolean }): boolean =>
+  !n.standalone && (/iPhone|iPad|iPod/.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1));
+/** Whether `what` wasn't asked yet in this visit; from now on it was. (`here`: on this page, whatever the tab can keep) */
+const here = new Set<string>();
+const askedOf = (what: string): boolean => { if (here.has(what)) return true; try { return !!sessionStorage.getItem(ASKED + what); } catch { return false; } };
+function once(what: string): boolean {
+  if (here.has(what)) return false;
+  here.add(what);
+  try { if (sessionStorage.getItem(ASKED + what)) return false; sessionStorage.setItem(ASKED + what, "1"); } catch {}
+  return true;
 }
 
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
@@ -176,22 +198,31 @@ export class KeysUI {
   private readonly subs = new Set<() => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private asking = false;
+  private stopped = false;
   /** the browsers that wait, answered or put off here */
   private readonly answered = new Set<string>();
   private code: { has: string[]; left: string[] } | null = null;
   private offered = false;
   /** the sheet with the code is shown */
   private sheet = false;
+  /** (unsafe) as it was last told */
+  private wasUnsafe: "save" | "check" | null = null;
+  private checking = false;
+  /** (this browser's tabs: `code`, the code was saved, or another one put in use) */
+  private readonly tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-myfiles-code") : null;
   private seen: Device | null = null;
 
-  constructor(private readonly mf: MyFiles, private readonly keys: DriveKeys, private readonly email = "") {
+  /** `busy`: the page has something of its own open, and isn't asked about a new browser over it. */
+  constructor(private readonly mf: KeysHost, private readonly keys: DriveKeys, private readonly email = "", private readonly busy: () => boolean = () => false) {
     keys.onChange(() => { void this.known(); this.changed(); });
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
-    document.addEventListener("visibilitychange", () => { void this.look(); if (mf.view.need === "others") this.offer(mf.view); });
+    document.addEventListener("visibilitychange", this.looked);
+    if (this.tabs) this.tabs.onmessage = () => void this.reread();
   }
+  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); void this.askSafe(); };
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
-  private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
+  private changed() { this.wasUnsafe = this.unsafe(); for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
   private shown(b: Box): Box { this.last = b.n; return (this.box = b); }
 
@@ -216,8 +247,53 @@ export class KeysUI {
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
+    if (this.unsafe() === "save") return say("unsafe", `Not safe yet: save your recovery code. ${CLEARED}`, act("Get a new code", () => void this.newCode()));
+    if (this.unsafe()) return say("unsafe", `Not safe yet: this browser doesn't know whether you saved your recovery code. ${CLEARED}`, act("Check it", () => void this.safe("chosen")));
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
     return null;
+  }
+  /** Whether the person's files open in this browser alone, one that may be cleared by itself, and nothing here says that
+   *  anybody has the code ("save": nobody has; "check": it isn't known, as another browser, gone since, let this one in): it
+   *  isn't put off for later there. */
+  unsafe(): "save" | "check" | null {
+    const d = this.keys.current;
+    return !d || this.sheet || d.recoverySaved || !d.alone || !clearsItself() ? null : d.recoveryUnconfirmed ? "save" : "check";
+  }
+  /** What this browser keeps of its code read again: another tab may have saved it, or put a new one in use. */
+  private async reread() {
+    const was = this.keys.current;
+    if (!was || this.stopped) return;
+    await this.keys.need().catch((e) => console.warn("my files: keys", e));
+    const d = this.keys.current;
+    if (d && d !== was) { this.seen = d; this.code = await d.recoveryCode().status().catch(() => this.code); }
+    if (!this.stopped) this.changed();
+  }
+  /** The person has `d`'s code, or keeps the old one: this browser's other tabs told. */
+  private async codeSaved(d: Device) {
+    await this.keys.codeSaved(d);
+    if (!this.stopped) this.tabs?.postMessage({ t: "code" });
+  }
+  /** …asked about once a visit: Files, where it is said all the while, isn't in sight on a phone. (Counted once it's shown:
+   *  not while another tab asks something.) */
+  private async askSafe() {
+    const may = () => !this.stopped && !this.box && !this.busy() && document.visibilityState === "visible" && !!this.unsafe() && !askedOf("safe");
+    if (this.checking || !may()) return;
+    this.checking = true;
+    try { await this.reread(); } finally { this.checking = false; }
+    if (may()) await this.safe("auto");
+  }
+  private safe(how: How): Promise<void> {
+    return this.flow("Not safe yet", async (b) => {
+      once("safe");
+      const d = this.keys.current;
+      if (!d) return;
+      // (a new code begun, and left before it was in use: to finish, or to give up)
+      if (this.code) return this.replaceCode(b, d);
+      const check = this.unsafe() === "check", have = "I have my code", get = "Get a new code";
+      const did = await b.ask([p(CLEARED), p(check ? "This browser doesn't know whether you saved your recovery code. Check the one you have, or get a new one: the old one stops working then."
+        : "Get a new recovery code and save it. The one you were shown before stops working then.")], [{ label: "Close" }, ...(check ? [{ label: have }] : []), { label: get, primary: true }]);
+      if (did === have) await this.checkCode(b, d); else if (did === get) await this.replaceCode(b, d, true);
+    }, how);
   }
   /** Which code opens what, while one is being replaced. */
   private opens(s: { has: string[]; left: string[] }) {
@@ -233,7 +309,8 @@ export class KeysUI {
       this.changed();
       // (an approval that was under way as a page closed)
       await d.resumeEnrollments();
-      await this.held(d);
+      if (!this.stopped && !this.busy()) await this.held(d);
+      void this.askSafe();
     } catch (e) { console.warn("my files: keys", e); }
   }
 
@@ -253,14 +330,14 @@ export class KeysUI {
   }
   private async run(title: string, f: (b: Box) => Promise<void>, how: How): Promise<void> {
     const run = async (f: (b: Box) => Promise<void>) => {
-      if (this.box) return;
+      if (this.box || this.stopped) return;
       const b = this.shown(new Box(title));
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
           console.warn("my files: keys", e);
           await (this.box ?? b).ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
         }
-      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); }
+      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); setTimeout(() => void this.askSafe()); }
     };
     if (!navigator.locks || how === "here") return run(f);
     const free = await navigator.locks.request("sagebrush-myfiles-ask", { ifAvailable: true }, async (l) => { if (l) await run(f); return !!l; });
@@ -269,15 +346,13 @@ export class KeysUI {
 
   /** The first time My files can't open here, asked at once; after Not now, the notice keeps it. (Which other browsers
    *  stay, whenever it isn't said: it has no Not now) */
-  private offer(v: MyFilesView) {
+  private offer(v: KeysHost["view"]) {
     if (v.need === "others" && v.state === "locked" && document.visibilityState === "visible") return void this.choose("auto");
     if (this.offered || v.state !== "locked" || !v.need || document.visibilityState !== "visible") return;
     const f = { setup: () => this.setUp("auto"), approve: () => this.approve("auto") }[v.need as "setup"];
     if (!f) return;
     this.offered = true;
-    const KEY = ASKED + v.need;
-    try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch {}
-    void f();
+    if (once(v.need)) void f();
   }
 
   // ---- in a browser whose files the notebook page syncs
@@ -298,10 +373,15 @@ export class KeysUI {
             p(o.half === "stuck" ? `A folder's move isn't finished in this browser, and doesn't get on. Reload ${o.on ? "the notebook page" : "this page"}, then try again.`
               : !o.coming ? "The notebook page is still moving your files here. Open it until that's done, then try again." : `${files(o.coming, "isn't", "aren't")} in this browser yet. Open the notebook page until ${o.coming === 1 ? "it is" : "they are"}, then try again.`),
           ] : [
-            p("Your files here stay in this browser, and only here until you move them to Cloud."),
+            p(takes(o) ? "Your files here go into My files, encrypted. Every browser where you use it has them." : "Your files here stay in this browser, and only here until you move them to Cloud."),
+            ...(takes(o) && o.older ? [p(`${files(o.older, "has", "have")} a newer version that isn't in this browser. The older ${o.older === 1 ? "one stays" : "ones stay"} in this browser until you move ${o.older === 1 ? "it" : "them"} to Cloud.`)] : []),
+            ...(takes(o) && o.others ? [p(`${files(o.others, "was", "were")} made here while another account was signed in, or may have been. ${o.others === 1 ? "It stays" : "They stay"} in this browser until you move ${o.others === 1 ? "it" : "them"} to Cloud.`)] : []),
+            ...(takes(o) && o.early ? [p(`${files(o.early, "is", "are")} from before this browser kept who was signed in. ${o.early === 1 ? "It goes" : "They go"} too.`),
+              h("details", { className: "mfk-which" }, h("summary", { textContent: "Which" }), h("div", { className: "mfk-list" }, ...o.earlyNames.map((n) => h("div", { textContent: n.slice(1) })), ...(o.early > o.earlyNames.length ? [h("div", { textContent: `and ${o.early - o.earlyNames.length} more` })] : [])))] : []),
             ...(o.on ? [p(`The notebook page stops syncing them in this browser${o.otherAccount ? " (to another account)" : ""}.`)] : []),
             p("Nothing on the server is deleted."),
-            ...(o.away ? [p(`${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
+            ...(o.away ? [p(takes(o) ? `${files(o.away, "is", "are")} only listed here. ${o.away === 1 ? "It comes once a browser that has it" : "They come once a browser that has them"} uses My files too.`
+              : `${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
           ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
         };
         draw(await this.mf.lookOther());
@@ -340,8 +420,10 @@ export class KeysUI {
       this.sheet = true;
       this.keys.use(made.keys);
       const opened = this.mf.unlock();
-      // (Later: said at the top of Files until there is a saved one)
-      if (await this.showCode(b, made.recoveryCode)) await this.saved(made.keys, made.confirm);
+      // (Later, or Close: said at the top of Files until there is a saved one)
+      const sure = clearsItself() && made.keys.alone;
+      if (sure) once("safe"); // (not asked again in this visit)
+      if (await this.showCode(b, made.recoveryCode, sure ? "Close" : "Later")) await this.saved(made.keys, made.confirm);
       b.say([p("Opening My files…")]);
       await opened;
     }, how);
@@ -349,7 +431,7 @@ export class KeysUI {
   /** The person has `d`'s code. */
   private async saved(d: Device, confirm: () => Promise<void>) {
     await confirm();
-    await this.keys.codeSaved(d);
+    await this.codeSaved(d);
   }
   /** The sheet with the code, for the person to print or save: whether they did. */
   private async showCode(b: Box, code: string, no = "Later"): Promise<boolean> {
@@ -369,7 +451,7 @@ export class KeysUI {
       for (;;) {
         b.name("Your recovery sheet");
         said.textContent = "";
-        if ((await b.ask([p("With this code you can open your files if you lose all your browsers. Print it, or save it somewhere else than here: it's shown only now, but you can make a new one later."), pre,
+        if ((await b.ask([p("With this code you can open your files if you lose all your browsers. Print it, or save it somewhere else than here: it's shown only now, but you can make a new one later."), p(NOTE), pre,
         p([sheet.account, sheet.site, sheet.date].filter(Boolean).join(" · "), "mfk-small"), h("p", {}, button("Print", () => printSheet(sheet)), " ", save, " ", copy, " ", said),
         p("If you lose the code too, nobody can open them, not even us.")], [{ label: no }, { label: "I saved it", primary: true }], { escape: false })) !== "I saved it") return false;
         if (await this.typedBack(b, code)) return true;
@@ -636,7 +718,7 @@ export class KeysUI {
   // ---- a new browser, answered from this one
   /** Whether a browser waits to be answered: looked at while the page is seen, and asked about in one tab. */
   private async look() {
-    if (this.asking || this.box || document.visibilityState !== "visible" || navigator.onLine === false) return;
+    if (this.asking || this.box || this.busy() || document.visibilityState !== "visible" || navigator.onLine === false) return;
     this.asking = true;
     try {
       // (a tab that opened offline, or doesn't sync, may not have looked for its keys yet)
@@ -645,8 +727,21 @@ export class KeysUI {
       // (in with the recovery code: which of the others stay is said first)
       if (!d || (await this.keys.undecided())) return;
       const s = this.newest(await this.waiting(d));
-      if (s) await this.answer(d, s);
-    } catch (e) { console.warn("my files: keys", e); } finally { this.asking = false; }
+      if (!s) return;
+      // (the server's chain is still this account's: a page that hasn't heard yet that another account is signed in now would
+      //  ask about that one's browser)
+      await d.chain(true);
+      if (!this.stopped && !this.box && !this.busy()) await this.answer(d, s);
+    } catch (e) {
+      console.warn("my files: keys", e);
+      // (reset here, and perhaps approved again since: the keys this browser has now are taken)
+      if (codeOf(e) === "no_device") await this.mf.recheck().catch((x) => console.warn("my files: keys", x));
+    } finally {
+      this.asking = false;
+      // (another browser added, or the only other one removed: read just now, with nothing else to tell)
+      if (this.unsafe() !== this.wasUnsafe) this.changed();
+      void this.askSafe();
+    }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
   private async waiting(d: Device): Promise<string[]> {
@@ -685,7 +780,7 @@ export class KeysUI {
           if (input.value.replace(/\D/g, "") === code) break;
           if (tries >= 2) throw Object.assign(new Error("the digits differ"), { code: "mismatch" });
         }
-        b.say([p("They match. Now choose They match in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
+        b.say([p("They match. Now click \"They match\" in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
         await a.approve();
         try {
           await a.complete({ ...opts, onCommit: () => { sent = true; b.say([p("Adding it…")]); } });
@@ -721,6 +816,19 @@ export class KeysUI {
       if (yes === "Add it") return add(b);
       await d.dropEnrollment(x);
     }, "auto");
+  }
+
+  // ---- how much of the files this device holds (my-files-room.ts)
+  space(): Promise<void> {
+    return this.flow("Files on this device", async (b) => {
+      const s = await this.mf.space?.();
+      if (!s) return;
+      const size = (n: number) => (n >= 2 ** 30 ? `${+(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`);
+      const all: [string, Setting][] = [[`Automatic (${size(s.auto)})`, null], ...[...new Set([...ROOM.choices, ...(typeof s.chosen === "number" ? [s.chosen] : [])])].sort((x, y) => x - y).map((n): [string, Setting] => [size(n), n]), ["Everything", "all"]];
+      const pick = h("select", { ariaLabel: "Space for files" }, ...all.map(([label, v], i) => h("option", { value: String(i), textContent: label, selected: v === s.chosen }))) as HTMLSelectElement;
+      const row = h("label", { className: "mfk-tick" }, "Space for files", pick);
+      if ((await b.ask([p("Files you haven't used for a while stay in Cloud, and come back when you open them."), row, p(`${size(s.taken)} here now.`, "mfk-small")], [{ label: "Cancel" }, { label: "Save", primary: true }])) === "Save") this.mf.setSpace?.(all[Number(pick.value)][1]);
+    });
   }
 
   // ---- the account's browsers, and its recovery code
@@ -764,7 +872,7 @@ export class KeysUI {
         [bad, again] = [wrong(e), typed];
         continue;
       }
-      if (is === "ok") return this.keys.codeSaved(d);
+      if (is === "ok") return this.codeSaved(d);
       bad = is === "old" ? "That's an older code. It opens nothing any more." : "That isn't your recovery code.";
     }
   }
@@ -814,8 +922,9 @@ export class KeysUI {
   private newCode(): Promise<void> {
     return this.flow("New recovery code", async (b) => { const d = this.keys.current; if (d) await this.replaceCode(b, d); });
   }
-  private async replaceCode(b: Box, d: Device) {
-    const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.keys.codeSaved(d); };
+  /** `asked`: the person has just said that they want a new one. */
+  private async replaceCode(b: Box, d: Device, asked = false) {
+    const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.codeSaved(d); };
     let left: string[] = [], half = await rc.status(), bad = "", stuck = false;
     // (the old code kept, where it can be: not where the new one may have been taken, its answer lost, and it is `half` then;
     //  nor where another tab put it in use)
@@ -849,7 +958,8 @@ export class KeysUI {
             continue;
           }
         }
-      } else {
+      } else if (asked) asked = false;
+      else {
         b.name("New recovery code");
         if ((await b.ask([p("It replaces the one you have, for everything it opens. The old one works until the new one does.")], [{ label: "Cancel" }, { label: "Get a new code", primary: true }])) === "Cancel") return;
       }
@@ -867,7 +977,7 @@ export class KeysUI {
       }
     }
     this.code = left.length ? await rc.status() : null;
-    await this.keys.codeSaved(d);
+    await this.codeSaved(d);
     b.name("New recovery code");
     await b.ask([p(this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : "Your new code works now. The old one opens nothing any more.")], [{ label: "Done", primary: true }]);
   }
@@ -897,15 +1007,15 @@ export class KeysUI {
   /** Whether something begun here may still make this browser one of the account's (a sign-out doesn't wait long for it). */
   begun(): Promise<boolean> { return Promise.race([this.keys.begun().catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), 2000))]); }
   /** Before a sign-out, `unsent` changes still only here: whether to, and this browser's copies of what is in Cloud deleted
-   *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). */
-  async signOut(unsent: number | null, leave?: () => Promise<boolean>): Promise<boolean> {
+   *  if so. `leave`: what the page has open let go of first, or not (then nothing is done). `more`: what else is told. */
+  async signOut(unsent: number | null, leave?: () => Promise<boolean>, more = ""): Promise<boolean> {
     let out = false;
     await this.flow("Sign out?", async (b) => {
       const forget = h("input", { type: "checkbox" }) as HTMLInputElement;
       const begun = await this.begun();
       const waits = unsent === null ? [p("It isn't known whether all your changes in My files have reached Cloud yet. Any that haven't stay in this browser and go up the next time you're signed in here.")]
         : unsent ? [p(`${unsent} change${unsent === 1 ? "" : "s"} in My files ${unsent === 1 ? "hasn't" : "haven't"} reached Cloud yet. ${unsent === 1 ? "It stays" : "They stay"} in this browser and ${unsent === 1 ? "goes" : "go"} up the next time you're signed in here.`)] : [];
-      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."),
+      if ((await b.ask([...waits, p("This browser's copies of files that are in Cloud are deleted. What is only here stays."), ...(more ? [p(more)] : []),
         ...(begun ? [p("Setting up My files, begun here, may still finish. Look at your list of browsers later.")] : []),
         ...(this.has ? [h("label", { className: "mfk-tick" }, forget, h("span", { textContent: "Forget this browser too, if others use it: it has to be approved again." }))] : []),
         p("A sign-in that only runs out deletes nothing.", "mfk-small")], [{ label: "Stay" }, { label: "Sign out", primary: true }])) === "Stay") return;
@@ -928,7 +1038,7 @@ export class KeysUI {
       else if (open.length && (await b.ask([p(`${open.length === 1 ? "This file stays" : "These files stay"} in this browser: ${open.length === 1 ? "it's" : "they're"} still open in a tab, where something may not be saved yet.`),
         ...names(open)], [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
       // (whoever signs in here next is asked afresh)
-      try { for (const n of ["setup", "approve"]) sessionStorage.removeItem(ASKED + n); } catch {}
+      try { for (const n of ["setup", "approve", "safe"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;
     }, "here");
     return out;
@@ -954,7 +1064,15 @@ export class KeysUI {
     return did === yes;
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.box?.end(); }
+  /** Nothing is asked any more, and what is being asked is over. */
+  stop() {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    document.removeEventListener("visibilitychange", this.looked);
+    this.tabs?.close();
+    this.box?.end();
+  }
 }
 
 type Sheet = { code: string; site: string; account: string; date: string };
@@ -964,7 +1082,8 @@ export const sheetPage = (s: Sheet) => `<!doctype html><html lang="en"><meta cha
 <style>body { font: 16px/1.5 system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; } h1 { font-size: 24px; } dt { font-size: 13px; opacity: .7; } dd { margin: 0 0 1em; overflow-wrap: anywhere; } .code { font: 600 19px/1.7 ui-monospace, monospace; border: 1px solid; border-radius: 8px; padding: .5em .8em; }</style>
 <h1>Sagebrush recovery sheet</h1>
 <dl><dt>Recovery code</dt><dd class="code">${esc(s.code)}</dd>${s.account ? `<dt>Account</dt><dd>${esc(s.account)}</dd>` : ""}<dt>Site</dt><dd>${esc(s.site)}</dd><dt>Made on</dt><dd>${esc(s.date)}</dd></dl>
-<p>Lost all your browsers? Sign in at ${esc(s.site)} and choose Use my recovery code.</p>
+<p>Lost all your browsers? Sign in at ${esc(s.site)} and click &ldquo;Use my recovery code&rdquo;.</p>
+<p>${NOTE}</p>
 <p>Keep this sheet safe. Whoever has it and can sign in as you can open your files.</p></html>`;
 function printSheet(s: Sheet) {
   document.querySelector("iframe.mfk-print")?.remove();

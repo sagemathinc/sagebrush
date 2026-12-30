@@ -29,7 +29,7 @@ async function savedMeanwhile() {
       }
       say({ id: m.id, done: true, ms: 1 });
     };
-    const w1 = { terminate() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
+    const w1 = { terminate() {}, interrupt() {}, postMessage(m) { if (m.code !== undefined || m.interact !== undefined) queue = queue.then(() => work(m)); } };
     const k = new WorkerKernel({ createWorker: () => w1 });
     k.start();
     let doc = { id: crypto.randomUUID(), name: "meanwhile", mode: "python", rev: 1, cells };
@@ -40,7 +40,7 @@ async function savedMeanwhile() {
       return { saved: "saved", rev: doc.rev };
     } };
     const root = document.body.appendChild(document.createElement("div"));
-    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$/.test(c) ? c : "1", "c", { mode })) } } : {}) });
+    const nb = createNotebook(root, { kernel: k, reactive, staleOnLoad: true, ...(reactive ? { analyzer: { analyze: async (c, mode) => analysisToWire(analyzeCell(/^\w+$|=/.test(c) ? c : "1", "c", { mode })) } } : {}) });
     await nb.attach(st);
     return { nb, st, saves, sent, k, tell: (d) => told(structuredClone({ ...d, rev: doc.rev + 1 })), type: (i, text) => { const { ta } = nb.cells()[i]; ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); }, last: () => saves.at(-1), end: () => { nb.destroy(); root.remove(); } };
   };
@@ -111,6 +111,34 @@ async function savedMeanwhile() {
       await sleep(700);
       o.end();
       return { mid, saves: o.saves.length, seed: /^[0-9a-f]{64}$/.test(o.last()?.seed), cell: o.last()?.cells[0] };
+    },
+    // Stop while the names an edited cell no longer defines are forgotten (a step of its own, before the first cell),
+    // heard from the kernel, or, from one that says nothing itself, in the step's end (done, or skipped); or no Stop, the
+    // step not run ("none": no connection, say). Then Run all, nothing edited
+    async stopForgetting() {
+      return Promise.all(["kernel", "done", "skipped", "none"].map(async (how) => {
+        const o = await open([{ id: "a", code: "w = 1" }, { id: "b", code: "print 100" }], { reactive: true });
+        await o.nb.runAll();
+        const { k } = o, on = k.on, execute = k.execute, asked = [];
+        let first = true;
+        k.on = (event, f) => (event === "interrupt" && how !== "kernel" ? undefined : on.call(k, event, f));
+        k.execute = (code, opts, sink) => {
+          asked.push(code || "forget " + opts.forget);
+          const end = !code && first ? { done: () => sink.done(1, { interrupted: true }), skipped: () => sink.skipped(), none: () => sink.stopped("\nNot run.\n") }[how] : null;
+          first = false;
+          return execute.call(k, code, opts, end ? { ...sink, done: end } : sink);
+        };
+        o.type(0, "v = 2");
+        const run = o.nb.runAll();
+        for (let i = 0; i < 200 && !asked.length; i++) await sleep(5);
+        if (how !== "none") k.interrupt();
+        await run;
+        const stopped = asked.splice(0), waits = o.nb.cells().map((c) => c.el.classList.contains("stale"));
+        await o.nb.runAll();
+        const r = { how, stopped, waits, next: asked, left: o.nb.cells().filter((c) => c.el.classList.contains("stale")).length };
+        o.end();
+        return r;
+      }));
     },
     // a widget in a cell that has ended, moved by another's run
     async widget() {
@@ -1238,3 +1266,68 @@ async function completeRun(make, action) {
   root.remove();
   return out;
 }
+
+// Take back b's output from the host while the file changes. Deliver an edit
+// inside the asynchronous seed calculation, the last wait before a reader runs.
+window.recoverFile = async (seed) => {
+  const below = (n) => (seed = seed * 48271 % 2147483647) % n;
+  const results = [];
+  for (const change of ["manual", "seed", "manual-seed", "opening", "both"]) {
+    const root = document.body.appendChild(document.createElement("div"));
+    const sent = [], a = { id: "a", code: change === "opening" ? "x = y + 1" : "x = 1" };
+    const b = { id: "b", code: "y = x + 1; print(y)" }, c = { id: "c", code: "print(y)", outputs: [{ output_type: "stream", name: "stdout", text: "old\n" }] };
+    const cells = [a, b, c];
+    if (below(2)) cells.reverse();
+    const doc = { id: crypto.randomUUID(), mode: "python", name: "file", autorun: "always", seed: "1".repeat(64), rev: 1, cells };
+    let tell, changed = false;
+    const edit = () => {
+      changed = true;
+      if (change.startsWith("manual")) c.metadata = { sagebrush: { manual: true } };
+      if (change === "seed") c.code = "print(99)";
+      if (change === "both") { a.code = "x = y + 1"; b.code = "y = x + 2; print(y)"; }
+      tell(structuredClone({ ...doc, rev: 2 }));
+    };
+    const worker = { terminate() {}, postMessage(m) {
+      if (m.code === undefined) return;
+      sent.push(m.code);
+      const say = (data) => worker.onmessage({ data: { id: m.id, ...data } });
+      say({ start: true });
+      if (m.code === "y = x + 1; print(y)") {
+        if (change === "both") edit();
+        say({ stream: "stdout", text: "2\n" });
+      }
+      say({ done: true, ms: 1 });
+    } };
+    const k = new WorkerKernel({ createWorker: () => worker });
+    k.start();
+    k.ran = new Set(["a"]);
+    const nb = createNotebook(root, { kernel: k, reactive: true, holdRemote: () => true,
+      analyzer: { rename: async () => null, analyze: async (code, mode) => analysisToWire(analyzeCell(code, "c", { mode })) } });
+    const digest = crypto.subtle.digest;
+    try {
+      await nb.attach({ id: doc.id, load: async () => structuredClone(doc), save: async () => "saved", subscribe: (f) => { tell = f; return () => {}; } });
+      crypto.subtle.digest = async function (alg, data) {
+        const pending = digest.call(this, alg, data);
+        if (!changed && change.endsWith("seed") && new TextDecoder().decode(data).endsWith(":c")) await Promise.resolve().then(edit);
+        return pending;
+      };
+      const taking = nb.runCells(["b"], { goesOn: { readers: change !== "opening" } });
+      if (change === "manual") edit();
+      await taking;
+      while (k.reactive.busy) await sleep(1);
+      const at = (id) => nb.cells().find((cell) => cell.id === id);
+      const result = { change, sent: sent.slice(), output: at("b").out.innerText, changed,
+        cycle: at("b").el.querySelector(".problem")?.innerText, stale: at("c").el.classList.contains("stale"), reader: at("c").out.innerText };
+      if (change === "seed") {
+        await nb.runCells(["c"]);
+        result.later = sent.at(-1);
+      }
+      results.push(result);
+    } finally {
+      crypto.subtle.digest = digest;
+      nb.destroy();
+      root.remove();
+    }
+  }
+  return results;
+};

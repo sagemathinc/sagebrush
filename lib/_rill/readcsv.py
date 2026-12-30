@@ -40,7 +40,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import Lang, RVector, sym
+from .values import Lang, RVector, plain, sym
 
 INT_MAX = 2147483647
 LOGICAL = {"T": True, "F": False, "TRUE": True, "FALSE": False}
@@ -281,7 +281,7 @@ def preflight(call, plan):
 def _flag(v, what):
     # (a length-1 integer or double flag is coerced as R's as.logical does: nonzero is TRUE; NA and NaN stay refused)
     if (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1
-            and v.data[0] is not None and v.data[0] == v.data[0] and not v.attrs):
+            and v.data[0] is not None and v.data[0] == v.data[0] and plain(v)):
         return bool(v.data[0])
     raise NotSupported("read.csv() with this %s" % what)
 

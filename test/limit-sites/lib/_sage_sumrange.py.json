@@ -69,6 +69,11 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a limit in the sense of analysis: it is no cap"
  },
+ "lib/_sage_sumrange.py :: _size_side :: \"\"\"What the assumptions show of the terms with the ratio q (same: each term to the one before, not in the limit #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "docstring text that refuses nothing"
+ },
  "lib/_sage_sumrange.py :: _value :: except NotImplementedError: # a number too long for the engine #0": {
   "class": "none",
   "owner": "Sage-mode symbolic sums",

@@ -12,16 +12,17 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import { absOf, FsError, realish, under } from "../files/place.ts";
+import { absOf, FsError, realish, settleFolder, under } from "../files/place.ts";
 import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { FolderWatch } from "./folder-watch.ts";
 import type { Creds } from "./s3.ts";
 import { CACHED } from "./cached.ts";
 import type { Restored } from "./restore.ts";
-import type { SaveCode, Saved } from "./save.ts";
+import type { Full, SaveCode, Saved } from "./save.ts";
+import type { Looked } from "./look.ts";
 import type { Order, Refusal } from "./saver.ts";
 import { settings } from "./settings.ts";
-import { skipRule, SKIP_MAX, type Left, type Rules, type Walked } from "./walk.ts";
+import { skipRule, SKIP_MAX, type Left, type Rules } from "./walk.ts";
 
 export const VOLUME_RE = /^[A-Za-z0-9_-]{1,64}$/, GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/, READ_GRANT_RE = /^hr_[A-Za-z0-9_-]{43}$/;
 export const RATE_DEFAULT = 1_000_000, RATE_MIN = 50_000, RATE_MAX = 1_000_000_000;
@@ -33,7 +34,7 @@ export type Times = typeof TIMES;
 /** What stops saving until something changes: the save's own reasons, the site's (the grant has ended), a full place */
 export type Stop = SaveCode | "ended" | "full";
 /** Those a later try may find gone by itself (a disk mounted again, room made). */
-const LATER: Stop[] = ["gone", "empty", "full", "many"];
+const LATER: Stop[] = ["gone", "empty", "full", "many", "room"];
 
 type Kept = {
   on: boolean; paused: boolean;
@@ -57,7 +58,10 @@ export type Status = {
   /** off; paused; saving; saved (nothing to do); changed (a save is on its way); offline (it'll be tried again); stopped */
   state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped";
   /** ("restore": this copy isn't back whole in the folder yet, so nothing is saved from there) */
-  why?: Stop | "error" | "restore"; folder?: string; site?: string; volume?: string;
+  why?: Stop | "error" | "restore";
+  /** ("many": the folders in it that have too many files, where these are why) */
+  full?: Full[];
+  folder?: string; site?: string; volume?: string;
   saved?: Kept["saved"]; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
   git?: boolean; skip?: string[]; rate?: number;
   /** a copy being put back into a folder here, or the last one that was, since the host started */
@@ -73,6 +77,8 @@ export type DriveOptions = {
   times?: Partial<Times>;
   /** the most a copy is put back at, bytes a second (default RESTORE_RATE) */
   restoreRate?: number;
+  /** tests only: before the host's own folder is flushed; it may throw, as the disk would */
+  disk?: (dir: string) => void;
   /** the saving process's command (default: this program's own) */
   saver?: { command: string; args: string[] };
 };
@@ -101,6 +107,8 @@ export class Drive {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private firstChange = 0; private lastChange = 0; private lastEnd = 0;
   private stop: Stop | "error" | null = null;
+  /** the folders for which the last save ended ("many") */
+  private full: Full[] = [];
   private offline = false; private failures = 0; private tryAt = 0;
   private progress: Status["progress"];
   /** the next save may take an empty folder as it is */
@@ -126,7 +134,8 @@ export class Drive {
   private get active() { return !!this.kept?.on && !this.kept.paused && !!this.kept.grant; }
   /** This copy isn't whole yet in the folder that's saved, or in one that has it or is in it. */
   private get held() { const k = this.kept, at = k?.back?.length ? realpathSafe(k.folder) : ""; return !!at && k!.back!.some((b) => { const r = realpathSafe(b); return under(r, at) || under(at, r); }); }
-  private write(k: Kept | null) { mkdirSync(this.state, { recursive: true, mode: 0o700 }); writeState(this.file, FORMAT, { drive: k }); this.kept = k; }
+  /** (written once it's on the disk for certain. Else it throws, and which of the two is there then isn't known) */
+  private write(k: Kept | null) { mkdirSync(this.state, { recursive: true, mode: 0o700 }); writeState(this.file, FORMAT, { drive: k }, (dir) => settleFolder(dir, this.o.disk)); this.kept = k; }
 
   // ---- what the person sees
   status(): Status {
@@ -136,7 +145,7 @@ export class Drive {
     const held = this.held;
     const state: Status["state"] = !k.on ? "off" : k.paused ? "paused" : this.child ? "saving" : held || this.stop ? "stopped" : this.offline ? "offline" : this.firstChange || !k.saved ? "changed" : "saved";
     return {
-      on: k.on, state, ...(state === "stopped" ? { why: held ? "restore" as const : this.stop! } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
+      on: k.on, state, ...(state === "stopped" ? { why: held ? "restore" as const : this.stop!, ...(!held && this.stop === "many" && this.full.length ? { full: this.full } : {}) } : {}), folder: k.folder, site: k.site, volume: k.volume, saved: k.saved,
       ...(state === "saving" && this.progress ? { progress: this.progress } : {}), git: k.git, skip: k.skip, rate: k.rate, ...restore,
     };
   }
@@ -193,16 +202,16 @@ export class Drive {
     return this.on(o);
   }
   /** How much there is to save, before anything is turned on. */
-  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Omit<Walked, "unknown" | "big" | "unknownIds"> & { folder: string }> {
+  async look(o: { folder: string; git: boolean; skip: string[] }): Promise<Looked & { folder: string }> {
     const folder = this.folderOf(o.folder);
     // (one at a time, and the last asked for is the one that's wanted)
     this.looker?.kill("SIGTERM");
     let mine: ChildProcess | null = null;
     try {
-      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look } }, { started: (c) => { mine = this.looker = c; } });
+      const r = await this.run({ look: { folder, rules: this.rules(o.git, o.skip), ms: this.t.look, ...(this.kept?.folder === folder && this.stop === "many" && this.full.length ? { stopped: this.full } : {}) } }, { started: (c) => { mine = this.looker = c; } });
       if (this.looker !== mine) throw new FsError("another folder was asked for since", "conflict");
       if ("failed" in r) throw new FsError("that folder can't be read");
-      return { ...(r.done as Omit<Walked, "unknown" | "big" | "unknownIds">), folder };
+      return { ...(r.done as Looked), folder };
     } finally { if (this.looker === mine) this.looker = null; }
   }
   /** Turn it on. The same volume goes on with its password; another starts afresh. */
@@ -269,7 +278,8 @@ export class Drive {
     // (this host's own copy, by whatever address its site is reached: until it's whole there, that folder isn't saved.
     //  Kept, so also after a restart)
     const k = this.kept, own = !!k && k.volume === o.volume;
-    if (own && !k.back?.includes(abs)) this.write({ ...k, back: [...(k.back ?? []), abs] });
+    // (written again also when it's known here: the end of the wait before may have got to the disk, and failed after that)
+    if (own) this.write({ ...k, back: [...new Set([...(k.back ?? []), abs])] });
     if (this.held) this.endSave();
     this.putting = { folder: abs, state: "running" };
     let mine: ChildProcess | null = null;
@@ -285,7 +295,8 @@ export class Drive {
       if (last) this.putter = null;
       // (nothing else ends the wait, however it ended: also one that never began, for what's missing is why it was asked for)
       const whole = "done" in r && !(r.done as Restored).missing;
-      if (own && whole && (last || !this.putter || this.putting?.folder !== abs)) this.isBack(abs);
+      // (it's back, but that can't be written down: it isn't said to be, and saving waits as before)
+      if (own && whole && (last || !this.putter || this.putting?.folder !== abs)) try { this.isBack(abs); } catch (e) { r = wrong(e); }
       if (!last) return;
       if ("done" in r) this.putting = { folder: abs, state: "done", done: r.done as Restored };
       else {
@@ -358,7 +369,6 @@ export class Drive {
     this.tell();
     let mine: ChildProcess | null = null;
     // (whatever goes wrong here is said, and tried again: nothing waits for this)
-    const wrong = (e: unknown): { failed: Refusal } => ({ failed: { code: "error", message: `the host's own folder: ${(e as { code?: string })?.code ?? "it failed"}` } });
     let r: { done: unknown } | { failed: Refusal };
     try { r = await this.run({ job: { host: this.o.host, folder: k.folder, password: k.password, rules: this.rules(k.git, k.skip), state: this.state, emptied }, volume: k.volume, rate: k.rate }, { started: (c) => { mine = this.child = c; }, progress: (p) => { if (this.child === mine) { this.progress = p; this.tell(); } } }); } catch (e) { r = wrong(e); }
     // (it was ended for another: what it says is of no use)
@@ -383,7 +393,7 @@ export class Drive {
     this.failures++;
     // (still to be saved)
     if (!this.firstChange) this.firstChange = this.lastChange = Date.now() - this.t.quiet;
-    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended"];
+    const stops: Stop[] = ["gone", "empty", "many", "other-host", "password", "broken", "ended", "room"];
     this.stop = null; this.offline = false;
     let wait = Math.min(this.t.retry * 2 ** Math.min(this.failures - 1, 10), this.t.retryMost);
     if (f.code === "QuotaExceeded") { this.stop = "full"; wait = this.t.full; }
@@ -391,7 +401,7 @@ export class Drive {
     else if (stops.includes(f.code as Stop)) { this.stop = f.code as Stop; wait = Math.max(wait, Math.min(600_000, this.t.retryMost)); }
     else if (f.status !== undefined) this.offline = true;
     else this.stop = "error";
-    this.tryAt = Date.now() + wait;
+    this.tryAt = Date.now() + wait; this.full = f.full ?? [];
     this.o.log(`[drive] not saved: ${f.message}${this.stop && this.stop !== "error" && !LATER.includes(this.stop) ? "" : `; again in ${Math.max(1, Math.round(wait / 60_000))} min`}`);
   }
 
@@ -452,4 +462,6 @@ export class Drive {
 async function noGrant(r: Response): Promise<boolean> {
   try { return ((await r.json()) as { error?: unknown } | null)?.error === "no such grant"; } catch { return false; }
 }
+/** The host's own folder couldn't be written, as what a process answers. */
+const wrong = (e: unknown): { failed: Refusal } => { const code = (e as { code?: string })?.code ?? "it failed"; return { failed: { code: ["ENOSPC", "EDQUOT"].includes(code) ? "room" : "error", message: `the host's own folder: ${code}` } }; };
 const realpathSafe = (p: string) => { try { return realpathSync(p); } catch { return p; } };

@@ -20,7 +20,7 @@ export function relayOrigin(v: unknown): string | null {
   return m && appOrigin(`${m[1] === "wss" ? "https" : "http"}${m[2]}`) ? v as string : null;
 }
 
-export const FRAME_CSS = `html, body { margin: 0; height: 100%; background: #0e1116; color: #e6edf3; font: 13px system-ui, sans-serif; }
+export const FRAME_CSS = `html, body { margin: 0; height: 100%; background: var(--bg, #0e1116); color: var(--ink, #e6edf3); font: 13px system-ui, sans-serif; }
 body { display: flex; flex-direction: column; overflow: hidden; }
 #head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #161b22; }
 #head b { flex: none; } #head .sp { flex: 1; }
@@ -30,6 +30,28 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: #2f81f7; transition: width .4s; }
 #net { padding: 0 12px 8px; background: #161b22; color: #8b949e; font-size: 12px; }
 #term { flex: 1; min-height: 0; padding: 4px; }
+/* (in the page's own terminal panel: that has the head, and says how it's going; here, only what needs reading) */
+body.dressed #head, body.dressed #net, body.dressed #status { display: none; }
+body.dressed.says #status { display: block; flex: none; max-height: 40%; overflow: auto; background: none; color: inherit; padding: 8px 10px 2px; font-size: 14px; line-height: 1.4; }
+body.dressed #term { padding: 6px 4px 6px 10px; }
+#keys { flex: none; display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 3px 6px; overflow-x: auto; border-top: 1px solid color-mix(in srgb, var(--ink, #e6edf3) 20%, transparent); }
+#keys button { flex: 0 0 auto; min-width: 34px; padding: 4px 6px; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; }
+#keys [hidden] { display: none; }
+button.main, a.main { font-weight: 600; color: #fff; background: #1f6feb; border: 0; border-radius: 8px; }
+#keys button.main { padding: 4px 12px; color: #fff; background: #1f6feb; border-radius: 8px; }
+/* (16px: under that an iPhone zooms the page in as the field is tapped) */
+#keys textarea, #signin textarea { flex: 1; min-width: 0; box-sizing: border-box; height: 34px; padding: 5px 8px; font: 16px/20px system-ui, sans-serif; color: inherit; background: none; border: 2px solid #1f6feb; border-radius: 8px; resize: none; }
+/* (over the terminal, which keeps its size behind it) */
+#signin { position: absolute; inset: 0; z-index: 2; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; font: 16px/1.4 system-ui, sans-serif; background: var(--bg, #0e1116); color: var(--ink, #e6edf3); }
+body:not(.dressed) #signin { top: 44px; }
+#signin p { margin: 0; }
+#signin [hidden] { display: none; }
+#signin .away { font-size: 14px; } #signin code { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; } #signin .away button { min-height: 0; }
+#signin > * { flex: none; }
+#signin a.main, #signin button.main { min-height: 48px; box-sizing: border-box; padding: 12px; text-align: center; text-decoration: none; font-size: 16px; }
+#signin a[aria-disabled="true"], #signin textarea:disabled { opacity: .45; }
+#signin textarea { flex: none; height: 48px; padding: 12px 10px; }
+#signin button:not(.main) { align-self: flex-start; min-height: 40px; padding: 0; font: inherit; font-size: 14px; color: inherit; background: none; border: 0; text-decoration: underline; }
 `;
 
 const attr = (s: string) => s.replace(/[&"<>]/g, "");

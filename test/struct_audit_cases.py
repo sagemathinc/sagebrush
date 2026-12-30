@@ -106,3 +106,41 @@ def nan_sign_repeated():
         if not half_pair_ok(x): bad += 1
     return bad
 show("7 arithmetic NaN sign over repeated packs", nan_sign_repeated)
+# 8. a buffer is read as it lies: one with gaps is refused, a class's own __buffer__ asked, and iter_unpack reads each item
+# when it is asked for
+import array, codecs, os, tempfile
+class Own(bytes):
+    def __buffer__(self, flags): return memoryview(b"B")
+def to_file(b):
+    with tempfile.TemporaryFile("w+b") as f:
+        try: n = os.write(f.fileno(), b)
+        except BufferError as e: n = str(e)
+        f.seek(0)
+        return n, f.read()
+def added(b):
+    a = array.array("B", b"x"); a.frombytes(b)
+    return a.tolist()
+for name, b in (("gaps", memoryview(b"abc")[::2]), ("backwards", memoryview(b"ab")[::-1]), ("own", Own(b"A")), ("bytearray", bytearray(b"q")), ("array", array.array("B", b"r")), ("a view's part", memoryview(b"abc")[1:2])):
+    for what, f in (("unpack", lambda b: struct.unpack("%dB" % len(b), b)), ("unpack_from", lambda b: struct.unpack_from("B", b)), ("Struct.unpack", lambda b: struct.Struct("%dB" % len(b)).unpack(b)),
+                    ("iter_unpack", lambda b: list(struct.iter_unpack("B", b))), ("Struct.iter_unpack", lambda b: list(struct.Struct("B").iter_unpack(b))),
+                    ("frombytes", added), ("array", lambda b: array.array("B", b).tolist()), ("codecs.decode", codecs.decode), ("codecs.decode latin1", lambda b: codecs.decode(b, "latin1")), ("codecs.lookup", lambda b: codecs.lookup("utf-8").decode(b)), ("os.write", to_file)):
+        show("8 %s %s" % (what, name), lambda: f(b))
+def live():
+    b = bytearray(3); it = struct.iter_unpack("B", b); b[0] = 1; r = [next(it)]; b[2] = 5
+    return r + [it.__length_hint__(), type(it).__name__, iter(it) is it] + list(it) + [next(it, None), it.__length_hint__()]
+show("8 iter_unpack live", live)
+
+# PR #25658: iter_unpack keeps a class's buffer until its end; codecs.decode asks for a plain one
+class Held:
+    def __buffer__(self, flags): print("get", int(flags)); return memoryview(b"AB")
+    def __release_buffer__(self, view): print("release")
+it = struct.iter_unpack("B", Held()); print("made"); print(next(it), next(it)); print(next(it, None)); print("end")
+try: struct.iter_unpack("3B", Held())
+except struct.error as e: print(e)
+class Plain:
+    def __buffer__(self, flags):
+        if flags: raise BufferError("no")
+        return memoryview(b"AB")
+class Longer(bytes):
+    def __buffer__(self, flags): return memoryview(b"xy")
+print(codecs.decode(Plain()), codecs.lookup("utf8").decode(Plain()), codecs.lookup("utf8").decode(Longer(b"a")))

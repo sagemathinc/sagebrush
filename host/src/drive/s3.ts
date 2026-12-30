@@ -75,6 +75,12 @@ function send(method: string, url: string, headers: Record<string, string>, body
   });
 }
 
+/** The keys a listing names; null when it isn't a whole one: what's cut short or damaged says nothing of what's there. */
+function listed(body: Uint8Array): string[] | null {
+  const text = new TextDecoder().decode(body), keys = [...text.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => m[1]), count = /<KeyCount>(\d+)<\/KeyCount>/.exec(text)?.[1];
+  return /<ListBucketResult[\s>]/.test(text) && /<\/ListBucketResult>\s*$/.test(text) && text.split(/<\/?Key\b/).length - 1 === 2 * keys.length && (count === undefined || Number(count) === keys.length) ? keys : null;
+}
+
 export type StoreOptions = {
   volume: string;
   /** credentials good for a few minutes more; `fresh`: the last ones were refused */
@@ -107,11 +113,11 @@ export class VolumeStore {
         continue;
       }
       this.o.sent?.(body?.length ?? 0); this.o.got?.(r.body.length);
-      // (what was read or stored comes with its version, and a list is one: a "200 OK" without that, a sign-in page's,
-      //  stored nothing. A page may have a version of its own: one that isn't the hash of what was sent is believed
-      //  only when what was sent is read back)
+      // (what was read or stored comes with its version, and a list is a whole one: a "200 OK" without that, a sign-in
+      //  page's, stored nothing. A page may have a version of its own: one that isn't the hash of what was sent is
+      //  believed only when what was sent is read back)
       const text = new TextDecoder().decode(r.body.subarray(0, 2000));
-      if (r.status < 300 && (query ? /<ListBucketResult[\s>]/.test(text) : ETAG.test(r.etag)) && (method !== "PUT" || bare(r.etag) === payload || bare(r.etag) === md5(body!) || (await this.has(path, body!)))) return r;
+      if (r.status < 300 && (query ? listed(r.body) : ETAG.test(r.etag)) && (method !== "PUT" || bare(r.etag) === payload || bare(r.etag) === md5(body!) || (await this.has(path, body!)))) return r;
       const code = /<Code>([A-Za-z0-9]{1,60})<\/Code>/.exec(text)?.[1] ?? "Error";
       // (only the store's own word that there's none: another program's 404 at its address says nothing of what's there.
       //  And only of what was read: a write that's answered so stored nothing, and a list has no such answer)
@@ -146,7 +152,6 @@ export class VolumeStore {
   async names(path: string): Promise<string[]> {
     const prefix = this.at(path).slice(1);
     const r = await this.call("GET", "", null, {}, `?list-type=2&max-keys=1000&prefix=${enc(prefix)}`);
-    const text = new TextDecoder().decode(r.body);
-    return [...text.matchAll(/<Key>([^<&]*)<\/Key>/g)].map((m) => m[1]).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+    return listed(r.body)!.filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
   }
 }

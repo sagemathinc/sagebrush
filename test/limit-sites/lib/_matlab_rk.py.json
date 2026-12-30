@@ -1,0 +1,97 @@
+{
+ "lib/_matlab_rk.py ::  :: SAFETY, MIN_FACTOR, MAX_FACTOR = 0.9, 0.2, 10.0 #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: Step.at :: y[self.floor] = np.maximum(y[self.floor], 0.0) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: below[nonneg] = np.maximum(-np.asarray(ynew)[nonneg], 0.0) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: grow = MAX_FACTOR if err == 0 else min(MAX_FACTOR, max(MIN_FACTOR, SAFETY * err ** -pair.power)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: h = min(100 * h0, h, hmax) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: h = min(first, hmax) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: h = min(max(h, hmin), hmax) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: h0 = max(h0, min(pair.ulps * _spacing(t, single), hmax)) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: h0 = min(1e-6 if d0 < 1e-5 or d1 < 1e-5 else 0.01 * d0 / d1, hmax) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: hmax = _positive(default(maxstep, 0.1 * span), 'MaxStep') #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: hmax = min(span, hmax) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: if hs == 0: # MaxStep below the spacing of t #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: if least >= hmax: # [O] #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: initialstep=None, maxstep=None, refine=None, nonnegative=(), #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: raise ValueError('MinStep must be less than MaxStep (a tenth of the ' #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve :: ynew[nonneg] = np.maximum(ynew[nonneg], 0.0) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve.ratio :: return float((np.abs(e) / np.maximum( #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve.ratio :: rtol * np.maximum(np.abs(y0), np.abs(y1)), atol)).max()) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ },
+ "lib/_matlab_rk.py :: solve.rhs :: v[low] = way * np.maximum(way * v[low], 0.0) #0": {
+  "class": "none",
+  "owner": "MATLAB numerical methods",
+  "reason": "the ODE steps' own quantities: odeset's MaxStep and MinStep, step factors, elementwise maxima; no size limit"
+ }
+}

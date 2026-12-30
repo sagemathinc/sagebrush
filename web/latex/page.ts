@@ -12,7 +12,7 @@ import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
-import { AutoSaver, type SaveState } from "./autosave";
+import { AutoSaver, type DraftStore, errorText, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
@@ -32,6 +32,7 @@ import { staleWhy } from "./engine/sagetex.mjs";
 import { MADE_CHANNEL } from "../workspace/agent-made-tex";
 import { safePreviewHtml } from "../safe-preview";
 import { noteOffline } from "../keep-offline";
+import { aboutUrl } from "../workspace/about-url";
 // (the embeddable editor, for the questions site: component.ts)
 export { mountEditor, type LatexEditor } from "./component";
 /** latex_build's dependencies (tools.ts latexBuild, build.ts): this module's own styles and input and image rules, so
@@ -117,6 +118,8 @@ const BANNER_OFF = "sagebrush-latex-banner-dismissed";
 
 // (sandbox: the hosting page's runner and kernel classes, for Run, boot.ts; none, Run says why it can't run)
 type Host = {
+  /** in a frame whose address has an id of its own (boot-place.ts): that id, and the document it stands for */
+  named?: { at: string; fid: string };
   ws: Workspace; fid: string; back(): void; sandbox?: { WorkerKernel: unknown; RunnerWorker: unknown } | null;
   /** The File menu drawn into `menu` by the notebook page's own one (boot.ts texFileMenu, U0); its key handler returned */
   fileMenu?(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }): (e: KeyboardEvent) => void;
@@ -131,12 +134,16 @@ type Host = {
   /** No Agent button or pairing, as the hosting notebook page has none (boot.ts latexBoot's opts.agent: a phone app's,
    * whose origin the pairing doesn't accept; the CLI's page) */
   noAgent?: boolean;
+  /** One the pairing's agent made runs once by itself, though no Agent is here (`noAgent`): the page around has it */
+  runs?: boolean;
+  /** The browser's drafts, with those of this file kept under another id than its own (boot-place.ts) */
+  drafts?(s: DraftStore): DraftStore;
   /** Embedded, with its File menu (a file of another place, a Cloud volume's or a machine's, in the Agents page's pane:
    *  place-ws.ts): the menu `fileMenu` draws, under its button, as on this page */
   embedMenu?: boolean;
   /** Embedded: the pane's side of it (boot.ts, so none of it weighs on this page): the view it asks for, what to ask before
    *  leaving another place's document that isn't saved, and its messages, given what answers them */
-  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions): void };
+  pane?: { view?: View; leave?: string; listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions, saved: () => Promise<boolean>): void };
   /** The site's address before its own paths: "" on the site, sagebrush.space's in the app (docs-link.ts siteHref) */
   site?: string;
   /** Embedded in the Agents page's pane (boot.ts, ?embed=1, a frame of this site's only): no Files, home, title, File
@@ -239,6 +246,9 @@ let fenceEnd = () => {}, fenceSettled: Promise<void> = Promise.resolve(), fenceW
 let fenceOff: (() => void) | null = null;
 // (a file opened in place, as the latest mount opens one: for the navigation owner below)
 let openFile: ((fid: string) => void) | null = null;
+/** The document the address names. */
+let named: Host["named"];
+const asked = (): string | null => { const t = new URLSearchParams(location.search).get("tex"); return named && t === named.at ? named.fid : t; };
 // (back to the entry shown by its key, or to `key`, the traversal tagged: its token)
 const traverseShown = (nav: any, failed: () => void, key = shownKey) => {
   const tok = ++retTok; retPending = tok;
@@ -306,7 +316,7 @@ const fenceStale = (ev: PopStateEvent) => {
     fenceTok = 0; retPending = 0; returning = false;
     const off = fenceOff; fenceWake = fenceOff = null; off?.();
     fenceDone(); intent();
-    const t = new URLSearchParams(location.search).get("tex");
+    const t = asked();
     if (t && openFile) openFile(t); else location.reload();
     return;
   }
@@ -338,6 +348,7 @@ const LEAVE_LOST = "Your last changes couldn't be saved, and this browser couldn
 
 export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mark("tex-mount", {});
+  named = host.named;
   // (the editor shown is closed first: its pending edits written, or durable in its drafts, before this file is read)
   const my = ++mounts;
   // (the fence's listener: once, before any mount's own, so a stale landing it takes never reaches them)
@@ -361,7 +372,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   mine = current;
   if (!document.getElementById("sb-tex-style")) { const style = el("style"); style.id = "sb-tex-style"; style.textContent = PAGE_CSS + PRINT_CSS; document.head.appendChild(style); }
   if (!document.getElementById("sb-katex")) {
-    const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", location.href).href; document.head.appendChild(link);
+    const link = document.createElement("link"); link.rel = "stylesheet"; link.href = new URL("katex/katex.min.css", import.meta.url).href; document.head.appendChild(link);
   }
   root.textContent = "";
   const page = el("div", "tex-page"); root.appendChild(page);
@@ -382,7 +393,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => pressedObs.disconnect());
   const title = el("span", "tex-title");
   // (Sagebrush, then the file's name, beside the corner Files button, as on the notebook and board pages)
-  const home = el("a", "tex-home", "Sagebrush") as HTMLAnchorElement; home.href = "/?home"; home.title = "About Sagebrush, and where to start";
+  const home = el("a", "tex-home", "Sagebrush") as HTMLAnchorElement; home.href = aboutUrl(); home.title = "About Sagebrush, and where to start";
   // (a plain click: by the page's way out, the edit written first; a new tab or window as the browser makes it)
   home.onclick = (ev) => { if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); leaveBy(home.href); };
   // (the save state, as Google Docs shows it: Saving…, Saved ✓; a failed write stays shown, with its reason)
@@ -553,7 +564,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     landOff?.();
     const onLand = (ev: PopStateEvent) => {
       // (no editor of this mount left to take it (a fast close): the newer entry's file opened here)
-      if (returning && !landsHere(ev.state)) { supersede(); const t = new URLSearchParams(location.search).get("tex"); if (t) openHere(t); else location.reload(); return; }
+      if (returning && !landsHere(ev.state)) { supersede(); const t = asked(); if (t) openHere(t); else location.reload(); return; }
       if (returning) { returning = false; if (!isShown()) pushShown(); else noteShown(); }
       landed();
     };
@@ -581,7 +592,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     else { pushShown(); landed(); }
   };
   window.addEventListener("popstate", (ev) => {
-    const t = new URLSearchParams(location.search).get("tex");
+    const t = asked();
     const st = ev.state && typeof ev.state === "object" ? ev.state : null;
     // (a return under way: its landing; or a newer Back or Forward, which goes on below in its place)
     if (returning) {
@@ -637,8 +648,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const opened = openBytes(read.content);
   if (opened.kind === "binary") { gone("This file can't be opened in the LaTeX editor: " + opened.why + "."); setBanner(opened.why); return; }
   // (the whole file only: the bytes read are the file's size, else no Save)
-  let saveable: boolean = opened.saveable && read.content.length === (read.entry.size ?? -1) && !e0.remote;
-  let whyNot = !opened.saveable ? opened.why : e0.remote ? "it is in the cloud; open it on the device that made it" : read.content.length !== (read.entry.size ?? -1) ? "the whole file couldn't be read" : "";
+  let saveable: boolean = opened.saveable && read.content.length === (read.entry.size ?? -1) && !read.entry.remote;
+  let whyNot = !opened.saveable ? opened.why : read.entry.remote ? "it is in the cloud; open it on the device that made it" : read.content.length !== (read.entry.size ?? -1) ? "the whole file couldn't be read" : "";
   if (!saveable) { setBanner(whyNot); saveState.textContent = "Read-only"; saveState.title = whyNot; }
   let eol = opened.eol;
   let savedText = opened.text;
@@ -708,7 +719,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (!alive(tok)) { inputsWanted.clear(); return; }
         let k: Known;
         if (!e || e.kind !== "file" || e.trashed) k = { absent: true };
-        else if (e.remote) k = { why: "it is in the cloud; open it on the device that made it" };
+        else if (e.remote && !e.cloud) k = { why: "it is in the cloud; open it on the device that made it" };
         else {
           let r: { entry: Entry; content: Uint8Array } | null = null;
           try { r = await host.ws.readUpTo(p, EDIT_MAX + 1); } catch {}
@@ -739,7 +750,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => unwatchInputs());
   const E = createEditor({
     left, right, preview, text: opened.text, large: read.content.length > 2 ** 20, say, images, sage: results, run: !!host.sandbox,
-    workerUrl: new URL("sagebrush-latex-worker.js", location.href),
+    workerUrl: new URL("sagebrush-latex-worker.js", import.meta.url),
     onImageRefs: (refs, tok) => void resolveImages(refs, tok),
     inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
@@ -817,7 +828,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         say(left ? `Renamed; ${left} file${left === 1 ? "" : "s"} beside it kept ${left === 1 ? "its" : "their"} old name` : "Renamed");
         return true;
       } catch (err: any) {
-        say(err?.code === "exists" ? `Not renamed: there is already a "${name}" here` : err?.code === "conflict" ? "Not renamed: this file was moved or replaced meanwhile" : "Not renamed: " + String(err?.message ?? err).slice(0, 200));
+        say(err?.code === "exists" ? `Not renamed: there is already a "${name}" here` : err?.code === "conflict" ? "Not renamed: this file was moved or replaced meanwhile" : "Not renamed: " + errorText(err));
         return false;
       }
     };
@@ -914,7 +925,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const cloud = r.remote ? `; ${r.remote} file${r.remote === 1 ? " the code names is" : "s the code names are"} only in the cloud, not given to Sage` : "";
       say(`Ran ${ran < items.length ? ran + " of " : ""}${items.length} ${what()}${items.length === 1 ? "" : "s"} in ${(r.ms / 1000).toFixed(1)} s` + (bad ? `; ${bad} failed` : "") + cloud);
     } catch (err) {
-      if (current()) say(String((err as Error)?.message ?? err).slice(0, 200));
+      if (current()) say(errorText(err));
     } finally { life.signal.removeEventListener("abort", stop); if (live()) runIdle(); else running = false; }
   };
   // Shift+Enter runs, as Run does (William, Nov 3: "make 'shift+enter' run the code"), in the source and in Present. A
@@ -957,7 +968,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // pairing whose agent made it, under the grant it was made under, still in force with May run code and Everything.
   // Then this page's own Run, as the person's, if it still shows that revision unedited. Asked again when the pairing
   // says its agent made the revision shown (a build after this page opened it)
-  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && !host.noAgent ? new BroadcastChannel(MADE_CHANNEL) : null;
+  const made = typeof BroadcastChannel === "function" && host.sandbox && !host.app && !host.desktop && (host.runs || !host.noAgent) ? new BroadcastChannel(MADE_CHANNEL) : null;
   let askedAt = "", asking: { id: string; rev: number; text: string } | null = null;
   // (an item not run yet, as the check counts them (check.ts): not refused, and not ok, failed or blocked)
   const unrun = () => { const c = E.lastCheck(); return hasCode(c) && c.sage.some((x: any) => !x.err && x.s !== "ok" && x.s !== "error" && x.s !== "blocked"); };
@@ -1065,7 +1076,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   setView(keptViewOf(viewKey) ?? (host.embed ? host.pane?.view ?? "pdf" : matchMedia("(max-width: 700px)").matches ? "source" : "both"));
   for (const b of viewBtns) b.onclick = () => { const v = b.dataset.view as View; setView(v); keepView(viewKey, v); };
   leaveWords = host.pane?.leave;
-  host.pane?.listen(leaveOk, () => current?.hold(false), on);
+  // (saved: in the file itself, a draft of it doesn't count)
+  host.pane?.listen(leaveOk, () => current?.hold(false), on, async () => { await current?.settle().catch(() => {}); return !isDirty(); });
   // (the browser's own prompt on leaving only when a write has failed: William, Nov 2, "never" otherwise)
   window.addEventListener("beforeunload", (ev) => { if (saver?.failed) { ev.preventDefault(); ev.returnValue = ""; } }, on);
   window.addEventListener("pagehide", dropImages, on);
@@ -1112,7 +1124,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   //  its last write is under way it says so, rather than leaving an older state shown: a slow close write read as a
   //  failure (#551's DB3 follow-up))
   const closingSaid = () => { if (saver && saver.state.k !== "saved" && saver.state.k !== "readonly") { saveState.classList.remove("failed"); saveState.textContent = "Saving before switching…"; } };
-  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver && isDirty(), hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
+  current = { dispose: () => { void saver?.dispose(); dispose(); }, close: async () => { closingSaid(); await saver?.dispose(); dispose(); }, dirty: () => !!saver?.failed || (!!leaveWords && !!saver && isDirty()), pending: () => !!saver?.pending, hold: (on: boolean) => { held = on; src.readOnly = on || roSaver; }, settle: () => saver ? saver.settle() : Promise.resolve(true) };
   mine = current;
   // (the test build only: the page test tells this workspace an op as sync's view would; elsewhere this folds away)
   if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) { (globalThis as any).__sbTexWs = host.ws; (globalThis as any).__sbTexActor = () => actor; (globalThis as any).__sbTexSession = () => sageSession; }
@@ -1145,7 +1157,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         throw other ? new Error("another file is at this path now") : err;
       }
       savedText = text; docRev = w.rev ?? 0;
-      void cm?.saved(snap);
+      const anchored = cm?.saved(snap);
+      // (the test build only: the page test can wait until this save's anchors are written; elsewhere this folds away)
+      if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) (globalThis as any).__sbTexAnchored = anchored;
       if (path !== where.path && !renamingTitle) showName(path);
       return "saved";
     } finally { saving = false; if (again && live()) void check(); }
@@ -1163,7 +1177,9 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // written and the bar asks (William, Nov 3: "a critical thing to get right"). One check at a time, each reading
   // the file's bytes, fid and revision together (readUpTo, under the workspace's lock); one asked for meanwhile, or
   // during a Save or a choice in the bar (Keep mine, Use theirs), runs after it.
-  let checking = false, again = false, acting = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
+  // (acting: a choice in the bar below under way, until it ends, for who waits to close: autosave.ts settle)
+  let acting: Promise<void> | null = null, acted = () => {};
+  let checking = false, again = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
   let conflict: { fid: string; rev: number; theirs: boolean; by: string } | null = null;
   // (who changed it, a label only: the one actor among this file's ops since the last check, "elsewhere" once there
   //  is a second (one string, however many ops wait); this tab's own Save's ops are its own)
@@ -1171,6 +1187,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let waits = 0;
   const actorName = (op: any) => { const by = typeof op.by === "string" ? op.by : "";
     return op.origin === "server" ? "another device" : by === "agent:page" ? "an agent in this page" : by.startsWith("agent:") ? by.slice(6).replace(/[-_]+/g, " ").trim() || "an agent" : "another tab"; };
+  const changedBy = (by: string) => (by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file");
   const unwatchDoc = host.ws.watch((c) => {
     let hit = false;
     for (const op of c.ops ?? []) if (op.fid === host.fid || op.path === docPath || op.to === docPath) {
@@ -1199,7 +1216,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   };
   const showBar = (c: NonNullable<typeof conflict>) => {
     conflict = c;
-    barText.textContent = c.by === "elsewhere" ? "This file was changed elsewhere while you were editing." : c.by[0].toUpperCase() + c.by.slice(1) + " changed this file while you were editing.";
+    barText.textContent = changedBy(c.by) + " while you were editing.";
     // (Keep mine only where this text can be saved; Use theirs only where theirs is text)
     keepMine.hidden = !saveable; useTheirs.hidden = !c.theirs;
     bar.hidden = false;
@@ -1233,7 +1250,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       try { r = await host.ws.readUpTo(at.path, EDIT_MAX); } catch (err) {
         if (!live()) return;
         if ((err as any)?.code === "missing") { onItsWay(take()); return; }
-        say("This file was changed elsewhere and can't be read here now: " + String((err as Error)?.message ?? err).slice(0, 160)); return;
+        say("This file was changed elsewhere and can't be read here now: " + errorText(err)); return;
       }
       if (typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__) await (globalThis as any).__sbTexCheckRead?.("after");
       const by = take();
@@ -1242,30 +1259,35 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       // (a Save or Keep mine done while it read: what it read may be older than that; read again)
       if (docRev !== d0) { keepActor(by); again = true; return; }
       const rev = r.entry.rev ?? 0;
-      if (rev === docRev || rev === conflict?.rev) return;
+      if (rev === (conflict ? conflict.rev : saver?.unread ? -1 : docRev)) return;
       if (r.entry.remote) { onItsWay(by); return; }
       waits = 0;
       const j = judge(r);
-      if (!conflict && edits === e0 && src.value === savedText) {
+      const same = j.o.kind === "text" && j.o.text === src.value;
+      if (same && j.ok || !conflict && edits === e0 && src.value === savedText) {
         // (no unsaved edits, before the read and after it: their text here; one the editor can't show leaves this
-        //  text, and Save off)
-        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${by === "elsewhere" ? "This file was changed elsewhere" : by[0].toUpperCase() + by.slice(1) + " changed this file"} into one the editor can't show: ${j.why}`); return; }
-        const same = j.o.text === src.value;
+        //  text, and Save off. Or theirs is this very text, as when another tab found the same draft and wrote it first:
+        //  saved, nothing to ask)
+        if (j.o.kind !== "text") { setSaveable(false, j.why); say(`${changedBy(by)} into one the editor can't show: ${j.why}`); return; }
         install(j.o.text, rev, j.o.eol, j.ok, j.why);
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
         return;
       }
+      // (it is as it was when this text was read or saved: nothing to ask, what is typed here goes over it as after any edit.
+      //  Not a draft found on opening that is asked about: that stays so till it's answered)
+      if (j.ok && j.o.kind === "text" && j.o.text === savedText && !saver?.asked) { docRev = rev; eol = j.o.eol; conflict = null; bar.hidden = true; saver?.settled(0); return; }
       showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
     } finally { checking = false; if (again && live()) void check(); }
   };
-  const barBusy = (b: boolean) => { acting = b; keepMine.disabled = useTheirs.disabled = b; };
+  const barBusy = (b = true) => { keepMine.disabled = useTheirs.disabled = b; if (b) acting = new Promise((r) => (acted = r)); };
+  const barDone = () => { acting = null; if (live()) { barBusy(false); if (again) void check(); } acted(); };
   // Keep mine: this text, written over exactly the revision the bar shows (its fid and rev, taken at the click);
   // a later change makes it a conflict again, nothing written, the bar shown for that one
   keepMine.onclick = async () => {
     const c = conflict;
     if (!c || acting || saving || !saveable) return;
     const t = src.value, g = saver?.gen, snap = cm?.snapshot(), bytes = encodeText(t, eol);
-    barBusy(true); say("saving…");
+    barBusy(); say("saving…");
     try {
       const at = await host.ws.pathOfFile(c.fid);
       if (!at.ok) { if (live()) say("Not saved: this file isn't here any more"); return; }
@@ -1280,15 +1302,15 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     } catch (err) {
       if (!live()) return;
       if ((err as any)?.code === "conflict") { say("Not saved: it was changed again; choose again"); again = true; }
-      else say("Not saved: " + String((err as Error)?.message ?? err).slice(0, 200));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+      else say("Not saved: " + errorText(err));
+    } finally { barDone(); }
   };
   // Use theirs: this text first kept as a new file beside it, "name (mine).tex" (else "(mine 2)", … "(mine 20)",
   // made, never written over); only then, and only if nothing was typed meanwhile, their text read and put here
   useTheirs.onclick = async () => {
     if (!conflict || acting || saving) return;
     const t = src.value, e0 = edits;
-    barBusy(true); say("keeping your text as a copy…");
+    barBusy(); say("keeping your text as a copy…");
     let made = "";
     try {
       const at = await host.ws.pathOfFile(host.fid);
@@ -1315,8 +1337,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       install(j.o.text, r.entry.rev ?? 0, j.o.eol, j.ok, j.why);
       say(`Your text is in ${kept}`);
     } catch (err) {
-      if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + String((err as Error)?.message ?? err).slice(0, 160));
-    } finally { if (live()) { barBusy(false); if (again) void check(); } }
+      if (live()) say((made ? `Your text is in ${nameOf(made)}, but theirs couldn't be read: ` : "Not done: your text couldn't be kept as a copy (it is still here): ") + errorText(err));
+    } finally { barDone(); }
   };
 
   // ---- saving as you type (autosave.ts; plan U8 r6): each edit durable at once in this editor's own draft
@@ -1324,20 +1346,23 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // hidden, pagehide and a switch. (For every text file: one that can't be saved here now may become saveable, its
   // text replaced by a change made elsewhere; until then its edits are drafts, and it says Read-only)
   {
+    const beside: string[] = [];
     saver = new AutoSaver({
       write: writeText,
       // (a recovered draft kept as a version of this file, never written over it: by its entry, checked to be this file)
       keepVersion: async (text: string) => {
         const at = await host.ws.pathOfFile(host.fid);
         if (!at.ok || at.entry.fid !== host.fid) throw new Error("this file isn't here any more");
-        await host.ws.keepVersion(at.entry, encodeText(text, eol));
+        const made = await host.ws.keepVersion(at.entry, encodeText(text, eol)) as unknown as string | undefined;
+        if (made) beside.push(made); // (a place's file: kept beside it, its name)
       },
       shut: () => host.ws.othersWhy,
-    }, browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
+    }, host.drafts?.(browserDrafts()) ?? browserDrafts(), { fid: host.fid, writerId: newWriterId(), path: () => where.path }, {
       text: () => src.value,
       dirty: isDirty,
       rev: () => docRev,
-      blocked: () => !!conflict || acting,
+      blocked: () => !!(conflict || acting),
+      acting: () => acting,
       adopt: (t) => { E.setText(t); edits++; },
       stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere" }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },
@@ -1352,6 +1377,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (saveable) void s.recover(savedText).then((r) => {
       if (!live()) return;
       if (r.recovered) say("Recovered your unsaved edits");
+      else if (beside.length) say(`What you wrote before and wasn't saved is in ${beside.join(", ")}`);
       else if (r.kept) say(r.kept + " unsaved drafts from other tabs were kept as versions of this file: open its history to compare them");
     });
   }

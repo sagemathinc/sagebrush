@@ -22,17 +22,37 @@ import importlib.abc as _abc
 import importlib.util as _util
 import os as _os
 import sys as _sys
+from importlib.machinery import SourceFileLoader as _SourceFileLoader
+
+from . import _integers
+from ._integers import _Map, _SMALL, _Table, _integer, _rational, _resumed, _symbolic  # noqa: F401  (for pickle)
 
 _DIR = _os.path.join(_os.path.dirname(__file__), "_sagelib")
 # The layer's modules import each other by these top-level names (as in the
 # browser); this finder resolves exactly these names, from _sagelib only.
 _NAMES = {f[:-3] for f in _os.listdir(_DIR) if f.endswith(".py")}
+_PACKAGES = ("_units",)   # (their submodules are found by Python, in the folder)
+
+
+class _Loader(_SourceFileLoader):
+    """Marks a module as the library's, and has the methods that return a
+    Sage Integer give the user one (_integers)."""
+
+    def exec_module(self, module):
+        module.__dict__[_integers.LIBRARY] = True
+        super().exec_module(module)
+        _integers.install(module)
 
 
 class _Finder(_abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
         if path is None and name in _NAMES:
-            return _util.spec_from_file_location(name, _os.path.join(_DIR, name + ".py"))
+            path = _os.path.join(_DIR, name + ".py")
+            return _util.spec_from_file_location(name, path, loader=_Loader(name, path))
+        if path is None and name in _PACKAGES:
+            folder = _os.path.join(_DIR, name)
+            path = _os.path.join(folder, "__init__.py")
+            return _util.spec_from_file_location(name, path, loader=_Loader(name, path), submodule_search_locations=[folder])
         return None
 
 
@@ -45,4 +65,4 @@ import sage_all as _sage_all  # noqa: E402
 # the full list of the session's names, from the name index (not from what
 # sage_all has imported so far)
 __all__ = list(_sage_names.ALL)
-globals().update({k: getattr(_sage_all, k) for k in __all__})
+globals().update(_integers.functions({k: getattr(_sage_all, k) for k in __all__}))

@@ -1,0 +1,156 @@
+RR ZZ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR ZZ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR ZZ x V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR ZZ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR ZZ x s+p | x + 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR ZZ x s-1+p == p+t | True | <class 'bool'>
+RR QQ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x s+p | x + 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x s-1+p == p+t | True | <class 'bool'>
+RR QQ x^2/2+3 V(p) | 0.500000000000000*x^2 + 3.00000000000000 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x^2/2+3 L(p) | (0.500000000000000*x^2 + 3.00000000000000) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x^2/2+3 V([p, 1]) | 0.500000000000000*x^2 + 3.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x^2/2+3 p*s | 0.500000000000000*x^2 + 3.00000000000000 + (0.500000000000000*x^2 + 3.00000000000000)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x^2/2+3 s+p | 0.500000000000000*x^2 + 4.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ x^2/2+3 s-1+p == p+t | True | <class 'bool'>
+RR QQ y V(p) | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ y L(p) | 1.00000000000000*t | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ y V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR QQ y p*s | TypeError
+RR QQ y s+p | TypeError
+RR QQ y s-1+p == p+t | TypeError
+RR QQ 1/x V(p) | TypeError
+RR QQ 1/x L(p) | TypeError
+RR QQ 1/x V([p, 1]) | TypeError
+RR own x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR own x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR own x V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR own x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR own x s+p | x + 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR own x s-1+p == p+t | True | <class 'bool'>
+RR vector([x, 1])*s | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR s*vector([x, 1]) | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR vector([z, 1])*s | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+CC ZZ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC ZZ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC ZZ x V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC ZZ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC ZZ x s+p | x + 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC ZZ x s-1+p == p+t | True | <class 'bool'>
+CC QQ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x s+p | x + 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x s-1+p == p+t | True | <class 'bool'>
+CC QQ x^2/2+3 V(p) | 0.500000000000000*x^2 + 3.00000000000000 | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x^2/2+3 L(p) | (0.500000000000000*x^2 + 3.00000000000000) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x^2/2+3 V([p, 1]) | 0.500000000000000*x^2 + 3.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x^2/2+3 p*s | 0.500000000000000*x^2 + 3.00000000000000 + (0.500000000000000*x^2 + 3.00000000000000)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x^2/2+3 s+p | 0.500000000000000*x^2 + 4.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ x^2/2+3 s-1+p == p+t | True | <class 'bool'>
+CC QQ y V(p) | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ y L(p) | 1.00000000000000*t | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ y V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC QQ y p*s | TypeError
+CC QQ y s+p | TypeError
+CC QQ y s-1+p == p+t | TypeError
+CC QQ 1/x V(p) | TypeError
+CC QQ 1/x L(p) | TypeError
+CC QQ 1/x V([p, 1]) | TypeError
+CC own x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC own x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC own x V([p, 1]) | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC own x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC own x s+p | x + 1.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC own x s-1+p == p+t | True | <class 'bool'>
+CC vector([x, 1])*s | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC s*vector([x, 1]) | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC vector([z, 1])*s | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RDF ZZ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF ZZ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF ZZ x V([p, 1]) | x + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF ZZ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF ZZ x s+p | x + 1.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF ZZ x s-1+p == p+t | True | <class 'bool'>
+RDF QQ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x V([p, 1]) | x + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x s+p | x + 1.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x s-1+p == p+t | True | <class 'bool'>
+RDF QQ x^2/2+3 V(p) | 0.5*x^2 + 3.0 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x^2/2+3 L(p) | (0.5*x^2 + 3.0) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x^2/2+3 V([p, 1]) | 0.5*x^2 + 3.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x^2/2+3 p*s | 0.5*x^2 + 3.0 + (0.5*x^2 + 3.0)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x^2/2+3 s+p | 0.5*x^2 + 4.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ x^2/2+3 s-1+p == p+t | True | <class 'bool'>
+RDF QQ y V(p) | 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ y L(p) | 1.0*t | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ y V([p, 1]) | x + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF QQ y p*s | TypeError
+RDF QQ y s+p | TypeError
+RDF QQ y s-1+p == p+t | TypeError
+RDF QQ 1/x V(p) | TypeError
+RDF QQ 1/x L(p) | TypeError
+RDF QQ 1/x V([p, 1]) | TypeError
+RDF own x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF own x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF own x V([p, 1]) | x + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF own x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF own x s+p | x + 1.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF own x s-1+p == p+t | True | <class 'bool'>
+RDF vector([x, 1])*s | (x + x*t, 1.0 + 1.0*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF s*vector([x, 1]) | (x + x*t, 1.0 + 1.0*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF vector([z, 1])*s | (x + x*t, 1.0 + 1.0*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+R100 ZZ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 ZZ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 ZZ x V([p, 1]) | x + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 ZZ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 ZZ x s+p | x + 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 ZZ x s-1+p == p+t | True | <class 'bool'>
+R100 QQ x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x V([p, 1]) | x + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x s+p | x + 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x s-1+p == p+t | True | <class 'bool'>
+R100 QQ x^2/2+3 V(p) | 0.50000000000000000000000000000*x^2 + 3.0000000000000000000000000000 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x^2/2+3 L(p) | (0.50000000000000000000000000000*x^2 + 3.0000000000000000000000000000) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x^2/2+3 V([p, 1]) | 0.50000000000000000000000000000*x^2 + 3.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x^2/2+3 p*s | 0.50000000000000000000000000000*x^2 + 3.0000000000000000000000000000 + (0.50000000000000000000000000000*x^2 + 3.0000000000000000000000000000)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x^2/2+3 s+p | 0.50000000000000000000000000000*x^2 + 4.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ x^2/2+3 s-1+p == p+t | True | <class 'bool'>
+R100 QQ y V(p) | 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ y L(p) | 1.0000000000000000000000000000*t | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ y V([p, 1]) | x + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 QQ y p*s | TypeError
+R100 QQ y s+p | TypeError
+R100 QQ y s-1+p == p+t | TypeError
+R100 QQ 1/x V(p) | TypeError
+R100 QQ 1/x L(p) | TypeError
+R100 QQ 1/x V([p, 1]) | TypeError
+R100 own x V(p) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 own x L(p) | x | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 own x V([p, 1]) | x + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 own x p*s | x + x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 own x s+p | x + 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 own x s-1+p == p+t | True | <class 'bool'>
+R100 vector([x, 1])*s | (x + x*t, 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 s*vector([x, 1]) | (x + x*t, 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 vector([z, 1])*s | (x + x*t, 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+Qp ZZ x V(p) | (1 + O(5^4))*x | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp ZZ x p*s | (1 + O(5^4))*x + ((1 + O(5^4))*x)*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp ZZ x s+p | (1 + O(5^4))*x + 1 + O(5^4) + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp ZZ 2*x+5 V(p) | (2 + O(5^4))*x + 5 + O(5^5) | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp ZZ 2*x+5 p*s | (2 + O(5^4))*x + 5 + O(5^5) + ((2 + O(5^4))*x + 5 + O(5^5))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp ZZ 2*x+5 s+p | (2 + O(5^4))*x + 1 + 5 + O(5^4) + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Zp ZZ x V(p) | (1 + O(5^4))*x | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp ZZ x p*s | (1 + O(5^4))*x + ((1 + O(5^4))*x)*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp ZZ x s+p | (1 + O(5^4))*x + 1 + O(5^4) + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp ZZ 2*x+5 V(p) | (2 + O(5^4))*x + 5 + O(5^5) | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp ZZ 2*x+5 p*s | (2 + O(5^4))*x + 5 + O(5^5) + ((2 + O(5^4))*x + 5 + O(5^5))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp ZZ 2*x+5 s+p | (2 + O(5^4))*x + 1 + 5 + O(5^4) + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4

@@ -33,7 +33,7 @@ try {
   await go("");
   const v = await page();
   ok(isNew(v) && v.kept === null, "a first visit: the new page, and nothing remembered", v);
-  ok(await P.ev(`document.title === "Sagebrush agents" && !/preview|scripted/i.test(document.querySelector("meta[name=description]").content)`), "its title and description don't call it a preview");
+  ok(await P.ev(`document.title === "Sagebrush" && !/preview|scripted/i.test(document.querySelector("meta[name=description]").content)`), "its title and description don't call it a preview");
 
   // ---- somebody who used the old page: their chats, pin and draft
   await P.ev(`(localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(OLD)}), localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ "c-one": "a draft of before" })), true)`);
@@ -49,6 +49,8 @@ try {
   await go("?new");
   ok(await seen(`!document.body.classList.contains("file-main") && !document.querySelector("#log .user") && document.querySelector("#who").getClientRects().length > 0`), "?new: a new chat");
   await P.ev(`(document.querySelector("#who").click(), true)`);
+  // (…once the page knows that nobody does)
+  await seen(`/Nobody answers/.test(document.querySelector("#who-info").innerText)`);
   const who = await P.ev(`document.querySelector("#who-info").innerText`);
   ok(/Nobody answers in this chat yet/.test(who) && !who.includes("Use your own Claude"), "…whose status names no button that isn't on this page", who);
   const A = fakeAgent({ name: "Claude" });

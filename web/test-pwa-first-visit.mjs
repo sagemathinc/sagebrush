@@ -10,7 +10,10 @@
 // it is told, which is only a name of one of this build's chunks; anything
 // else is ignored, fetching nothing, and a chunk it can't fetch or whose
 // bytes are not the build's is not kept, quietly.  With the runner (the
-// site's) and without it (?runner=0).
+// site's) and without it (?runner=0).  And a chunk that isn't kept with the
+// rest (networkx, kept once used) or not at all (Sprig's, online only) takes
+// nothing from the others: the page leaves the online-only one out of what it
+// tells, and from an older page, which didn't, the service worker keeps the rest.
 //
 //   bun web/build.ts && node web/test-pwa-first-visit.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
@@ -69,7 +72,9 @@ function site() {
   })();
 }
 
-async function visit(variant) {
+// `first`: a first visit that runs `first.code`, and then only what is kept of it: `first.online`, the chunk of it that is
+// online only; `first.older`, that chunk told all the same, as an older page does
+async function visit(variant, first = null) {
   const s = await site();
   const profile = mkdtempSync(join(tmpdir(), "sb-pwa1-"));
   let cdpPort = 0;
@@ -99,7 +104,36 @@ async function visit(variant) {
   const keptExpr = (path) => `(async () => { for (const name of await caches.keys()) { if (!name.startsWith("sagebrush-")) continue; const c = await caches.open(name); if ((await c.keys()).some((r) => new URL(r.url).pathname === ${JSON.stringify("/" + path)})) return true; } return false; })()`;
   const kept = (path) => ev(keptExpr(path));
   const tell = (data) => ev(`(() => { navigator.serviceWorker.controller.postMessage(${data}); return true; })()`);
-  const name = `${variant || "runner"}:`;
+  const name = first ? `${first.name}:` : `${variant || "runner"}:`;
+  async function firstOnly() {
+    let out = await runCode(first.code + "\nprint(json.dumps([1]))");
+    ok(out.includes("[1]") && (await ev("navigator.serviceWorker.controller === null")) && s.asked.includes("/" + first.chunk), `${name} its imports run, its chunk fetched past the service worker: ` + JSON.stringify(out));
+    await ev("window.__releaseSW()");
+    ok(await until("navigator.serviceWorker.controller !== null && window.__told.length > 0", 60000), `${name} the service worker controls the page, and is told the chunks`);
+    const batches = await ev("window.__told"), told = [...new Set(batches.flat())], rest = told.filter((f) => f !== first.online);
+    ok(rest.length > 2 && batches[0].length === told.length && told.includes(first.chunk) === (first.chunk !== first.online || !!first.older), `${name} they are told together, ${batches[0].length} of them, ${told.includes(first.chunk) ? "with" : "without"} ${first.chunk}`);
+    // (kept with the build's files, or, kept once used, by its digest in the store of those)
+    const keptOf = `(async () => { const all = []; for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) all.push(new URL(r.url).pathname); return ${JSON.stringify(told)}.filter((f) => all.includes("/" + f) || all.some((p) => p.startsWith("/kept/" + /\\.([0-9a-f]{16})\\.json$/.exec(f)[1]))); })()`;
+    await until(`${keptOf}.then((k) => k.length >= ${rest.length})`, 20000);
+    const have = (await ev(keptOf)) ?? [];
+    ok(rest.every((f) => have.includes(f)), `${name} each of those this build keeps is kept: ${have.length} of ${rest.length}`);
+    if (first.online) ok(!(await kept(first.online)), `${name} the one that is online only isn't`);
+    await s.stop();
+    ok((await fetch(s.url).then(() => "up", () => "down")) === "down", `${name} the server is stopped`);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: held });
+    await send("Network.enable");
+    await send("Network.clearBrowserCache");
+    await send("Page.reload", { ignoreCache: false });
+    await sleep(1500);
+    ok(await ready(), `${name} offline, the notebook loads`);
+    await allowFiles(send, ev);
+    const code = "import json\nprint(json.dumps({'a': 1}))";
+    out = await runCode(code);
+    if (/Run it again/.test(out)) out = await runCode(code);
+    ok(out.includes('{"a": 1}'), `${name} offline, import json works: ` + JSON.stringify(out));
+    ok(!errors.length, `${name} no exceptions on the page: ` + JSON.stringify(errors));
+  }
+  let held;
   try {
     await send("Page.enable");
     await send("Runtime.enable");
@@ -108,13 +142,22 @@ async function visit(variant) {
       let release; const gate = new Promise((r) => (release = r)); window.__releaseSW = () => release();
       const reg = ServiceWorkerContainer.prototype.register;
       ServiceWorkerContainer.prototype.register = function (...a) { return gate.then(() => reg.apply(this, a)); };
+      const post = ServiceWorker.prototype.postMessage, more = ${JSON.stringify(first?.older ? [first.online] : [])};
+      window.__told = [];
+      ServiceWorker.prototype.postMessage = function (m, ...a) {
+        if (m?.keep && more.length) m = { keep: [...more, ...m.keep] };
+        if (m?.keep) window.__told.push(m.keep);
+        return post.call(this, m, ...a);
+      };
     })()` });
+    held = identifier;
     await send("Page.navigate", { url: s.url + variant });
     ok(await ready(), `${name} the notebook is ready`);
     // (every notebook starts with file changes off, confinement 1b: without the runner, Python runs in the page only
     // once they are allowed)
     if (variant) await allowFiles(send, ev);
     ok((await ev("typeof window.__releaseSW")) === "function" && (await ev("navigator.serviceWorker.getRegistrations().then((r) => r.length)")) === 0, `${name} (its service worker's registration is held back)`);
+    if (first) return await firstOnly();
     let out = await runCode("import fractions, json\nprint(fractions.Fraction(1, 3), json.dumps([1]))");
     ok(out.includes("1/3 [1]") && (await ev("navigator.serviceWorker.controller === null")), `${name} Python imports on a first visit, no service worker yet: ` + JSON.stringify(out));
     const core = [chunk("core.src."), chunk("core.pre.")];
@@ -133,7 +176,8 @@ async function visit(variant) {
       ["paths that are not chunks", `{ keep: ["sw.js", "index.html", "../lib/x.json", "/etc/passwd"] }`],
       ["a chunk at another origin", `{ keep: [${JSON.stringify("https://example.com/" + magmaSrc)}] }`],
       ["a chunk with a query", `{ keep: [${JSON.stringify(magmaSrc + "?x=1")}] }`],
-      ["more names than there are chunks", `{ keep: Array(${chunks.length + 1}).fill(${JSON.stringify(magmaSrc)}) }`],
+      // (the files kept once used that are no chunks count too: fewer than 20)
+      ["more names than there are files to keep", `{ keep: Array(${chunks.length + 20}).fill(${JSON.stringify(magmaSrc)}) }`],
       ["not a list", `{ keep: ${JSON.stringify(magmaSrc)} }`],
       ["a list with a non-string", `{ keep: [${JSON.stringify(magmaSrc)}, 42] }`],
       ["a good name beside a bad one", `{ keep: [${JSON.stringify(magmaSrc)}, "sw.js"] }`],
@@ -188,5 +232,9 @@ async function visit(variant) {
 
 await visit("");
 await visit("?runner=0");
+const NETWORKX = chunk("pkg-pypi-networkx.src."), SPRIG = chunk("sprig.src.");
+await visit("", { name: "networkx", code: "import json, networkx", chunk: NETWORKX });
+await visit("", { name: "an online-only chunk", code: "import json, _sprig", chunk: SPRIG, online: SPRIG });
+await visit("", { name: "an online-only chunk, an older page", code: "import json, _sprig", chunk: SPRIG, online: SPRIG, older: true });
 console.log(failures ? `${failures} failures` : "all passed");
 process.exit(failures ? 1 : 0);

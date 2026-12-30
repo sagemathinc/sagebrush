@@ -1,0 +1,74 @@
+scalar converged ['1.71828'] float64 float64 () float64 float64 str int 0 1e-08
+lists of ints converged ['-2.80395'] float64 float64 () float64 float64 str int 0 1e-08
+vector converged ['1', '0.5', '0.333333', '0.25'] ndarray float64 (4,) ndarray float64 str int 0 1e-08
+matrix converged ['1', '0.496751', '-0.294663', '-0.437795', '-0.135112', '0.0162558'] ndarray float64 (2, 3) ndarray float64 str int 0 1e-08
+no components converged [] ndarray float64 (0,) ndarray float64 str int 0 1e-08
+integers from f converged ['3'] float64 float64 () float64 float64 str int 0 1e-08
+bools converged ['1'] float64 float64 () float64 float64 str int 0 1e-08
+float32 limits converged ['1.718'] float32 float32 () float32 float32 str int 0 0.001
+float32 values converged ['1.718'] float64 float64 () float64 float64 str int 0 0.001
+complex limits converged ['0.5+0j'] complex128 complex128 () float64 float64 str int 0 1e-08
+read-only, strided converged ['9.16667'] float64 float64 () float64 float64 str int 0 1e-08
+reversed converged ['-10.9782'] float64 float64 () float64 float64 str int 0 1e-08
+reversed twice converged ['10.9782'] float64 float64 () float64 float64 str int 0 1e-08
+one limit for all converged ['1'] float64 float64 () float64 float64 str int 0 1e-08
+no width converged ['0'] float64 float64 () float64 float64 str int 0 1e-08
+one infinity converged ['0'] float64 float64 () float64 float64 str int 0 1e-08
+gk15 converged ['0.35185'] float64 float64 () float64 float64 str int 0 1e-06
+gk21 converged ['0.35185'] float64 float64 () float64 float64 str int 0 1e-06
+gauss-kronrod converged ['0.35185'] float64 float64 () float64 float64 str int 0 1e-06
+genz-malik converged ['0.35185'] float64 float64 () float64 float64 str int 0 1e-06
+7 variables converged ['-0.157'] float64 float64 () float64 float64 str int 0 0.001
+root converged ['0.666667'] float64 float64 () float64 float64 str int 0 1e-08
+a point converged ['1.89217'] float64 float64 () float64 float64 str int 0 1e-08
+points outside converged ['2.3504'] float64 float64 () float64 float64 str int 0 1e-08
+points in the plane converged ['0.333'] float64 float64 () float64 float64 str int 0 0.001
+normal density converged ['6.2832'] float64 float64 () float64 float64 str int 0 1e-06
+half-infinite converged ['0.36788'] float64 float64 () float64 float64 str int 0 1e-06
+0 on an infinite side converged ['1.6352'] float64 float64 () float64 float64 str int 0 1e-08
+max_subdivisions 0 not_converged 1 2 0.666668
+max_subdivisions 1 not_converged 1 2 0.666668
+max_subdivisions 3 not_converged 3 4 0.666667
+max_subdivisions 2.5 not_converged 3 4 0.666667
+max_subdivisions None converged ['0.666667'] float64 float64 () float64 float64 str int 0 1e-08
+a loose atol converged ['0.667'] float64 float64 () float64 float64 str int 0.01 1e-08
+atol inf converged ['0.6667'] float64 float64 () float64 float64 str int inf 1e-08
+a negative rtol not_converged ['0.666667'] float64 float64 () float64 float64 str int 0 -1
+workers 0.666667 True
+CubatureResult CubatureRegion 1 [0.0, 0.0] [1.0, 2.0] 3.0 list
+regions True True
+wrong: 0-D ValueError `a` and `b` must be 1D arrays
+wrong: 2-D ValueError `a` and `b` must be 1D arrays
+wrong: empty ValueError `a` and `b` must be nonempty
+wrong: lengths ValueError Array shapes are incompatible for broadcasting.
+wrong: rule ValueError unknown rule simpson
+wrong: no rule AttributeError 'NoneType' object has no attribute 'estimate'
+wrong: 1-D ValueError Genz-Malik cubature is only defined for ndim >= 2
+wrong: text ValueError could not convert string to float: np.str_('a')
+wrong: points ValueError Array shapes are incompatible for broadcasting.
+wrong: workers=0 RuntimeError Number of workers specified must be -1, an int >= 1, or an object with a 'map' method
+wrong: rtol TypeError unsupported operand type(s) for *: 'NoneType' and 'float'
+wrong: limit TypeError '>=' not supported between instances of 'int' and 'str'
+f: a number AttributeError 'float' object has no attribute 'ndim'
+f: a list AttributeError 'list' object has no attribute 'ndim'
+f: raises ZeroDivisionError division by zero
+f: too few rows ValueError operands could not be broadcast together with shapes (21,) (5,)
+(-inf, 1] True
+complex True
+complex, two True
+infinite at a point True
+NaN limit True
+one component NaN True
+odd True
+a late NaN True
+one row for all points True
+too large True
+NaN tolerance True
+31 variables and more True
+kinks in the plane True
+an array that f fills again True
+triangle True
+two triangles True
+9 dimensions True
+flat True
+refused after the start, enough was tried: (0, True)

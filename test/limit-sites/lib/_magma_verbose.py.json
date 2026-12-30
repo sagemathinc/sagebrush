@@ -1,0 +1,7 @@
+{
+ "lib/_magma_verbose.py ::  :: Lattice=1 LinearSystem=1 LocalRing=2 MPQS=2 MaximalOrder=5 MaximalSubmodules=1 Meataxe=1 ModularCurve=2 #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Names of Magma's verbose flags with their highest levels; sets no bound."
+ }
+}

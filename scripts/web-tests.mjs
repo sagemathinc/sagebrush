@@ -12,7 +12,8 @@
 // job runs its suites in more than one place.  The options: order=N (the
 // run's place among its target's, then the path), runner=node|bun (node),
 // test (node --test), chrome (CHROME=google-chrome), env=K=V (repeatable),
-// solo (in a WORKERS target, it runs alone: see runParallel), then -- and
+// solo (in a WORKERS target, it runs alone: see runParallel), limit=S (the
+// seconds its report-only run may take, for QUARANTINE_TIMEOUT_S), then -- and
 // the arguments.  "none" is a suite CI doesn't run; "inline" is one a
 // workflow runs itself (its arguments are the shell's, or its step is its
 // own), named there by its path.
@@ -24,7 +25,9 @@
 //   node scripts/web-tests.mjs plan [TARGET] [--shard K/N] [--json]   the commands, without running them
 //   node scripts/web-tests.mjs check          every suite has a header; every target is run by a workflow
 //                                             and every workflow target has a suite; inline suites are
-//                                             named in a workflow, and a workflow names no other suite
+//                                             named in a workflow, and a workflow names no other suite;
+//                                             a target run in shards has every shard once, and a step's
+//                                             if: names only matrix keys and values its job has
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
@@ -79,6 +82,7 @@ export function parseHeader(text, where = "") {
     runner: "node",
     test: false,
     solo: false,
+    limit: null,
     env: [],
     args: [],
   };
@@ -97,6 +101,7 @@ export function parseHeader(text, where = "") {
     else if ((m = /^runner=(node|bun)$/.exec(w))) run.runner = m[1];
     else if (w === "test") run.test = true;
     else if (w === "solo") run.solo = true;
+    else if ((m = /^limit=([1-9][0-9]{0,3})$/.exec(w))) run.limit = Number(m[1]);
     else if (w === "chrome") run.env.push("CHROME=google-chrome");
     else if ((m = /^env=(.*)$/.exec(w)) && ENV.test(m[1])) run.env.push(m[1]);
     else throw new Error(`${where}: unknown option ${JSON.stringify(w)}`);
@@ -163,6 +168,76 @@ function workflowText() {
     .map((f) => ({ f, text: readFileSync(join(WORKFLOWS, f), "utf8") }));
 }
 
+// A workflow that runs a target by literal shards (--shard 2/3, each in a job or matrix part of its own) runs every
+// shard of one N exactly once, and never the whole target beside them: a shard left out would be suites that no job runs.
+// (--shard ${{ ... }} is a matrix over the shards: its job's own business)
+function shardProblems(f, code) {
+  const by = new Map();
+  // (the shard quoted or not)
+  for (const m of code.matchAll(/node scripts\/web-tests\.mjs run ([^\s"']+)(?:[ \t]+--shard[ \t]+["']?([^\s"']+))?/g)) by.set(m[1], [...(by.get(m[1]) ?? []), m[2] ?? "whole"]);
+  const problems = [];
+  for (const [target, specs] of by) {
+    const n = specs.map((s) => /^[0-9]+\/([0-9]+)$/.exec(s)?.[1]).find((x) => x !== undefined);
+    if (n === undefined) continue;
+    const want = Array.from({ length: Number(n) }, (_, i) => `${i + 1}/${n}`);
+    if ([...specs].sort().join() !== [...want].sort().join()) problems.push(`${f}: target ${target} is run as ${specs.join(", ")}: want each of ${want.join(", ")} once`);
+  }
+  return problems;
+}
+
+// A step whose if: names a matrix key its job doesn't declare, or wants a value that isn't in the key's literal list, never
+// runs, and nothing says so.  Read from the text, as this runs before any package is installed.  (A matrix, a value or an
+// include that is an expression is known only to the run: its keys or values aren't checked)
+function matrixProblems(f, code) {
+  const problems = [];
+  // (a line without its comment; a # inside quotes isn't one)
+  const bare = (line) => line.replace(/("[^"]*"|'[^']*')|[ \t]#.*$/g, (_, quoted) => quoted ?? "").trimEnd();
+  const column = (line) => /^[ ]*(?:- +)?/.exec(line)[0].length;
+  // (a key's value: the rest of its line and the lines deeper than the key; a list's items may be level with it)
+  const value = (lines, i) => {
+    const at = column(lines[i]), out = [bare(lines[i]).replace(/^[ ]*(?:- +)?[\w-]+:/, "")];
+    for (let j = i + 1; j < lines.length && (!lines[j].trim() || lines[j].search(/\S/) > at || (lines[j].search(/\S/) === at && /^ *- /.test(lines[j]))); j++) out.push(bare(lines[j]));
+    return out;
+  };
+  const scalars = (text) => [...text.matchAll(/"([^"]*)"|'([^']*)'|([^\s,"'][^,"']*)/g)].map((m) => (m[1] ?? m[2] ?? m[3]).trim());
+  for (const job of code.split(/\n(?= {2}[A-Za-z_][\w-]*:[ \t]*(?:#.*)?\n)/)) {
+    const lines = job.split("\n"), name = /^ {2}([\w-]+):/.exec(job)?.[1];
+    // (key -> its literal values, or null where they aren't known; open: the keys themselves aren't)
+    const keys = new Map();
+    let open = false;
+    const at = lines.findIndex((l) => /^ {6}matrix:/.test(l));
+    if (at >= 0) {
+      const [first, ...rest] = value(lines, at);
+      if (first.trim()) open = true;
+      const depth = Math.min(...rest.filter((l) => l.trim()).map((l) => l.search(/\S/)));
+      rest.forEach((l, i) => {
+        const key = l.search(/\S/) === depth && /^ *([\w-]+):/.exec(l)?.[1];
+        if (!key || key === "exclude") return;
+        const [inline, ...below] = value(rest, i), text = [inline, ...below].join(" ").trim();
+        if (key === "include") {
+          const own = below.flatMap((x) => /^ *(?:- +)?([\w-]+):/.exec(x)?.[1] ?? []);
+          if (inline.trim() || own.length === 0) open = true;
+          for (const k of own) keys.set(k, null);
+        } else if (!keys.has(key)) {
+          const items = /^\[(.*)\]$/.exec(text)?.[1];
+          keys.set(key, text.includes("${{") ? null : items !== undefined ? scalars(items) : text.startsWith("- ") ? below.filter((x) => x.trim()).flatMap((x) => scalars(x.replace(/^ *- +/, ""))) : null);
+        }
+      });
+    }
+    if (open) continue;
+    lines.forEach((l, i) => {
+      if (!/^ *(?:- +)?if:/.test(l)) return;
+      const cond = value(lines, i).join(" ").replace(/\bmatrix\[\s*'([\w-]+)'\s*\]/g, "matrix.$1");
+      // (names inside a string aren't uses)
+      for (const key of new Set([...cond.replace(/'[^']*'/g, "''").matchAll(/\bmatrix\.([\w-]+)/g)].map((m) => m[1])))
+        if (!keys.has(key)) problems.push(`${f}: a step of ${name} asks for matrix.${key}, which its matrix doesn't declare`);
+      for (const m of cond.matchAll(/\bmatrix\.([\w-]+)\s*==\s*'([^']*)'/g))
+        if (keys.get(m[1]) && !keys.get(m[1]).includes(m[2])) problems.push(`${f}: a step of ${name} runs for matrix.${m[1]} '${m[2]}', which its matrix doesn't have`);
+    });
+  }
+  return problems;
+}
+
 export function check(all, workflows) {
   const problems = [];
   const ran = new Map();
@@ -177,6 +252,7 @@ export function check(all, workflows) {
       /node scripts\/web-tests\.mjs run ([^\s"']+)/g,
     ))
       ran.set(m[1], f);
+    problems.push(...shardProblems(f, code), ...matrixProblems(f, code));
     for (const m of code.matchAll(
       /(?:web|scripts)\/[A-Za-z0-9_./-]*test-[A-Za-z0-9_.-]+\.mjs/g,
     ))
@@ -223,19 +299,62 @@ export function check(all, workflows) {
 // at a time they took 9.4 and 6.8 minutes, the longest of their shards.
 // web-artifacts.1 (the Agents page's suites, each with its own server on
 // port 0 and temporary profile, reading the one web/dist) runs two at a time:
-// one at a time it took 16 minutes of the job's 20.
+// one at a time it took 16 minutes of the job's 20. web-artifacts-files.1 (the
+// page as it opens, the files beside a chat, and since Dec 28 the two longest suites of web-hosts.1, which was cut off at
+// its 20 minutes with every suite green: a host that dies, and one that stands still) is the other half of them.
 // web-artifacts-hosts.1 (a host's notebooks, and the two longest suites of web-hosts.1, which passed its 20 minutes
 // with them: signed out, and a host's files; each suite with its own host, site and
-// temporary profile) runs two at a time for the same reason.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
+// temporary profile) runs two at a time for the same reason. web-sync.5 runs test-sync-client-ref in two halves at once
+// (PART): whole it takes 28 of the job's 40 minutes.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts-files.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3, "web-sync.5": 2 };
 
-export function shard(runs, spec) {
+// Seconds of a target's longest suites, on CI: its shards are dealt by time, the longest first, each to the shard with the
+// least so far, so a suite is always in exactly one.  other: one that isn't listed, as a new or a renamed one is.  Only the
+// balance rests on these numbers.
+// (web/cloud/'s suites count as others: this file may not name them, scripts/check-no-server-imports.mjs)
+// (measured in master's run of Dec 30 2026, 06:40 UTC)
+export const SECONDS = {
+  "web-runner": { other: 5, suites: {
+    "web/agents/fleet/test-fleet-pages.mjs": 264, "web/page/test-typed-back-more.mjs": 256, "web/workspace/hostlink/test-hostlink-page.mjs": 209,
+    "web/test-file-permissions.mjs": 179, "web/workspace/test-run-verbs-page.mjs": 168, "web/page/test-typed-back.mjs": 166,
+    "web/workspace/test-workspace-browser.mjs": 153, "web/cocalc/test-signout-tabs-browser.mjs": 152, "web/cocalc/test-entry-switch-browser.mjs": 142,
+    "web/page/test-open-random.mjs": 115, "web/workspace/test-account-item.mjs": 108, "web/workspace/test-files-toggle.mjs": 107,
+    "web/workspace/test-notebook-agent-e2e.mjs": 105, "web/workspace/test-notebook-write-journal.mjs": 103, "web/workspace/test-workspace-upload.mjs": 103,
+    "web/test-confine-writes.mjs": 95, "web/agents/test-agents-host-update-back.mjs": 94, "web/workspace/hostlink/test-host-frozen.mjs": 88,
+    "web/test-chunk-stall.mjs": 84, "web/workspace/test-agent-e2e.mjs": 80, "web/workspace/test-workspace.mjs": 79,
+    "web/page/test-focus-takeover.mjs": 78, "web/page/test-open-typing.mjs": 77, "web/test-saved-plots.mjs": 77,
+    "web/test-app-phone-file.mjs": 74, "web/workspace/test-workspace-pages.mjs": 70, "web/code/test-code-page.mjs": 66,
+    "web/notebook/test-myst.mjs": 66, "host/test/test-endings.mjs": 65, "web/agents/test-agents-host-window.mjs": 54,
+    "web/test-output-frames.mjs": 51, "web/workspace/test-workspace-branch.mjs": 46, "web/agents/test-host-chats-page.mjs": 45,
+    "web/notebook/test-keep-on-reload.mjs": 45, "web/history/test-history-d11.mjs": 42,
+    "web/test-notebook.mjs": 40, "web/workspace/test-agent-history.mjs": 39, "web/workspace/test-fleet-channel.mjs": 39,
+    "web/workspace/hostlink/test-hostlink.mjs": 38, "web/board/test-board-view-state.mjs": 37, "web/notebook/test-running-event.mjs": 37,
+    "web/test-plotly.mjs": 37, "web/gh/test-gh-page.mjs": 36, "web/agents/test-agents-host-update.mjs": 36,
+    "web/page/test-first-visit-slow.mjs": 36, "web/workspace/hostlink/test-turn-left.mjs": 32, "web/agents/test-agents-settings-walk.mjs": 30,
+    "web/test-share-link-hash.mjs": 30, "web/workspace/test-cloud-core-mock.mjs": 28, "web/workspace/hostlink/test-host-location.mjs": 28,
+    "web/notebook/test-file-versions.mjs": 27, "web/test-runner.mjs": 27, "web/test-catalog.mjs": 26,
+    "web/notebook/test-journal.mjs": 26, "web/board/test-submit.mjs": 25,
+  } },
+};
+
+// (a target without times: every N-th suite)
+export function shard(runs, spec, target) {
   if (spec === undefined) return runs;
   const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(spec);
   if (!m || Number(m[1]) > Number(m[2]))
     throw new Error(`bad shard ${JSON.stringify(spec)} (want K/N with 1 <= K <= N)`);
   const k = Number(m[1]), n = Number(m[2]);
-  return runs.filter((_, i) => i % n === k - 1);
+  const times = Object.hasOwn(SECONDS, target ?? "") ? SECONDS[target] : null;
+  if (!times) return runs.filter((_, i) => i % n === k - 1);
+  // (a solo suite has the job to itself: it takes the time of all the workers)
+  const took = (r) => (Object.hasOwn(times.suites, r.file) ? times.suites[r.file] : times.other) * (r.solo ? WORKERS[target] ?? 1 : 1);
+  const sums = Array(n).fill(0), mine = new Set();
+  for (const r of [...runs].sort((a, b) => took(b) - took(a))) {
+    const to = sums.indexOf(Math.min(...sums));
+    sums[to] += took(r);
+    if (to === k - 1) mine.add(r);
+  }
+  return runs.filter((r) => mine.has(r));
 }
 
 // (a header's env=K=V names CI's fixed port 8765 for some suites; under make test each lane has its own,
@@ -268,12 +387,12 @@ function runEnv(r) {
 // order, one at a time with nothing beside them, then the rest `workers` at a
 // time (first, so no running suite has to be drained for one).  A report-only
 // suite (a quarantined one, see reportOnly) goes after all of those, solo or
-// not, and its result never fails the run.
+// not, and its failure never fails the run; that it was cut off does, once every suite has run (cutOff).
 function runParallel(runs, workers, target) {
   const plain = runs.filter((r) => !r.quarantine);
   runs = [...plain.filter((r) => r.solo), ...plain.filter((r) => !r.solo), ...runs.filter((r) => r.quarantine)];
   return new Promise((resolve) => {
-    let next = 0, ran = 0, running = 0, plainRunning = 0, failed = null, stopped = null, solo = false;
+    let next = 0, ran = 0, running = 0, plainRunning = 0, failed = null, stopped = null, solo = false, cut = false;
     const children = new Map();
     const stop = (sig, code) => {
       if (stopped !== null) return;
@@ -287,7 +406,7 @@ function runParallel(runs, workers, target) {
       if (stopped !== null) return resolve(stopped);
       if (failed !== null) return resolve(failed);
       console.log(`web-tests: ran ${ran} of ${runs.length} (${target}, ${workers} at a time)`);
-      resolve(ran > 0 && ran === runs.length ? 0 : 1);
+      resolve(ran > 0 && ran === runs.length && !cut ? 0 : 1);
     };
     const start = () => {
       while (running < workers && next < runs.length && failed === null && stopped === null && !solo) {
@@ -318,7 +437,7 @@ function runParallel(runs, workers, target) {
           // (its output ends its line, so what follows, a ::warning:: above all, starts one of its own)
           process.stdout.write(`START ${r.target}: ${command(r)}\n${text}${text && !text.endsWith("\n") ? "\n" : ""}`);
           if (r.quarantine) {
-            report(r, status, signal, error, timedOut, s);
+            if (report(r, status, signal, error, timedOut, s, text)) cut = true;
             ran++;
           } else if (error) {
             console.error(`web-tests: ${r.runner}: ${error.message}`);
@@ -347,7 +466,7 @@ function runParallel(runs, workers, target) {
 // of its own: web/plotly/browser.mjs starts Chrome detached, out of the group.  It ends when its process exits: then
 // its group and every process with the marker are killed, and its output gets PIPE_GRACE_MS to close, after which the
 // run stops waiting for it (a helper of its that dropped the marker may hold it open).  Past SB_QUARANTINE_TIMEOUT_S
-// (QUARANTINE_TIMEOUT_S) seconds it counts as timed out and is killed the same way; kill(sig) (the job's SIGTERM or
+// (else its header's limit=, else QUARANTINE_TIMEOUT_S) seconds it counts as timed out and is killed the same way; kill(sig) (the job's SIGTERM or
 // SIGINT) sends sig, then SIGKILL after CANCEL_GRACE_MS if it is still there.
 export const QUARANTINE_TIMEOUT_S = 600;
 export const QUARANTINE_MARK = "SB_QUARANTINE_RUN";
@@ -385,7 +504,7 @@ function spawnRun(r, stdio) {
       clearTimeout(timer);
       resolve({ ...v, timedOut });
     };
-    const limit = Number(process.env.SB_QUARANTINE_TIMEOUT_S) > 0 ? Number(process.env.SB_QUARANTINE_TIMEOUT_S) : QUARANTINE_TIMEOUT_S;
+    const limit = Number(process.env.SB_QUARANTINE_TIMEOUT_S) > 0 ? Number(process.env.SB_QUARANTINE_TIMEOUT_S) : r.limit ?? QUARANTINE_TIMEOUT_S;
     const timer = setTimeout(() => { timedOut = true; killAll("SIGKILL"); }, limit * 1000);
     child.on("error", (error) => settle({ status: null, signal: null, error }));
     // (its own exit is its result, whatever still holds its output: what it left behind is ended, and its output
@@ -424,11 +543,29 @@ function killGroup(child, sig) {
     try { child.kill(sig); } catch { /* (gone already) */ }
   }
 }
-// (a report-only suite's result: a warning on the job, never its failure)
-function report(r, status, signal, error, timedOut, s) {
-  const q = r.quarantine;
-  const how = error ? `couldn't start (${error.message})` : timedOut ? "timed out, its process group killed" : status === 0 ? "passed" : `failed (${signal ?? `exit ${status}`})`;
+// How a report-only suite was cut off before its end, or null: past its limit, killed, never started, or its own count
+// ("(N of M cases)", said after each case by a suite that has many) stopped short.  Such a run showed nothing of the
+// cases it didn't reach, so it is neither a pass nor a flake.  `counts`: one that says its count (its header has a
+// limit=); without any it ended before its first case, as one whose imports fail does.
+export function cutOff({ signal, error, timedOut }, text, counts = false) {
+  const n = [...text.matchAll(/\(([0-9]+) of ([0-9]+|\?) cases\)/g)].at(-1), count = n ? `, ${n[1]} of ${n[2]} cases` : "";
+  if (error) return `couldn't start (${error.message})`;
+  if (timedOut) return `cut off, its process group killed${count}`;
+  if (signal) return `killed (${signal})${count}`;
+  if (!n) return counts ? "ended before its first case" : null;
+  return n[1] !== n[2] ? `ended early${count}` : null;
+}
+// (a report-only suite's result: a warning on the job, never its failure; but an error, and the job's failure, when it
+//  was cut off.  Whether it was)
+function report(r, status, signal, error, timedOut, s, text) {
+  const q = r.quarantine, cut = cutOff({ signal, error, timedOut }, text, r.limit !== null && r.limit !== undefined);
+  if (cut !== null) {
+    console.log(`::error::quarantine: ${r.target}: ${command(r)} ${cut} after ${s}s: it has no result, which is no pass (#${q.issue}, until ${q.expires})`);
+    return true;
+  }
+  const how = status === 0 ? "passed" : `failed (exit ${status})`;
   console.log(`::warning::quarantine: ${r.target}: ${command(r)} ${how} after ${s}s; reported, not counted (#${q.issue}, until ${q.expires})`);
+  return false;
 }
 
 // The flake quarantine (scripts/quarantine.mjs, test/quarantine.json): a web entry's suite (its script) is skipped, all
@@ -447,7 +584,8 @@ export function quarantined(runs, list, env = process.env, today = undefined) {
 
 // A quarantined suite that still runs in CI (outside the gate: the nightly long tier, a dispatch, SB_QUARANTINE=off)
 // runs only to report.  It goes after every other suite, under a hard timeout (spawnRun), and its result (a pass, a
-// failure, a timeout) is a warning that never fails the job.  So a hang in one can't take the job with it, as
+// failure) is a warning that never fails the job; one that was cut off (a timeout: cutOff) fails it, once every suite has
+// run: a night that shows nothing isn't a pass.  So a hang in one can't take the other suites with it, as
 // web/test-plotly.mjs's (#14396) took master's web-runner at 77487e93: 43 suites started, 42 ended.  Outside CI (no
 // GITHUB_ACTIONS) it runs as any suite does, so a run here shows its real result.  The runs, report-only ones last
 // with their entry as .quarantine.
@@ -459,15 +597,17 @@ export function reportOnly(runs, list, env = process.env, today = undefined) {
 }
 
 // The runs, one at a time (stopping at the first failure) or `workers` at a time (runParallel); a report-only one's
-// result never stops or fails them.  The run's exit code.
+// result never stops them, and fails the run only when it was cut off.  The run's exit code.
 export async function runSuites(runs, label, workers = 1) {
   if (workers > 1) return runParallel(runs, workers, label);
   runs = [...runs.filter((r) => !r.quarantine), ...runs.filter((r) => r.quarantine)];
-  let ran = 0;
+  let ran = 0, cut = false;
   for (const r of runs) {
     console.log(`START ${r.target}: ${command(r)}`);
     if (r.quarantine) {
-      const t0 = Date.now(), { done, kill } = spawnRun(r, "inherit");
+      const t0 = Date.now(), { child, done, kill } = spawnRun(r, ["inherit", "pipe", "pipe"]), out = [];
+      child.stdout.on("data", (d) => { out.push(d); process.stdout.write(d); });
+      child.stderr.on("data", (d) => { out.push(d); process.stderr.write(d); });
       // (its own process group doesn't get the job's signals: they go to it here, and end the run)
       let stopped = null;
       const on = (sig, code) => () => { stopped = code; kill(sig); };
@@ -478,9 +618,9 @@ export async function runSuites(runs, label, workers = 1) {
       process.off("SIGTERM", term);
       process.off("SIGINT", int);
       if (stopped !== null) return stopped;
-      // (its output went straight to ours and may not have ended its line: the warning starts one of its own)
+      // (its output went straight to ours and may not have ended its line: what follows starts one of its own)
       process.stdout.write("\n");
-      report(r, status, signal, error, timedOut, ((Date.now() - t0) / 1000).toFixed(1));
+      if (report(r, status, signal, error, timedOut, ((Date.now() - t0) / 1000).toFixed(1), Buffer.concat(out).toString())) cut = true;
       ran++;
       continue;
     }
@@ -498,7 +638,7 @@ export async function runSuites(runs, label, workers = 1) {
   }
   // (the run's own count, so a run that ran nothing, or less than its plan, can never pass silently)
   console.log(`web-tests: ran ${ran} of ${runs.length} (${label})`);
-  return ran > 0 && ran === runs.length ? 0 : 1;
+  return ran > 0 && ran === runs.length && !cut ? 0 : 1;
 }
 
 // A target's runs, less the quarantined ones: the run's exit code.
@@ -546,7 +686,7 @@ function main(argv) {
     const target = rest.find((a, i) => a !== "--json" && a !== "--shard" && (shardAt < 0 || i !== shardAt + 1));
     let runs;
     try {
-      runs = shard(plan(allHeaders(), target), spec);
+      runs = shard(plan(allHeaders(), target), spec, target);
     } catch (e) {
       console.error(e.message);
       return 2;
@@ -567,12 +707,13 @@ function main(argv) {
     let runs, all;
     try {
       all = allHeaders();
-      const changed = target === "web-runner" && !spec ? changedForJob(headers) : null;
+      // (a fast pull request's changed suites run in one job: scripts/ci-paths.mjs gives it the one shard 1/1)
+      const changed = target === "web-runner" && (!spec || spec === "1/1") ? changedForJob(headers) : null;
       if (changed) {
         const wanted = new Set(changed.map((h) => JSON.stringify(h)));
         return runChanged(plan(all).filter((h) => wanted.has(JSON.stringify(h))), runTarget);
       }
-      runs = shard(plan(all, target), spec);
+      runs = shard(plan(all, target), spec, target);
     } catch (e) {
       console.error(e.message);
       return 2;

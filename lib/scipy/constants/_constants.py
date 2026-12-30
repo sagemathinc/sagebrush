@@ -63,8 +63,9 @@ def _convert_temperature(x, old_scale, new_scale):
 
 def _light_conversion(val):
     x = _np.asanyarray(val)
-    result = c / _operand(x, "divide", c)
-    # Array division produces infinity at zero without reporting the flag.
+    # (a division by zero is reported once, below, whatever the error mode)
+    with _np.errstate(divide="ignore"):
+        result = c / _operand(x, "divide", c)
     if _np.count_nonzero(x) != x.size:
         _np._fp_report("divide", divide=True)
     return result

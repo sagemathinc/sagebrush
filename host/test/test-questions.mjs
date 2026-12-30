@@ -35,7 +35,7 @@ const make = () => new Chats({
 });
 let C, tools, verbs;
 const wire = () => { C = make(); tools = new ToolTable(); registerChatTools(tools, C); verbs = new VerbTable(); registerChatVerbs(verbs, C); };
-const restart = () => { C.stopAll(); wire(); };
+const restart = () => { C.stopAll(); wire(); C.resume(); };
 wire();
 const verb = async (name, params) => { const r = await verbs.call(name, params, { peer: { kind: "browser", id: "x" }, protocol: 1, signal: new AbortController().signal }); return r.error ? { refused: r.error.message } : r.result; };
 const ask = (chat, questions) => tools.call(chat, "ask_person", { questions });
@@ -172,8 +172,8 @@ const m = C.create("claude", "asks"), id = m.id;
   C.running.get(k).canSteer = () => false;
   await verb("chat.answer", { conversation: k, question: "q1", id: "c1", text: "yes" });
   restart();
-  ok(open(k) === "q1 q2", "…also when the host restarts before the agent had it");
-  ok((await verb("chat.answer", { conversation: k, question: "q1", id: "c1", text: "yes" })).state === "started" && open(k) === "q2", "…and the same answer sent again runs, once");
+  ok(open(k) === "q2", "the host restarts before the agent had it: it goes on its way then", open(k));
+  ok((await verb("chat.answer", { conversation: k, question: "q1", id: "c1", text: "yes" })).state === "duplicate", "…and the same answer sent again is a duplicate");
   await idle(k);
   restart();
   const runs = given().filter((t) => t.includes('question q1, "One?"')).length;
@@ -312,8 +312,8 @@ for (const [after, now] of [["found it", "q1"], ["and so", ""]]) {
   got.length = 0; for (const x of ["c", "d", "e"]) r.add(() => got.push(x), x);
   r.next(); r.next(); r.request(); r.work(); ok(got.join() === "c", "after a reply's end, the first one waiting has a request of its own, not the ones behind it", got);
   r.took("e"); r.work(); ok(got.join() === "c,e", "one the program says it took is in what it does next", got);
-  r.took("f"); r.add(() => got.push("f"), "f"); ok(got.at(-1) === "e", "…also when that's said before it's known here"); r.work(); ok(got.at(-1) === "f", "…read once the agent does something", got);
-  r.took("g"); r.work(); r.add(() => got.push("g"), "g"); ok(got.at(-1) === "g", "…or has already", got);
+  const acceptedF = r.sending("f", () => got.push("f"), false); r.took("f"); acceptedF(true); ok(got.at(-1) === "e", "…also when that's said before it's known here"); r.work(); ok(got.at(-1) === "f", "…read once the agent does something", got);
+  const acceptedG = r.sending("g", () => got.push("g"), false); r.took("g"); r.work(); acceptedG(true); ok(got.at(-1) === "g", "…or has already", got);
 }
 {
   // ---- several messages while one reply runs: Claude Code answers them one after another
@@ -331,6 +331,21 @@ for (const [after, now] of [["found it", "q1"], ["and so", ""]]) {
   const left = () => [open(k), C.questions.get(k).toTell([]).map((q) => q.id).join()].join("|");
   const now = left(); restart();
   ok(now === "q2|q3" && left() === now, "stopped after the first was answered: what the later ones carried is open, and told, again", [now, left(), given().slice(m)]);
+}
+for (const worked of [false, true]) {
+  // When Codex acts on the answer, that counts even before it replies to turn/steer.
+  const k = C.create("codex", "format").id;
+  C.send(k, { id: "s0", text: "hello" }); await idle(k);
+  await ask(k, [{ question: "Which format?" }]);
+  C.send(k, { id: "s1", text: worked ? "answer then exit" : "confirm then fail" }); await until(() => C.running.get(k)?.canSteer());
+  const answer = (id, text) => verb("chat.answer", { conversation: k, question: "q1", id, text });
+  const first = await answer("u1", "PDF"); await idle(k);
+  const before = open(k); restart();
+  const after = open(k), second = await answer("u2", "HTML"); await idle(k);
+  if (worked) {
+    const read = evs(k, "chat.receipt").some((e) => e.params.id === "u1" && e.params.state === "read");
+    ok(read && before === "" && after === "" && second.state === "closed", "Codex worked on the answer before exiting without a steering reply: the question stays closed", [read, before, after, second]);
+  } else ok(first.state === "delivered" && before === "q1" && after === "q1" && second.state === "started", "Codex confirmed the answer but failed before work: ask again, even after restart", [first, before, after, second]);
 }
 for (const [text, now] of [["quiet", "|"], ["quiet one", "q2|"]]) {
   // ---- Codex acts on an answer without a word

@@ -4,7 +4,7 @@
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,7 +85,7 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   ok(seen.includes("usr") && seen.includes("lib") && !seen.includes("proc") && !seen.includes("dev") && !existsSync(join(cores, "root")), "the libraries' directory has neither /proc nor /dev (/dev/fd), and goes afterwards");
   // (a gdb that never ends, whatever it is asked: each of the three is killed, and the job goes on)
   tool("gdb", "trap '' TERM; while :; do sleep 1; done");
-  const t0 = Date.now(), hung = go(`STACKS_TIME=0.3; STACKS_KILL=0.2; echo x > "${cores}/core.78"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
+  const t0 = Date.now(), hung = go(`STACKS_TIME=1; STACKS_KILL=0.2; echo x > "${cores}/core.78"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
   ok(hung.includes("process 78 ===") && hung.endsWith("LEFT:0\nEND\n") && Date.now() - t0 < 15000, "a gdb that ignores the first signal is killed");
   tool("gdb", has);
   ok(one.split("\n").length < 410, "at most 400 lines of a core dump");
@@ -106,6 +106,32 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   tool("gdb", has);
   const many = go(`for i in 1 2 3 4 5; do echo x > "${cores}/core.$i"; done; stacks_print`);
   ok(many.split("=== native stacks: process").length === 4 && many.includes("2 more core dumps not shown"), "three of five shown in full");
+  // (with STACKS_KEEP: a file for every one of them, and no core dump there; the log as before)
+  const keep = join(d, "keep"), five = (env = {}, first = "") => {
+    rmSync(keep, { recursive: true, force: true });
+    const out = go(`${first} for i in 1 2 3 4 5; do echo MEMORY > "${cores}/core.$i"; done; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`, { ...HOSTED, STACKS_KEEP: keep, ...env });
+    return { out, files: existsSync(keep) ? readdirSync(keep).sort() : [] };
+  };
+  const all = five();
+  assert.deepEqual(all.files, [1, 2, 3, 4, 5].map((i) => `stacks-${i}.txt`), "every crash has its file");
+  ok(all.files.every((f, i) => { const t = readFileSync(join(keep, f), "utf8"); return t.includes(`core-file ${cores}/core.${i + 1}`) && t.split("\n").length > 1000 && !t.includes("MEMORY"); }), "each with its own stacks, whole, and nothing of the core dump");
+  ok(all.out.split("=== native stacks: process").length === 4 && all.out.split("\n").length < 1220 && all.out.includes("2 more core dumps not shown (2 of them written to files)") && all.out.includes("LEFT:0"), "the log still shows three, 400 lines each");
+  const late = five({}, "STACKS_LEFT=0;");
+  ok(late.out.split("no time left for its stack").length === 4 && !late.out.includes("GDB") && late.out.includes("(0 of them written to files)") && late.out.includes("LEFT:0"), "when the job's time for stacks is used up no gdb starts, and it says so");
+  tool("gdb", "trap '' TERM; while :; do sleep 1; done");
+  // (gdbs that all hang, three a crash: one deadline for them together, the first three crashes' too)
+  const t1 = Date.now(), slow = five({}, "STACKS_TIME=2; STACKS_LEFT=4; STACKS_KILL=0.2;"), took = Date.now() - t1;
+  ok(slow.out.includes("LEFT:0") && slow.out.includes("more core dumps not shown") && took < 9000, `gdbs that never end share one deadline (${took} ms)`);
+  tool("gdb", has);
+  writeFileSync(join(d, "afile"), "");
+  ok(five({ STACKS_KEEP: join(d, "afile", "x") }).out.split("=== native stacks: process").length === 4, "a directory that can't be made: the log shows them as before");
+  // (the file can't be written, though its directory is there: the log has the same stacks all the same. /dev/full is a full
+  //  disk; the directory in the file's place is a file that can't be opened, for root too)
+  const lines = (o) => o.replaceAll(/\n.*more core dumps[^]*/g, ""), plain = lines(five().out);
+  for (const [how, make] of [["a full disk", `ln -s /dev/full "$f"`], ["a file that can't be opened", `mkdir "$f"`]]) {
+    const o = five({}, `mkdir -p "${keep}"; for i in 1 2 3 4 5; do f="${keep}/stacks-$i.txt"; ${make}; done;`).out;
+    ok(lines(o) === plain && plain.includes("GDB") && o.includes("LEFT:0"), `${how}: the log shows the same three stacks`);
+  }
   tool("gdb", "exit 1");
   go(`echo x > "${cores}/core.72"; stacks_print`); // (gdb fails)
   tool("sudo", "exit 1");
@@ -113,6 +139,12 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   rmSync(d, { recursive: true, force: true });
 }
 ok(sh.includes('stacks_on "$dir/cores" "$SAGEBRUSH_ADDON"') && sh.findIndex((l) => l.startsWith("stacks_on ")) < sh.findIndex((l) => /^\s*run /.test(l)), "native-ci.sh turns them on, for the addon under test, before its first command");
+{
+  const steps = ci.jobs["engine-native"].steps, run = steps.findIndex((s) => /native-ci\.sh/.test(s.run ?? "")), up = steps.findIndex((s) => /^actions\/upload-artifact@/.test(s.uses ?? ""));
+  const dir = steps[run].env.STACKS_KEEP;
+  ok(dir === "${{ runner.temp }}/native-stacks" && up > run && steps[up].if === "always()" && steps[up].with.path === `${dir}/stacks-*.txt` && steps[up].with["retention-days"] === 7, "engine-native keeps the stacks' text files, and nothing else, for seven days");
+}
+ok(sh.findIndex((l) => l.includes('echo "machine: ')) < sh.findIndex((l) => l.startsWith("sh engine/node/build.sh")) && sh.some((l) => l.includes('echo "machine: ')), "native-ci.sh names the machine's processor before it builds");
 ok(sh.includes(". scripts/native-stacks.sh") && sh.includes("  stacks_print || true"), "native-ci.sh prints the stacks after each command");
 // (the hooks addon, which only the panic rows use, is built in the node part only)
 ok(/if in_part node; then\n  \(cd engine\/node && cargo build --release -p sagebrush-node --features test-hooks\)/.test(sh.join("\n")), "the test-hooks addon is built only where the panic rows run");
@@ -138,6 +170,7 @@ const expectedPython = {
     "python3 engine/py/test_certify.py",
     "python3 engine/py/test_bench.py",
     "python3 engine/py/test_mcp.py",
+    "python3 engine/py/test_start.py",
     "python3 engine/py/test_runs.py",
     "python3 engine/py/test_runs_sweep.py",
     "python3 engine/py/test_workspace_tools.py",
@@ -147,6 +180,8 @@ const expectedPython = {
     "python3 engine/py/test_pairing.py",
     "python3 engine/py/test_chat.py",
     "python3 engine/py/test_sage_names.py",
+    "python3 engine/py/test_units.py",
+    "python3 engine/py/test_integers.py",
     "python3 engine/py/test_limits.py",
     "python3 engine/py/test_engine_errors.py",
     "python3 engine/py/test_bernoulli.py",
@@ -159,6 +194,8 @@ const expectedPython = {
     "python3 -m pip install numpy==2.5.1",
     "python3 engine/py/test_qq_numpy.py",
     "python3 sage-tests/run_cpython.py -v --numpy",
+    "python3 -m pip install matplotlib==3.11.2",
+    "python3 engine/py/test_sage_plot.py",
     "python3 engine/py/test_zz_gcd.py",
   ],
   b: [
@@ -201,15 +238,16 @@ ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step(
 
 // ---- engine-modes: each mode's test files in one part
 const em = ci.jobs["engine-modes"];
-ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","magma, matlab"]}}', "engine-modes: the matrix is sage-1; sage-2; magma, matlab, none cancelling another");
+ok(JSON.stringify(em.strategy) === '{"fail-fast":false,"matrix":{"part":["sage-1","sage-2","sage-3","magma, matlab"]}}', "engine-modes: the matrix is sage-1; sage-2; sage-3; magma, matlab, none cancelling another");
 const modeRuns = em.steps.filter((s) => /-tests\//.test(s.run ?? "")).map((s) => [s.if, s.run.trim().split("\n")]);
 assert.deepEqual(modeRuns, [
-  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/2"]],
-  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/2", "python3 sage-tests/run_calculus.py"]],
+  ["matrix.part == 'sage-1'", ["python3 sage-tests/run.py -v --shard 1/3"]],
+  ["matrix.part == 'sage-2'", ["python3 sage-tests/run.py -v --shard 2/3", "python3 sage-tests/run_calculus.py"]],
+  ["matrix.part == 'sage-3'", ["python3 sage-tests/run.py -v --shard 3/3"]],
   ["matrix.part == 'magma, matlab'", ["python3 magma-tests/run.py -v", "python3 matlab-tests/run.py -v"]],
-], "engine-modes: the five runs, each in one part");
+], "engine-modes: the six runs, each in one part");
 n++;
-ok(em.steps.filter((s) => "if" in s).length === 3, "engine-modes: every other step runs in every part");
+ok(em.steps.filter((s) => "if" in s).length === 4, "engine-modes: every other step runs in every part");
 
 // ---- modes: the .sage files in two parts, the other groups in the third (test-ci-loops runs their loop)
 const md = ci.jobs.modes;
@@ -230,5 +268,5 @@ ok(md.steps.filter((s) => "if" in s).length === 3, "modes: every other step runs
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));
-ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 3 && runs.modes === 3, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 3 of engine-modes and 3 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
+ok(runs["engine-native"] === 4 && runs["engine-cpython"] === 2 && runs["engine-modes"] === 4 && runs.modes === 3, `ci-local plans 4 runs of engine-native, 2 of engine-cpython, 4 of engine-modes and 3 of modes (${runs["engine-native"]}, ${runs["engine-cpython"]}, ${runs["engine-modes"]}, ${runs.modes})`);
 console.log(`engine parts: ${n} checks ok`);

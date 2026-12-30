@@ -22,16 +22,24 @@ import { descendants } from "../test-port.mjs";
 /** How long a part may take, and how long one that's been told to stop, or has ended, may still hold its output open. */
 const LIMIT_S = Number(process.env.PART_LIMIT_S) > 0 ? Number(process.env.PART_LIMIT_S) : 300, GRACE_MS = 5000;
 
+/** What /proc says of a process: state, parent, group, session, ... */
+const statOf = (d) => { const s = readFileSync(`/proc/${d}/stat`, "utf8"); return s.slice(s.lastIndexOf(")") + 2).split(" "); };
+const nap = new Int32Array(new SharedArrayBuffer(4));
+/** Whether a process carries the mark. One just begun has no environment to read yet, up to a tenth of a second on a busy
+ *  machine (it has memory by then, and nowhere the environment ends): what it has is waited for. */
+function carries(d, mark) {
+  for (const began = Date.now(); ; Atomics.wait(nap, 0, 0, 2)) {
+    const f = statOf(d), env = readFileSync(`/proc/${d}/environ`, "utf8");
+    if (env || f[0] === "Z" || f[20] === "0" || f[48] !== "0" || Date.now() - began > GRACE_MS) return env.split("\0").includes(mark);
+  }
+}
 /** What's left of a part, dead ones not counted: all of its session, which what it starts is in and stays in when the part
  *  is gone and it's no one's child any more, whatever became of its environment (Chrome 159 clears its own); what
  *  carries its mark, if it began a session of its own; and what those started. (Linux's /proc; none elsewhere.) */
 function leftOf({ kid, mark }) {
   let all; try { all = readdirSync("/proc").filter((d) => /^\d+$/.test(d)); } catch { return []; }
   const its = all.filter((d) => {
-    try {
-      const s = readFileSync(`/proc/${d}/stat`, "utf8"), f = s.slice(s.lastIndexOf(")") + 2).split(" "); // (state, parent, group, session, ...)
-      return f[0] !== "Z" && (+f[3] === kid.pid || readFileSync(`/proc/${d}/environ`, "utf8").split("\0").includes(mark));
-    } catch { return false; }
+    try { const f = statOf(d); return f[0] !== "Z" && (+f[3] === kid.pid || carries(d, mark)); } catch { return false; }
   }).map(Number);
   return [...new Set(its.flatMap((p) => [p, ...descendants(p)]))];
 }

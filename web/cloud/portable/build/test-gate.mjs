@@ -132,9 +132,9 @@ test("a pin commit merged with a merge commit reads by its first-parent diff (Co
   }
 });
 
-test("runsFromApi: the successful master runs' head_shas, page by page; anything unreadable is null", async () => {
+test("runsFromApi: the successful master pushes' head_shas (a dispatch's says nothing of what it built), page by page; anything unreadable is null", async () => {
   const S = (c) => c.repeat(40);
-  const pages = { 1: Array.from({ length: 100 }, (_, i) => ({ head_sha: i ? S("a") : S("b") })), 2: [{ head_sha: S("c") }, { head_sha: "not-a-sha" }] };
+  const pages = { 1: Array.from({ length: 100 }, (_, i) => ({ event: "push", head_sha: i ? S("a") : S("b") })), 2: [{ event: "push", head_sha: S("c") }, { event: "push", head_sha: "not-a-sha" }, { event: "workflow_dispatch", head_sha: S("d") }] };
   const calls = [];
   const fetchFn = async (url, init) => {
     calls.push([url, init.headers.authorization]);

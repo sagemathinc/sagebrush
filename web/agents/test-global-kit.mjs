@@ -8,6 +8,7 @@ import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "../../host/src/global/carry.ts";
 import { idOf, openCopy } from "./global/copy.ts";
+import { storedIn } from "./global/stored.ts";
 import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
 import { openTogether } from "./global/together.ts";
@@ -19,20 +20,49 @@ export const signer = async () => {
   return { key, sign: async (t) => Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(t))).toString("base64url") };
 };
 let ids = 0;
-const memDb = () => {
-  const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
-  let told, gone, back = 0;
-  return { rows, gone: async () => structuredClone(gone), drop: async (l, next) => { for (const id of l) rows.delete(id); gone = structuredClone(next); }, setBack: async (ms) => { back = ms; }, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, back, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
+/** as db.ts, in memory: a transaction at a time, all of it or nothing (rows: what's stored) */
+export const memStore = () => {
+  const rows = new Map(), meta = new Map(), id = `page-${String(++ids).padStart(12, "0")}`, copy = structuredClone;
+  let last = Promise.resolve();
+  const use = (write, run) => (last = last.catch(() => {}).then(async () => {
+    const r = new Map(rows), m = new Map(meta), can = () => { if (!write) throw new Error("only reads"); };
+    const table = (t, key) => ({ get: async (k) => copy(t.get(k)), put: (v, k) => { can(); t.set(key ? v.id : k, copy(v)); }, delete: (k) => { can(); t.delete(k); }, all: async () => copy([...t.values()]) });
+    const out = await run({ records: table(r, true), meta: table(m) });
+    for (const [x, y] of [[rows, r], [meta, m]]) { x.clear(); for (const [k, v] of y) x.set(k, v); }
+    return out;
+  }));
+  return { rows, meta, use, newId: () => id };
 };
-/** the page's clock: ms ahead of the real one */
-export const clock = { ahead: 0 };
-const now0 = () => Date.now() + clock.ahead;
+const memDb = () => { const s = memStore(); return { rows: s.rows, meta: s.meta, ...storedIn(s.use, s.newId) }; };
+/** the page's clock: ms ahead of the real one. `stop`: it stands still while that runs, so what two tabs say of one moment
+ *  can be compared to the millisecond */
+export const clock = {
+  ahead: 0, still: undefined,
+  now: () => (clock.still ?? Date.now()) + clock.ahead,
+  stop: (run) => {
+    if (clock.still !== undefined) return run();
+    clock.still = Date.now();
+    const go = () => { clock.still = undefined; };
+    let r; try { r = run(); } catch (e) { go(); throw e; }
+    return typeof r?.then === "function" ? r.finally(go) : (go(), r);
+  },
+};
+const now0 = clock.now;
 /** (db, key: those of another, for the same browser once more; now: a clock of its own; most, share, tell: copy.ts) */
 export const browser = async (o = {}) => {
   const now = o.now ?? now0;
   const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most, share: o.share, tell: o.tell }), notes = openNotes(copy, now);
-  const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
+  const carry = openCarry(copy, o.laterMs), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => o.tell?.([]), now });
   return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: openServe(notes, board) };
+};
+/** Tabs of one browser, which tell each other as global/index.ts has it: each as `browser`'s; `heard`: once all told is taken. */
+export const tabsOf = () => {
+  const l = [], last = new Map();
+  return {
+    open: async (o = {}) => { let x = null; x = await browser({ ...(l[0] ? { db: l[0].db, key: l[0].key } : {}), ...o, tell: (ids) => { for (const y of l) if (y !== x) last.set(y, y.copy.heard(ids).then(y.board.heard).catch(() => {})); } }); l.push(x); return x; },
+    shut: (x) => { l.splice(l.indexOf(x), 1); x.carry.stop(); x.copy.stop(); },
+    heard: async () => { for (let was; was !== [...last.values()].at(-1); ) { was = [...last.values()].at(-1); await Promise.all(last.values()); } },
+  };
 };
 export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
 /** A page's connection to a host, as carry.ts has it. */

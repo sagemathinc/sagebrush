@@ -1,0 +1,22 @@
+{
+ "engine/algo-text-difflib/tests/fixed.rs :: limits_and_messages :: assert_eq!(MAX_LEN, 2_147_483_646); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/fixed.rs :: limits_and_messages :: fn limits_and_messages() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/fixed.rs :: limits_and_messages :: let long = vec![0u32; MAX_LEN + 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ },
+ "engine/algo-text-difflib/tests/fixed.rs :: set_seq1_replaces_only_a :: assert_eq!(m.set_seq1(&vec![0; MAX_LEN + 1]), Err(Error::TooLong)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "a sentinel (no index, no row), the greatest length a 32-bit index can hold, difflib's own rule for popular elements, or the work after which the pair search gives way to the suffix array, which finds the same block; no cap of Sagebrush's"
+ }
+}

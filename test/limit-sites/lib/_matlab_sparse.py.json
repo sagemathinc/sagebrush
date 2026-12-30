@@ -155,6 +155,11 @@
   "owner": "MATLAB front end",
   "reason": "refuses nothing beyond MATLAB: spdiags(B, d, m, n) with m*n past 2^48-1 is refused with the maximum-size message sparse(i, j, v, m, n) gives, as MATLAB refuses a sparse matrix of that size; the census matches 'exceeds' and 'maximum' in the text (1e20 overflowed int() before)"
  },
+ "lib/_matlab_sparse.py :: _symmetric_places :: lo, hi = np.minimum(i, j), np.maximum(i, j) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+ },
  "lib/_matlab_sparse.py :: assign :: r.cap = max(nzmax(S), nnz(r)) # (the storage lasts: an element set to zero does not release it) #0": {
   "class": "none",
   "owner": "MATLAB front end",

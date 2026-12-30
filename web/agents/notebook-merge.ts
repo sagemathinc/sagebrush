@@ -38,11 +38,12 @@ type Side = { head: unknown; ids: string[]; by: Map<string, Cell>; place: Map<st
 /** Whether cell `id` was run in `x` since `b`: another output; another count, but for one that is only the cell's place
  *  (a reactive notebook numbers its cells so, run or not); another time; or other code with a time (another
  *  program that edits a cell leaves the time there: taken for a run, as it may be one). `runs`: a count is the cell's
- *  place only where it was that before too. */
+ *  place only where it was that before too, or where there was none: a notebook only opened is numbered so. A run that
+ *  leaves nothing else looks the same; edited on the other side, the number beside the old code is all that goes). */
 function ran(b: Side, x: Side, id: string, runs = false): boolean {
   const c = x.by.get(id), was = b.by.get(id);
   if (!c) return false;
-  return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (runs && count(c) !== count(was) && count(was) !== b.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
+  return wrote(c) !== wrote(was) || (count(c) !== count(was) && count(c) !== x.place.get(id)) || (runs && count(c) !== count(was) && count(was) !== "" && count(was) !== b.place.get(id)) || (c.ms != null && (c.ms !== was?.ms || c.code !== was?.code)) || !!x.ended?.has(id);
 }
 const ASK = Symbol("the person chooses");
 /** How a cell's text edited on both sides is put together, or null; `own`: a cell's metadata without what was
@@ -89,6 +90,26 @@ function fields(b: unknown, m: unknown, t: unknown, runs: boolean, at = ""): unk
     if (v !== undefined) Object.defineProperty(out, k, { value: v, writable: true, enumerable: true, configurable: true });
   }
   return out;
+}
+
+/** Two of a notebook that are the same but for their runs, as one, though what they were made from isn't known: each cell
+ *  with `mine`'s results, or with the other's where it has none. null: not the same cells, in their order. */
+export function joinRuns(mod: NotebookText, name: string, mine: string, theirs: string): string | null {
+  try {
+    const [m, t] = [mine, theirs].map((text) => mod.fromFile(name, text) as { cells: Cell[] }), { cells: a, ...M } = m, { cells: b, ...T } = t;
+    const head = fields({}, M, T, true);
+    if (head === ASK || a.length !== b.length || a.some((c, i) => !c.id || c.id !== b[i].id || words(c) !== words(b[i]))) return null;
+    return mod.toIpynb({ ...(head as object), cells: a.map((c, i) => (c.outputs?.length || !b[i].outputs?.length ? c : b[i])) });
+  } catch { return null; }
+}
+
+/** Whether the notebook `mine` is `was` without its results: the same but for what runs left, and none has left anything in
+ *  `mine`. */
+export function withoutRuns(mod: NotebookText, name: string, mine: string, was: string): boolean {
+  try {
+    const [m, w] = [mine, was].map((text) => mod.fromFile(name, text) as { cells: Cell[] }), { cells: a, ...M } = m, { cells: b, ...W } = w;
+    return same(M, W) && a.length === b.length && a.every((c, i) => !!c.id && c.id === b[i].id && words(c) === words(b[i]) && !c.outputs?.length && markOf(c).failed !== true);
+  } catch { return false; }
 }
 
 /** `ended`: with `own`, the cells whose runs ended on this page: later than the save that came, whatever they wrote. */

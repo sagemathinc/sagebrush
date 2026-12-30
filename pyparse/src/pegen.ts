@@ -91,14 +91,19 @@ export abstract class BaseParser {
   ownLineEnds = false;
   private interactive: boolean;
   private single = false;
+  /** `from __future__ import barry_as_FLUFL`, once read: <> is the inequality, != an error. */
+  barry: boolean;
+  private noImpliedDedent: boolean;
   private lines: string[] | null = null;
   /** sys.get_int_max_str_digits() (0: no limit), which CPython's parser applies to a decimal int literal. */
   int_max_str_digits: number;
 
-  constructor(source: string, opts: { sage?: boolean; syntax?: SageSyntax; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number; bareEnd?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; syntax?: SageSyntax; warn?: (w: ParseWarning) => void; interactive?: boolean; intMaxStrDigits?: number; featureVersion?: number; bareEnd?: boolean; barry?: boolean; noImpliedDedent?: boolean } = {}) {
     this.tok = new TokState(source, opts);
     this.warn = opts.warn ?? null;
     this.interactive = !!opts.interactive;
+    this.barry = !!opts.barry;
+    this.noImpliedDedent = !!opts.noImpliedDedent;
     this.int_max_str_digits = opts.intMaxStrDigits ?? 0;
     if (opts.featureVersion !== undefined) this.feature_version = opts.featureVersion;
   }
@@ -117,7 +122,7 @@ export abstract class BaseParser {
     if (this.single && type === T.ENDMARKER && this.parsing_started) {
       type = T.NEWLINE;
       this.parsing_started = false;
-      if (this.tok.indent) {
+      if (this.tok.indent && !this.noImpliedDedent) {
         this.tok.pendin = -this.tok.indent;
         this.tok.indent = 0;
       }

@@ -30,18 +30,22 @@ test("what is given transform= is where Matplotlib puts it in a tight save, the 
   });
 });
 
+// (the twin's autoscale still pending when it is first shown: the x limits set, before there is a twin)
 test("a notebook shows a line placed by a twin's data the first time, as an SVG and as a PNG", () => {
   const got = run("-c", [
     "import matplotlib.pyplot as plt",
     "def figure():",
-    "    f, a = plt.subplots(); b = a.twinx(); a.set_ylim(0, 4); b.plot([1, 3], [10, 30])",
+    "    f, a = plt.subplots(); a.set_xlim(0, 4); a.set_ylim(0, 4); b = a.twinx(); b.plot([1, 3], [10, 30])",
     "    a.plot([1, 3], [25, 15], transform=b.transData, color='red'); return f",
     "f, g = figure(), figure()",
     "import re",
     "same = lambda s: re.sub(r'sbclip[0-9]+', '', s)",
     "print(same(f._sagebrush_svg_()) == same(f._sagebrush_svg_()), g._sagebrush_png_(2)[0] == g._sagebrush_png_(2)[0])",
+    "import io, numpy as np",
+    "p = np.asarray(plt.imread(io.BytesIO(figure()._sagebrush_png_(1)[0])))",
+    "print(((p[:, :, 0] > .8) & (p[:, :, 1] < .3)).sum() > 200)",
   ].join("\n"));
-  assert.deepEqual(got, ["True True"]);
+  assert.deepEqual(got, ["True True", "True"]);
 });
 
 test("a tight SVG and an animation's frame count the figure's pixels at their own dpi", () => {

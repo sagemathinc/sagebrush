@@ -72,9 +72,9 @@ const RECHECKS = new Map([
   // (the grant writes' fence: the acting admin's exact session, for its account, unexpired, inside every grant, revoke
   // and rate write, and actorLive's read of the same condition after a fenced write wrote nothing)
   ["web/cloud/share/grants.ts:ACTOR_LIVE", 1],
-  // (the host relay's new token: read after its guarded insert wrote nothing, to tell a session that ended from an
-  // account at its cap of tokens; the session the lookup resolved, by its hash and its account together)
-  ["web/cloud/hostrelay/server.ts:tokens", 1],
+  // (the host relay's new token or key: read after its guarded insert wrote nothing, to tell a session that ended from an
+  // account at its cap; the session the lookup resolved, by its hash and its account together)
+  ["web/cloud/hostrelay/server.ts:live", 1],
   // (the hosted relay's look at a browser's open pipe: the session the lookup resolved as it connected, still there, by
   // its hash and its account together)
   ["web/cloud/hostrelay/tokens.ts:sessionLive", 1],

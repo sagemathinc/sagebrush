@@ -15,9 +15,9 @@
 
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { DiskPoisoned, emptyLog, gate, openDatabase } from "./disk-gate";
+import { DiskPoisoned, emptyLog, gate, indexLost, openDatabase } from "./disk-gate";
 import { writeAll } from "./write-all";
 import {
   PortableR2Object,
@@ -59,13 +59,24 @@ function onDisk<T>(op: string, mutation: boolean, f: () => T): T {
   }
 }
 
-/** An object's bytes as they are read: refused once the site has stopped, and any read error stops it.  Only the read
- * itself: handing its bytes on can fail for the reader's reasons (it left), and those are never the disk's */
-export function guardedBody(key: string, s: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+/** What a failed read of the file the index names says of the site.  It is the disk's, whatever the error, and stops it;
+ * only a limit of this process's (too many files open, no memory) fails the one read */
+function readFailed(key: string, e: unknown): unknown {
+  const g = gate();
+  if (!g || e instanceof DiskPoisoned || /^(EMFILE|ENFILE|ENOMEM)$/.test(String((e as { code?: unknown } | null | undefined)?.code))) return e;
+  // (a stream may fail with no reason at all)
+  return g.poison(`a bucket read (${key}) failed: ${(e as Error | null | undefined)?.message ?? String(e)}`, e);
+}
+const notItsSize = (length: number, has: string) => new Error(`${length} bytes were stored, and its file has ${has}: it is damaged`);
+
+/** An object's bytes as they are read: refused once the site has stopped, and any read error stops it, as do more or
+ * fewer bytes than `length`, or a file that isn't its size any more (`sized` throws) when the last of them is read.  Only the read itself: handing its bytes on can fail for the reader's reasons (it left),
+ * and those are never the disk's */
+export function guardedBody(key: string, s: ReadableStream<Uint8Array>, length?: number, sized: () => void = () => {}): ReadableStream<Uint8Array> {
   const g = gate();
   if (!g) return s;
   const r = s.getReader();
-  let left = false;
+  let left = false, n = 0;
   return new ReadableStream<Uint8Array>({
     async pull(c) {
       let x: Awaited<ReturnType<typeof r.read>>;
@@ -77,14 +88,30 @@ export function guardedBody(key: string, s: ReadableStream<Uint8Array>): Readabl
         // bytes are then not served)
         if (g.poisoned) throw new DiskPoisoned(g.reason);
       } catch (e) {
-        // (the index names this file: failing to read it is the disk's, whatever the error)
-        const err = e instanceof DiskPoisoned ? e : g.poison(`a bucket read (${key}) failed: ${(e as Error).message}`, e);
+        const err = readFailed(key, e);
         r.cancel().catch(() => {});
         c.error(err);
         return;
       }
       // (the reader left while this read was on its way: the stream is closed, and takes nothing more)
       if (left) return;
+      // (the file was cut or grew since it was opened)
+      n += x.value?.byteLength ?? 0;
+      if (length !== undefined && (x.done ? n !== length : n > length)) {
+        r.cancel().catch(() => {});
+        c.error(readFailed(key, notItsSize(length, x.done ? `${n}` : "more")));
+        return;
+      }
+      // (before the last bytes go out: a reader who has as many as it was told of may not look further)
+      if (length !== undefined && n === length) {
+        try {
+          sized();
+        } catch (e) {
+          r.cancel().catch(() => {});
+          c.error(readFailed(key, e));
+          return;
+        }
+      }
       if (x.done) c.close();
       else c.enqueue(x.value);
     },
@@ -123,9 +150,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
       if (Number((this.db.query("PRAGMA query_only").get() as { query_only: number }).query_only) !== 1) throw new Error(`${dir}: query_only not in effect`);
       return;
     }
+    const lost = onDisk("look at the index", false, () => indexLost(dir));
+    if (lost) throw new Error(`${lost}. Restore the site from a backup (RUNBOOK.md)`);
     onDisk("mkdir", true, () => mkdirSync(this.data, { recursive: true }));
     this.db = openDatabase(join(dir, "index.sqlite"));
     this.db.run("PRAGMA journal_mode=WAL");
+    // (as disk-gate.ts syncNew)
+    onDisk("sync-new", true, () => fsyncDir(dir));
     this.db.run("PRAGMA synchronous=FULL");
     // (what is deleted is overwritten in the file, not left in its free pages: actor.ts)
     this.db.run("PRAGMA secure_delete=ON");
@@ -209,13 +240,29 @@ export class PortableDiskBucket implements PortableR2Bucket {
     const r = this.row(key);
     if (!r) return null;
     if (!this.meets(r, opts.onlyIf)) return this.object(r);
-    const file = Bun.file(join(this.data, r.id));
     if (opts.range) {
       if ((opts.range.offset ?? 0) > r.size) throw new Error(`get: range outside ${key} (InvalidRange)`);
       const rg = resolveRange(opts.range, r.size);
-      return new PortableR2ObjectBody(this.object(r, rg), guardedBody(key, file.slice(rg.offset, rg.offset + rg.length).stream()));
+      return new PortableR2ObjectBody(this.object(r, rg), this.body(key, r, rg));
     }
-    return new PortableR2ObjectBody(this.object(r), guardedBody(key, file.stream()));
+    return new PortableR2ObjectBody(this.object(r), this.body(key, r));
+  }
+  /** The bytes of `r`'s file, which must be there at the size stored: a damaged file is never served, not even its good
+   * part.  (All of it before get() returns, so no delete comes between the row and the file's opening.) */
+  private body(key: string, r: Row, rg?: { offset: number; length: number }): ReadableStream<Uint8Array> {
+    const path = join(this.data, r.id);
+    // (`gone`: deleted or replaced while it was read, which is no damage)
+    const sized = (gone: boolean) => {
+      const st = statSync(path, { throwIfNoEntry: !gone });
+      if (st && st.size !== r.size) throw notItsSize(r.size, `${st.size}`);
+    };
+    try {
+      sized(false);
+      const file = Bun.file(path);
+      return guardedBody(key, (rg ? file.slice(rg.offset, rg.offset + rg.length) : file).stream(), rg ? rg.length : r.size, () => sized(true));
+    } catch (e) {
+      throw readFailed(key, e);
+    }
   }
 
   async head(key: string): Promise<PortableR2Object | null> {
@@ -245,8 +292,9 @@ export class PortableDiskBucket implements PortableR2Bucket {
     let last: string | undefined;
     let truncated = false;
     // (keys in byte order from the cursor; a delimiter folds a key's rest into one prefix)
-    // (a development backend: the rows after the cursor, read whole, then cut at the prefix's end and the limit)
-    const rows = this.db.query(`SELECT * FROM objects WHERE key ${after === undefined ? ">=" : ">"} ? ORDER BY key`).all(from) as Row[];
+    // (without a delimiter no more rows than one page and the one that says there is another; with one, any number may
+    // fold into one prefix: all after the cursor are read, then cut at the prefix's end and the limit)
+    const rows = this.db.query(`SELECT * FROM objects WHERE key ${after === undefined ? ">=" : ">"} ? ORDER BY key LIMIT ?`).all(from, opts.delimiter ? -1 : limit + 1) as Row[];
     for (const r of rows) {
       const key = new TextDecoder().decode(r.key as unknown as Uint8Array);
       if (!key.startsWith(opts.prefix ?? "")) break;

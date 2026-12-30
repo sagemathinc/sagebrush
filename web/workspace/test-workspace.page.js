@@ -566,6 +566,58 @@ async function versions() {
   w2.close();
 }
 
+async function codeVersions() {
+  // what a program saves many times pushes out what it wrote itself, never a person's text; and the other way round
+  const rawAll = (db, store) => new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  let clock = 1000;
+  const name = `ws-test-code-${++n}`, w = await W.Workspace.open({ name, mainName: name + "-main", now: () => ++clock, limits: { ...W.LIMITS, maxVersions: 4 } });
+  const p = "/log.txt", code = (t) => w.write(p, t, { code: true }), all = async () => { const h = await w.history(p), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(p, i))); return out.join(" "); };
+  await w.create(p, { content: "mine1" });
+  for (let i = 1; i <= 9; i++) await code("c" + i);
+  check((await all()) === "mine1 c5 c6 c7 c8", "a file that code saves nine times keeps what the person wrote, and the latest that the code did: " + (await all()));
+  await w.write(p, "mine2");
+  for (let i = 10; i <= 19; i++) await code("c" + i);
+  check((await all()) === "mine1 mine2 c15 c16 c17 c18", "…again after a change of the person's: " + (await all()));
+  for (let i = 3; i <= 9; i++) await w.write(p, "mine" + i);
+  check((await all()) === "c16 c17 c18 c19 mine5 mine6 mine7 mine8", "…and what the person writes pushes out none of the code's, only their own oldest: " + (await all()));
+  // (bytes put there in another way, by sync say, aren't the code's any more, though the entry still names those)
+  await code("c20"); await w.write(p, "c20");
+  const e = await w.stat(p);
+  check(e.code === e.sha256, "the same bytes again change nothing");
+  await new Promise((ok, no) => { const t = w.ws.transaction(["entries", "fileBytes"], "readwrite"); t.objectStore("fileBytes").put(enc("theirs"), e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  await new Promise((ok, no) => { const t = w.ws.transaction("entries", "readwrite"); t.objectStore("entries").put({ ...e, sha256: "0".repeat(64), rev: e.rev }); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  await w.write(p, "mine10");
+  const v = (await rawAll(w.ws, "versions")).at(-1);
+  check(!v.code && v.size === 6, "bytes that came another way count as a person's: " + JSON.stringify(v));
+  // (every way a program or an agent writes counts as one: what a person wrote stays; and so does the first version it made)
+  const by = { agent: (q, t) => w.forAgent("agent:x").write(q, t), run: (q, t) => w.runHost("agent:x", () => null).putFile(q, enc(t), () => {}), code: (q, t) => w.putFile(q, enc(t), { code: true }) };
+  for (const [k, put] of Object.entries(by)) {
+    const q = `/w-${k}.txt`, texts = async () => { const h = await w.history(q), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(q, i))); return out.join(" "); };
+    await w.create(q, { content: "mine" });
+    for (let i = 1; i <= 6; i++) await put(q, "c" + i);
+    check((await texts()) === "mine c2 c3 c4 c5", `${k}: many saves keep what the person wrote: ` + (await texts()));
+    const m = `/m-${k}.txt`, made = k === "agent" ? (await w.forAgent("agent:x").create(m, { content: "c0" })) : (await put(m, "c0"), await w.stat(m));
+    check((await w.stat(m)).code === (await w.stat(m)).sha256 && !!made, `${k}: a file it makes is its own`);
+    for (let i = 1; i <= 6; i++) await w.write(m, "p" + i);
+    const h = await w.history(m), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(m, i)));
+    check(out.join(" ") === "c0 p2 p3 p4 p5", `${k}: …and stays as the person saves many: ` + out.join(" "));
+  }
+  // (many at once, as sync lets them go: the cleanup keeps as many of each)
+  await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "prunable", "meta"], "readwrite"), vs = t.objectStore("versions"); for (let i = 0; i < 40; i++) { const x = { fid: e.fid, t: ++clock, size: 0, sha256: "0", by: "person", device: "d", ...(i % 3 ? { code: true } : {}) }, r = vs.add(x); r.onsuccess = () => t.objectStore("prunable").put({ fid: e.fid, id: r.result, t: x.t, size: 0, ...(x.code ? { code: true } : {}) }); } t.objectStore("meta").put(1, "versions:due:" + e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  for (let i = 0; i < 20; i++) { let more = false; await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "versionBytes", "prunable", "meta"], "readwrite"); w.versionsSlice(t, 400).then((m) => { more = m; }, no); t.oncomplete = ok; t.onerror = () => no(t.error); }); if (!more) break; }
+  const left = (await rawAll(w.ws, "prunable")).filter((x) => x.fid === e.fid), due = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
+  check(left.filter((x) => x.code).length === 4 && left.filter((x) => !x.code).length === 4 && !due, "the cleanup leaves the latest of each, and ends: " + JSON.stringify([left.length, due]));
+  // (an older group of one kind under a newer one of the other, longer than one look: each comes down to its count)
+  for (const [older, newer] of [[25, 17], [5, 16], [40, 200]]) for (const flip of [false, true]) {
+    await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "prunable", "meta"], "readwrite"), vs = t.objectStore("versions"); t.objectStore("prunable").clear(); vs.clear(); for (let i = 0; i < older + newer; i++) { const c = (i >= older) !== flip ? { code: true } : {}, r = vs.add({ fid: e.fid, t: ++clock, size: 0, sha256: "0", by: "person", device: "d", ...c }); r.onsuccess = () => t.objectStore("prunable").put({ fid: e.fid, id: r.result, t: clock, size: 0, ...c }); } t.objectStore("meta").put(1, "versions:due:" + e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+    let turns = 0;
+    for (; turns < 40; turns++) { let more = false; await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "versionBytes", "prunable", "meta"], "readwrite"); w.versionsSlice(t, 400).then((m) => { more = m; }, no); t.oncomplete = ok; t.onerror = () => no(t.error); }); if (!more) break; }
+    const l = await rawAll(w.ws, "prunable"), still = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
+    check(l.filter((y) => y.code).length === 4 && l.filter((y) => !y.code).length === 4 && !still && turns < 40, `${older} of one kind under ${newer} of the other: 4 of each stay: ` + JSON.stringify([l.length, still, turns]));
+  }
+  w.close();
+}
+
 async function folderLimit() {
   // a folder holds at most maxFolderEntries of its own (LIMIT-094-1); folders apart don't share it
   const w = await fresh({ ...W.LIMITS, maxFolderEntries: 3 });
@@ -1611,12 +1663,55 @@ async function durabilityFirstSave() {
   const o = await named();
   const w = await openAs(o);
   check(w.durability.state === "first" && !("witness" in W.readLocal(W.placeOf(o.name))), "a first visit: no witness yet");
+  // (looked for older files, none there: a page of this site that then loses its storage before anything was made in it lost nothing)
+  const none = await W.migrate(w, { length: 0, key: () => null, getItem: () => null, setItem() {} });
+  await W.startMigrator(w);
+  await w.flushOpfs();
+  check(none.boards + none.notebooks + none.files === 0 && !("witness" in W.readLocal(W.placeOf(o.name))) && !("witness" in (await W.readOpfs(W.placeOf(o.name)))), "…nor once older files were looked for and none found: " + JSON.stringify([none, localW(o.name)]));
+  // (opened again, and a second time at once, still with nothing made in it)
+  const again = await openAs(o), twice = await openAs(o);
+  await again.flushOpfs();
+  check(again.durability.state !== "confirmed" && !("witness" in W.readLocal(W.placeOf(o.name))) && !("witness" in (await W.readOpfs(W.placeOf(o.name)))), "…nor as it's opened again: " + JSON.stringify([again.durability, localW(o.name)]));
+  again.close(); twice.close();
   await w.create("/a.txt", { content: "a" });
   const lw = localW(o.name);
   check(lw.workspace === w.identity.workspace && lw.generation === 1 && lw.seq >= 1 && lw.entries === 1, "the first save has its witness in localStorage before it is reported: " + JSON.stringify(lw));
   await w.flushOpfs();
   const ow = await opfsW(o.name);
   check(ow.seq === lw.seq && ow.workspace === lw.workspace, "…and in OPFS once flushed: " + JSON.stringify(ow));
+  w.close();
+}
+
+async function durabilityWitnessBack() {
+  const o = await named();
+  const w = await openAs(o), none = { length: 0, key: () => null, getItem: () => null, setItem() {} };
+  await W.migrate(w, none);
+  await w.create("/a.txt", { content: "a" });
+  const key = Object.keys(localStorage).find((k) => localStorage.getItem(k)?.includes(w.identity.workspace));
+  localStorage.removeItem(key);
+  await W.migrate(w, none);
+  check(localW(o.name).entries === 1, "a file here, its witness gone from localStorage: written again at the next look for older files: " + JSON.stringify([key, localW(o.name)]));
+  w.close();
+}
+
+async function durabilityImportCut() {
+  const o = await named();
+  const w = await openAs(o), kept = { "sagebrush-board:local:0123456789ab": JSON.stringify(board("Old")) }, keys = Object.keys(kept);
+  // (the board is in, then what comes after it fails)
+  const main = w.mainTx.bind(w);
+  w.mainTx = (...a) => { throw new DOMException("the notebooks' database was upgraded elsewhere", "InvalidStateError"); };
+  const cut = await W.migrate(w, { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => kept[k] ?? null, setItem() {} }).then(() => "", (e) => String(e.name));
+  w.mainTx = main;
+  await W.startMigrator(w).catch(() => {});
+  check(!!cut && localW(o.name).entries === 1, "an import cut off after a board was in: that board has its witness: " + JSON.stringify([cut, localW(o.name)]));
+  w.close();
+}
+
+async function durabilityOlderFound() {
+  const o = await named();
+  const w = await openAs(o), kept = { "sagebrush-board:local:0123456789ab": JSON.stringify(board("Old")) }, keys = Object.keys(kept);
+  const r = await W.migrate(w, { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => kept[k] ?? null, setItem() {} });
+  check(r.boards === 1 && localW(o.name).entries === 1, "an older board brought in: its witness is there at once: " + JSON.stringify([r, localW(o.name)]));
   w.close();
 }
 
@@ -2237,7 +2332,7 @@ async function durabilityAstraProbes0ee(){
  {
   const o=await named();let a=await openAs(o);const e=await a.create('/b.board.json'),doc=(await a.read(e.path)).content;await a.flushOpfs();a.close();
   const witness=localW(o.name);W.writeLocal(W.placeOf(o.name),{...witness,seq:witness.seq+10});a=await openAs(o);
-  const {WS_SAVE}=await import('./wssave.js');const result=await new Function('ws','id','d',"let wsRefused=null,wsBlocked=null,wsSeq=0,wsRev=1,wsEpoch=0,wsCopy=null,wsWriting=Promise.resolve();const wsLatest=new Map(),PENDING_MAX=8*2**20,PENDING=\"sagebrush-workspace-pending:\",SESSION=\"a\".repeat(16);const logSave=()=>{};const journalOn=false,jstore=null;let wsBridge=null;\n"+WS_SAVE+"\n\ntry{wsSave(id,d)}catch(e){wsRefused=e}return wsWriting.then(()=>({pending:!!localStorage.getItem(PENDING+id),refused:wsRefused?.code??wsRefused?.message}));")(a,e.ref,doc);
+  const {WS_SAVE}=await import('./wssave.js');const result=await new Function('ws','id','d',"let wsRefused=null,wsBlocked=null,wsSeq=0,wsRev=1,wsEpoch=0,wsCopy=null,wsAt=null,wsTaken=-1,wsWriting=Promise.resolve();const adoptWrite=async()=>false,wsLatest=new Map(),PENDING_MAX=8*2**20,PENDING=\"sagebrush-workspace-pending:\",SESSION=\"a\".repeat(16);const logSave=()=>{};const journalOn=false,jstore=null;let wsBridge=null;\n"+WS_SAVE+"\n\ntry{wsSave(id,d)}catch(e){wsRefused=e}return wsWriting.then(()=>({pending:!!localStorage.getItem(PENDING+id),refused:wsRefused?.code??wsRefused?.message}));")(a,e.ref,doc);
   out(!result.pending,'board-pending-through-quarantine',{quarantined:a.quarantined,...result});a.close();localStorage.removeItem('sagebrush-workspace-pending:'+e.ref);
  }
  // A purge-only resumed open sets an unquarantined fence before deleting main data.
@@ -2577,8 +2672,13 @@ async function currentPending(){
  try{await a.reset('new')}finally{Storage.prototype.key=key}
  const marker=await rawGet(a.ws,'meta','purgeLocal'),e=await a.create('/new.board.json');
  const {WS_SAVE}=await import('./wssave.js');let enter,release;const entered=new Promise(r=>enter=r),held=new Promise(r=>release=r),orig=a.write;
+ // (a save under way that goes well says nothing of an edit refused after it: leaving stays held back)
+ const lateRefusal=new Function('ws','id','d','how',`let wsRefused=null,wsBlocked=null,wsSeq=0,wsRev=1,wsEpoch=0,wsCopy=null,wsAt=null,wsTaken=-1,wsWriting=Promise.resolve();const adoptWrite=async()=>false,wsLatest=new Map(),PENDING_MAX=8*2**20,PENDING='sagebrush-workspace-pending:',SESSION='aaaaaaaaaaaaaaaa';const logSave=()=>{};const dropPending=()=>{};const journalOn=false,jstore=null;let wsBridge=null;${WS_SAVE};wsSave(id,d);const more={...d,title:'more'};if(how==='refused'){wsBlocked=Error('stopped');try{wsSave(id,more)}catch{}}if(how==='failed')return wsWriting.then(()=>wsRefused?.message).then(first=>{wsSave(id,more);return wsWriting.then(()=>[first,wsRefused])});return wsWriting.then(()=>[wsRefused?.message??null]);`);
+ {const x=await a.create('/kept.board.json'),d={title:'one',nodes:[]},real=a.write;let n=0;const fine=await lateRefusal(a,x.ref,d,''),r=[fine];
+  a.write=async()=>({rev:++n+1});r.push(await lateRefusal(a,x.ref,d,'refused'));a.write=async()=>{if(!n--)return{rev:9};throw Error('disk')};n=1;r.push(await lateRefusal(a,x.ref,d,'failed'));a.write=real;
+  check(r[1][0]==='stopped'&&r[2][0]==='disk'&&r[2][1]===null&&r[0][0]===null,'board-refused-after-a-save-under-way: '+JSON.stringify(r));}
  a.write=async function(...args){enter();await held;throw Error('simulated shutdown before IndexedDB commit')};
- const save=new Function('ws','id','d',`let wsRefused=null,wsBlocked=null,wsSeq=0,wsRev=1,wsEpoch=0,wsCopy=null,wsWriting=Promise.resolve();const wsLatest=new Map(),PENDING_MAX=8*2**20,PENDING='sagebrush-workspace-pending:',SESSION='aaaaaaaaaaaaaaaa';const logSave=()=>{};const dropPending=()=>{};const journalOn=false,jstore=null;let wsBridge=null;${WS_SAVE};wsSave(id,d);return wsWriting;`);
+ const save=new Function('ws','id','d',`let wsRefused=null,wsBlocked=null,wsSeq=0,wsRev=1,wsEpoch=0,wsCopy=null,wsAt=null,wsTaken=-1,wsWriting=Promise.resolve();const adoptWrite=async()=>false,wsLatest=new Map(),PENDING_MAX=8*2**20,PENDING='sagebrush-workspace-pending:',SESSION='aaaaaaaaaaaaaaaa';const logSave=()=>{};const dropPending=()=>{};const journalOn=false,jstore=null;let wsBridge=null;${WS_SAVE};wsSave(id,d);return wsWriting;`);
  const saving=save(a,e.ref,{title:'NEW UNSAVED EDIT',nodes:[]});await entered;
  const pendingKey='sagebrush-workspace-pending:'+e.ref,before=localStorage.getItem(pendingKey);await a.cleanUp(true);const after=localStorage.getItem(pendingKey);
  release();await saving;a.write=orig;
@@ -3065,20 +3165,59 @@ async function notebookStays() {
       m.row("/there.ipynb").click();
       w.contentIds = ids;
       await m.show();
-      check(/arrives once that device syncs it/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
+      check(/couldn't be read just now/.test(title) && m.opened.join() === "/there.ipynb" && m.title("/there.ipynb") === "/there.ipynb " + away, "…but when what this browser holds can't be read, it is opened as before, until it can: " + J({ title, opened: m.opened }));
     } finally { globalThis.setTimeout = realTimeout; m.end(); w.close(); }
   }
   {
-    // (the page's own asker, a minute on from any earlier answer: one request, however many file browsers are mounted)
+    // (the synced histories can't be read once, though the rest can: a notebook whose history is here, its record not made
+    //  yet, is opened; read again, it is known to be here, and one that isn't, to be there)
+    const w = await files(), m = mount(w, async () => true), real = IDBDatabase.prototype.transaction, warn = console.warn;
+    const hdb = await W.openHistoryDb(), SYNC_NB = "\u0001s:", h = "stays-test";
+    try {
+      await w.create("/here.ipynb");
+      await rawPut(w.ws, "entries", { ...(await w.stat("/here.ipynb")), ref: "history-here", remote: true });
+      await rawPut(hdb, "history", { nb: SYNC_NB, time: "d:local:history-here", v: { h } });
+      await rawPut(hdb, "history", { nb: SYNC_NB + h, time: "m", v: {} });
+      let failed = 0;
+      console.warn = () => {};
+      IDBDatabase.prototype.transaction = function (...a) { const tx = real.apply(this, a); if (this.name === "sagebrush-history" && a[1] === "readonly") { failed++; queueMicrotask(() => tx.abort()); } return tx; };
+      await m.show();
+      IDBDatabase.prototype.transaction = real;
+      console.warn = warn;
+      const title = m.title("/here.ipynb");
+      m.row("/here.ipynb").click();
+      const said = m.said(), opened = m.opened.join();
+      await m.show();
+      const after = [m.title("/here.ipynb"), m.title("/there.ipynb")];
+      check(failed > 0 && !title.includes(away) && /couldn't be read just now/.test(title) && !/arrives once/.test(title) && said === "" && opened === "/here.ipynb" && J(after) === J(["/here.ipynb", "/there.ipynb " + away]), "…and when only the notebooks' histories can't be read, one that is here opens, never said to be only elsewhere: " + J({ failed, title, said, opened, after }));
+    } finally {
+      IDBDatabase.prototype.transaction = real; console.warn = warn;
+      await rawDel(hdb, "history", [SYNC_NB, "d:local:history-here"]); await rawDel(hdb, "history", [SYNC_NB + h, "m"]);
+      hdb.close(); m.end(); w.close();
+    }
+  }
+  {
+    // (the page's own asker, a minute on from any earlier answer: one request, however many file browsers are mounted; one
+    //  that couldn't be told hears it when another, File ▸ Open…'s say, asks again)
     const real = globalThis.fetch, now = Date.now, w = await files();
-    let asked = 0;
-    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, { redirected: false, type: "basic", status: 200, url: location.origin + "/api/sync/v1/status", json: async () => ({ available: true }) }) : real(u, init);
-    Date.now = () => now() + 120_000;
+    let asked = 0, down = true, later = 120_000;
+    globalThis.fetch = async (u, init) => String(u).endsWith("/api/sync/v1/status") ? (asked++, down) ? new Response("", { status: 503 }) : ({ redirected: false, type: "basic", status: 200, url: location.origin + "/api/sync/v1/status", json: async () => ({ available: true }) }) : real(u, init);
+    Date.now = () => now() + later;
     const titles = [];
     try {
+      const side = mount(w), was = (await side.show(), side.title("/there.ipynb"));
+      down = false; later = 240_000;
+      const dialog = mount(w);
+      await dialog.show();
+      const both = [side.title("/there.ipynb"), dialog.title("/there.ipynb")];
+      dialog.end();
+      side.row("/there.ipynb").click();
+      check(asked === 2 && /arrives once/.test(was) && both.every((t) => t === "/there.ipynb " + away) && side.said() === "there.ipynb " + away && !side.opened.length, "…two file browsers on a page say the same once either is told: " + J({ asked, was, both, said: side.said(), opened: side.opened }));
+      side.end();
+      asked = 0;
       for (let i = 0; i < 2; i++) { const m = mount(w); await m.show(); titles.push(m.title("/there.ipynb")); m.end(); }
     } finally { globalThis.fetch = real; Date.now = now; w.close(); }
-    check(asked === 1 && titles.every((t) => t === "/there.ipynb " + away), "…the site's server is asked once a page, not once a file browser: " + J({ asked, titles }));
+    check(asked === 0 && titles.length === 2 && titles.every((t) => t === "/there.ipynb " + away), "…the site's server, once it has said so, isn't asked again by another file browser: " + J({ asked, titles }));
   }
 }
 
@@ -3110,7 +3249,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, codeVersions, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityOlderFound, durabilityWitnessBack, durabilityImportCut, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }
