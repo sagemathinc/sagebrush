@@ -141,15 +141,17 @@ try {
   ok(!(await P.ev(`window.__asked`)), "…the browser still not asked");
   await P.ev(`(localStorage.setItem("t-says", "denied"), true)`);
   await P.click(`${LINE} .ask-tell`);
-  ok(await P.seen(`/refuses notifications/.test(document.querySelector("${LINE}")?.textContent) && /allow notifications there/.test(document.querySelector("${LINE}").textContent)`) && (await P.ev(`window.__asked`)) === 1 && !(await P.ev(`localStorage.getItem("sb-notices-v1")`)), "refused: said in words, with how to change that; it stays off", await P.ev(`document.querySelector("${LINE}")?.textContent`));
+  ok(await P.seen(`/blocks notifications/.test(document.querySelector("${LINE}")?.textContent) && /icon left of the address/.test(document.querySelector("${LINE}").textContent)`) && (await P.ev(`window.__asked`)) === 1 && !(await P.ev(`localStorage.getItem("sb-notices-v1")`)), "refused: said in words, with how to change that; it stays off", await P.ev(`document.querySelector("${LINE}")?.textContent`));
   H.chats.dismiss(L, q);
   await P.until(`!document.querySelector("#ask-drawer .ask")?.getClientRects().length`);
 
   // ---- Settings
   const DLG = `document.querySelector("dialog.om-set-dlg[open]")`, box = (c) => `${DLG}.querySelector("input.${c}")`;
+  // (what the notifications' part of Settings shows)
+  const SEC = `(${box("set-notices")}.closest(".om-set-sec").innerText.trim())`;
   const settings = async () => { await P.ev(`(document.querySelector("#side-settings").click(), true)`); await P.until(`!!${DLG}`); }, shut = () => P.ev(`(${DLG}?.close(), true)`);
   await settings();
-  ok(await P.ev(`!${box("set-notices")}.checked && /refuses notifications/.test(${DLG}.innerText) && /no server of ours and no push service sees them/.test(${DLG}.innerText)`), "Settings: off, why it can't be turned on, and who sees them", await P.ev(`${DLG}.innerText`));
+  ok(await P.ev(`!${box("set-notices")}.checked && /^Notifications\\s+Tell me on the desktop when an agent asks\\s+Your browser blocks notifications for this site\\. Allow them at the icon left of the address\\.$/.test(${SEC})`), "Settings: off, and why it can't be turned on; nothing else is said", await P.ev(SEC));
   await P.ev(`(${box("set-notices")}.click(), true)`); await sleep(200);
   ok(await P.ev(`!${box("set-notices")}.checked && window.__asked === 1`), "…a press there, refused still: the box stays empty");
   await P.ev(`(localStorage.removeItem("t-permission"), localStorage.setItem("t-says", "default"), true)`);
@@ -158,8 +160,21 @@ try {
   await P.ev(`(localStorage.setItem("t-says", "granted"), true)`);
   await P.ev(`(${box("set-notices")}.click(), true)`);
   ok(await P.seen(`${box("set-notices")}.checked && !/stays off/.test(${DLG}.innerText)`), "allowed: on");
+  ok(await P.ev(`/^Notifications\\s+Tell me on the desktop when an agent asks\\s+Hide the text$/.test(${SEC})`), "…then its text can be hidden, and no sentence stands there", await P.ev(SEC));
   if (process.env.SHOT) { await sleep(300); writeFileSync(`${process.env.SHOT}-settings.png`, Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
   await shut();
+  // (on a phone: why not, in a few words)
+  const UA = await P.ev("navigator.userAgent");
+  await P.send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile Safari/537.36" }); await settings();
+  ok(await P.ev(`${box("set-notices")}.disabled && /^Notifications\\s+Tell me on the desktop when an agent asks\\s+Not on phones or tablets\\.$/.test(${SEC})`), "on a phone: that it can't be, and no more", await P.ev(SEC));
+  await shut(); await P.send("Emulation.setUserAgentOverride", { userAgent: UA });
+  // (the offer's line, allowed)
+  await P.ev(`(localStorage.removeItem("sb-notices-v1"), localStorage.removeItem("sb-notices-offered-v1"), true)`);
+  await P.go(`${origin}/agents/?speed=20&chat=${L}`); await P.front(true);
+  [q] = await ask(L, "Which branch?");
+  await opened(q); await P.until(`!!document.querySelector("${LINE} .ask-tell")`); await P.click(`${LINE} .ask-tell`);
+  ok(await P.seen(`document.querySelector("${LINE}")?.textContent === "On"`), "the offer taken: “On”", await P.ev(`document.querySelector("${LINE}")?.textContent`));
+  H.chats.dismiss(L, q); await P.until(`!document.querySelector("#ask-drawer .ask")?.getClientRects().length`);
 
   // ---- two tabs, one notification
   const Q = await tab(`${origin}/agents/?speed=20`, false); tabs.push(Q);

@@ -27,16 +27,14 @@ let S: Source | null = null;
 export const NOTICES = {
   on: "Tell me on the desktop when an agent asks",
   hide: "Hide the text",
-  about: "When an agent asks you something, waits for your yes, or marks a turn as needing you. It works while Sagebrush is open in a tab. Your browser shows them itself: no server of ours and no push service sees them.",
-  hideAbout: "Notifications can show on a locked screen. With the text hidden they say only “An agent asks you something”.",
   hidden: "An agent asks you something",
-  offered: "On. You can change it in Settings.",
+  offered: "On",
   unanswered: "Your browser didn't allow it, so it stays off.",
-  phone: "Not on a phone or tablet: there it would need Apple's or Google's push service.",
+  phone: "Not on phones or tablets.",
   none: "This browser can't show notifications.",
 } as const;
 const safari = () => /^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent);
-const refused = () => `Your browser refuses notifications from this site. ${safari() ? "In Safari's settings, under Websites, Notifications, allow them for this site" : "Press the icon to the left of the address and allow notifications there"}, then turn this on again.`;
+const refused = () => `Your browser blocks notifications for this site. ${safari() ? "Allow them in Safari's settings, under Websites." : "Allow them at the icon left of the address."}`;
 
 /** Whether this browser shows them from a page. (Android's has the name and refuses; an iPhone's has it only for an app
  *  on the home screen, and there too only by push.) */

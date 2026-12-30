@@ -136,7 +136,7 @@ try {
   ok(/No setting has these words/.test(await P.ev(`${S}.innerText`)) && !(await found()).length, "HK-none: words no setting has: said");
   await enter("Escape", 27);
   ok(await P.ev(`!!${S} && ${find}.value === "" && !${S}.classList.contains("finding")`), "HK-find-escape: the first Escape leaves the search, not the window");
-  for (const text of ["notif", "Turn off notifications"]) {
+  for (const text of ["notif", "Turn off notifications", "locked screen", "open tab", "push service"]) {
     await P.send("Input.insertText", { text });
     ok((await found())[0] === "Notifications Settings", `HK-notifications: “${text}” finds them`, await found());
     await enter("Escape", 27);
