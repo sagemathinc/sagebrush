@@ -162,14 +162,16 @@ export function parsePkgsetIndex(bytes) {
 export class RunnerWorker {
   /**
    * @param {string} src the runner page's URL
-   * @param {{name?: string, fallback?: () => any, handOver?: boolean, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
+   * @param {{name?: string, fallback?: () => any, handOver?: boolean, files?: Record<string, ArrayBuffer>, notRun?: string, open?: (url: string) => Promise<ArrayBuffer | null>}} [o]
    *   the worker's name (TimeTravel replay's parameters); a plain worker to use
    *   if the frame doesn't answer; or, with src null, the engine's files
    *   themselves (sagebrush-worker.js, sagebrush-engine.wasm and the
    *   library's chunks, lib/...), for files mode; and what a run held when
-   *   the fallback is given says it wasn't run (NOT_RUN unless given)
+   *   the fallback is given says it wasn't run (NOT_RUN unless given); open: the bytes of a mounted file this page has another way
+   *   than from its address (a private link's, sealed there), or null; a buffer of its own, moved to the interpreter
    */
-  constructor(src, { name = "", fallback, handOver = false, files, notRun = NOT_RUN } = {}) {
+  constructor(src, { name = "", fallback, handOver = false, files, notRun = NOT_RUN, open } = {}) {
+    this.open = open;
     this.onmessage = null;
     this.onerror = null;
     this.queue = [];
@@ -345,8 +347,10 @@ export class RunnerWorker {
         // server over and over, and a cell run again later can still get a file the server has put right;
         // `again`: the interpreter's word that the first answer had the wrong bytes; too soon, nothing is asked: the
         // browser's cache would only give the same bytes)
-        if (again && !askAgain(raw)) throw refused(TOO_SOON);
-        bytes = await this.askFor(raw, again);
+        // (a private link's file: sealed at its address, and opened by the page, which has the key)
+        const own = this.open && this.mounted.has(raw) ? await this.open(raw) : null;
+        if (!own && again && !askAgain(raw)) throw refused(TOO_SOON);
+        bytes = own ?? await this.askFor(raw, again);
         // (an index is checked here, so asked for again here)
         const good = async () => hex(await crypto.subtle.digest("SHA-256", bytes)) === ix[0];
         if (ix && !(await good())) {

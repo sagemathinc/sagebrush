@@ -306,8 +306,8 @@ async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, c
   const how = done ? "now" : stop && (f.sub.endsAt === null || f.sub.endsAt > f.sub.periodEnd) ? "end" : null;
   const SAME = `account_id = ?1 AND fence = ?2 AND subscription_id = ?3 AND ${BLOCKED} = ?4`;
   const OURS = "EXISTS (SELECT 1 FROM billing_accounts WHERE account_id = ?1 AND fence = ?2)";
-  const RIGHT = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND valid_until = ?3 AND storage_bytes = ?4";
-  const WRONG = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND NOT (valid_until = ?3 AND storage_bytes = ?4)";
+  const RIGHT = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND valid_until = ?3 AND storage_bytes = ?4 AND private_links = 1";
+  const WRONG = "source = 'stripe' AND account_id = ?1 AND revoked_at IS NULL AND NOT (valid_until = ?3 AND storage_bytes = ?4 AND private_links IS 1)";
   // (the card first, then the row: a trial whose card is somebody else's changes no row, and then nothing else either)
   const l = [
     ...(trial ? [db.prepare(`INSERT INTO billing_trial_cards (fingerprint, account_id, subscription_id, at) SELECT ?5, ?1, ?3, ?6 WHERE EXISTS (SELECT 1 FROM billing_accounts WHERE ${SAME}) ON CONFLICT DO NOTHING`)
@@ -327,8 +327,8 @@ async function write(db: D1, account: string, row: Row, f: Facts, d: Decision, c
     db.prepare(`UPDATE grants SET revoked_at = ?5, revoked_by = 'stripe', revoke_reason = ?6 WHERE ${WRONG} AND ${OURS}`).bind(account, fence, until, bytes, now, d.state),
     ...(d.until === null ? [] : [
       // (its reference: the subscription, and its own id, so that one taken back can be given again)
-      db.prepare(`INSERT INTO grants (id, account_id, storage_bytes, remote, valid_from, valid_until, source, source_ref, created_at, created_by)
-        SELECT ?5, ?1, ?4, 1, ?6, ?3, 'stripe', ?7 || ':' || ?5, ?6, 'stripe'
+      db.prepare(`INSERT INTO grants (id, account_id, storage_bytes, private_links, remote, valid_from, valid_until, source, source_ref, created_at, created_by)
+        SELECT ?5, ?1, ?4, 1, 1, ?6, ?3, 'stripe', ?7 || ':' || ?5, ?6, 'stripe'
         WHERE ${OURS} AND NOT EXISTS (SELECT 1 FROM grants WHERE ${RIGHT})
         AND EXISTS (SELECT 1 FROM accounts WHERE account_id = ?1 AND deleting IS NULL)`)
         .bind(account, fence, until, bytes, grant, now, row.subscription_id),
