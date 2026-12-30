@@ -3888,12 +3888,6 @@ tower <- sqrt 4: vector | ([2, 0], True, Number Field in v with defining polynom
 tower <- sqrt 4: set | ([1, 2], True, Number Field in v with defining polynomial x^2 - 3 over its base field)
 tower <- sqrt 4: set vector | ([1, 2], True, Number Field in v with defining polynomial x^2 - 3 over its base field)
 tower <- sqrt 4: change | ([2, 2], True, Number Field in v with defining polynomial x^2 - 3 over its base field)
-tower <- sqrt 2: rows | refused
-tower <- sqrt 2: scalar | refused
-tower <- sqrt 2: vector | refused
-tower <- sqrt 2: set | refused
-tower <- sqrt 2: set vector | refused
-tower <- sqrt 2: change | refused
 tower <- GF5 3: rows | ([3, 0], True, Number Field in v with defining polynomial x^2 - 3 over its base field)
 tower <- GF5 3: scalar | ([3, 0, 0, 3], True, Number Field in v with defining polynomial x^2 - 3 over its base field)
 tower <- GF5 3: vector | ([3, 0], True, Number Field in v with defining polynomial x^2 - 3 over its base field)

@@ -3065,6 +3065,8 @@ class Matrix(_ToNumPy):
             Traceback (most recent call last):
             ...
             IndexError: value does not have the right number of rows
+            sage: A = matrix(SR, [[1, 0]]); A[0, 1] = I; parent(A[0, 1])
+            Symbolic Ring
         """
         _set_matrix_entries(self, ij, v, self._entry)
 
@@ -3096,7 +3098,8 @@ class Matrix(_ToNumPy):
             return _ObjectExpression(x)
         if x is None or isinstance(x, (list, tuple)) or _is_ffvector(x):
             raise TypeError("unable to convert %s to a symbolic expression" % (x,))
-        return _sr_entry(x)
+        # (the name I is an element of QQ[I])
+        return _sr_entry(_sa().SR(x) if x is _sa().I else x)
 
     def _exact(self, x):
         if x is None:

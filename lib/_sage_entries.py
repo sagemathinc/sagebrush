@@ -80,6 +80,15 @@ def assigned(P, x):
         Traceback (most recent call last):
         ...
         TypeError: unable to convert pi to an element of Power Series Ring in t over Finite Field of size 5
+        sage: vector(RIF, [CyclotomicField(4).gen()])
+        Traceback (most recent call last):
+        ...
+        ValueError: an imaginary quadratic element has no real interval
+
+    sqrt(2) in a tower over a field embedded in the reals (Sage refuses it)::
+
+        sage: K = QuadraticField(2, 's'); L = K.extension(polygen(K)^2 - 3, 'v'); matrix(L, [[sqrt(2), 0]]), vector(L, [sqrt(2)])[0]^2
+        ([s 0], 2)
 
     A series and a fraction where they are in P, a continued fraction as the
     number it is, a list as coefficients::
@@ -119,8 +128,8 @@ def assigned(P, x):
     try:
         y = P(x)
     except (TypeError, ValueError, AttributeError) as e:
-        if isinstance(e, ValueError) and type(P).__name__ == "PolynomialRing_ff_":
-            raise  # (1/t, as Sage)
+        if isinstance(e, ValueError) and (type(P).__name__ == "PolynomialRing_ff_" or type(P).__name__ == "RealIntervalField_" and ff._ring_class(R) == "nf"):
+            raise  # (1/t, and a number that isn't real, as Sage)
         raise _refused(P, x) from None
     if y.parent() is not P and y.parent() != P:
         raise _refused(P, x)
@@ -220,8 +229,30 @@ def _extended(R, K):
     """The ring of series R over the ring where its coefficients meet K."""
     if type(R).__name__ != "SeriesRing_" or type(K).__name__ in _OVER_A_RING | _QUOTIENTS or _sm._is_sr(K):
         return None
+    if _no_series_with(R, K):
+        return None
     sa, C = _sm._sa(), common(R.base_ring(), K)
     return None if C is None else (sa.LaurentSeriesRing if R._laurent else sa.PowerSeriesRing)(C, R.variable_name(), default_prec=R.default_prec())
+
+
+def _no_series_with(R, K):
+    """Whether K is a tower of number fields whose numbers have no sum with the series of R, as in Sage: a root above its
+    lowest field was chosen by embedding=.
+
+    TESTS::
+
+        sage: x = polygen(QQ); V = NumberField([x^2 - 3, x^2 - 2], names='v,u', embedding=[2, 1]); W = NumberField([x^2 - 3, x^2 - 2], names='v,u')
+        sage: t = QQ[['t']].gen(); matrix([[W.gen(), t]])
+        [v t]
+        sage: matrix([[t, V.gen()]])
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to find a common ring for all elements
+    """
+    if type(R).__name__ != "SeriesRing_" or not _sm._ffmat()._tower(K):
+        return False
+    from _sage_series_coerce import beside_tower
+    return not beside_tower(R, K)
 
 
 def _beyond(R, S):
@@ -232,6 +263,8 @@ def _beyond(R, S):
     if not (type(R).__name__ == "RealIntervalField_" or ff._tower(R) or ff._ring_class(R) in ("nf", "AA", "QQbar")):
         return False
     if type(S).__name__ in _OVER_A_RING | _QUOTIENTS:
+        if _no_series_with(S, R):
+            return False
         N = ff._numerators(S)
         return common(N.cover_ring().base_ring() if type(S).__name__ in _QUOTIENTS else N.base_ring(), R) is not None
     return S is sa.QQbar and type(R).__name__ == "RealIntervalField_"

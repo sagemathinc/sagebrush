@@ -17,7 +17,7 @@ GF5_<-_None:_set_vector RR_<-_None:_scalar RR_<-_nf RR_<-_AA RR_<-_poly_1/2:_row
 RR_<-_poly_1/2:_set_vector RDF_<-_None:_scalar RDF_<-_sqrt_2 RDF_<-_nf RDF_<-_AA RDF_<-_poly_1/2:_rows RDF_<-_poly_1/2:_scalar RDF_<-_poly_1/2:_vector
 RDF_<-_poly_1/2:_set RDF_<-_poly_1/2:_set_vector SR_<-_float_0.1:_set SR_<-_series SR_<-_laurent SR_<-_RIF_1/3 SR_<-_matrix:_rows SR_<-_matrix:_vector
 SR_<-_matrix:_change AA_<-_None:_scalar AA_<-_poly_1/2:_rows AA_<-_poly_1/2:_scalar AA_<-_poly_1/2:_vector AA_<-_poly_1/2:_set
-AA_<-_poly_1/2:_set_vector nf_<-_None:_rows nf_<-_None:_scalar nf_<-_None:_vector nf_<-_None:_set nf_<-_poly5 nf_<-_frac tower_<-_AA tower_<-_poly5
+AA_<-_poly_1/2:_set_vector nf_<-_None:_rows nf_<-_None:_scalar nf_<-_None:_vector nf_<-_None:_set nf_<-_poly5 nf_<-_frac tower_<-_AA tower_<-_sqrt_2 tower_<-_poly5
 tower_<-_frac poly_<-_GF25 poly5_<-_GF25 polyxy_<-_GF5_3 polyxy_<-_GF7_3 frac_<-_GF25 series_<-_GF5_3 series_<-_GF7_3 series_<-_GF25 series5_<-_GF25
 laurent_<-_GF5_3 laurent_<-_GF7_3 laurent_<-_GF25 quo_<-_I quo_<-_GF25 quoxy_<-_GF5_3 quoxy_<-_GF7_3 RIF_<-_GF5_3 RIF_<-_GF7_3 RIF_<-_nf_3
 RIF_<-_poly_1/2 Qp_<-_None:_rows Qp_<-_None:_scalar Qp_<-_None:_vector Qp_<-_None:_set Qp_<-_poly_1/2:_rows Qp_<-_poly_1/2:_scalar
