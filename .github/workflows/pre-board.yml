@@ -9,9 +9,9 @@
 # ref, where a pull request's code could write caches that master's jobs restore.)
 #
 # What each job runs is what a train would run for the same change: scripts/ci-paths.mjs is asked as for a train's pull
-# request, and the steps are ci.yml's own, which scripts/test-pre-board.mjs checks, so the two can't drift apart.  Two
-# things differ: node-tests runs beside engine-wasm, and web-runner in two shards, since GitHub's standard runners cost
-# nothing and the slowest job decides when the run ends.
+# request, and the steps are ci.yml's own, which scripts/test-pre-board.mjs checks, so the two can't drift apart.  One
+# thing differs: node-tests runs beside engine-wasm, since GitHub's standard runners cost nothing and the slowest job
+# decides when the run ends.
 #
 # It reads the repository and nothing else: no secret, no variable, a read-only token, GitHub's runners.
 name: pre-board
@@ -334,11 +334,10 @@ jobs:
   web-runner:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.changes.outputs.web_runner == 'true' }}
-    # (in two shards, ci.yml has one)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ["1/2", "2/2"]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -391,7 +390,7 @@ jobs:
           trap 'exit 143' TERM
           node scripts/wait-for-port.mjs 8765
           kill -0 "$server_pid"
-          node scripts/web-tests.mjs run web-runner --shard ${{ matrix.shard }}/2
+          node scripts/web-tests.mjs run web-runner --shard ${{ matrix.shard }}
 
   # (the one result the queue reads: a skipped job had nothing to run for this change)
   pre-board:
