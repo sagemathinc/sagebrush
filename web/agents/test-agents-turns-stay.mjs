@@ -29,6 +29,17 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("${n} of")`, 5000); await sleep(150);
     await ev(`(() => { const l = document.querySelector("#log"); l.dispatchEvent(new WheelEvent("wheel")); l.scrollTop = 300; return true; })()`); await sleep(150);
   };
+  /** the words sent to wait for the running turn's end (the send menu) */
+  const wait = async (text) => {
+    // (as K.say writes it)
+    if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
+      const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await K.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      await seen(`!!document.querySelector("#editor textarea")`, 5000);
+    }
+    await ev(`(document.querySelector("#editor textarea")?.focus(), true)`); await K.send("Input.insertText", { text }); await sleep(100);
+    await press("#send-now"); await sleep(120);
+  };
   const H = K.host("lab box");
   await K.pair(H);
   const id = await K.chat(H), LONG = Array.from({ length: 60 }, (_, i) => `line ${i}`).join("\n\n");
@@ -66,6 +77,30 @@ await hostPage("agents-turns-stay", { ms: 5 }, async (K) => {
     ok("TS-running", b.pos.includes("3 of") && b.top === 300 && /^(Answering|Waiting) in turn \d+$/.test(b.go), "sent while a turn runs: the turn read stays too, and the button says where", b);
     await idle(id); await idle(id);
     ok("TS-running-after", (await look()).pos.includes("3 of") && (await look()).top === 300, "…and once it's answered", await look());
+  }
+  // ---- two that wait, one of them opened, and one more into the running turn: the button names the turn that runs, though it's an earlier one
+  {
+    await read(3); const n = Number((await look()).pos.match(/of (\d+)/)[1]), run = n + 1, words = Math.random().toString(36).slice(2, 7);
+    H.chats.send(id, { id: `m-run-${words}`, text: "slower slower running on" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${run}")`);
+    await wait("first that waits"); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${run + 1}")`); await wait("second that waits"); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${run + 2}")`);
+    await press("#reader-bar .rb-back"); await sleep(150); await ev(`(document.querySelectorAll("#reader-list .rl-row")[${run}].click(), true)`); await sleep(250);
+    const a = await look(); await K.say("into the running one"); const said = await goes(new RegExp(`^Answering in turn ${run}$`), 2500);
+    ok("TS-running-earlier", a.pos.startsWith(`Turn ${run + 1} of`) && said, "sent into the running turn from one that waits after it: the button names the running turn", { a, b: await look() });
+    for (let i = 0; i < 3; i++) await idle(id);
+  }
+  // ---- from the very top of a turn: back at its top
+  {
+    await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3); await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(150);
+    await K.say("slow from the top"); await goes(/^Answering/); await press("#turn-go"); await sleep(400); const there = await look(); await press("#turn-go"); await sleep(400); const b = await look();
+    ok("TS-back-top", there.go === "Back to turn 3" && b.pos.includes("3 of") && b.top === 0, "sent from the very top of a long turn: back there, not at its end", { there, b });
+    await idle(id);
+  }
+  // ---- nothing sent (an empty box), then one from elsewhere in this chat: not taken for this tab's; nor one that comes while this tab's is on its way
+  {
+    await press("#reader-bar .rb-back"); await press("#reader-list .rl-allread"); await read(3); const n = Number((await look()).pos.match(/of (\d+)/)[1]);
+    await ev(`(document.querySelector("#editor textarea, #editor .mb")?.focus(), true)`); for (const type of ["keyDown", "keyUp"]) await K.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    await sleep(200); H.chats.send(id, { id: "m-elsewhere", text: "slow from elsewhere" }); await until(`document.querySelector("#reader-bar .rb-pos").textContent.includes("of ${n + 1}")`); await sleep(500); const a = await look(); await idle(id); const b = await look();
+    ok("TS-elsewhere", !a.go && !b.go && a.pos.includes("3 of") && b.unread === "1 unread", "a message from elsewhere after nothing was sent here: no button, one more unread", { a, b });
   }
   // ---- from the newest turn, and from the list: it follows
   {

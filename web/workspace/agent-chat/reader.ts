@@ -179,9 +179,9 @@ export function mountReader(d: ReaderDeps) {
   const opened = new Map<string, string>();
   const selected = new Map<string, string>();
   let highOnly = false;
-  /** the message being sent, till it's in the chat (a host's comes a moment later): the chat's messages before it, what was
-   *  open, and whether its item is opened then */
-  let sending: { chat: string; had: Set<string>; open: string | undefined; follow: boolean } | null = null;
+  /** the messages being sent, each till it's in the chat (a host's comes a moment later): its words, the chat's messages before
+   *  it, what was open, and whether its item is opened then */
+  let sending: { chat: string; text: string; had: Set<string>; open: string | undefined; follow: boolean }[] = [];
   /** the messages sent from an older item, by chat; and the item gone to from there, with where the person was */
   const sentFrom = new Map<string, string[]>(), camefrom = new Map<string, { at: string; id: string; top: number }>();
   // (what the last paint drew, for the keys and the buttons)
@@ -241,7 +241,7 @@ export function mountReader(d: ReaderDeps) {
       document.body.classList.add("reader-item");
       list.hidden = true; bar.hidden = false;
       drawBar(open, st);
-      if (pendingScroll) { const how = pendingScroll; pendingScroll = null; queueMicrotask(() => { log.scrollTop = how === "top" ? 0 : how === "end" ? log.scrollHeight : how; }); }
+      if (pendingScroll !== null) { const how = pendingScroll; pendingScroll = null; queueMicrotask(() => { log.scrollTop = how === "top" ? 0 : how === "end" ? log.scrollHeight : how; }); }
       return open.entries;
     }
     document.body.classList.remove("reader-item");
@@ -251,31 +251,42 @@ export function mountReader(d: ReaderDeps) {
     return [];
   }
 
-  /** The message sent just now is in the chat: its item opened, or noted while the person stays where they read. */
+  /** A message sent just now is in the chat (and not one from elsewhere): its item opened, or noted while the person stays
+   *  where they read. It's told by its words and by not having been there before, for the reader isn't given the id it was
+   *  sent with: the very same words, sent at the same moment on another page, can be taken for it. */
   function arrived(t: Thread, items: ReaderItem[], st: ReaderState): ReaderState {
-    if (sending?.chat !== t.id) return st;
-    const { had, open, follow } = sending;
-    const u = t.entries.findLast((e): e is UserEntry => e.kind === "user" && !e.marker && !e.theirs && !had.has(messageKey(e.id)));
-    const it = u && items.find((x) => x.entries.includes(u));
-    if (!u || !it) return st;
-    sending = null;
-    if (follow) {
-      // (not once the person has gone elsewhere meanwhile)
-      if (opened.get(t.id) === open) { opened.set(t.id, it.id); selected.set(t.id, it.id); pendingScroll = "end"; }
-      return st;
+    for (const s of sending.filter((x) => x.chat === t.id)) {
+      const u = t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker && !e.theirs && e.text.trim() === s.text && !s.had.has(messageKey(e.id)));
+      const it = u && items.find((x) => x.entries.includes(u));
+      if (!u || !it) continue;
+      sending = sending.filter((x) => x !== s);
+      for (const x of sending) x.had.add(messageKey(u.id));
+      if (s.follow) {
+        // (not once the person has gone elsewhere meanwhile)
+        if (opened.get(t.id) === s.open) { opened.set(t.id, it.id); selected.set(t.id, it.id); pendingScroll = "end"; }
+        continue;
+      }
+      sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
+      // (their own words, with no answer yet, are nothing unread)
+      if (!it.turns.length) { st = markRead(items, it, st); setState(t, st); }
     }
-    sentFrom.set(t.id, [...(sentFrom.get(t.id) ?? []), entryKey(u)].slice(-50));
-    // (their own words, with no answer yet, are nothing unread)
-    if (!it.turns.length) { st = markRead(items, it, st); setState(t, st); }
     return st;
   }
   const numberOf = (it: ReaderItem) => (cur!.vis.indexOf(it) + 1) || cur!.items.indexOf(it) + 1;
-  /** Where the answer to what was sent from an older item comes, or came and isn't read yet, further on: the one that runs first. */
+  /** Where the answer to what was sent from an older item comes, or further on came and isn't read yet: the one that runs first. */
   function answering(st: ReaderState): ReaderItem | null {
     const { t, items, open } = cur!, keys = sentFrom.get(t.id);
     if (!keys || !open) return null;
     const busy = (it: ReaderItem) => ["running", "waiting", "away", "unsent"].includes(itemState(it));
-    const its = keys.map((k) => find(items, k)).filter((it): it is ReaderItem => !!it && items.indexOf(it) > items.indexOf(open) && (busy(it) || !isRead(it, st)));
+    const at = items.indexOf(open), its: ReaderItem[] = [], left: string[] = [];
+    for (const k of keys) {
+      const it = find(items, k);
+      // (read, and nothing more to come: no longer looked for)
+      if (it && !busy(it) && isRead(it, st)) continue;
+      left.push(k);
+      if (it && it !== open && (busy(it) || items.indexOf(it) > at)) its.push(it);
+    }
+    if (left.length < keys.length) sentFrom.set(t.id, left);
     return its.find((it) => itemState(it) === "running") ?? its.at(-1) ?? null;
   }
   /** Where the person was before that button took them to the item open now. */
@@ -538,21 +549,21 @@ export function mountReader(d: ReaderDeps) {
     paint,
     /** Whether a chat is read in the Turns view. */
     turns: (t: Thread) => view(t) === "turns",
-    /** The person sends a message from the composer: what the chat had before it, and what they read. */
-    sending() {
+    /** The person sends a message from the composer: what the chat had before it, and what they read. null: it wasn't taken. */
+    sending(text: string | null) {
+      if (text === null) { sending.pop(); return; }
       const t = d.thread();
-      sending = null;
-      if (!t || view(t) !== "turns") return;
+      if (!t || !text || view(t) !== "turns") return void sending.push({ chat: "", text: "", had: new Set(), open: undefined, follow: true });
       const items = readerItems(t), open = opened.get(t.id), it = open ? find(items, open) : null;
-      sending = { chat: t.id, open, follow: !it || it === items.at(-1), had: new Set(t.entries.filter((e) => e.kind === "user").map((e) => messageKey(e.id))) };
+      // (the same words again: those from before didn't go)
+      sending = [...sending.filter((x) => x.chat && (x.chat !== t.id || x.text !== text)), { chat: t.id, text, open, follow: !it || it === items.at(-1), had: new Set(t.entries.filter((e) => e.kind === "user").map((e) => messageKey(e.id))) }];
     },
     /** …and has sent it. True: they stay where they read, an older item, so the page isn't scrolled. */
     sent(): boolean {
-      const t = d.thread();
-      if (!t || sending?.chat !== t.id) return false;
-      const stays = !sending.follow;
+      const t = d.thread(), s = sending.at(-1);
+      if (!t || s?.chat !== t.id) return false;
       arrived(t, readerItems(t), stateOf(t));
-      return stays;
+      return !s.follow;
     },
     /** In the Turns view, the item holding an entry (a message's id or a turn's turn_id) opened, so the page draws it
      *  (find in the chat going to a hit, which it then scrolls to itself); without moving focus. False: the reader is off, or no item holds it. */
