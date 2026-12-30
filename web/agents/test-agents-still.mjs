@@ -148,13 +148,23 @@ await hostPage("still", { ms: 5 }, async (K) => {
   await run("ST-nb-stale", "an edit, and Run all: the same", async () => { await ev(`(() => { const t = ${cell(0)}.querySelector("textarea"); t.focus(); t.setSelectionRange(5, 5); return true; })()`); await send("Input.insertText", { text: "2" }); await sleep(700); await click(`#artifacts [data-nb="runall"]`); await sleep(500); await until(idle, 30000); });
 
   const port = H.transport.loopbackPort;
-  await still("ST-away", "the host goes away: every row and every cell stays where it is", async () => { H.stop(); await until(`!(${ON})`, 20000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
+  // (the host's name in the list begins where it did; "offline" stands after it for the count, as wide as it is)
+  const NAME = (m) => /^button\.thost-name/.test(m.what) && m.steps.every(([a, b]) => a[0] === b[0] && a[1] === b[1] && a[3] === b[3]);
+  await still("ST-away", "the host goes away: every row and every cell stays where it is", async () => { H.stop(); await until(`!(${ON})`, 20000); await sleep(1500); }, [LOG, NAME, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
+  // (why is said over the chat's end: the end can be read clear of it, in one line or, in a narrow chat, more)
+  { const at = `(() => { const l = document.querySelector("#log"), p = document.querySelector("#host-off").getBoundingClientRect(), t = [...l.querySelectorAll(".turn")].at(-1).getBoundingClientRect(), c = document.querySelector(".composer-wrap").getBoundingClientRect(); return { high: p.height, under: t.bottom - p.top, box: c.top - p.bottom, end: l.scrollHeight - l.scrollTop - l.clientHeight }; })()`;
+    const good = (r) => r.high > 16 && r.under <= 0.5 && Math.abs(r.box) < 1 && r.end < 1.1, wide = await ev(at);
+    await ev(`(document.querySelector("main").style.maxWidth = "200px", true)`); await sleep(500); const slim = await ev(at);
+    await ev(`(document.querySelector("#log").scrollTop = 0, true)`); await sleep(300);
+    const b = await ev(`(() => { const b = document.querySelector("#to-end"), r = b.getBoundingClientRect(); return b.hidden ? null : r.bottom - document.querySelector("#host-off").getBoundingClientRect().top; })()`);
+    await ev(`(document.querySelector("#log").scrollTop = 1e6, document.querySelector("main").style.maxWidth = "", true)`); await sleep(500); const back = await ev(at);
+    ok("ST-away-end", good(wide) && good(slim) && slim.high > wide.high + 8 && b !== null && b <= 0 && good(back), "…and why it's away covers no word at the chat's end, nor the button back to it", { wide, slim, b, back }); }
   // (a host away is said in the bar under the notebook, in one line or two)
   // (drawn once the page knows it: a moment later on a busy computer)
   await until(`[...document.querySelectorAll("#artifacts .pane-bar")].some((b) => b.getClientRects().length && b.querySelector("button") && b.querySelector("span"))`, 20000).catch(() => {});
   { const r = await ev(`(() => { const bar = [...document.querySelectorAll("#artifacts .pane-bar")].find((b) => b.getClientRects().length && b.querySelector("button")), b = bar?.querySelector("button"), t = bar?.querySelector("span"); if (!t) return null; const was = [...t.childNodes], at = () => b.getBoundingClientRect().top, h = () => bar.getBoundingClientRect().height, out = []; for (const w of ["One line.", "Words that take more than one line of this bar, however wide it is here. ".repeat(4)]) { t.textContent = w; out.push([at(), h()]); } t.replaceChildren(...was); return out; })()`);
     ok("ST-bar", !!r && r[1][1] > r[0][1] + 8 && Math.abs(r[1][0] - r[0][0]) < 0.1, "the bar's button stays where it is as its words take a second line", r); }
-  await still("ST-back", "…and comes back: the same", async () => { H = host("lab box", { port }); await until(ON, 40000); await sleep(1500); }, [LOG, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
+  await still("ST-back", "…and comes back: the same", async () => { H = host("lab box", { port }); await until(ON, 40000); await sleep(1500); }, [LOG, NAME, /^button#who|^small|^button\.ghost\.ht-open|^span\.hnb-(saved|link)|^div\.pane-body/]);
   // (three files in this browser too, under the host's)
   const BROWSER = `[...document.querySelectorAll("#side-files-body .ft-place")].find((r) => r.dataset.place === "browser")`, HERS = `[...document.querySelectorAll("#side-files-body .ft-row")].some((r) => r.dataset.place === "browser" && r.dataset.path === "/a3.txt")`;
   await ev(`(() => { const dt = new DataTransfer(); for (const n of ["a1.txt", "a2.txt", "a3.txt"]) dt.items.add(new File([n], n, { type: "text/plain" })); ${BROWSER}.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
