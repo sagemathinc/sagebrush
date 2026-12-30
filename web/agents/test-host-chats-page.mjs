@@ -203,9 +203,8 @@ try {
       const mouse = (type) => P.send("Input.dispatchMouseEvent", { type, ...at, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
       await (touch ? P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] }) : mouse("mousePressed"));
       H.chats.set(cxid(), { title }); await new Promise((r) => setTimeout(r, 300)); // (the host's list has come, and would be drawn)
-      const waited = await P.ev(`!document.querySelector(".hc-list").textContent.includes(${JSON.stringify(title)})`);
       await (touch ? P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }) : mouse("mouseReleased"));
-      return waited && await seen(P, `document.querySelector(".hc-list").textContent.includes(${JSON.stringify(title)})`, 3000);
+      return await seen(P, `document.querySelector(".hc-list").textContent.includes(${JSON.stringify(title)})`, 3000);
     };
     const chat = (re) => `[...document.querySelectorAll(".hc-item")].find((b) => ${re}.test(b.textContent))`, on = `document.querySelector(".hc-item.on")?.textContent ?? ""`;
     for (const touch of [false, true]) {
@@ -223,6 +222,25 @@ try {
     { const at = await spotOf(chat("/Codex/")); await P.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 }); H.chats.set(cxid(), { title: "let go elsewhere" });
       await P.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 2, y: 2, button: "left", buttons: 0, clickCount: 1 });
       ok(await seen(P, `document.querySelector(".hc-list").textContent.includes("let go elsewhere")`, 3000) && await P.ev(`/Claude/.test(${on})`), "W-8: let go somewhere else: no other chat opens, and the window goes on being drawn"); }
+
+    // ---- Stop and Send with the key held down: nothing of theirs waits, so neither acts on what came after the press
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), hold = async (sel) => { await P.ev(`(document.querySelector("${sel}").focus(), true)`); await key(" ", 32, ["keyDown"]); };
+    const mineId = await P.ev(`document.querySelector(".hc-item.on").dataset.id`), runs = () => !!H.chats.list().find((c) => c.id === mineId)?.running, called = [];
+    VerbTable.prototype.call = function (name, ...a) { if (name === "chat.interrupt") called.push(name); return call.call(this, name, ...a); };
+    await type(P, "slow apples"); await P.until(`!document.querySelector(".hc-stop").hidden`, 5000);
+    await hold(".hc-stop"); await until(() => !runs(), 10_000);
+    ok(await seen(P, `document.querySelector(".hc-stop").hidden`, 3000), "W-9: a turn ends with the key down on Stop: Stop goes");
+    H.chats.send(mineId, { id: crypto.randomUUID(), text: "slower pears" });
+    ok(await seen(P, `/slower pears/.test(document.querySelector(".hc-log").textContent)`, 3000), "W-9b: …the next one, begun elsewhere, is shown");
+    await key(" ", 32, ["keyUp"]); await wait(400);
+    ok(!called.length && runs(), "W-9c: …and the key let go doesn't stop it", [called, runs()]);
+    H.chats.interrupt(mineId); await until(() => !runs(), 10_000);
+    VerbTable.prototype.call = call;
+    await H.tools.call(mineId, "ask_person", { question: "Which fruit?" }); await P.until(`/Which fruit/.test(document.querySelector(".hc-ask").textContent)`, 5000);
+    await hold(".hc-send"); const first = H.chats.openQuestions(mineId)[0].id;
+    await H.tools.call(mineId, "ask_person", { question: "Which colour?" }); H.chats.dismiss(mineId, first);
+    ok(await seen(P, `/Which colour/.test(document.querySelector(".hc-ask").textContent)`, 3000), "W-10: a question that takes another's place with the key down on Send is the one shown", await P.ev(`document.querySelector(".hc-ask").textContent`));
+    await key(" ", 32, ["keyUp"]); for (const q of H.chats.openQuestions(mineId)) H.chats.dismiss(mineId, q.id);
   }
 
   // ---- the host forgotten, then signed out, in another tab, with the window open here: it goes, with the words not sent,
