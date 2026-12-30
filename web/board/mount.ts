@@ -67,6 +67,7 @@ import type { Version } from "./history";
 import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
+import { allKnown, bringsCode, givenUp, hasTyped, pageOfTyped, putBack, readKept, type TypedNote } from "./note-kept";
 import css from "./board.css" with { type: "text" };
 
 // (a board's text: \(...\) is math in it, as in CoCalc's)
@@ -128,6 +129,16 @@ export interface BoardTimeTravel {
   close?(): void;
 }
 export interface BoardHost {
+  /** What is typed in an open note, which isn't the document's till the note is left, kept as it is typed (note-kept.ts), so
+   * that a page that goes loses none of it; none: it is lost with the page */
+  typed?: {
+    /** it is this now; null: the document has all of it, and is kept. `name`: the board's title */
+    keep(text: string | null, name?: string): void;
+    /** what a page gone before this one left, given to `back`; `say`: why what is typed can't be kept */
+    left(back: (text: string) => void, say: (why: string) => void): void;
+    /** whether all that was given to `store.save` is kept by now, waited for */
+    saved(): Promise<boolean>;
+  };
   /** Whether what is typed now is no version of this board either (its files are another account's). */
   noVersions?(): boolean;
   store?: BoardStore;
@@ -500,9 +511,77 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   let writtenHere = false;
   // (why the last save of what was written failed; null once one is kept)
   let unkept: unknown = null;
+  // What is typed in a note and isn't kept with the document yet, given to the host four times a second (BoardHost.typed):
+  // of the note open now, and of each left (`given`) till the document it went into is kept.
+  const typing = new Map<object, () => TypedNote | null>(), given = new Set<object>();
+  // (what a newer page kept that this one can't read: kept on with the rest)
+  let unread: unknown[] = [];
+  let typedNow: string | null = null, typedTimer: ReturnType<typeof setInterval> | null = null;
+  const typedText = () => { const l = [...[...typing.values()].map((f) => f()).filter((t) => t !== null), ...unread]; return l.length ? JSON.stringify(l) : null; };
+  const tellTyped = () => {
+    const text = typedText();
+    if (text !== typedNow) host.typed?.keep((typedNow = text), doc?.title);
+    if (!typing.size && typedTimer) { clearInterval(typedTimer); typedTimer = null; }
+  };
+  const typedOn = () => { if (host.typed) typedTimer ??= setInterval(tellTyped, 250); };
+  async function typedSaved() {
+    const l = [...given];
+    if (!l.length || unkept || !host.typed || !(await host.typed.saved()) || unkept) return;
+    for (const k of l) { given.delete(k); typing.delete(k); }
+    tellTyped();
+  }
+  /** The person's change is about to be kept: what they took out of the board by it (the note deleted, cut or undone) goes
+   * first, so that no crash in between brings it back. */
+  function dropGivenUp() {
+    for (const k of [...given]) { const t = typing.get(k)?.(); if (t && givenUp(doc!, t, editor.takingBack)) { given.delete(k); typing.delete(k); } }
+    tellTyped();
+  }
+  /** What a page gone before left, `text`: the note open again with it, as it was, or, where it can't be (it's gone, or on
+   * another page), put into the board as an edit; one that brings code, only as the person saves it. Where the board can't be
+   * edited now, once it can. It's kept as it was all the while, typed when it was: only what is typed from here on is newer
+   * than another tab's. */
+  let onAllowed: (() => void) | null = null;
+  function typedLeft(text: string) {
+    const { notes, rest } = readKept(text), l = notes.map((t) => [{}, t] as const);
+    unread = rest;
+    if (rest.length) say("**Something typed here before can't be shown by this version of the page.** It's kept: reload the page to see it.");
+    for (const [k, t] of l) typing.set(k, () => t);
+    typedNow = typedText() ?? text;
+    typedOn();
+    const put = async () => {
+      for (const [k, t] of l) {
+        if (!doc || destroyed || !typing.has(k)) return;
+        if (l.length === 1 && !hasTyped(doc, t) && pageOfTyped(doc, t) === pageIx && allKnown(t) && editor.reopen(t)) { typing.delete(k); typedNow = typedText() ?? text; continue; }
+        if (bringsCode(doc, t)) { toSave.set(k, t); sayWaiting(); } else await putIn(k, t);
+      }
+      await typedSaved();
+    };
+    const go = () => { put().catch((e) => console.warn("board: what was typed in a note:", e)); };
+    if (editor.allowed) go(); else onAllowed = go;
+  }
+  async function putIn(k: object, t: TypedNote) {
+    await editor.commit((d) => putBack(d, t), false, true, "inplace");
+    if (doc && hasTyped(doc, t)) given.add(k);
+  }
+  // (what would bring code into the board: kept, and said, till the person saves it)
+  const toSave = new Map<object, TypedNote>();
+  async function saveWaiting() {
+    for (const [k, t] of [...toSave]) { toSave.delete(k); await putIn(k, t); if (!given.has(k) && typing.has(k)) toSave.set(k, t); }
+    if (!toSave.size) words();
+    await typedSaved();
+  }
+  function sayWaiting() {
+    const p = document.createElement("p"), what = document.createElement("b"), b = document.createElement("button");
+    what.textContent = "Code you typed here isn't saved yet.";
+    b.type = "button"; b.textContent = "Save";
+    b.onclick = () => { b.disabled = true; saveWaiting().catch((e) => console.warn("board: what was typed in a note:", e)).finally(() => { b.disabled = false; }); };
+    p.append(what, " ", b);
+    say(p);
+  }
   function newOutputs(fresh: boolean) {
     // (first: what is being written was the document's before, CORR-A48-4)
     editor.drop();
+    if (fresh && typing.size) { typing.clear(); given.clear(); toSave.clear(); tellTyped(); }
     const old = outputsId, was = docId;
     docId = host.store?.documentId?.(fresh) ?? null;
     outputsId = host.outputs ? docId : null;
@@ -1465,12 +1544,18 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     board.insets = { top: 44, right: drawerRoom.right, left: 0, bottom: drawerRoom.bottom + tourRoom() };
   }
 
+  /** The caption of the step shown; what waits to be saved is said instead of the board's own words. */
+  function words() {
+    const ss = steps();
+    if (toSave.size && at < 0) sayWaiting();
+    else if (at < 0) caption(intro(), ss.length ? `${ss.length} step${ss.length === 1 ? "" : "s"}` : "");
+    else caption(ss[at].say ?? "", `${at + 1} / ${ss.length}`);
+  }
   /** Go to step `i` of the tour (-1: the whole board, and the intro). */
   function step(i: number, now = false) {
     const ss = steps();
     at = Math.max(-1, Math.min(ss.length - 1, i));
-    if (at < 0) caption(intro(), ss.length ? `${ss.length} step${ss.length === 1 ? "" : "s"}` : "");
-    else caption(ss[at].say ?? "", `${at + 1} / ${ss.length}`);
+    words();
     look(now);
     host.address?.set(hashFor(at));
     // (back and on across pages: only the board's own start and end stop them, B4)
@@ -1627,12 +1712,20 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     }
     // (the document as shown: its pictures' bytes are kept apart, by the
     // host's images; not kept, said, HARD-7F9-1)
+    if (toSave.size) words();
+    if (given.size) dropGivenUp();
     try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); }
+    if (!unkept) void typedSaved();
     if (!unkept && (prev?.title ?? "") !== (doc!.title ?? "")) host.titleEdited?.(doc!.title ?? "");
     remember(prev);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
   editor.which = () => loadGen;
+  editor.pageNow = () => { const id = doc?.pages?.[pageIx]?.id; return { at: pageIx, ...(id === undefined ? {} : { id }) }; };
+  editor.keepTyped = (key, now) => { if (now) { typing.set(key, now); typedOn(); } else if (typing.delete(key)) queueMicrotask(tellTyped); }; // (at once: a note deleted as it's written has nothing to keep; one left has given its text again by then)
+  editor.typedGiven = (key) => { given.add(key); void typedSaved(); };
+  on(window, "pagehide", tellTyped);
+  opened?.then(() => { if (!destroyed && doc) host.typed?.left(typedLeft, (why) => say(`**${why}**`)); });
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
@@ -1759,6 +1852,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     editor.allowed = s.allowed && !s.hidden;
     editBtn.title = s.allowed ? (editor.on ? EDITING_TITLE : EDIT_TITLE) : s.why ?? "";
     if (!editor.allowed && editor.on) editor.setOn(false);
+    if (editor.allowed && onAllowed) { const go = onAllowed; onAllowed = null; queueMicrotask(go); }
     if (s.why) say(s.why.startsWith("**") ? s.why : `**${s.why}**`);
   });
   if (offEditing) offs.push(offEditing);
@@ -2910,7 +3004,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     closeTimeTravel(false);
     if (!inEdit()) return;
     // (an edit like any other: undoable, and a version itself; the toolbar's tools are a setting, left as they are)
-    await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; }, false, true, undefined, "history");
+    editor.takingBack = true;
+    try {
+      await editor.commit((d) => { const tools = d.tools; for (const k of Object.keys(d)) delete (d as any)[k]; Object.assign(d, JSON.parse(JSON.stringify(v))); if (tools) d.tools = tools; else delete d.tools; }, false, true, undefined, "history");
+    } finally { editor.takingBack = false; }
   };
   on(window, "keydown", (e: KeyboardEvent) => { if (e.key === "Escape" && !$("tt").hidden && mine()) { e.preventDefault(); e.stopImmediatePropagation(); closeTimeTravel(); } }, true);
   $("timetravel").hidden = !host.history;
@@ -2925,6 +3022,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
     noteChanged: () => editor.noteChanged,
+    /** What was typed in notes left by now, told to be kept with the document, if it is. */
+    typedSaved,
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
