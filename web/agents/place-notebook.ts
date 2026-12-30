@@ -789,6 +789,8 @@ export function mountPlaceNotebook(o: {
     },
     // (Reload theirs: the file as it is now, the person's unsaved edits dropped by their choice)
     reloadTheirs: async () => {
+      // (what was typed last may not have been told of yet: a version of TimeTravel's before the file is read again)
+      if (comp) chrome.record(comp.snapshot());
       reloading = true;
       await doc.reloadTheirs();
       if (doc.state().kind !== "clean") reloading = false;

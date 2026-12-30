@@ -59,7 +59,7 @@ const v4 = (codes, ids = ["first", "after"]) => JSON.stringify({ ...JSON.parse(n
 const v3 = (codes) => JSON.stringify({ metadata: { name: "" }, nbformat: 3, nbformat_minor: 0, worksheets: [{ metadata: {}, cells: codes.map((input) => ({ cell_type: "code", collapsed: false, input, language: "python", metadata: {}, outputs: [] })) }] });
 const shut = (P) => P.press(`${tt}.querySelector('[aria-label="Close TimeTravel"]')`);
 
-for (const n of ["late", "ids", "once", "mine", "counts", "typing", "closed", "theirs", "back", "backclosed", "onway", "onwayclosed", "alone", "results", "closing"]) writeFileSync(other(n), v4(cells(CODE.first)));
+for (const n of ["late", "ids", "once", "mine", "counts", "typing", "closed", "theirs", "back", "backclosed", "onway", "onwayclosed", "alone", "results", "closing", "quick"]) writeFileSync(other(n), v4(cells(CODE.first)));
 const SEEDS = (process.env.SEEDS ?? "1,2,3").split(",").map(Number), [STEPS, GAP, LAG] = (process.env.ANY ?? "14,400,600").split(",").map(Number);
 for (const n of SEEDS) writeFileSync(other(`any${n}`), v4(cells("a = 1", "b = 2")));
 writeFileSync(other("opened"), v4(cells(CODE.first), null));
@@ -165,6 +165,14 @@ await suite(async (A) => {
   const askedTheirs = await A.seen(`!!${reload}`, 10000); if (askedTheirs) await A.press(reload); await sleep(1500);
   const its = [await versions(A), await versions(C)]; await shut(A); await shut(C);
   ok("NB-theirs", askedTheirs && its.every((l) => same(l, whole(CODE.first), L, E, whole(CODE.first, `# more\n# local\n${CODE.after}`), E)), "…and theirs taken, which another tab had read before: it's the newest version again", its.map(codes));
+
+  // (the last words typed while the question is there: Reload theirs pressed before the notebook reports the edit)
+  f2 = await both2("quick"); hold.of = "fs.write"; await type(A, "# local\n"); await wait(() => hold.waits.length);
+  writeFileSync(f2, v4(cells(CODE.first, `# external\n${CODE.after}`))); await shows(C, "# external"); free();
+  await A.until(`!!${reload}`, 10000);
+  await type(A, "# last\n"); await A.press(reload); const loaded = await shows(A, "# external");
+  const quick = [await versions(A), await versions(C)]; await shut(A); await shut(C);
+  ok("NB-quick", loaded && quick.every((l) => same(l, whole(CODE.first), L, E, whole(CODE.first, `# last\n# local\n${CODE.after}`), E)), "Reload theirs pressed right after a key: what was typed last is a version in both tabs, before the file's", quick.map(codes));
 
   f2 = other("counts"); await A.show("counts.ipynb"); await sleep(1000); await type(A, "# local\n");
   const ran = JSON.parse(v4(cells(CODE.first))); Object.assign(ran.cells[0], { execution_count: 7, outputs: [{ output_type: "stream", name: "stdout", text: ["made x\n"] }] }); writeFileSync(f2, JSON.stringify(ran));
