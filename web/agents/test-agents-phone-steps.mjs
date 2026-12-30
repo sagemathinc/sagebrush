@@ -34,7 +34,7 @@ await rig("agents-phone-steps", async (K) => {
   const click = (sel) => P.ev(`(document.querySelector(${js(sel)}).click(), true)`), row = (id) => click(K.row(id));
   const back = () => P.ev("(history.back(), true)"), forward = () => P.ev("(history.forward(), true)");
   const card = (i) => P.ev(`([...document.querySelectorAll("#log [data-artifact]")].at(${i}).click(), true)`);
-  const arts = async (i) => { await click("#arts-top"); await P.until(`!!document.querySelector("dialog.arts-dlg .arts-item")`); await P.ev(`(document.querySelectorAll("dialog.arts-dlg .arts-item")[${i}].click(), true)`); };
+  const arts = async (i) => { await click("#arts-top"); await P.until(`!!document.querySelector("dialog.arts-dlg .arts-item")`); await P.ev(`([...document.querySelectorAll("dialog.arts-dlg .arts-item")].find((b) => /\\b${["one", "two"][i]}\\b/i.test(b.querySelector(".t").textContent)).click(), true)`); };
   const load = async (id) => { await P.navigate(`${origin}/agents/?chat=${id}&n=${Math.random()}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(id)}`, 20_000); await sleep(1000); };
   const said = async () => js(await now());
 
