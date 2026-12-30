@@ -98,6 +98,13 @@ for (const [what, l] of [
   test(what, [sub("A", ...l)], { state: "none", all: 1, known: 0, unknown: ["A"], room: 0, left: 0, perDay: null, at: undefined, subs: [{ over: true, old: true, left: undefined, resets: undefined, at: l.at(-1).t }] });
   test(what + ", beside another", [sub("A", ...l), sub("B", read(24, .1, 3), read(0, .3, 3))], { all: 2, known: 1, unknown: ["A"], left: .7, perDay: .2, least: undefined, recorded: day });
 }
+// (signing out changes no rate by itself)
+{
+  const A = sub("A", read(24, .1, -1 / 8), read(9, .6, -1 / 8)), B = sub("B", read(24, .1, 6), read(0, .15, 6));
+  for (const [what, a] of [["signed in", A], ["signed out since", { ...A, gone: true }]]) test("its week is over and it wasn't heard since, " + what, [a, B], { state: "more", known: 1, left: .85, perDay: .05, least: undefined, out: null, expired: ["A"] });
+  test("signed out, and its week still runs", [{ ...sub("A", read(24, .1, 1), read(9, .6, 1)), gone: true }, B], { known: 1, left: .85, perDay: .55, expired: undefined });
+  test("signed out, and not heard for more than a day", [{ ...sub("A", read(40, .1, -1), read(30, .6, -1)), gone: true }, B], { perDay: .05, expired: undefined });
+}
 test("heard within the hour, and its reset was in it", [sub("A", read(24, .2, -1 / 48), read(.8, .4, -1 / 48))], { known: 1, left: 1, perDay: .2, subs: [{ over: undefined, resets: after(7 - 1 / 48) }] });
 
 // ---- whole percents: .81 may be .805 or .815
@@ -276,6 +283,8 @@ function history(j) {
   }
   return { T, reads, marks, who: chance(.3) ? "w" + j : undefined, j };
 }
+/** The number that holds at t: one percent less in the same week is the same number heard again. */
+const held = (h, t) => h.reads.reduce((a, x) => (x.t > t ? a : a && a.resets === x.resets && x.used < a.used && x.used > a.used - .01 - 1e-9 ? { ...a, t: x.t } : x), undefined);
 const at = (h, t) => h.T[Math.max(0, Math.min(h.T.length - 1, Math.round((t - h.T[0].t) / step)))];
 /** What was used from a to b, and for how long, without the time before a reset (under an hour) that no number tells of. */
 function truth(h, a, b) {
@@ -306,7 +315,8 @@ const claim = (what, ok, more) => { n++; said[what] = (said[what] ?? 0) + 1; if 
 for (let i = 0; i < many; i++) {
   const l = Array.from({ length: 1 + pick(4) }, (_, j) => history(j)).filter(h => h.reads.length), since = now - rand(1, 60) * hour;
   const subs = l.flatMap(h => {
-    const mine = h.reads.filter(x => x.t >= since - 12 * hour), one = { name: "s" + h.j, since, samples: mine };
+    if (chance(.12)) h.gone = now - rand(0, 20) * hour;
+    const mine = h.reads.filter(x => x.t >= since - 12 * hour && !(x.t > h.gone)), one = { name: "s" + h.j, since, samples: mine, ...(h.gone ? { gone: true } : {}) };
     if (!h.who) return [one];
     const side = mine.map(() => chance(.5));
     return [true, false].map(b => ({ ...one, who: h.who, samples: mine.filter((_, k) => side[k] === b) }));
@@ -315,17 +325,27 @@ for (let i = 0; i < many; i++) {
   for (const s of r.subs) if (s.left === undefined) { const h = l.find(h => "s" + h.j === s.name), x = h.reads.findLast(x => x.t >= since - 12 * hour); claim("not known", !x || x.resets <= now && now - x.t > hour, { i, s, x }); }
   if (!hs.length) continue;
   let T = 0, sure = true;
+  // (signed out: what it used till its last number, of the time till now; nothing once its week is over and nobody heard since)
+  const out = l.filter(h => h.gone).map(h => ({ h, x: h.reads.findLast(x => x.t >= since - 12 * hour && x.t <= h.gone), from: Math.max(now - day, since) }));
+  for (const { h, x, from } of out) {
+    if (!x) continue;
+    if (x.resets <= now && now - x.t > hour) { if (x.t > from) claim("signed out, not counted", r.expired?.includes("s" + h.j), { i, x }); continue; }
+    const to = Math.max(from, x.t), u = truth(h, from, to), ms = now - from - (to - from - u.ms);
+    if (now - from >= 3 * hour) T += u.used * day / ms; else { T += u.used; sure = false; }
+    if (x.t > from) claim("signed out", true);
+  }
+  let weeks = hs.length + out.reduce((n, { h, from }) => n + 1 + h.marks.filter(m => m > from).length, 0);
   const left = hs.map(({ s, h }) => {
-    const x = at(h, s.at), over = x.resets <= now, to = s.left <= 0 || h.reads.findLast(y => y.t <= s.at).used >= 1 ? Math.min(now, x.resets) : s.at, u = truth(h, s.from, to), long = (now - to > hour ? to : now) - s.from >= 3 * hour;
+    const x = at(h, s.at), over = x.resets <= now, to = held(h, s.at).used >= 1 ? Math.min(now, x.resets) : s.at, u = truth(h, s.from, to), long = (now - to > hour ? to : now) - s.from >= 3 * hour;
     if (long) T += u.used * day / u.ms; else { T += u.used; sure = false; }
     // (its week has ended since: all of it is there again, less what an hour's use can be. What it was used after, longer ago, nobody said)
-    const really = 1 - at(h, now).used;
-    claim(over ? "left after a reset" : "what's left", over ? now - s.at <= hour && s.left - really <= .11 : Math.abs(s.left - (1 - x.used)) <= .005 + 2 * tiny, { i, s, x, really });
+    const really = 1 - at(h, now).used; weeks += h.marks.filter(m => m > s.from && m <= to).length;
+    claim(over ? "left after a reset" : "what's left", over ? now - s.at <= hour && s.left === 1 && really >= .89 : Math.abs(s.left - (1 - x.used)) <= .005 + 2 * tiny, { i, s, x, really });
     return { left: over ? 1 : 1 - x.used, until: s.resets };
   });
   const why = { i, state: r.state, T, low: r.low, high: r.high, perDay: r.perDay, least: r.least, old: r.old, left, subs: hs.map(({ s, h }) => ({ from: (now - s.from) / hour, at: (now - s.at) / hour, marks: h.marks.map(m => (now - m) / hour) })) };
   // (one less just after a step moves a number by next to nothing beyond the percent: the last one of each week, times 8 at most for a day's)
-  const slack = tiny * 8 * hs.reduce((n, { h }) => n + 1 + h.marks.length, 0);
+  const slack = tiny * 8 * weeks;
   claim("the least", T >= r.low - slack, why);
   if (r.high < Infinity) claim("the most", T <= r.high + slack, why);
   if (r.high < Infinity) claim("a most is only told with all measured", sure, why);
@@ -338,7 +358,7 @@ for (let i = 0; i < many; i++) {
   if (r.state === "more") claim("more", lives(left, Math.max(0, 1.25 * T * .997 - slack)), why);
   if (r.state === "measuring") claim("measuring", true);
 }
-for (const k of ["under", "at least", "out", "right", "more", "measuring", "the most", "used up", "not known", "left after a reset"]) { n++; if (!((said[k] ?? 0) > 20)) { fails++; console.log("FAIL made up: hardly ever said:", k, said[k]); } }
+for (const k of ["under", "at least", "out", "right", "more", "measuring", "the most", "used up", "not known", "left after a reset", "signed out", "signed out, not counted"]) { n++; if (!((said[k] ?? 0) > 20)) { fails++; console.log("FAIL made up: hardly ever said:", k, said[k]); } }
 if (process.argv.includes("-v")) console.log(said);
 console.log(fails ? fails + " of " + n + " failed" : "week-rate: all " + n + " passed");
 process.exit(fails ? 1 : 0);

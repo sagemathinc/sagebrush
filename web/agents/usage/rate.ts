@@ -91,6 +91,7 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
   return el("section", `pace ${r.state}`, { "aria-label": `${program} subscriptions` },
     el("header", "pace-head", {}, el("h4", "", {}, program), el("p", "pace-state", {}, icon(r.state), headline(r, now)), r.known > 0 && how),
     close(r) && el("p", "pace-note", {}, `At this rate ${r.known === 1 ? "it" : "they"} may or may not last the week: one percent more or less decides it.`),
+    r.known > 0 && r.expired && el("p", "pace-note", {}, `Not counted, as nothing was heard since the reset: ${r.expired.join(", ")}.`),
     open.how && r.known > 0 && el("p", "pace-note", {}, `1 is one subscription's whole week. Used is counted since ${soon(r.since, now)}${r.at ? `; the oldest number here is from ${soon(r.at, now)}` : ""}. “Renewed” is what resets in a week, by the day. “Would last the week” is the most that can be used a day without running out.${r.least ? " “At least”: some of the use isn't known, as a subscription has only just begun to be noted, or gave no number before its reset." : ""}${r.old ? " “About”: a number here is over an hour old, and the time since isn't counted." : ""}${told || close(r) ? "" : !r.least ? " The numbers come in whole percents, and one more or less decides whether it lasts." : ""}`),
     tiles, gauge,
     subs.length > 0 && el("ul", "pace-subs", {}, ...(open.all ? subs : subs.slice(0, FEW)).map(row)), subs.length > FEW && more);

@@ -49,6 +49,8 @@ export type State = "none" | "measuring" | "more" | "right" | "out";
 export type Rate = {
   state: State; subs: SubNow[];
   all: number; known: number; unknown: string[];
+  /** in no sum: whose week is over, and that nothing was heard of since (one signed out since too) */
+  expired?: string[];
   room: number; left: number;
   /** the time of the oldest of the numbers this goes by */
   at?: number;
@@ -156,8 +158,10 @@ export function weekRate(subs: readonly Sub[], now: number): Rate {
     const b = { i: s.i, over, left: over ? 1 : Math.min(1, Math.max(0, 1 - used)), until: over ? resets + WEEK * (Math.floor((now - resets) / WEEK) + 1) : resets };
     full.push(b); shown.push({ i: s.i, name: s.name, left: b.left, resets: b.until, at: t, from: s.start, ...limited });
   }
+  // (in neither sum, signed in or not: signing out changes no rate by itself. One that's gone is told of for the day its use would count in)
+  const expired = l.filter((s) => s.now && past(s.now) && (!s.gone || s.now.t > s.from)).map((s) => s.name);
   // (one that's gone goes on no longer: what it used is only a part of the day's)
-  const noted = l.filter((s) => s.now && (s.gone || !past(s.now))).map((s) => {
+  const noted = l.filter((s) => s.now && !past(s.now)).map((s) => {
     const start = s.gone ? s.from : s.start, to = s.gone ? now : heard(s.now!), old = !s.gone && silent(s.now!), ms = Math.max(0, (old ? to : now) - start), enough = ms >= LEAST, known = to - start - s.gap, late = !!s.gone && s.start > s.from;
     // (its rate a day; of one that's just begun to be noted, what it used)
     const a = (x: number, over: number) => (enough ? (Math.max(0, x) * DAY) / over : Math.max(0, x));
@@ -180,7 +184,7 @@ export function weekRate(subs: readonly Sub[], now: number): Rate {
   const known = shown.filter((s) => s.left !== undefined), next = known.reduce<SubNow | undefined>((a, b) => (a && a.resets! <= b.resets! ? a : b), undefined);
   return {
     state,
-    subs: shown, all: here.length, known: full.length, unknown: shown.filter((s) => s.left === undefined).map((s) => s.name),
+    subs: shown, ...(expired.length ? { expired } : {}), all: here.length, known: full.length, unknown: shown.filter((s) => s.left === undefined).map((s) => s.name),
     room: known.filter((s) => s.left! > 0 && !s.limited).length, left,
     ...(known.length ? { at: Math.min(...known.map((s) => s.at!)) } : {}),
     recorded, since: Math.min(now, ...(enough.length ? enough : noted).map((s) => s.start)), perDay, ...(least ? { least } : {}), ...(old ? { old: true as const } : {}), ...(under !== undefined ? { under } : {}), low, high, renew: full.length / 7, needs: perDay === null ? null : perDay * 7,
@@ -214,9 +218,9 @@ const percent = (x: number) => (x <= 0 ? "0%" : x >= 1 ? "100%" : `${Math.min(99
 /** What's said of it, a sentence or two for each of: what's left, the rate, whether it lasts, the most that does, the next
  *  reset, and what the numbers are from. `clock`: a time to come, as the reader has it. */
 export function rateLines(r: Rate, now: number, clock: (at: number) => string): string[] {
-  const of = (over: boolean) => r.subs.filter((s) => s.left === undefined && !!s.over === over).map((s) => s.name).join(", ");
-  const names = [of(false) && `No weekly number yet: ${of(false)}.`, of(true) && `Not heard since its week was reset, so not known: ${of(true)}.`].filter(Boolean).join(" ");
-  if (!r.known) return [names || "No subscription is signed in."];
+  const never = r.subs.filter((s) => s.left === undefined && !s.over).map((s) => s.name).join(", ");
+  const names = [never && `No weekly number yet: ${never}.`, r.expired && `Not heard since its week was reset, so not counted: ${r.expired.join(", ")}.`].filter(Boolean).join(" ");
+  if (!r.known) return [r.all ? names : "No subscription is signed in."];
   const when = (at: number) => `${clock(at)} (in ${long(at - now)})`, over = r.recorded >= DAY ? "over the last 24 hours" : `over the ${long(r.recorded)} noted so far`;
   const told = r.state !== "measuring", shown = ratesShown(r), lines = [`${r.room} of ${many(r.known, "subscription")} with room now. About ${num(r.left)} of ${many(r.known, "weekly limit")} left.${names && ` ${names}`}`];
   if (r.perDay === null) lines.push(`How fast they're used isn't known yet: ${r.recorded < 60_000 ? "it's only begun to be noted" : `noted for ${long(r.recorded)}`}. ${rate(r.renew)} a day renew.`);
