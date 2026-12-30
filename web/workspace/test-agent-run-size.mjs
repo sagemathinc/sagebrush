@@ -225,7 +225,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // 189,869 / 69,517 measured by CI on the shipped build of the merge with master, + 64 each
 // Dec 30 2026, a slide's title laid out as text, as wide as its slide (#28028), in the page's style: 189,994 / 69,547
 // measured on the shipped build of the merge with master, after #28016 and #28022, + 64 each
-const AGG_RAW = 190058, AGG_GZIP = 69611;
+// Dec 30 2026, Present readies the talk, Sage and what the talk's code imports (#28017), in Run's code: 191,274 / 70,057
+// measured on the shipped build of the merge with master, after #28041, + 64 each
+const AGG_RAW = 191338, AGG_GZIP = 70121;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)

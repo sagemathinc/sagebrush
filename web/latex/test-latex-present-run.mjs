@@ -9,6 +9,8 @@
 //     (the run was stopped; an item before it failed); a new item with no earlier value shows its chip;
 //   - after a reload, the same (the results file);
 //   - with no network, a Run says so within seconds, not after its minute to start.
+//   - the presenter is fetched before Present is pressed; Present starts Sage's sandbox and runs none of the code; the network gone
+//     then, the first Shift+Enter still runs it.
 //   bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-present-run.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -97,6 +99,19 @@ try {
   await ev(`document.querySelector(".tex-run").click(), true`);
   const saidIt = await until(`/without a network connection/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000);
   check(saidIt && Date.now() - t0 < 10000 && (await ev(`document.querySelector(".tex-run").textContent`)) === "Run", "no network: Run says so at once", [await status(), Date.now() - t0]);
+  // Present pressed, then the network gone: the first Shift+Enter runs the code
+  await cutOff("/cut-off.tex", async () => {
+    await ev(`document.querySelector(".tex-present-btn").click(), true`);
+    check(await until(`!!document.querySelector(".tex-present .tp-stage .slide") && !!document.querySelector('iframe[sandbox="allow-scripts"]')`, 15000), "(presenting there)");
+    await sleep(8000);
+  });
+  await shiftEnter();
+  check((await ran(60000)) && /^Ran 5 /.test(await status()), "the network gone after Present was pressed: the first Shift+Enter runs the code", [await status(), await ev(`[...document.querySelectorAll(".tex-preview .sagechip")].map((c) => c.textContent.slice(0, 200) + c.title.slice(-300))`)]);
+  await key("2", "Digit2", 50); await key("Enter", "Enter", 13);
+  const live = `document.querySelector(".tex-present .tp-stage .sageinteract")`;
+  check(await until(`!!${live}?.querySelector("input[type=range]:not([disabled])")`, 10000), "its slider is live on the slide", await ev(`document.querySelector(".tex-present .tp-stage")?.textContent.slice(0, 200)`));
+  await ev(`(() => { const i = ${live}.querySelector("input[type=range]"); i.value = "2"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  check(await until(`/n = 30/.test(${live}?.querySelector(".si-out")?.textContent ?? "")`, 15000), "moved without a network, its code runs", await ev(`${live}?.textContent`));
   errors.length = 0;
 
   await send("Page.navigate", { url: site });
@@ -106,8 +121,13 @@ try {
   check(await openIt(), "(the talk open, three slides)");
   // (before any Run, presenting: a code item not run yet names Shift+Enter, the key that runs it here, never the Run
   //  button a slide doesn't have)
+  const frames = () => ev(`document.querySelectorAll('iframe[sandbox="allow-scripts"]').length`), saved = () => ev(`window.sagebrush.workspace.stat("/present-run.tex.results.json").then((e) => !!e, () => false)`);
+  check(await until(`performance.getEntriesByType("resource").some((r) => /sagebrush-latex-present\.js/.test(r.name))`, 15000) && (await frames()) === 0, "a talk opened: the presenter fetched before Present is pressed, no sandbox yet", await frames());
   await ev(`document.querySelector(".tex-present-btn").click(), true`);
   await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  check(await until(`document.querySelectorAll('iframe[sandbox="allow-scripts"]').length === 1`, 15000), "Present starts the sandbox", await frames());
+  await sleep(4000);
+  check((await count()) === "1 / 3" && (await ev(`document.querySelector(".tex-run").textContent`)) === "Run" && !(await saved()), "Present by itself runs nothing: no Run under way, no results", [await count(), await status(), await saved()]);
   const hints = [];
   for (const d of ["1", "2", "3"]) {
     await key(d, "Digit" + d, 48 + Number(d)); await key("Enter", "Enter", 13); await sleep(200);
@@ -150,6 +170,22 @@ try {
   await key("Escape", "Escape", 27);
   await until(`!document.querySelector(".tex-present")`, 5000);
   await send("Emulation.clearDeviceMetricsOverride");
+
+  // run in the editor first, then presented: an interact still has the names the document's code gave it
+  // (on a page of its own: no sandbox there yet, none made ready by an earlier Present)
+  check((await openIt()) && (await frames()) === 0, "(the talk opened again, no sandbox yet)", await frames());
+  await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = s.value.replace("@interact", "talk_scale = 7\\n@interact").replace("print('n =', n)", "print('n =', talk_scale*n)"); s.dispatchEvent(new Event("input")); return true; })()`);
+  await until(`/out of date/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000);
+  await ev(`document.querySelector(".tex-run").click(), true`);
+  check((await ran()) && (await until(`/n = 140/.test(${slide("Two")}?.querySelector(".si-out")?.textContent ?? "")`, 10000)), "(a Run whose interact uses a name of the document's)", await status());
+  await ev(`document.querySelector(".tex-present-btn").click(), true`);
+  await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  await key("2", "Digit2", 50); await key("Enter", "Enter", 13); await sleep(3000);
+  const shown = `document.querySelector(".tex-present .tp-stage .sageinteract")`;
+  await ev(`(() => { const i = ${shown}.querySelector("input[type=range]"); i.value = "2"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  check(await until(`/n = 210/.test(${shown}?.querySelector(".si-out")?.textContent ?? "")`, 15000), "Present after a Run leaves the session as it is: the slider moved, its code runs with that name", await ev(`${shown}?.textContent`));
+  await key("Escape", "Escape", 27);
+  await until(`!document.querySelector(".tex-present")`, 5000);
 
   // presenting: S with no Run does nothing; Shift+Enter runs, the count says so, and S stops it
   check((await setText(DOC(30))), "(the sleep made long)");
