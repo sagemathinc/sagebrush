@@ -736,9 +736,14 @@ test("PROD's look at the settings: the Worker token in that step and cf deploy's
   for (const [a, b] of [["          COMMIT: ", "          X: y\n          COMMIT: "], ["          node ", "          npx cf whoami\n          node "], ['"$RUNNER_TEMP/release"\n', '"$RUNNER_TEMP/release" || true\n'], [" look ", " before "], ["sha256sum -c -\n", "sha256sum -c - || true\n"], [".workflow/web", "web"], ["; then exit 0; fi", "; then true; fi"], ["(nothing was changed)", ""]]) refusesProd(step(a, b), re);
   refusesProd(step(SUM, "0".repeat(64)), /sum isn't checked exactly twice, the same/);
   // (the commit: one place, whole or empty)
-  const O = '      PAST_STRICT_ONCE: ""\n', once = /PAST_STRICT_ONCE isn't exactly once/, whole = `      PAST_STRICT_ONCE: "${"a".repeat(40)}"\n`;
+  const O = '      PAST_STRICT_ONCE: ""\n', once = /PAST_STRICT_ONCE isn't exactly in its three lines/, whole = `      PAST_STRICT_ONCE: "${"a".repeat(40)}"\n`;
   const now = prod.split("\n").find((l) => /PAST_STRICT_ONCE:/.test(l)) + "\n"; assert.deepEqual(checkProd(prod.replace(now, () => O)), []); assert.deepEqual(checkProd(prod.replace(now, () => whole)), []);
   for (const to of ["", '      PAST_STRICT_ONCE: "abc"\n', "      PAST_STRICT_ONCE: ${{ inputs.commit }}\n", now + now, whole.replace("a\"", "\" # x")]) refusesProd(pOnce(now, to), once);
+  // (however it's written: a quoted key in cf deploy's env, a write to $GITHUB_ENV, a second comparison, another case)
+  const forty = "b".repeat(40), CFENV = "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n", CF = prod.slice(prod.indexOf(PROD_CF_HEAD), prod.indexOf("      - name: PROD serves the artifact's n"));
+  for (const k of ['"PAST_STRICT_ONCE"', "'PAST_STRICT_ONCE'", "PAST_STRICT_ONCE", "past_strict_once"]) refusesProd(pOnce(CF, CF.replace(CFENV, () => `${CFENV}          ${k}: "${forty}"\n`)), once);
+  const NPM = '          echo npm-ci > "$RUNNER_TEMP/step"\n'; refusesProd(pOnce(NPM, `${NPM}          echo "PAST_STRICT_ONCE=${forty}" >> "$GITHUB_ENV"\n`), once);
+  refusesProd(pOnce('[ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then', "true; then"), once);
   refusesProd(step("          COMMIT: ", '          PAST_STRICT_ONCE: ""\n          COMMIT: '), once); refusesProd(pOnce(now, "").replace("    timeout-minutes: 20\n", `    timeout-minutes: 20\n    env:\n${now}`), once);
 });
 test("PROD's list of deploys: removed, able to fail the deploy, before the record, or changed: refused", () => {

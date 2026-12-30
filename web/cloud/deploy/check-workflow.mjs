@@ -512,14 +512,15 @@ export function checkD1Step(lines, { mode, token, input, after }) {
 //   - each secret (PROD_SECRETS) exactly twice in the workflow, as CLOUDFLARE_API_TOKEN in the env of steps of the deploy
 //     job: CF_PROD_WORKER_TOKEN in cf deploy's and in the settings' look (prodLookStep, line for line, right before the D1
 //     migrations), CF_PROD_D1_TOKEN in the D1 migrations step's and the list of deploys'; no other secret;
-//   - PAST_STRICT_ONCE once, in the deploy job's env: empty or a whole commit;
+//   - PAST_STRICT_ONCE in three lines alone, comments aside: the deploy job's env (empty or a whole commit) and the two
+//     steps' comparisons;
 //   - the input migrations (a string, default "") reaches only the D1 migrations step, as MIGRATIONS;
 //   - the D1 migrations step (checkD1Step, mode prod): after the artifact's check and the cf CLI's npm ci, before cf
 //     deploy, never skipped, SCAN_NAMES beside the token, exactly the reviewed script (nothing named: no cf call, no
 //     token use, PROD's D1 unchecked; files named: the pending check runs and fails closed).
 // (the look at PROD's settings: reads with the Worker token by one script of the workflow's own commit, its sum checked; the
 // same sum stands in cf deploy's step.  Nothing else runs in it, and nothing of the promoted commit)
-export const prodLookStep = (sum) => ["      - name: PROD's settings read and compared, before anything changes (only for PAST_STRICT_ONCE's commit; writes nothing)", "        env:",
+export const prodLookStep = (sum) => ["      - name: PROD's settings read and compared, before anything changes (only for the one commit named; writes nothing)", "        env:",
   "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}", "          COMMIT: ${{ inputs.commit }}", "        run: |",
   ...['if [ -z "$PAST_STRICT_ONCE" ] || [ "$PAST_STRICT_ONCE" != "$COMMIT" ]; then exit 0; fi', 'echo "settings-look (nothing was changed)" > "$RUNNER_TEMP/step"', "CHECK=.workflow/web/cloud/deploy/prod-settings.mjs",
     `echo "${sum}  $CHECK" | sha256sum -c -`, 'node "$CHECK" look "$RUNNER_TEMP/release"'].map((l) => " ".repeat(10) + l)];
@@ -570,8 +571,9 @@ export function checkProd(text) {
   const sums = lines.map((l) => /^ +echo "([0-9a-f]{64}) {2}\$CHECK" \| sha256sum -c -$/.exec(l)?.[1]).filter(Boolean), look = steps.findIndex((st) => st.some((l) => / look /.test(l) && l.includes("$CHECK")));
   if (sums.length !== 2 || sums[0] !== sums[1]) fail("prod-settings.mjs's sum isn't checked exactly twice, the same");
   if (look < 0 || JSON.stringify(steps[look].filter((l) => l.trim())) !== JSON.stringify(prodLookStep(sums[0])) || !steps[look + 1]?.some((l) => l.includes(PROD_SECRETS.CF_PROD_D1_TOKEN))) fail("the look at PROD's settings isn't exactly the reviewed step, right before the D1 migrations");
-  const once = lines.filter((l) => /PAST_STRICT_ONCE\s*:/.test(l));
-  if (once.length !== 1 || !/^ {6}PAST_STRICT_ONCE: "([0-9a-f]{40})?"$/.test(once[0]) || !dj.slice(0, dj.indexOf("    steps:")).includes(once[0])) fail("PAST_STRICT_ONCE isn't exactly once in the workflow, in the deploy job's env, empty or a whole commit");
+  // (every line outside comments that holds the word, however it's written: "KEY":, 'KEY':, a write to $GITHUB_ENV)
+  const once = lines.filter((l) => /PAST_STRICT_ONCE/i.test(l) && !/^\s*#/.test(l)), head = dj.slice(0, dj.indexOf("    steps:"));
+  if (once.length !== 3 || !/^ {6}PAST_STRICT_ONCE: "([0-9a-f]{40})?"$/.test(once[0]) || !head.includes(once[0]) || once[1] !== prodLookStep("")[6] || once[2] !== '          if [ -n "$PAST_STRICT_ONCE" ] && [ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then') fail("PAST_STRICT_ONCE isn't exactly in its three lines: once in the deploy job's env, empty or a whole commit, and in the two steps' comparisons");
   for (const [s, marker] of Object.entries(PROD_SECRETS)) {
     const n = lines.filter((l) => new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(l)).length;
     const at = steps.findIndex((st) => st.some((l) => l.includes(marker)));

@@ -169,7 +169,7 @@ jobs:
           echo npm-ci > "$RUNNER_TEMP/step"
           (cd web/cloud/site && npm ci --ignore-scripts)
           (cd web/cloud/files && npm ci --ignore-scripts)
-      - name: PROD's settings read and compared, before anything changes (only for PAST_STRICT_ONCE's commit; writes nothing)
+      - name: PROD's settings read and compared, before anything changes (only for the one commit named; writes nothing)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
