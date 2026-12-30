@@ -26,7 +26,7 @@ const WANT = {
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
   "Agent and model": { in: /^Agent and model/ }, "Model settings": { in: /^Model settings/ }, "What it may do": { in: /^What it may do/ }, "What it may use": { in: /^What it may use/ },
-  "Open model and its API key": { in: /^Open model/ },
+  "Open model and its API key": { in: /^(Use an open model|Open model in this browser)$/ },
   "Rename this chat": { is: /^Chat name/ }, "Name and project": { in: /^Name and project/ }, "Project": { in: /^Project/ }, "Import an agent": { in: /^Import an agent/ },
   "Account": { is: /^Account…$/ }, "Sync and storage": { is: /^Sync and storage…$/ }, "Browsers and recovery": { is: /^Browsers and recovery…$/ }, "Sign out everywhere": { is: /^Sign out everywhere…$/ }, "Sign out": { is: /^Sign out$/ }, "Delete account": { is: /^Delete account…$/ },
   "Help": { is: /^Help$/ }, "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
