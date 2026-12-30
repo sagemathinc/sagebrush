@@ -218,18 +218,21 @@
   {
     "name": "lsqlin",
     "kind": "function",
-    "signature": "x = lsqlin(C, d, [], [], [], [], lb, ub)\nx = lsqlin(C, d, [], [], [], [], lb, ub, x0, options)\n[x, resnorm, residual, exitflag, output, lambda] = lsqlin(___)",
-    "summary": "Linear least squares with bounds: minimizes norm(C*x - d) subject to lb <= x <= ub.",
-    "doc": "resnorm is $\\|Cx-d\\|^2$ and residual is $Cx-d$. An empty lb or ub means no bound, and single bounds may be -Inf or Inf. lambda.lower and lambda.upper hold the Lagrange multipliers, with $C^T(Cx-d) - \\lambda_{lower} + \\lambda_{upper} = 0$. A variable on a bound equals the bound exactly. exitflag 1 means optimal, 0 that MaxIterations was reached, -2 that a lower bound exceeds an upper bound, -8 that rounding hides whether x is optimal. C may be sparse.",
+    "signature": "x = lsqlin(C, d, A, b)\nx = lsqlin(C, d, A, b, Aeq, beq, lb, ub)\nx = lsqlin(C, d, A, b, Aeq, beq, lb, ub, x0, options)\n[x, resnorm, residual, exitflag, output, lambda] = lsqlin(___)",
+    "summary": "Linear least squares with constraints: minimizes norm(C*x - d) subject to A*x <= b, Aeq*x = beq and lb <= x <= ub.",
+    "doc": "resnorm is $\\|Cx-d\\|^2$ and residual is $Cx-d$. Empty arguments are constraints that aren't there. lambda has the Lagrange multipliers ineqlin, eqlin, lower and upper, with $C^T(Cx-d) + A^T\\lambda_{ineqlin} + A_{eq}^T\\lambda_{eqlin} - \\lambda_{lower} + \\lambda_{upper} = 0$. exitflag 1 means optimal, 0 that MaxIterations was reached, -2 that no x meets the constraints, -8 that rounding hides whether x is optimal. C may be sparse.",
     "examples": [
       {
         "code": "x = lsqlin([1 0; 1 1; 0 2], [1; 3; 5], [], [], [], [], [0; 0], [2; 2], [], optimoptions('lsqlin', 'Display', 'off'))",
         "expected": "\nx =\n\n     1\n     2\n\n"
+      },
+      {
+        "code": "o = optimoptions('lsqlin', 'Display', 'off');\n[x, resnorm] = lsqlin([1 2 0; 0 1 3; 2 1 1], [1; 2; 3], [1 1 1], 1, [1 -1 0], 0, [], [], [], o)",
+        "expected": "\nx =\n\n    0.2857\n    0.2857\n    0.4286\n\n\nresnorm =\n\n    3.1429\n\n"
       }
     ],
     "differs": [
-      "The linear constraints A*x <= b and Aeq*x = beq are not supported: A, b, Aeq and beq must be empty.",
-      "The method is an active set method, whatever Algorithm says: x is the minimizer to rounding, x0 and the tolerances change nothing, and output.iterations counts the variables set free. (x is x0 where a lower bound exceeds its upper bound.)",
+      "The method is an active set method, whatever Algorithm says: x is the minimizer to rounding, x0 and the tolerances change nothing, and output.iterations counts the variables set free. (x is x0 where a lower bound exceeds its upper bound, and [] where other constraints can't be met.)",
       "The texts displayed for exit flags other than 1 are Sagebrush's own.",
       "The problem-structure form and Display 'iter' are not supported."
     ],

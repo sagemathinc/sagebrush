@@ -187,11 +187,16 @@ try {
     await T.ev(`(async () => { localStorage.phone = 1; sessionStorage.setItem("sagebrush-myfiles-asked:safe", "1"); Object.defineProperty(navigator, "userAgent", { value: "iPhone" }); await keys.need(); return true; })()`);
   }
   const both = async () => [await P.ev(`ui.unsafe()`), await Q.ev(`ui.unsafe()`)], unsaid = await both();
+  await Q.ev(`(window.told = 0, new BroadcastChannel("sagebrush-myfiles-code").onmessage = () => { told++; }, true)`);
   // (as after "I have my code", and its last characters typed)
-  await P.ev(`(() => { const d = keys.current; void ui.saved(d, async () => { d.recoverySaved = true; localStorage.saved = 1; }); return true; })()`);
+  // (the stand-in keeps it in localStorage, which another tab may see later than a message: told once it's there)
+  await P.ev(`(() => { const d = keys.current; void ui.saved(d, async () => { d.recoverySaved = true; localStorage.saved = 1; await new Promise((r) => (window.goSaved = r)); }); return true; })()`);
+  await Q.until(`!!localStorage.saved`, 10000);
+  await new Promise((r) => setTimeout(r, 300)); const early = await Q.ev(`told`); // (nobody is told before it's kept)
+  await P.ev(`(goSaved(), true)`);
   await Q.until(`ui.unsafe() === null`, 15000).catch(() => {});
   const said = await both();
-  ok(J([unsaid, said]) === J([["check", "check"], [null, null]]), "the code found to be saved in one tab: another one of this browser knows at once, without being looked at", [unsaid, said]);
+  ok(early === 0 && J([unsaid, said]) === J([["check", "check"], [null, null]]), "the code found to be saved in one tab: another one of this browser knows at once, without being looked at", [unsaid, said, early]);
   ok([...P.errors, ...Q.errors].length === 0, "no page exceptions", [...P.errors, ...Q.errors].slice(0, 3));
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

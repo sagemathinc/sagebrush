@@ -300,9 +300,6 @@ def lsqlin(nargout, C, d, linear, lb, ub, x0, options):
     def empty(v):
         return v is None or (not _m._istext(v) and _m._isnumlike(v) and _m._numel(v) == 0)
 
-    if not all(map(empty, linear)):
-        raise err("lsqlin: the constraints A*x <= b and Aeq*x = beq are not supported in Sagebrush, only the bounds lb and ub.")
-
     def data(v, what, bound=False):
         if type(v) is _m.Sparse:
             v = _m._B["full"].f(1, v)
@@ -335,6 +332,16 @@ def lsqlin(nargout, C, d, linear, lb, ub, x0, options):
     m, n = A.shape
     b = vector(d, m, "d")
     lo, hi = vector(lb, n, "lb", -np.inf), vector(ub, n, "ub", np.inf)
+    rows = []
+    for M, v, name, side in ((linear[0], linear[1], "A", "b"), (linear[2], linear[3], "Aeq", "beq")):
+        M = np.zeros((0, n)) if empty(M) else data(M, name)
+        if M.shape[1] != n:
+            raise err("lsqlin: %s must have %d columns, as C has." % (name, n))
+        # (b = Inf is no constraint)
+        v = np.zeros(0) if empty(v) else data(v, side, side == "b").T.reshape(-1)
+        if v.size != len(M):
+            raise err("lsqlin: %s must have %d elements, one for each row of %s." % (side, len(M), name))
+        rows += [M, v]
     opts = _o._options(options, "lsqlin")
     display = _o._display(opts)
     if display in ("iter", "iter-detailed"):
@@ -345,11 +352,33 @@ def lsqlin(nargout, C, d, linear, lb, ub, x0, options):
         return _o._out((v + 0.0).reshape(-1, 1))
 
     none = _o._empty
+    many = len(rows[1]) + len(rows[3]) > 0
+    equal, unequal = (column(np.zeros(0)), column(np.zeros(0))) if many else (none(), none())
     if np.any(lo > hi) or np.any(lo == np.inf) or np.any(hi == -np.inf):
         flag, message, changes, off = -2.0, "\nNo feasible point.\n\nA lower bound exceeds its upper bound, or a bound is infinite on the wrong side.\n", 0, none()
         norm = residual = first = lower = upper = none()
         # (as the page says: x is x0, resnorm and residual are [])
         x = none() if empty(x0) else column(vector(x0, n, "x0", each="variable"))
+    elif many:
+        # A'(C x - d) = E'm + G'v + lower - upper, for G = -A and h = -b
+        from . import linmod_constrained_ls as _all
+        r = _all.fit(A, b, rows[2], rows[3], -rows[0], -rows[1], lo, hi, limit) if not np.any(rows[1] == -np.inf) else None
+        changes, x, residual, norm, lower, upper, off, first = 0 if r is None else r.changes, none(), none(), none(), none(), none(), none(), none()
+        if r is None or r.status == _all.INFEASIBLE:
+            flag, message, equal, unequal = -2.0, "\nNo feasible point.\n\nNo x satisfies all the constraints.\n", none(), none()
+        elif r.status == _all.LIMIT:
+            flag, message = 0.0, "\nNot finished.\n\nlsqlin has taken as many iterations as options.MaxIterations allows.\n"
+        elif r.status == _all.OPTIMAL or r.status == _all.UNSURE and r.worst <= 1e-10:
+            # (second: the conditions of a minimum hold to 1e-10, where the tolerances of lsqlin ask for 1e-8)
+            flag, message = 1.0, _FOUND
+        else:
+            flag, message = -8.0, "\n" + _HIDDEN % "lsqlin" + "\n"
+        if flag != -2 and r.x.size:
+            rest = A @ r.x - b
+            x, residual, norm, lower, upper = column(r.x), column(rest), float(np.sum(rest ** 2)), column(r.lower), column(r.upper)
+            equal, unequal = column(-r.m), column(r.v)
+            first = float(np.max(np.abs(A.T @ rest + rows[0].T @ r.v - rows[2].T @ r.m - r.lower + r.upper), initial=0.0))
+            off = float(np.max(np.concatenate([[0.0], rows[0] @ r.x - rows[1], np.abs(rows[2] @ r.x - rows[3]), lo - r.x, r.x - hi])))
     else:
         r = solve(A, b, lo, hi, limit)
         g, place, changes, off = r.gradient, r.place, r.changes, 0.0
@@ -368,5 +397,5 @@ def lsqlin(nargout, C, d, linear, lb, ub, x0, options):
     out = [x, norm, residual, flag,
            _o._struct([("message", _m.Char(message.strip("\n"))), ("algorithm", _m.Char("active-set")), ("firstorderopt", first),
                        ("constrviolation", off), ("iterations", float(changes)), ("linearsolver", none()), ("cgiterations", none())]),
-           _o._struct([("lower", lower), ("upper", upper), ("eqlin", none()), ("ineqlin", none())])]
+           _o._struct([("lower", lower), ("upper", upper), ("eqlin", equal), ("ineqlin", unequal)])]
     return out[0] if nargout <= 1 else out[:nargout]

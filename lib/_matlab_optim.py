@@ -8,7 +8,8 @@ fmincon, lsqcurvefit, lsqlin, quadprog, linprog, intlinprog, coneprog and second
 - fmincon: a filter SQP method, by the kernel that lib/_packs/nonlinear_sqp_filter.py calls (no MATLAB run was observed for this
   one: its flags and fields are the documentation's);
 - lsqcurvefit: the Levenberg-Marquardt method (Marquardt, J. SIAM 11, 1963), its steps projected onto the bounds;
-- lsqlin: an active set method for bounds (lib/_packs/bounded_nnls_bvls.py);
+- lsqlin: active set methods, for bounds (lib/_packs/bounded_nnls_bvls.py) and for general linear constraints
+  (lib/_packs/linmod_constrained_ls.py);
 - linprog: the two-phase simplex method with Bland's rule (Dantzig; Bland, Math. Oper. Res. 2, 1977), the
   Lagrange multipliers from the final basis; where these don't prove the answer, the same method on integers; larger
   problems go to the kernels' dual simplex method (lib/_packs/linprog_dual_simplex.py);
@@ -268,13 +269,22 @@ def _flat(v, what):
 
 
 class _Counter:
+    """how often fun was called, the difference steps in use, and the precision of its values: eps is single's once one of
+    them was single, since the steps for doubles vanish in its rounding"""
     def __init__(self):
         self.n = 0
         self.steps = None
+        self.eps = _EPS
+
+    def seen(self, v):
+        if getattr(v, "dtype", None) == np.float32:
+            self.eps = 2.0 ** -23
+        return v
 
 
 def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False, limit=_math.inf):
-    """forward differences: column j from x + h_j e_j, h_j = sqrt(eps) max(|x_j|, 1) with x_j's sign, or the other one
+    """forward differences: column j from x + h_j e_j, h_j = sqrt(eps) max(|x_j|, 1), eps that of F's values
+    (count.eps), with x_j's sign, or the other one
     where that point is outside the bounds lo and hi and the other is not. Where the rounding of the values (of F + base
     and base, for an F that subtracts base) is over 0.1 (fine: 1e-7) of the column, as for the constant term of a line
     through data near 1e8, once more with a longer step (fine: up to three times), if the limit of evaluations allows
@@ -285,6 +295,7 @@ def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False, limit
     size = np.abs(f0) if base is None else np.maximum(np.abs(f0 + base), np.abs(base))
     known = count.steps if count.steps is not None and count.steps[0] is fine else None
     steps = np.zeros(x.size)
+    eps = count.eps
 
     def inside(j, h):
         return lo is None or lo[j] <= x[j] + h <= hi[j]
@@ -300,12 +311,12 @@ def _fd_jacobian(F, x, f0, count, lo=None, hi=None, base=None, fine=False, limit
         if known is not None:
             c, h = fine[:, j], known[1][j]
         else:
-            h = _SQRT_EPS * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
+            h = _math.sqrt(eps) * max(abs(x[j]), 1.0) * (1.0 if x[j] >= 0 else -1.0)
             if not inside(j, h) and inside(j, -h):
                 h = -h
             c, h = column(j, h)
         steps[j] = h
-        noise = _EPS * size / abs(h)
+        noise = eps * size / abs(h)
         for aim in () if not f0.size else (1e7, 1e9, 1e11) if fine is not False else (1e7,):
             most, worst = float(np.max(np.abs(c))), float(np.max(noise))
             # (a column of zeros is left alone unless fine: a decay long over is one too)
@@ -377,7 +388,7 @@ def fsolve_(nargout, fun, x0, options=None):
     fshape = [None]
 
     def F(z):
-        r = _m._call(f, [_shaped(z, shape)], 1)
+        r = count.seen(_m._call(f, [_shaped(z, shape)], 1))
         v, s = _flat(r, "FUN")
         fshape[0] = s
         return v
@@ -501,7 +512,7 @@ def fminunc_(nargout, fun, x0, options=None):
 
     def fval(z):
         count.n += 1
-        return _scalar_obj(_m._call(f, [_shaped(z, shape)], 1), "fminunc")
+        return _scalar_obj(count.seen(_m._call(f, [_shaped(z, shape)], 1)), "fminunc")
 
     def fg(z):
         if grad:
@@ -512,7 +523,7 @@ def fminunc_(nargout, fun, x0, options=None):
         v = fval(z)
         g = np.zeros(n)
         for j in range(n):
-            h = _SQRT_EPS * max(abs(z[j]), 1.0) * (1.0 if z[j] >= 0 else -1.0)
+            h = _math.sqrt(count.eps) * max(abs(z[j]), 1.0) * (1.0 if z[j] >= 0 else -1.0)
             zj = z.copy()
             zj[j] += h
             g[j] = (fval(zj) - v) / (zj[j] - z[j])
@@ -533,7 +544,7 @@ def fminunc_(nargout, fun, x0, options=None):
         slope = float(np.linalg.norm(g))
         k = 1.0
         # (no shorter than StepTolerance, where the steps end too)
-        while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * _EPS * abs(fx):
+        while count.n < maxfev and k >= 0.99 * xtol and k * size * slope > 1000 * count.eps * abs(fx):
             z = x - k * size / slope * g
             k /= 10.0
             try:
@@ -741,7 +752,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
     count = _Counter()
 
     def R(z):
-        r = _m._call(f, [_shaped(z, shape), xdata], 1)
+        r = count.seen(_m._call(f, [_shaped(z, shape), xdata], 1))
         v, s = _flat(r, "FUN")
         if s != yshape:
             raise _err("Function value and YDATA sizes are not equal.", "optimlib:lsqcurvefit:YdataSizeMismatchFunVal")
@@ -752,12 +763,16 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
         count.n += 1
         if jac:
             rr = _m._call(f, [_shaped(z, shape), xdata], 2)
-            v, s = _flat(rr[0], "FUN")
+            v, s = _flat(count.seen(rr[0]), "FUN")
             if s != yshape:
                 raise _err("Function value and YDATA sizes are not equal.",
                            "optimlib:lsqcurvefit:YdataSizeMismatchFunVal")
             return v - yv, _md(rr[1]).astype(np.float64)
         return R(z), None
+
+    def held(x, g):
+        """which variables are at a bound that the gradient g pushes them against"""
+        return ((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0))
 
     def scaled(J):
         d = np.sqrt(np.sum(J * J, axis=0))
@@ -769,7 +784,7 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
         The gradient against the one at the start doesn't show that for nearly dependent columns: in a line through the
         days 738000 to 738005 the slope 1 for 2 left a small one"""
         size = max(float(np.max(np.abs(r + yv))), float(np.max(np.abs(yv)))) if r.size else 0.0
-        if rn <= r.size * (100 * _EPS * size) ** 2:
+        if rn <= r.size * (100 * count.eps * size) ** 2:
             return True
         if not (jac or close or np.all(np.any(J, axis=0))):
             # (a column of zeros may be one that rounding hides: longer steps show it)
@@ -798,15 +813,18 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             g = J.T @ r
             fo = float(np.max(np.abs(g))) if n else 0.0
             if fo <= otol * fo0 * _SQRT_EPS:
-                if close or settled(J, r, rn, close):
+                # (the first gradient can be huge, as for exp(c*t) from a c that is too large: small against it says little,
+                # so this is asked at every such point)
+                if settled(J[:, ~held(x, g)] if close else J, r, rn, close):
                     return x, r, J, rn, it, 1, step
-                close, mu = True, 1e-20
-                J = finer(x, r, J, maxfev)
-                g = J.T @ r
+                if not close:
+                    close, mu = True, 1e-20
+                    J = finer(x, r, J, maxfev)
+                    g = J.T @ r
             if it >= maxit or count.n >= maxfev:
                 return x, r, J, rn, it, 0, step
             # (the variables at a bound that the gradient pushes outward stay there; the step is over the others)
-            free = ~(((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0)))
+            free = ~held(x, g)
             if not np.any(free):
                 return x, r, J, rn, it, 1, step
             Jf = J[:, free]
@@ -847,17 +865,17 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             old, rn = rn, rnn
             it += 1
             g = J.T @ r
-            if np.any(free != ~(((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0)))):
+            if np.any(free == held(x, g)):
                 # (a variable reached its bound, or may leave it now: this small step says nothing about the next one)
                 continue
             if change <= ftol * old and rn > 0:
                 # (the sum of squares has stopped changing: done once the variables not held at a bound have a small
                 # gradient too, flag 1 when every component's is, 3 when a bound holds the rest)
-                held = ((x <= lo) & (g > 0)) | ((x >= hi) & (g < 0))
-                gfree = float(np.max(np.abs(g[~held]))) if np.any(~held) else 0.0
+                atb = held(x, g)
+                gfree = float(np.max(np.abs(g[~atb]))) if np.any(~atb) else 0.0
                 if gfree <= otol * fo0:
                     slow += close and change <= 1e-6 * old
-                    if slow < 3 and not settled(J[:, ~held], r, rn, close):
+                    if slow < 3 and not settled(J[:, ~atb], r, rn, close):
                         close, mu = True, min(mu, 1e-20)
                         J = finer(x, r, J, maxfev)
                         continue
@@ -902,7 +920,8 @@ def lsqcurvefit_(nargout, fun, x0, xdata, ydata, lb=None, ub=None, options=None)
             if other[3] < best[3]:
                 # (the gradient is judged against the one at x0, as in the first fit: a last small step from a minimum
                 # found is still at that minimum)
-                if (other[5] == 2 or best[5] == 1) and float(np.max(np.abs(other[2].T @ other[1]))) <= first:
+                if (other[5] == 2 or best[5] == 1) and float(np.max(np.abs(other[2].T @ other[1]))) <= first and \
+                        settled(other[2][:, ~held(other[0], other[2].T @ other[1])], other[1], other[3]):
                     other = other[:5] + (1,) + other[6:]
                 best = other
     x, r, J, rn, _it, flag, step = best
@@ -951,11 +970,10 @@ def _fill_bound(b, n, default, what):
 @_bi("lsqlin")
 def lsqlin_(nargout, C, d, A=None, b=None, Aeq=None, beq=None, lb=None, ub=None, x0=None, options=None):
     """[x, resnorm, residual, exitflag, output, lambda] = lsqlin(C, d, A, b, Aeq, beq, lb, ub, x0, options): x
-    minimizing norm(C*x - d) subject to lb <= x <= ub, with resnorm = norm(C*x - d)^2, residual = C*x - d and the
-    Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). A, b, Aeq and beq must be empty: general linear
-    constraints aren't supported. x is the minimizer to rounding, with the active bounds met exactly, whatever the
-    tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: a lower bound above an
-    upper one; -8: rounding hides whether x is optimal."""
+    minimizing norm(C*x - d) subject to A*x <= b, Aeq*x = beq and lb <= x <= ub, with resnorm = norm(C*x - d)^2,
+    residual = C*x - d and the Lagrange multipliers lambda (lower, upper, eqlin, ineqlin). x is the minimizer to
+    rounding, whatever the tolerances, and x0 isn't needed. exitflag 1: optimal; 0: the MaxIterations given; -2: no
+    point satisfies the constraints; -8: rounding hides whether x is optimal."""
     from _packs import bounded_nnls_bvls as _bounded
     return _bounded.lsqlin(nargout, C, d, (A, b, Aeq, beq), lb, ub, x0, options)
 

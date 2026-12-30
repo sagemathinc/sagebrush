@@ -108,6 +108,13 @@ async function cases(A, B) {
     ok("HA-close", counts[0] >= 15 && !counts[1] && has(there, "still open"), "fifteen closes release the history connections here and the other tab can still write", { counts, there });
   }
 
+  { // The other account's databases aren't known to be gone in time (a busy computer): the page isn't sure, and asks again.
+    await fresh(); await A.T.account("a");
+    await A.ev(`(() => { const gone = indexedDB.deleteDatabase; indexedDB.deleteDatabase = () => { indexedDB.deleteDatabase = gone; return {}; }; return true; })()`);
+    const asked = await A.T.account("b");
+    ok("HA-ask-again", asked === 2 && (await A.T.ownerNow()) === "b", "an account that couldn't be taken over at the first answer is in after the second", { asked });
+  }
+
   /** `who` makes a version of `path`, and closes it. */
   const made = async (who, path, ...texts) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); await A.T.opened("m", path); for (const t of texts) { await A.T.type("m", ...[t].flat()); await sleep(3); } await A.T.settled(); await sleep(60); await A.T.close("m"); };
   const looks = async (who, path) => { if ((await A.T.ownerNow() ?? null) !== who) await A.T.account(who); return A.T.look(path); };

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
 import { idOf } from "../src/global/store.ts";
 import { startHost } from "../src/main.ts";
-import { HOST_MINUTE, openMessages, PER_MINUTE } from "../src/messages/messages.ts";
+import { HOST_MINUTE, openMessages, PAIR_MINUTE } from "../src/messages/messages.ts";
 import { tokenHash, TOKENS } from "../src/relay/admission.ts";
 import { b64u } from "../src/relay/wire.ts";
 import { writeState } from "../src/state-file.ts";
@@ -264,8 +264,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
 {
   const s = []; for (let i = 0; i < 3; i++) s.push(await tool(A, docs, "send_message", { to: "tests@big-server", text: "the same again" }));
   ok(/already|same message/.test(s[2]) && came(B, tests).filter((m) => m.text === "the same again").length === 1, "the same one three times: one", s);
-  let stopped = null, n = 0; for (; n < PER_MINUTE + 5 && !stopped; n++) { const r = await tool(A, docs, "send_message", { to: "tests@big-server", text: `about the ${String.fromCharCode(97 + (n % 26), 98 + Math.floor(n / 26))} pump` }); if (/^Not sent: more than/.test(r)) stopped = r; else s.push(r); }
-  ok(stopped && n <= PER_MINUTE + 1, `more than ${PER_MINUTE} in a minute: stopped where it's sent`, [n, stopped, s.at(-1)]);
+  let stopped = null, n = 0; for (; n < PAIR_MINUTE + 5 && !stopped; n++) { const r = await tool(A, docs, "send_message", { to: "tests@big-server", text: `about the ${String.fromCharCode(97 + (n % 26), 98 + Math.floor(n / 26))} pump` }); if (/^Held: more than 40 messages to @tests@big-server in a minute, so it waits its turn/.test(r)) stopped = r; else s.push(r); }
+  ok(stopped && n <= PAIR_MINUTE + 1, `more than ${PAIR_MINUTE} in a minute: the next waits where it's sent`, [n, stopped, s.at(-1)]);
   // (what the other host makes up itself: as many agents as it likes)
   const call = (p) => A.peers.call(B.transport.keys.id, "peer.message", { tags: [tagOf(A, B, "landing")], to: "tests", ...p }), got = [];
   for (let i = 0; i < HOST_MINUTE + 5; i++) got.push((await call({ id: `x${i}`, from: `made-up-${i}`, text: `invented ${i}` })).result);
@@ -294,10 +294,10 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   // (the same one again and again, from one agent and then another: each is one of that host's)
   t += 120_000;
   const same = []; for (let i = 0; i < HOST_MINUTE + 5; i++) same.push(M.receive("c".repeat(26), { id: `s${i}`, from: `again-${Math.floor(i / 10)}`, tags: [xOf("c".repeat(26))], to: "me1", text: "the same" }));
-  ok(same.filter((r) => r.state).length === 12 && same.filter((r) => r.no === "repeat").length === 48 && same.slice(HOST_MINUTE).every((r) => r.later === "many"), `refused repeats count too: after ${HOST_MINUTE} in a minute no more are looked at`, same.map((r) => r.state ?? r.no ?? r.later).join());
+  ok(same.filter((r) => r.state).length === HOST_MINUTE / 5 && same.filter((r) => r.no === "repeat").length === HOST_MINUTE * 4 / 5 && same.slice(HOST_MINUTE).every((r) => r.later === "many"), `refused repeats count too: after ${HOST_MINUTE} in a minute no more are looked at`, same.map((r) => r.state ?? r.no ?? r.later).join());
   t += 120_000;
-  const n0 = lines.length, much = []; for (let i = 0; i < PER_MINUTE + 20; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: [xOf("c".repeat(26))], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
-  ok(much.filter((r) => r.state).length === PER_MINUTE && much.at(-1).later === "rate" && lines.slice(n0).filter((l) => /stopped @much/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));
+  const n0 = lines.length, much = []; for (let i = 0; i < PAIR_MINUTE + 20; i++) much.push(M.receive("c".repeat(26), { id: `m${i}`, from: "much", tags: [xOf("c".repeat(26))], to: "me1", text: `much ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i % 7}` }));
+  ok(much.filter((r) => r.state).length === PAIR_MINUTE && much.at(-1).later === "rate" && lines.slice(n0).filter((l) => /those from @much@.* wait there/.test(l)).length === 1, "one agent's more than it may send: said once in the log", lines.slice(n0));
   // (this host's clock is put back a year: what it counted before isn't from a day that hasn't been)
   for (let i = 0; i < HOST_MINUTE; i++) M.receive("a".repeat(26), { id: `r${i}`, from: `who-${i}`, tags: [xOf("a".repeat(26))], to: "me1", text: `t${i}` });
   const full = M.receive("a".repeat(26), { id: "r-a", from: "who", tags: [xOf("a".repeat(26))], to: "me1", text: "t" }); t -= 365 * 86_400_000;

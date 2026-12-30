@@ -106,7 +106,6 @@ deconv
 del2
 delete
 delsq
-detrend
 deval
 diag
 diary
