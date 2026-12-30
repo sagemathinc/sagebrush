@@ -1081,8 +1081,7 @@ export function createNotebook(root, opts = {}) {
   const STOPPED_TITLE = "It did not stop when interrupted, so the interpreter was restarted: run the cells you need again";
   function markStale(cell, asSaved = false) {
     if (asSaved && opts.staleWhenChanged && cell.stoppedAfter == null && (asRan(cell) || cell.changedFrom)) return;
-    const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
-    if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
+    if (cell.type !== "code" || nothingYet(cell)) return;
     cell.el.classList.add("stale");
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
@@ -1093,6 +1092,29 @@ export function createNotebook(root, opts = {}) {
     cell.staleWhy = null;
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
+  }
+  // (…as saved, in a cell with no time of its own)
+  const SAVED_NOT_RUN = /^Not run: [^\n]*, which this cell depends on, (raised an error|has an error|was interrupted)\.\n?$/;
+  /** Whether it has run, as far as is known: here, or as the notebook or the page's record of its kernel (kernel.hadRun)
+   *  says, also with other code than is in it now. (A reactive notebook's prompt is the cell's place, not a run's number.) */
+  const hasRun = (cell) => !!(cell.ranHere || cell.ranMark || cell.changedFrom || cell.ms != null || kernel?.ran?.has(cell.id) || kernel?.hadRun?.has(cell.id)) || (!reactive() && /\d/.test(cell.n.textContent));
+  /** Whether there's nothing of the cell's to be out of date: no output (that it wasn't run, said in its place, is none),
+   *  and it's empty or never ran. */
+  const nothingYet = (cell) => (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent)))
+    && (!cell.ta.value.trim() || !hasRun(cell));
+  /** The stale cells, as Run stale counts and runs them (null: not a reactive notebook). */
+  const staleNow = () => {
+    if (!reactive() || !kernel.reactive) return null;
+    const by = new Map(cells().map((c) => [c.id, c]));
+    return kernel.reactive.staleSummary((id) => { const c = by.get(id); return !!c && !nothingYet(c); });
+  };
+  /** Run stale: those counted, each cell by its text now. One that never ran isn't run, nor what needs it, which says so. */
+  function runStale(o = {}) {
+    const s = staleNow();
+    if (!s?.cells.length) return Promise.resolve(null);
+    const r = kernel.reactive, counted = new Set(s.cells), all = r.staleSummary().cells;
+    const typed = cells().filter((c) => c.type === "code" && c.ta.value.trim() && r.submitted(c.id) === undefined && nothingYet(c)).map((c) => c.id);
+    return api.runCells(all, { budget: Infinity, ...o, pending: typed, leave: [...all.filter((id) => !counted.has(id)), ...typed] });
   }
   const freshen = (cell) => { cell.excluded = false; cell.changedFrom = null; cell.el.classList.remove("stale"); cell.time.title = ""; };
   function clearTiming(cell) {
@@ -2911,12 +2933,19 @@ export function createNotebook(root, opts = {}) {
       if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
       const why = { module: st.note?.trim() || "an imported module changed", budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: st.note ?? "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
-      cls.add("stale");
+      const nothing = nothingYet(cell);
+      cls.toggle("stale", !nothing);
       cell.staleWhy = st.why;
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
       cell.time.textContent = st.why === "changed" && st.note ? why : "stale" + (st.why === "budget" || st.why === "manual" || (st.why === "module" && st.note) ? ": " + why : "") + est;
       cell.time.title = `Stale: ${why}. Run the cell to update it.`;
+      // (never stale before it has run: only why a Run left it out)
+      if (nothing) {
+        const left = cell.ta.value.trim() && ["manual", "module", "raised", "interrupted", "approval", "budget", "ancestor"].includes(st.why);
+        if (!(st.why === "changed" && st.note)) cell.time.textContent = left ? "not run" : "";
+        cell.time.title = cell.time.textContent ? `Not run: ${why}` : "";
+      }
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
@@ -2952,6 +2981,7 @@ export function createNotebook(root, opts = {}) {
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
       diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
+      cell.saidNotRun = cell.out.firstChild;
       drawnOver();
     } else if (st.state === "error") {
       // (its output is now this error)
@@ -3039,7 +3069,7 @@ export function createNotebook(root, opts = {}) {
     cell.el.classList.toggle("manual", on);
     cell.runb.title = on ? "A manual cell: it runs only when you run it (Shift+Enter)" : cell.type === "code" ? "Run (Shift+Enter)" : cell.runb.title;
     // (the mark gone: a cell stale for it says so no longer)
-    if (!on && cell.type === "code" && cell.staleWhy === "manual" && cell.el.classList.contains("stale")) showStatus(cell, { state: "stale", why: "changed" });
+    if (!on && cell.type === "code" && cell.staleWhy === "manual" && (cell.el.classList.contains("stale") || cell.time.textContent === "not run")) showStatus(cell, { state: "stale", why: "changed" });
   }
   // A cell whose code differs from what last ran ("edited": its output and
   // what other cells see are the old code's)
@@ -3066,6 +3096,13 @@ export function createNotebook(root, opts = {}) {
     // (or never ran, with code)
     cell.el.classList.toggle("edited", reactive() && cell.type === "code" && (sub !== undefined ? sub !== cell.ta.value : cell.ta.value.trim() !== ""));
     if (cell.problem) sayProblem(cell);
+    // (all of a stale cell erased: nothing of it is stale but an output it has; and written in again)
+    if (!r?.stale.has(cell.id)) cell.erased = false;
+    else if (cell.erased ? cell.ta.value.trim() : cell.el.classList.contains("stale") && !cell.ta.value.trim()) {
+      cell.erased = !cell.erased;
+      showStatus(cell, { state: "stale", why: cell.staleWhy ?? "changed" });
+      emit("status", cell.id, { state: "stale" });
+    }
   }
   // The page changed outside the scheduler (cells moved, deleted elsewhere, a document loaded).
   // (`hold`: by nobody here, where that may run nothing (opts.holdRemote: its code has a host's files): what it
@@ -5846,7 +5883,7 @@ export function createNotebook(root, opts = {}) {
     /** Use another interpreter (each notebook its own, on the full page): the outputs shown become stale unless it made them. */
     setKernel(k, { stale = true } = {}) { if (k === kernel) return; bindKernel(k); relabel(); if (stale) for (const c of cells()) markStale(c); },
     /** The reactive notebook (design/reactive-notebook.md): on or off, and its budget (ms; Infinity: autorun, 0: lazy). */
-    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
+    setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } if (!on) emit("budget", budget); },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
     get reactiveOn() { return reactive(); },
@@ -5899,6 +5936,7 @@ export function createNotebook(root, opts = {}) {
     setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */
     warm,
+    staleNow, runStale,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
     load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved,
