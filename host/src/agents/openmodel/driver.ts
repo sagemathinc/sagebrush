@@ -29,7 +29,7 @@ import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { estimatedOpen, type OpenPrice } from "../../../../web/workspace/agent-chat/prices.ts";
 import type { ModelUse } from "../../../../web/workspace/agent-chat/usage.ts";
-import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
+import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, NO_PROVIDER, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
   models: ModelStore;
@@ -593,7 +593,7 @@ export class OpenModelDriver {
         session = r.session;
         if (r.stop === "final" && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
         const why = r.errors.at(-1) ?? "the model didn't answer";
-        const or = m.provider === "openrouter", code = or && why.startsWith(CREDIT_BUSY) ? "credit_busy" : or && why.startsWith(NO_CREDITS) ? "no_credits" : or && why.startsWith(CREDIT_LIMIT) ? "credit_limit" : or && why.startsWith(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(why) ? "key_refused" : "open_model";
+        const or = m.provider === "openrouter", code = or && why.startsWith(CREDIT_BUSY) ? "credit_busy" : or && why.startsWith(NO_CREDITS) ? "no_credits" : or && why.startsWith(CREDIT_LIMIT) ? "credit_limit" : or && why.startsWith(CREDIT_SAID) ? "credit" : why.startsWith(NO_PROVIDER) ? "no_provider" : /^The free version of .* is rate-limited right now/.test(why) ? "free_rate_limited" : /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(why) ? "key_refused" : "open_model";
         // Only the chat can tell which unanswered requests still stand at the next turn.
         // Keep the opening until the chat has recorded that it owns it. If the
         // end cannot be written, the session still has the original request.
