@@ -1,38 +1,41 @@
-//! Printed values of MATLAB's documentation (R2026b), special values, conventions and errors.
+//! Worked values, special values, conventions and errors.
 use spf_orthopoly::{eval, eval_complex, Error, Evaluator, Family, Poly};
 use Family::*;
 
 fn v(f: Family, n: f64, x: f64) -> f64 {
     eval(&f, n, x).unwrap()
 }
-/// equal to the printed digits
-fn shows(a: f64, printed: f64, digits: i32) {
-    assert!((a - printed).abs() <= 0.5001 * 10f64.powi(-digits), "{a} {printed}");
+fn near(a: f64, want: f64, relative: f64) {
+    assert!((a - want).abs() <= relative * want.abs(), "{a:e} {want:e}");
 }
 
+/// Examples of our own: exact fractions, and values of the definitions by mpmath at 40 to 80 digits.
 #[test]
-fn matlab_pages() {
-    shows(v(Legendre, 3.0, 5.6), 430.6400, 4);
-    assert_eq!(v(Legendre, 1.0, -3.2), -3.2);
-    let x = [1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75];
-    for (x, t) in x.iter().zip([0.7428, 0.9531, 0.9918, 0.5000, -0.4856, -0.8906]) {
-        shows(v(ChebyshevT, 5.0, *x), t, 4);
-    }
-    shows(v(ChebyshevT, 500.0, 1.0 / 3.0), 0.9631, 4);
-    for (x, t) in [1.0 / 6.0, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.8].iter().zip([0.8560, 0.9465, 0.0, -1.2675, -1.0982]) {
-        shows(v(ChebyshevU, 5.0, *x), t, 4);
-    }
-    shows(v(ChebyshevU, 500.0, 1.0 / 3.0), 0.8680, 4);
-    for (x, t) in x.iter().zip([0.1520, 0.1911, 0.1914, 0.0672, -0.1483, -0.2188]) {
-        shows(v(Gegenbauer { l: 1.0 / 3.0 }, 5.0, *x), t, 4);
-    }
-    shows(v(Gegenbauer { l: 4.0 }, 500.0, 1.0 / 3.0) / 1e5, -1.9161, 4);
-    shows(v(Jacobi { a: 0.5, b: -3.0 }, 2.0, 6.0), 7.3438, 4);
-    shows(v(Hermite, 5.0, 1.0 / 3.0), 34.2058, 4);
-    shows(v(Laguerre, 3.0, 4.3), 2.5838, 4);
-    shows(v(GenLaguerre { a: 3.0 }, -2.7, 2.0), 0.2488, 4);
-    // the 50-digit value of its page: jacobiP(300, -1/2, -1/2, 1/2)
-    assert_eq!(v(Jacobi { a: -0.5, b: -0.5 }, 300.0, 0.5), 0.032559931334979678350422392588404);
+fn worked_values() {
+    // (35 x^4 - 30 x^2 + 3)/8 and (231 x^6 - 315 x^4 + 105 x^2 - 5)/16
+    near(v(Legendre, 4.0, 2.5), 147.8359375, 1e-14);
+    near(v(Legendre, 6.0, -0.4), 0.292636, 1e-14);
+    assert_eq!(v(Legendre, 2.0, -3.5), 17.875);
+    // T_n(cos t) = cos(n t) and U_(n-1)(cos t) = sin(n t)/sin(t): (3 + 4i)^n and (-5 + 12i)^n in whole numbers
+    near(v(ChebyshevT, 7.0, 0.6), 76443.0 / 78125.0, 1e-14);
+    near(v(ChebyshevU, 6.0, 0.6), 4031.0 / 15625.0, 1e-14);
+    near(v(ChebyshevT, 9.0, -5.0 / 13.0), 0.4000096945453419, 1e-14);
+    near(v(ChebyshevU, 8.0, -5.0 / 13.0), -0.9928868168739718, 1e-14);
+    near(v(ChebyshevT, 400.0, 0.6), 0.9779987842289132, 1e-12);
+    near(v(ChebyshevU, 399.0, 0.6), 0.26076323686070957, 1e-12);
+    // mpmath
+    near(v(Gegenbauer { l: 0.25 }, 4.0, -0.625), -0.16060829162597656, 1e-14);
+    near(v(Gegenbauer { l: 0.25 }, 7.0, 0.875), -0.12468923418782651, 1e-14);
+    near(v(Gegenbauer { l: 3.0 }, 240.0, 0.375), 6153.885892475552, 1e-14);
+    near(v(Jacobi { a: 0.25, b: 0.75 }, 4.0, -0.375), -0.387115478515625, 1e-14);
+    // (to the last bit)
+    assert_eq!(v(Jacobi { a: -0.5, b: 0.5 }, 200.0, 0.375), 0.030341992593548812606740606067);
+    near(v(GenLaguerre { a: 1.5 }, -1.25, 0.75), -0.2064878735377722, 1e-14);
+    // a parameter below -1: ((x + 1)/2)^k sums of whole numbers, exactly 273/2
+    near(v(Jacobi { a: 1.5, b: -2.5 }, 3.0, 4.0), 136.5, 1e-14);
+    // 64 x^6 - 480 x^4 + 720 x^2 - 120 and (x^4 - 16 x^3 + 72 x^2 - 96 x + 24)/24
+    near(v(Hermite, 6.0, 0.75), 144.515625, 1e-14);
+    near(v(Laguerre, 4.0, 1.75), 0.00537109375, 1e-13);
 }
 
 #[test]

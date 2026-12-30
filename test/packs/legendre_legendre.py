@@ -132,9 +132,9 @@ for name, options in ("lpmv", [{}]), ("assoc_legendre_p", [{}, {"norm": True}]),
                 differ += sum(int(((v != many) | (np.signbit(v) != np.signbit(many))).sum()) for v in (one, few))
     print("one and many, large degrees", name, "differ:", differ)
 
-# MATLAB's legendre: MathWorks' printed example, and against the lines above (its normalizations leave out the phase)
+# MATLAB's legendre: degree 4 where sqrt(1-x^2) is a fraction (exact, by Rodrigues' formula), and against the lines above (its normalizations leave out the phase)
 from _packs import legendre_legendre as side
-print("matlab", text(side.column(2, np.array([0, 0.1, 0.2]), "unnorm")))
+print("matlab", text(side.column(4, np.array([0.6, -5 / 13, 0.28]), "unnorm")))
 z, sign = np.array([-1, -0.3, 0, 0.999]), (-1.0) ** np.arange(31)
 P = sc.assoc_legendre_p_all(30, 30, z)[0, 30, :31].T
 N = sc.assoc_legendre_p_all(30, 30, z, norm=True)[0, 30, :31].T * sign

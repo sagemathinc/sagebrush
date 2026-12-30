@@ -40,4 +40,4 @@ src/tables.rs (pi/2, ln 2, 1/(2 pi), 1/k!) is written by tools/constants.py from
 ## Software
 - Engine crates by path: ball, bigint.
 - SciPy 1.18.1, NumPy, mpmath 1.3.0: only run, and their docstrings read; no source read. gmpy2 (MPFR) and Python's integers as calculators in tools/; no source read.
-- MATLAB: MathWorks' page on `legendre` (R2026b), through a page summariser; its printed examples are tests. MATLAB itself was not available. R was not run.
+- MATLAB: MathWorks' page on `legendre` (R2026b), through a page summariser, for the arguments and normalizations; the test values are our own. MATLAB itself was not available. R was not run.

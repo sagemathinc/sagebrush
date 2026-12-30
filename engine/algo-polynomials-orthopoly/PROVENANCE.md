@@ -46,7 +46,7 @@
 - tests/values.txt: written by tools/make_test_values.py, which shares no code with src/: explicit sums (DLMF 18.5.8, 18.5.10, 18.5.12, 18.5.13) in Python's fractions; the series 15.2.1 and 13.2.2 with 15.8.1 and, near
   z = 1, 15.8.4 (opened) in mpmath's arithmetic with its gamma function, not its hyp2f1. tools/factor.py: 18.5.7, 18.5.10 and 18.5.12, differentiated term by term.
 - MATLAB: the documentation pages (R2026b) of legendreP, chebyshevT, chebyshevU, jacobiP, gegenbauerC, hermiteH and laguerreL, read through a page
-  summariser: arguments, special values and the printed examples in tests/worked.rs. MATLAB itself was not available.
+  summariser: arguments and special values. The values in tests/worked.rs are our own (exact fractions, mpmath). MATLAB itself was not available.
 - PARI, FLINT, GSL, Octave and R were neither read nor run by the author. (In a review PARI/GP was used as a calculator.)
 ## Constants
 No tables. The numbers in the code are powers of two, limits chosen here (degrees, work), the factor 16 (n+2)^2 of the error estimate (chosen here, tested

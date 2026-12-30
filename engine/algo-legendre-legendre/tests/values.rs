@@ -48,18 +48,27 @@ fn reference_table() {
 }
 
 #[test]
-fn matlab_documentation() {
-    // the examples of MathWorks' page on legendre
-    let cols = [(0.0, [-0.5, 0.0, 3.0]), (0.1, [-0.4850, -0.2985, 2.97]), (0.2, [-0.44, -0.5879, 2.88])];
-    for (x, w) in cols {
-        let v = legendre(2, x, N).unwrap();
-        assert!(v.iter().zip(w).all(|(a, b)| (a - b).abs() < 5.1e-5), "{x} {v:?}");
+fn one_column_in_each_normalization() {
+    // Rodrigues' formula in exact fractions, where sqrt(1-x^2) is one: 3/5 and 4/5, -5/13 and 12/13, 7/25 and 24/25
+    let same = |v: Vec<f64>, w: &[f64]| assert!(v.len() == w.len() && v.iter().zip(w).all(|(a, b)| (a - b).abs() <= 1e-14 * b.abs()), "{v:?} {w:?}");
+    let over = |d: f64, w: [f64; 5]| w.map(|n| n / d);
+    same(legendre(4, 0.6, N).unwrap(), &over(125.0, [-51.0, 72.0, 912.0, -4032.0, 5376.0]));
+    same(legendre(4, -5.0 / 13.0, N).unwrap(), &over(28561.0, [-2399.0, -49800.0, 6480.0, 907200.0, 2177280.0]));
+    same(legendre(4, 0.28, N).unwrap(), &over(78125.0, [8429.0, 128688.0, -243648.0, -2032128.0, 6967296.0]));
+    // the middle and the end
+    assert_eq!(legendre(4, 0.0, N).unwrap(), [0.375, 0.0, -7.5, 0.0, 105.0]);
+    for (norm, first) in [(N, 1.0), (Norm::Schmidt, 1.0), (Norm::FullNoPhase, 4.5f64.sqrt())] {
+        same(legendre(4, 1.0, norm).unwrap(), &[first, 0.0, 0.0, 0.0, 0.0]);
     }
-    for (x, s, a, b) in [(0.0, 1.0, 0.0, 0.8660), (0.2, 0.9798, 0.2449, 0.8485), (0.6, 0.8, 0.7348, 0.6928), (1.0, 0.0, 1.2247, 0.0)] {
-        assert!((legendre(1, x, Norm::Schmidt).unwrap()[1] - s).abs() < 5.1e-5);
-        assert!((legendre(1, x, N).unwrap()[1] + s).abs() < 5.1e-5);
-        let v = legendre(1, x, Norm::FullNoPhase).unwrap();
-        assert!((v[0] - a).abs() < 5.1e-5 && (v[1] - b).abs() < 5.1e-5);
+    // degree 3: these times the square roots of the normalizations (mpmath)
+    for (x, sch, norm) in [
+        (0.6, [-0.36, 0.3919183588453085, 0.743612802471824, 0.40477154050155256], [-0.6734983296193094, 0.5184592558726289, 0.9837072735321214, 0.5354624169818083]),
+        (-0.28, [0.36512, -0.35742954326692133, -0.49970780326106573, 0.6994452219866828], [0.6830769725294508, -0.4728348413558375, -0.6610512878135856, 0.9252790565445649]),
+    ] {
+        same(legendre(3, x, Norm::Schmidt).unwrap(), &sch);
+        same(legendre(3, x, Norm::FullNoPhase).unwrap(), &norm);
+        // (the addition theorem: Schmidt's squares have the sum 1)
+        assert!((sch.iter().map(|a| a * a).sum::<f64>() - 1.0).abs() < 1e-15);
     }
 }
 

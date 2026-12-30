@@ -126,7 +126,7 @@ Stop: `with_stop(ask, f)` runs `f` and gives `None` if `ask` said yes. Every loo
 | polynomials at `x = +-inf` | NaN mostly | the limit |
 | large `x`, overflow in intermediate terms | NaN or infinity, also where the value is finite | the value, or the infinity of its sign |
 | `eval_gegenbauer(0, 0, x)` | 0 | 1: `C_0 = 1` for every parameter. `C_n^0 = 0` for n > 0, as SciPy |
-| `eval_jacobi`, `eval_gegenbauer`, `eval_genlaguerre` with a parameter `<= -1` (`<= -1/2`) | NaN mostly, from 0/0 or a refusal | the polynomial, as MATLAB's examples need (`jacobiP(2, 0.5, -3, 6)`) |
+| `eval_jacobi`, `eval_gegenbauer`, `eval_genlaguerre` with a parameter `<= -1` (`<= -1/2`) | NaN mostly, from 0/0 or a refusal | the polynomial, as for `jacobiP(3, 1.5, -2.5, 4)` = 273/2 |
 | `eval_jacobi(-3, 0, 0, x)` | NaN, but `eval_legendre(-3, x)` = `P_2(x)` | `P_2(x)`: one convention, the limit in the degree |
 | `eval_gegenbauer`, `eval_laguerre`, `eval_genlaguerre`, negative integer degree | 0; as a double (-3.0) 0 or NaN | that limit, as MATLAB documents for `laguerreL`. The kernel gives SciPy's 0 for integers, the limit for doubles |
 | `eval_chebyt(-3.0, -1)`, `eval_chebyt(-4.0, -1.0000001)`, `eval_chebyu(-1.0, x)` for `x <= -1`: degrees as doubles | `inf`, 91797.6, NaN | -1, 1.0000016, 0: `T_-n = T_n`, `U_-1 = 0` |
@@ -142,7 +142,7 @@ Stop: `with_stop(ask, f)` runs `f` and gives `None` if `ask` said yes. Every loo
 | `normcoef`, large n | infinity (`hermite(200)`) | finite: no gamma function overflows |
 | `limits` of `sh_chebyt(0)`, `sh_chebyu(0)`, `sh_jacobi(0, ...)` | `(-1, 1)` | `(0, 1)` |
 
-MATLAB: the printed examples of its seven pages are tests, and agree. Its pages don't say what a negative or non-integer degree gives except for
+MATLAB: its seven pages don't say what a negative or non-integer degree gives except for
 `laguerreL`; its error for `laguerreL(-5/2, -3/2, x)` is `Undefined` here.
 
 ## What the objects need from spf.gauss-rules
