@@ -2022,7 +2022,15 @@ const hostAgents: import("./state").HostAgents = {
   ended(id, turn) {
     const l = hostOf(id), s = stoppedOf(summaryOf(id));
     if (!l || !s || s.turn !== turn.turn_id) return null;
-    return { kind: s.kind, stuck: s.stuck, paused: s.paused, ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON) } : {}) };
+    const afresh = !s.afresh ? undefined : { why: s.stuck ? "stuck" as const : s.kind === "full" ? "full" as const : "filter" as const, go: async (again: boolean) => {
+      const no = (await ensure(l)) ? await l.chats.afresh(id, turn.turn_id, again) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`Not cleared: ${no}.`, 6000);
+    } };
+    const back = s.back && { further: s.back.further, go: async () => {
+      const no = (await ensure(l)) ? await l.chats.back(id, turn.turn_id) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`It didn't go back: ${no}.`, 6000);
+    } };
+    return { kind: s.kind, stuck: s.stuck, paused: s.paused, ...(afresh ? { afresh } : {}), ...(back ? { back } : {}), ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON) } : {}) };
   },
   mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),
   settings,
