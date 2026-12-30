@@ -7,6 +7,8 @@
 //                                                             its installation before them, so its first message may
 //                                                             install it on this host)
 //   chat.list {}                                           -> {chats: [meta + last, running, turn?, queued, cut?],
+//                                                             archived: [{id, title, agent, created, updated, last,
+//                                                             handle?, tags?, archived}]   (archived: since when),
 //                                                             claudeModels,
 //                                                             modes, folder, can, home, work}   (can: what not every
 //                                                             host does: "rename", an agent that has a name for messages
@@ -94,9 +96,23 @@
 //                                                             the log stays, with a chat.cleared event; stop: a running
 //                                                             turn is stopped first, else it's refused while one runs)
 //   chat.remove {conversation}                             -> {removed}
+//   chat.archiving {conversation}                          -> {turn, queued, yours, seen, watches, sensors, jobs}   (what
+//                                                             archiving it would stop: whether a turn runs, how many
+//                                                             messages wait, those of them that are the person's own,
+//                                                             and how many of the others. seen: that turn's id and theirs)
+//   chat.archive {conversation, seen?}                     -> {archived, changed?}   (with seen, as chat.archiving gave it:
+//                                                             if a turn or a message has come since, changed, and nothing
+//                                                             is done. Else it's off: its turn is stopped, what waits is
+//                                                             dropped, its watches, sensors and jobs end, it isn't
+//                                                             searched, and nothing wakes it or reaches it. All it has
+//                                                             stays. Its `can`: "archive")
+//   chat.unarchive {conversation, handle?}                 -> {unarchived, name?}   (back out, as it was; what was stopped is
+//                                                             listed in it, and not started again. name: why it can't have
+//                                                             the name it had, another agent having it: ask again with a new
+//                                                             one, handle. Everything else refuses an archived one)
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
-// {chats} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
+// {chats, archived} (when the list changes); and accounts.changed {} when an agent's program was installed here (its models may be
 // asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { brief, leadOf } from "../chats/chat-end.ts";
@@ -168,15 +184,23 @@ const keyOf = (o: Record<string, unknown>) => {
 const yesTo = (o: Record<string, unknown>) => { if (o.install !== undefined && typeof o.install !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "install: true or false"); return o.install === true; };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined) {
-  const known = (c: string) => { const l = chats.get(c); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
+/** The list, as chat.list and its notification give it. An archived one has a line in `chats` too, marked `archived`: a page
+ *  from before archiving would take one that's in no list as deleted, and drop what's typed there and not sent. */
+export const listed = (chats: Chats) => {
+  const off = chats.archived();
+  return { chats: [...chats.list(), ...off.map((c) => ({ id: c.id, title: `${c.title.slice(0, 150).replace(/[\ud800-\udbff]$/, "")} (archived: reload this page)`, agent: c.agent, created: c.created, updated: c.updated, last: 0, queued: 0, running: false, archived: c.archived }))], archived: off };
+};
+
+export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined,
+  /** what else archiving one stops, and whether it can have its name again */ archive?: { running(chat: string): { watches: number; sensors: number; jobs: number }; returning(chat: string, handle?: string): { ok: true } | { ok: false; why: string } }) {
+  const known = (c: string) => { const l = chats.get(c); if (!l && chats.archivedAt(c) !== undefined) throw new VerbError(ERR.NOT_ALLOWED, "this chat is archived: take it back out first"); if (!l) throw new VerbError(ERR.BAD_PARAMS, "no such conversation on this host"); return l; };
 
   t.register({
     name: "chat.create",
     params: (raw) => { const o = obj(raw); return { agent: agentOf(o.agent), title: str(o, "title", { max: 200, def: "" }), key: o.key === undefined ? undefined : keyOf(o), install: yesTo(o) }; },
     handler: (p) => { const conversation = plain(() => chats.create(p.agent, p.title, p.key)); if (p.install) chats.install(p.agent); return { conversation }; },
   });
-  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ chats: chats.list(), can: ["rename", "lead", "end"], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
+  t.register({ name: "chat.list", params: (raw) => (obj(raw), {}), handler: () => ({ ...listed(chats), can: ["rename", "lead", "end", ...(archive ? ["archive"] : [])], claudeModels: claudeModelList(), modes: MODES, folder: chats.folders?.none() ?? null, ...where }) });
   t.register({
     name: "chat.send",
     params: (raw) => {
@@ -356,8 +380,41 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   t.register({
     name: "chat.remove",
     params: (raw) => ({ conversation: convOf(obj(raw)) }),
-    handler: (p) => ({ removed: chats.remove(p.conversation) }),
+    handler: (p) => { if (chats.archivedAt(p.conversation) !== undefined) known(p.conversation); return { removed: chats.remove(p.conversation) }; },
   });
+  if (archive) {
+    const refused = (e: unknown) => new VerbError(ERR.NOT_ALLOWED, (e as Error).message);
+    t.register({
+      name: "chat.archiving",
+      params: (raw) => ({ conversation: convOf(obj(raw)) }),
+      handler: (p) => { known(p.conversation); return { ...chats.wouldEnd(p.conversation), ...archive.running(p.conversation) }; },
+    });
+    t.register({
+      name: "chat.archive",
+      params: (raw) => {
+        const o = obj(raw), seen = o.seen;
+        if (seen !== undefined && !(Array.isArray(seen) && seen.length <= 10_000 && seen.every((x) => typeof x === "string" && x.length <= 200))) throw new VerbError(ERR.BAD_PARAMS, "seen: as chat.archiving answered it");
+        return { conversation: convOf(o), seen: seen as string[] | undefined };
+      },
+      // (archived already, from another of the person's browsers say: that's what was asked)
+      handler: async (p) => {
+        if (chats.archivedAt(p.conversation) !== undefined) return { archived: true };
+        known(p.conversation);
+        try { const r = await chats.archive(p.conversation, p.seen); return r === "changed" ? { archived: false, changed: true } : { archived: r }; } catch (e) { throw refused(e); }
+      },
+    });
+    t.register({
+      name: "chat.unarchive",
+      params: (raw) => { const o = obj(raw); return { conversation: convOf(o), handle: o.handle === undefined ? undefined : str(o, "handle", { max: 41 }) }; },
+      handler: (p) => {
+        if (chats.archivedAt(p.conversation) === undefined) { known(p.conversation); return { unarchived: true }; }
+        if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
+        const r = archive.returning(p.conversation, p.handle);
+        if (!r.ok) return { unarchived: false, name: r.why };
+        try { return { unarchived: chats.unarchive(p.conversation) }; } catch (e) { throw refused(e); }
+      },
+    });
+  }
   t.register({
     name: "chat.models",
     params: (raw) => (obj(raw), {}),

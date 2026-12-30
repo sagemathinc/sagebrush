@@ -50,6 +50,11 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
 /** What may be chosen for an agent there (host/src/agents/modes.ts): a mode is a choice of each part, by their ids
  *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
+/** One its person archived there: since when, and what it was called. */
+export type ArchivedChat = ChatSummary & { archived: number };
+const archivedIn = (l: unknown): ArchivedChat[] => (Array.isArray(l) ? l.filter((c): c is ArchivedChat => !!c && typeof c.id === "string" && typeof c.title === "string" && Number.isFinite(c.archived)) : []);
+/** (each of them has a line among the others as well, for pages that don't know of archiving) */
+const notArchived = (l: unknown[]) => (l as (ChatSummary & { archived?: unknown })[]).filter((c) => c?.archived === undefined);
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   /** its name for messages, and what it's in: its projects and tags (a host from before says neither) */
@@ -214,6 +219,8 @@ type In = { handle?: string; tags?: string[] };
 const inOf = (a: { handle?: unknown; tags?: unknown }): In => ({ ...(typeof a.handle === "string" ? { handle: a.handle } : {}), ...(Array.isArray(a.tags) ? { tags: a.tags.filter((t): t is string => typeof t === "string") } : {}) });
 export class HostChats {
   chats: ChatSummary[] = [];
+  /** those that are archived there (none from a host that has no such thing) */
+  archived: ArchivedChat[] = [];
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
@@ -257,10 +264,13 @@ export class HostChats {
 
   constructor(private client: Caller, public on: { list?: () => void; /** what puts more of a conversation above what's here of it (earlier) */ put?: (conversation: string) => ((f: () => void) => void) | undefined; /** whether the person reads further up in what's here of it, which stays then, however much has come since */ stays?: (conversation: string) => boolean; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when; `id`: its own */ back?: (conversation: string, text: string, mark?: number, sent?: number, id?: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
 
+  /** The chats of a list this browser kept, till the host has said: the archived ones are marked in it. */
+  asKept(l: ChatSummary[]) { this.chats = notArchived(l); this.archived = archivedIn(l); }
+
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.pushed++; this.chats = this.named(p.chats as ChatSummary[]); for (const k of this.made.keys()) if (!this.chats.some((c) => c.id === k)) this.made.delete(k); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.pushed++; this.chats = this.named(notArchived(p.chats)); this.archived = archivedIn((p as { archived?: unknown }).archived); for (const k of this.made.keys()) if (!this.chats.some((c) => c.id === k)) this.made.delete(k); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -276,7 +286,7 @@ export class HostChats {
   /** what a host said of one chat by itself (nowIn), with the number of the last list asked for before: names asked for by then are older */
   private told = new Map<string, { asked: number; now: In }>();
   /** What the host says it can do for its agents, that not every host can: "rename" (one that has a name for messages gets
-   *  another), "lead" (a project's agents are told who coordinates it). */
+   *  another), "lead" (a project's agents are told who coordinates it), "archive" (one can be put aside, off). */
   can: ReadonlySet<string> = new Set();
   private named(l: ChatSummary[]): ChatSummary[] {
     if (l.some((c) => c.handle || c.tags)) this.saysNames = true;
@@ -321,11 +331,12 @@ export class HostChats {
     this.listGot = n;
     this.heardNames(a);
     for (const [k, t] of this.told) if (n <= t.asked) this.agents.set(k, t.now); else this.told.delete(k);
-    // (the host has sent its list since this one came: that is newer, and has the names that came now)
+    // (the host has sent its list since this one came: that is newer, with who is archived, and has the names that came now)
     if (pushed !== this.pushed) { if (!this.saysNames) this.chats = this.renamed(); }
     else {
-      const l = (r.result as { chats?: ChatSummary[] }).chats ?? [];
-      const since = [...this.made].filter(([k, m]) => n <= m.asked && !l.some((c) => c.id === k)).map(([k, m]) => this.chats.find((c) => c.id === k) ?? m.chat);
+      const l = notArchived((r.result as { chats?: unknown[] }).chats ?? []);
+      this.archived = archivedIn((r.result as { archived?: unknown }).archived);
+      const since = [...this.made].filter(([k, m]) => n <= m.asked && ![...l, ...this.archived].some((c) => c.id === k)).map(([k, m]) => this.chats.find((c) => c.id === k) ?? m.chat);
       this.chats = this.named([...since, ...l]);
     }
     for (const [k, m] of this.made) if (n > m.asked) this.made.delete(k);
@@ -1269,6 +1280,27 @@ export class HostChats {
 
 
 
+  /** What archiving it would stop there; or why that isn't known. */
+  async archiving(conversation: string): Promise<{ turn: boolean; queued: number; yours: number; seen: string[]; watches: number; sensors: number; jobs: number } | string> {
+    const r = await this.client.call("chat.archiving", { conversation }), x = r.result as Record<string, unknown> | undefined, n = (k: string) => (Number.isSafeInteger(x?.[k]) ? (x![k] as number) : 0);
+    return x ? { turn: x.turn === true, queued: n("queued"), yours: n("yours"), seen: Array.isArray(x.seen) ? x.seen.filter((s): s is string => typeof s === "string") : [], watches: n("watches"), sensors: n("sensors"), jobs: n("jobs") } : why(r);
+  }
+  /** It's off, and listed apart. Null, or why not; "changed": something came that isn't in `seen` (archiving), so nothing is done. */
+  async archive(conversation: string, seen: string[]): Promise<{ changed: true } | string | null> {
+    const r = await this.client.call("chat.archive", { conversation, seen });
+    if ((r.result as { changed?: unknown } | undefined)?.changed === true) return { changed: true };
+    if ((r.result as { archived?: unknown } | undefined)?.archived !== true) return r.result ? "it's no longer there" : why(r);
+    await this.refresh();
+    return null;
+  }
+  /** …and back. `name`: why it can't have the name it had: it needs a new one (`handle`). */
+  async unarchive(conversation: string, handle?: string): Promise<{ ok: true } | { name: string } | { failed: string }> {
+    const r = await this.client.call("chat.unarchive", { conversation, ...(handle ? { handle } : {}) }), x = r.result as { unarchived?: unknown; name?: unknown } | undefined;
+    if (x?.unarchived !== true) return typeof x?.name === "string" ? { name: x.name } : { failed: x ? "it's no longer there" : why(r) };
+    await this.refresh();
+    return { ok: true };
+  }
+
   async remove(conversation: string): Promise<string | null> {
     const r = await this.change(conversation, "chat.remove", {});
     if (!r.result) return why(r);
@@ -1359,6 +1391,8 @@ export class HostChats {
         } else if (p.state === "dropped") {
           dropped(t, u);
           // The program refused this turn before sign-in. Stop took its message back.
+          // (…and so did archiving it)
+          if (u.mode === "note" && p.reason === "archived") u.receipt_reason = "stopped";
           if (u.mode === "note" && u.ran && t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran && x.cut?.by === "person" && x.error?.waits)) u.receipt_reason = "stopped";
         }
         break;
