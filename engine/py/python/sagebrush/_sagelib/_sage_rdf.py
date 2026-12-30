@@ -413,6 +413,8 @@ class RealDoubleElement(float):
         if mod is not None:
             # (as Sage's RDF: never a power that drops the modulus)
             raise TypeError("the 3-argument version of pow() is not supported")
+        if _parents.is_mpmath(e):
+            return NotImplemented
         import _sage_real
         if _sage_real._user_float(e):
             # (a user's float subclass: Python float's power of its value,
@@ -1010,6 +1012,20 @@ class ComplexDoubleElement:
     def __complex__(self):
         return self._z
 
+    _mpmath_exact = True  # (also for its intervals, iv)
+
+    def _mpmath_(self, prec, rounding):
+        """The same number as mpmath's mpc.
+
+        EXAMPLES::
+
+            sage: import mpmath
+            sage: mpmath.mpc(CDF(1/2, 2))
+            mpc(real='0.5', imag='2.0')
+        """
+        from mpmath import mpc
+        return mpc(self._z)
+
     def __array__(self, dtype=None, copy=None):
         # (a complex128 to NumPy, as Sage's, by its __array_interface__)
         # (a real or integer dtype: its float() or int(), which refuse a value that isn't real)
@@ -1044,6 +1060,8 @@ class ComplexDoubleElement:
         if type(o).__name__ in ("ComplexNumberMP", "RealNumberMP") and o.prec() < 53:
             # (a coarser field's number: the operation is in that field, its own
             # reflected one, as Sage's coercion: CDF(1) + ComplexField(20)(1))
+            return None
+        if _parents.is_mpmath(o):
             return None
         if type(o).__name__ == "RealIntervalElement":
             # (no coercion between CDF and an interval field, as Sage: complex() takes the midpoint)
@@ -1131,6 +1149,8 @@ class ComplexDoubleElement:
         if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
                 or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
             return _parents.complex_order(self, o, _parents._op.eq)
+        if _parents.is_mpmath(o):
+            return NotImplemented  # (mpmath compares: CDF(2) == mpf(2) as mpf(2) == CDF(2))
         if type(o).__name__ == "ndarray":
             return NotImplemented  # (the array answers for each of its values)
         if getattr(o, "_is_ffmatrix", False) or type(o).__name__ == "Matrix":

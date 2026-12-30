@@ -8483,6 +8483,8 @@ def _cc_or_none(o):
         # (a coarser field's number: the operation is in that field, its own
         # reflected one, as Sage's coercion: CC(1) + ComplexField(20)(1))
         return None
+    if _parents.is_mpmath(o):
+        return None
     if type(o).__name__ == "RealIntervalElement":
         # (no coercion between CC and an interval field, as Sage: complex() of an
         # interval is its midpoint, which loses the enclosure)

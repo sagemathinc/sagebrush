@@ -2447,6 +2447,8 @@ class RealNumberMP:
             # correctly rounded, by bracketed binary powering (any n)
             m, e = _pow_round(self._m, self._e, n, R._prec, R._rnd)
             return RealNumberMP(R, m, e)
+        if _parents.is_mpmath(n):
+            return NotImplemented
         if isinstance(n, (complex, ComplexNumberMP)) and type(n).__name__ != "ComplexDoubleElement":
             # (a complex exponent: the coarser complex field's, CORR-726-2)
             return _real_complex_pow(self, R._prec, n)
@@ -4986,6 +4988,20 @@ class ComplexNumberMP:
         # (as Sage's ComplexField: its infinities are \infty, unlike RealField's and CDF's +infinity)
         return _sci_latex(repr(self).replace("*I", "i")).replace("infinity", "\\infty")
 
+    _mpmath_exact = True  # (also for its intervals, iv)
+
+    def _mpmath_(self, prec, rounding):
+        """The same number as mpmath's mpc, with all its bits.
+
+        EXAMPLES::
+
+            sage: import mpmath
+            sage: mpmath.mpc(ComplexField(100)(1/2, 2))
+            mpc(real='0.5', imag='2.0')
+        """
+        from mpmath import mp
+        return mp.make_mpc((self._re._mpf_, self._im._mpf_))
+
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero
         # imaginary part, else refused)
@@ -5023,6 +5039,8 @@ class ComplexNumberMP:
             return None
         if isinstance(o, RealNumberMP):
             return ComplexNumberMP(self._C, self._C._R(o), self._C._R(0))
+        if _parents.is_mpmath(o):
+            return None
         if isinstance(o, RealIntervalElement):
             # (no coercion between ComplexField(p) and an interval field, as Sage: the conversion takes the midpoint)
             return None
@@ -5157,6 +5175,8 @@ class ComplexNumberMP:
         if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
                 or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
             return _parents.complex_order(self, o, _parents._op.eq)
+        if _parents.is_mpmath(o):
+            return NotImplemented  # (mpmath compares: C(2) == mpf(2) as mpf(2) == C(2))
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
@@ -5331,6 +5351,8 @@ class ComplexNumberMP:
             return self._apply("power_ratio", int(n.numerator), int(n.denominator))
         if isinstance(n, int) or type(n).__name__ == "Integer":
             return self._apply("power_int", int(n))
+        if _parents.is_mpmath(n):
+            return NotImplemented
         if type(n).__name__ == "Expression":
             if n._s[:1] == "z":
                 # (I, 1 + 2*I: numbers of the field)
@@ -5543,6 +5565,25 @@ def _negative_real_log(x, base=None):
 
 
 # ------------------------------------------------------------------ symbolic evaluation
+
+def mpmath_number(x, prec, rounding):
+    """The algebraic number x as mpmath's mpf or mpc, each part rounded once
+    in mpmath's way: 'n' to nearest, 'd' towards 0, 'u' away from it, 'f'
+    and 'c' down and up.
+
+    EXAMPLES::
+
+        sage: import mpmath
+        sage: mpmath.mpf(AA(2).sqrt()), mpmath.mp.sin(QQbar(-1).sqrt())
+        (mpf('1.4142135623730951'), mpc(real='0.0', imag='1.1752011936438014'))
+        sage: K.<a> = QuadraticField(2); mpmath.iv.mpf(a)  # sagebrush only
+        mpi('1.4142135623730949', '1.4142135623730951')
+    """
+    from mpmath import mp
+    R = RealField_(max(prec, 2), {"n": "RNDN", "d": "RNDZ", "u": "RNDA", "f": "RNDD", "c": "RNDU"}[rounding])
+    re, im = (R(v)._mpf_ for v in x._rounded(R, prec))
+    return mp.make_mpf(re) if x._is_real() else mp.make_mpc((re, im))
+
 
 def evaluate(expr, prec, R=None):
     """The value of a constant symbolic expression to prec bits: a

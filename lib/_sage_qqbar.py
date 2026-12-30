@@ -1371,6 +1371,9 @@ class AlgebraicNumber:
         if mod is not None:
             # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
             raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        import _parents
+        if _parents.is_mpmath(e):
+            return NotImplemented
         if type(e).__name__ == "Expression" and e._s not in ("c+", "c-"):
             # (in SR where self has a form there, 2^pi, or both are numbers: AA(2)^SR(4), AA(2)^SR(1.5))
             if not self and e._s[:1] == "z":
@@ -1782,6 +1785,12 @@ class AlgebraicNumber:
             digits *= 2
             re, _, err = self._ball(digits)
         return _sa().RDF(0.0 if re > 0 else -0.0)
+
+    _mpmath_exact = True  # (rounded correctly in every direction, so iv takes it too)
+
+    def _mpmath_(self, prec, rounding):
+        from _sage_real import mpmath_number
+        return mpmath_number(self, prec, rounding)
 
     def __complex__(self):
         return self._complex()

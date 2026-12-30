@@ -75,12 +75,20 @@ elif BACKEND == 'sagebrush':
         return (t is not int and t is not float and
                 getattr(t, '_pyjs_numpy_scalar', False) and
                 isinstance(x, (int, float, complex)))
+    # (Sage mode's exact numbers, Rational of lib/sage_all.py above all, whose
+    # _mpmath_ rounds correctly in every direction: in the context's precision
+    # and rounding, wherever mpmath takes a number. Upstream's convert
+    # truncates a numbers.Rational, and mpf() refuses one)
+    def _sage_exact(x):
+        return getattr(type(x), '_mpmath_exact', False)
     def _convert(ctx, x, strings=True, _upstream=_cmp.PythonMPContext.convert):
         if type(x) in ctx.types: return x
         if getattr(type(x), '_pyjs_numpy_scalar', False): return ctx.npconvert(x)
         # RR can store a binary exponent outside the range of a float.
         if type(x) is not float and isinstance(x, float) and hasattr(x, "_mpf_"):
             return ctx.make_mpf(x._mpf_)
+        if _sage_exact(x):
+            x = x._mpmath_(*ctx._prec_rounding)
         return _upstream(ctx, x, strings)
     _cmp.PythonMPContext.convert = _convert
     def _mpf_convert_arg(cls, x, prec, rounding,
@@ -91,6 +99,13 @@ elif BACKEND == 'sagebrush':
             return x._mpf_
         return _upstream(cls, x, prec, rounding)
     _cmp._mpf.mpf_convert_arg = classmethod(_mpf_convert_arg)
+    # (mpc() of one number that converts itself, a Sage complex number: as
+    # convert does, which upstream's mpc() asks only a complex or an _mpc_)
+    def _mpc_new(cls, real=0, imag=0, _upstream=_cmp._mpc.__new__):
+        if hasattr(type(real), '_mpmath_'):
+            real = cls.context.convert(real)
+        return _upstream(cls, real, imag)
+    _cmp._mpc.__new__ = staticmethod(_mpc_new)
     # (mpf's comparisons and reflected operators: a NumPy complex scalar is
     # taken as npconvert takes it, an mpc, before the complex test, which
     # would make mpf(x.real) of Sagebrush's np.float32 and be refused; so
@@ -104,9 +119,49 @@ elif BACKEND == 'sagebrush':
     def _iv_convert(ctx, x, _upstream=_civ.MPIntervalContext.convert):
         if _np_number(x):
             raise NotImplementedError
+        # (a Sage number: its interval, the lower end rounded down, the upper
+        # up; one that can't be rounded so is refused, and an element of a
+        # number field is never read as a pair of its coordinates)
+        if hasattr(type(x), '_mpmath_'):
+            if not _sage_exact(x):
+                raise NotImplementedError
+            a, b = (x._mpmath_(ctx.prec, r) for r in 'fc')
+            if hasattr(a, '_mpf_'):
+                return ctx.make_mpf((a._mpf_, b._mpf_))
+            return ctx.make_mpc(tuple(zip(a._mpc_, b._mpc_)))
         return _upstream(ctx, x)
     _civ.MPIntervalContext.convert = _iv_convert
-    del _cmp, _civ
+    # (one end of a pair)
+    def _iv_endpoint(x, prec, rounding, _upstream=_civ.convert_mpf_):
+        if _sage_exact(x):
+            x = x._mpmath_(prec, rounding)
+        return _upstream(x, prec, rounding)
+    _civ.convert_mpf_ = _iv_endpoint
+    # (ivmpf beside a complex number: upstream's comparison looks for the
+    # _mpi_ of what convert gave. Equal as the interval of its real part if
+    # the imaginary part is 0, else unequal; there is no order)
+    def _iv_compare(s, t, cmpfun, _upstream=_civ.ivmpf._compare,
+                    _zero=_civ.mpi_zero):
+        if not hasattr(t, '_mpi_') and not isinstance(t, str):
+            try:
+                t = s.ctx.convert(t)
+            except Exception:
+                return NotImplemented
+            if hasattr(t, '_mpci_') and not hasattr(t, '_mpi_'):
+                if cmpfun is not libmp.mpi_eq and cmpfun is not libmp.mpi_ne:
+                    raise TypeError("complex intervals cannot be ordered")
+                return cmpfun((s._mpi_, _zero), t._mpci_)
+        return _upstream(s, t, cmpfun)
+    _civ.ivmpf._compare = _iv_compare
+    # (a matrix beside what is none, a number above all: unequal, where
+    # upstream's comparison asks the number for its rows)
+    from .matrices.matrices import _matrix
+    def _matrix_eq(self, other, _upstream=_matrix.__eq__, _matrix=_matrix):
+        if not isinstance(other, _matrix):
+            return NotImplemented
+        return _upstream(self, other)
+    _matrix.__eq__ = _matrix_eq
+    del _cmp, _civ, _matrix
 else:
     from .ctx_mp_python import PythonMPContext as BaseMPContext
     from . import ctx_mp_python as _mpf_module

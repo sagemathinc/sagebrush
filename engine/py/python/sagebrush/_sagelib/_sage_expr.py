@@ -3095,6 +3095,8 @@ class Expression:
                 raise TypeError("cannot evaluate symbolic expression numerically")
             from _sage_real import evaluate, RealNumberMP
             value = evaluate(self, prec)
+            if type(value).__name__ == "ComplexNumberMP":
+                return +value._mpmath_(prec, rounding)
             if not isinstance(value, RealNumberMP):
                 raise TypeError("cannot create mpf from %s" % self)
         if isinstance(value, _Fraction):

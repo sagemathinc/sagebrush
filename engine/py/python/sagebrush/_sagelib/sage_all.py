@@ -1453,6 +1453,23 @@ class Rational(_Fraction):
         """
         return _CallableInt(self._numerator)
 
+    _mpmath_exact = True  # (rounded correctly in every direction, so iv takes it too)
+
+    def _mpmath_(self, prec, rounding):
+        """The mpf nearest this rational in mpmath's precision and rounding at the time of the call.
+
+        EXAMPLES::
+
+            sage: import mpmath
+            sage: mpmath.mpf(1/20), mpmath.mpc(0.5, 1/20)
+            (mpf('0.050000000000000003'), mpc(real='0.5', imag='0.050000000000000003'))
+            sage: with mpmath.workdps(40): print(mpmath.mpf(1/3))
+            0.3333333333333333333333333333333333333333
+        """
+        from mpmath import mp
+        from mpmath.libmp import from_rational
+        return mp.make_mpf(from_rational(int(self._numerator), int(self._denominator), prec, rounding))
+
     def prime_to_S_part(self, S=()):
         """Remove the factors in S from numerator and denominator."""
         a, b = self._numerator, self._denominator

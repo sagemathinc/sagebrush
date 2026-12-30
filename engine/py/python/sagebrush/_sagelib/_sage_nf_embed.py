@@ -506,6 +506,18 @@ def _roots_of_unity(self):
     return roots
 
 
+def _mpmath_number(self, prec, rounding):
+    """The element's value in its field's embedding as mpmath's number, rounded once; a TypeError without one."""
+    import _sage_qqbar
+    self = self._K(self)  # (an element of an order too)
+    if not any(self._c[1:]):
+        from _sage_nf import _q
+        return _sage_qqbar._convert(_q(self._c[0]))._mpmath_(prec, rounding)
+    if self._K._emb is None:
+        self._K._chosen_root()  # (a TypeError: the element has no value)
+    return _sage_qqbar._convert(self)._mpmath_(prec, rounding)
+
+
 def _numerical_approx(self, prec, digits, algorithm):
     from _sage_nf import _cyclo_order, _q, _sa
     import _sage_qqbar, _sage_real

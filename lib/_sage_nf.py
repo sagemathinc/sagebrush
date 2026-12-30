@@ -122,7 +122,7 @@ def _residue_lift(x):
     return int(x)
 
 
-from _parents import _is_expression  # (whether x is an element of the symbolic ring, _sage_expr, loaded on demand)
+from _parents import is_mpmath as _is_mpmath, _is_expression  # (whether x is an element of the symbolic ring, _sage_expr, loaded on demand)
 
 
 def _is_mpolynomial(x):
@@ -2419,6 +2419,8 @@ class NumberFieldElement(_RationalValue):
             return self._c == other._c
         if type(other).__name__ == "ndarray" or getattr(type(other), "_no_scalar", False):
             return NotImplemented  # (the array answers for each of its values)
+        if _is_mpmath(other):
+            return NotImplemented  # (mpmath compares, with the element's value)
         if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal") or type(other).__name__ == "Series" and _is_tower_field(other.base_ring()):
             return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal; or in the series' ring)
         ideals = _sys.modules.get("_sage_nf_ideal")
@@ -2766,6 +2768,8 @@ class NumberFieldElement(_RationalValue):
                 raise TypeError("an embedding into RR or CC must be specified")
             return _sa().SR(self._K(self)) ** _sa().SR(e._K(e))
         if type(e) is not int:
+            if _is_mpmath(e):  # (mpmath's own power, of the element's value)
+                return NotImplemented
             if type(e) is _F or isinstance(e, str):
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._K, type(e)))
             if _inexact_number(e):
@@ -2890,6 +2894,12 @@ class NumberFieldElement(_RationalValue):
     def complex_embeddings(self, prec=53):
         """Images of this element under the complex embeddings of its field."""
         return [s(self) for s in self._K.embeddings(_sa().ComplexField(prec))]
+
+    _mpmath_exact = True  # (its value rounded correctly in every direction, so iv takes it too, never its coordinates)
+
+    def _mpmath_(self, prec, rounding):
+        from _sage_nf_embed import _mpmath_number
+        return _mpmath_number(self, prec, rounding)
 
     def n(self, prec=None, digits=None, algorithm=None):
         """Approximate this element in its specified embedding.

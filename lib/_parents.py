@@ -53,6 +53,12 @@ from weakref import ref as _ref
 _EXPRESSION = ()
 
 
+def is_mpmath(o):
+    """Whether o is one of mpmath's numbers: beside one, a real or complex number leaves the operation to it, and the
+    result is mpmath's, at its working precision, as in Sage."""
+    return type(o).__module__[:7] == "mpmath."
+
+
 def _is_expression(x):
     """Whether x is a symbolic expression (an element of Sage's SR), asked
     without loading the symbolic ring's module.  The library asks it here
