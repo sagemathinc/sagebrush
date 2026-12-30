@@ -33,14 +33,14 @@
   .win .pace-sub { display: flex; flex-wrap: wrap; gap: 3px 10px; padding: 8px 0; } .win .pace-sub + .pace-sub { border-top: 1px solid var(--line); }
   .win .pace-name { flex: 1 1 0; } .win .pace-left { order: 1; } .win .pace-bar { order: 2; flex: 0 0 100%; box-sizing: border-box; } .win .pace-reset { order: 3; flex: 1 0 auto; } .win .pace-lost { order: 4; }
 }
+.win .lim.five { grid-template-rows: 18px minmax(18px, auto); }
 /* (a phone zoomed in: what's beside goes below) */
 @media (max-width: 300px) {
   .win .pace-head { flex-wrap: wrap; justify-content: space-between; } .win .pace-state { order: 1; flex: 0 0 100%; }
   .win .pace-tiles > div { flex-basis: 100%; min-width: 0; } .win .pace-scale > span:first-child:not(.pace-far) { display: none; }
-  .win .lim { grid-template-rows: none; } .win .lim-row { grid-template-columns: 42px minmax(24px, 1fr) 34px; } .win .lim-when { grid-column: 1 / -1; }
+  .win :is(.lim, .lim.five) { grid-template-rows: none; } .win .lim-row { grid-template-columns: 42px minmax(24px, 1fr) 34px; } .win .lim-when { grid-column: 1 / -1; }
 }
 @media (forced-colors: active) { .win .pace-over { forced-color-adjust: none; background: repeating-linear-gradient(135deg, Canvas 0 3px, CanvasText 3px 7px); } .win :is(.pace-track, .pace-bar) { border: 1px solid CanvasText; } .win :is(.pace-used, .pace-bar i, .pace-tick) { background: CanvasText; } }
 .win .pace-not { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13px; }
 /* (as tall as the least of them till the first computer has answered) */
 .win .pace.waits { min-height: 190px; }
-.win .lim.five { grid-template-rows: 18px minmax(18px, auto); }
