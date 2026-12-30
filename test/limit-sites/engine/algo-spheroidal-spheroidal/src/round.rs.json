@@ -1,0 +1,12 @@
+{
+ "engine/algo-spheroidal-spheroidal/src/round.rs :: nearest_doubles :: assert_eq!(nearest(&(one(1024) - one(970) - 1), 0), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-spheroidal-spheroidal/src/round.rs :: nearest_doubles :: for x in [1.0, -1.5, 0.1, 5e-324, 3e-310, 2.2250738585072014e-308, f64::MAX, -1e-320, 1e300] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

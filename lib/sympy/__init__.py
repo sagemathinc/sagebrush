@@ -7,7 +7,9 @@ numbers, N and evalf (also .n), sqrt, exp, log, sin, cos, tan, pi, E, oo, nan,
 sympify of a string, comparisons of numbers, arithmetic with integer and float powers, diff (partial
 derivatives too), subs, expand, solve of a polynomial in one symbol with
 rational roots, Matrix with jacobian and subs, conversion to NumPy arrays,
-and SymPy's printed and LaTeX forms of these expressions.  Anything else
+and SymPy's printed and LaTeX forms of these expressions; and in
+sympy.physics.wigner the Wigner, Clebsch-Gordan and Gaunt coefficients.
+Anything else
 is not part of it, and raises NotImplementedError when called.
 """
 
@@ -186,7 +188,15 @@ def _eval_sum(terms, work):
 
 def _perfect_power(n):
     """(b, e) with n == b**e and e > 1 as large as it can be, or None."""
-    for e in range(n.bit_length(), 1, -1):
+    k = most = n.bit_length()
+    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        if n % p == 0:
+            # (e divides how often p divides n, once in most numbers: hundreds of roots of a long one saved)
+            m, k = n // p, 1
+            while m % p == 0:
+                m, k = m // p, k + 1
+            break
+    for e in range(min(k, most), 1, -1):
         r = _iroot(n, e)
         if r ** e == n:
             return r, e
@@ -252,6 +262,8 @@ def _int_power(n, x):
     g = 0
     for k in rest.values():
         g = gcd(g, k)
+    if g == 1 and out_int == 1 and not out_rad:
+        return Fraction(1), {n: x}  # (nothing to take out, however long n is)
     if sum(k // g * p.bit_length() for p, k in rest.items()) > 4096:
         # (24**Rational(0.7): no base of that size, each prime by itself)
         return _mul_powers(Fraction(out_int), [_int_power(p, e) for p, e in out_rad]

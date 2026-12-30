@@ -5455,6 +5455,26 @@ def _beta_complex(a, b):
 
 
 def _special_raw(name, a):
+    """name(*a) for Python floats or complexes: zeta's family at real orders from its kernels, the rest, and what these
+    leave, from _special."""
+    if name not in ("zeta", "hurwitz_zeta", "dilog", "polylog"):
+        return _special_double(name, a)
+    try:
+        from _packs import zeta_zeta_polylog as _side
+        v, missing = _side.sage(name, a), None
+    except (ImportError, RuntimeError) as e:
+        v, missing = None, e
+    if v is not None:
+        return v
+    try:
+        return _special_double(name, a)
+    except _sf.NotCovered:
+        if missing is None or _sys.implementation.name == "cpython":  # (whose package has no kernels)
+            raise
+        raise missing from None
+
+
+def _special_double(name, a):
     """name(*a) for Python floats or complexes, from _special."""
     if name == "gamma":
         return _sf.gamma(a[0])
@@ -5832,6 +5852,11 @@ def _mp_call_value(c, sr):
         elif name == "log_gamma" and vals[0]._special is None and vals[0] < 0:
             # (the principal branch, complex; NaN + NaN*I at a pole)
             return _mpc_s(vals[0].log_gamma())
+        elif name == "lambert_w" and tags[-1] == "mp" and vals[-1]._special is None and vals[-1] != 0:
+            # (complex off the real branches)
+            v = sr._ev(c, sr.RealField(prec), prec)
+            if isinstance(v, sr.ComplexNumberMP):
+                return _mpc_s(v)
         elif name in ("arctanh", "arccosh") and len(args) == 1 and vals[0]._special is None and (
                 abs(vals[0]) > 1 if name == "arctanh" else vals[0] < 1):
             # (off the real domain: the complex field's value, as Sage)
@@ -5875,6 +5900,15 @@ def _mpc_arg(t, tag, C):
         R = C._R
         return type(v)(C, R(v.real()), R(v.imag()))
     return C(v)
+
+
+def _lambert_w_mp(k, z, C, prec, sr):
+    """W_k(z) (k serialized, None for 0) at an element z of C.  A zero imaginary part of either sign is on the upper side of
+    the cut, as in Sage: its lambert_w(-C(1)) is its lambert_w(C(-1))."""
+    if z._im == 0:
+        z = C(z.real())
+    s = _mpc_s(z)
+    return sr._ev("F9:lambert_w1{%s}" % s if k is None else "F9:lambert_w2{%s}{%s}" % (k, s), sr.RealField(prec), prec)
 
 
 def _mpc_call_value(op, args, tags, name, sr):
@@ -5921,6 +5955,8 @@ def _mpc_call_value(op, args, tags, name, sr):
                 if tags[0] not in ("mp", "mpc"):
                     b = y.parent()(b)
                 v = b ** y
+        elif name == "lambert_w" and len(vals) == 2 and tags[1] in ("mp", "mpc"):
+            v = _lambert_w_mp(args[0], vals[1], C, prec, sr)
         elif len(vals) != 1:
             raise unavailable
         else:
@@ -5935,6 +5971,8 @@ def _mpc_call_value(op, args, tags, name, sr):
                 return "n0/1;"
             if name in _MPC_METHODS:
                 v = getattr(z, name)()
+            elif name == "lambert_w":
+                v = _lambert_w_mp(None, z, C, prec, sr)
             elif name == "sqrt":
                 v = z ** _Fraction(1, 2)
             else:
@@ -6003,6 +6041,32 @@ _MP_SYMBOLIC = {
 }
 
 
+# where a function with a cut on the real line is on it, by its arguments
+_ON_CUT = {"dilog": lambda *a: a[-1] > 1, "polylog": lambda *a: a[-1] > 1, "exp_integral_e1": lambda *a: a[-1] < 0,
+           "log_gamma": lambda *a: a[-1] < 0, "lambert_w": lambda *a: a[-1] < (0 if len(a) > 1 and a[0] else -1 / _m.e)}
+
+
+def _beside_cut(name, args, vals):
+    """The value of a function with a cut where the argument's imaginary part isn't 0 but is lost in a double (2 + 10^-400*I): on
+    its side of the cut.  None for any other argument: a double, or of RealField(p) or ComplexField(p), too, whose zero has no side."""
+    if name not in _ON_CUT or any(isinstance(v, complex) for v in vals) or not _ON_CUT[name](*vals) \
+            or args[-1][:1] == "n" or _FLOAT_RE.search("{" + args[-1]) or _MP_RE.search(args[-1]):
+        return None
+    import _sage_real
+    try:
+        z = _sage_real._certified_n(_bare(args[-1]), 64)
+    except NotImplementedError:
+        return None
+    if not isinstance(z, _sage_real.ComplexNumberMP) or not z.imag():
+        return None
+    above = z.imag() > 0
+    if name == "lambert_w" and not above and len(vals) > 1:
+        vals = [-vals[0], vals[1]]  # (W_k(conj z) is the conjugate of W_-k(z))
+    v = _special_value(name, vals, kinds=False)
+    # (at a real number polylog is the limit from below, and the others are the one from above)
+    return v.conjugate() if above == (name in ("dilog", "polylog")) else v
+
+
 def _lower_special(s):
     """s with every special-function call without symbols replaced by its
     numerical value (for n(): the engine's own numerics stop at them)."""
@@ -6014,7 +6078,9 @@ def _lower_special(s):
         name, args = op[0][4:], op[1:]
         vals = [_py_val(*_num_pair(_lower_special(t))) for t in args]
         try:
-            v = _special_value(name, vals, kinds=False)
+            v = _beside_cut(name, args, vals)
+            if v is None:
+                v = _special_value(name, vals, kinds=False)
         except _Keep:
             raise ValueError("cannot evaluate %s numerically" % _call("str", c)[0])
         rules += [c, _encode_value(v)]
@@ -7659,7 +7725,8 @@ def _rr_special_exact(name, v, fl):
     if v != 0 or any(isinstance(t, complex) for t in fl):
         return False
     if name in ("zeta", "hurwitz_zeta"):
-        return fl[0] < 0 and fl[0] % 2 == 0 and (name == "zeta" or fl[1] == 1)
+        # (B_(2n+1)(a) = 0 at a = 1/2 and 1, and at the zero above)
+        return fl[0] < 0 and fl[0] % 2 == 0 and (name == "zeta" or fl[1] in (0.5, 1))
     # (the other exact zeros: log_gamma(1), beta(1/2, -1/2), polylog(-2, -1))
     return name == "log_gamma" and fl[0] in (1, 2) or name == "beta" and _is_npi(fl[0] + fl[1]) \
         or name == "polylog" and fl[1] == -1
@@ -8088,14 +8155,15 @@ _FUNCTION_DOCS = {
         2*zetaderiv(1, 2*x)""",
     'hurwitz_zeta': """The Hurwitz zeta function zeta(s, a) = sum_(k >= 0) (k + a)^(-s): exact
     at integers s >= 2 for integer and half-integer a, and at integers
-    s <= 0 (Bernoulli polynomials); numerical for real a > 0.
+    s <= 0 (Bernoulli polynomials); numerical for real s and a > 0, for an
+    integer s at a < 0 too, and for complex s with real part above -1.
 
     EXAMPLES::
 
         sage: hurwitz_zeta(2, 1/2), hurwitz_zeta(3, 2), hurwitz_zeta(-1, 2)
         (1/2*pi^2, zeta(3) - 1, -13/12)
-        sage: hurwitz_zeta(2.0, 0.5)
-        4.93480220054468
+        sage: hurwitz_zeta(2.0, 0.5), hurwitz_zeta(-1.5, 0.5), hurwitz_zeta(2.0, -0.5)
+        (4.93480220054468, 0.0164748223517285, 8.93480220054468)
         sage: hurwitz_zeta(-2^63, 1/3)  # sagebrush only
         hurwitz_zeta(-9223372036854775808, 1/3)""",
     'beta': """The beta function B(a, b) = Gamma(a) Gamma(b)/Gamma(a + b).
@@ -8166,18 +8234,20 @@ _FUNCTION_DOCS = {
         sage: dilog(x).diff(x)
         -log(-x + 1)/x""",
     'polylog': """The polylogarithm Li_s(x) = sum_(k >= 1) x^k/k^s (numerical values
-    for integer orders s).
+    for real orders s).  A part of a complex value that is far smaller than
+    the other, by 15 digits or more, may be wrong.
 
     EXAMPLES::
 
         sage: polylog(2, x), polylog(1, x), polylog(3, 1)
         (dilog(x), -log(-x + 1), zeta(3))
-        sage: polylog(3, 0.5)
-        0.537213193608040
+        sage: polylog(3, 0.5), polylog(2.5, 0.5), polylog(2.5, 2.0)
+        (0.537213193608040, 0.554997278717512, 2.78966033238278 - 1.36380370053935*I)
         sage: polylog(3, x).diff(x)
         dilog(x)/x""",
     'lambert_w': """The Lambert W function: lambert_w(x), the principal branch, or
-    lambert_w(k, x), the branch k.
+    lambert_w(k, x), the branch k.  Its values have any precision, as in
+    lambert_w(1).n(200), where Sagebrush's packs are present.
 
     EXAMPLES::
 

@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-combinatorial-combinatorial-float-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Checks values of combinatorial functions by other formulas, in exact integers and ball arithmetic; shares no code with the pack"
+
+[lib]
+name = "combinatorial_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-ball = { path = "../ball" }
+
+[lints]
+workspace = true
