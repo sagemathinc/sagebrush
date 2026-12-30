@@ -55,6 +55,8 @@ export type NotebookHost = {
   ready: Promise<void>;
   /** …and shown: it can have the focus */
   drawn: Promise<void>;
+  /** Closed, or being closed: nothing typed in it now would be saved. */
+  shut(): boolean;
   /** Saves made and kept (or an error). */
   flush(): Promise<void>;
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
@@ -282,6 +284,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
 
   const opened = Date.now();
   let alive = true; // (false once disposed: every continuation of the mount stops at its next check)
+  let closed = () => {};
+  const ended = new Promise<void>((r) => { closed = r; });
   let bound = false; // (true while the pane may save this document: set at attach, false at let-go and dispose)
   let attached = false;
   let nb: Nb = null;
@@ -337,6 +341,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     el,
     ready: Promise.resolve(),
     drawn: Promise.resolve(),
+    shut: () => !alive || frozen,
     async flush() {
       if (!nb || !bound || !attached) return;
       nb.flush(); // (its pending save goes out now, the notebook still attached)
@@ -763,9 +768,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
 
   // (its toolbar and cells are shown together, once they're all there: index.html .nb-opening; a slow one after a moment)
   box.classList.add("nb-opening");
-  host.ready = mount().catch((e) => {
+  // (or let go while a step of its mount still waits, for this browser's storage, say)
+  host.ready = Promise.race([mount().catch((e) => {
     if (alive) ui.bar({ kind: "refused", text: `Couldn't open this notebook: ${(e as Error).message}` });
-  });
+  }), ended]);
   // (which cells are stale is known a moment after they're there: until nothing of it changes for a few frames, half a second at most)
   host.drawn = host.ready.then(() => new Promise<void>((done) => {
     const t0 = performance.now();
@@ -791,6 +797,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const comp = nb;
     if (letGo) typedCells?.end(true); else typedCells?.wait();
     alive = false;
+    closed();
     bound = false;
     if (comp) {
       comp.detach();

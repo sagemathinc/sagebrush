@@ -136,6 +136,19 @@ await rig("agents-phone-new", async (K) => {
   await P.send("Input.insertText", { text: "a draft here" }); await sleep(500); await tap("#new-top"); await sleep(1500); const c1 = await P.ev(NOW);
   await P.send("Input.insertText", { text: "another here" }); await sleep(500); await toHome(); await tap("#home-new"); await sleep(1500); const c2 = await P.ev(NOW);
   ok(c0.where === "browser" && isNew(c1, ["plain", "undated", "lengthy", c0.chat], "browser") && isNew(c2, ["plain", "undated", "lengthy", c0.chat, c1.chat], "browser"), `ST-plus-typed-browser: a new chat of this browser typed in, not sent, after something was said on the computer: the next one is here, from it and from Home  ${js([c0, c1, c2])}`);
+  // (…and after the page is loaded again: when it was typed is kept with it)
+  await say(relay, "said there since"); await sleep(1500);
+  await click("#new"); await sleep(300); if ((await P.ev(NOW)).menu) await K.item("In this browser"); await sleep(1200);
+  const c3 = await P.ev(NOW); await P.ev(`(document.querySelector("#editor").querySelector("textarea, [contenteditable]")?.focus(), true)`); await P.send("Input.insertText", { text: "typed last of all" }); await sleep(600);
+  await toHome(); await home(); await tap("#home-new"); await sleep(1500); const c4 = await P.ev(NOW), kept = await P.ev(`localStorage.getItem("sb-drafts-at-v1")`);
+  ok(c3.where === "browser" && isNew(c4, ["plain", "undated", "lengthy", c3.chat], "browser"), `ST-plus-typed-reloaded: a draft of this browser, newer than what was said on the computer, and the page loaded again: from Home, in this browser  ${js([c3, c4, kept])}`);
+  // (another tab's words, older than what was said on the computer since, put below that draft as the chat is opened, and the
+  //  page loaded once more: nobody typed them then)
+  await say(relay, "said there after both"); await sleep(1500);
+  const older = await P.ev(`(() => { const at = JSON.parse(localStorage.getItem("sb-drafts-at-v1"))[${js(c3.chat)}] + 1, k = "sb-host-early-v1", l = JSON.parse(localStorage.getItem(k) ?? "[]"); localStorage.setItem(k, JSON.stringify([...l, { chat: ${js(c3.chat)}, page: "closedpage", of: "", at, text: "from the other tab" }])); return at; })()`);
+  await load(c3.chat); await P.until(`/from the other tab/.test(JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "{}")[${js(c3.chat)}] ?? "")`, 10_000);
+  await toHome(); await home(); await tap("#home-new"); await sleep(1500); const c5 = await P.ev(NOW), at5 = await P.ev(`JSON.parse(localStorage.getItem("sb-drafts-at-v1") ?? "{}")[${js(c3.chat)}]`);
+  ok(at5 === older && isNew(c5, [talk, relay, notes], lite), `ST-plus-typed-joined: two tabs' words put together after more was said on the computer, and the page loaded again: from Home, on the computer  ${js([c5, older, at5])}`);
 
   // ---- with two computers it's asked where, as the list's own does; pressed again it's closed
   await K.size(390, 844, true); await letters("");
