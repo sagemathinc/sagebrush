@@ -364,13 +364,13 @@ try {
     ok("FP-home", he.length > 3 && h.every((f) => !f.at.top && !f.msgs.length) && still(h, (f) => f.rows.map((r) => r.slice(0, 5))).same, "Home: no chat in any frame", still(h, (f) => f.rows).was);
     const hs = still(h, (f) => f.at.start);
     ok("FP-home-start", he.length > 3 && h[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && hs.same, "…and its buttons are all there from the first frame, where they stay", hs.was);
-    // (a first visit, and one with "Add a host" there)
+    // (a first visit, and one with "Connect a computer" there)
     await seed(A, [], {});
     const v = await reload(A, { path: "/agents/?ui=next" }), vs = still(v, (f) => f.at.start);
     ok("FP-home-visit", v.length > 3 && v[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && vs.same, "a first visit: the same", vs.was);
     await seed(A, [], { "sb-hosts-preview": "1" });
     const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
-    ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Add a host among them, where the page offers it", ws.was);
+    ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Connect a computer among them, where the page offers it", ws.was);
     // (a build that names this site's installer has it written into the page: web/build.ts)
     const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*KaTeX_*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
     let built = "";

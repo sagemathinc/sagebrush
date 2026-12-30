@@ -1,6 +1,6 @@
 // What the person wrote for this browser's computers and hasn't sent or saved there: one list, for the notice that shows it
 // while nobody is signed in, and for the question before it's all taken out of this browser (signed-out.ts).
-// - It is read where each kind is kept, as it is now: what goes from there (another account's sign-in, a sign-out) is gone
+// - It is read where each kind is kept, as it is now: what goes from there (a sign-out) is gone
 //   from here too, and nothing of it has a second copy.
 // - Notes and posts are the tab's own (sessionStorage): those begun in another tab aren't known here.
 import { sentHere } from "../../workspace/hostlink/sent-record";
