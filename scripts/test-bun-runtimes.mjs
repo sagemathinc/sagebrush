@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ci: inline (ci.yml)
+// ci: checks.6 order=62
 // scripts/bun-runtimes.mjs: a Bun that isn't the pinned one is refused before it is used. No network, no Bun needed.
 //   node scripts/test-bun-runtimes.mjs
 import assert from "node:assert/strict";
