@@ -115,6 +115,8 @@ export default defineConfig({
               CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" }),
               SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncVolume" }),
               CLOUD_VOLUMES: bindings.text("1"),
+              // (the files stored for a closed account are deleted with it, for good: here only. Nothing else is by this)
+              CLOUD_DELETES: bindings.text("1"),
               R2_ACCOUNT_ID: bindings.secret(),
               R2_PARENT_ACCESS_KEY_ID: bindings.secret(),
               R2_PARENT_SECRET_ACCESS_KEY: bindings.secret(),
@@ -125,6 +127,9 @@ export default defineConfig({
               // (never on production for the notebook page's own sync, which My files replaces there: a notebook's or a board's
               //  edit that a device emptying its Trash hadn't read goes with it. Were that sync wanted after all, this first)
               SYNC_E2E: bindings.text("1"),
+              // (the notebook page's own sync, after an account's plan stops including it: the data stays, read-only, and no
+              // clock deletes it ("1" would: ../../sync/env.ts lapsedDeletes).  Off until William says otherwise)
+              SYNC_LAPSED_DELETES: bindings.text("0"),
               CLOUD_CLI: bindings.text("1"),
               CLOUD_CLI_JOIN: bindings.text("1"),
               CLOUD_DEVICE_IP: bindings.rateLimit({ namespace: "4112", simple: { limit: 300, period: 60 } }),
@@ -143,8 +148,9 @@ export default defineConfig({
               // (DEV's synthetic accounts that may sync too, reviewed here, never a secret; production has neither list:
               // test-no-test-accounts-in-prod.mjs.  In order: the end-to-end check's; the sync fuzz harness's two scratch
               // accounts, fz-scratch-1 and fz-scratch-2 (plan-fuzz-F3b A4: fixed for the fuzz programme, their data wiped
-              // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
-              SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
+              // after each campaign, removed from here when it ends); and six whose deletion is tried here, three at a
+              // time, each once, as a deleted account can't come back.  Each gets DEV's fixed plan (sync/test-plan.ts))
+              SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8,9f8f907d-dcb3-42c2-bee3-540c8eaa0304,c6720ca2-ab5a-4424-addd-735c07ca05d2,53ce7890-725b-465b-b046-9c809f48c5bb,aff4d612-47bc-4a96-912d-635f885b3d8c,8d6684b7-5180-4b3e-bcc4-4caf9fdde7f6,c82d1759-9c8e-4e2a-a145-9546445643b4"),
               SYNC_URL_KEY: bindings.secret(),
               // (nothing reads it any more. DEV's Worker still holds it, set by hand, and the deploy's read-back wants the
               // Worker's secrets to be exactly the declared ones: it goes from here and from the Worker together)
@@ -179,7 +185,7 @@ export default defineConfig({
               // secrets file or this repository: cf deploy inherits it, and refuses to deploy while it's unset);
               // RELAY_EMAIL_DOMAIN, who may have a token, reviewed here, never a secret: a signed-in WorkOS session whose
               // verified email is at exactly this domain (no subdomains).
-              // Production binds neither (web/cloud/site/test-relay-token.mjs)
+              // Production has a rule and settings of its own, below (web/cloud/site/test-relay-token.mjs)
               RELAY_HMAC: bindings.secret(),
               RELAY_EMAIL_DOMAIN: bindings.text("sagemath.com"),
               // (the Linux Worker alone has the bucket; both know the asset key, set by hand)
@@ -230,6 +236,9 @@ export default defineConfig({
               // a plan gets sync: one on SYNC_EMAILS or on an active class's list (interim-plan.ts); every other one is
               // told "Sync isn't available yet", as before.  SYNC_ACCOUNTS still admits by id.)
               SYNC_ADMIT: bindings.text("all"),
+              // (the notebook page's own sync, after an account's plan stops including it: the data stays, read-only, and no
+              // clock deletes it ("1" would: ../../sync/env.ts lapsedDeletes).  Off until William says otherwise)
+              SYNC_LAPSED_DELETES: bindings.text("0"),
               // connected computers (web/cloud/remote): production's own relay and account objects, and the per-IP
               // limit before any D1 work, 60 a minute, in a namespace of its own (42xx, as the rest of production's,
               // never DEV's).  The challenge key is a secret of its own, set by hand and never in the deploy's secrets
@@ -241,15 +250,29 @@ export default defineConfig({
               REMOTE_PREAUTH: bindings.rateLimit({ namespace: "4206", simple: { limit: 60, period: 60 } }),
               REMOTE_CHAL_KEY: bindings.secret(),
               REMOTE_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              // Linux in a tab: its origin, and its network relay (src/relay-token.ts handleRelayAccounts; web/cloud/wisp).
+              // Secrets set by hand, never in the deploy's secrets file or this repository; cf deploy refuses while one is
+              // unset.  RELAY_HMAC: production's relay's own key, never DEV's.  RELAY_ACCOUNTS: who, by account id,
+              // comma-separated ("," is nobody: the off switch).  LINUX_ASSET_HMAC: the same
+              // bytes as the Linux Worker's, never DEV's.  RELAY_LIMIT: tokens a minute for one account
+              RELAY_URL: bindings.text("wss://relay.sagebrush.space"),
+              RELAY_HMAC: bindings.secret(),
+              RELAY_ACCOUNTS: bindings.secret(),
+              RELAY_LIMIT: bindings.rateLimit({ namespace: "4212", simple: { limit: 10, period: 60 } }),
+              LINUX_ORIGIN: bindings.text("https://linux.sagebrush.space"),
+              LINUX_ASSET_HMAC: bindings.secret(),
               // (who may see /admin, as DEV's: the owner's account on production, the one above, and nobody else)
               ADMIN_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
               // the hosted relay for Sagebrush hosts (web/cloud/hostrelay): production's own objects, and DEV's two per-IP
-              // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the one account below, the
-              // owner's, as for connected computers.  Letting everyone in ("*") is a decision of its own, not made here
+              // limits in namespaces of their own (42xx, never DEV's).  Who may use it: the accounts in
+              // HOST_RELAY_ACCOUNTS_PRIVATE, comma-separated ids, a secret set by hand, never in a file here (empty: nobody);
+              // the list in this file names nobody.  Letting everyone in is a reviewed change here (HOST_RELAY_ADMIT "all",
+              // bound on neither site), never a value of that secret
               HOST_RELAY: bindings.durableObject({ worker: "sagebrush-site", exportName: "HostRelay" }),
               HOST_RELAY_PREAUTH: bindings.rateLimit({ namespace: "4210", simple: { limit: 120, period: 60 } }),
               HOST_RELAY_REG: bindings.rateLimit({ namespace: "4211", simple: { limit: 30, period: 60 } }),
-              HOST_RELAY_ACCOUNTS: bindings.text("bbaac085-3804-4b8e-afed-8301b200fd1f"),
+              HOST_RELAY_ACCOUNTS: bindings.text(""),
+              HOST_RELAY_ACCOUNTS_PRIVATE: bindings.secret(),
             }),
       },
       // (sync's two classes, the remotes' two and the host relay's on both; the probe's and the cloud volumes' on dev only)

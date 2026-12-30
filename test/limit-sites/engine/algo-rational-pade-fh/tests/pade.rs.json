@@ -1,0 +1,17 @@
+{
+ "engine/algo-rational-pade-fh/tests/pade.rs :: errors :: assert_eq!(pade(&[1.0], usize::MAX, 1, &o, &no), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/pade.rs :: growing_coefficients :: let bad = [-0.5, -0.25, 0.25, 0.5].iter().map(|z| (r.eval(z / big) / f(*z) - 1.0).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-rational-pade-fh/tests/pade.rs :: noise_is_not_fitted :: [-0.5 / big, 0.5 / big, 0.2, -0.3].iter().filter(|z: &&f64| z.abs() <= 1.0).map(|z| (r.eval(*z) / g(*z) - 1.0).abs()).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

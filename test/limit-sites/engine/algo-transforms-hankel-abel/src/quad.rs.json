@@ -1,0 +1,172 @@
+{
+ "engine/algo-transforms-hankel-abel/src/quad.rs ::  :: const WAVES_MAX: f64 = 17_592_186_044_416.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs ::  :: pub max_evals: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs ::  :: pub max_panels: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs ::  :: pub max_piece: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: check :: if !(self.max_piece > 0.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: check :: if self.max_panels < 8 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: check :: return Err(Error::Domain(\"max_panels must be at least 8\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: check :: return Err(Error::Domain(\"max_piece must be > 0\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: check_upper :: return Err(Error::Domain(\"the upper limit must lie in [1e-150, 1e150]\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: default :: Options { rtol: 1e-13, tail_from: 0.0, max_piece: f64::INFINITY, max_evals: 4_000_000, max_panels: 10_000 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: distance_from_a_polynomial :: let mut e = Engine { rules: &rules, g: &mut g, bare: 0.0, evals: 0, max_evals: 100_000, tol: 1e-9, max_piece: 1.0, cut_until: 0.0, y: 0.0, short: false, cut: false, lost: 0.0, cancel: &crate::never }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: distance_from_a_polynomial :: let mut e = Engine { rules: &rules, g: &mut g, bare: 0.0, evals: 0, max_evals: 100_000, tol: 1e-9, max_piece: 1.0, cut_until: 0.0, y: 0.0, short: false, cut: false, lost: 0.0, cancel: &crate::never }; #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval :: e.finish(part, factor, opt.max_panels, false) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval :: for m in 1..opt.max_panels { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval :: if e.evals >= e.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval :: let mut e = Engine { rules: &rules, g: &mut g, bare: 0.0, evals: 0, max_evals: opt.max_evals, tol: opt.rtol, max_piece: opt.max_piece, cut_until: opt.tail_from, y: 0.0, short: false, cut: false, lost: 0.0, cancel }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval :: let until = PI / k * opt.max_panels as f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval :: return e.finish(total, factor, opt.max_panels, false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_finite :: if k * upper / PI > WAVES_MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_finite :: let mut e = Engine { rules: &rules, g: &mut g, bare: 0.0, evals: 0, max_evals: opt.max_evals, tol: opt.rtol, max_piece: opt.max_piece, cut_until: upper, y: 0.0, short: false, cut: false, lost: 0.0, cancel }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_finite :: while hi < upper && !e.short && e.evals < e.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_ogata :: e.structure(0.8 * first, PI / k * self.opt.max_panels as f64, k, size, h)? #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_ogata :: if (small >= 4 && t > 1.0 && r >= self.opt.tail_from) || t > 6.0 || evals >= self.opt.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_ogata :: if evals >= self.opt.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: eval_ogata :: let mut e = Engine { rules: &rules, g: &mut g, bare: 0.0, evals, max_evals: self.opt.max_evals, tol: self.opt.rtol, max_piece: f64::INFINITY, cut_until: 0.0, y: 0.0, short: false, cut: false, lost: 0.0, cancel }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: plain :: if e.evals >= e.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: plain :: let mut e = Engine { rules: &rules, g, bare: 0.0, evals: 0, max_evals: opt.max_evals, tol: opt.rtol, max_piece: opt.max_piece, cut_until: if upper.is_finite() { upper } else { opt.tail_from }, y, short: false, cut: false, lost: 0.0, cancel }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: refine :: && (b - a <= self.max_piece || a >= self.cut_until); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: refine :: if !good && self.evals >= self.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: scan :: if self.evals >= self.max_evals && i > 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: structure :: if self.evals >= self.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: unlike_polynomial :: while b > 1e-300 && small < 3 && self.evals < self.max_evals { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: unresolved :: max_evals: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/src/quad.rs :: unresolved :: max_piece: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

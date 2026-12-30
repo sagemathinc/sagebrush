@@ -1,0 +1,46 @@
+// Rewritten from public sources: Magma 2.18's printed answers (this output is Magma's own).
+// Each function on the pieces of a polynomial, at values and at the ends of its range.
+P<x> := PolynomialRing(Rationals()); Z<z> := PolynomialRing(Integers()); G<g> := PolynomialRing(GF(5));
+A<a,b,c> := PolynomialRing(Rationals(), 3); B<d,e> := PolynomialRing(Integers(), 2);
+Content(4*z^3 - 6*z + 2), Content(6*z^2 + 3), Content(-7*z), Content(Z!0), Content(z + 4);
+Content(x/2 + 4), Content(P!0), Content(4*g), Content(6*d*e - 4*d), Content(a/3);
+PrimitivePart(-4*z^3 + 6*z), PrimitivePart(4*x), PrimitivePart(6*d*e - 4*d);
+Contpp(-12*z^2 + 8);
+ContentAndPrimitivePart(10*d^2 - 15*e);
+HasRoot((z-3)*(z+2)*(2*z-1));
+HasRoot((x-3)*(x+2)*(2*x-1));
+HasRoot(2*z - 1);
+HasRoot(2*z - 1, Rationals());
+HasRoot(z^2 - 2, GF(7)) eq true;
+HasRoot(x^2 - 2, GF(5));
+HasRoot(P!0);
+HasRoot(Z!3);
+HasRoot(x/5, GF(5));
+IsMonic(x^3 + 2), IsMonic(2*x^3 + 1), IsMonic(P!1), IsMonic(6*g + 2), IsMonic(Z!-1);
+IsMonic(a);
+Reductum(5*x^3 - x + 2), Reductum(x^3), Reductum(a*b - c^2 + 1), Reductum(4*g^2 + g);
+TrailingTerm(5*x^3 - 2*x), TrailingCoefficient(5*x^3 - 2*x), TrailingTerm(a*b + 3*c), TrailingCoefficient(a*b + 3*c);
+TrailingTerm(P!0);
+Exponents(x^5 + x^2), Exponents(x^4), Exponents(P!0), Exponents(P!7), Exponents(a^2*c);
+Exponents(a + b);
+Support(x^5 + x^2), Support(P!0), Support(z^3 - 1), Support(a^2*c), Support(3*g^4 + 2*g);
+Support(a + b);
+SquarefreePart(z^4*(2*z + 3)^2*(1 - z)), SquarefreePart(6*z^2 - 6), SquarefreePart(-3*(x - 1/2)^2), SquarefreePart(2*g^5);
+IsDivisibleBy(6*z^2 + 6*z, 3*z);
+IsDivisibleBy(z^2 + z, 2*z);
+IsDivisibleBy(x^2 + x, 2*x);
+IsDivisibleBy(z^2 + z, 2);
+IsDivisibleBy(12, 5); IsDivisibleBy(12, 4);
+IsDivisibleBy(g^3 + 1, 2*g + 2);
+IsDivisibleBy(a^2 - b^2, a + b);
+IsDivisibleBy(d^2 - e, d - e);
+IsDivisibleBy(z, Z!0);
+Terms(2*z^3 - z), Monomials(2*z^3 - z), Terms(Z!0), Monomials(Z!5);
+LeadingMonomial(3*a*b^2 - a^2);
+Degree(a*b^2 + a^3, 1), Degree(a*b^2 + a^3, b), Degree(a*b^2 + a^3, c), Degree(A!0, 1);
+BaseRing(P); BaseRing(Z); BaseRing(G); BaseRing(A); CoefficientRing(B); CoefficientRing(x); BaseRing(4*g);
+BaseRing(a);
+// HasRoot gives 0 if that is a root, else the least
+RQ<x> := PolynomialRing(Rationals()); RZ<z> := PolynomialRing(Integers()); RF<g> := PolynomialRing(GF(5));
+HasRoot(x*(x-1)*(x+2)); HasRoot((x-1)*(x+2)); HasRoot((x+1/2)*x^3); HasRoot((x+1/3)*(x+1/2)*(x-1));
+HasRoot((z+5)*z*(z-1)); HasRoot(z^2*(2*z+1), Rationals()); HasRoot((2*z+1)*(z-3), Rationals()); HasRoot((3*g^2+4*g)*(g-2), Integers());

@@ -122,16 +122,21 @@ for x, name in cases:
         getattr(x, name); out.append("leak:" + name)
     except AttributeError:
         pass
-# a user attribute works, and the buffer is intact; a reserved field cannot be written
-b = B(b"xy"); b.user = 5
-try:
-    b.a = "clobber"; out.append("wrote a")
-except AttributeError:
-    pass
-out.append((bytes(b) == b"xy", b.user, sorted(vars(b))))
+# a user attribute works, one named as a field too, and the buffer is intact: the field itself is never read or written
+b = B(b"xy"); b.user = 5; b.a = "mine"; b.n = 99
+out.append((bytes(b) == b"xy", len(b), b[1], b.user, b.a, b.n, sorted(vars(b))))
+del b.a, b.n
+out.append((bytes(b) == b"xy", len(b), hasattr(b, "a"), hasattr(b, "n"), vars(b)))
+for x, name in cases[:3] + cases[5:]:
+    before = repr(x) if isinstance(x, (bytes, bytearray, complex)) else None
+    setattr(x, name, "mine"); ok = getattr(x, name) == "mine" and vars(x) == {name: "mine"}
+    if not ok or (before is not None and repr(x) != before): out.append("mixed:" + name)
+    delattr(x, name)
+    if hasattr(x, name): out.append("leak:" + name)
+out.append((list(cases[3][0]), list(cases[5][0]), list(cases[6][0]), list(cases[7][0])))
 print(out)
 `;
-  assert.equal(run(src), "[(True, 5, ['user'])]\n");
+  assert.equal(run(src), "[(True, 2, 121, 5, 'mine', 99, ['a', 'n', 'user']), (True, 2, False, False, {'user': 5}), ([20, 10], [(0, 1)], [(1,)], ['1'])]\n");
 });
 
 // the hardening review SEC-BBB-1/2 (bbb4432): built-in descriptors and methods
@@ -358,16 +363,13 @@ a = A("B", [1])
 out = []
 for f in (lambda: vars(b).__setitem__("n", 0), lambda: b.__dict__.setdefault("a", 0), lambda: b.__dict__.update({"n": 0}),
           lambda: setattr(b, "__dict__", {"n": 0}), lambda: vars(a).__setitem__("tc", "constructor")):
-    try:
-        f(); out.append("wrote")
-    except AttributeError:
-        out.append("refused")
-out.append((len(b), bytes(b), a.itemsize, a.typecode, list(a)))
+    f(); out.append((len(b), bytes(b), a.itemsize, a.typecode, list(a)))
+out.append((vars(b), vars(a)))
 del b.__dict__
-out.append((len(b), bytes(b), hasattr(b, "user")))
+out.append((len(b), bytes(b), hasattr(b, "user"), hasattr(b, "n")))
 print(out)
 `;
-  assert.equal(run(src), "['refused', 'refused', 'refused', 'refused', 'refused', (2, b'xy', 1, 'B', [1]), (2, b'xy', False)]\n");
+  assert.equal(run(src), "[" + "(2, b'xy', 1, 'B', [1]), ".repeat(5) + "({'n': 0}, {'tc': 'constructor'}), (2, b'xy', False, False)]\n");
 });
 
 test("names starting with $ are the runtime's: not readable, writable or deletable from Python", () => {

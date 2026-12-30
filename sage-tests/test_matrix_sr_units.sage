@@ -92,7 +92,7 @@ q = Z.gen(); A = matrix([[1 + q, 0], [0, 1]]); D = matrix([[0, 0], [0, 2 + q]]);
 show("vector(Z, ...) and A*v over QQ", lambda: [row(s + y), row(y + s), row(s - y), row(y - s), unit(s*y), unit(y*s), unit(s.dot_product(y))])
 for Q in [QQ[['q']].gen(), LaurentSeriesRing(QQ, 'q').gen(), RR[['q']].gen(), QuadraticField(2, 'b')[['q']].gen(), AA[['q']].gen(), GF(5)[['q']].gen(), LaurentSeriesRing(ZZ, 'q').gen(), Z3.gen(), SR[['q']].gen()]:
     C = matrix([[1 + Q, 0], [0, 1]]); E = matrix([[1 + Q, 0], [0, 2 + q]]); k = vector([0, 1 + Q]); T = matrix([[Q, 0], [0, 0]])
-    show(Q.parent(), lambda: [row(s + k), row(k + s), unit((s - k)[0]), unit((u + k)[0]), unit((k + u)[0]), unit(vector([1 + Q, 2 + q])[1]), row(s*(1 + Q)), row(u*C), row(C*u)])
+    show(Q.parent(), lambda: [row(s + k), row(k + s), unit((s - k)[0]), unit((u + k)[0]), unit((k + u)[0]), unit(vector([1 + Q, 2 + q])[1]), row(u*C), row(C*u)] + ([row(s*(1 + Q))] if Q.parent().base_ring() is not SR else []))  # (over SR a TypeError)
     show("matrices", lambda: [unit(E[1, 1]), E[1:, 1:].is_invertible(), unit(E.row(1)[1]), E.transpose()[1:, 1:].is_invertible(), (C + D)[1:, 1:].is_invertible(), unit((D + T)[1, 1]), unit((T - D)[1, 1]), unit((C*D)[1, 1]),
          unit((D*C)[1, 1]), unit((-E)[1, 1]), unit(diagonal_matrix([2 + q, 1 + Q])[0, 0]), unit(column_matrix([[2 + q, 0], [0, 1 + Q]])[0, 0]), unit(matrix(2, 2, {(0, 0): 2 + q, (1, 1): 1 + Q})[0, 0]), unit(E.adjugate()[0, 0])])
 for F in [QQ, RR, AA, QuadraticField(2, 'b'), RIF]:

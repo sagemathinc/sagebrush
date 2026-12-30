@@ -133,12 +133,14 @@ const latexBudgetPaths = [
   /^web\/code\/(?:langs|url)\.ts$/,
   // (and what the pages keep for work without a connection)
   /^web\/keep-offline\.ts$/,
+  // (and where the pages' About and share links lead, the notebook page or the site's first page: page.ts)
+  /^web\/workspace\/about-url\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
-  // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu and split, and the classes its
+  // (and the editor's own page's, /tex-frame/, frame.ts: its comments' Markdown, its File menu, look and split, and the classes its
   // Run starts Sage with)
-  /^web\/(?:docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
-  /^web\/workspace\/(?:filemenu|resize)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
+  /^web\/(?:cocalc-blob|docs-link|image-size|markdown|markdown-lexer|markdown-scan|markdown-text|safe-html|tauri-ipc)\.ts$/, /^web\/stall-fetch\.js$/,
+  /^web\/workspace\/(?:filemenu|resize|theme)\.ts$/, /^web\/notebook\/(?:files-runner|runner-browser|runner-worker|worker-kernel)\.js$/,
   // (and what makes those bundles from them, which no metafile lists: the build and its helpers and the dependencies;
   // the coordinator's ruling, Nov 4. Not .github/workflows/ci.yml, which pins bun and node but changes in about one pull
   // request in six: a bun or node bump carries the full-ci label instead)

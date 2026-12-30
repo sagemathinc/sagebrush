@@ -273,10 +273,16 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
-  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove " +
+  "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure " +
+  "DerivedLength DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect " +
+  "IsRegular IsSemiregular IsSimple IsSoluble IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal " +
+  "SolubleResidual Transitivity Transversal WreathProduct Exponent FactoredOrder IsNilpotent Rep Representative Support " +
+  "AbelianInvariants BaseChange BaseExtend bInvariants cInvariants Curve EllipticCurve Id Invariants IsIdentity EllipticCurveFromjInvariant EllipticCurveWithjInvariant IsEllipticCurve IsId IsIsogenous IsOrder IsOrdinary IsPoint IsSupersingular Points QuadraticTwist RationalPoints Scheme WeilPairing " +
+  "aInvariants jInvariant " +
+  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed Exclude Random " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
-  "NthPrime PrimesInInterval PrimesUpTo " +
+  "NthPrime PrimesInInterval PrimesUpTo Remove " +
   "Coefficient Exp Pi Precision " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
   "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
@@ -284,7 +290,10 @@ export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose Random " +
   "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin " +
   "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent " +
   "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup NumberOfClasses Nclasses Evaluate NumberField IsSquare IsUnit Sqrt" +
-  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split(" "));
+  " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition " +
+  "Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn " +
+  "LeadingMonomial Content PrimitivePart ContentAndPrimitivePart Contpp HasRoot IsMonic Reductum TrailingTerm TrailingCoefficient Exponents Support SquarefreePart IsDivisibleBy " +
+  "Interpolation ChebyshevT ChebyshevFirst ChebyshevU ChebyshevSecond HermitePolynomial LegendrePolynomial LaguerrePolynomial GegenbauerPolynomial BernoulliPolynomial DicksonFirst DicksonSecond CyclotomicPolynomial SwinnertonDyerPolynomial BaseRing CoefficientRing Denominator Terms Monomials Degree").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -364,8 +373,26 @@ class Parser {
       }
       if (toks[q - 1]?.v === ")" && toks[q]?.v === "{") names.forEach((n) => this.witnesses.add(n));
     }
+    toks.forEach((t, k) => {
+      if (t.t === "id" && (toks[k - 1]?.v === "~" || toks[k + 1]?.v === "cat:=")) this.grown.add(t.v);
+      if (t.v === "cat:=") this.grown.add(toks[pathHead(toks, k - 1)]?.v ?? "");
+    });
   }
   private witnesses = new Set<string>();
+  // the names this input passes by reference, takes as references or gives cat:=, or a part of which: Append(~S, x),
+  // S cat:= T and S[1] cat:= T write into S's own sequence (or its part's) in place while nothing else holds it, so that a read of S that may keep it says so (_m._read)
+  private grown = new Set<string>();
+  // the code of each such copy of an element (_m._elt), and the element's own, for an operator that only looks at it
+  private parts = new Map<string, string>();
+  private look(e: string): string { return this.parts.get(e) ?? e; }
+  /** Whether the value of the name just read, t, may be kept by what reads it: not by S[i], S`a, S(x), #S, IsEmpty(S), nor by
+   * x in S as a condition (in a loop or a set it is what is run through). */
+  private keeps(t: Tok): boolean {
+    const back = (k: number) => this.toks[this.i - 1 - k]?.v, next = this.peek().v;
+    if (next === "[" || next === "(" || next === "`" || back(1) === "#") return false;
+    if ((back(1) === "in" || back(1) === "notin") && ["then", "and", "or", ")", "select"].includes(next)) return false;
+    return !(back(1) === "(" && back(2) === "IsEmpty" && !this.bound("IsEmpty"));
+  }
   // the witnesses a top-level statement assigns (with no witness, unassigns):
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
@@ -486,6 +513,16 @@ class Parser {
     flush();
     return out;
   }
+  /** The values of a call kept in _mt0 while use() writes them into variables, and given back after that: the name would
+   * keep them when the variables have others.  One name for all, and a try's handler clears it too, as an error in
+   * use() leaves it. */
+  held(code: string, use: () => void) {
+    this.emit(`_mt0 = ${code}`);
+    use();
+    this.emit("_mt0 = None");
+    this.holds = true;
+  }
+  private holds = false;
   ident() {
     const t = this.next();
     if (t.t !== "id") this.fail(`expected an identifier but found '${t.v}'`, t);
@@ -1369,7 +1406,10 @@ class Parser {
         const helper = { "+": "_add", "-": "_sub", "*": "_mul", "/": "_div", "^": "_pow" }[op];
         // (the keyword ones through _opassign, which names their errors after the assignment, 'div:=')
         const kw: Record<string, string> = { cat: "_cat", div: "_idiv", mod: "_mod", join: "_join", meet: "_meet", diff: "_diff", sdiff: "_sdiff", and: "_and", or: "_or", xor: "_xor" };
-        const val = helper ? `_m.${helper}(${cur}, ${e}, ${at})` : `_m._opassign(_m.${kw[op]}, ${cur}, ${e}, ${at})`;
+        // (a variable's own sequence is written into in place: _m._cat_own)
+        // (and an element's or a field's, S[1] cat:= T, as S[1][k] := x is: _m._cat_part)
+        const own = op === "cat" && target.kind === "path" ? "_cat_part" : op === "cat" && target.kind === "name" && !this.forwardHere(target.py) ? "_cat_own" : kw[op];
+        const val = helper ? `_m.${helper}(${cur}, ${e}, ${at})` : `_m._opassign(_m.${own}, ${cur}, ${e}, ${at})`;
         this.store(target, val, op === "cat");
         return;
       }
@@ -1390,15 +1430,13 @@ class Parser {
     if (e.refs.length) {
       const names = e.refs;
       for (const r of names) if (r.kind === "name") this.declareGlobal(r.py);
-      const tmp = this.fresh();
-      this.emit(`${tmp} = ${e.code}`);
-      names.forEach((r, k) => {
-        const val = names.length === 1 ? `_m._ref1(${tmp})` : `_m._refk(${tmp}, ${k})`;
+      this.held(e.code, () => names.forEach((r, k) => {
+        const val = names.length > 1 ? `_m._refk(_mt0, ${k})` : "_m._ref1(_mt0)";
         if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
         this.store(r, val, false, true);
         // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
         if (r.mayBeUnassigned) this.atTop() ? this.emit(`if ${r.py} is _m._NOVAL: _m._unset(globals(), [${JSON.stringify(r.py)}])`) : this.unwrote(r.py);
-      });
+      }));
     } else {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
       // Magma 2.18-5 does: _m._call_bare)
@@ -1593,20 +1631,20 @@ class Parser {
       this.store(lhs[0], `_m._first(${this.all(e)})`);
       return;
     }
-    const tmp = this.fresh();
     // (the values assigned to _: never refused, E, _ := EchelonForm(A))
     const skip = lhs.flatMap((t, k) => (t.py === "_m_discard" ? [k] : []));
-    this.emit(`${tmp} = _m._values(${this.all(e)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`);
-    // (S[1], T := f(S); where f returns S too: T's value is copied before S is changed in place)
-    const path = lhs.findIndex((t) => t.kind !== "name" && t.kind !== "gens" && t.py !== "_m_discard");
-    if (path >= 0) lhs.forEach((t, k) => { if (k > path && t.py !== "_m_discard") this.emit(`${tmp}[${k}] = _m._own(${tmp}[${k}])`); });
-    lhs.forEach((t, k) => {
-      if (t.py === "_m_discard") return;
-      if (t.kind === "gens") return this.nameGens(t, `${tmp}[${k}]`);
-      if (t.kind !== "name") return this.store(t, `_m._present(${tmp}[${k}])`);
-      // a missing return value (return x, _;) leaves the variable unassigned
-      this.store(t, `${tmp}[${k}]`);
-      this.unwrote(t.py);
+    this.held(`_m._values(${this.all(e)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`, () => {
+      // (S[1], T := f(S); where f returns S too: T's value is copied before S is changed in place)
+      const path = lhs.findIndex((t) => t.kind !== "name" && t.kind !== "gens" && t.py !== "_m_discard");
+      if (path >= 0) lhs.forEach((t, k) => { if (k > path && t.py !== "_m_discard") this.emit(`_mt0[${k}] = _m._own(_mt0[${k}])`); });
+      lhs.forEach((t, k) => {
+        if (t.py === "_m_discard") return;
+        if (t.kind === "gens") return this.nameGens(t, `_mt0[${k}]`);
+        if (t.kind !== "name") return this.store(t, `_m._present(_mt0[${k}])`);
+        // a missing return value (return x, _;) leaves the variable unassigned
+        this.store(t, `_mt0[${k}]`);
+        this.unwrote(t.py);
+      });
     });
   }
 
@@ -1701,7 +1739,7 @@ class Parser {
     if (!this.atTop()) return [{ name, py: saved }, () => {}];
     this.topLoops = true;
     this.emit(`${saved} = _m._loop_save(globals(), ${JSON.stringify(name)})`);
-    return [{ name, py: name }, () => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved})`)];
+    return [{ name, py: name }, () => { this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved})`); this.emit(`${saved} = None`); }];
   }
 
   /** Around the statements of a for loop with the variables `own`: inside them each name is the loop's variable, and
@@ -1982,7 +2020,8 @@ class Parser {
     this.loops = [];
     this.tries++;
     try {
-      const mark = this.out.length;
+      const mark = this.out.length, held = this.holds;
+      this.holds = false;
       this.emit("");
       this.emit("try:");
       this.block(() => {
@@ -1994,7 +2033,11 @@ class Parser {
       const iters = this.hasIterators ? "(_miters, len(_miters))" : "None";
       this.out[mark] = `${this.ind}${err} = _m._try(), ${iters}`;
       this.emit("except Exception as _mte:");
-      this.block(() => this.emit(`${err} = _m._caught(_mte, *${err}, _mpos${fn ? `, ${fn.name}, locals()` : ""})`));
+      this.block(() => {
+        if (this.holds) this.emit("_mt0 = None");
+        this.emit(`${err} = _m._caught(_mte, *${err}, _mpos${fn ? `, ${fn.name}, locals()` : ""})`);
+      });
+      this.holds ||= held;
       this.next();
       const name = pyName(this.ident());
       this.tryRefs = saveRefs;
@@ -2274,7 +2317,7 @@ class Parser {
         this.emit("try:");
         this.block(() => {
           // value semantics: arguments are the callee's own copies
-          for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
+          for (const v of [...p.py, ...p.optNames]) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
           // (a reference to a variable that has no value yet: none here either)
           for (const v of p.refs) this.emit(`if ${v} is _m._UNASSIGNED: del ${v}`);
           // (an optional parameter not given: its default, read now)
@@ -2683,19 +2726,20 @@ class Parser {
   }
 
   cmpExpr(): string {
-    const l = this.setExpr();
+    const l0 = this.setExpr();
     const ops: Record<string, string> = { eq: "_eq", ne: "_ne", lt: "_lt", le: "_le", gt: "_gt", ge: "_ge", in: "_in", notin: "_notin", subset: "_subset", notsubset: "_notsubset", cmpeq: "_same", cmpne: "_cmpne" };
     const t = this.peek();
     if (t.t === "kw" && ops[t.v]) {
+      const l = this.look(l0);
       this.next();
-      const r = this.setExpr();
+      const r = this.look(this.setExpr());
       // eq, ne, in and notin refuse values of different kinds, pointing at
       // the operator
       if (t.v !== "cmpeq" && t.v !== "cmpne") return `_m.${ops[t.v]}(${l}, ${r}, (${t.line}, ${t.col}))`;
       return `_m.${ops[t.v]}(${l}, ${r})`;
     }
     if (this.at("is")) this.fail("'is' is not supported");
-    return l;
+    return l0;
   }
 
   // (cat binds tighter than * / div mod, + - and the set operators, looser than ^ and the unary operators, as Magma 2.18-5
@@ -2843,7 +2887,7 @@ class Parser {
     this.expect("#");
     // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
     const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
-    let e = `_m._card(${inner}, (${h.line}, ${h.col}))`;
+    let e = `_m._card(${this.look(inner)}, (${h.line}, ${h.col}))`;
     if (!apply) return e;
     for (let next = this.coerceOrApply(e); next !== null; next = this.coerceOrApply(e)) e = next;
     return e;
@@ -2946,11 +2990,14 @@ class Parser {
       // (the variables they are: after an error in the procedure, what it did to them stays, _m._refs_given;
       // an intrinsic that changes its argument has done nothing then)
       const names = a.refs.map((r) => (r.kind === "name" ? r.py : null));
-      const inPlace = named && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v)));
+      const intrinsic = named && !this.bindings.some((b) => b.has(pyName(head.v))), inPlace = intrinsic && IN_PLACE.has(head.v);
       for (const n of names) if (n !== null) this.tryRefs?.add(n);
       const to = inPlace ? ""
         : `, _mto=(${this.atTop() ? "globals()" : "None"}, (${lp.line}, ${lp.col}), ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
-      e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code}${mal}${to})`;
+      // (Append(~S, x), Include(~S, x) and the like write into the variable's own collection)
+      const refs = intrinsic && IN_OWN.has(head.v) && names.length === 1 && names[0] !== null && a.refPos[0] === 0 ? "_m._VAR"
+        : intrinsic && head.v === "Append" && names.length === 1 && a.refPos[0] === 0 ? "_m._PART" : `[${a.refPos.join(", ")}]`; // (Append(~S[1], x))
+      e = `_m._refcall(${e}, ${refs}, ${a.code}${mal}${to})`;
     }
     else {
       // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
@@ -2979,6 +3026,10 @@ class Parser {
       (CALL_POS.has(head.v) || this.bound(pyName(head.v)) === "var");
     let chainAt = ""; // the first "[" of consecutive indexes
     let links = 0;
+    // (whether e is now a part, S[i] or S[i]`f, of a variable that is written into in place: what may keep it gets a copy)
+    let part = false;
+    const grown = head.t === "id" && this.grown.has(head.v) && this.toks[h0 - 1]?.v !== "#";
+    const looked = this.toks[h0 - 1]?.v === "(" && LOOKS.has(this.toks[h0 - 2]?.v) && !this.bound(this.toks[h0 - 2].v);
     // (the consecutive indexes and fields: a where in one reaches those before it, whose code is then built again)
     let chain: { base: string; items: string[]; steps: ((e: string) => string)[]; list: ItemList; end: number } | null = null;
     while (true) {
@@ -2987,6 +3038,13 @@ class Parser {
       if ((this.at("(") || this.at("[")) && ++links > MAX_CHAIN) {
         this.reject(this.peek(), `a chain of more than ${MAX_CHAIN} calls or indexes is not supported yet`);
       }
+      const field = this.at("[") || this.at("`");
+      if (part && !field && !looked) {
+        const copy = `_m._elt(${e})`;
+        this.parts.set(copy, e);
+        e = copy;
+      }
+      part = grown && field;
       if (this.at("(")) {
         const lp = this.next();
         this.callsParsed++;
@@ -3152,7 +3210,8 @@ class Parser {
       // (in a procedure, a reference too that another reference's witness may unassign: aliases)
       const refs = this.aliasedRefs();
       const mayLose = this.witnesses.has(t.v) || (refs.includes(n) && refs.some((v) => this.witnesses.has(magmaName(v))));
-      return mayLose ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
+      const read = mayLose ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
+      return this.grown.has(t.v) && this.keeps(t) ? `_m._read(${read})` : read;
     }
     if (this.at("case")) {
       const saved = this.inCase;
@@ -3198,6 +3257,7 @@ class Parser {
         this.calls.set(`(${e})`, `(${inner})`);
         if (this.directs.has(inner)) this.directs.set(`(${inner})`, this.directs.get(inner)!);
       }
+      if (this.parts.has(e)) this.parts.set(`(${e})`, `(${this.look(e)})`);
       return `(${e})`;
     }
     if (this.at("[")) return this.collection("[", "]", "_m._seq");
@@ -3897,7 +3957,30 @@ interface ChainMark {
 
 // Intrinsics that change their first argument, P(~S, ...), so that it has a value before the call (Magma's own error
 // otherwise); any other procedure may be the one that gives its reference argument one
-const IN_PLACE = new Set("Append AssignNames ChangeUniverse Exclude ExtractRep Include Insert Prune Remove Reverse Rotate Sort Undefine".split(" "));
+const IN_PLACE = new Set("Append AssignNames ChangeUniverse ExtractRep Insert Remove Reverse Rotate Undefine".split(" "));
+/** The place in toks of the variable whose part S[i], S[i]`f, r``k, r``(e)[i], ... ends at toks[k]. */
+function pathHead(toks: Tok[], k: number): number {
+  for (;;) {
+    let index = false;
+    if (toks[k]?.t === "op" && ["]", ")", ">"].includes(toks[k].v)) {
+      // (back to what opens it: an index's "[", or a field name's own (e) or case< >)
+      for (let depth = 0; k > 0; k--) {
+        if (toks[k].t !== "op") continue;
+        if (["]", ")", "}", ">"].includes(toks[k].v)) depth++;
+        else if (["[", "(", "{", "<"].includes(toks[k].v) && --depth === 0) break;
+      }
+      if (toks[k].v === "<") k--;
+      index = toks[k - 1]?.v !== "`";
+    }
+    if (index) k--;
+    else if (toks[k - 1]?.v === "`") k -= toks[k - 2]?.v === "`" ? 3 : 2;
+    else return k;
+  }
+}
+// Those that write into a variable's own sequence, list or set in place (lib/_magma.py _target)
+const IN_OWN = new Set("Append Exclude Include Insert Prune Remove".split(" "));
+// Intrinsics that only look at their first argument, and give a truth value or a number: S[i] there needs no copy of its own
+const LOOKS = new Set("Index IsDefined IsEmpty IsSubsequence Position".split(" "));
 
 interface Target {
   kind: "name" | "path" | "gens";

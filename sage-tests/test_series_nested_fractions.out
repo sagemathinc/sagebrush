@@ -1,0 +1,119 @@
+Integer Ring[x,y] Integer Ring S(Y) - y => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring y - S(Y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S(Y) == y => True | <class 'bool'>
+Integer Ring[x,y] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Integer Ring[x,y] Integer Ring S(Y) + y => 2*y | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring y*S(Y) => y^2 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S([1, Y])*(x + y) => x + y + (x*y + y^2)*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring y/S(Y) => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S(Y) - U(y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S(Y) - y => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring y - S(Y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S(Y) == y => True | <class 'bool'>
+Integer Ring[x,y] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Integer Ring[x,y] Integer Ring S(Y) + y => 2*y | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring y*S(Y) => y^2 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S([1, Y])*(x + y) => (x + y) + (x*y + y^2)*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring y/S(Y) => 1 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y] Integer Ring S(Y) - U(y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Integer Ring[x,y,z] Integer Ring S(Y) - y => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring y - S(Y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S(Y) == y => True | <class 'bool'>
+Integer Ring[x,y,z] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Integer Ring[x,y,z] Integer Ring S(Y) + y => 2*y | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring y*S(Y) => y^2 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S([1, Y])*(x + y) => x + y + (x*y + y^2)*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring y/S(Y) => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S(Y) - U(y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S(Y) - y => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring y - S(Y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S(Y) == y => True | <class 'bool'>
+Integer Ring[x,y,z] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Integer Ring[x,y,z] Integer Ring S(Y) + y => 2*y | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring y*S(Y) => y^2 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S([1, Y])*(x + y) => (x + y) + (x*y + y^2)*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring y/S(Y) => 1 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Integer Ring[x,y,z] Integer Ring S(Y) - U(y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Integer Ring
+Rational Field[x,y] Integer Ring S(Y) - y => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring y - S(Y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S(Y) == y => True | <class 'bool'>
+Rational Field[x,y] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Rational Field[x,y] Integer Ring S(Y) + y => 2*y | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring y*S(Y) => y^2 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S([1, Y])*(x + y) => x + y + (x*y + y^2)*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring y/S(Y) => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S(Y) - U(y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S(Y) - y => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring y - S(Y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S(Y) == y => True | <class 'bool'>
+Rational Field[x,y] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Rational Field[x,y] Integer Ring S(Y) + y => 2*y | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring y*S(Y) => y^2 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S([1, Y])*(x + y) => (x + y) + (x*y + y^2)*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring y/S(Y) => 1 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y] Integer Ring S(Y) - U(y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Rational Field[x,y,z] Integer Ring S(Y) - y => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring y - S(Y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S(Y) == y => True | <class 'bool'>
+Rational Field[x,y,z] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Rational Field[x,y,z] Integer Ring S(Y) + y => 2*y | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring y*S(Y) => y^2 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S([1, Y])*(x + y) => x + y + (x*y + y^2)*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring y/S(Y) => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S(Y) - U(y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S(Y) - y => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring y - S(Y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S(Y) == y => True | <class 'bool'>
+Rational Field[x,y,z] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Rational Field[x,y,z] Integer Ring S(Y) + y => 2*y | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring y*S(Y) => y^2 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S([1, Y])*(x + y) => (x + y) + (x*y + y^2)*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring y/S(Y) => 1 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Rational Field[x,y,z] Integer Ring S(Y) - U(y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+Finite Field of size 5[x,y] Integer Ring S(Y) - y => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring y - S(Y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S(Y) == y => True | <class 'bool'>
+Finite Field of size 5[x,y] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Finite Field of size 5[x,y] Integer Ring S(Y) + y => 2*y | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring y*S(Y) => y^2 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S([1, Y])*(x + y) => x + y + (x*y + y^2)*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring y/S(Y) => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S(Y) - U(y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S(Y) - y => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring y - S(Y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S(Y) == y => True | <class 'bool'>
+Finite Field of size 5[x,y] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Finite Field of size 5[x,y] Integer Ring S(Y) + y => 2*y | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring y*S(Y) => y^2 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S([1, Y])*(x + y) => (x + y) + (x*y + y^2)*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring y/S(Y) => 1 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y] Integer Ring S(Y) - U(y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S(Y) - y => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring y - S(Y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S(Y) == y => True | <class 'bool'>
+Finite Field of size 5[x,y,z] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Finite Field of size 5[x,y,z] Integer Ring S(Y) + y => 2*y | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring y*S(Y) => y^2 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S([1, Y])*(x + y) => x + y + (x*y + y^2)*t | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring y/S(Y) => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S(Y) - U(y) => 0 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S(Y) - y => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring y - S(Y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S(Y) == y => True | <class 'bool'>
+Finite Field of size 5[x,y,z] Integer Ring S(Y) - y == 0 => True | <class 'bool'>
+Finite Field of size 5[x,y,z] Integer Ring S(Y) + y => 2*y | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring y*S(Y) => y^2 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S([1, Y])*(x + y) => (x + y) + (x*y + y^2)*t | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring y/S(Y) => 1 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+Finite Field of size 5[x,y,z] Integer Ring S(Y) - U(y) => 0 | Laurent Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+S(Y)/y => 1 | Power Series Ring in t over Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+U(y) == S(Y) => True | <class 'bool'>
+U(y) == S(2*Y) => False | <class 'bool'>
+Rational Field S(Y) == y => True | <class 'bool'>
+Rational Field S(Y) - y == 0 => True | <class 'bool'>
+Rational Field S(Y) == U(y) => True | <class 'bool'>
+Finite Field of size 5 S(Y) == y => True | <class 'bool'>
+Finite Field of size 5 S(Y) - y == 0 => True | <class 'bool'>
+Finite Field of size 5 S(Y) == U(y) => True | <class 'bool'>
+S(2*Y) == y => False | <class 'bool'>
+S(Y) != y => False | <class 'bool'>

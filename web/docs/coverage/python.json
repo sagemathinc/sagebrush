@@ -263,6 +263,21 @@
       "search": "scipy.optimize"
     },
     {
+      "id": "interpolation",
+      "title": "Interpolation and splines (scipy.interpolate)",
+      "catalog": {
+        "files": [
+          "scipy-interpolate.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_interpolate.py",
+        "scipy-tests/test_splines.py"
+      ],
+      "search": "scipy.interpolate"
+    },
+    {
       "id": "differentiation",
       "title": "Derivatives by finite differences (scipy.differentiate)",
       "catalog": {

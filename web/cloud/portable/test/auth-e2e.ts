@@ -11,6 +11,7 @@ import { bootstrap, byEmail } from "../auth/store";
 import { makeOtp, makeVerifier, normalizeOtp } from "../auth/password";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { freePort } from "./free-port.ts";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("usage: auth-e2e.ts <run-dir>");
@@ -28,12 +29,7 @@ const ok = (c: unknown, what: string) => {
 
 const PLAN = JSON.stringify({ storage_bytes: 5 * 2 ** 30, max_file_bytes: 50 * 2 ** 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } });
 // (a free port first: the site's origin, which every change must come from, is this server's own)
-const port = await new Promise<number>((res) => {
-  const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const p = l.port;
-  l.stop(true);
-  res(p);
-});
+const port = freePort();
 const origin = `http://127.0.0.1:${port}`;
 const s = await startSyncServer({
   port,
@@ -104,7 +100,15 @@ ok(!(await login(ADMIN, otp0)).headers.get("location")?.includes("change-passwor
 {
   const RET = "/board/?doc=local:abc&x=1#cell-2";
   const page1 = await (await get(`/auth/login?return=${encodeURIComponent(RET)}`)).text();
-  ok(page1.includes(`name="return" value="${RET.replace(/&/g, "&amp;")}"`), "the sign-in page keeps the page to return to");
+  const fleet = await (await get(`/auth/login?return=${encodeURIComponent("/agents/fleet/#submit")}`)).text();
+  ok(page1.includes(`name="return" value="${RET.replace(/&/g, "&amp;")}"`) && fleet.includes('name="return" value="/agents/fleet/#submit"'), "the sign-in page keeps the board cell and Fleet’s Submit tab");
+  for (const [link, back] of [
+    ["/?share#z=abc", "/?share"], ["/?share#m=sage&c=abc", "/?share"],
+    ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"], ["/agents/#outside=docs", "/agents/"], ["/agents#x=1&code=ABC", "/agents"],
+  ]) {
+    const form = await (await get(`/auth/login?return=${encodeURIComponent(link)}`)).text();
+    ok(form.includes(`name="return" value="${back}"`) && !form.includes(link.slice(link.indexOf("#"))), `the sign-in form keeps the page without the connection or notebook link (${link})`);
+  }
   const r1 = await post("/auth/login", { email: ADMIN, password: adminPw, return: RET });
   ok(r1.status === 303 && r1.headers.get("location") === RET, `signing in returns to that page (${r1.headers.get("location")})`);
   await post("/auth/logout", {}, cookieOf(r1, "__Host-sb_session")!);

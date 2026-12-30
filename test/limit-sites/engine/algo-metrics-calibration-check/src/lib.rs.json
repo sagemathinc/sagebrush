@@ -1,0 +1,77 @@
+{
+ "engine/algo-metrics-calibration-check/src/lib.rs :: certify :: if v < high || high == f64::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: certify :: let (least, most) = ((v - d).max(f64::MIN), (v + d).min(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: if is_quotient(maximum, &off, *count as f64, 2.0 * ULP, 1e-30) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: largest = maximum; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: let most = maximum * (1.0 + 2.0 * ULP) + 1e-30; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: need(largest == maximum, || format!(\"maximum error {maximum}\"))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: need(most.is_finite(), || format!(\"maximum error {maximum}\"))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: need(rest.negative() || rest.zero(), || format!(\"bin {i} has a larger error than {maximum}\"))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_curve :: pub fn check_curve(p: &[f64], positive: &[bool], m: usize, edges: Edges, bins: &[(usize, u64, u64, f64, f64)], expected: f64, maximum: f64) -> Verdict { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_isotonic :: need(!(2..ty.len()).any(|i| ty[i] == ty[i - 1] && ty[i] == ty[i - 2]), || \"a threshold that is not needed\".into())?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_isotonic :: need(r[0] == tx[j], || format!(\"threshold {} is no point\", tx[j]))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_isotonic :: need(used == tx.len(), || \"a threshold is no point\".into())?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_probabilities :: let right = if a.is_infinite() { rise.abs() >= f64::MAX * run * 3.9 } else { rise.abs() <= run * 4.1 * f64::MIN_POSITIVE }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_regression :: certify(&rows, fit, increasing, f64::MIN, f64::MAX) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration-check/src/lib.rs :: check_softmax :: let above = (0..k).map(|l| z.difference(i, l, j)).fold(0f64, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -13,6 +13,8 @@ const at = (h, m = 0) => new Date(2026, 0, 31, h, m).getTime();
 const user = (id, time, text, more = {}) => ({ kind: "user", id, text, mode: "sent", time, ...more });
 const said = (id, text, more = {}) => ({ kind: "message", id, revision: 1, text, truncated: false, ...more });
 const turn = (turn_id, started, parts) => ({ kind: "turn", turn_id, state: "completed", parts, tools: {}, attention: {}, started });
+const imported = { id: "oldchat", entries: [user("earlier", at(7), "Wednesday", { theirs: true })] };
+ok(/someone else/i.test(findMessage(imported, { words: "Wednesday" }).text) && /someone else/i.test(findMessage(imported, { link: messageLink(imported.id, "earlier") }).text), "words from another person keep their author in a search and by address");
 const t = { id: "chatmine", title: "x", artifacts: [], applied_seq: 0, entries: [
   user("old", at(8), "the walrus, before"),
   { ...user("c", at(9), "Context cleared", { mode: "note" }), marker: "context-cleared" },
@@ -51,6 +53,8 @@ ok(messageAt(t, { entry: "st" })?.turn?.turn_id === "turn-1" && messageAt(t, { e
 ok(messageLinkHtml("message:a/b", "x &lt;b&gt;") === `<a class="msg-link" role="link" tabindex="0" data-message="message:a/b">x &lt;b&gt;</a>` && [`message:a/b"x`, "message:a/b/c/d", "javascript:1", "MESSAGE:a/b", "message:a%2Fb"].every((h) => messageLinkHtml(h, "x") === null), "drawn only for an address, and nothing but its words");
 const PAGE = "https://e.org/agents/", web = messageUrl(PAGE, "message:a/b/0000abc");
 ok(web === `${PAGE}?chat=a&msg=b/0000abc` && fromMessageUrl(web, PAGE) === "message:a/b/0000abc" && fromMessageUrl(`${PAGE}?ui=next&msg=b&chat=a#x`) === "message:a/b", "a message's web address, and back", web);
+// (the page is the site's first page; a link copied while it was at /agents/ names the same message)
+ok(["https://e.org/?chat=a&msg=b", `${PAGE}?chat=a&msg=b`].every((s) => ["https://e.org/", PAGE, undefined].every((p) => fromMessageUrl(s, p) === "message:a/b")) && fromMessageUrl("https://e.org/blog/?chat=a&msg=b") === null, "…at / and at /agents/, the same page");
 ok(["https://f.org/agents/?chat=a&msg=b", "https://e.org/x/agents/?chat=a&msg=b", `${PAGE}?chat=a`, `${PAGE}?msg=b`, `${PAGE}?chat=a&msg=b"x`, `${PAGE}?chat=../a&msg=b`, "javascript:1//agents/?chat=a&msg=b", ""].every((s) => fromMessageUrl(s, PAGE) === null), "another site's or page's, or one that names no message: none");
 ok(messageLinkHtml(web, web, PAGE) === `<a class="msg-link" role="link" tabindex="0" data-message="message:a/b/0000abc">message</a>` && messageLinkHtml(web, web) === null && messageLinkHtml("https://f.org/agents/?chat=a&msg=b", "x", PAGE) === null, "drawn as one on its own page only");
 ok(messageLinkIn(`see https://e.org/x and ${web}, please`) === "message:a/b/0000abc" && messageLinkIn(`(${PAGE}?chat=a)`) === null && find({ link: `[it](${PAGE}?chat=${t.id}&msg=ten)` }).text === whole.text, "found in some text, and read by the agent's find_message");

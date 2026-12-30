@@ -1,0 +1,442 @@
+$.1^3
+$.1^23
+(-3*t^2 + 1)/(t^2 + 1)
+(-2*t^4 + 6*t^2 - 3)/(t^2 - 3)
+(-2*t^4 + 7*t^2 - 5)/t^2
+(-2*t^2 - 4*t - 3)/(t^2 + 5*t + 6)
+(-1/3*t^2 + 1/3*t - 1)/(t^2 - 1/3*t)
+(-1/2*t^2 + 1/2*t + 1)/(t^2 - 1/2*t)
+(-1/2*t^2 - t - 1)/(t^2 - 1/2*t)
+(-1/2*t^2 - 1/2)/(t^2 - 1/2*t)
+(-t^2 + 1)/(t^2 + 2)
+(-t^2 + 1)/t^3
+(-t^4 + 4*t^2 - 2)/t^2
+(-t^2 + t + 2)/(t^2 - t)
+(-t^4 - t^2 + 3)/(t^2 + 2)
+(-u^2 + 1)/u^3
+(-u^2 - 1)/(2*u^2 - u)
+(-u^2 - 2*u)/(3*u^2 - 1)
+(2*t + 1)/(t^2 - 3)
+(7*t + 2)/t
+(3*t + 1/2)/t
+(2*t - 1)/(t - 2)
+(3*t^4 + 17*t^2 + 25)/(t^2 + 6)
+(2*t^4 + 10*t^2 + 13)/(t^2 - 1)
+(5*t^2 - t + 3)/t^2
+(3*u + 2)/(6*u)
+(2*u + 5)/(u^2 + 4*u + 1)
+(2*u + 7)/6
+(3*u^2 + 6*u + 2)/6
+(2*u^2 - 1)/(u^4 - 2*u^2 - 2)
+(2*u^2 - 6*u + 3)/(6*u^2)
+(5*u^2 - u + 3)/u^2
+(4*v^2 + 2*v + 1)/(v^2 + 4*v + 3)
+(2*v^2 + 4*v)/(v^2 + 2*v + 1)
+(2*v^3 + v^2 + 4*v + 4)/(v^3 + 3*v^2 + 3*v + 1)
+(1/3*t + 1)/(t + 1/3)
+(1/2*t + 1/3)/t
+(1/3*t^2 + 2/3*t - 1/3)/(t^2 + 1/3*t)
+(1/3*t^2 + 2/3*t - 1)/(t^2 + 1/3*t)
+(1/2*t^2 + t - 1)/(t^2 + 1/2*t)
+(1/3*t^2 - 2/3*t + 1/3)/(t^2 + 1/3*t)
+(1/2*t^2 - 3/2*t - 3/2)/(t^2 + 1/2*t)
+(1/3*t^2 - t + 1/2)/t^2
+(t + 1)/(t + 2)
+(t - 3)/(t + 1)
+(t^2 + 1)/(t - 2)
+(t^4 + 1)/t
+(t^2 + 2*t + 2)/(t - 1)
+(t^4 + 3*t^2 + 3)/(t^2 + 4)
+(t^4 + t^2 + 1)/(t^2 + 2)
+(t^2 - 2)/(t^2 + t)
+(t^2 - 2)/(t^2 + t)
+(t^2 - 4*t - 1)/(t^2 - 1)
+(t^5 - 2*t^4 + 1)/t^5
+(u + 2)/(u + 3)
+(u^2 - 1)/u^2
+(u^5 - 2*u^4 + 1)/u^5
+(v + 1)/v
+(v^2 + 3*v + 2)/(v^2 + 3*v + 4)
+-13
+-2
+-4*a - 8
+-0.0416666666666666666666666666665
+-1/3
+-3/8
+-1/2*t/(t + 5/2)
+-25/6*x - 10
+-a + 14
+0
+29
+2*a
+7*a + 1
+3*a^2*b - a + 7
+2*b
+4*b + 2
+3*c^3 + 3*c^2*d - c + 7
+3*c^4 - c + 7
+12*d + 5
+12*d + 5
+3*e^2*f + 4*e + 2
+3*f^2 + 2
+3*g^2 + 2
+2*g^5 + 2*g^2 + 3
+3*g^18 + 4*g^17 + g^16 + g^14 + 3*g^13 + 3*g^12 + 2*g^11 + 3*g^10 + 2*g^9 + 
+    3*g^8 + 2*g^7 + 3*g^5 + 3*g^4 + g^3 + 2*g + 2
+3*g^10 + g^8 + 2*g^7 + 3*g^6 + 3*g^5 + 4*g^3 + 2*g^2 + 4*g
+2*h + w^6
+2*h^2 + 2
+3*s^2 + 2
+2*s^2 + 4*s
+6*s^4 + 5*s^3 + 6*s + 1
+3*t/(t + 1)
+3*t^2 - t + 5
+3*u^2 + 11*u + 15
+3*v/(v + 3)
+3*x^2 + 5*x + 7
+3*x^3 + 3*x^2 - x + 7
+3*z + 1
+135*z^9 + 810*z^7 + 162*z^6 + 1620*z^5 + 648*z^4 + 1125*z^3 + 648*z^2 + 90*z + 2
+3*z^4 - 7*z^2 + 9
+3*z^2 - z + 7
+0.600000000000000000000000000000
+6.75000000000000000000000000000
+1/(t + 1)
+1/(t + 1)
+1/(t^2 + 2)
+1/(u + 1)
+2/3
+16/25
+1/6*(-6*a + 11)
+1/2*(-a + 3)
+1/6*(2*a + 3)
+1/3*a
+1/3*a
+1/2*a^2 - 1/2*a + 3
+1/3*t + 1/2
+1/3*t + 5/6
+1/2*t^2 - t + 1/3
+1/5*x
+1/5*x^2 - 1/2*x + 3
+1/2*x^2 - 1/6
+3/5*x^2 - x + 7
+1/t
+
+>> Evaluate(a*b, a*b, 1);
+           ^
+Runtime error in 'Evaluate': Argument 2 is not a variable
+
+
+>> Evaluate(a^2*b-a/2+3, a*b, 1);
+           ^
+Runtime error in 'Evaluate': Argument 2 is not a variable
+
+
+>> Evaluate(3*c^2*d-c+7, [1]);
+           ^
+Runtime error in 'Evaluate': Argument 2 must have length 2
+
+
+>> Evaluate(C!2, [1,2,3]);
+           ^
+Runtime error in 'Evaluate': Argument 2 must have length 2
+
+
+>> Evaluate(a^2*b-a/2+3, 1, x);
+           ^
+Runtime error in 'Evaluate': Argument 3 not coercible into coefficient ring
+
+
+>> Evaluate(A!(1/2), e, 3);
+           ^
+Runtime error in 'Evaluate': Arguments are not compatible
+
+
+>> Evaluate(a*b, d, c^2);
+           ^
+Runtime error in 'Evaluate': Arguments are not compatible
+
+
+>> Evaluate();
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given:
+
+
+>> Evaluate(1/v, {1});
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], SetEnum[RngIntElt]
+
+
+>> Evaluate(1/v, Integers());
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldFunRatUElt[FldFin], RngInt
+
+
+>> Evaluate(t/3+1/2, <1,2>);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], Tup
+
+
+>> Evaluate(FQ!5, Integers());
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngInt
+
+
+>> Evaluate((2*u+1)/(u^2-3), Integers());
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngInt
+
+
+>> Evaluate((2*u+1)/(u^2-3), true);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], BoolElt
+
+
+>> Evaluate("a",2);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> Evaluate(1,2);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> Evaluate(c+d^3, "a", 1);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, MonStgElt, RngIntElt
+
+
+>> Evaluate(a*b, "a", 1);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, MonStgElt, RngIntElt
+
+
+>> Evaluate(A!(1/2), 5);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, RngIntElt
+
+
+>> Evaluate(B!0, 5);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, RngIntElt
+
+
+>> Evaluate(B!0, {1,2});
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, SetEnum[RngIntElt]
+
+
+>> Evaluate(a*b, {1,2});
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngMPolElt, SetEnum[RngIntElt]
+
+
+>> Evaluate(x);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> Evaluate(P!0, "a");
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngUPolElt[FldRat], MonStgElt
+
+
+>> Evaluate(3*z^2-z+5, Integers());
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngUPolElt[RngInt], RngInt
+
+
+>> Evaluate(Z!4, {1});
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngUPolElt[RngInt], SetEnum[RngIntElt]
+
+
+>> Evaluate([x],2);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: SeqEnum[RngUPolElt[FldRat]], RngIntElt
+
+
+>> Evaluate((t^2+1)/(t-2), P!2);
+           ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+
+>> Evaluate(FQ!0, Matrix(1,1,[t]));
+           ^
+Runtime error in 'Evaluate': Field of fractions for result does not exist
+
+
+>> Evaluate((2*u+1)/(u^2-3), Matrix(1,1,[t]));
+           ^
+Runtime error in 'Evaluate': Field of fractions for result does not exist
+
+
+>> Evaluate(C!2, [1/t,t]);
+           ^
+Runtime error in 'Evaluate': Illegal coercion
+
+
+>> Evaluate(e*f^2+2*e+1, [1/2,3]);
+           ^
+Runtime error in 'Evaluate': Illegal coercion
+
+
+>> Evaluate(F5!3, -5/3);
+           ^
+Runtime error in 'Evaluate': Incompatible rings
+
+
+>> Evaluate(G!3, u+2);
+           ^
+Runtime error in 'Evaluate': Incompatible rings
+
+
+>> Evaluate(C!2, <1/2,1/3>);
+           ^
+Runtime error in 'Evaluate': Tuple entry 1 is not compatible
+
+
+>> Evaluate(C!0, <x,1/5>);
+           ^
+Runtime error in 'Evaluate': Tuple entry 1 is not compatible
+
+
+>> Evaluate(e*f^2+2*e+1, <1,"a">);
+           ^
+Runtime error in 'Evaluate': Tuple entry 2 is not a ring element
+
+
+>> Evaluate(a*b, <1,"a">);
+           ^
+Runtime error in 'Evaluate': Tuple entry 2 is not a ring element
+
+
+>> Evaluate(a*b, <1/2,z>);
+           ^
+Runtime error in 'Evaluate': Tuple entry 2 is not compatible
+
+
+>> Evaluate(B!0, <1/2,z>);
+           ^
+Runtime error in 'Evaluate': Tuple entry 2 is not compatible
+
+
+>> Evaluate(e*f^2+2*e+1, 3, 1);
+           ^
+Runtime error in 'Evaluate': Value for variable number (3) should be in the 
+range [1..2]
+
+
+>> Evaluate(a*b, 3, 1);
+           ^
+Runtime error in 'Evaluate': Value for variable number (3) should be in the 
+range [1..2]
+
+[          x^5 - 2*x + 1 x^4 + x^3 + x^2 + x - 1]
+[                      0                       0]
+[   1/32       0]
+[1523/16     238]
+[  1   0]
+[  0   1]
+[  0   0]
+[  0   0]
+[  1   0]
+[w^2   2]
+[  w   0]
+[  0   w]
+[  w   0]
+[  0   w]
+[ 36  52]
+[ 78 114]
+[-1/24     0]
+[  3/4  11/6]
+[-3/8    0]
+[39/4   24]
+[0 0]
+[0 0]
+[4 0]
+[0 4]
+[3*t^2 - t + 5]
+[3*x^2 - x + 5       3*x + 2]
+[            0             7]
+[17/6    3]
+[ 9/2 22/3]
+[21/4    0]
+[19/2   29]
+[2/3   0]
+[  0 2/3]
+[1/2*t^2 - t + 1/3]
+[1/2*x^2 - x + 1/3       1/2*x - 1/2]
+[                0              -1/6]
+[2/3]
+[4]
+[0]
+[t^5 - 2*t + 1]
+[t^3 - t]
+[w^6   0]
+[  2   0]
+[w^5   0]
+[w^6 w^6]
+[w^7 w^3]
+[  0 w^7]
+[x^3 - x x^2 + x]
+[      0       0]
+a + b^3
+a*b
+a^2*b - 1/2*a + 3
+b^3 - 1/2*b + 3
+c^3 + 3*c^2*d + 3*c*d^2 + c + d^3
+c^6 + c
+d^3 + 2
+e + 1
+e + f^3
+e*f^2 + 2*e + 1
+e^3 + 2*e^2 + 3*e + 1
+g^5 + 3*g
+g^3 + 3*g^2 + 2
+h^10 + h^2 + 1
+h^4 + w*h^2 + 1
+h^2 + w^5
+h^5 + w^5*h^4 + w^2*h^3 + w^3*h^2 + 2*h + 1
+s^5 + 2*s^4 + 3*s^3 + 4*s^2 + 3*s + 2
+t
+t - 2
+t/(t + 1)
+t^5 - 2*t + 1
+u^5 + 10*u^4 + 40*u^3 + 80*u^2 + 78*u + 29
+u^3 + 6*u^2 + 11*u + 6
+w
+w^6
+w^5
+x + 1/125
+x^3 + 3*x^2 + 4*x + 1
+x^5 + 5*x^4 + 10*x^3 + 10*x^2 + 3*x
+x^2 + x
+x^3 + x^2 - 1/2*x + 3
+y^2 + y + 1
+y^3 + y^2 + 1
+y^5 + y^4 + y
+z
+z + 1
+z^10 - 5*z^8 + 10*z^6 - 10*z^4 + 3*z^2 + 2

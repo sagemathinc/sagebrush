@@ -304,7 +304,7 @@ export class DiskGate {
     let db: Database;
     try {
       if (!opts.readonly) mkdirSync(dirname(file), { recursive: true });
-      db = opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
+      db = opened(file, !!opts.readonly);
     } catch (e) {
       throw this.observe(e);
     }
@@ -346,10 +346,21 @@ export function gate(): DiskGate | null {
   return current;
 }
 
+/** How long a connection waits for another process's lock (ms).  The last one to close a database holds it for a moment
+ * (it takes the log in): `check`, say, ending just as the server starts, which without this would refuse to start */
+const LOCK_WAIT = 5000;
+function opened(file: string, readonly: boolean): Database {
+  const db = readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
+  db.run(`PRAGMA busy_timeout = ${LOCK_WAIT}`);
+  return db;
+}
+/** A database only read, beside the gate: to look at it before a start, or by `check` */
+export const openToRead = (file: string): Database => opened(file, true);
+
 /** A site database: through the process's gate when there is one (a plain connection otherwise: tools, builds) */
 export function openDatabase(file: string, opts: { readonly?: boolean } = {}): Database {
   if (current) return current.open(file, opts);
-  return opts.readonly ? new Database(file, { readonly: true }) : new Database(file, { create: true });
+  return opened(file, !!opts.readonly);
 }
 
 /** The folder of a database just switched to its write-ahead log, made durable before there is any data: the undo journal
@@ -364,14 +375,20 @@ export function syncNew(file: string): void {
 }
 
 /** A database's write-ahead log written into it and cut to nothing: what was deleted, overwritten in the database itself
- * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup). */
+ * (secure_delete), is till then still in the log as it was.  Whether it was: not while something reads it (a backup).
+ * Never waited for: this checkpoint would wait for readers too, and the served site with it. */
 export function emptyLog(db: Database): boolean {
   if (db.inTransaction) return false;
+  const wait = Number((db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout);
+  db.run("PRAGMA busy_timeout = 0");
   try {
     return Number((db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number }).busy) === 0;
   } catch (e) {
     if (/^SQLITE_(BUSY|LOCKED)/.test(String((e as { code?: string })?.code ?? ""))) return false;
     throw e;
+  } finally {
+    // (refused once a disk error has stopped the site: then that error is the one to tell)
+    try { db.run(`PRAGMA busy_timeout = ${wait}`); } catch {}
   }
 }
 
@@ -531,10 +548,16 @@ export function halfMade(f: string, e: unknown): boolean {
   return journal.length >= 28 && journal.subarray(0, 8).toString("hex") === "d9d505f920a163d7" && journal.readUInt32BE(16) === 0;
 }
 
+/** Whether a database file is empty with its log still beside it: SQLite, asked anything of it, would remove the log */
+export function onlyItsLog(f: string): boolean {
+  return statSync(f).size === 0 && existsSync(`${f}-wal`) && statSync(`${f}-wal`).size > 0;
+}
+
 /** `read` of a database opened read-only; one that is half made is first taken back by SQLite to before its first write */
 function readDatabase<T>(f: string, read: (d: Database) => T): T {
+  if (onlyItsLog(f)) throw new Error("the file is empty, with its log still beside it");
   const once = () => {
-    const d = new Database(f, { readonly: true });
+    const d = openToRead(f);
     try {
       return read(d);
     } finally {
@@ -557,22 +580,54 @@ function readDatabase<T>(f: string, read: (d: Database) => T): T {
   }
 }
 
-/** What is wrong with a disk bucket's index before it is opened; null: nothing.  Its table of files is made before the
- * first file, so files without that table aren't a new bucket's.  Nothing is written.  `read` false: no database is read */
+/** Whether something is at a path.  existsSync says no to any error too (a folder this user can't read, a disk's), and
+ * what can't be looked at isn't gone: here that error is thrown, and one for a link that leads nowhere (to a disk that
+ * isn't mounted) */
+export const isThere = (path: string) => look(path) !== null;
+function look(path: string) {
+  const st = statSync(path, { throwIfNoEntry: false });
+  if (!st && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw Object.assign(new Error(`${path} is a link to something that isn't there`), { code: "EDEADLINK" });
+  return st ?? null;
+}
+/** The size of the file at a path; null: nothing is there; -1: something that is no file */
+export function fileSize(path: string): number | null {
+  // (looked at once: a running server may remove it at any moment)
+  const st = look(path);
+  return st && (st.isFile() ? st.size : -1);
+}
+
+/** The files of a disk bucket's own in its data folder (r2-disk.ts names them so), links to files too */
+export function bucketFiles(data: string): string[] {
+  return isThere(data) ? readdirSync(data, { withFileTypes: true }).filter((e) => (e.isFile() || e.isSymbolicLink()) && /^[0-9a-f]{32}$/.test(e.name)).map((e) => e.name) : [];
+}
+
+/** What is wrong with a disk bucket before it is opened; null: nothing.  Its table of files is made before the first file,
+ * so files without that table aren't a new bucket's; and a file is there before its row, and goes after it, so a table
+ * with not one of its files there isn't this folder's.  Nothing is written.  `read` false: no database is read */
 export function indexLost(bucket: string, read = true): string | null {
   const data = join(bucket, "data"), index = join(bucket, "index.sqlite");
-  const there = existsSync(index);
-  if (!existsSync(data) || (there && (!read || hasObjects(index)))) return null;
-  const n = readdirSync(data).filter((f) => /^[0-9a-f]{32}$/.test(f)).length;
+  const there = isThere(index), rows = there && read ? rowsThere(index, data) : null;
+  if (rows === "no file") return `${data}: none of the files its index lists is there`;
+  if (rows || (there && !read)) return null;
+  const n = bucketFiles(data).length;
   return n ? `${index}: ${there ? "without its table of files" : "missing"}, with ${n} of its files still there` : null;
 }
 
-function hasObjects(index: string): boolean {
-  const d = new Database(index, { readonly: true });
+/** Of a bucket's index: null without its table of files; else whether the table has rows and the data folder none of them
+ * (it looks no further than the first file that is there) */
+function rowsThere(index: string, data: string): "good" | "no file" | null {
+  if (onlyItsLog(index)) return null;
+  const d = openToRead(index);
   try {
-    return !!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get();
+    if (!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'objects'").get()) return null;
+    let any = false;
+    for (const r of d.query("SELECT id FROM objects").iterate() as Iterable<{ id: string }>) {
+      if (isThere(join(data, r.id))) return "good";
+      any = true;
+    }
+    return any ? "no file" : "good";
   } catch (e) {
-    if (halfMade(index, e)) return false;
+    if (halfMade(index, e)) return null;
     throw e;
   } finally {
     d.close();
@@ -603,12 +658,14 @@ export function integrityCheck(dirs: string[], buckets: string[], say: (line: st
   for (const b of buckets) {
     const idx = join(b, "index.sqlite");
     try {
-      if (!existsSync(idx)) {
+      if (!isThere(idx)) {
         const lost = indexLost(b);
         if (lost) problems.push(lost);
         continue;
       }
-      const d = new Database(idx, { readonly: true });
+      // (named above)
+      if (onlyItsLog(idx)) continue;
+      const d = openToRead(idx);
       try {
         // (killed before its index had anything in it: a bucket never used, if its folder for files, made first, is there and empty)
         if (!d.query("SELECT 1 FROM sqlite_master").get() && existsSync(join(b, "data")) && !readdirSync(join(b, "data")).length) continue;

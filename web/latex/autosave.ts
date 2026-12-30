@@ -19,8 +19,9 @@
 export const DEBOUNCE_MS = 800;
 
 export interface Draft { fid: string; writerId: string; gen: number; path: string; baseRev: number; text: string; t: number;
-  /** turned down: put in an editor on opening, and undone there. Never put in one again without asking */
-  down?: 1 }
+  /** turned down (put in an editor on opening, and undone there), or asked about and not answered yet: never put in one again
+   *  without asking, whatever version it names */
+  down?: 1 | boolean }
 
 /** Where drafts are kept (drafts.ts; a fake in the tests). `put` is synchronous when it returns true (durable now),
  * else it returns the promise of the write that makes it durable (a large draft); one marked `down` never replaces a
@@ -73,11 +74,15 @@ export class AutoSaver {
   gen = 0;
   private writing: Promise<boolean> | null = null;
   private timer: unknown = null;
+  /** a write was refused, and the file not looked at since: whether the editor's text is in it isn't known, so nothing is
+   * said to be saved and no draft goes, also when the text is put back as it was, till the page has read it (settled) */
+  unread = false;
   disposed = false;
   state: SaveState = { k: "saved" };
   /** whether the last edit's draft is durable (a large one: when its transaction completes) */
   private putting: Promise<boolean> = Promise.resolve(true);
-  /** a recovered draft put in this editor, until its text is in the file or turned down */
+  /** a recovered draft put in this editor, until its text is in the file or turned down (`down`: the page's bar asks about
+   *  it, so this writer's drafts say so too) */
   private adopted?: Draft;
   /** whether that is on record: the draft marked, or kept as a version */
   private turned: Promise<boolean> = Promise.resolve(true);
@@ -90,6 +95,8 @@ export class AutoSaver {
   get pending(): boolean { return !!this.under() || this.ui.dirty(); }
   /** What is being written now, by the saver or by the bar's choice */
   private under() { return this.writing ?? this.ui.acting(); }
+  /** A draft found on opening is asked about, and not answered yet */
+  get asked(): boolean { return !!this.adopted?.down; }
   get failed(): boolean { return this.state.k === "failed"; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
@@ -103,13 +110,15 @@ export class AutoSaver {
   /** After each edit of the person's: a new gen, its draft durable now, the write scheduled. */
   edited(): void {
     if (this.disposed) return;
-    const g = ++this.gen, text = this.ui.text();
+    const g = ++this.gen, text = this.ui.text(), down = this.adopted?.down;
     // (the draft from before that stays as it is, the next page's to recover)
     const why = this.io.shut?.();
     if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
     // (undone to the file's text: the drafts before go now, a recovered one marked, whether or not there is room for more)
-    if (!this.pending && !this.ui.blocked()) { this.putting = Promise.resolve(true); this.stop(); this.clean(); return; }
-    const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now() };
+    if (!this.pending && !this.unread && !this.ui.blocked()) { this.putting = Promise.resolve(true); this.stop(); this.clean(); return; }
+    // (asked about, and undone here meanwhile, not answered: the draft stays)
+    if (down && !this.ui.dirty()) return;
+    const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now(), down };
     const kept = (e: unknown) => this.fail("this browser couldn't keep a copy of your edits (" + errorText(e) + ")");
     let r: true | Promise<void>;
     try { r = this.drafts.put(d); } catch (e) { kept(e); this.putting = Promise.resolve(false); return; }
@@ -125,8 +134,8 @@ export class AutoSaver {
     this.stop();
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { this.clean(); return true; }
-      if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
+      if (!this.ui.dirty() && !this.unread) { this.clean(); return true; }
+      if (this.ui.blocked() || !this.ui.dirty()) { this.show({ k: "blocked" }); return false; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
       const ok = await this.writing;
@@ -174,7 +183,8 @@ export class AutoSaver {
       if (!this.ui.dirty()) return true;
       this.fail(errorText(e)); return false;
     }
-    if (r !== "saved") { this.show({ k: r }); return false; }
+    if (r !== "saved") { this.unread = r === "blocked"; this.show({ k: r }); return false; }
+    this.unread = false;
     await this.drop(g);
     this.retire(text);
     return true;
@@ -186,18 +196,20 @@ export class AutoSaver {
     this.show({ k: "blocked" });
   }
 
-  /** The page's baseline moved to the editor's text at gen `upTo` (theirs taken, Keep mine written, a change
-   * followed): this writer's drafts up to it removed; what is still pending written next. */
+  /** The file read, its text the page's baseline; the editor's at gen `upTo` is that (theirs taken, Keep mine written, a
+   * change followed; 0: none is, only read again): this writer's drafts up to it removed; what is still pending written next. */
   settled(upTo = this.gen): void {
     if (this.disposed || this.io.shut?.()) return;
     const dirty = this.ui.dirty();
+    this.unread = false;
     void this.drop(dirty ? upTo : this.gen);
     this.show({ k: dirty ? "edited" : "saved" }); if (dirty) this.schedule();
-    this.retire(dirty ? null : this.ui.text());
+    if (upTo || !dirty) this.retire(dirty ? null : this.ui.text());
   }
 
   /** On open: the drafts of this file that edits never reached it (any writer: another tab, a closed one). One: put
-   * in the editor and written (made on an older revision, or turned down before: the page's bar asks first, nothing written). Several: each
+   * in the editor and written (made on an older revision, or turned down or asked about before: the page's bar asks first,
+   * nothing written; not answered, it asks again at each opening, also under another name). Several: each
    * kept as a version first, none chosen; their count returned. Drafts equal to the file are dropped. The editor is
    * read-only until this is resolved (the correctness review U8-RECOVERY-1), and a draft never replaces text edited meanwhile. */
   async recover(savedText: string): Promise<{ recovered: number; kept: number }> {
@@ -207,6 +219,8 @@ export class AutoSaver {
       const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
       // (another account was in since: all of them stay as they are, for the next page)
       if (this.io.shut?.()) return { recovered: 0, kept: 0 };
+      // (the file followed as they were read, another tab having written one of them: its text now)
+      if (!this.ui.dirty()) savedText = this.ui.text();
       // (per writer, its highest gen)
       const best = new Map<string, Draft>();
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
@@ -217,13 +231,13 @@ export class AutoSaver {
         const d = live[0];
         // (made on an older revision: the bar first, before anything waits, so no write can go out before the person
         //  chooses (the correctness review U8-RECOVERY-2))
-        if (d.down || d.baseRev !== this.ui.rev()) this.ui.stale();
+        if ((d.down ||= d.baseRev !== this.ui.rev())) this.ui.stale();
         this.adopted = d;
         this.ui.adopt(d.text);
         this.edited();
-        // (the text now in this writer's draft: the other writer's dropped once that is durable, and not if it failed;
-        //  one turned down before stays, marked, until the bar is answered)
-        if (await this.putting && !d.down) await this.drop(d.gen, d.writerId);
+        // (the text now in this writer's draft, marked if it's asked about: the other writer's dropped once that is durable,
+        //  and not if it failed)
+        if (await this.putting) await this.drop(d.gen, d.writerId);
         return { recovered: 1, kept: 0 };
       }
       // (several, or an edit made meanwhile: each kept as a version, none chosen)
@@ -246,7 +260,7 @@ export class AutoSaver {
     for (let tried = -1; ;) {
       const g = this.gen, on = this.under();
       if (on) { await on; continue; }
-      if (!this.ui.dirty()) return await this.flush() && this.turned;
+      if (!this.ui.dirty() && !this.unread) return await this.flush() && this.turned;
       if (!this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const durable = await this.putting;
       if (this.gen === g && !this.under()) return durable;

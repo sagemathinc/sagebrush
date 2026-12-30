@@ -53,7 +53,7 @@
 import { parse } from "../../pyparse/src/index";
 import { ipythonSyntax } from "../../src/help-syntax";
 import { expandMagics, codeParser } from "../../src/magic-syntax";
-import { preparse } from "../../src/sagepre";
+import { rawParse } from "../../src/sage-tree";
 import { magmaToPython } from "../../src/magma";
 import { matlabToPython } from "../../src/matlab";
 import type { DocumentMode } from "../../src/modes";
@@ -950,10 +950,9 @@ export async function fileDeps(input: FileDepsInput): Promise<{ complete: boolea
       const ipython = c.kind === "python" || c.kind === "sage";
       try {
         if (ipython) src = ipythonSyntax(src, c.kind === "sage");
-        if (c.kind === "sage") src = preparse(src);
-        else if (c.kind === "magma") src = magmaToPython(src, "<cell>");
+        if (c.kind === "magma") src = magmaToPython(src, "<cell>");
         else if (c.kind === "matlab") src = matlabToPython(src, "<cell>", { cell: true });
-        const tree = parse(src, "exec");
+        const tree = rawParse(src, "exec", { sage: c.kind === "sage" });
         if (ipython) expandMagics(tree, codeParser(c.kind === "sage"));
         parsed++;
         buildScopes(tree.body, nb, nbScopes, nbPending);

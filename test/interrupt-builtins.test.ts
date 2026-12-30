@@ -300,3 +300,10 @@ test("Stop during a PNG render raises KeyboardInterrupt from the render (E13g)",
   assert.equal(await interruptAfter(decode, 30000, 0), "ValueError: the decode returned 1 1 1");
   assert.equal(await interruptAfter(decode, null), "KeyboardInterrupt");
 });
+
+// (a power of a long polynomial is made of such products: Ctrl-C at the prompt waited for the whole of the last one)
+test("a product of long integers of Sage mode's polynomials is stopped between its parts", { timeout: 60000 }, async () => {
+  const setup = "from _sage_poly import _long_product\na = (1 << (1 << 26)) - 1\nb = a - 2\n";
+  assert.match(await interruptAfter("_long_product(a, a)", null, 20000, setup), /^KeyboardInterrupt/);
+  assert.match(await interruptAfter("_long_product(a, b)", null, 20000, setup), /^KeyboardInterrupt/);
+});

@@ -11,12 +11,12 @@ export const RECORDER = `(() => {
   const r1 = (x) => Math.round(x * 10) / 10;
   const box = (e) => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || !e.checkVisibility({ visibilityProperty: true })) return null; let x = r.x, y = r.y; for (let p = e.parentElement; p; p = p.parentElement) { x += p.scrollLeft; y += p.scrollTop; } return [r1(x), r1(y), r1(r.width), r1(r.height)]; };
   // (each frame as it's drawn: read after what the page's own ResizeObservers changed in it, which a frame's callbacks
-  //  come before: an observer made in this frame is told last)
+  //  come before. Observers are told in the order they were made, and one of the page's may be made later in this same
+  //  frame: so the look is a second round's, which comes after every observer of the first)
+  const after = (e, f) => { const o = new ResizeObserver(() => { o.disconnect(); f(); }); o.observe(e); };
   const frame = () => {
     requestAnimationFrame(frame);
-    if (!document.body) return;
-    const o = new ResizeObserver(() => { o.disconnect(); look(); });
-    o.observe(document.body);
+    if (document.body) after(document.documentElement, () => after(document.body, look));
   };
   const look = () => {
     const t = performance.now(), moved = new Map(), now = new Map(), fresh = [];
@@ -44,8 +44,8 @@ export const RECORDER = `(() => {
   requestAnimationFrame(frame);
   S.take = () => {
     const by = new Map();
-    for (const m of S.moves) { const k = by.get(m.e); if (k) { k.steps.push([m.from, m.to]); k.to = m.to; k.n++; k.last = m.t; k.what = name(m.e); } else by.set(m.e, { what: m.what, from: m.from, to: m.to, steps: [[m.from, m.to]], n: 1, at: m.t, last: m.t }); }
-    const out = { moves: [...by.values()].map((m) => ({ ...m, at: Math.round(m.at), last: Math.round(m.last) })), shifts: S.shifts.splice(0) };
+    for (const m of S.moves) { const k = by.get(m.e); if (k) { k.steps.push([m.from, m.to]); k.to = m.to; k.n++; k.at.push(Math.round(m.t)); k.last = m.t; k.what = name(m.e); } else by.set(m.e, { what: m.what, from: m.from, to: m.to, steps: [[m.from, m.to]], n: 1, at: [Math.round(m.t)], last: m.t }); }
+    const out = { moves: [...by.values()].map((m) => ({ ...m, last: Math.round(m.last) })), shifts: S.shifts.splice(0) };
     S.moves.length = 0;
     return out;
   };

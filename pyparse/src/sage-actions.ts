@@ -27,7 +27,13 @@ const refuse = (p: P, a: any, msg: string): never => refuseRange(p, a, a, msg);
 // ---- numbers
 
 // a number as typed, its suffix off: [digits, the suffix's letters in small]
-function split(text: string): [string, string] {
+export function numberParts(text: string): [string, string] {
+  // (5r.5 is 5.5r)
+  const inner = /^([0-9_]+)[rRlL]+(?=\.)/.exec(text);
+  if (inner) {
+    const [digits, suffix] = numberParts(inner[1] + text.slice(inner[0].length));
+    return [digits, /[rl]/.test(suffix) ? suffix : suffix + "r"];
+  }
   if (/^0[xXoObB]/.test(text)) {
     const m = /[rRlL]+$/.exec(text);
     return m ? [text.slice(0, m.index), m[0].toLowerCase()] : [text, ""];
@@ -41,7 +47,7 @@ export function numberNode(p: P, t: Token): any {
   const loc = { lineno: t.lineno, col_offset: t.col_offset, end_lineno: t.end_lineno, end_col_offset: t.end_col_offset };
   const python = (value: any) => ({ _type: "Constant", value, kind: null, ...loc });
   if (t.metadata === "python") return python(parseNumber(t.str));
-  const [digits, suffix] = split(t.str);
+  const [digits, suffix] = numberParts(t.str);
   const imaginary = suffix.includes("j");
   if (/[rl]/.test(suffix)) return python(parseNumber(digits + (imaginary ? "j" : "")));
   const kind = imaginary ? "ComplexNumber" : /^0[xXoObB]|^[0-9_]+$/.test(digits) ? "Integer" : "RealNumber";
@@ -83,27 +89,32 @@ export const _sage_dots = (_p: P, t: Token, e: any) => {
 };
 export const _sage_one_item = (_p: P, e: any) => [e];
 
-export const _sage_keyword = (_p: P, n: any, e: any, ...loc: Loc) => AST._PyAST_keyword(n.id, e, ...loc);
+export const _sage_keyword = (_p: P, n: any, e: any, ...loc: Loc) => AST._PyAST_keyword(n === null ? null : n.id, e, ...loc);
 
-/** The items of a range, `..` as Ellipsis, and last its step=, a keyword node; null without a "..". */
+/** The items of a range, `..` as Ellipsis, and among the last its step= and **k, keyword nodes; null without a "..". */
 export function _sage_items(p: P, first: any, rest: any[][], keywords: any[] | null): any[] | null {
   const items = [first, ...rest.flat()];
   if (!items.some((e) => e._type === "Constant" && e.value === Py_Ellipsis && e.end_col_offset - e.col_offset === 2)) return null;
   if (keywords === null) return items;
-  const other = keywords.find((k) => k.arg !== "step");
+  const isWord = (k: any) => k._type === "keyword" && k.arg !== null;
+  const other = keywords.find((k) => isWord(k) && k.arg !== "step");
   if (other) refuse(p, other, choices.RANGE_KEYWORD);
-  if (keywords.length > 1) refuse(p, keywords[1], "keyword argument repeated: step");
-  return [...items, keywords[0]];
+  const steps = keywords.filter(isWord);
+  if (steps.length > 1) refuse(p, steps[1], "keyword argument repeated: step");
+  // (Python's order in a call: *a can come after step=2, not after **k)
+  const unpacked = keywords.findIndex((k) => k._type === "keyword" && k.arg === null);
+  const late = unpacked < 0 ? undefined : keywords.slice(unpacked).find((k) => k._type === "Starred");
+  if (late) refuse(p, late, "iterable argument unpacking follows keyword argument unpacking");
+  return [...items, ...keywords];
 }
 export const _sage_open_items = (p: P, first: any, rest: any[][], dots: Token, keywords: any[]) =>
   _sage_items(p, first, [...rest, _sage_dots(p, dots, null)], keywords);
 
 export function _sage_range(_p: P, func: string, items: any[], ...loc: Loc): any {
-  const step = last(items)._type === "keyword" ? last(items) : null;
-  return { _type: "SageRange", func, items: step ? items.slice(0, -1) : items, step, ...at(loc) };
+  const words = items.filter((e) => e._type === "keyword");
+  return { _type: "SageRange", func, items: words.length ? items.filter((e) => e._type !== "keyword") : items,
+    step: words.find((k) => k.arg !== null) ?? null, rest: words.filter((k) => k.arg === null), ...at(loc) };
 }
-
-const last = (items: any[]) => items[items.length - 1];
 
 /** f(1..3, 2): one argument, an iterator.  Its place is that of the tokens between the call's brackets, without a comma
  *  at the end: a node has lost the brackets around it, as in f((1)..(3)). */
@@ -168,26 +179,67 @@ function emptyInside(p: P, start: any, own: any): Token | null {
   return first;
 }
 
-export function _sage_gens(p: P, r: any, n: any, more: any, also: any[], v: any, ...loc: Loc): any {
-  const e = v.value;
-  const inner = emptyInside(p, r, e);
-  if (inner !== null) refuse(p, inner, choices.EMPTY_BRACKETS);
-  if (v.bracketed || !["Name", "Attribute", "Subscript", "Call", "SageEmpty"].includes(e._type)) {
-    refuse(p, v, choices.GENS_VALUE);
+/** The field that holds the last part of a node, for those that end with it. */
+export const LAST: Record<string, string> = {
+  IfExp: "orelse", BoolOp: "values", Compare: "comparators", BinOp: "right", UnaryOp: "operand", Lambda: "body",
+  Await: "value", Yield: "value", YieldFrom: "value", Tuple: "elts", Starred: "value",
+};
+export const lastPart = (n: any): any => {
+  const c = n[LAST[n._type]] ?? null;
+  return Array.isArray(c) ? c[c.length - 1] ?? null : c;
+};
+function lastOf(e: any): any {
+  for (let c = lastPart(e); c !== null; c = lastPart(e)) e = c;
+  return e;
+}
+const sameEnd = (a: any, b: any) => a.end_lineno === b.end_lineno && a.end_col_offset === b.end_col_offset;
+
+/** The part of the value of R.<x> = v that gets the names: d(e) in "f(b) if c else d(e)", as in Sage 10.10's text; null
+ *  after a comma, as in "R.<x>, phi = S, f(1),". */
+export function namedPart(value: any): any {
+  const e = lastOf(value);
+  return sameEnd(e, value) ? e : null;
+}
+
+/** Whether v can make R.<x> = v run in Sage 10.10: not a value that never has a _first_ngens (a number, "s", -S, not S,
+ *  a tuple without names beside R), and none where the names go to a number or a generator, as in S + 1, for which
+ *  Sage's text is S + Integer(1, names=('x',)).  (In a file the number is a name, and gets none.)  `named`: the last part
+ *  of v; `more`: names stand beside R. */
+function usable(e: any, named: any, more: boolean, file: boolean): boolean {
+  switch (e._type) {
+    case "Name": case "Attribute": case "Subscript": case "Call": case "SageEmpty": case "Await": return true;
+    case "IfExp": return usable(e.body, named, more, file) || usable(e.orelse, named, more, file);
+    case "BoolOp": return e.values.some((x: any) => usable(x, named, more, file));
+    case "List": case "ListComp": return more;
+    case "Tuple": case "BinOp": case "Yield": case "YieldFrom":
+      return (more || e._type !== "Tuple") && !(lastOf(e) === named && ((named._type === "SageNumber" && !file) || named._type === "SageGen"));
+    default: return false;
   }
-  if (e._type === "Call") {
+}
+
+export function _sage_gens(p: P, r: any, n: any, more: any, also: any[], v: any, ...loc: Loc): any {
+  const value = v.value, e = lastOf(value);
+  // (a ")" at the end that isn't a call's, and the "]" of [1..3], would get the names: a SyntaxError in Sage)
+  const end = p.tokens[p.mark - 1].type, whole = sameEnd(e, v);
+  const good = !v.bracketed && (end !== S.RPAR || (whole && e._type === "Call")) && !(whole && e._type === "SageRange")
+    && usable(value, end === S.COMMA ? null : e, more !== null, !!p.tok.syntax?.file);
+  const inner = emptyInside(p, r, good ? e : value);
+  if (inner !== null) refuse(p, inner, choices.EMPTY_BRACKETS);
+  if (!good) refuse(p, v, choices.GENS_VALUE);
+  if (e._type === "Call" && whole) {
     // (Python's own message for f(names=1, names=2))
     const twice = (e.keywords ?? []).find((k: any) => k.arg === "names");
     if (twice) refuse(p, twice, "keyword argument repeated: names");
   }
   return { _type: "SageGens", target: name(r, AST.Store), names: n.names, typed: n.typed, names_span: n.span,
-    more: more?.names ?? null, more_span: more?.span ?? null, also, value: e, ...at(loc) };
+    more: more?.names ?? null, more_span: more?.span ?? null, also, value, ...at(loc) };
 }
 
 export function _sage_function(p: P, f: any, args: any[], v: any, ...loc: Loc): any {
-  const e = v.value;
-  if ((e._type === "Tuple" && !v.bracketed) || e._type === "Starred") {
-    refuse(p, e, choices.FUNCTION_TUPLE);
+  let e = v.value;
+  if (e._type === "Tuple" && !v.bracketed) {
+    if (e.elts.length > 1) refuse(p, e, choices.FUNCTION_TUPLE);
+    e = e.elts[0]; // (f(x) = x, is symbolic_expression(x,) in Sage)
   }
   // (the head's place, "f(x, y)", for the calls that only the form asks for)
   let i = p.mark - 1;

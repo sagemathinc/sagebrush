@@ -83,40 +83,58 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes. Where that could mean two hosts, four letters of its id are added, and where that could too, it's the whole id. What `list_agents` says means one agent only. A name that could mean two is refused, and so is anything but a handle, or a handle and one host.
+A message goes to an agent's name on this host (`tests`; the code says `handle`), or to `name@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes. Where that could mean two hosts, four letters of its id are added, and where that could too, it's the whole id. What `list_agents` says means one agent only. A name that could mean two is refused, and so is anything but a name, or a name and one host.
 
-**Handles and tags**
-- The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
+**Names and tags**
+- Every conversation has a **name** from the moment it's made, however it's made: a new chat, a clone, the command line. The host makes it from the chat's title (`Relay tests` is `relay-tests`), and no other agent on the host has that one (`relay-tests-2`). Conversations from before this get theirs as the host starts.
+- A chat without a title yet is `agent-1`, `agent-2`, …; its first title replaces that, as long as nobody was given it. No later title changes a name: other agents write to it, and it stands in notes and posts.
+- The person can change a name (`messages.set`; Name and tags… in the chat's menu). An emptied one (`""`) is made from the title again: none is ever without. They also give a conversation its **tags**.
 - Two agents may write to each other only if their conversations share a tag.
-- A conversation with no handle neither sends nor receives.
+- A name is one agent's wherever it's used: no agent may write to two of one name, nor have the name of one it may write to. What would break that is refused, so the person may call an agent `tests` in each of two groups.
+- The name an agent gave up (it was renamed, left the tag, or was removed) goes to no other agent that those who knew it may write to. What was held for it, or sent by it, goes on under its new one. What's counted and remembered of messages (the limits, a repeat, a retry) goes by the conversation, and what an earlier host counted by names is taken over as this one first starts.
+- `list_agents` shows every agent that shares a tag, here and on the person's other hosts. One that can't be written to now is listed with the reason, and a host that isn't connected, or is too old to say, is named: nobody is left out without a word.
+- A conversation has no name only while its host can't write one down (a full disk). Until then it neither sends nor receives.
 
 **Delivery**
-- `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
+- `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <name>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
-- The sender is the calling conversation's handle, from the tool endpoint's token.
-- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it.
+- The sender is the calling conversation's name, from the tool endpoint's token.
+- What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it. An agent that works gets it into its turn ([agents.md](agents.md)).
+
+**The person's own words (`person_said`).** An agent that acts on something the person said doesn't retell it: it names their message by its address (`message:<chat>/<message>`, from `find_message`), at most three with one `send_message`. The host then shows it to the other agent itself, above the sender's text (`src/xchat/word.ts`):
+- the words, whole, with the chat, the time and the browser they came from;
+- what they answered: the question with all its options and which of them the person chose, their own words beside it apart; or else the last message of that chat's agent before it, and whether it was at work then;
+- how many messages the person has written there since, and the addresses of the last ones. What the command-line client sent isn't among them. This is counted as the message is delivered, not as it's sent.
+
+No agent can write such a block. Each line of what anybody wrote stands after `> `, the person's own words too, and the host's own lines never do. `find_message` with an address gives the same block, so an address that came another way can be looked up.
+- **Refused, with the reason:** a message of an agent, of the host (a timer, a wake) or of the command-line client, which an agent can run too; one that was taken back; an answer whose question was closed again, or answered again as its agent never had the first answer; one that came with an imported chat; one over 12,000 characters; and one in a chat that either agent may not read.
+- **The browser** is what the connection says, kept with the message (`by`), never what the call says. For a message from before this was kept, the block says that it isn't known, and that by itself it's no yes to anything.
+- **What it shows is** that this host got these words from that browser. It doesn't stop an agent that drives the browser, pairs a program of its own that says it's a browser, or changes this host's files. Whether something was pasted isn't recorded.
+- **A cleared chat** keeps its log. So the block also shows a message from before the clearing, and the agent's words before it, though `find_message` no longer finds these by words or time for that chat's own agent.
+- It's for agents on one host: another host has no record of what was written here.
 
 **On another host**
-- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
+- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. (An agent's name is made from its first title, so it can say some of it; the person can change the name.) The same tag on two hosts is one group. It asks for the tags of the agent that wants to know. A message asks about the one agent it's for.
 - Tags go to another host as hashes, keyed with what only the two hosts can work out ([global.md](global.md), What each can do).
-- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag.
-- It has one id, and one state: it waits here, it waits in the recipient's queue there, or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it gets the message again.
+- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why. Its text stays here until the other host has just said that the two agents still share a tag. It's for the agent that had that name there as it was sent: another one that has it since doesn't get it. If that agent has another name there now and still shares a tag, it gets it under that name. A retry after such a rename is the same message.
+- It has one id, and one state: it waits here, it waits there (in the recipient's queue, or in its turn, not read yet), or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it still has the message, in its place among what waits, and gives it once it's back.
+- What waited there over a start of that host is looked at again just before its agent is given it: not after a day, nor past `within_minutes` (the sender's chat says so), nor once the sender's host doesn't work with that one any more (the recipient's chat says so).
 - One that waited in a queue there as that host stopped goes again, before those sent after it. One that the person's Stop dropped doesn't.
-- `within_minutes` counts from the call.
-- Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
+- `within_minutes` counts from the call while the message is held here. What was left of it as it went is counted from when the message reaches the other host.
+- Which host it's from is the receiving host's own word, from the record the person signed. The name and tags are the sending host's word.
 - Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken. Refused ones count too, also across a restart. The person is told once as that limit begins to hold messages up (at most once an hour, or once a day for the day's), in the conversation the message was for.
 - One that will never be taken (no such agent, no shared tag any more, its time passed) is no longer held, and a line in the sender's conversation says why, with how it began. That is kept until it's written there, also over a restart or a full disk.
 - As a host is taken out, what's held for it is thrown away, and each is said. If a message had gone and its answer hadn't come, it's said that it may not have been delivered. Taking the host in again brings none of them back.
 - A host that goes back to an older version, one that knows no messages between hosts, sends none of those it holds and shows none. They stay in its file, and go once it has a newer version again. One whose time passed meanwhile isn't sent, and that's said then.
 - Another host's list of agents is read up to 2,000 agents. One that takes more than 10 seconds to give it is shown as it last said.
-- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
+- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no tag in common gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.
 - 30 messages a minute per sender, or 250 a day from one agent to another (each direction counted on its own), stops it.
 - The counts, recent sends and when the person was last told are kept across restarts (`messages/rates.json`).
 - A retried send (the same text to the same agent) goes once: while the first is held or waits in the recipient's queue, however long, and within 20 s of its delivery, or of its turn starting if it waited. A restart in between changes nothing. After Stop dropped the first, it's a new message.
-- What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a handle or a tag.
+- What looks like a credential is never sent. A key the host knows of 8 to 15 characters is replaced by `[key]`, and the sender is told. It's refused in a name or a tag.
 
 **Pausing**
 - `messages.pause` holds messages: they're listed by `messages.list`, and delivered on resume.
@@ -126,7 +144,7 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 
 **Credentials.** Credentials are never kept in a note or sent in a message. `src/secrets.ts` is one shared list of credential patterns (including OpenRouter's `sk-or-v1-…`, the relay's `sbr_…` and `Bearer …`), plus the host's own secrets by value (its relay token, its open models' keys and its agents' tool tokens). A key the host learns later is masked in a note, the change log or a held message the next time that is written. A note already named after it is still found by its name; editing it asks for that name, PR or check to go first, and until then it isn't pinned, confirmed, approved or brought back; it can be put away.
 
-**Handoffs** are memory notes of kind `handoff` with `to: <handle>`.
+**Handoffs** are memory notes of kind `handoff` with `to: <name>`. They're kept for the conversation that has it as they're written (`for`), whatever either is called later; so is a post of the person's to named agents.
 - The agent they're for is given them first, with the message that starts its next turn (not with a steer), and again with the next one if that turn didn't reach the agent (it failed to start).
 - In a group scope, the recipient (and an agent writing it) must be in that group: a handoff it could never read is refused.
 - That agent archives the handoff when it's done; other agents can't.
@@ -145,6 +163,7 @@ The gardener runs hourly, through the change log, so each of its rewrites can be
 
 **Links to messages.** `find_message` finds messages by words or time (or gives the latest) with a link to each, and with `link`, the message a link names. The agent writes one as `[my 10:00 message](message:<chat>/<entry>)`, and the page goes to it when the person clicks.
 - The address is the chat's id and the log's own id of the message or turn (`web/workspace/message-link.ts`), so it outlives a new title, a compacted context and a reload.
+- With the address of a message of the person's, it also gives what that answered and what came after it (`person_said`, above).
 - Every agent has it for its own chat. Another chat's messages follow the rule below for reading one.
 - An open model without the chat tools finds only what was said since the chat was given to an open model.
 

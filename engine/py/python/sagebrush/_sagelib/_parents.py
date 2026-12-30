@@ -48,6 +48,17 @@ from fractions import Fraction as _Fraction
 from sys import modules as _modules
 from weakref import ref as _ref
 
+# The class of symbolic expressions: _sage_expr puts it here as it defines it, so nothing is a symbolic expression while
+# that module isn't loaded (Magma mode's start and Python's leave it out: some MB of heap).
+_EXPRESSION = ()
+
+
+def _is_expression(x):
+    """Whether x is a symbolic expression (an element of Sage's SR), asked
+    without loading the symbolic ring's module.  The library asks it here
+    only: test/sage-expression-question.test.ts."""
+    return isinstance(x, _EXPRESSION)
+
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
            "Action", "ConstructionFunctor", "FractionField", "SetPythonType", "parent_of",
            "pushout", "coercion_model"]
@@ -300,7 +311,7 @@ def _layer(x):
 
 def _has_embedding(K):
     """Whether the number field K has an embedding in the complex numbers."""
-    return getattr(K, "_emb", None) is not None or getattr(K, "_cyclotomic_order", None) is not None
+    return getattr(K, "_emb", None) is not None
 
 
 def _embedded(x, real):
@@ -400,6 +411,12 @@ class _NotOfFactorization:
         raise AttributeError("'%s' object has no attribute '%s'" % ((cls or type(F)).__name__, self._name))
 
 
+def _int_powers(pairs):
+    """The pairs (p, e) with Python ints as exponents, which Sage has there too; only what factor(n) of an integer
+    itself returns has Integers (under CPython, sagebrush/_integers.py)."""
+    return [(p, int(e) if isinstance(e, int) else e) for p, e in pairs]
+
+
 def _remake_factorization(cls, pairs, state):
     F = cls.__new__(cls)
     list.extend(F, pairs)
@@ -433,6 +450,13 @@ class FactorizationOrder:
 
     def __reduce__(self):
         return _remake_factorization, (type(self), list(self), self.__dict__)
+
+    def __copy__(self):
+        return _remake_factorization(type(self), _int_powers(self), self.__dict__)
+
+    def __deepcopy__(self, memo):
+        from copy import deepcopy
+        return _remake_factorization(type(self), deepcopy(_int_powers(self), memo), deepcopy(self.__dict__, memo))
 
     def __hash__(self):
         return hash((getattr(self, "_unit", 1), tuple(self)))
@@ -476,7 +500,7 @@ class FactorizationOrder:
         raise TypeError("factorization entries cannot be assigned")
 
     def __neg__(self):
-        return _remake_factorization(type(self), list(self), dict(self.__dict__, _unit=-self._unit))
+        return _remake_factorization(type(self), _int_powers(self), dict(self.__dict__, _unit=-self._unit))
 
     def __sub__(self, other):
         return self.value() - (other.value() if isinstance(other, FactorizationOrder) else other)
@@ -599,6 +623,7 @@ class FactorizationOrder:
 
     # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§7–8
     def _set_powers(self, pairs, unit, scalar, sort=True):
+        pairs = _int_powers(pairs)
         if not scalar and pairs and not _is_a(pairs[0][0], _POLYNOMIALS):
             parent = parent_of(pairs[0][0])
             if hasattr(parent, "is_commutative"):
@@ -1283,7 +1308,7 @@ class ParentMethods:
                 real = False
             elif t == "NumberField_absolute":
                 emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
-                if emb is None and n is None:
+                if emb is None:
                     return False
                 real = (n is not None and n <= 2) or (n is None and "I" not in str(emb))
             if real is not None:

@@ -1,0 +1,32 @@
+True True False False False False
+2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+0 | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+y*z | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+(y + x)*z + y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+(x + y*x^2)*z + 1 + y*x | Univariate Polynomial Ring in z over Power Series Ring in x over Laurent Series Ring in y over Rational Field
+True True False False False False
+2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+2*x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+0 | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+z + x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+x*z | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+y*z | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+(y + x)*z + y*x + x^2 | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+z + x + O(x^3) | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+(x + y*x^2)*z + 1 + y*x | Univariate Polynomial Ring in z over Power Series Ring in x over Power Series Ring in y over Rational Field
+True 2*y
+TypeError
+TypeError
+TypeError
+TypeError
+False False

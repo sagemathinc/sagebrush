@@ -1099,7 +1099,7 @@ def _solve_full(f, *args, **kw):
         sage: solve(a*x^2 + x - 1 == 0, x, conditions=True)  # sagebrush only
         [x == -1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1/2*sqrt(4*a + 1)/a - 1/2/a if a != 0, x == 1 if a == 0]
         sage: solve(sqrt(x) == -1, x, conditions=True), solve(a*x == 1, x, conditions=True)  # sagebrush only
-        ([], [x == 1/a if a != 0])
+        ([], [x == (1/a) if a != 0])
         sage: solve(sqrt(x) == x - 2, x, conditions=True)  # sagebrush only
         [x == 4]
         sage: solve([x^2 + y^2 == 1, y == x], x, y, conditions=True)  # sagebrush only
@@ -1109,7 +1109,7 @@ def _solve_full(f, *args, **kw):
         sage: solve([x^2 == 4, x > 0], x, conditions=True)  # sagebrush only
         [[x == 2]]
         sage: solve(sin(x) == cos(x), x, conditions=True)  # sagebrush only
-        [x == pi*n1 + 1/4*pi for integer n1]
+        [x == 1/4*pi + pi*n1 for integer n1]
         sage: solve(cos(2*x) == cos(x), x, conditions=True)  # sagebrush only
         [x == 2/3*pi*n1 for integer n1]
         sage: solve(x^3 - 3*x + 1 == 0, x, conditions=True)  # sagebrush only

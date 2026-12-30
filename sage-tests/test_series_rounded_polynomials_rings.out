@@ -1,0 +1,142 @@
+RR V(p) | 0.500000000000000*x^2 + 3.00000000000000 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR p*u | (0.500000000000000*x^2 + 3.00000000000000)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR u-p | -0.500000000000000*x^2 - 3.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR w^-1+p | 1.00000000000000*t^-1 + (0.500000000000000*x^2 + 3.00000000000000) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR p*(w+O(w^2)) | (0.500000000000000*x^2 + 3.00000000000000)*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR vec | (0.500000000000000*x^2 + 3.00000000000000 + (0.500000000000000*x^2 + 3.00000000000000)*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR == | True | <class 'bool'>
+RR in | True | <class 'bool'>
+RR 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+CC V(p) | 0.500000000000000*x^2 + 3.00000000000000 | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC p*u | (0.500000000000000*x^2 + 3.00000000000000)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC u-p | -0.500000000000000*x^2 - 3.00000000000000 + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC w^-1+p | 1.00000000000000*t^-1 + (0.500000000000000*x^2 + 3.00000000000000) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC p*(w+O(w^2)) | (0.500000000000000*x^2 + 3.00000000000000)*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC vec | (0.500000000000000*x^2 + 3.00000000000000 + (0.500000000000000*x^2 + 3.00000000000000)*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC == | True | <class 'bool'>
+CC in | True | <class 'bool'>
+CC 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+RDF V(p) | 0.5*x^2 + 3.0 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF p*u | (0.5*x^2 + 3.0)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF u-p | -0.5*x^2 - 3.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF w^-1+p | 1.0*t^-1 + (0.5*x^2 + 3.0) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF p*(w+O(w^2)) | (0.5*x^2 + 3.0)*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF vec | (0.5*x^2 + 3.0 + (0.5*x^2 + 3.0)*t, 1.0 + 1.0*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF == | True | <class 'bool'>
+RDF in | True | <class 'bool'>
+RDF 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+CDF V(p) | 0.5*x^2 + 3.0 | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF p*u | (0.5*x^2 + 3.0)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF u-p | -0.5*x^2 - 3.0 + 1.0*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF w^-1+p | 1.0*t^-1 + (0.5*x^2 + 3.0) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF p*(w+O(w^2)) | (0.5*x^2 + 3.0)*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF vec | (0.5*x^2 + 3.0 + (0.5*x^2 + 3.0)*t, 1.0 + 1.0*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF == | True | <class 'bool'>
+CDF in | True | <class 'bool'>
+CDF 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+R70 V(p) | 0.50000000000000000000*x^2 + 3.0000000000000000000 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+R70 p*u | (0.50000000000000000000*x^2 + 3.0000000000000000000)*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+R70 u-p | -0.50000000000000000000*x^2 - 3.0000000000000000000 + 1.0000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+R70 w^-1+p | 1.0000000000000000000*t^-1 + (0.50000000000000000000*x^2 + 3.0000000000000000000) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+R70 p*(w+O(w^2)) | (0.50000000000000000000*x^2 + 3.0000000000000000000)*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+R70 vec | (0.50000000000000000000*x^2 + 3.0000000000000000000 + (0.50000000000000000000*x^2 + 3.0000000000000000000)*t, 1.0000000000000000000 + 1.0000000000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+R70 == | True | <class 'bool'>
+R70 in | True | <class 'bool'>
+R70 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 70 bits of precision
+Qp V(p) | (3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 3 + O(5^4) | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp p*u | ((3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 3 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp u-p | (2 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 2 + 4*5 + 4*5^2 + 4*5^3 + O(5^4) + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp w^-1+p | (1 + O(5^4))*t^-1 + ((3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 3 + O(5^4)) | Laurent Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp p*(w+O(w^2)) | ((3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 3 + O(5^4))*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp vec | ((3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 3 + O(5^4) + ((3 + 2*5 + 2*5^2 + 2*5^3 + O(5^4))*x^2 + 3 + O(5^4))*t, 1 + O(5^4) + (1 + O(5^4))*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp == | True | <class 'bool'>
+Qp in | True | <class 'bool'>
+Qp 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Zp V(p) | (2 + O(5^4))*x + 5 + O(5^5) | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp p*u | ((2 + O(5^4))*x + 5 + O(5^5))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp u-p | (3 + 4*5 + 4*5^2 + 4*5^3 + O(5^4))*x + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + O(5^5) + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp w^-1+p | (1 + O(5^4))*t^-1 + ((2 + O(5^4))*x + 5 + O(5^5)) | Laurent Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp p*(w+O(w^2)) | ((2 + O(5^4))*x + 5 + O(5^5))*t + O(t^2) | Laurent Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp vec | ((2 + O(5^4))*x + 5 + O(5^5) + ((2 + O(5^4))*x + 5 + O(5^5))*t, 1 + O(5^4) + (1 + O(5^4))*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp == | True | <class 'bool'>
+Zp in | True | <class 'bool'>
+Zp 0*O | O(t^2) | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+RR RDF V(x) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR RDF in | True | <class 'bool'>
+RDF RR V(x) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field
+RDF RR in | True | <class 'bool'>
+RR R100 V(x) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR R100 in | True | <class 'bool'>
+R100 RR V(x) | 1.0000000000000000000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+R100 RR in | False | <class 'bool'>
+R24 RR V(x) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 24 bits of precision
+R24 RR in | True | <class 'bool'>
+RR R24 V(x) | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR R24 in | False | <class 'bool'>
+CC RR V(x) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC RR in | True | <class 'bool'>
+RR CC V(x) | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR CC in | False | <class 'bool'>
+CDF CC V(x) | x | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Double Field
+CDF CC in | True | <class 'bool'>
+CC R24 V(x) | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+CC R24 in | False | <class 'bool'>
+Qp4 Qp8 V(x) | (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp4 Qp8 in | False | <class 'bool'>
+Qp8 Qp4 V(x) | (1 + O(5^4))*x | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 8
+Qp8 Qp4 in | True | <class 'bool'>
+Qp4 Zp8 V(x) | (1 + O(5^4))*x | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp4 Zp8 in | True | <class 'bool'>
+Zp4 Zp8 V(x) | (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp4 Zp8 in | False | <class 'bool'>
+Zp8 Zp4 V(x) | (1 + O(5^4))*x | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 8
+Zp8 Zp4 in | True | <class 'bool'>
+Zp4 Qp4 V(x) | (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Ring with capped relative precision 4
+Zp4 Qp4 in | False | <class 'bool'>
+xy x | x | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy y*u | y*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy L | x | Laurent Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy vec | (x + x*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy == | True | <class 'bool'>
+xy z*u | x*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy nested | x | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy nested*u | x*t | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+xy nested in | True | <class 'bool'>
+xy nested vec | TypeError
+xy nested vec 2 | (y*t, 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+y,x x | x | Power Series Ring in t over Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+y,x y*v | y*t | Power Series Ring in t over Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+y,x z+v | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+y,x in | True | <class 'bool'>
+x,y nested | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+y,x QQxy | x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+x[y] vec | (y + y*t, 1.00000000000000 + 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+other name | 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in y over Real Field with 53 bits of precision
+other name * | TypeError
+RR sparse V(d) | 1.00000000000000*t | Power Series Ring in t over Sparse Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR sparse V(s) | 1.00000000000000*x | Power Series Ring in t over Sparse Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR sparse d*u | x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+RR sparse d+u | x + 1.00000000000000*t | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+QQ sparse V(d) | t | Power Series Ring in t over Sparse Univariate Polynomial Ring in x over Rational Field
+QQ sparse V(s) | x | Power Series Ring in t over Sparse Univariate Polynomial Ring in x over Rational Field
+QQ sparse d*u | x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+QQ sparse d+u | x + t | Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+Qp sparse V(d) | (1 + O(5^4))*t | Power Series Ring in t over Sparse Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp sparse V(s) | (1 + O(5^4))*x | Power Series Ring in t over Sparse Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp sparse d*u | ((1 + O(5^4))*x)*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+Qp sparse d+u | (1 + O(5^4))*x + (1 + O(5^4))*t | Power Series Ring in t over Univariate Polynomial Ring in x over 5-adic Field with capped relative precision 4
+sparse vec | (1.00000000000000*x*t, 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Sparse Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+sparse vec dense | (x*t, 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+dense vec sparse | (x*t, 1.00000000000000*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+[[s]] x | x | Power Series Ring in t over Power Series Ring in s over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+[[s]] x*t | x*t | Power Series Ring in t over Power Series Ring in s over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+AA | x*t | Power Series Ring in t over Univariate Polynomial Ring in x over Algebraic Real Field
+[u] | x | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+[u] 2 | u | Univariate Polynomial Ring in u over Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field
+t | 1.00000000000000 + 1.00000000000000*t^2 | Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+vec over Qp | TypeError
+vec in t over Qp | ((1 + O(5^4))*t + (1 + O(5^4))*t^2, 1 + O(5^4) + (1 + O(5^4))*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over 5-adic Field with capped relative precision 4
+vec over Zp | TypeError
+vec in t over Zp | ((1 + O(5^4))*t + (1 + O(5^4))*t^2, 1 + O(5^4) + (1 + O(5^4))*t) | Ambient free module of rank 2 over the integral domain Power Series Ring in t over 5-adic Ring with capped relative precision 4
+vec over QQ | TypeError
+vec in t over QQ | ((1 + O(5^4))*t + (1 + O(5^4))*t^2, 1 + O(5^4) + (1 + O(5^4))*t) | Ambient free module of rank 2 over the principal ideal domain Power Series Ring in t over 5-adic Field with capped relative precision 4

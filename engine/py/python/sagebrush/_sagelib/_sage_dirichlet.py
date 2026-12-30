@@ -252,6 +252,9 @@ class DirichletCharacter:
         from _sage_modular import _character_ring, _field_order
         m, G = self.order(), self._G
         if G._custom_field() or _field_order(self) == G._field():
+            if getattr(G._base, "_cyclotomic_order", None):
+                from _sage_nf import CyclotomicField
+                return G._base(CyclotomicField(m).gen())
             return G._root(m)
         return _character_ring(self).gen()
 
@@ -310,17 +313,20 @@ class DirichletCharacter:
         _no_coercion("*", self, other)
 
     def __pow__(self, n):
-        lam = self._G._lam
-        ff = _sys.modules.get("_sage_ff")
-        if ff is not None and isinstance(n, ff.IntegerMod) and n.modulus() % lam == 0:
-            n = int(n)
-        if not isinstance(n, int):
-            from _sage_ff import _parent_name
-            from sage_all import is_prime
-            space = "Vector space of dimension" if is_prime(lam) else "Ambient free module of rank"
-            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'"
-                            % (_parent_name(n), space, len(self._e), lam))
-        return DirichletCharacter(self._G, [a * n for a in self._e])
+        from _sage_ff import IntegerMod
+        import sage_all as sa
+        modulus = self._G._lam
+        if isinstance(n, IntegerMod):
+            modulus = _gcd(modulus, int(n.parent().characteristic()))
+        if isinstance(n, int) or (isinstance(n, IntegerMod) and modulus > 1):
+            power = int(n) % modulus
+            return DirichletCharacter(self._G, [(power * e) % modulus for e in self._e])
+        if type(n).__name__ == "Expression":
+            raise TypeError("Unable to coerce entries (=%s) to coefficients in Symbolic Ring" % list(self._e))
+        modulus = self._G._lam
+        kind = "Vector space of dimension" if sa.is_prime(modulus) else "Ambient free module of rank"
+        module = "%s %d over Ring of integers modulo %d" % (kind, len(self._e), modulus)
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (sa.parent(n), module))
 
     def __invert__(self):
         return self ** -1
@@ -650,6 +656,8 @@ class DirichletGroup:
             return False
         m, n = self._cyclotomic(), other._cyclotomic()
         if m and n:
+            if any(G._base is not None and G._base._emb is None for G in (self, other)):
+                return self._base is other._base
             return _lcm(2, m) % n == 0
         a, b = [(_phi(k) if k else G._base.degree()) for G, k in ((self, m), (other, n))]
         if a % b or b <= 1:
@@ -742,8 +750,18 @@ class DirichletGroup:
         return self.base_ring()(0)
 
     def _root_phase(self):
-        if not self._explicit_root or self._lam <= 2:
+        if self._lam <= 2:
             return 1
+        n = getattr(self._base, "_cyclotomic_order", None)
+        power = 1
+        if n:
+            from _sage_nf import _cyclo_power
+            power = _cyclo_power(self._base)
+            # For odd n the full group has order 2n. Lift the exponent to an odd unit.
+            if n % 2 and not power % 2:
+                power += n
+        if not self._explicit_root:
+            return power % self._lam
         if self._phase is None:
             root, z = self._root(self._lam), 1
             for j in range(1, self._lam + 1):
@@ -751,7 +769,7 @@ class DirichletGroup:
                 if z == self._zeta:
                     break
             self._phase = j
-        return self._phase
+        return self._phase * power % self._lam
 
     def __repr__(self):
         if self._base is None:
@@ -770,7 +788,7 @@ class DirichletGroup:
 
     def _key(self):
         base = self._base
-        if (getattr(base, "_cyclotomic_order", None) == self._lam
+        if (getattr(base, "_cyclotomic_order", None) == self._lam and base._emb is True
                 and base._name == "zeta%d" % self._lam and not self._explicit_root):
             base = None
         if base is None:

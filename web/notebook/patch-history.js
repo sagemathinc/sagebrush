@@ -155,13 +155,14 @@ export class PatchHistory {
   /** The records as they are now; null while the history is (re)opened (no session yet: nothing to base a version
    *  on, so none is made; the next one, made once it is open, has every change since: the correctness review's CORR-529-1). */
   committed() { return this.tail?.doc ?? (this.session ? this.session.getCommittedDocument() ?? this.codec.fromString("") : null); }
-  /** Keep `next` (records) as a version, or, with `meta`, as a patch so marked; null if nothing changed. */
-  commit(next, meta) {
+  /** Keep `next` (records) as a version, or, with `meta`, as a patch so marked; null if nothing changed (`also`: kept then
+   *  too, where what's committed is several versions put together, and none of them is `next`). */
+  commit(next, meta, also = false) {
     if (!this.session) return null;
     // (paused, or the session not yet caught up after a root: stored by itself, never through the session; never
     // with an admission check, which only the session's preview serves)
     if (this.paused || this.tail) return this.admit ? { notAdmitted: { refused: "the history is paused" } } : this.commitDetached(next, meta);
-    if (next.isEqual(this.committed())) return null;
+    if (!also && next.isEqual(this.committed())) return null;
     // (an admission check (the journal store's startSynced: the root's size): the envelope previewed, checked, and
     // committed as previewed, or nothing committed or appended: {time, notAdmitted} (the correctness review's A-SA-2 on #353))
     let preview;

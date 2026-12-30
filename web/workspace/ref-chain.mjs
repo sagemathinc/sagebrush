@@ -2,6 +2,7 @@
 // routes: the server's own store (web/sync/e2e-chain.ts) over SQLite in memory, one for each account, answering
 // /api/sync/v1/e2e/{chain,wrapper,keyring,enroll} as web/sync/server.ts does.  Each entry accepted becomes the chain the
 // reference server checks sealed ops against; the first marks what the account synced in the clear (reference-server.ts).
+import { offerSync } from "./offer-sync.mjs";
 import { Database } from "bun:sqlite";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,6 +89,7 @@ export async function turnOn(b, by = null, last = null, ms = 30_000) {
   return how;
 }
 async function turnOnSteps(b, by = null, last = null, ms = 30_000) {
+  await offerSync(b);
   if (!(await openStorage(b))) return null;
   const add = "Set up this browser from another device…";
   if (!(await b.until(`${shown("Turn on sync…")} || ${shown(add)}`, 20_000))) return null;

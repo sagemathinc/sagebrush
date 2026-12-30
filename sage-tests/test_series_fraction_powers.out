@@ -1,0 +1,696 @@
+QQ (1+O(s^3))^(1/2) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+O(s^3))^(-1/2) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+O(s^3))^(1/3) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+O(s^3))^(2/3) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ sqrt(1+O(s^3)) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+O(s^3))^-1 | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+O(s^3))^(1/2) | 1 + 1/2*s - 1/8*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+O(s^3))^(-1/2) | 1 - 1/2*s + 3/8*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+O(s^3))^(1/3) | 1 + 1/3*s - 1/9*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+O(s^3))^(2/3) | 1 + 2/3*s - 1/9*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ sqrt(1+s+O(s^3)) | 1 + 1/2*s - 1/8*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+O(s^3))^-1 | 1 - s + s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y+O(y^2))^(1/2) | 1 + O(s^3) + (1/2 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y+O(y^2))^(-1/2) | 1 + O(s^3) + (-1/2 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y+O(y^2))^(1/3) | 1 + O(s^3) + (1/3 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y+O(y^2))^(2/3) | 1 + O(s^3) + (2/3 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ sqrt(1+y+O(y^2)) | 1 + O(s^3) + (1/2 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y+O(y^2))^-1 | 1 + O(s^3) + (-1 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (4+s)^(1/2) | 2 + 1/4*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (4+s)^(-1/2) | 1/2 - 1/16*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (4+s)^(1/3) | ValueError
+QQ (4+s)^(2/3) | ValueError
+QQ sqrt(4+s) | 2 + 1/4*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (4+s)^-1 | 1/4 - 1/16*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s)^(1/2) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) | Power Series Ring in s over Rational Field
+QQ (1+s)^(-1/2) | 1 - 1/2*s + 3/8*s^2 - 5/16*s^3 + 35/128*s^4 + O(s^5) | Power Series Ring in s over Rational Field
+QQ (1+s)^(1/3) | 1 + 1/3*s - 1/9*s^2 + 5/81*s^3 - 10/243*s^4 + O(s^5) | Power Series Ring in s over Rational Field
+QQ (1+s)^(2/3) | 1 + 2/3*s - 1/9*s^2 + 4/81*s^3 - 7/243*s^4 + O(s^5) | Power Series Ring in s over Rational Field
+QQ sqrt(1+s) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) | Power Series Ring in s over Rational Field
+QQ (1+s)^-1 | 1 - s + s^2 - s^3 + s^4 + O(s^5) | Power Series Ring in s over Rational Field
+QQ (1+y)^(1/2) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y)^(-1/2) | 1 - 1/2*y + 3/8*y^2 - 5/16*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y)^(1/3) | 1 + 1/3*y - 1/9*y^2 + 5/81*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y)^(2/3) | 1 + 2/3*y - 1/9*y^2 + 4/81*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ sqrt(1+y) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+y)^-1 | 1 - y + y^2 - y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (L 1+y)^(1/2) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Rational Field
+QQ (L 1+y)^(-1/2) | 1 - 1/2*y + 3/8*y^2 - 5/16*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Rational Field
+QQ (L 1+y)^(1/3) | 1 + 1/3*y - 1/9*y^2 + 5/81*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Rational Field
+QQ (L 1+y)^(2/3) | 1 + 2/3*y - 1/9*y^2 + 4/81*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Rational Field
+QQ sqrt(L 1+y) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Rational Field
+QQ (L 1+y)^-1 | 1 - y + y^2 - y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+y)^(1/2) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) + (1/2 - 1/4*s + 3/16*s^2 - 5/32*s^3 + 35/256*s^4 + O(s^5))*y + (-1/8 + 3/16*s - 15/64*s^2 + 35/128*s^3 - 315/1024*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+y)^(-1/2) | 1 - 1/2*s + 3/8*s^2 - 5/16*s^3 + 35/128*s^4 + O(s^5) + (-1/2 + 3/4*s - 15/16*s^2 + 35/32*s^3 - 315/256*s^4 + O(s^5))*y + (3/8 - 15/16*s + 105/64*s^2 - 315/128*s^3 + 3465/1024*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+y)^(1/3) | 1 + 1/3*s - 1/9*s^2 + 5/81*s^3 - 10/243*s^4 + O(s^5) + (1/3 - 2/9*s + 5/27*s^2 - 40/243*s^3 + 110/729*s^4 + O(s^5))*y + (-1/9 + 5/27*s - 20/81*s^2 + 220/729*s^3 - 770/2187*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+y)^(2/3) | 1 + 2/3*s - 1/9*s^2 + 4/81*s^3 - 7/243*s^4 + O(s^5) + (2/3 - 2/9*s + 4/27*s^2 - 28/243*s^3 + 70/729*s^4 + O(s^5))*y + (-1/9 + 4/27*s - 14/81*s^2 + 140/729*s^3 - 455/2187*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ sqrt(1+s+y) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) + (1/2 - 1/4*s + 3/16*s^2 - 5/32*s^3 + 35/256*s^4 + O(s^5))*y + (-1/8 + 3/16*s - 15/64*s^2 + 35/128*s^3 - 315/1024*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+QQ (1+s+y)^-1 | 1 - s + s^2 - s^3 + s^4 + O(s^5) + (-1 + 2*s - 3*s^2 + 4*s^3 - 5*s^4 + O(s^5))*y + (1 - 3*s + 6*s^2 - 10*s^3 + 15*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Rational Field
+RR (1+O(s^3))^(1/2) | 1.00000000000000 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+O(s^3))^(-1/2) | 1.00000000000000 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+O(s^3))^(1/3) | 1.00000000000000 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+O(s^3))^(2/3) | 1.00000000000000 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(1+O(s^3)) | 1.00000000000000 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+O(s^3))^-1 | 1.00000000000000 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+O(s^3))^(1/2) | 1.00000000000000 + 0.500000000000000*s - 0.125000000000000*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+O(s^3))^(-1/2) | 1.00000000000000 - 0.500000000000000*s + 0.375000000000000*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+O(s^3))^(1/3) | 1.00000000000000 + 0.333333333333333*s - 0.111111111111111*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+O(s^3))^(2/3) | 1.00000000000000 + 0.666666666666667*s - 0.111111111111111*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(1+s+O(s^3)) | 1.00000000000000 + 0.500000000000000*s - 0.125000000000000*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+O(s^3))^-1 | 1.00000000000000 - 1.00000000000000*s + 1.00000000000000*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y+O(y^2))^(1/2) | 1.00000000000000 + O(s^3) + (0.500000000000000 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y+O(y^2))^(-1/2) | 1.00000000000000 + O(s^3) + (-0.500000000000000 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y+O(y^2))^(1/3) | 1.00000000000000 + O(s^3) + (0.333333333333333 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y+O(y^2))^(2/3) | 1.00000000000000 + O(s^3) + (0.666666666666667 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(1+y+O(y^2)) | 1.00000000000000 + O(s^3) + (0.500000000000000 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y+O(y^2))^-1 | 1.00000000000000 + O(s^3) + (-1.00000000000000 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (4+s)^(1/2) | 2.00000000000000 + 0.250000000000000*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (4+s)^(-1/2) | 0.500000000000000 - 0.0625000000000000*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (4+s)^(1/3) | 1.58740105196820 + 0.132283420997350*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (4+s)^(2/3) | 2.51984209978975 + 0.419973683298291*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(4+s) | 2.00000000000000 + 0.250000000000000*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (4+s)^-1 | 0.250000000000000 - 0.0625000000000000*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s)^(1/2) | 1.00000000000000 + 0.500000000000000*s - 0.125000000000000*s^2 + 0.0625000000000000*s^3 - 0.0390625000000000*s^4 + O(s^5) | Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s)^(-1/2) | 1.00000000000000 - 0.500000000000000*s + 0.375000000000000*s^2 - 0.312500000000000*s^3 + 0.273437500000000*s^4 + O(s^5) | Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s)^(1/3) | 1.00000000000000 + 0.333333333333333*s - 0.111111111111111*s^2 + 0.0617283950617284*s^3 - 0.0411522633744856*s^4 + O(s^5) | Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s)^(2/3) | 1.00000000000000 + 0.666666666666667*s - 0.111111111111111*s^2 + 0.0493827160493827*s^3 - 0.0288065843621399*s^4 + O(s^5) | Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(1+s) | 1.00000000000000 + 0.500000000000000*s - 0.125000000000000*s^2 + 0.0625000000000000*s^3 - 0.0390625000000000*s^4 + O(s^5) | Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s)^-1 | 1.00000000000000 - 1.00000000000000*s + 1.00000000000000*s^2 - 1.00000000000000*s^3 + 1.00000000000000*s^4 + O(s^5) | Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y)^(1/2) | 1.00000000000000 + 0.500000000000000*y - 0.125000000000000*y^2 + 0.0625000000000000*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y)^(-1/2) | 1.00000000000000 - 0.500000000000000*y + 0.375000000000000*y^2 - 0.312500000000000*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y)^(1/3) | 1.00000000000000 + 0.333333333333333*y - 0.111111111111111*y^2 + 0.0617283950617284*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y)^(2/3) | 1.00000000000000 + 0.666666666666667*y - 0.111111111111111*y^2 + 0.0493827160493827*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(1+y) | 1.00000000000000 + 0.500000000000000*y - 0.125000000000000*y^2 + 0.0625000000000000*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+y)^-1 | 1.00000000000000 - 1.00000000000000*y + 1.00000000000000*y^2 - 1.00000000000000*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (L 1+y)^(1/2) | 1.00000000000000 + 0.500000000000000*y - 0.125000000000000*y^2 + 0.0625000000000000*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (L 1+y)^(-1/2) | 1.00000000000000 - 0.500000000000000*y + 0.375000000000000*y^2 - 0.312500000000000*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (L 1+y)^(1/3) | 1.00000000000000 + 0.333333333333333*y - 0.111111111111111*y^2 + 0.0617283950617284*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (L 1+y)^(2/3) | 1.00000000000000 + 0.666666666666667*y - 0.111111111111111*y^2 + 0.0493827160493827*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(L 1+y) | 1.00000000000000 + 0.500000000000000*y - 0.125000000000000*y^2 + 0.0625000000000000*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (L 1+y)^-1 | 1.00000000000000 - 1.00000000000000*y + 1.00000000000000*y^2 - 1.00000000000000*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+y)^(1/2) | 1.00000000000000 + 0.500000000000000*s - 0.125000000000000*s^2 + 0.0625000000000000*s^3 - 0.0390625000000000*s^4 + O(s^5) + (0.500000000000000 - 0.250000000000000*s + 0.187500000000000*s^2 - 0.156250000000000*s^3 + 0.136718750000000*s^4 + O(s^5))*y + (-0.125000000000000 + 0.187500000000000*s - 0.234375000000000*s^2 + 0.273437500000000*s^3 - 0.307617187500000*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+y)^(-1/2) | 1.00000000000000 - 0.500000000000000*s + 0.375000000000000*s^2 - 0.312500000000000*s^3 + 0.273437500000000*s^4 + O(s^5) + (-0.500000000000000 + 0.750000000000000*s - 0.937500000000000*s^2 + 1.09375000000000*s^3 - 1.23046875000000*s^4 + O(s^5))*y + (0.375000000000000 - 0.937500000000000*s + 1.64062500000000*s^2 - 2.46093750000000*s^3 + 3.38378906250000*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+y)^(1/3) | 1.00000000000000 + 0.333333333333333*s - 0.111111111111111*s^2 + 0.0617283950617284*s^3 - 0.0411522633744856*s^4 + O(s^5) + (0.333333333333333 - 0.222222222222222*s + 0.185185185185185*s^2 - 0.164609053497942*s^3 + 0.150891632373114*s^4 + O(s^5))*y + (-0.111111111111111 + 0.185185185185185*s - 0.246913580246914*s^2 + 0.301783264746228*s^3 - 0.352080475537266*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+y)^(2/3) | 1.00000000000000 + 0.666666666666667*s - 0.111111111111111*s^2 + 0.0493827160493827*s^3 - 0.0288065843621399*s^4 + O(s^5) + (0.666666666666667 - 0.222222222222222*s + 0.148148148148148*s^2 - 0.115226337448560*s^3 + 0.0960219478737997*s^4 + O(s^5))*y + (-0.111111111111111 + 0.148148148148148*s - 0.172839506172840*s^2 + 0.192043895747599*s^3 - 0.208047553726566*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR sqrt(1+s+y) | 1.00000000000000 + 0.500000000000000*s - 0.125000000000000*s^2 + 0.0625000000000000*s^3 - 0.0390625000000000*s^4 + O(s^5) + (0.500000000000000 - 0.250000000000000*s + 0.187500000000000*s^2 - 0.156250000000000*s^3 + 0.136718750000000*s^4 + O(s^5))*y + (-0.125000000000000 + 0.187500000000000*s - 0.234375000000000*s^2 + 0.273437500000000*s^3 - 0.307617187500000*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+RR (1+s+y)^-1 | 1.00000000000000 - 1.00000000000000*s + 1.00000000000000*s^2 - 1.00000000000000*s^3 + 1.00000000000000*s^4 + O(s^5) + (-1.00000000000000 + 2.00000000000000*s - 3.00000000000000*s^2 + 4.00000000000000*s^3 - 5.00000000000000*s^4 + O(s^5))*y + (1.00000000000000 - 3.00000000000000*s + 6.00000000000000*s^2 - 10.0000000000000*s^3 + 15.0000000000000*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Real Field with 53 bits of precision
+GF7 (1+O(s^3))^(1/2) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+O(s^3))^(-1/2) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+O(s^3))^(1/3) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+O(s^3))^(2/3) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(1+O(s^3)) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+O(s^3))^-1 | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+O(s^3))^(1/2) | 1 + 4*s + 6*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+O(s^3))^(-1/2) | 1 + 3*s + 3*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+O(s^3))^(1/3) | 1 + 5*s + 3*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+O(s^3))^(2/3) | 1 + 3*s + 3*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(1+s+O(s^3)) | 1 + 4*s + 6*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+O(s^3))^-1 | 1 + 6*s + s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y+O(y^2))^(1/2) | 1 + O(s^3) + (4 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y+O(y^2))^(-1/2) | 1 + O(s^3) + (3 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y+O(y^2))^(1/3) | 1 + O(s^3) + (5 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y+O(y^2))^(2/3) | 1 + O(s^3) + (3 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(1+y+O(y^2)) | 1 + O(s^3) + (4 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y+O(y^2))^-1 | 1 + O(s^3) + (6 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (4+s)^(1/2) | 2 + 2*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (4+s)^(-1/2) | 4 + 3*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (4+s)^(1/3) | ValueError
+GF7 (4+s)^(2/3) | ValueError
+GF7 sqrt(4+s) | 2 + 2*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (4+s)^-1 | 2 + 3*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s)^(1/2) | 1 + 4*s + 6*s^2 + 4*s^3 + s^4 + O(s^5) | Power Series Ring in s over Finite Field of size 7
+GF7 (1+s)^(-1/2) | 1 + 3*s + 3*s^2 + s^3 + O(s^5) | Power Series Ring in s over Finite Field of size 7
+GF7 (1+s)^(1/3) | 1 + 5*s + 3*s^2 + 3*s^3 + 5*s^4 + O(s^5) | Power Series Ring in s over Finite Field of size 7
+GF7 (1+s)^(2/3) | 1 + 3*s + 3*s^2 + s^3 + O(s^5) | Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(1+s) | 1 + 4*s + 6*s^2 + 4*s^3 + s^4 + O(s^5) | Power Series Ring in s over Finite Field of size 7
+GF7 (1+s)^-1 | 1 + 6*s + s^2 + 6*s^3 + s^4 + O(s^5) | Power Series Ring in s over Finite Field of size 7
+GF7 (1+y)^(1/2) | 1 + 4*y + 6*y^2 + 4*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y)^(-1/2) | 1 + 3*y + 3*y^2 + y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y)^(1/3) | 1 + 5*y + 3*y^2 + 3*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y)^(2/3) | 1 + 3*y + 3*y^2 + y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(1+y) | 1 + 4*y + 6*y^2 + 4*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+y)^-1 | 1 + 6*y + y^2 + 6*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (L 1+y)^(1/2) | 1 + 4*y + 6*y^2 + 4*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (L 1+y)^(-1/2) | 1 + 3*y + 3*y^2 + y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (L 1+y)^(1/3) | 1 + 5*y + 3*y^2 + 3*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (L 1+y)^(2/3) | 1 + 3*y + 3*y^2 + y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(L 1+y) | 1 + 4*y + 6*y^2 + 4*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (L 1+y)^-1 | 1 + 6*y + y^2 + 6*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+y)^(1/2) | 1 + 4*s + 6*s^2 + 4*s^3 + s^4 + O(s^5) + (4 + 5*s + 5*s^2 + 4*s^3 + O(s^5))*y + (6 + 5*s + 6*s^2 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+y)^(-1/2) | 1 + 3*s + 3*s^2 + s^3 + O(s^5) + (3 + 6*s + 3*s^2 + O(s^5))*y + (3 + 3*s + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+y)^(1/3) | 1 + 5*s + 3*s^2 + 3*s^3 + 5*s^4 + O(s^5) + (5 + 6*s + 2*s^2 + 6*s^3 + 5*s^4 + O(s^5))*y + (3 + 2*s + 2*s^2 + 3*s^3 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+y)^(2/3) | 1 + 3*s + 3*s^2 + s^3 + O(s^5) + (3 + 6*s + 3*s^2 + O(s^5))*y + (3 + 3*s + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 sqrt(1+s+y) | 1 + 4*s + 6*s^2 + 4*s^3 + s^4 + O(s^5) + (4 + 5*s + 5*s^2 + 4*s^3 + O(s^5))*y + (6 + 5*s + 6*s^2 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+GF7 (1+s+y)^-1 | 1 + 6*s + s^2 + 6*s^3 + s^4 + O(s^5) + (6 + 2*s + 4*s^2 + 4*s^3 + 2*s^4 + O(s^5))*y + (1 + 4*s + 6*s^2 + 4*s^3 + s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Finite Field of size 7
+Qi (1+O(s^3))^(1/2) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+O(s^3))^(-1/2) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+O(s^3))^(1/3) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+O(s^3))^(2/3) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(1+O(s^3)) | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+O(s^3))^-1 | 1 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+O(s^3))^(1/2) | 1 + 1/2*s - 1/8*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+O(s^3))^(-1/2) | 1 - 1/2*s + 3/8*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+O(s^3))^(1/3) | 1 + 1/3*s - 1/9*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+O(s^3))^(2/3) | 1 + 2/3*s - 1/9*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(1+s+O(s^3)) | 1 + 1/2*s - 1/8*s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+O(s^3))^-1 | 1 - s + s^2 + O(s^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y+O(y^2))^(1/2) | 1 + O(s^3) + (1/2 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y+O(y^2))^(-1/2) | 1 + O(s^3) + (-1/2 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y+O(y^2))^(1/3) | 1 + O(s^3) + (1/3 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y+O(y^2))^(2/3) | 1 + O(s^3) + (2/3 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(1+y+O(y^2)) | 1 + O(s^3) + (1/2 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y+O(y^2))^-1 | 1 + O(s^3) + (-1 + O(s^3))*y + O(y^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (4+s)^(1/2) | ValueError
+Qi (4+s)^(-1/2) | ValueError
+Qi (4+s)^(1/3) | ValueError
+Qi (4+s)^(2/3) | ValueError
+Qi sqrt(4+s) | 2 + 1/4*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (4+s)^-1 | 1/4 - 1/16*s + O(s^2) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s)^(1/2) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) | Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s)^(-1/2) | 1 - 1/2*s + 3/8*s^2 - 5/16*s^3 + 35/128*s^4 + O(s^5) | Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s)^(1/3) | 1 + 1/3*s - 1/9*s^2 + 5/81*s^3 - 10/243*s^4 + O(s^5) | Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s)^(2/3) | 1 + 2/3*s - 1/9*s^2 + 4/81*s^3 - 7/243*s^4 + O(s^5) | Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(1+s) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) | Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s)^-1 | 1 - s + s^2 - s^3 + s^4 + O(s^5) | Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y)^(1/2) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y)^(-1/2) | 1 - 1/2*y + 3/8*y^2 - 5/16*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y)^(1/3) | 1 + 1/3*y - 1/9*y^2 + 5/81*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y)^(2/3) | 1 + 2/3*y - 1/9*y^2 + 4/81*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(1+y) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+y)^-1 | 1 - y + y^2 - y^3 + O(y^4) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (L 1+y)^(1/2) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (L 1+y)^(-1/2) | 1 - 1/2*y + 3/8*y^2 - 5/16*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (L 1+y)^(1/3) | 1 + 1/3*y - 1/9*y^2 + 5/81*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (L 1+y)^(2/3) | 1 + 2/3*y - 1/9*y^2 + 4/81*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(L 1+y) | 1 + 1/2*y - 1/8*y^2 + 1/16*y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (L 1+y)^-1 | 1 - y + y^2 - y^3 + O(y^4) | Laurent Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+y)^(1/2) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) + (1/2 - 1/4*s + 3/16*s^2 - 5/32*s^3 + 35/256*s^4 + O(s^5))*y + (-1/8 + 3/16*s - 15/64*s^2 + 35/128*s^3 - 315/1024*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+y)^(-1/2) | 1 - 1/2*s + 3/8*s^2 - 5/16*s^3 + 35/128*s^4 + O(s^5) + (-1/2 + 3/4*s - 15/16*s^2 + 35/32*s^3 - 315/256*s^4 + O(s^5))*y + (3/8 - 15/16*s + 105/64*s^2 - 315/128*s^3 + 3465/1024*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+y)^(1/3) | 1 + 1/3*s - 1/9*s^2 + 5/81*s^3 - 10/243*s^4 + O(s^5) + (1/3 - 2/9*s + 5/27*s^2 - 40/243*s^3 + 110/729*s^4 + O(s^5))*y + (-1/9 + 5/27*s - 20/81*s^2 + 220/729*s^3 - 770/2187*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+y)^(2/3) | 1 + 2/3*s - 1/9*s^2 + 4/81*s^3 - 7/243*s^4 + O(s^5) + (2/3 - 2/9*s + 4/27*s^2 - 28/243*s^3 + 70/729*s^4 + O(s^5))*y + (-1/9 + 4/27*s - 14/81*s^2 + 140/729*s^3 - 455/2187*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi sqrt(1+s+y) | 1 + 1/2*s - 1/8*s^2 + 1/16*s^3 - 5/128*s^4 + O(s^5) + (1/2 - 1/4*s + 3/16*s^2 - 5/32*s^3 + 35/256*s^4 + O(s^5))*y + (-1/8 + 3/16*s - 15/64*s^2 + 35/128*s^3 - 315/1024*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Qi (1+s+y)^-1 | 1 - s + s^2 - s^3 + s^4 + O(s^5) + (-1 + 2*s - 3*s^2 + 4*s^3 - 5*s^4 + O(s^5))*y + (1 - 3*s + 6*s^2 - 10*s^3 + 15*s^4 + O(s^5))*y^2 + O(y^3) | Power Series Ring in y over Power Series Ring in s over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+Power Series Ring in t over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 53 bits of precision ; 1.00000000000000 + 1.00000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1.0 + 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0 + 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0 + 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1.0 + 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0 + 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0 + 1.0*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Double Field ; 1.0 + 1.0*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Real Field with 100 bits of precision ; 1.0000000000000000000000000000 + 1.0000000000000000000000000000*t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Univariate Polynomial Ring in x over Rational Field ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Power Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Power Series Ring in s over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 1.00000000000000 | (True, True, False) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1/2 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 0.000000000000000 | (False, False, True) | <class 'tuple'>
+Laurent Series Ring in t over Real Interval Field with 53 bits of precision ; 1 + t 1.00000000000000 | (False, False, True) | <class 'tuple'>
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of RR 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of RR 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of RR 1/2 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of RR 1/2 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of RDF 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of RDF 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of CC 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of CC 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of R100 1 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == rev | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 != | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == | False | <class 'bool'>
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == rev | False | <class 'bool'>
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 != | True | <class 'bool'>
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == rev | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 != | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == rev | TypeError
+SR of R100 1 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 != | TypeError
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 == rev | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 1.00000000000000 != | True | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == | True | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 == rev | True | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 0.000000000000000 != | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 == rev | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 2.00000000000000 != | True | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 == rev | False | <class 'bool'>
+SR of RR 0 ; Power Series Ring in t over Symbolic Ring 3.00000000000000 != | True | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 == rev | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 1.00000000000000 != | True | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == | True | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 == rev | True | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 0.000000000000000 != | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 == rev | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 2.00000000000000 != | True | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 == rev | False | <class 'bool'>
+SR of RR 0 ; Laurent Series Ring in t over Symbolic Ring 3.00000000000000 != | True | <class 'bool'>
