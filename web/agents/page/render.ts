@@ -86,13 +86,13 @@ export function typesetBox(box: () => Element | null, el: Element | null, draft:
 // (a message's code blocks in colour, up to CODE_COLOR_MAX characters each: a longer one, re-rendered as it streams,
 //  stays plain)
 const CODE_COLOR_MAX = 64 * 1024;
-export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message: one the page goes to */ links?: boolean; picture?: (src: string) => Shown | null } = {}): string {
-  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
+export function md(src: string, o: { /** line breaks kept as written */ lines?: boolean; /** a link to a message: one the page goes to */ links?: boolean; /** who says it: a person's tags are shown as they typed them, an agent's if they aren't HTML's */ by?: "person" | "agent"; picture?: (src: string) => Shown | null } = {}): string {
+  return markdown(src, { texParens: true, lines: !!o.lines, remote: "click", ...(o.by === "person" ? { html: "typed" as const } : o.by ? { unknown: true } : {}), ...(uiNext() ? { verbatim: addressEnd } : {}), ...(o.links ? { link: (href: string, text: string) => messageLinkHtml(href, text, location.origin + location.pathname) } : {}), ...(o.picture ? { picture: o.picture } : {}), highlight: (code, lang) => (code.length <= CODE_COLOR_MAX ? colorBlock(code, lang) : null) });
 }
 /** …and a person's message, its lines as they wrote them. */
-export const mdMine = (src: string) => md(src, { lines: true });
+export const mdMine = (src: string) => md(src, { lines: true, by: "person" });
 /** …one that's sent: with the pictures they attached, too, and links to messages. */
-const said = (src: string) => md(src, { lines: true, links: uiNext(), ...(mdWanted() ? { picture: pictures.shown } : {}) });
+const said = (src: string) => md(src, { lines: true, by: "person", links: uiNext(), ...(mdWanted() ? { picture: pictures.shown } : {}) });
 
 /** A turn asks something still: whether it can be answered in this tab may change as another tab opens or goes. */
 const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).some((a) => a.state === "open");
@@ -101,7 +101,7 @@ const asks = (t: Turn) => !t.outcome && !t.away && Object.values(t.attention).so
 if (typeof document !== "undefined") document.addEventListener("click", loadRemotePicture, true);
 
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
-export const chatMd = (src: string): string => md(src, { links: uiNext() });
+export const chatMd = (src: string): string => md(src, { by: "agent", links: uiNext() });
 
 // (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
 //  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
@@ -513,7 +513,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     // An imported answer can show only its own attachments, never other paths the agent wrote.
     md: chatMd, said,
     mdWithFiles: (src, attached) => hostAgents?.has(thread.id)
-      ? md(src, { links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
+      ? md(src, { by: "agent", links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
       : chatMd(src),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),

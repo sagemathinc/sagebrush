@@ -13,7 +13,7 @@ const read = (): Kept => { try { const v = JSON.parse(localStorage.getItem(HOST_
  *  after the other don't answer each other.) */
 const worked = new Map<string, boolean>();
 /** The chats that have an answer the person hasn't seen. `told`: the hosts that have said which chats they have; `current`: the
- *  chat that's chosen, and `seen`, whether it's in sight. */
+ *  chat that's chosen, and `seen`, whether its last answer is here and in sight. */
 export function answered(chats: readonly Told[], told: ReadonlySet<string>, current: string, seen: () => boolean): Set<string> {
   const was = JSON.stringify(read()), now = JSON.parse(was) as Kept, shown = (id: string) => id === current && seen();
   for (const { id, host, said, running, noAnswer } of chats) {

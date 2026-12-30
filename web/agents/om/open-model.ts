@@ -927,7 +927,7 @@ export function openModels(d: OMDeps) {
             return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
           }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
+          return finish("error", credit ?? (m0.startsWith(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
@@ -962,8 +962,9 @@ export function openModels(d: OMDeps) {
     if (m.caps?.guess) void factsOf(m).then((got) => { if (got && lineOf(box, chat) && of(chat) === m) drawOptions(box, chat, change); });
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
-    const again = () => { if (key) askCredit(key, (i) => { if (lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); }); };
-    again(); creditLine = again;
+    // (and only by the last drawing of it: one before had the settings of then)
+    const again = () => { if (key) askCredit(key, (i) => { if (creditLine === again && lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); }); };
+    creditLine = again; again();
   }
   /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
    *  privacy routing (per chat's model, off by default each); every change kept at once and the line redrawn. */
@@ -1019,6 +1020,9 @@ export function openModels(d: OMDeps) {
       ] });
     }
     const dlg = settingsDialog(sections, () => lineOf(box, chat));
+    if (d.thread(chat)?.entries.some((e) => e.kind === "turn" && !e.outcome)) dlg.querySelector(".om-set-head")!.after(Object.assign(note(or
+      ? "An answer is being written. Web search and privacy count from its next step, the rest from your next message."
+      : "An answer is being written. A change counts from your next message."), { className: "om-set-note om-set-now" }));
     chg.onclick = () => { dlg.close(); change(); };
     // (what it says of a key is of whoever was here: closed, and drawn anew for the same one)
     const whose = whoseNow(), off = onKept(() => { off(); if (!dlg.isConnected) return; dlg.close(); if (whose === null || whoseNow() === whose) openSettings(box, chat, change); });
@@ -1040,13 +1044,16 @@ export function openModels(d: OMDeps) {
      *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change) */
     set(t: OMThread, m: OpenModel) {
       const was = t.openModel;
-      t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}), ...(was?.think ? { think: was.think } : {}),
+      const next: OpenModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}), ...(was?.think ? { think: was.think } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         // (the same one chosen again: OpenRouter knows it as the same chat still)
         ...(was?.chatName && modelKey(was) === modelKey(m) ? { chatName: was.chatName } : {}),
         ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),
         // (a clone's summary: the chat's, whichever its model)
         ...(summaryOf(t) ? { preamble: summaryOf(t) } : {}) };
+      // (the same one again: an answer it's writing reads its settings here at each step, so they stay in their place)
+      if (was && modelKey(was) === modelKey(m)) { for (const k of Object.keys(was)) delete (was as Record<string, unknown>)[k]; Object.assign(was, next); }
+      else t.openModel = next;
       d.save();
     },
   };
@@ -1072,9 +1079,10 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
     const asked = (q = keyInfoOf(openRouterBase(), key).catch(() => null));
     void asked.then((i) => { if (keyInfos.get(key) === asked) keyInfosGot.set(key, i); });
     queueMicrotask(creditAgain);
-    keyInfos.set(key, asked); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
+    keyInfos.set(key, asked); setTimeout(() => { if (keyInfos.get(key) === asked) { keyInfos.delete(key); keyInfosGot.delete(key); } }, 600_000);
   }
-  void q.then((i) => { if (whoseNow() === now) show(i); });
+  // (asked again meanwhile: the later answer is the one that counts, whichever comes first)
+  void q.then((i) => { if (whoseNow() !== now) return; if (key && keyInfos.get(key) !== q) askCredit(key, show); else show(i); });
 }
 /** The line under the composer, which says what's left too: whenever that is asked again, wherever, it says the same. */
 let creditLine: (() => void) | null = null, /** …and the settings, while they're open */ creditOpen: (() => void) | null = null;

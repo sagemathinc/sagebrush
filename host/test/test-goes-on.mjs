@@ -490,7 +490,7 @@ await part("limits on provider waits", async () => {
   ok(["overloaded", "network"].every((k) => !planOf(k, 1, Date.now() + 8 * 86_400_000)), "an excessive provider wait leaves the decision to the person");
 });
 await part("the credit codes", async () => {
-  for (const code of ["credit", "credit_busy"]) {
+  for (const code of ["credit", "credit_busy", "credit_limit", "no_credits"]) {
     const words = "OpenRouter says: This request requires more credits, or fewer max_tokens.";
     ok(openEnd(code, words) === "credit" && hereEnd(code, words) === "credit", "credit reason kept for " + code);
   }

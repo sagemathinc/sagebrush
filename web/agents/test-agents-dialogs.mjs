@@ -82,7 +82,7 @@ try {
   // (22 before; and the label "Name for messages" and "New project…", which are new things to choose there)
   await check("DG-new", "＋ New chat", [[$("#new")]], "#new", { words: 30 });
   await check("DG-hosts", "Your hosts", [[$("#sb-hosts-btn")]], "#sb-hosts-btn");
-  await check("DG-hosts-new", "Add a host…, from ＋ New chat", [[$("#new")], [item(".new-menu", "/Add a host/")]], "#new");
+  await check("DG-hosts-new", "Connect a computer…, from ＋ New chat", [[$("#new")], [item(".new-menu", "/Connect a computer/")]], "#new");
   await check("DG-chat-menu", "a chat's menu", [[row, "right"]], ".thread");
   await check("DG-agent-menu", "Agent and model…, from it", [[row, "right"], [item(".tmenu", "/Agent and model/")]], ".thread", { main: 1 });
   await check("DG-agent", "the header's agent", [[$(WHO)]], WHO, { main: 1 });

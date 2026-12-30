@@ -8,6 +8,7 @@ import { type Approval, type HostChats, type Modes, type ShortApproval } from ".
 import { HIDDEN } from "../../workspace/hostlink/hidden";
 import { focusBack } from "../../workspace/focus-back";
 import { choiceList, type HostUse, hostSheet } from "./plus-menu";
+import { toast } from "./dom";
 import { fitLog } from "./render";
 import { state } from "./session";
 import { editor } from "./state";
@@ -33,7 +34,8 @@ export function showNoAsk(line: HTMLElement, chat: string, never: boolean, use: 
   b.setAttribute("aria-haspopup", "dialog");
   b.onclick = () => {
     const choices = use();
-    if (choices) hostSheet(chat, choices, () => focusBack(() => (b.isConnected ? b : line), { preventScroll: true }));
+    if (!choices) toast("Its host isn't connected: what it may do can be seen and changed once it is.", 5000);
+    else hostSheet(chat, choices, () => focusBack(() => (b.isConnected ? b : line), { preventScroll: true }));
   };
   if (!was) line.after(b);
 }
