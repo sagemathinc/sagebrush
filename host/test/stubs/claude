@@ -94,6 +94,8 @@ const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringif
 
 // (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
 //  turn running for ever, with no result and no exit)
+/** "slow …" and "hold …" that end with "till F" wait, for as long as it takes, until the file F is beside $STUB_LOG, in place of their time. */
+const till = async (text, ms, over = () => false) => { const f = /^(?:slow|hold).* till (\S+)$/.exec(text)?.[1]; if (!f) return sleep(ms); while (!over() && !existsSync(join(dirname(process.env.STUB_LOG), f))) await sleep(25); };
 const held = (text) => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch (e) { if (e.code === "ENOENT") return false; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
 const more = () => { try { return readFileSync(`${process.env.STUB_HOLD}.more`, "utf8"); } catch (e) { if (e.code === "ENOENT") return ""; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
 
@@ -146,7 +148,7 @@ async function handle(x) {
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
     if (text.startsWith("hold until interrupted")) return;
-    await sleep(text.startsWith("hold for long") ? 5000 : 1500);
+    await till(text, text.startsWith("hold for long") ? 5000 : 1500);
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
     await sleep(300);
     // (what came meanwhile goes to the model with its next request)
@@ -189,7 +191,7 @@ async function handle(x) {
   }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
-  if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
+  if (text.startsWith("slow")) await till(text, text.startsWith("slower") ? 5000 : 1500);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
