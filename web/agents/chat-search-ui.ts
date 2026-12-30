@@ -46,10 +46,11 @@ function style() {
   .top button.sb-find-btn:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
   .sb-cs-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; }
   .sb-cs-btn:hover, .sb-cs-btn[aria-expanded="true"] { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
-  .sb-cs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; min-height: 0; flex: 1 1 auto; }
+  .sb-cs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; flex: none; } .sb-cs-whole { min-height: 0; flex: 1 1 auto; }
+  .sb-cs:not(.sb-cs-whole) > :is(.sb-cs-status, .sb-cs-results):empty { margin-top: -6px; }
   #threads[hidden] { display: none !important; }
   .sb-cs[hidden] { display: none; }
-  .sb-cs-row { display: flex; gap: 4px; align-items: center; }
+  .sb-cs-row { display: flex; flex: none; gap: 4px; align-items: center; }
   .sb-cs-row input[type=search] { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   .sb-cs-row select { font: inherit; font-size: 12.5px; max-width: 100%; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 4px; }
   .sb-cs-row button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 7px; cursor: pointer; }
@@ -729,6 +730,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   agents.setAttribute("aria-label", "Agents"); agents.setAttribute("role", "group");
   const box = el("div", { cls: "sb-cs", hidden: true }, el("div", { cls: "sb-cs-row" }, input, closeB), agents, el("div", { cls: "sb-cs-row" }, scope, caseB, wordB), status, results);
   box.setAttribute("role", "search");
+  /** The list below, or what was found in its place: the box has the whole room only then, else just its own height. */
+  const listed = (yes: boolean) => { o.list.hidden = !yes; box.classList.toggle("sb-cs-whole", !yes); };
   o.body.prepend(box);
 
   const opts = { matchCase: false, wholeWord: false };
@@ -887,8 +890,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     asked++;
     sources = []; groups = new Map();
     results.replaceChildren(); status.replaceChildren();
-    if (!query.trim()) { o.list.hidden = false; return; }
-    o.list.hidden = true;
+    if (!query.trim()) { listed(true); return; }
+    listed(false);
     scopes();
     // (every place at once: this browser's chats, and what it keeps of each host's; the first drawing is all of them, the
     //  chat with the newest result first)
@@ -905,7 +908,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
 
   let typing: ReturnType<typeof setTimeout> | undefined;
   // (the words as they were, changed and back: what was found stays, a result being pressed too)
-  input.oninput = () => { drawAgents(); o.list.hidden = !!input.value.trim(); clearTimeout(typing); typing = setTimeout(now, 150); };
+  input.oninput = () => { drawAgents(); listed(!input.value.trim()); clearTimeout(typing); typing = setTimeout(now, 150); };
   input.onkeydown = (e) => {
     // (never the Enter or the arrows of an input method choosing a word)
     if (e.isComposing) return;
@@ -971,7 +974,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       btn.setAttribute("aria-expanded", "false");
       clearTimeout(typing);
       asked++;
-      o.list.hidden = false;
+      listed(true);
       if (had) { btn.focus(); untilLetGo(); }
       o.closed?.();
     },

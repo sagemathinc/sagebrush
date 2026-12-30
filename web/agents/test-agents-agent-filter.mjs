@@ -43,6 +43,22 @@ await rig("agents-agent-filter", async (K) => {
   const stays = await P.ev(`window.__nine === document.querySelector(".sb-cs-agents [data-agent]") && document.activeElement === window.__nine`); await K.mouse("mouseReleased", at9);
   ok(stays && await shown(ids[9]) && await P.ev(`${listed} && !(${open})`), "AF-press: pressed right after typing and let go after the search was drawn again: it opens", { stays, on: await P.ev(`document.querySelector("#threads .thread.on")?.textContent`) });
   for (const typed of ["tables", "big-server"]) { await blur(); await key("/", "Slash", "/"); await P.ev(`(document.activeElement.select(), true)`); await type(typed); const l = await found(); ok(typed === "tables" ? l.split(",").length === 7 : l === "Fleet 26 plans", `AF-${typed}: by a tag, or a computer`, l); await key("Escape"); }
+  // (more agents than fit: the list begins below the whole box, also scrolled, with nothing typed and with something found)
+  for (let i = 0; i < 40; i++) K.chat(H1, `Filler ${String.fromCharCode(97 + i % 26)}${i > 25 ? "b" : ""}`);
+  await seen(`document.querySelectorAll("#threads .thread").length > 40`, 15000);
+  const over = () => P.ev(`(() => { const q = (s) => document.querySelector(s), r = (e) => e.getBoundingClientRect(), box = q(".sb-cs"), l = q("#threads"), rows = [...box.querySelectorAll(".sb-cs-row")].map((e) => r(e)), low = Math.max(...rows.map((x) => x.bottom));
+    const at = [...box.querySelectorAll(".sb-cs-row > *")].map((e) => { const x = r(e), on = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2); return !!on && e.contains(on); });
+    return { all: at.every(Boolean), apart: rows[1].top >= rows[0].bottom, below: l.hidden || r(l).top >= low, inside: r(box).bottom >= low - .5, list: l.hidden ? 0 : Math.round(r(l).height), tall: l.scrollHeight > l.clientHeight }; })()`);
+  for (const [w, h, dark] of [[1280, 900], [1280, 500, true], [390, 780], [320, 568, true], [223, 446]]) {
+    await K.size(w, h); await P.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] }); await sleep(200);
+    if (await P.ev(`!document.querySelector("#side-agents").checkVisibility()`)) { await P.ev(`(document.querySelector("#menu").click(), true)`); await sleep(400); }
+    await P.ev(`(document.querySelector(".sb-cs").hidden && document.querySelector(".sb-cs-btn").click(), true)`); await P.ev(`(() => { const i = document.querySelector(".sb-cs input"); i.focus(); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); await sleep(250);
+    const top = await over(); await P.ev(`(document.querySelector("#threads").scrollTop = 300, true)`); await sleep(100); const down = await over();
+    await K.shot(`filter-box-${w}x${h}`); await type("26"); await sleep(600); const found = await over(); await K.shot(`filter-box-${w}x${h}-26`);
+    ok([top, down].every((x) => x.all && x.apart && x.below && x.inside && x.tall && x.list > 60) && found.all && found.apart && found.inside, `AF-box-${w}x${h}: the list begins below the whole search box, at its top and scrolled, and what's found too`, { top, down, found });
+    await key("Escape");
+  }
+  await K.size(1280, 900);
   // (nor behind a window over the page, whatever it's made of)
   await P.ev(`(document.body.append(Object.assign(document.createElement("div"), { id: "over", role: "dialog", textContent: "over the page" })), document.querySelector("#over").setAttribute("role", "dialog"), true)`); await blur(); await key("/", "Slash", "/");
   const behind = await P.ev(open); await P.ev(`(document.querySelector("#over").remove(), true)`); ok(!behind, "AF-over: with a window over the page / opens nothing behind it");
