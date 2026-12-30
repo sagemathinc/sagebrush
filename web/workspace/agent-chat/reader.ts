@@ -88,7 +88,9 @@ const CSS = `
   .top .rd-toggle button { border: 0; border-radius: 0; background: var(--card); font: inherit; font-size: 12.5px; padding: 3px 10px; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
   .top .rd-toggle button + button { border-left: 1px solid var(--line); }
   .top .rd-toggle button[aria-pressed="true"] { background: var(--side); color: var(--ink); font-weight: 600; }
-  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: light-dark(#fff, #10140f); border-radius: 8px; padding: 0 5px; font-weight: 600; }
+  .rd-toggle .rd-n { font-size: 11px; background: var(--accent); color: light-dark(#fff, #10140f); border-radius: 8px; padding: 0 3px; box-sizing: border-box; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  /* (as wide as the most it says, in whatever font: its room is there from the first) */
+  .rd-toggle .rd-n:not([hidden]) { display: inline-block; } .rd-toggle .rd-n::before { content: "99+"; display: block; height: 0; overflow: hidden; visibility: hidden; }
   .rd-toggle .rd-n[hidden] { display: none; }
   body.reader-list #log { display: none !important; }
   #reader-list[hidden], #reader-bar[hidden] { display: none !important; }
@@ -139,13 +141,23 @@ const CSS = `
   #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-list .rl-star:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); }
   #reader-list .rl-none { max-width: 860px; margin: 40px auto; text-align: center; color: var(--muted); font-size: 14px; }
-  #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  #reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px max(16px, calc((100% - 860px) / 2)); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; container: sb-rbar / inline-size; font-variant-numeric: tabular-nums; }
+  /* (one line, whatever is in it: the words of its buttons go first, then "low", then the buttons the list has too) */
+  #reader-bar > * { flex: none; } #reader-bar .rb-pos { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } #reader-bar .rb-state { flex: 0 1000 auto; min-width: 0; overflow: hidden; }
+  #reader-bar .rb-i { display: none; }
+  @container sb-rbar (max-width: 560px) {
+    #reader-bar .rb-i { display: inline; } #reader-bar .rb-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #reader-bar .rl-chip.low { display: none; }
+  }
+  @container sb-rbar (max-width: 330px) { #reader-bar .rb-star, #reader-bar .rb-t { display: none; } }
+  /* (the narrowest: less room between them and in them; Mark unread stays, a finger has no other way to it) */
+  @container sb-rbar (max-width: 230px) { #reader-bar .rb-state { display: none; } #reader-bar > * { margin-right: -3px; } #reader-bar > button { padding-inline: 5px; } }
   body.reader-item #log:focus { outline: none; }
   body.reader-item #log-tools { display: none !important; }
   #reader-bar button { font: inherit; font-size: 12.5px; padding: 2px 9px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; cursor: pointer; color: var(--ink); }
   #reader-bar button:disabled { color: var(--muted); cursor: default; opacity: .6; }
   #reader-bar .rb-back { font-weight: 600; }
-  #reader-bar .grow { flex: 1; }
+  #reader-bar .grow { flex: 1 0 0; }
   #reader-bar .rb-star.on { color: light-dark(#d19a00, #a47800); }
   #reader-bar .rb-unreadn:not([hidden]) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #reader-bar [hidden] { display: none; }
@@ -177,7 +189,7 @@ export function mountReader(d: ReaderDeps) {
   const bar = el("div", { id: "reader-bar", hidden: true });
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "This turn");
-  bar.innerHTML = `<button type="button" class="rb-back" title="Back to the list (Esc)">← Turns</button><button type="button" class="rb-prev" title="The previous turn (↑ or k)" aria-label="Previous turn">↑</button><button type="button" class="rb-next" title="The next turn (↓ or j)" aria-label="Next turn">↓</button><span class="rb-pos"></span><span class="rb-state"></span><span class="grow"></span><button type="button" class="rb-unreadn" hidden title="The next unread turn (u)"></button><button type="button" class="rb-star" title="Star it (s)">☆ Star</button><button type="button" class="rb-mark" title="Mark it unread and go back to the list (m)">Mark unread</button>`;
+  bar.innerHTML = `<button type="button" class="rb-back" title="Back to the list (Esc)">←<span class="rb-w"> Turns</span></button><button type="button" class="rb-prev" title="The previous turn (↑ or k)" aria-label="Previous turn">↑</button><button type="button" class="rb-next" title="The next turn (↓ or j)" aria-label="Next turn">↓</button><span class="rb-pos"></span><span class="rb-state"></span><span class="grow"></span><button type="button" class="rb-unreadn" hidden title="The next unread turn (u)"></button><button type="button" class="rb-star" title="Star it (s)"><span class="rb-s">☆</span><span class="rb-w"> Star</span></button><button type="button" class="rb-mark" title="Mark it unread and go back to the list (m)"><span class="rb-i" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" style="vertical-align: -2px"><path d="M1.8 3.5h12.4v9H1.8zM1.8 4l6.2 5 6.2-5"/></svg></span><span class="rb-w">Mark unread</span></button>`;
   log.before(bar);
   const list = el("div", { id: "reader-list", hidden: true, tabIndex: 0 });
   list.setAttribute("role", "listbox");
@@ -343,7 +355,7 @@ export function mountReader(d: ReaderDeps) {
   function countBadge(n: number, high: number) {
     const b = bTurns.querySelector<HTMLElement>(".rd-n")!;
     b.hidden = !n;
-    b.textContent = high ? `${n}!` : String(n);
+    b.textContent = n > 99 ? "99+" : high ? `${n}!` : String(n);
     bTurns.title = n ? `One row per turn: ${unreadWords(n, high)}` : "One row per turn, unread ones in bold: open one to read it (j/k to move, Esc back)";
   }
   const unreadWords = (n: number, high: number) => (n ? `${n} unread${high ? `, ${high} high` : ""}` : "No unread");
@@ -358,13 +370,13 @@ export function mountReader(d: ReaderDeps) {
 
   function drawBar(it: ReaderItem, st: ReaderState) {
     const vis = cur!.vis, k = vis.indexOf(it);
-    (bar.querySelector(".rb-pos") as HTMLElement).textContent = `Turn ${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
+    (bar.querySelector(".rb-pos") as HTMLElement).innerHTML = `<span class="rb-t">Turn </span>${k + 1} of ${cur && d.before?.(cur.t) ? "the latest " : ""}${vis.length}`;
     (bar.querySelector(".rb-state") as HTMLElement).innerHTML = chip(it, true);
     (bar.querySelector(".rb-prev") as HTMLButtonElement).disabled = k <= 0;
     (bar.querySelector(".rb-next") as HTMLButtonElement).disabled = k >= vis.length - 1;
     const star = bar.querySelector<HTMLButtonElement>(".rb-star")!, on = isStarred(it, st);
     star.classList.toggle("on", on);
-    star.textContent = on ? "★ Starred" : "☆ Star";
+    star.innerHTML = `<span class="rb-s">${on ? "★" : "☆"}</span><span class="rb-w"> ${on ? "Starred" : "Star"}</span>`;
     star.setAttribute("aria-pressed", String(on));
     const un = bar.querySelector<HTMLButtonElement>(".rb-unreadn")!;
     const to = answering(st);
@@ -372,7 +384,7 @@ export function mountReader(d: ReaderDeps) {
     // (the one that button names is said there)
     const others = vis.filter((x) => x !== it && !(named && x === to) && !isRead(x, st)), oh = others.filter(isHigh).length;
     un.hidden = !others.length;
-    un.textContent = unreadWords(others.length, oh);
+    un.innerHTML = `${others.length}<span class="rb-w">${unreadWords(others.length, oh).slice(String(others.length).length)}</span>`;
   }
 
   function drawList(t: Thread, vis: ReaderItem[], st: ReaderState, unread: ReaderItem[], high: number) {

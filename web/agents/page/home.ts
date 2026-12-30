@@ -531,7 +531,7 @@ function artsTop(t: Thread) {
   const b = $("#arts-top"), n = t.artifacts.length, text = `☰ Artifacts (${n})`;
   if (!n && artsHeld(t.id)) return;
   if (b.hidden !== !n) b.hidden = !n;
-  if (b.textContent !== text) b.textContent = text;
+  if (b.textContent !== text) b.innerHTML = `☰<span class="arts-w"> Artifacts</span> (${n})`;
   $("#all-arts-chat").hidden = true;
 }
 
