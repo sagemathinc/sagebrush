@@ -70,6 +70,12 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 **What a turn used:** each turn's record in the chat's log is its last `turn_usage` event (a long turn logs one a
 minute, so a host killed outright loses little of it; the last one counts, never their sum). Beside the turn's whole
 (`usage`) it has:
+- `subscription` when the program had multiple sign-ins at selection time. Its `id` names the chosen sign-in.
+  An optional random `identity` lets a paired browser ask this host for the display text known then via
+  `accounts.who`. The host keeps that text privately in accounts.json: past a sign-out, until the last sign-in
+  that had it is removed. It never goes into the chat log. Older turns have no selection to show.
+  Which sign-in a conversation is on is kept in chat-accounts.json, so after a restart of the host it goes on with
+  the same one.
 - `models`: per model, and per who used it (`by: "subagent"` for a subagent, `from` for an open model's provider): the
   model, its thinking level, tokens (new input, cache read, cache write and how much of that is kept for an hour, output,
   thinking where it's told apart), web searches, `cost_usd` where the program or provider reports it, and `big`: the part of

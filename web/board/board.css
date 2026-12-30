@@ -214,6 +214,8 @@
 .board-editing .be-md.board-detail { margin: 6px 0 0; border-radius: 0; }
 .board-editing .be-md.board-detail > pre { padding-top: 5px; }
 .board-editing .be-md > pre { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; scrollbar-gutter: auto; }
+/* (a block being written: its copy isn't cut at the field's edge, as blocks.css says; the rules for a pre here would cut it) */
+.be-md.mb-edit > pre { overflow: visible; }
 .board-editing .be-md > textarea { scrollbar-gutter: auto; color: transparent; caret-color: var(--board-editor-ink); }
 .board-editing .board-detail { opacity: 1; }
 /* the text as blocks (blocks.ts, its own rules in blocks.css): laid out as the text is shown

@@ -78,6 +78,8 @@ export const dismissedNote = (qs: readonly Question[]) => (qs.length ? `\n\n[The
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 /** the events of a turn that show its agent at work (so it has what it was given before them) */
 export const WORK = new Set(["text_delta", "thinking_delta", "message_revised", "tool_call_started", "tool_call_finished", "artifact"]);
+/** Whether an event is its agent's work: not words that its program or this host shows in the chat (`notice`: a fault, or what was left out). */
+export const works = (ev?: Record<string, unknown> | null) => !!ev && ev.notice !== true && WORK.has(String(ev.type));
 const num = (id: string) => Number(id.slice(1));
 const pick = (p: Record<string, unknown>, id: string, at: number): Question => ({
   id, text: String(p.text), ...(p.title ? { title: p.title as string } : {}), ...(p.options ? { options: p.options as QuestionOption[] } : {}), ...(p.multiple ? { multiple: true } : {}), at,
@@ -121,7 +123,7 @@ export class Questions {
       if (ev.type === "turn_started" && Array.isArray(p.answersAgain)) {
         for (const x of p.answersAgain) if (typeof x === "string") { this.sentAgain(x); this.give(x, turn, false); }
       }
-      if (WORK.has(ev.type ?? "")) this.verdict(turn, true, [...(this.given.get(turn) ?? [])].filter(([, into]) => !into).map(([x]) => x));
+      if (works(ev)) this.verdict(turn, true, [...(this.given.get(turn) ?? [])].filter(([, into]) => !into).map(([x]) => x));
       else if (ev.type === "turn_finished") { this.ended = { turn, completed: ev.outcome === "completed" }; this.verdict(turn, this.ended.completed); }
     } else if (e.method === "chat.ask" && typeof p.text === "string") {
       // (an imported chat may omit earlier questions, such as a sensor's)
