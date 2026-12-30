@@ -801,8 +801,11 @@ export function notebookChrome(o: {
   keys.onclick = () => o.comp()?.showKeys();
   const howRuns = link("How cells run", "/articles/notebook/01-how-cells-run", "How the notebook runs cells: what reruns when, and why");
   // (a mail to the help address, the address itself in the row, for who has no mail program: no new tab)
-  const support = Object.assign(el("a", "", "Support: help@sagemath.com"), { href: "mailto:help@sagemath.com", title: "Write to help@sagemath.com" });
+  const support = Object.assign(el("a"), { href: "mailto:help@sagemath.com", title: "Write to help@sagemath.com" });
   support.setAttribute("role", "menuitem");
+  const words = el("span", "", "Support: help@sagemath.com");
+  words.append(el("br"), el("small", "", "Never send your recovery code."));
+  support.append(words);
   const helpItems: HTMLElement[] = [keys, howRuns, link("llms.txt (for agents)", "/llms.txt", "For agents: what Sagebrush is and how to drive it"), support];
   const helpGroup = menuGroup(M, "Help", "help", () => {});
   helpGroup.button.title = "Keyboard shortcuts, how cells run, and where to get help";
