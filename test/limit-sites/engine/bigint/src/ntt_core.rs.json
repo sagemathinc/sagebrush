@@ -1,8 +1,18 @@
 {
- "engine/bigint/src/ntt_core.rs :: new :: assert!(log <= max_root_log); #0": {
+ "engine/bigint/src/ntt_core.rs :: build :: assert!(log <= max_root_log); #0": {
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: build :: pub(crate) fn build<const TRY: bool>(p: W, primitive_root: W, max_root_log: u32, log: u32) -> Option<Table<W>> { #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a transform table's constructor and its call: a parameter's name, refuses nothing"
+ },
+ "engine/bigint/src/ntt_core.rs :: new :: made(Self::build::<false>(p, primitive_root, max_root_log, log)) #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a transform table's constructor and its call: a parameter's name, refuses nothing"
  },
  "engine/bigint/src/ntt_core.rs :: new :: pub(crate) fn new(p: W, primitive_root: W, max_root_log: u32, log: u32) -> Table<W> { #0": {
   "class": "none",
