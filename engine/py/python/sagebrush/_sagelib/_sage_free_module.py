@@ -3,7 +3,7 @@
 from fractions import Fraction as _F
 from _sage_matrix import (
     Matrix, Vector, _BasisVector, _EigenSpace, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
-    _allocation_allowance, _bounded_list, _bounded_rows, _dim, _ffmat,
+    _allocation_allowance, _is_sr, _bounded_list, _bounded_rows, _dim, _ffmat,
     _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim, _vector_ring,
 )
 
@@ -280,6 +280,11 @@ def _matrix_args(v, kwds):
 _symbolic_space_ready = False
 
 
+def _hashed(rows):
+    """Rows of entries as a key: a Rational has another hash than the Fraction it equals."""
+    return tuple([tuple([(x._numerator, x._denominator) if isinstance(x, _F) and x._denominator != 1 else x for x in r]) for r in rows])
+
+
 class FreeModule_:
     """A kernel: a subspace of QQ^n or a saturated sublattice of ZZ^n,
     printed as Sage prints it.
@@ -298,7 +303,7 @@ class FreeModule_:
     def __init__(self, base, degree, basis):
         global _symbolic_space_ready
         self._base, self._degree, self._basis = base, degree, basis
-        if base is _sa().SR:
+        if _is_sr(base):
             _symbolic_space_ready = True
 
     def __repr__(self):
@@ -306,7 +311,7 @@ class FreeModule_:
         if self._base is ZZ:
             head = "Free module of degree %d and rank %d over Integer Ring\nEchelon basis matrix:" % (self._degree, len(self._basis))
         else:
-            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), "Symbolic Ring" if self._base is _sa().SR else "Rational Field")
+            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), "Symbolic Ring" if _is_sr(self._base) else "Rational Field")
         return head + "\n" + repr(self.basis_matrix())
 
     def basis_matrix(self):
@@ -358,7 +363,7 @@ class FreeModule_:
         if hasattr(x, "__len__") and len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         _admit_plain_vector(self._degree)
-        symbolic = self._base is _sa().SR
+        symbolic = _is_sr(self._base)
         x = [_sa().SR(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
         if len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
@@ -517,12 +522,15 @@ class FreeModule_:
             return hash(("QQ^n", self._degree))  # (equal to the ambient space)
         if self._base is _sa().ZZ and len(self._basis) == self._degree:
             return hash(("ZZ^n", self._degree))
-        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._echelon_basis() or ())))
+        if _is_sr(self._base):
+            # (equal spaces can have bases written in different ways)
+            return hash(("SR", self._degree, len(self._basis)))
+        return hash((repr(self._base), self._degree, _hashed(self._echelon_basis() or ())))
 
     def __contains__(self, v):
         if isinstance(v, dict):
             return False
-        if isinstance(v, _ModuleVector) and self._base is _sa().SR:
+        if isinstance(v, _ModuleVector) and _is_sr(self._base):
             # A change of scalars into a symbolic kernel requires
             # containment of the source module, not just this vector.
             source = v.parent()
@@ -537,7 +545,7 @@ class FreeModule_:
                 return True
             except ValueError:
                 return False
-        if self._base is _sa().SR:
+        if _is_sr(self._base):
             if isinstance(v, int):
                 return v == 0
             if not (isinstance(v, Vector) or _is_ffvector(v)) or len(v) != self._degree:
@@ -549,7 +557,7 @@ class FreeModule_:
                                         or getattr(v, "_space", None) is None and len(self._basis) != self._degree):
                 return False
             return self._contains_symbolic(v)
-        if isinstance(v, Vector) and v.base_ring() is _sa().SR:
+        if isinstance(v, Vector) and _is_sr(v.base_ring()):
             if not self._basis:
                 return len(v) == self._degree and all(bool(x == 0) for x in v)
             if len(v) != self._degree or not _symbolic_conversion(self, v):
@@ -883,7 +891,7 @@ class _BasedModule:
             if self._basis is None and getattr(v, "_entry_ring", self._base) is not self._base:
                 if not v.parent()._contains_ambient():
                     return False
-        if v.base_ring() is _sa().SR:
+        if _is_sr(v.base_ring()):
             if not _symbolic_conversion(self, v):
                 return False
             return self._contains_entries(_symbolic_entries(v))
@@ -932,7 +940,7 @@ class _BasedModule:
         # (as an equal space of FreeModule_, an ambient one too)
         if self.dimension() == self._degree:
             return hash(("ZZ^n" if self._base is _sa().ZZ else "QQ^n", self._degree))
-        return hash((repr(self._base), self._degree, tuple(tuple(r) for r in self._echelon_basis())))
+        return hash((repr(self._base), self._degree, _hashed(self._echelon_basis())))
 
 
 def _symbolic_conversion(target, v):
@@ -1110,7 +1118,7 @@ class VectorSpace_QQ(FreeModule_):
             sage: 0 in QQ^2, [1, 2] in QQ^2, vector([1, 2]) in QQ^2, vector([1, 2, 3]) in QQ^2
             (True, False, True, False)
         """
-        if isinstance(v, _ModuleVector) and v.base_ring() is _sa().SR:
+        if isinstance(v, _ModuleVector) and _is_sr(v.base_ring()):
             return _symbolic_conversion(self, v) and self._contains_entries(_symbolic_entries(v))
         return _member(self, v)
 
@@ -1537,3 +1545,121 @@ class _ModuleMorphism:
         for i, c in v._terms.items():
             out += on_basis(i) * c
         return out
+
+
+def _symbolic_elimination(rows, ncols):
+    from _sage_matrix_sr import _entry_rows, _la
+    if not rows:
+        return _la().Elimination([], ncols, None)
+    rows, ctx = _entry_rows(rows, ncols)
+    return _la().Elimination(rows, ncols, ctx).run()
+
+
+class SymbolicSpace(FreeModule_):
+    """A space over SR whose questions (in, ==, coordinates, span) go to the
+    symbolic elimination: it proves each entry zero or nonzero, or raises
+    NotImplementedError where it can't.
+
+    EXAMPLES::
+
+        sage: E = matrix(SR, [[x, 1], [0, 1]]).eigenspaces_right()[0][1]; E  # sagebrush only (Sage refuses)
+        Vector space of degree 2 and dimension 1 over Symbolic Ring
+        User basis matrix:
+        [     1 -x + 1]
+    """
+
+    def __init__(self, degree, basis, label="Basis matrix"):
+        super().__init__(_sa().SR, degree, [list(v) for v in basis])
+        self._label = label
+
+    def __repr__(self):
+        return super().__repr__().replace("Basis matrix", self._label, 1)
+
+    def _rank(self, rows):
+        return Matrix(_sa().SR, rows, self._degree).rank()
+
+    def _contains_symbolic(self, v):
+        return self._rank([*self._basis, [_sa().SR(x) for x in v]]) == len(self._basis)
+
+    def __contains__(self, v):
+        if isinstance(v, Vector) and _is_sr(v.base_ring()):
+            return len(v) == self._degree and self._contains_symbolic(v)
+        return super().__contains__(v)
+
+    def __eq__(self, other):
+        """Whether both spaces have the same vectors.
+
+        EXAMPLES::
+
+            sage: A = matrix(SR, [[x, 1], [0, 1]]); E = A.eigenspaces_right()[0][1]  # sagebrush only
+            sage: E == (A - 1).right_kernel(), E == A.eigenspaces_right()[1][1]  # sagebrush only
+            (True, False)
+        """
+        if self is other:
+            return True
+        if not isinstance(other, FreeModule_) or other._base is not self._base:
+            return False
+        n = len(self._basis)
+        return (self._degree, n) == (other._degree, len(other._basis)) and self._rank([*self._basis, *other._basis]) == n
+
+    __hash__ = FreeModule_.__hash__
+
+    def coordinate_vector(self, v):
+        """The coordinates of v in the basis.
+
+        EXAMPLES::
+
+            sage: E = matrix(SR, [[x, 1], [0, 1]]).eigenspaces_right()[0][1]  # sagebrush only
+            sage: E.coordinate_vector([x, x - x^2]), E.coordinates([2, 2 - 2*x])  # sagebrush only
+            ((x), [2])
+        """
+        SR = _sa().SR
+        v = [0] * self._degree if _is_zero_scalar(v) else _bounded_list(_module_entries(v), self._degree)
+        if len(v) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        v = [SR(x) for x in v]
+        if not self._contains_symbolic(v):
+            raise ArithmeticError("vector is not in free module")
+        # (the basis is a reduced echelon form: v's entries at its leading ones)
+        return self._over_base([v[p] for p in _symbolic_elimination(self._basis, self._degree).pivots])
+
+    def subspace(self, gens):
+        """The subspace that the vectors gens of the space generate.
+
+        EXAMPLES::
+
+            sage: E = matrix(SR, [[x, 1], [0, 1]]).eigenspaces_right()[0][1]  # sagebrush only
+            sage: E.subspace([[2, 2 - 2*x]]) == E, E.subspace([]).dimension()  # sagebrush only
+            (True, 0)
+        """
+        rows = _bounded_rows(_module_rows(gens, self._degree))
+        if any(len(r) == self._degree and not self._contains_symbolic(r) for r in rows):
+            raise ArithmeticError("argument gens (= %r) does not generate a submodule of self" % (rows,))
+        return self.span(rows)
+
+    def span(self, gens):
+        """The space that the vectors gens generate, in this space or not,
+        with its echelon basis.
+
+        EXAMPLES::
+
+            sage: E = matrix(SR, [[x, 1], [0, 1]]).eigenspaces_right()[0][1]  # sagebrush only
+            sage: E.span([[x, x^2]])  # sagebrush only
+            Vector space of degree 2 and dimension 1 over Symbolic Ring
+            Basis matrix:
+            [1 x]
+        """
+        SR = _sa().SR
+        rows = [[SR(x) for x in r] for r in _bounded_rows(_module_rows(gens, self._degree))]
+        if any(len(r) != self._degree for r in rows):
+            raise TypeError("each element of basis must be in the ambient vector space")
+        if not rows:
+            return SymbolicSpace(self._degree, [])
+        E = _symbolic_elimination(rows, self._degree)
+        return SymbolicSpace(self._degree, [[_norm(x) for x in r] for r in E.M[:len(E.pivots)]])
+
+    def ambient_vector_space(self):
+        """The space of all vectors of this degree (refused as VectorSpace is over SR)."""
+        return VectorSpace(self._base, self._degree)
+
+    ambient_module = ambient_vector_space

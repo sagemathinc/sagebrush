@@ -1135,6 +1135,7 @@ SHIM_NAMES = {
     'SpinsPlus': '_sage_crystals',
     'StaticErrorRateChannel': '_sage_coding',
     'SymbolicFunction': 'sage_all',
+    'SymbolicSpace': '_sage_free_module',
     'TAB10': 'sage_plot',
     'Tableaux': '_sage_crystals',
     'TensorField': '_sage_manifolds',
