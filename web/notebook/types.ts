@@ -106,6 +106,8 @@ export interface Notebook {
   applyRemote(doc: NotebookDoc): void;
   /** Every change so far saved: resolves once every save asked for is done; rejects with why, if the last one failed. */
   saved(): Promise<void>;
+  /** Written again whole, though nothing has changed since the last save: its record is gone. */
+  saveAgain(): Promise<void>;
   /** Saved and recorded here (a revert). A whole workspace write passes stored to preserve its supplied counts. */
   replace(doc: NotebookDoc, opts?: { stored?: boolean }): void;
   /** A replacement that couldn't be saved undone: `was` shown again, but for what changed here since `wrote`, the document as it left it. */

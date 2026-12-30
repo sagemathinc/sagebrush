@@ -75,6 +75,7 @@ import { filesToggle } from "../workspace/files-toggle";
 import { backToAgentsTab } from "../workspace/mode-switch";
 import { filesResize } from "../workspace/resize";
 import { freePath, nameOf, parentOf, splitExt, safeName } from "../workspace/paths";
+import { followDeleted } from "../page/deleted-here";
 import { startMigrator } from "../workspace/migrator";
 import { showReloadNotice, showLossNotice, showBusyNotice, hideBusyNotice, showStaleNotice, showHistoryNotice } from "../workspace/notice";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG;
@@ -965,8 +966,9 @@ function wsSave(id: string, d: BoardDoc, bridge?: string) {
       let path = await w.pathOf("board", id);
       // (a board of this browser's kept before, not brought in: in the workspace now, under its own id)
       if (!path) {
-        path = await adoptBoard(w, id, d);
-        wsRev = 1;
+        // (deleted for good while it is open: after the revision this page knows, so another tab's older one isn't taken for it)
+        path = await adoptBoard(w, id, d, wsRev + 1);
+        wsRev++;
         wsAt = d;
         // (the board journal: its row made first, then its store opened, whose load stamps it with `d`, its one
         // version: that is this save)
@@ -1099,6 +1101,14 @@ let wsFollowing = false;
 function followWrites(w: Workspace, id: string) {
   if (wsFollowing) return;
   wsFollowing = true;
+  // (deleted while it is shown: said, with the way back. Kept again: as it was last changed here, a change on its way included)
+  const look = followDeleted(w, () => ({ kind: "board", ref: id, name: safeTitle(wsAt?.title), keep: async () => {
+    const d = wsLatest.get(wsEpoch) ?? wsAt;
+    if (d) wsSave(id, d);
+    await wsWriting;
+    if (wsRefused) throw wsRefused;
+  }, back: () => { const d = wsLatest.get(wsEpoch); if (d) wsSave(id, d); return wsWriting; } }), (text) => { showBusyNotice(text); setTimeout(hideBusyNotice, 8000); });
+  void look();
   let timer: ReturnType<typeof setTimeout> | null = null;
   w.watch((c) => {
     if (!c.ops?.some((op) => op.kind === "board" && op.ref === id && op.op === "write")) return;
@@ -1176,12 +1186,12 @@ const sameDoc = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify
 /** Every save so far in the workspace (before the page goes elsewhere). */
 const wsFlush = () => wsWriting;
 /** A board kept before only in localStorage, put in the workspace under its id. */
-function adoptBoard(w: Workspace, id: string, d: BoardDoc): Promise<string> {
+function adoptBoard(w: Workspace, id: string, d: BoardDoc, rev = 1): Promise<string> {
   return w.locked(async () => {
     const top = new Set((await w.list("/")).map((e) => e.path));
     const p = freePath("/", safeTitle(d.title), ".board.json", (x) => top.has(x));
     if (!p) throw new Error("no free name for this board");
-    const e = await w.adopt("/", p.slice(1, -".board.json".length), ".board.json", { kind: "board", ref: id, mode: d.mode ?? "python" }, { at: p, board: { id, doc: d, rev: 1, updated: Date.now() } });
+    const e = await w.adopt("/", p.slice(1, -".board.json".length), ".board.json", { kind: "board", ref: id, mode: d.mode ?? "python" }, { at: p, board: { id, doc: d, rev, updated: Date.now() } });
     return e.path;
   });
 }
