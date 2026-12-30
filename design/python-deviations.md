@@ -802,3 +802,17 @@ NumPy finds the whole array's `__array_interface__` through the iterator before 
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
+
+## The executable and Safari: the sign of a NaN from an array, and arrays past 4 GiB
+
+JavaScriptCore, the engine in Safari and in the one-file executable (made with Bun), reads every NaN of an array as the same
+one: its sign and its other bits are lost. A NaN that was never in an array keeps its sign.
+
+| Input | CPython, NumPy | Sagebrush there |
+|---|---|---|
+| `math.copysign(1.0, np.array([-math.nan])[0])` | `-1.0` | `1.0` |
+| `np.signbit(-np.nan)` | `True` | `NotImplementedError`, which says why |
+| `np.array([1.0, -math.nan]).tobytes()[-2:].hex()` | `f8ff` | `f87f` |
+| `np.zeros(2**32 + 1, 'u1')`, `bytes(2**32 + 1)` | 4 GiB and a byte | `MemoryError`, which names the limit |
+
+On Node, and in browsers with V8, NaNs keep their bits, and on Node arrays are as large as the computer's memory allows.

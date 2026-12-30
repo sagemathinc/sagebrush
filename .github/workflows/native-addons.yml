@@ -2,11 +2,18 @@
 # on a machine of its own kind, then handed over as one artifact, native-addons:
 #   linux-x64-gnu/sagebrush.node, linux-arm64-gnu/..., darwin-arm64/..., darwin-x64/..., and SHA256SUMS
 # release.yml calls it.  It has no secret and only reads the repository; it publishes nothing.
+# Started by hand with `program`, it also makes the one-file programs as a release does and starts each on its own kind of
+# machine; they are the run's artifact, programs.
 name: native-addons
 
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      program:
+        description: "also make the one-file programs and try each on its own platform"
+        type: boolean
+        default: false
   # (a change to how they're built)
   pull_request:
     paths: [".github/workflows/native-addons.yml", "engine/node/build.sh", "scripts/native-addon-check.mjs", "scripts/native-build-requirements.txt"]
@@ -122,3 +129,103 @@ jobs:
           name: native-addons
           path: native/
           if-no-files-found: error
+
+  programs:
+    if: github.event_name == 'workflow_dispatch' && inputs.program
+    needs: collect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: "11.29.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: "false"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+          no-cache: "true"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: native-addons
+          path: native
+      - name: the programs, as release.yml makes them
+        env:
+          SAGEBRUSH_ENGINE: wasm # (the bundle alone: no native engine is beside it)
+        run: |
+          (cd native && sha256sum --strict -c SHA256SUMS)
+          node scripts/build-cli.mjs
+          bun web/build.ts
+          node scripts/build-cli.mjs
+          node scripts/build-cli.mjs --bun \
+            --target=x86_64-unknown-linux-gnu --addon=x86_64-unknown-linux-gnu=native/linux-x64-gnu/sagebrush.node \
+            --target=aarch64-unknown-linux-gnu --addon=aarch64-unknown-linux-gnu=native/linux-arm64-gnu/sagebrush.node \
+            --target=x86_64-apple-darwin --addon=x86_64-apple-darwin=native/darwin-x64/sagebrush.node \
+            --target=aarch64-apple-darwin --addon=aarch64-apple-darwin=native/darwin-arm64/sagebrush.node
+          mkdir programs
+          for f in build/cli/pyjs-bun-*; do mv "$f" "programs/sagebrush-${f#build/cli/pyjs-bun-}"; done
+          cd programs && sha256sum * | tee SHA256SUMS
+          { echo '```'; cat SHA256SUMS; ls -l; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: programs
+          path: programs/
+          retention-days: 7
+          if-no-files-found: error
+
+  program:
+    needs: programs
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-15 }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+    env:
+      PROGRAM: programs/sagebrush-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: "11.29.0"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: programs
+          path: programs
+      - name: its sha256, its own suite, and each way of starting it
+        run: |
+          (cd programs && grep " sagebrush-${{ matrix.target }}\$" SHA256SUMS | shasum -a 256 -c -)
+          chmod +x "$PROGRAM"
+          node scripts/test-bun-exe.mjs "$PROGRAM" --native
+          SAGEBRUSH_PROGRAM="$PROGRAM" node --test dist/test/ways-in.test.js
+      - name: its signature, and the same under the hardened runtime
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --strict --verbose=2 "$PROGRAM"
+          codesign -d --verbose=2 "$PROGRAM"
+          # (JavaScriptCore makes machine code as it runs, and the engine in the program is loaded from a file it writes)
+          printf '%s' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>' > "$RUNNER_TEMP/program.plist"
+          cp "$PROGRAM" "$RUNNER_TEMP/hardened"
+          codesign --force --sign - --options runtime --entitlements "$RUNNER_TEMP/program.plist" "$RUNNER_TEMP/hardened"
+          codesign -d --verbose=2 "$RUNNER_TEMP/hardened"
+          node scripts/test-bun-exe.mjs "$RUNNER_TEMP/hardened" --native
