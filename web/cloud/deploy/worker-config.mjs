@@ -50,7 +50,7 @@ function layout(root) {
 }
 
 // every string anywhere in a JSON value
-function strings(v, out = []) {
+export function strings(v, out = []) {
   if (typeof v === "string") out.push(v);
   else if (v && typeof v === "object") for (const x of Object.values(v)) strings(x, out);
   return out;

@@ -84,22 +84,23 @@ const K = "e".repeat(40), ID = "0123456789abcdef0123", RUN = 7;
 const DEVCFG = "dev/output/v0/workers/default/worker.config.json";
 const ASSETS = (mode) => `${mode}/output/v0/workers/default/assets/version.json`;
 /** `pay`: the payments Worker's settings, for a commit that has it */
-function artifact(dev, prod, pay, more = [], cloud = pay ? PAID : C) {
+function artifact(dev, prod, pay, more = [], cloud = pay ? PAID : C, inner = pay ? { pay: "built" } : {}) {
   const root = tmp();
   if (pay) put(root, "pay-prod/output/v0/workers/default/worker.config.json", JSON.stringify(pay));
   if (pay) for (const f of ["bundle/index.js", ...more]) put(root, `pay-prod/output/v0/workers/default/${f}`, "x");
+  if (pay) put(root, "pay-dev/output/v0/config.json", "{}");
   for (const mode of ["dev", "prod"]) cpSync(FIX, join(root, mode, "output"), { recursive: true });
   put(root, ASSETS("dev"), JSON.stringify(dev));
   put(root, ASSETS("prod"), JSON.stringify(prod));
   put(root, `engine/${ID}/manifest.json`, "{}");
   const after = createHash("sha256").update(readFileSync(join(root, DEVCFG))).digest("hex");
-  writeFileSync(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { cloud, core: K, engine: ID, runId: RUN, transforms: [{ name: "stripDomains", file: DEVCFG, before: "b".repeat(64), after }] })));
+  writeFileSync(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { inner, cloud, core: K, engine: ID, runId: RUN, transforms: [{ name: "stripDomains", file: DEVCFG, before: "b".repeat(64), after }] })));
   return root;
 }
 /** `cloud`: the commit deployed; `out`: the one checked out */
-const check = (root, cloud = C, out = cloud) => {
+const check = (root, cloud = C, out = cloud, ...to) => {
   git("checkout", "-q", out);
-  return spawnSync(process.execPath, [join(here, "check-artifact.mjs"), root, cloud, K, String(RUN)], { encoding: "utf8", cwd: REPO });
+  return spawnSync(process.execPath, [join(here, "check-artifact.mjs"), root, cloud, K, String(RUN), ...to], { encoding: "utf8", cwd: REPO });
 };
 
 test("check-artifact: a release build's artifact passes, saying it isn't a test build", () => {
@@ -129,6 +130,12 @@ test("check-artifact: the payments Worker is in the artifact exactly when the co
       const no = check(root, cloud, out); assert.equal(no.status, 1); assert.match(no.stderr, says);
     }
   }
+  // (its build failed: DEV goes on without it, PROD refuses the release; never where nothing says that it failed, or where the output is there all the same)
+  const failed = artifact(b, b, undefined, [], PAID, { pay: "failed" }), goes = check(failed, PAID, PAID, "dev"), stays = check(failed, PAID);
+  assert.equal(goes.status, 0, goes.stderr); assert.equal(stays.status, 1); assert.match(stays.stderr, /the build of web\/cloud\/pay failed: this release isn't for PROD/);
+  assert.equal(check(artifact(b, b, undefined, [], PAID), PAID, PAID, "dev").status, 1);
+  const both = check(artifact(b, b, pay, [], PAID, { pay: "failed" }), PAID, PAID, "dev"); assert.equal(both.status, 1); assert.match(both.stderr, /inner has pay as failed, but pay-prod\/ is there/);
+  assert.equal(check(failed, PAID, PAID, "prod").status, 1);
   // (a commit that isn't there, something else's number, a branch's name, none: never taken for one without the folder)
   for (const cloud of ["d".repeat(40), git("rev-parse", `${C}^{tree}`)]) { const no = check(artifact(b, b, undefined, [], cloud), cloud, C); assert.equal(no.status, 1); assert.match(no.stderr, /^FAILED: the commit [0-9a-f]{40} can't be read here: /m); }
   for (const cloud of ["HEAD", ""]) { const no = check(artifact(b, b), cloud, C); assert.equal(no.status, 1, cloud); assert.match(no.stderr, /^FAILED: /m); }

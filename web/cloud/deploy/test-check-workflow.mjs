@@ -544,13 +544,13 @@ test("keys-dev: a keys step in the site's deploy job (before its checks, or anyw
   refuses(once(SITE_CHECKS, KEYS_CF_STEP + SITE_CHECKS), /job deploy names the keys Worker/);
   // (or after them, still in the site's job: its failure or cancellation would reach the site's recovery)
   refuses(once("      - name: record the deploy (the next baseline)\n", KEYS_CF_STEP + "      - name: record the deploy (the next baseline)\n"), /job deploy names the keys Worker/);
-  refuses(once('          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}"\n', '          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}"\n          node web/cloud/deploy/keys-dev.mjs health "$RUNNER_TEMP/keys"\n'), /job deploy names the keys Worker/);
+  refuses(once('          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}" dev\n', '          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}" dev\n          node web/cloud/deploy/keys-dev.mjs health "$RUNNER_TEMP/keys"\n'), /job deploy names the keys Worker/);
 });
 test("keys-dev: before the site's deploy succeeded, or something waiting on it: refused", () => {
   for (const to of ["    if: always()\n", "    if: needs.deploy.result != 'failure'\n", "    if: needs.build.result == 'success'\n", ""]) {
     refuses(inJob(real, "keys-dev", (b) => b.replace("    if: needs.deploy.result == 'success'\n", to)), /keys-dev's if: is/);
   }
-  refuses(once("    needs: [plan, build, deploy]\n    if: needs.deploy.result == 'success'\n", "    needs: [plan, build]\n    if: needs.deploy.result == 'success'\n"), /doesn't need exactly \[plan, build, deploy\]/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace("    needs: [plan, build, deploy]\n", "    needs: [plan, build]\n")), /job keys-dev doesn't need exactly \[plan, build, deploy\]/);
   refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, keys-dev]\n")), /job record-stop needs keys-dev/);
   refuses(inJob(real, "keys-dev", () => ""), /no keys-dev job/);
 });
@@ -582,6 +582,46 @@ test("keys-dev: the scripts it runs with the DEV token, and what they import, ar
   const less = ownedBy(CODEOWNERS.replace(/^\/web\/cloud\/deploy\/ .*$/m, ""));
   const p = secretClosure(real, readRepo, less).join("\n");
   assert.match(p, /job keys-dev runs web\/cloud\/deploy\/keys-dev\.mjs with its secrets, and CODEOWNERS doesn't list it/);
+});
+
+// ---- the payments Worker (pay-dev): held to the same
+test("pay-dev: after the site's deploy succeeded, nothing waits on it, no step can fail the job, no secret, one cf deploy", () => {
+  const job = jobOf(real, "pay-dev"), of = (f) => inJob(real, "pay-dev", f), REPORT = '          node web/cloud/deploy/pay-dev.mjs report "$RUNNER_TEMP/pay"\n';
+  const src = readFileSync(new URL("./pay-dev.mjs", import.meta.url), "utf8");
+  assert.deepEqual(checkKeysScript(src, "pay-dev.mjs"), []);
+  assert.match(checkKeysScript(src.replace("open: false", "open: true"), "pay-dev.mjs").join(), /pay-dev\.mjs may open an auto-dev issue/);
+  const cf = job.slice(job.indexOf("      - name: deploy the DEV payments Worker"), job.indexOf("      - name: the payments Worker's live version"));
+  assert.ok(cf.includes("deploy --prebuilt --mode dev"), cf);
+  refuses(once(SITE_CHECKS, cf + SITE_CHECKS), /job deploy names the payments Worker/);
+  refuses(of((b) => b.replace("    if: needs.deploy.result == 'success'\n", "    if: always()\n")), /pay-dev's if: is/);
+  refuses(of((b) => b.replace("    needs: [plan, build, deploy]\n", "    needs: [plan, build]\n")), /job pay-dev doesn't need exactly/);
+  refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, pay-dev]\n")), /job record-stop needs pay-dev/);
+  refuses(of(() => ""), /no pay-dev job/);
+  refuses(of((b) => b.replace("\n    continue-on-error: true\n", "\n")), /job pay-dev doesn't continue on error/);
+  const steps = job.split(/\n(?= {6}- )/).slice(1);
+  assert.equal(steps.length, 8);
+  for (const st of steps) refuses(of((b) => b.replace(st, st.replace("\n        continue-on-error: true\n", "\n"))), /doesn't continue on error: it could fail the job/);
+  refuses(of((b) => b.replace(REPORT, REPORT + "          node web/cloud/deploy/dev-state.mjs recover a b c\n")), /job pay-dev records, recovers or rolls back/);
+  refuses(of((b) => b.replace(' --message "$AUTO_DEV_MESSAGE")', ' --secrets-file x.json --message "$AUTO_DEV_MESSAGE")')), /job pay-dev deploys with a secrets file/);
+  refuses(of((b) => b.replace("          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n", "          SESSION_KEY: ${{ secrets.SESSION_KEY }}\n          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n")), /secret SESSION_KEY in job pay-dev/);
+  refuses(of((b) => b.replace("npm ci --ignore-scripts", "npm ci")), /pay-dev's npm ci without --ignore-scripts/);
+  // (its own token: not the site's here, not this one in another job or workflow, and only in the two steps that need it)
+  const OWN = "secrets.CF_DEV_PAY_TOKEN }}", SITES = "secrets.CF_DEV_WORKER_TOKEN }}", TWICE = /job pay-dev doesn't have its token exactly twice/;
+  refuses(of((b) => b.replace(OWN, SITES)), /secret CF_DEV_WORKER_TOKEN in job pay-dev/);
+  refuses(of((b) => b.replaceAll(OWN, SITES)), /secret CF_DEV_WORKER_TOKEN in job pay-dev/);
+  for (const other of ["deploy", "keys-dev", "site-changes"]) refuses(inJob(real, other, (b) => b.replace(SITES, OWN)), new RegExp(`secret CF_DEV_PAY_TOKEN in job ${other}`));
+  refuses(of((b) => b.replace("          PAY_NPM:", `          T: \${{ ${OWN}\n          PAY_NPM:`)), TWICE);
+  refuses(of((b) => b.replace("      AUTO_DEV_MESSAGE:", `      T: \${{ ${OWN}\n      AUTO_DEV_MESSAGE:`)), TWICE);
+  refuses(of((b) => b.replace("          SCAN_NAMES:", `          T: \${{ ${OWN}\n          SCAN_NAMES:`)), TWICE);
+  const LINE = `          CLOUDFLARE_API_TOKEN: \${{ ${OWN}\n`, last = (b, to) => b.slice(0, b.lastIndexOf(LINE)) + to + b.slice(b.lastIndexOf(LINE) + LINE.length);
+  refuses(of((b) => b.replace(LINE, "")), TWICE);
+  refuses(of((b) => last(b, "")), TWICE);
+  refuses(of((b) => last(b, "").replace("          PAY_NPM:", `${LINE}          PAY_NPM:`)), TWICE);
+  for (const name of ["cloud-prod.yml", "cloud-dev-rollback.yml", "ci.yml"]) assert.match(guardEnvironments({ [name]: `        env:\n          T: \${{ ${OWN}\n` }).join(), /names (?:the deploy secret )?CF_DEV_PAY_TOKEN/, name);
+  assert.deepEqual(guardEnvironments({ "cloud-dev.yml": real }), []);
+  refuses(of((b) => b.replace("release/pay-dev/output", "release/pay-prod/output")), /exactly one cf deploy --prebuilt --mode dev/);
+  refuses(of((b) => b.replace("\n    environment: dev\n", "\n")), /job pay-dev's environment is undefined/);
+  for (const to of [VAR, SELF]) assert.ok(runnerPolicy(of(runsTo(to)), RUNNER_ALLOWED["cloud-dev.yml"]).some((x) => x.startsWith("job pay-dev runs on ")), to);
 });
 
 // ---- the D1 migrations step (d1-migrate.mjs): DEV's, in deploy, before cf deploy, failing closed

@@ -170,9 +170,20 @@ A track gets current pins by merging master, whose CI alone commits them:
 - **A Worker that only the site can reach** (`inner` in `prod-settings.mjs` WORKERS; now one, for payments).  It has no domain, no
   route, no workers.dev name and no preview address, and `check-artifact.mjs` refuses an
   artifact in which it has one or static files, or in which its output and the commit's folder aren't both there.  A
-  commit that has its folder builds it (`build-release.sh`) and cloud-prod.yml deploys it first, since the site's binding needs it;
+  commit that has its folder builds it (`build-inner.sh`) and cloud-prod.yml deploys it first, since the site's binding needs it;
   for a commit without the folder nothing changes.  Its folder has a package-lock.json with the site's version of `cf`.
+  When its build fails, the MANIFEST says so (`inner`), DEV's site is deployed without it, and PROD refuses that release.
+  When it builds and PROD's output of it isn't right (an address, static files), the artifact is refused, and DEV's site isn't
+  deployed either.
   Its first deploy makes it at Cloudflare, without secrets, and can't be one named in `PAST_STRICT_ONCE`.
+  **On DEV** it is `sagebrush-pay-dev`, built from the same folder into `pay-dev/output` and deployed by the `pay-dev` job
+  (`pay-dev.mjs`) as the keys Worker is: only after the site's deploy job succeeded, fail-safe, with a token of its own
+  (`CF_DEV_PAY_TOKEN`, environment `dev`) and no secret of the Worker's, then read back.  That token may edit this one
+  Worker and can't make it: a person makes it once, empty, in Cloudflare's dashboard, and then the token.  Without the
+  token the job says "not deployed", and that is no failure.  Its settings must have DEV's name, no address, no static
+  files, no declared secret and nothing of PROD's (`pay-dev.mjs` lists the fields and the kinds of binding it knows, each
+  to a resource of DEV's; another one is added there first), or it isn't deployed, which is reported.  Since the site goes
+  first there, a commit that adds the folder reaches DEV before the one in which the site binds the Worker.
 - **A new secret on PROD**, in this order:
   1. A commit names it in `MAY` (`prod-settings.mjs`), with the Workers that know it, and is on master.  The deploy reads
      that list from its workflow's own commit: start a new run after it, not an old one again, which keeps the old list.

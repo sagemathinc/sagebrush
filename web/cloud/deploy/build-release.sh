@@ -79,7 +79,6 @@ node web/cloud/deploy/release-id.mjs verify "$BID" "$SB_RELEASE" "$SHA" || die "
 (cd web/cloud/files && npm ci --silent)
 # (and the Workers that only the site can reach, prod-settings.mjs WORKERS, `inner`: each when this commit has its folder)
 INNER=$(node -e 'import("./web/cloud/deploy/prod-settings.mjs").then((m) => console.log(m.WORKERS.filter((w) => w.inner && require("fs").existsSync(w.dir)).map((w) => `${w.dir}:${w.out}`).join(" ")))') || die "the list of Workers can't be read"
-for w in $INNER; do (cd "${w%%:*}" && npm ci --silent --ignore-scripts); done
 [ "$(git status --porcelain --untracked-files=no)" = "$status_before" ] || die "the build changed tracked files: $(git status --porcelain --untracked-files=no | head -5)"
 # --- the registry the Worker bundles (force-reload: the sync server refuses a release it doesn't list): the frozen
 # n1..n63 then every master commit from the anchor to M, so each release a deploy ever served stays registered.  The one
@@ -119,9 +118,14 @@ cfbuild web/cloud/site
 mkdir -p "$OUT/prod" && cp -a web/cloud/site/.cloudflare/output "$OUT/prod/output"
 cfbuild web/cloud/files
 mkdir -p "$OUT/files-prod" && cp -a web/cloud/files/.cloudflare/output "$OUT/files-prod/output"
+# (each in a process of its own and bounded, as the keys Worker below: a failure is recorded, MANIFEST's inner, and the
+# site's artifact goes on; DEV's site is deployed without it, and PROD refuses the release)
+INNER_STATES=""
 for w in $INNER; do
-  cfbuild "${w%%:*}"
-  mkdir -p "$OUT/${w#*:}" && cp -a "${w%%:*}/.cloudflare/output" "$OUT/${w#*:}/output"
+  d=${w%%:*}; n=${d##*/}
+  if timeout 900 bash web/cloud/deploy/build-inner.sh "$d" "$OUT/$n-dev" "$OUT/${w#*:}"; then s=built
+  else rm -rf "${OUT:?}/$n-dev" "${OUT:?}/${w#*:}"; s=failed; echo "$d: its build failed; the site's artifact goes on without it" >&2; fi
+  INNER_STATES="$INNER_STATES${INNER_STATES:+,}$n=$s"
 done
 mkdir -p "$OUT/engine" && cp -a "web/dist/engine/$E" "$OUT/engine/$E"
 
@@ -137,5 +141,5 @@ fi
 chmod -R a-x+X "$OUT"
 
 # --- the transforms (the site's, and the keys Worker's when it was built), then the MANIFEST
-node web/cloud/deploy/make-artifact.mjs "$OUT" "$SHA" "$SHA" "$E" "$RUN_ID" "$KEYS"
+node web/cloud/deploy/make-artifact.mjs "$OUT" "$SHA" "$SHA" "$E" "$RUN_ID" "$KEYS" "$INNER_STATES"
 echo "artifact: $(du -sh "$OUT" | cut -f1), engine $E"

@@ -5,20 +5,21 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { makeS3, sign } from "./s3.mjs";
 import { publishEngine, validate } from "./publish-engine.mjs";
 import { makeManifest, verifyArtifact } from "./artifact.mjs";
 import { checkDevOutput, checkKeysOutput, stripDomains, ALLOWED, KEYS_ALLOWED, KEYS_DOMAIN } from "./worker-config.mjs";
+import { checkPay, readback as payReadback, payReport, PAY_WORKER } from "./pay-dev.mjs";
 import { checkKeys, readback as keysReadback, health as keysHealth, keysReport, HEALTH_URL } from "./keys-dev.mjs";
 import { adoptionOf, baselineOf, decideDeploy } from "./gates.mjs";
 import { readRecords } from "./records.mjs";
 import { hits, needles } from "./scan-log.mjs";
 import { runChecks } from "./token-check.mjs";
 import { gitOps } from "../auto-dev/git.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -1462,15 +1463,110 @@ test("keys-dev readback: the live version is the one this run's cf deploy report
   }
   assert.ok(!calls.includes("rollbackTo"), "the keys Worker is never rolled back");
 });
+// ---- the payments Worker's job (pay-dev.mjs): the same way
+test("pay-dev check: absent, only PROD's, the Worker as cf build makes it, and one that isn't right: each its own report, never a throw", () => {
+  const w = { name: "sagebrush-pay-dev", compatibilityDate: "2026-10-01", workersDev: false, previewUrls: false, env: { TILL: { type: "durable-object", worker: "sagebrush-pay-dev", exportName: "Till" }, SHARE_DB: { type: "d1", name: "sagebrush-share-dev", id: "94675861-6f72-4cbc-a419-b28647eb9e9e" }, AUTH_ENV: { type: "text", value: "dev" } }, exports: { Till: { type: "durable-object", storage: "sqlite" } }, triggers: [{ type: "scheduled", schedule: "*/5 * * * *" }], manifest: { type: "partial", mainModule: "index.js", modules: {} } };
+  const made = (over, top = { buildContext: { isPreview: false, mode: "dev" } }, more = {}, inner = { pay: "built" }) => {
+    const root = artifact();
+    if (over) put(root, "pay-prod/output/v0/config.json", "{}");
+    if (over) for (const [f, x] of Object.entries({ "config.json": JSON.stringify(top), "workers/default/worker.config.json": JSON.stringify({ ...w, ...over }), "workers/default/bundle/index.js": "x", ...more })) put(root, `pay-dev/output/v0/${f}`, x);
+    const m = JSON.parse(readFileSync(join(root, "MANIFEST.json"), "utf8"));
+    rmSync(join(root, "MANIFEST.json"));
+    writeFileSync(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { ...m, inner })));
+    return root;
+  };
+  assert.equal(PAY_WORKER, "sagebrush-pay-dev");
+  assert.deepEqual(checkPay(artifact(), V7), { deploy: "no", ok: true, reason: "payments Worker: not in this commit" });
+  assert.deepEqual([checkPay(made({}), V7).deploy, checkPay(made({}), V7).ok], ["yes", true]);
+  const no = (root, re, at = V7) => { const r = checkPay(root, at); assert.deepEqual([r.deploy, r.ok], ["no", false], r.reason); assert.match(r.reason, re); };
+  no(made(null, undefined, {}, { pay: "failed" }), /its build failed/);
+  no(made(null), /doesn't verify: .*pay-prod\/ is missing/);
+  no(made({}, undefined, {}, {}), /doesn't verify: .*pay as absent, but pay-prod\/ is there/);
+  no(made({}, undefined, {}, { pay: "built", other: "built" }), /inner names "other"/);
+  no(made({}), /doesn't verify/, { ...V7, runId: 8 });
+  no(made({ name: "sagebrush-pay" }), /another Worker's/);
+  no(made({ workersDev: true }), /workers\.dev/);
+  no(made({ domains: ["pay.example"] }), /domains/);
+  no(made({}, undefined, { "workers/default/assets/index.html": "x" }), /holds more than/);
+  no(made({}, { buildContext: { mode: "production" } }), /wasn't built for DEV/);
+  no(made({ env: { K: { type: "secret" } } }), /declare the secret K/);
+  // (resources of DEV's, by each kind; and PROD's of each, under any binding)
+  for (const x of [{ type: "worker", worker: "sagebrush-site-dev", exportName: "Pay" }, { type: "r2", name: "sagebrush-cloud-dev" }, { type: "d1", name: "sagebrush-fleet-dev", id: "d98bf41f-98d0-471c-889e-d00e6bd41adf" }, { type: "rate-limit", namespace: "4115", simple: { limit: 1, period: 60 } }, { type: "text", value: "https://dev.sagebrush.space/x https://keys-dev.sagebrush.space" }, { type: "version-metadata" }])
+    assert.equal(checkPay(made({ env: { ...w.env, X: x } }), V7).deploy, "yes", JSON.stringify(x));
+  for (const x of [{ type: "worker", worker: "sagebrush-site" }, { type: "worker", worker: "sagebrush-keys" }, { type: "durable-object", worker: "sagebrush-pay", exportName: "Till" }, { type: "r2", name: "sagebrush-cloud" }, { type: "r2", name: "another" }, { type: "d1", name: "sagebrush-fleet", id: "d98bf41f-98d0-471c-889e-d00e6bd41adf" }, { type: "d1", name: "sagebrush-share-dev", id: "45ab1876-8005-4aeb-a6bb-dce86856eb2f" }, { type: "d1", name: "sagebrush-new-dev", id: "00000000-0000-4000-8000-000000000000" }, { type: "rate-limit", namespace: "4205", simple: { limit: 1, period: 60 } }, { type: "kv", name: "sagebrush-x-dev" }, { type: "constructor" }])
+    no(made({ env: { X: x } }), /binding X isn't to a resource of DEV's/);
+  for (const value of ["https://sagebrush.space/x", "see https://keys.sagebrush.space", "https://files.cocalcusercontent.com", "sagebrush-cloud"]) no(made({ env: { X: { type: "text", value } } }), /something of PROD's/);
+  no(made({ tail: [{ service: "sagebrush-keys" }] }), /something of PROD's/);
+  no(made({}, "not an object"), /wasn't built for DEV/);
+  // (a dot at the end, capitals, no scheme, a field's name; and hosts that aren't PROD's)
+  for (const value of ["https://sagebrush.space.", "https://sagebrush.space./x", "see keys.sagebrush.space.", "HTTPS://Keys.Sagebrush.Space", "https://FILES.CocalcUserContent.com/x", "files.cocalcusercontent.com.", "Sagebrush-Cloud", "45AB1876-8005-4aeb-a6bb-dce86856eb2f"]) no(made({ env: { X: { type: "text", value } } }), /something of PROD's/);
+  no(made({ env: { "https://sagebrush.space": { type: "text", value: "x" } } }), /something of PROD's/);
+  for (const value of ["https://dev.sagebrush.space./x", "https://sagebrush.space.example.com", "https://files.cocalcusercontent.dev"]) assert.equal(checkPay(made({ env: { X: { type: "text", value } } }), V7).deploy, "yes", value);
+  // (only fields that are known: at the top, in config.json, in a binding, an export, a trigger)
+  for (const x of [{ observability: { enabled: true } }, { unsafe: {} }, { domains: [] }]) no(made(x), /its settings have (?:observability|unsafe|domains), which pay-dev\.mjs doesn't know/);
+  no(made({}, { buildContext: { isPreview: false, mode: "dev" }, more: 1 }), /config\.json isn't the one of a DEV build/);
+  for (const x of [{ type: "worker", worker: "sagebrush-site-dev", more: 1 }, { type: ["text"], value: "x" }, { type: "text", value: { a: 1 } }]) no(made({ env: { X: x } }), /binding X isn't to a resource of DEV's/);
+  no(made({ exports: { Till: { type: "workflow" } } }), /its exports hold something/);
+  for (const x of [{ type: "queue", queue: "another" }, { type: "scheduled", schedule: "1 1 * * *", more: 1 }]) no(made({ triggers: [x] }), /its triggers hold something/);
+  // (nothing beside the Worker: a file or a folder, at each level)
+  for (const f of ["more/x", "workers/more/x", "x.json", "../more/x"]) no(made({}, undefined, { [f]: "x" }), /holds more than/);
+});
+test("build-inner.sh: both outputs, or neither when a build fails or there is no lockfile; the state reaches MANIFEST", () => {
+  const sh = fileURLToPath(new URL("./build-inner.sh", import.meta.url)), bin = tmp();
+  put(bin, "npm", "#!/bin/bash\necho npm $* >> calls\n");
+  put(bin, "npx", '#!/bin/bash\necho npx $* >> calls\n[ "${FAIL:-}" != "$*" ] || exit 1\nmkdir -p .cloudflare/output/v0 && echo "{\\"built\\":\\"$*\\"}" > .cloudflare/output/v0/config.json\n');
+  for (const f of ["npm", "npx"]) chmodSync(join(bin, f), 0o755);
+  const go = (FAIL, lock = true) => {
+    const d = tmp(), root = artifact(); put(d, "package.json", "{}"); if (lock) put(d, "package-lock.json", "{}");
+    const r = spawnSync("bash", [sh, d, join(root, "pay-dev"), join(root, "pay-prod")], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAIL } });
+    return { r, root, d, there: ["pay-dev", "pay-prod"].map((x) => existsSync(join(root, x))) };
+  };
+  const good = go("");
+  assert.deepEqual([good.r.status, good.there], [0, [true, true]], good.r.stderr);
+  assert.equal(readFileSync(join(good.d, "calls"), "utf8"), "npm ci --silent --ignore-scripts\nnpx cf build --mode dev\nnpx cf build\n");
+  assert.deepEqual(["pay-dev", "pay-prod"].map((x) => JSON.parse(readFileSync(join(good.root, x, "output/v0/config.json"), "utf8")).built), ["cf build --mode dev", "cf build"]);
+  for (const x of [go("cf build --mode dev"), go("cf build"), go("", false)]) { assert.notEqual(x.r.status, 0); assert.deepEqual(x.there, [false, false]); }
+  // (build-release.sh's own lines around it: the site's build goes on, and says which)
+  const all = readFileSync(new URL("./build-release.sh", import.meta.url), "utf8"), part = all.slice(all.indexOf('INNER_STATES=""\n'), all.indexOf("mkdir -p \"$OUT/engine\""));
+  for (const [FAIL, want] of [["", "pay=built"], ["cf build", "pay=failed"]]) {
+    const at = tmp(); put(at, "web/cloud/pay/package-lock.json", "{}"); put(at, "web/cloud/deploy/build-inner.sh", readFileSync(sh, "utf8"));
+    const r = spawnSync("bash", ["-c", `set -euo pipefail; OUT=out; INNER=web/cloud/pay:pay-prod\n${part}\necho "$INNER_STATES"; ls out 2>/dev/null || true`], { cwd: at, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAIL } });
+    assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout.split("\n").filter((l) => /^pay/.test(l)).join(), FAIL ? want : `${want},pay-dev,pay-prod`);
+  }
+});
+test("pay-dev readback and report: only this run's own version is a success; a failure is only reported", async () => {
+  const V = "4b51ff35-0000-4000-8000-000000000001", W = "4b51ff35-0000-4000-8000-000000000002", deployLog = `│  Current Version ID: ${V}\n`, message = "auto-dev run 1 attempt 1";
+  const cf = (live, own) => ({ activeVersion: async () => live, ownedBy: async () => own, rollbackTo: async () => assert.fail("never rolled back") });
+  assert.equal((await payReadback({ cf: cf(V, V), message, deployLog })).ok, true);
+  for (const c of [cf(W, V), cf(V, W)]) assert.equal((await payReadback({ cf: c, message, deployLog, waitMs: 0 })).ok, false);
+  const check = { deploy: "yes", ok: true, reason: "checked" }, rb = { ok: true, reason: "live" };
+  assert.deepEqual(payReport({ check: { deploy: "no", ok: true, reason: "not in this commit" }, npm: "skipped", deploy: "skipped" }), { failed: false, lines: ["not in this commit"] });
+  assert.deepEqual(payReport({ check, npm: "success", deploy: "success", readback: rb }), { failed: false, lines: ["checked", "live"] });
+  for (const s of [{ check: null }, { check: { deploy: "no", ok: false, reason: "x" } }, { check, npm: "failure", deploy: "skipped" }, { check, npm: "success", deploy: "cancelled" }, { check, npm: "success", deploy: "success", readback: null }, { check, npm: "success", deploy: "success", readback: { ok: false, reason: "not ours" } }])
+    assert.equal(payReport(s).failed, true, JSON.stringify(s));
+  // (without its token: not deployed, said, and no failure; a deploy that failed with one is a failure)
+  const none = payReport({ check, npm: "success", deploy: "failure", token: "missing" });
+  assert.deepEqual([none.failed, none.missing, /not deployed: .*CF_DEV_PAY_TOKEN/.test(none.lines.at(-1))], [false, true, true]);
+  // (the step itself, as the workflow has it, with no token: it stops before cf; then the report)
+  const yml = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8"), job = yml.slice(yml.indexOf("\n  pay-dev:\n")), step = job.slice(job.indexOf("- name: deploy the DEV payments Worker"));
+  const run = step.slice(step.indexOf("run: |\n") + 7).split(/\n {6}- /)[0], temp = tmp(), pay = join(temp, "pay"), sum = join(temp, "summary.md");
+  put(temp, "pay/check.json", JSON.stringify(check));
+  const env = { PATH: process.env.PATH, RUNNER_TEMP: temp, GITHUB_WORKSPACE: temp, CLOUDFLARE_API_TOKEN: "", AUTO_DEV_MESSAGE: "m" }, went = spawnSync("bash", ["-e", "-c", run], { encoding: "utf8", env });
+  assert.deepEqual([went.status, went.stdout, readdirSync(temp).sort()], [1, "not deployed: the environment dev has no CF_DEV_PAY_TOKEN\n", ["pay"]]);
+  const said = spawnSync(process.execPath, [fileURLToPath(new URL("./pay-dev.mjs", import.meta.url)), "report", pay], { encoding: "utf8", env: { PATH: process.env.PATH, PAY_NPM: "success", PAY_DEPLOY: "failure", GITHUB_STEP_SUMMARY: sum } });
+  assert.equal(said.status, 0, said.stderr);
+  assert.match(readFileSync(sum, "utf8"), /^### The payments Worker \(sagebrush-pay-dev, DEV\): not deployed\n[^]*no CF_DEV_PAY_TOKEN/);
+});
 test("keys-dev cfApi: the keys Worker's own script path; the site's stays the default; any other name refused", async () => {
   const { cfApi } = await import("./dev-state.mjs");
   const seen = [];
   const fetchImpl = async (u) => { seen.push(new URL(u).pathname); return new Response(JSON.stringify({ success: true, result: { deployments: [{ created_on: "2026-12-01T00:00:00Z", versions: [{ version_id: "4b51ff35-0000-4000-8000-000000000001", percentage: 100 }] }] } }), { status: 200 }); };
   const A = "0".repeat(32);
   await cfApi({ token: "t", account: A, fetchImpl, worker: "sagebrush-keys-dev" }).activeVersion();
+  await cfApi({ token: "t", account: A, fetchImpl, worker: "sagebrush-pay-dev" }).activeVersion();
   await cfApi({ token: "t", account: A, fetchImpl }).activeVersion();
-  assert.deepEqual(seen, [`/client/v4/accounts/${A}/workers/scripts/sagebrush-keys-dev/deployments`, `/client/v4/accounts/${A}/workers/scripts/sagebrush-site-dev/deployments`]);
-  for (const w of ["sagebrush-site", "sagebrush-keys", "sagebrush-files-dev"]) assert.throws(() => cfApi({ token: "t", account: A, fetchImpl, worker: w }), /not a Worker this deploy reads/);
+  assert.deepEqual(seen, [`/client/v4/accounts/${A}/workers/scripts/sagebrush-keys-dev/deployments`, `/client/v4/accounts/${A}/workers/scripts/sagebrush-pay-dev/deployments`, `/client/v4/accounts/${A}/workers/scripts/sagebrush-site-dev/deployments`]);
+  for (const w of ["sagebrush-site", "sagebrush-keys", "sagebrush-pay", "sagebrush-files-dev"]) assert.throws(() => cfApi({ token: "t", account: A, fetchImpl, worker: w }), /not a Worker this deploy reads/);
 });
 test("keys-dev health: exactly the line; a name that doesn't resolve is 'not attached yet' (expected); anything else fails, bounded", async () => {
   const seen = [];

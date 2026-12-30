@@ -5,20 +5,30 @@
 // Layout under root: dev/ and prod/ (cf build's Build Output for each mode, .cloudflare/output), files-prod/ (the
 // files Worker's, PROD only), engine/<id>/ (the engine web/build.ts made), keys-dev/ (the keys Worker's DEV Build
 // Output, only when the commit has web/cloud/keys and its build passed), one folder for each Worker that only the site can
-// reach (prod-settings.mjs WORKERS, `inner`; PROD only) when the commit has it, RELEASE.json (the served release, the compat
+// reach (prod-settings.mjs WORKERS, `inner`), for PROD and another for DEV, when the commit has it, RELEASE.json (the served release, the compat
 // gate's input), and MANIFEST.json, which lists every
 // other file with its size and sha256.  Every path is relative, under one of those roots, a regular file, with no
 // symlink, no "." or ".." part, no control character, and no executable bit.
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { WORKERS } from "./prod-settings.mjs";
 
-export const ROOTS = ["dev", "prod", "files-prod", "engine", "keys-dev", ...WORKERS.filter((w) => w.inner).map((w) => w.out)];
+export const ROOTS = ["dev", "prod", "files-prod", "engine", "keys-dev", ...WORKERS.filter((w) => w.inner).flatMap((w) => [w.out, `${w.short}-dev`])];
 /** The keys Worker in the artifact (MANIFEST's `keys`): "built" (keys-dev/ holds its DEV Build Output), "absent" (the
  * commit has no web/cloud/keys), or "build failed" (it has, and its build failed: no keys-dev/; the site's build goes
  * on).  A MANIFEST without the field is "absent", as every artifact made before the keys Worker was. */
 export const KEYS_STATES = ["built", "absent", "build failed"];
+/** A Worker that only the site can reach, in the artifact (MANIFEST's `inner`, by its short name): "built" (both its outputs
+ * are there) or "failed" (its build failed: neither is).  One that the commit doesn't have isn't named. */
+export function checkInner(root, m) {
+  const inner = m.inner ?? {}, workers = WORKERS.filter((w) => w.inner);
+  for (const [name, s] of Object.entries(inner)) if (!workers.some((w) => w.short === name) || !["built", "failed"].includes(s)) throw new Error(`MANIFEST's inner names ${JSON.stringify(name)} as ${JSON.stringify(s)}`);
+  for (const w of workers) for (const out of [w.out, `${w.short}-dev`]) {
+    const there = existsSync(join(root, out));
+    if (there !== (inner[w.short] === "built")) throw new Error(`MANIFEST's inner has ${w.short} as ${inner[w.short] ?? "absent"}, but ${out}/ is ${there ? "there" : "missing"}`);
+  }
+}
 export const DEVCFG = "dev/output/v0/workers/default/worker.config.json";
 export const KEYSCFG = "keys-dev/output/v0/workers/default/worker.config.json";
 /** The artifact's own metadata files, at its top level (data only, listed in the MANIFEST like every other file):
@@ -51,7 +61,7 @@ export function safePath(rel) {
 // transforms: the build's named changes to cf build's output, each { name, file, before, after } (sha256s), so a
 // reviewer can see exactly what differs from cf build (r3: stripDomains on dev/'s worker.config.json; with the keys
 // Worker, stripKeysDomains on keys-dev/'s too)
-export function makeManifest(root, { cloud, core, engine, runId, transforms = [], keys = "absent" }) {
+export function makeManifest(root, { cloud, core, engine, runId, transforms = [], keys = "absent", inner = {} }) {
   if (!KEYS_STATES.includes(keys)) throw new Error(`the keys Worker's state is ${JSON.stringify(keys)}, not one of ${KEYS_STATES.join(", ")}`);
   const files = {};
   for (const [rel, st] of walk(root, root, [])) {
@@ -64,7 +74,7 @@ export function makeManifest(root, { cloud, core, engine, runId, transforms = []
   for (const t of transforms) {
     if (!files[t.file] || files[t.file].sha256 !== t.after || !/^[0-9a-f]{64}$/.test(t.before ?? "")) throw new Error(`transform ${t.name} on ${t.file} doesn't match the artifact`);
   }
-  return { v: 1, cloud, core, engine, runId: String(runId), transforms, files, keys };
+  return { v: 1, cloud, core, engine, runId: String(runId), transforms, files, keys, inner };
 }
 
 export function verifyArtifact(root, { cloud, core, runId }) {
@@ -93,6 +103,7 @@ export function verifyArtifact(root, { cloud, core, runId }) {
   if (!KEYS_STATES.includes(keys)) throw new Error(`MANIFEST's keys is ${JSON.stringify(m.keys)}, not one of ${KEYS_STATES.join(", ")}`);
   const hasKeys = listed.some((rel) => rel.startsWith("keys-dev/"));
   if (hasKeys !== (keys === "built")) throw new Error(`MANIFEST's keys is ${keys}, but the artifact ${hasKeys ? "holds" : "has no"} keys-dev/`);
+  checkInner(root, m);
   const want = [["stripDomains", DEVCFG], ...(hasKeys ? [["stripKeysDomains", KEYSCFG]] : [])];
   const t = m.transforms ?? [];
   const exact = (x, [name, file]) => x && x.name === name && x.file === file && x.after === m.files[file]?.sha256 && /^[0-9a-f]{64}$/.test(x.before ?? "");

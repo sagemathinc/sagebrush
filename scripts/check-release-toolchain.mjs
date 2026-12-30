@@ -136,7 +136,7 @@ export const STEP_REVIEWED = {
   // (CODEOWNERS: William) that runs no downloaded code (its network use is reads to check, and Cloudflare's and
   // GitHub's APIs); the only package fetch is npm ci from a lockfile, --ignore-scripts, and npx runs the cf it
   // installed; the shell's own writes are under $RUNNER_TEMP and the Worker's .cloudflare output dir)
-  "7c6684d10bb743368f8f702683add5ae2a631571dbef39fa1a7ff95520d3e2f1":
+  "79e794943e7190cdc8dc9be72287f32c42d2cbd16ee1c77827e1fb40c43772b1":
     "the cloud-dev.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs with the plan's commits and the run id",
   "893e7f4322bedaf45d191f2e181c26da3096de13cc922793383976239ed1bdcb":
     "the cloud-dev.yml deploy, the compat gate: echo to $RUNNER_TEMP/step, node deploy/gates.mjs compat (reads DEV's public floors)",
@@ -176,6 +176,15 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml keys-dev, the health check: node deploy/keys-dev.mjs health (GETs of the keys Worker's /healthz, no credential), writing $RUNNER_TEMP/keys/health.json",
   "1c8b860a5894c73c920c1b1ce39f2958982fbf3098be88f6477213dcf0a14e30":
     "the cloud-dev.yml keys-dev, the report: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
+  // (cloud-dev.yml pay-dev: the payments Worker's DEV deploy, in the same way)
+  "85a76e8d838e09c89f652040d9abec10b1571021ebd399042081a52bb30a4242":
+    "the cloud-dev.yml pay-dev, the check: mkdir under $RUNNER_TEMP, node deploy/pay-dev.mjs check (verifies the artifact and the payments Worker's settings, reads only) writing $RUNNER_TEMP/pay/check.json, jq in $( ), echo to $GITHUB_OUTPUT",
+  "6317ab278b35fc39074664654aaa9fc5ef1f73fccda93df735fa335508189829":
+    "the cloud-dev.yml pay-dev, cf deploy of the payments Worker: with no token of its own it writes $RUNNER_TEMP/pay/token and stops; mktemp under $RUNNER_TEMP, mkdir/cp of the artifact's pay-dev output into its .cloudflare, the site Worker's lockfile cf (node_modules/.bin/cf) deploy --prebuilt with no secrets file, logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
+  "5393b1da22da82b9466ee664a89ffde92609fd3f830d29c21894df210704a980":
+    "the cloud-dev.yml pay-dev, the read-back: node deploy/pay-dev.mjs readback (Cloudflare's API, GETs of the payments Worker's deployments only), writing $RUNNER_TEMP/pay/readback.json",
+  "6f4a6eebc7208b10bbee62751278eab5b1eb67334557929cd764e04033cd72a6":
+    "the cloud-dev.yml pay-dev, the report: mkdir under $RUNNER_TEMP, node deploy/pay-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
   // (cloud-dev-rollback.yml record: no environment and no secret; issues: write only for one comment)
   "9d88ee029ec2a3cbc606e48e32f3f7a496af4b3edaf608e6775c554d9cd6c2e1":
     "the cloud-dev-rollback.yml record: node deploy/dev-rollback.mjs report (GETs of DEV's /api/version or the keys Worker's /healthz, the summary to $GITHUB_STEP_SUMMARY, one comment on the open auto-dev issue, never a new one; runs and fetches no code)",
@@ -260,6 +269,8 @@ export const ENV_REVIEWED = {
   APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
   HOURS: "flake-quarantine.yml: how far back the detector reads ci.yml's runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
+  PAY_NPM: "the cloud-dev.yml pay-dev: the cf CLI install step's outcome, read by pay-dev.mjs report",
+  PAY_DEPLOY: "the cloud-dev.yml pay-dev: the payments Worker's cf deploy step's outcome, read by pay-dev.mjs report",
   // (cloud-dev-rollback.yml: the dispatch's inputs and the rollback job's result, read only by dev-rollback.mjs, which
   // checks the inputs itself and prints them only as plain text)
   ROLLBACK_WORKER: "cloud-dev-rollback.yml: the input worker, checked by dev-rollback.mjs to be one of the two DEV Workers",

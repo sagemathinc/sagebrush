@@ -216,7 +216,7 @@ jobs:
           name: release-${{ github.run_id }}
           path: ${{ runner.temp }}/release
       - name: the artifact and the DEV Worker's config
-        run: node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}"
+        run: node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}" dev
       - name: the cf CLI, from web/site's lockfile, without install scripts
         run: cd web/cloud/site && npm ci --ignore-scripts
       - name: cf deploy --prebuilt --dry-run (no credential)
@@ -259,7 +259,7 @@ jobs:
       - name: the artifact and the DEV Worker's config
         run: |
           echo check-artifact > "$RUNNER_TEMP/step"
-          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}"
+          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}" dev
       - name: the compat gate (the artifact's release n against the DEV site's public C, logged; before anything is deployed)
         run: |
           echo compat-gate > "$RUNNER_TEMP/step"
@@ -521,6 +521,91 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
           node web/cloud/deploy/keys-dev.mjs report "$RUNNER_TEMP/keys"
+
+  pay-dev:
+    # (the payments Worker, sagebrush-pay-dev, when the commit has web/cloud/pay.  FAIL-SAFE, as keys-dev is: a job of its own,
+    # only after the site's deploy job has succeeded; every step continues on error and the last one reports; it writes no
+    # record.  Its one secret is its own, CF_DEV_PAY_TOKEN, which may edit this one Worker; without it nothing is deployed, and
+    # the summary says so.  web/cloud/deploy/check-workflow.mjs holds it to that.)
+    needs: [plan, build, deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    environment: dev
+    permissions:
+      contents: read
+      issues: write
+    env:
+      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: ${{ needs.plan.outputs.main }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        continue-on-error: true
+        with:
+          node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: release-${{ github.run_id }}
+          path: ${{ runner.temp }}/release
+      - name: the payments Worker in the artifact (absent, or without an address and a secret)
+        id: check
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/pay"
+          node web/cloud/deploy/pay-dev.mjs check "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}" "$RUNNER_TEMP/pay"
+          echo "deploy=$(jq -r .deploy "$RUNNER_TEMP/pay/check.json")" >> "$GITHUB_OUTPUT"
+      - name: the cf CLI, from web/site's lockfile, without install scripts
+        id: npm
+        if: steps.check.outputs.deploy == 'yes'
+        continue-on-error: true
+        run: cd web/cloud/site && npm ci --ignore-scripts
+      - name: deploy the DEV payments Worker (cf deploy --prebuilt; no domains, no secrets)
+        id: cf
+        if: steps.check.outputs.deploy == 'yes' && steps.npm.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_PAY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo missing > "$RUNNER_TEMP/pay/token"; echo "not deployed: the environment dev has no CF_DEV_PAY_TOKEN"; exit 1; fi
+          K=$(mktemp -d "$RUNNER_TEMP/k.XXXXXX")
+          mkdir "$K/.cloudflare" && cp -a "$RUNNER_TEMP/release/pay-dev/output" "$K/.cloudflare/output"
+          LOG="$RUNNER_TEMP/pay-deploy.log"
+          rc=0; (cd "$K" && "$GITHUB_WORKSPACE/web/cloud/site/node_modules/.bin/cf" deploy --prebuilt --mode dev --message "$AUTO_DEV_MESSAGE") > "$LOG" 2>&1 || rc=$?
+          node web/cloud/deploy/scan-log.mjs "$LOG"
+          tail -20 "$LOG"
+          exit "$rc"
+      - name: the payments Worker's live version is this run's (read back, read-only)
+        if: steps.cf.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_PAY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: node web/cloud/deploy/pay-dev.mjs readback "$RUNNER_TEMP/pay-deploy.log" "$RUNNER_TEMP/pay"
+      - name: report the payments Worker (the summary; on a failure, a line on the open auto-dev issue)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          PAY_NPM: ${{ steps.npm.outcome }}
+          PAY_DEPLOY: ${{ steps.cf.outcome }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pay"
+          node web/cloud/deploy/pay-dev.mjs report "$RUNNER_TEMP/pay"
 
   # The site's "What changed" list (web/cloud/deploy/site-changes.mjs): the deploys recorded that DEV's D1 doesn't have yet.
   # Only after the site's deploy succeeded and was recorded; nothing needs it, and its failure is never the run's: the
