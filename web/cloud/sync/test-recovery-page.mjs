@@ -10,6 +10,8 @@
 //     order of their requests is in test-keys-two-tabs.mjs);
 //   - a key chain of several pages is read whole;
 //   - a new recovery code: whichever step fails, one of the two codes opens what the page says it does, over a reload;
+//   - a new recovery code begins the next epoch, once, also where it was replaced by a page that begins none: by whichever of
+//     the account's browsers sees it, and only when that one can seal the drive's key for it;
 //   - a removal whose drive key couldn't be sealed for the next epoch is unfinished, for every browser, until it is;
 //   - an account whose key chain this browser has seen isn't begun anew because the server has none;
 //   - My files' drive: with no keys here nothing is made; it's claimed as the account's only once its key is stored, however
@@ -30,7 +32,7 @@ const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
-const ACCOUNTS = Array.from({ length: 28 }, (_, i) => acct(i + 1));
+const ACCOUNTS = Array.from({ length: 29 }, (_, i) => acct(i + 1));
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
 const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
 
@@ -82,7 +84,7 @@ async function site(account) {
 const volumes = await C.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
 let made = 0;
 async function volume(account) {
-  const vid = "abcdefghijklmnopqrstuvwxyz"[made++].repeat(26), owner = createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
+  const vid = "abcdefghijklmnopqrstuvwxyz234567"[made++].repeat(26), owner = createHash("sha256").update("sagebrush-account\n" + account).digest("hex");
   const r = await volumes.get(volumes.idFromName("vol:" + vid)).create({ vid, owner, device: "one", sealed_meta: "", config: Buffer.from("config").toString("base64url"), key_commitment: "kc" });
   if (r.ok?.generation !== 0) throw new Error("no volume: " + J(r));
   return vid;
@@ -223,7 +225,7 @@ try {
       await one.run(`await added; return 1`);
       const n = await one.run(another);
       r = await two.run(`const k = await en.finish({ pollMs: 50 }); return { a: k.recoveryUnconfirmed, b: (await load()).recoveryUnconfirmed, chain: await chain() }`);
-      ok(n.ok > 20 && J(r.ok) === J({ a: false, b: false, chain: ["genesis", "recover", "add", "replace-recovery"] }), "and with the code replaced since: in, and nothing said of a code that opens nothing any more", { n, r });
+      ok(n.ok > 20 && J(r.ok) === J({ a: false, b: false, chain: ["genesis", "recover", "add", "replace-recovery", "epoch"] }), "and with the code replaced since: in, and nothing said of a code that opens nothing any more", { n, r });
     }
     {
       // (stored, its code replaced from the other browser, and only then found here)
@@ -486,6 +488,44 @@ try {
     void t;
   }
 
+  // ---- a new recovery code begins the next epoch
+  {
+    const A = acct(29), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), three = await open(await site(A), vid);
+    await begin(one);
+    await enroll(one, two, "two");
+    // (as a page does that begins no epoch: the code alone)
+    const alone = `const c = (await load()).recoveryCode(), code = await c.begin(); await c.finish(code);`, now = `const k = await load(), v = await k.chain(true)`;
+    r = await one.run(`${alone} ${now}; return { chain: (await chain()).slice(2), n: v.currentEpoch, due: k.codeUnfinished, todo: (await unfinished(k)).length }`);
+    ok(J(r.ok) === J({ chain: ["replace-recovery"], n: 0, due: true, todo: 1 }), "the code replaced and no epoch begun: unfinished", r);
+    r = await two.run(`${now}, no = await sealAgain(await load(via((m, p) => m === "POST" && p.endsWith("/e2e/chain") ? { status: 401, json: { error: "fresh_auth_required" } } : undefined))); return { due: k.codeUnfinished, left: no.left, why: no.why, chain: (await chain()).slice(2), o: await opened() }`);
+    ok(J(r.ok) === J({ due: true, left: 1, why: "sign_in", chain: ["replace-recovery"], o: { mk: true, current: true } }), "another of the account's browsers sees it too; its sign-in not recent: that is said, and nothing changed", r);
+    r = await two.run(`const no = await sealAgain(await load(), via((m, p) => { if (m === "GET" && p.includes("/e2e/volume-key/")) throw new Error("lost"); })); return { left: no.left, why: no.why, chain: (await chain()).slice(2) }`);
+    ok(J(r.ok) === J({ left: 1, why: "failed", chain: ["replace-recovery"] }), "the drive's key not to be had just then: no epoch is begun that it couldn't be sealed for", r);
+    const both = await Promise.all([one, two].map((b) => b.run(`const s = await sealAgain(await load()); return s.left`)));
+    if (both.some((x) => x.ok !== 0)) for (const b of [one, two]) await b.run(`await sealAgain(await load()); return 1`);
+    r = [await one.run(`${now}; return { chain: (await chain()).slice(2), n: v.currentEpoch, due: k.codeUnfinished, o: await opened() }`), await two.run(`return opened()`)];
+    ok(J(r[0].ok) === J({ chain: ["replace-recovery", "epoch"], n: 1, due: false, o: { mk: true, current: true } }) && J(r[1].ok) === J({ mk: true, current: true }), "finished by two browsers at once: one epoch, and the drive opens in both", { both, r });
+    r = await one.run(`await sealAgain(await load()); await sealAgain(await load()); return (await chain()).length`);
+    ok(r.ok === 4, "and no other is begun after it", r);
+    // (another code, and the browser that opened the drive first with it)
+    const code = (await one.run(`${alone} const s = await sealAgain(await load()); return s.left === 0 && code`)).ok;
+    r = await three.run(`const x = await K.DeviceKeys.recover(${J(code)}, "three", acct, (y) => openAll(y)); const s = await sealAgain(x.keys); return { left: s.left, chain: (await chain()).slice(4), o: await opened() }`);
+    ok(J(r.ok) === J({ left: 0, chain: ["replace-recovery", "epoch", "recover"], o: { mk: true, current: true } }), "the new code lets a browser in after it, whose own epoch is all that is begun then", r);
+    // (one more browser of the account, which hasn't opened the drive, replaces the code)
+    const four = await open(await site(A), vid);
+    await enroll(one, four, "four");
+    r = [await four.run(`const n = (await chain()).length; ${alone} const s = await sealAgain(await load()); return { left: s.left, why: s.why, chain: (await chain()).slice(n) }`), await one.run(`return opened()`), await four.run(`return opened()`)];
+    ok(J(r[0].ok) === J({ left: 0, chain: ["replace-recovery", "epoch"] }) && r.slice(1).every((x) => J(x.ok) === J({ mk: true, current: true })), "the code replaced by a browser that hasn't opened the drive: it opens it then, and the drive's key is sealed for the new epoch", r);
+    // (another once more: its epoch begun, and the drive's key not stored for it)
+    const at = (await one.run(`return (await chain()).length`)).ok, left = `const k = await load(); return { due: k.codeUnfinished, ofCode: k.ofCode, todo: (await unfinished(k)).length }`;
+    r = [await one.run(`${alone} const s = await sealAgain(await load(), via((m, p) => { if (m === "PUT" && p.includes("/e2e/volume-key/")) throw new Error("lost"); })); return { left: s.left, why: s.why, chain: (await chain()).slice(${at}) }`), await one.run(left), await two.run(left)];
+    ok(J(r[0].ok) === J({ left: 1, why: "failed", chain: ["replace-recovery", "epoch"] }) && r.slice(1).every((x) => J(x.ok) === J({ due: false, ofCode: true, todo: 1 })), "a new code's epoch begun and the drive's key not stored for it: every browser that loads anew says it's the code that isn't finished", r);
+    r = [await two.run(`const s = await sealAgain(await load()); return s.left`), await two.run(left)];
+    ok(r[0].ok === 0 && r[1].ok?.todo === 0, "…and finishes it", r);
+    r = await one.run(`const k = await load(), id = (await k.devices()).find((d) => d.device.name === "three").device.id; await k.removeDevice(id); return { ofCode: k.ofCode, todo: (await unfinished(k)).length }`);
+    ok(J(r.ok) === J({ ofCode: false, todo: 1 }), "a browser removed after it: that is what isn't finished then", r);
+  }
+
   // ---- a new recovery code, for two things it opens
   {
     const A = acct(3), vid = await volume(A), one = await open(await site(A), vid);
@@ -622,6 +662,8 @@ try {
     ok(r.ok?.o.repo && r.ok.own === r.ok.o.vid && r.ok.again.repo && r.ok.calls.length === 2 && r.ok.calls[0].startsWith("PUT ") && r.ok.calls[0].includes("/e2e/volume-key/"), "then its key is stored first, and it is claimed after; and it opens again", r);
     const mine = r.ok?.own;
     ok(!!mine && mine !== before?.[0], "and it is another than the drive from before, which nothing asks about", { r, before });
+    r = await one.run(`const c = (await load()).recoveryCode(); await c.finish(await c.begin()); const due = await chain(); const o = await tries(${J(mine)}); for (let i = 0; i < 100 && (await chain()).length < 3; i++) await new Promise((k) => setTimeout(k, 50)); await drive.finish(); return { due, repo: o.repo, chain: await chain(), left: drive.unfinished, ofCode: drive.ofCode }`);
+    ok(J(r.ok) === J({ due: ["genesis", "replace-recovery"], repo: true, chain: ["genesis", "replace-recovery", "epoch"], left: null, ofCode: false }), "a new recovery code whose epoch isn't begun: opening My files does that", r);
     r = await one.run(`const k = await client.claimOwnVolume(${J(before?.[0])}).then((v) => v, (e) => e.status + " " + e.code); return [k, await client.ownVolume(), (await client.head(${J(before?.[0])})).generation]`);
     ok(r.ok?.[0] === "409 conflict" && r.ok[1] === mine && r.ok[2] === 0, "that one can't be the account's again, and is still stored", r);
     r = await one.run(`const { config, key } = await mockCore.newVolume(), h = new Uint8Array(await crypto.subtle.digest("SHA-256", config)); const { vid } = await client.createVolume({ sealed_meta: "", config: btoa(String.fromCharCode(...config)), key_commitment: hex(h) }); await new VolumeKeys(await load()).store(vid, key); return [await client.claimOwnVolume(vid), await client.ownVolume()]`);
