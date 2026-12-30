@@ -89,7 +89,7 @@ export class DriveKeys implements MyFilesKeys {
       device = await m.DeviceKeys.load(id);
       if (!device) {
         const s = await m.DeviceKeys.standing(id);
-        need = s === "none" ? "setup" : s === "gone" ? "gone" : "approve";
+        need = s === "none" ? "setup" : s === "gone" ? "gone" : s === "plaintext" ? "earlier" : "approve";
       }
     } catch (e) {
       const c = codeOf(e), status = (e as { status?: number }).status;

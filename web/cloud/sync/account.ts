@@ -515,9 +515,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /** Whether the notebook page's own sync takes nothing new from this account: it is closed for everybody
    * (web/sync/env.ts closed), or the account has My files here, or has had it (a key chain), and this site's sync isn't
-   * encrypted (e2eOn): My files is then what syncs its notebooks. What it has is read as before, till its key chain begins. */
+   * encrypted (e2eOn): My files is then what syncs its notebooks. One that already has something in this sync can't begin My
+   * files there (noChainYet), so for it this sync goes on as it was. */
   private closedHere(account: string): boolean {
-    return closed(this.env) || (!e2eOn(this.env) && (chainFor(this.env as MyFilesEnv, account) || this.encrypted()));
+    return closed(this.env) || (!e2eOn(this.env) && (this.encrypted() || (chainFor(this.env as MyFilesEnv, account) && !this.holdsPlain())));
+  }
+  /** Whether anything of the notebook page's own sync is stored here: its log, a document, a file, or one on its way. (A
+   * document is made by its first batch, and a file held, with nothing in the log.) */
+  private holdsPlain(): boolean {
+    return this.exists() && (["ops", "docs", "holdings", "reservations"].some((t) => this.one(`SELECT 1 AS x FROM ${t} LIMIT 1`) !== undefined) || this.plaintextManifest());
+  }
+  /** Whether a key chain can't begin for this account: from its first entry on, nothing synced in the clear is served
+   * (e2eAppend), and where the notebook page's sync isn't encrypted (e2eOn) the person would have those files nowhere. */
+  private noChainYet(): boolean {
+    return !e2eOn(this.env) && !this.encrypted() && this.holdsPlain();
   }
 
   // ---- the account socket (§5.1)
@@ -4320,11 +4331,15 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         const wait = this.e2eAppends.take(1, this.e2eNow());
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
+      const held = () => { if (this.noChainYet()) throw new SyncError("conflict", "this account has files in the notebook page's sync, which stay as they are: My files can't be set up for it yet", { reason: "plaintext_log" }); };
+      // (said before a recent sign-in is asked for; what decides is the same look in the append's transaction, below)
+      if (claimed === "genesis") held();
       const out = await store.append(a, {
         // (an account's log is served either plaintext or sealed, never both: what it synced in the clear before its first
         // key stays stored, and from here on nothing serves it (plainSeq, notPlain, plainFile) and nothing is added to
         // it. Marked in the append's own transaction, so a plaintext op can't land between the mark and the chain)
         genesis: () => {
+          held();
           // (sync was never on here, or its data was deleted: there are no such tables, so nothing in the clear)
           if (!this.exists()) return;
           this.set("plain_seq", Number(this.one("SELECT COALESCE(MAX(seq), 0) AS n FROM ops")!.n));
@@ -4359,8 +4374,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
 
   /** A page of the chain. */
-  async e2eChain(a: { account: string; bind?: { account?: string; generation?: number }; from: number }): Promise<Result<ReturnType<E2EStore["chain"]>>> {
-    return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).chain(a.from));
+  async e2eChain(a: { account: string; bind?: { account?: string; generation?: number }; from: number }): Promise<Result<ReturnType<E2EStore["chain"]> & { plaintext?: true }>> {
+    // (plaintext: there is none, and none can begin yet, noChainYet: the page doesn't offer it)
+    return attemptAsync(async () => ({ ...(await this.e2eFor(a.account, a.bind)).chain(a.from), ...(this.noChainYet() ? { plaintext: true as const } : {}) }));
   }
 
   /** The latest current-epoch wrapper to a current device, or to the recovery key (by account alone). */

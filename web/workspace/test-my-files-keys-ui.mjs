@@ -8,6 +8,7 @@
 //   - a dialog that is gone isn't kept, nor what was typed in it;
 //   - which browsers may be cleared by themselves: every one on an iPhone or iPad, but not from the home screen;
 //   - the recovery code saved in one tab is saved in this browser's others at once;
+//   - an account with files in the notebook page's sync isn't offered My files, and is told why;
 //   - a sign-out asks first when something begun here may still make this browser one of the account's.
 //   CHROME=google-chrome node web/workspace/test-my-files-keys-ui.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -114,6 +115,28 @@ try {
   ok(J(first) === "[200,400,1]" && J(one) === J([6, "f20000"]) && (await P.ev(`saves.length`)) === 2, "20,001 files: more of them shown by a button, any found by its name and saved; Save all says that it's too much at once", { first, one });
   await press("Close");
   await gone();
+
+  // ---- an account with files in the notebook page's sync, which can't set My files up yet
+  {
+    const r = await P.ev(`(async () => {
+      const mk = (standing) => new DriveKeys({ account: "a", core: {}, client: {}, chunk: async () => ({ DeviceKeys: { load: async () => null, standing: async () => standing, create: async () => { throw Object.assign(new Error("no"), { code: "plaintext_log" }); } } }) });
+      const need = [await mk("plaintext").need(), await mk("none").need()], was = ui.mf.view, tell = [];
+      window.earlier = new KeysUI({ view: { state: "locked", need: "earlier", pending: 0 }, onChange: (f) => tell.push(f), unlock: async () => true, lookOther: async () => { window.looked = true; return null; } }, mk("plaintext"));
+      for (const f of tell) f({ state: "locked", need: "earlier", pending: 0 });
+      await new Promise((r) => setTimeout(r, 300));
+      return { need, notice: earlier.notice(), asked: !!dlg() };
+    })()`);
+    ok(J(r.need) === '["earlier","setup"]' && /still there, and go on as before/.test(r.notice.text) && r.notice.acts.length === 0 && !r.asked, "an account with files in the notebook page's sync: said at the top of Files, with nothing to press, and nothing asked", r);
+    for (const [what, how] of [["Set up, in a page that didn't know yet", "setUp"], ["Use My files here", "useHere"]]) {
+      await P.ev(`(window.looked = false, void earlier.${how}(), true)`);
+      await has("still there, and go on as before");
+      const said = await P.ev(`({ text: dlg().innerText, looked })`);
+      ok(/can't be set up for this account yet/.test(said.text) && !said.looked, what + ": the same words, and nothing else", said);
+      await press("Close");
+      await gone();
+    }
+    await P.ev(`(earlier.stop?.(), true)`);
+  }
 
   // ---- a sign-out while something begun here may still finish
   const out = await P.ev(`(async () => {

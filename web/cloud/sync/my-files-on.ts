@@ -4,7 +4,8 @@
 // - DEV: whoever may sync (web/sync/env.ts allowed), with SYNC_E2E "1" for the key chain;
 // - a site that lists them: CLOUD_VOLUMES "1" and the account in CLOUD_ACCOUNTS (production's way, and the only one off
 //   DEV). The key chain comes with it, and the notebook page's own sync, which SYNC_E2E is for, is closed for them
-//   (account.ts closedHere). Nothing changes for anybody else.
+//   (account.ts closedHere). One that already has something in that sync can't begin yet: it goes on there as before.
+//   Nothing changes for anybody else.
 //
 // An account keeps a key chain it has begun, on the list or not: without it, files locked with it could never be opened.
 import { allowed, e2eOn, type SyncEnv } from "../../sync/env.ts";

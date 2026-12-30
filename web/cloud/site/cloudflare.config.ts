@@ -243,8 +243,8 @@ export default defineConfig({
               // R2_ACCOUNT_ID, R2_PARENT_ACCESS_KEY_ID and R2_PARENT_SECRET_ACCESS_KEY (sagebrush-cloud alone, Object
               // Read & Write).  They aren't declared here, as a deploy refuses a declared secret that has no value; one
               // set by hand stays on the Worker through deploys.  DEV's switch for the notebook page's own encrypted
-              // sync isn't bound here: My files replaces that sync for an account in the list, whose own is closed (read,
-              // not written)
+              // sync isn't bound here: My files replaces that sync for an account in the list, whose own is closed; one
+              // that already has something there keeps that sync, and can't begin My files yet
               CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud" }),
               CLOUD_BUCKET_NAME: bindings.text("sagebrush-cloud"),
               SYNC_VOLUME: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncVolume" }),

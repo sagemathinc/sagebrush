@@ -4,7 +4,8 @@
 //   - the list's forms: ids only, and nobody while it is unset, empty or has anything else in it;
 //   - an account that isn't listed gets a 404 on every route of volumes and of the key chain, and syncs as before;
 //   - a listed one begins its key chain, then makes its volume and claims it, in that order only;
-//   - the notebook page's own sync takes nothing new from it: what it has there is read, and stays stored;
+//   - the notebook page's own sync takes nothing new from it;
+//   - a listed one that has something in that sync begins no key chain, and is told why: all of it is served, and goes on;
 //   - off the list, its key chain is read and changed as before, its files aren't served; listed again, all is there;
 //   - DEV as it is: whoever may sync, and a key chain that outlives that.
 //
@@ -33,7 +34,7 @@ function ok(cond, what, detail) {
 const J = JSON.stringify;
 const sha = (b) => createHash("sha256").update(b).digest("hex"), hashOf = (id) => sha("sagebrush-account\n" + id);
 const id = (n) => `a11f1e50-00${n}-4a11-8a11-a11f1e5000${n}`;
-const A = id("01"), B = id("02"), C = id("03"), D = id("04");
+const A = id("01"), B = id("02"), C = id("03"), D = id("04"), E5 = id("05"), F = id("06"), G = id("07"), H = id("08");
 const CHAIN = "/api/sync/v1/e2e/chain", KEYS = "/api/sync/v1/e2e/volume-key", CLOUD = "/api/cloud/v1/";
 
 // ---- the list
@@ -79,8 +80,8 @@ const all404 = (got) => got.every(([, , status, error]) => status === 404 && err
 // ---- a site off DEV, with a list
 {
   const ISSUER = "https://auth.example.test", mail = (a) => a.slice(9, 13) + "@example.test";
-  const h = await startCloud({ accounts: [A, B, C, D], cloud: true, bindings: {
-    SHARE_DEV: "", DEV_AUTH_TOKEN: "", SITE_ORIGIN: "https://sagebrush.space", SYNC_ACCOUNTS: "", SYNC_ADMIT: "all", SYNC_EMAILS: [A, B, C, D].map(mail).join(","), CLOUD_ACCOUNTS: `${C},${D}`,
+  const h = await startCloud({ accounts: [A, B, C, D, E5, F, G, H], cloud: true, bindings: {
+    SHARE_DEV: "", DEV_AUTH_TOKEN: "", SITE_ORIGIN: "https://sagebrush.space", FILES_ORIGIN: "https://files.test", SYNC_ACCOUNTS: "", SYNC_ADMIT: "all", SYNC_EMAILS: [A, B, C, D, E5, F, G, H].map(mail).join(","), CLOUD_ACCOUNTS: `${C},${D}`,
     AUTH_PROVIDER: "workos", AUTH_ENV: "prod", AUTH_ORIGIN: "https://sagebrush.space", WORKOS_CLIENT_ID: "client_01TEST", WORKOS_ISSUER: ISSUER, WORKOS_API_KEY: "sk_test_x", REFRESH_KEYS: "v1:" + Buffer.alloc(32, 7).toString("base64"),
   } });
   try {
@@ -109,14 +110,59 @@ const all404 = (got) => got.every(([, , status, error]) => status === 404 && err
     bs.ws.ws.close();
 
     // ---- the notebook page's own sync, of an account that is listed later
-    const sA = await signIn(A), a = as(sA), LIST = { CLOUD_ACCOUNTS: `${A},${C},${D}` };
+    const sA = await signIn(A), a = as(sA), LIST = { CLOUD_ACCOUNTS: `${A},${C},${D},${E5},${F},${G},${H}` };
     ok((await h.enable(sA)).status === 200, "(an account with the notebook page's sync on)");
-    const as0 = await open(sA, "device-list-a001");
-    ok((await as0.ws.ask(file(1, "/before")))?.t === "ack", "(and something synced)");
-    as0.ws.ws.close();
+    // (three more that have something there: a folder, a notebook and a file; a notebook alone, made by its first change, with
+    // nothing in the log; a file alone)
+    const nb = "aaaaaaaaaaa1", bytes = Buffer.from("what is in the file"), ndoc = "aaaaaaaaaaa2";
+    const patch = (doc, n) => ({ t: "batch", doc, epoch: 1, fgen: { clientS001: 0 }, patches: [{ cseq: n, id: `${String(n).padStart(11, "0")}_clientS001`, parents: [], size: 3 }], body: Buffer.from("one").toString("base64") });
+    const putBlob = (cookie, b) => h.fetchAt(h.url, "/api/sync/v1/blob/" + sha(b), { method: "PUT", headers: { cookie, origin: h.url, "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(b) }, body: b });
+    const getBlob = async (cookie, b) => { const r = await h.fetchAt(h.url, "/api/sync/v1/blob/" + sha(b), { headers: { cookie, "sec-fetch-site": "same-origin" }, redirect: "manual" }); await r.arrayBuffer(); return r.status; };
+    const sE = await signIn(E5), sF = await signIn(F), sG = await signIn(G), sH = await signIn(H), had = [];
+    for (const s of [sE, sF, sG, sH]) had.push((await h.enable(s)).status);
+    const es0 = await open(sE, "device-list-e001"), fs0 = await open(sF, "device-list-f001");
+    had.push((await es0.ws.ask(file(1, "/before")))?.t, (await es0.ws.ask(patch(nb, 1)))?.t, (await putBlob(sE, bytes)).status, (await fs0.ws.ask(patch(ndoc, 1)))?.t, (await putBlob(sG, bytes)).status);
+    es0.ws.ws.close(); fs0.ws.ws.close();
+    ok(J(had) === '[200,200,200,200,"ack","ack",201,"ack",201]', "(three more with something synced)", had);
     await h.rebind(LIST);
-    const as1 = await open(sA, "device-list-a001"), index = await as1.ws.ask({ t: "pull_index", after: 0 }), late = await as1.ws.ask(file(2, "/late"));
-    ok(as1.welcome?.state === "readonly" && index?.ops?.[0]?.path === "/before" && late?.code === "readonly", "listed: what it synced is read as before, and nothing new is taken", [as1.welcome, index, late]);
+    const as1 = await open(sA, "device-list-a001"), late = await as1.ws.ask(file(1, "/late"));
+    ok(as1.welcome?.state === "readonly" && late?.code === "readonly", "listed: with nothing there yet, nothing is taken", [as1.welcome, late]);
+
+    // ---- a listed one that has something in the notebook page's sync
+    /** all it has there, as a device reads it */
+    const readAll = async (cookie, device, doc) => {
+      const x = await open(cookie, device), ix = await x.ws.ask({ t: "pull_index", after: 0 }), p = await x.ws.ask({ t: "pull", doc, epoch: 1, after: 0 });
+      x.ws.ws.close();
+      return { state: x.welcome?.state, paths: ix?.ops?.map((o) => o.path), patches: p?.items?.length ?? p?.code, file: await getBlob(cookie, bytes) };
+    };
+    const were = await readAll(sE, "device-list-e001", nb);
+    ok(were.state === "active" && J(were.paths) === '["/before"]' && were.patches === 1 && were.file < 400, "one that has something there: its folder, notebook and file are served", were);
+    // (a sign-in long ago: refused all the same, before it is asked to sign in again)
+    await (await db()).prepare("UPDATE sessions SET reauth_ms = 1 WHERE account_id = ?1").bind(F).run();
+    for (const [what, cookie, who] of [["a folder, a notebook and a file", sE, E5], ["a notebook alone", sF, F], ["a file alone", sG, G]]) {
+      const x = as(cookie), chain = await x("GET", CHAIN), no = await x("POST", CHAIN, (await genesis(who, "https://sagebrush.space")).append), after = await x("GET", CHAIN);
+      ok(chain.status === 200 && chain.plaintext === true && no.status === 409 && no.reason === "plaintext_log" && after.entries.length === 0 && (await stored(who)).length === 0, `it has ${what}: no key chain begins, and it is told why`, [chain, no, after]);
+    }
+    const still = await readAll(sE, "device-list-e002", nb), fStill = await readAll(sF, "device-list-f002", ndoc), gStill = await getBlob(sG, bytes);
+    ok(J(still) === J(were) && fStill.patches === 1 && gStill < 400, "all of it is served as before, to a new device too", [still, fStill, gStill]);
+    const es1 = await open(sE, "device-list-e001"), on = await es1.ws.ask(file(2, "/after"));
+    es1.ws.ws.close();
+    ok(on?.t === "ack" && (await as(sE)("GET", "/api/sync/v1/status")).state === "active", "and its sync goes on", on);
+    {
+      const x = as(sE), tok = await x("GET", CLOUD + "token");
+      ok((await x("POST", CLOUD + "volumes", { sealed_meta: "", config: "Yw==", key_commitment: "none" }, { authorization: "Bearer " + tok.token })).status === 403, "it makes no volume either");
+    }
+    // (something stored between the append's checks and its transaction: the transaction looks again)
+    {
+      const ns = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), obj = ns.get(ns.idFromName("acct:" + hashOf(H))), x = as(sH);
+      ok((await x("GET", CHAIN)).plaintext === undefined, "one that turned that sync on and has nothing there may begin one");
+      await obj.testE2E({ hold: 1500 });
+      const going = x("POST", CHAIN, (await genesis(H, "https://sagebrush.space")).append);
+      await new Promise((go) => setTimeout(go, 500));
+      await obj.testE2E({ plant: "reservation" });
+      const no = await going;
+      ok(no.status === 409 && no.reason === "plaintext_log" && (await x("GET", CHAIN)).entries.length === 0, "something stored while its key chain was being checked: none begins", no);
+    }
 
     // ---- a listed one: the key chain first, then the volume
     const plain = await a("GET", CLOUD + "token"), bearer = (t) => ({ authorization: "Bearer " + t });
@@ -140,13 +186,9 @@ const all404 = (got) => got.every(([, , status, error]) => status === 404 && err
     ok((await a("GET", `${CLOUD}volumes/${made.vid}/head`, undefined, bearer(t.token))).status === 200 && (await b("GET", `${CLOUD}volumes/${made.vid}/head`, undefined, bearer(t.token))).status === 404, "it opens it; the account that isn't listed gets its 404");
 
     // ---- the notebook page's own sync, once there is a key chain
-    const st = await a("GET", "/api/sync/v1/status"), en = await h.enable(sA), more = await as1.ws.ask(file(2, "/after")), up = await a("PUT", "/api/sync/v1/blob/" + sha("x"), "x", { "x-sb-ct-sha256": sha("x") });
+    const st = await a("GET", "/api/sync/v1/status"), en = await h.enable(sA), more = await as1.ws.ask(file(1, "/after")), up = await a("PUT", "/api/sync/v1/blob/" + sha("x"), "x", { "x-sb-ct-sha256": sha("x") });
     ok(st.available === true && st.state === "readonly" && en.status === 200 && (await en.json()).state === "readonly" && more?.code === "readonly" && up.status >= 400, "the notebook page's sync takes nothing new from it", [st, more, up]);
     as1.ws.ws.close();
-    {
-      const ns = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), ops = await ns.get(ns.idFromName("acct:" + hashOf(A))).testOps();
-      ok(J(ops).includes("/before") && !/\/after|\/late/.test(J(ops)), "and what it had stays stored", ops);
-    }
     // (one that never had it on: it isn't turned on any more)
     const sC = await signIn(C), c = as(sC), st0 = await c("GET", "/api/sync/v1/status");
     ok(st0.available === false && (await c("POST", CHAIN, (await genesis(C, "https://sagebrush.space")).append)).status === 201, "another listed account, which never synced: only its key chain can be begun", st0);
