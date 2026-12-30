@@ -284,6 +284,7 @@ members = [
     "algos-resample",
     # resistant
     "algos-resistant",
+    "algo-resistant-base-stats",
     # risks
     "algos-risks",
     # roots

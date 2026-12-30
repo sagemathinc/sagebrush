@@ -1497,7 +1497,10 @@ repeated: nothing.
 
 resample: nothing.
 
-resistant: nothing.
+resistant:
+- `engine/algo-resistant-base-stats`: The slopes of `pchip`, `makima` and `spline` (`src/fill.rs`, `derivatives` and `pchip_end`) are adapted from SciPy 1.18.1's
+  `scipy/interpolate/_cubic.py` (BSD 3-Clause), rewritten in Rust: see the section SciPy, and
+  engine/algo-resistant-base-stats/LICENSE-SCIPY.txt.
 
 risks: nothing.
 

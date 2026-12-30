@@ -2006,7 +2006,12 @@ name = "sagebrush-algos-resistant"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-resistant-base-stats",
 ]
+
+[[package]]
+name = "sagebrush-algos-resistant-base-stats"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-risks"
