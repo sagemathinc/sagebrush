@@ -3665,16 +3665,20 @@ export function createNotebook(root, opts = {}) {
   let lastKey = "", lastKeyAt = 0, clip = null;
   const trash = [];
   const twice = (key) => { const t = performance.now(), hit = lastKey === key && t - lastKeyAt < 800; lastKey = hit ? "" : key; lastKeyAt = t; return hit; };
+  /** All that would be saved of a cell; null while it runs, or is to. */
+  const stateOf = (cell) => (underRun(cell) ? null : JSON.stringify(snapshot().cells.find((c) => c.id === cell.id)));
   function remove(cell, command = false) {
     const next = nextCell(cell) ?? prevCell(cell);
-    trash.push({ el: cell.el, next: cell.el.nextElementSibling, prev: cell.el.previousElementSibling });
+    const gone = { el: cell.el, next: cell.el.nextElementSibling, prev: cell.el.previousElementSibling, instead: null };
+    trash.push(gone);
     if (trash.length > 50) trash.shift();
     if (comp?.cell === cell) closeCompleter();
     cell.el.remove();
     dropNew(cell);
     runOver(cell); // (a deleted cell's run, queued or under way, no longer counts)
     if (active === cell) activate(null);
-    if (!cells().length) addCell("", null, true);
+    // (the only cell: an empty one instead, still in command mode after D D or X, so that Z or V isn't typed in it)
+    if (!cells().length) { gone.instead = addCell("", null, !command); gone.as = stateOf(gone.instead); if (command) select(gone.instead); }
     else if (command) select(next);
     else edit(next);
     relabel();
@@ -3688,6 +3692,8 @@ export function createNotebook(root, opts = {}) {
     if (t.next?.isConnected) t.next.before(t.el);
     else if (t.prev?.isConnected) t.prev.after(t.el);
     else cellsEl.appendChild(t.el);
+    // (it goes only as it was made: not with a result, an attachment or anything else of its own by now)
+    if (t.instead?.el.isConnected && !t.instead.blocks && stateOf(t.instead) === t.as) { dropNew(t.instead); t.instead.el.remove(); }
     adoptInteracts(t.el); // (a widget its run drew while it was deleted)
     relabel();
     ensureBlocks(t.el.cell); // (one deleted while it was written in, its editor closed since)
