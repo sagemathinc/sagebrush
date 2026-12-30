@@ -116,6 +116,7 @@ function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
     },
     async read({ id }, path, fetch) { return (await call({ op: "read", id, path }, fetch)).bytes[0]; },
     async holds({ id }, path, bytes, fetch) { return (await call<boolean>({ op: "holds", id, path }, fetch, [bytes])).meta; },
+    async packs({ id }, path, fetch) { return (await call<{ id: string; bytes: number }[] | null>({ op: "packs", id, path }, fetch)).meta; },
     async diff(base, head, fetch) {
       const { meta } = await call<DiffEntry[]>({ op: "diff", base: base?.id, head: head.id }, fetch);
       return meta.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);

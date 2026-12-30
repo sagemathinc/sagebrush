@@ -905,7 +905,7 @@ export class KeysUI {
         await this.keys.finish().catch((e) => console.warn("my files: keys", e));
         const waits = this.keys.unfinished === "unseen" || this.keys.unfinished === "failed";
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
+        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. Files already on that device stay there."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
         await b.signedIn("Removing it…", () => this.drop(d, x.id));
         await this.lastStep(b);
         said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
@@ -987,16 +987,14 @@ export class KeysUI {
   }
 
   /** This browser was removed: what became of what it had. */
-  async removed(r: { wiped: number; kept: number; open?: string[] }): Promise<void> {
+  async removed(r: { kept: number }): Promise<void> {
     this.offered = true; // (this dialog leads to it)
     // (whatever was asked is over: this browser can't do it any more)
     this.box?.end();
     await this.ended;
     let again = false;
     return this.flow("This browser was removed", async (b) => {
-      const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
-      const text = [r.wiped ? `${files(r.wiped)} that ${r.wiped === 1 ? "is" : "are"} in Cloud ${r.wiped === 1 ? "was" : "were"} deleted here.` : "", r.kept ? `${files(r.kept)} that may be only here ${r.kept === 1 ? "is" : "are"} kept.` : ""].filter(Boolean).join(" ");
-      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files."), ...(text ? [p(text)] : []), ...(r.open?.length ? [p("Kept too, for they're still open in a tab:"), ...names(r.open)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
+      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files in Cloud any more."), ...(r.kept ? [p(`${r.kept === 1 ? "The file" : `The ${r.kept} files`} on it ${r.kept === 1 ? "stays" : "stay"}, because it can't check that Cloud has ${r.kept === 1 ? "it" : "them all"}.`)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
     }, "here").then(() => { if (again) void this.approve(); });
   }
 
@@ -1030,11 +1028,15 @@ export class KeysUI {
       // (clear sends it)
       if (leave && !(await leave())) return;
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
-      const { done: cleared, open } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[] }));
+      const { done: cleared, open, why } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[], why: undefined }));
       const forgot = !forgets || (await this.keys.forget().then(() => true, failed));
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");
-        if ((await b.ask([p(`This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
+        const what = cleared || !why ? `This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`
+          : { missing: "Some of your files are missing or damaged in Cloud, so every copy in this browser stays. They may be the only ones: don't delete this site's data.",
+            asked: "Cloud couldn't be asked whether it has all of your files, so every copy in this browser stays. Try again once you're connected, or sign out all the same.",
+            closed: "This browser can't open your files in Cloud, so it can't check that they're all there. Every copy in it stays." }[why] + (forgot ? "" : " This browser wasn't forgotten either.");
+        if ((await b.ask([p(what)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
           location.reload();
           return;
         }
