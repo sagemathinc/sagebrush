@@ -9,7 +9,7 @@
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
 // next one, started with the next one, or dropped), "chat.given" (what its agent is about to be given, and where its own
-// record ended then: agents/given.ts), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
+// record ended then: agents/given.ts), "chat.back" (its agent's context is that of the end of an earlier turn again, `to`), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +46,22 @@ export type ChatMeta = {
   came?: string;
   /** where in its log its agent last started afresh (Chats.clear) */
   cleared?: number;
+  /** …and what that event says of the turn its agent goes on with, for a host killed before it was written (Chats.clearAndGoOn) */
+  goes?: { goes: string; why: "filter" | "full"; again?: true };
+  /** where its agents' context was at the end of its last turns that ended well, the oldest first (Chats.goBack) */
+  places?: Place[];
+  /** its agent's context was put back to the end of an earlier turn, and its agent hasn't done anything since that it was told
+   *  so with: where in the log that was; person: what was refused was the person's alone */
+  back?: { at: number; agent: ChatAgent; person?: true };
+  /** Claude Code's session goes on from another one, from this message of that, and hasn't begun yet */
+  from?: Spot;
+  /** an open model's session is still to be put back to the end of this turn: before its next one */
+  put?: string;
 };
+/** Somewhere in an agent's own record: of which session, and what stands there (each driver's own). */
+export type Spot = { in: string; id: string };
+export type Place = Spot & { turn: string; at: number; agent: ChatAgent };
+export const PLACES = 8;
 
 export const LOG_FORMAT = 1;
 export const CHAT_ID_RE = /^[a-z2-7]{16}$/;
@@ -62,6 +77,7 @@ const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
 // (a chunk closes at a turn's end, and every CHUNK_EVENTS events in a long turn)
 const CHUNK_EVENTS = 500;
 
+const isSpot = (x: any): x is Spot => !!x && typeof x === "object" && [x.in, x.id].every((s) => typeof s === "string" && THREAD_RE.test(s));
 const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && CHAT_AGENTS.includes(m.agent)
   && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
@@ -76,6 +92,10 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
+  && (m.places === undefined || (Array.isArray(m.places) && m.places.length <= PLACES && m.places.every((p: any) => isSpot(p) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent))))
+  && (m.back === undefined || (!!m.back && Number.isSafeInteger(m.back.at) && m.back.at > 0 && CHAT_AGENTS.includes(m.back.agent) && (m.back.person === undefined || m.back.person === true)))
+  && (m.from === undefined || isSpot(m.from))
+  && (m.goes === undefined || (!!m.goes && typeof m.goes.goes === "string" && (m.goes.why === "filter" || m.goes.why === "full") && (m.goes.again === undefined || m.goes.again === true)))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {

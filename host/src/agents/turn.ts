@@ -6,6 +6,7 @@
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
 import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
+import type { Spot } from "../chats/log.ts";
 import { agentName } from "./programs.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
@@ -39,6 +40,16 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  answered a request made with it in); until then the agent may be going on with what it was doing, and a turn ended
  *  before that never had it. */
 export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean, ids?: string[]): boolean; interrupt(): void; done: Promise<string> };
+
+/** Where an agent's own record of a conversation stands as a turn ends well (its "turn_finished" event says it to the host,
+ *  `place`): in which session, and what is there. A driver can put the conversation back to it: back(). */
+export type { Spot };
+/** …done: the session it's in now. Or why not; can't: nor will it be (that place is gone, or its program knows no way). */
+export type WentBack = { in: string } | { no: string; cant?: boolean };
+/** how long a program has to say that it's back there */
+export const BACK_MS = 60_000;
+export const GONE = "that turn isn't in its own record any more";
+export const noWayBack = (agent: "claude" | "codex") => `this version of ${agentName(agent)} can't go back to an earlier turn`;
 
 /** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
 export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
