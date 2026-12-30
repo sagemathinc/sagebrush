@@ -1209,6 +1209,29 @@ try {
     ok("HF-notebook-words", there && inFile(), "a new notebook named there: what's typed next is in its first cell, with the cursor, and in the file", { there, file: inFile(), cell: await ev(`${first}?.value`), at: await ev(`document.activeElement?.outerHTML.slice(0, 80)`) });
   }
 
+  // ---- …and one closed while its file is still being read, on a slow line and with no copy
+  //      of it in this browser: what's typed is offered, never only in a field nobody sees
+  {
+    await ev(`(() => { const s = WebSocket.prototype.send; window.__slow = 4000; WebSocket.prototype.send = function (d) { if (!window.__slow) return s.call(this, d); setTimeout(() => s.call(this, d), window.__slow); }; const t = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (...a) { if (window.__slow && this.name === "sagebrush-place-files-v1") throw new Error("no copies now"); return t.apply(this, a); }; return true; })()`);
+    await ev(`(() => { const x = ${row("proj/")}, b = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+    await until(`!!document.querySelector(".ft-menu")`, 5000);
+    await press(`[...document.querySelectorAll(".ft-menu button")].find((b) => /^New notebook/.test(b.textContent))`);
+    await until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
+    await sleep(100);
+    await send("Input.insertText", { text: "shut" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+    await send("Input.insertText", { text: "b = 67890" });
+    const tab = `[...document.querySelectorAll("#artifacts [data-tab]")].find((b) => /shut\\.ipynb$/.test(b.dataset.tab))`, field = `document.querySelector("textarea.vh")`;
+    const opened = await seen(`!!${tab}`, 30000); await sleep(500); // (as soon as a person might)
+    const waits = await ev(`${field}?.value === "b = 67890"`);
+    await ev(`(${tab}?.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true })), true)`);
+    const shut = await seen(`!${tab}`, 12000), offered = await seen(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Copy it" && b.checkVisibility()) && /What you typed isn't in a notebook: b = 67890/.test(document.body.innerText) && !${field}`, 5000);
+    const path = join(home, "proj", "shut.ipynb"), inFile = existsSync(path) && /b = 67890/.test(readFileSync(path, "utf8"));
+    ok("HF-notebook-shut", opened && waits && shut && (offered || inFile), "a new notebook there closed before its file is read: what was typed is offered, to copy, or in the file", { opened, waits, shut, offered, inFile, left: await ev(`${field}?.value`) });
+    // (the offer stays until it's answered, and the page asks before it's left with one: answered here)
+    await ev(`(window.__slow = 0, document.querySelector("#kept-said .toast-x")?.click(), true)`);
+  }
+
   // ---- the way in, seen where a host's files are: inside the sidebar's box, over nothing else
   const plus = await ev(`(() => { const b = document.getElementById("sb-hosts-btn"), r = b?.getBoundingClientRect(), s = document.querySelector("nav.side").getBoundingClientRect(); return b && { text: b.textContent, w: r.width, inside: r.left >= s.left && r.right <= s.right, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b }; })()`);
   ok("HF-entry", plus?.text === "Connect a computer" && plus.w > 20 && plus.inside && plus.top, "Connect a computer beside the Files heading: seen, in the sidebar, clickable", plus);
