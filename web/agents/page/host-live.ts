@@ -16,10 +16,11 @@
 // moments of its own (never all of them at once), seldom while the page is in the background, and right away when the
 // network is back, the page is looked at again or the computer wakes. Not one that refused this browser, until the person
 // asks for it or pairs it again; nor one forgotten; nor so that the browser would ask the person something.
-import { HOSTS_CHANGED, hostRecords, keepPort, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_CHANGED, hostRecords, keepPort, metAs, openHost, type HostRecord } from "../../workspace/hostlink/hosts";
 import { knowOwner } from "../../workspace/account";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, ownerAsked, ownerSettled } from "../../workspace/hostlink/sign-out";
 import { portOf, type HostClient, type Reply } from "../../workspace/hostlink/host-client";
+import { hostKey } from "../../workspace/hostlink/device-key";
 import { deploymentOf } from "../../workspace/hostlink/deployment";
 import type { HostConn } from "../../workspace/hostlink/host-location";
 import { changes, InTurn } from "../../workspace/hostlink/in-turn";
@@ -55,6 +56,8 @@ export type HostLink = {
   triedPort?: number;
   /** whether, and how, the host takes a direct connection */
   direct: DirectMode | null;
+  /** it takes a word of who this browser is in the account (host/src/link/vouch.ts) */
+  identities?: boolean;
   /** connections it has moved from, until they're closed */
   readonly left: Set<HostClient>;
   /** stops the attempt under way */
@@ -83,6 +86,10 @@ export type HostLink = {
    *  told each time it says so, to let go what they keep */
   removed: boolean;
   readonly letGo: Set<() => void>;
+  /** …and why, in one word (host/src/sessions.ts); no: what the person can do about it, where it's the account that knows,
+   *  and that in a few words */
+  why?: string;
+  no?: { text: string; short: string };
   /** forgotten (dropLink): never opened again; a host paired again gets a new link */
   dropped: boolean;
 };
@@ -171,9 +178,10 @@ export function connection(L: HostLink) {
       if (c.ended) return false;
       const was = L.client, quiet = L.quiet;
       mine = c;
-      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = false; clearTimeout(L.timer);
+      L.client = c; L.way = way; L.down = undefined; L.gen++; L.since = Date.now(); L.refused = L.removed = L.missed = L.quiet = L.stopped = false; L.why = L.no = undefined; clearTimeout(L.timer);
       L.port = portOf(hello);
       L.direct = directOf(hello);
+      L.identities = (hello.result as { identities?: unknown } | undefined)?.identities === 1;
       L.deployment = deploymentOf(hello.result);
       // (one that works is kept as it is: it may be a tunnel's)
       if (L.port && !L.port.refused && way !== "near") keepPort(L.record.id, L.record.key, L.port.port);
@@ -187,7 +195,7 @@ export function connection(L: HostLink) {
 }
 /** The link's connection has closed. */
 function closed(L: HostLink, c: { code: number; reason: string }) {
-  const why = L.away ?? (c.reason || `closed (${c.code})`), better = L.way !== "relay";
+  const why = L.away ?? (c.reason || `closed (${c.code})`), better = L.way !== "relay", met = L.client && metAs.get(L.client);
   if (better) each(breaks, L, Date.now() - L.since);
   // (it broke, or stopped answering: not ended by the host, nor by a sign-out)
   if (better && L.record.relay && !L.dropped && (c.code === 1006 || c.code === 4408)) { quietly(L, why); return; }
@@ -195,6 +203,16 @@ function closed(L: HostLink, c: { code: number; reason: string }) {
   // (one that closes as soon as it's open is tried ever less often too)
   if (Date.now() - L.since > STEADY_MS) L.tries = 0;
   over(L, c, why);
+  if (c.code === 4409 && met && /new key/.test(c.reason)) void sameKey(L, met.channel);
+  each(L.state);
+}
+/** 4409: this browser came there with a new key, in another tab, and is tried again with it. But where the old one is still the
+ *  key here, it's a copy of this browser that came, and the two don't take turns. */
+async function sameKey(L: HostLink, channel: Uint8Array) {
+  const now = (await hostKey(L.record.id, true).catch(() => null))?.publicRaw;
+  if (L.client || L.dropped || !now?.every((b, i) => b === channel[i])) return;
+  clearTimeout(L.timer);
+  L.refused = true; L.why = "copy"; L.down = "a copy of this browser uses this host now. Reload the page to use it here";
   each(L.state);
 }
 /** There's none: why, and tried again later, but for a host that let this browser go. */
@@ -202,6 +220,7 @@ function over(L: HostLink, c: { code: number; reason: string }, why = L.away ?? 
   L.down = why;
   // (4403: this browser was let go there; or a relay's own, which says what it doesn't admit now, and may later)
   L.refused = c.code === 4403 && !/^(not admitted|signed out$)/.test(c.reason);
+  L.why = L.refused ? "removed" : undefined;
   L.stopped = !L.away && c.code === 4410;
   if (c.code === 4403 && c.reason === REMOVED) letGo(L);
   admitted(c.reason);
@@ -262,6 +281,16 @@ const letGo = (L: HostLink) => { L.removed = true; hostFiles().drop(L.record.id,
 /** how it says so as it closes the connection (host/src/transport.ts) */
 const REMOVED = "this device was removed";
 
+/** Told of each host's no to this browser; `takes`: it takes a word of who this browser is in the account
+ *  (page/host-follow.ts). */
+export const onRefused = new Set<(L: HostLink, takes: boolean) => void>();
+/** What there is to say of that no (HostLink.no); nothing: the host's own words. */
+export const sayRefused: { of?: (L: HostLink) => HostLink["no"] } = {};
+/** Every host's link, as they are now. */
+export const allLinks = (): HostLink[] => [...links.values()];
+/** Try a host that refused this browser once more: something changed. */
+export function tryAgain(L: HostLink) { if (!L.refused || L.dropped) return; L.refused = false; L.tries = 0; retry(L); }
+
 /** Open the host's link if it isn't open (one attempt at a time, shared): true when it's open. `quiet`: nobody asked for
  *  it, so no way in is tried that the browser would ask the person about (one asked for while such an attempt is under
  *  way goes on to that way, if need be). */
@@ -300,7 +329,7 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     // (forgotten while it was opening: the new connection closed at once, never kept)
     if (L.dropped) { if ("client" in h) { try { h.client.close(1000, "forgotten"); } catch {} } return; }
     L.skipped = "failed" in h && skipped;
-    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; if (h.removed) letGo(L); admitted(h.failed); again(L); return; }
+    if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; L.why = h.reason; if (h.removed) letGo(L); if (L.refused) each(onRefused, L, !!h.takes); L.no = L.refused ? sayRefused.of?.(L) : undefined; L.down = L.no?.text ?? L.down; admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
   })().finally(() => { L.opening = null; tellTried(L); });

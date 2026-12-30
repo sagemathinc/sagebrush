@@ -44,6 +44,7 @@ import { e2eOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { TIERED } from "./manifest.ts";
 import type { VolumeEnv } from "./volume.ts";
+import { ownsHostCopy } from "../hostdrive/server.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
 export interface RateLimit { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -465,12 +466,12 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (p === "/api/sync/v1/e2e/volume-key" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eVolumesSealed">).e2eVolumesSealed({ account: who.id, bind }), json);
     // a storage volume's wrapped master keys (volume-key.mjs): stored only with a device's signature, and from a session
     // whose sign-in was confirmed recently (fresh auth); read with the session alone
-    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26})$/);
+    const vk = p.match(/^\/api\/sync\/v1\/e2e\/volume-key\/([a-z2-7]{26}|v_[a-z2-7]{22})$/);
     if (vk && m === "GET") return answer(await stub.e2eVolumeKeys({ account: who.id, bind, volume: vk[1] }), json);
     if (vk && m === "PUT") {
-      // (where cloud volumes are off there are none to keep keys for)
-      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
-      if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME) return err(404, "missing", { message: "no such volume" });
+      // (where cloud volumes are off there are none to keep keys for; a host's copy has its own place, hostdrive/server.ts)
+      const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv, hosts = vk[1].startsWith("v_");
+      if (!hosts && (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME)) return err(404, "missing", { message: "no such volume" });
       if (!freshCovers(who.reauthMs)) return freshRefusal();
       if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
       const text = await readBounded(req, 4 << 10);
@@ -483,7 +484,8 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       }
       // (a key is kept for the account's own volumes only: one for any other would never open anything, and rows for ids
       // made up would use up the volumes an account may have keys for. Another account's and none at all read the same)
-      const own = await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("vol:" + vk[1])).owned({ owner: hash }), gone = () => err(410, "deleted", { message: "this volume was deleted" });
+      if (hosts && !(await ownsHostCopy(env, who.id, vk[1]))) return err(404, "missing", { message: "no such volume" });
+      const own = hosts ? { ok: true } : await SYNC_VOLUME!.get(SYNC_VOLUME!.idFromName("vol:" + vk[1])).owned({ owner: hash }), gone = () => err(410, "deleted", { message: "this volume was deleted" });
       if ("error" in own) return own.error.status === 410 ? gone() : err(404, "missing", { message: "no such volume" });
       const put = await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b });
       // (deleted while its key was being stored: the account's object, which the deletion told, refuses it)
