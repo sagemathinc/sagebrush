@@ -40,9 +40,10 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { e2eOn, allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { TIERED } from "./manifest.ts";
+import { chainFor, chainsOn, driveFor, type MyFilesEnv } from "./my-files-on.ts";
 import type { VolumeEnv } from "./volume.ts";
 import { Sha256 } from "../../sync/sha256.ts";
 
@@ -158,7 +159,7 @@ async function syncOn(env: Env, hash: string): Promise<boolean> {
  * refuse the sign-out: a feed says only that something changed, and asks D1 about its session again by itself. */
 async function endFeeds(env: Env, account: string, hash: string, sessions: { session: string; expires: number }[]): Promise<void> {
   const { CLOUD_VOLUMES, SYNC_VOLUME } = env as VolumeEnv;
-  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !allowed(env, account)) return;
+  if (CLOUD_VOLUMES !== "1" || !SYNC_VOLUME || sessions.length === 0 || !driveFor(env as MyFilesEnv, account)) return;
   try {
     await SYNC_VOLUME.get(SYNC_VOLUME.idFromName("own:" + hash)).accountFeedEnd({ sessions });
   } catch {
@@ -352,9 +353,19 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     if (typeof claimed !== "string" || !/^[0-9a-f]{64}$/.test(claimed)) return err(400, "invalid", { message: "account: the account hash status gives, 64 lowercase hex" });
     if (claimed !== (await accountHash(who.id))) return err(409, "account_mismatch", { message: "this page was for another account than the one signed in now; nothing was changed" });
   }
-  if (!allowed(env, who.id)) return err(403, noPlanSource(env) ? NOT_YET : "sync isn't enabled for this account");
   const hash = await accountHash(who.id);
   const stub = env.SYNC_ACCOUNT.get(env.SYNC_ACCOUNT.idFromName("acct:" + hash));
+  // (the key chain's routes: for an account that has one or may begin one, whether or not it may sync; else, as before, a
+  // 403 for one that may not sync, which the pages know from a site with no key chains, a 404)
+  const chain = p.startsWith("/api/sync/v1/e2e/"), mf = env as MyFilesEnv;
+  const may = chain && ((e2eOn(mf) && chainFor(mf, who.id)) || (chainsOn(mf) && (await (stub as unknown as Pick<CloudAccount, "e2eMay">).e2eMay({ account: who.id }))));
+  // (an account that has something in the notebook page's sync where that isn't encrypted: to that page there are no key
+  // chains here, as before the account was listed; My files reads the reason, and says it)
+  if (may === "held") return err(404, "not found", { reason: "plaintext_log" });
+  if (!may) {
+    if (!allowed(env, who.id)) return err(403, noPlanSource(env) ? NOT_YET : "sync isn't enabled for this account");
+    if (chain) return err(404, "not found");
+  }
   // GET /api/sync/v1/compat: the compat floor as D1 has it NOW, with D1's own clock, in one statement, never from a
   // cache (plan r7.2 §2: compatConfirmed reads only this; census r3 §8 T11); a failure is 503, never a guess
   if (p === "/api/sync/v1/compat" && m === "GET") {
@@ -431,10 +442,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     return answer(await stub.missing({ account: who.id, blobs, bind }), (v) => json({ missing: v.missing, ...(v.verifying.length ? { verifying: v.verifying } : {}), ...(v.conflicts.length ? { conflicts: v.conflicts } : {}) }));
   }
-  // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices: a
-  // 404 while the switch is off. Every route carries the client's binding (x-sync-account, x-sync-generation).
-  if (p.startsWith("/api/sync/v1/e2e/")) {
-    if (!e2eOn(env)) return err(404, "not found");
+  // the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), from the person's devices (who
+  // may, above). Every route carries the client's binding (x-sync-account, x-sync-generation).
+  if (chain) {
     if (p === "/api/sync/v1/e2e/chain" && m === "GET") {
       const from = url.searchParams.get("from") ?? "0";
       if (!/^\d{1,15}$/.test(from)) return err(400, "invalid", { message: "from" });

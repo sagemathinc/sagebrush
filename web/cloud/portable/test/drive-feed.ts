@@ -26,7 +26,7 @@ const until = async (f: () => unknown, ms = 10_000) => { const t = Date.now(); w
 
 const OWNER = "0".repeat(64), VID = "a".repeat(26);
 let runtime!: InstanceType<typeof PortableRuntime>;
-const env = () => ({ SYNC_ACCOUNTS: "me", SYNC_VOLUME: runtime.namespace("SyncVolume"), SYNC_ACCOUNT: { idFromName: (x: string) => x, get: () => ({ cloudDevice: async () => "session" }) } });
+const env = () => ({ SHARE_DEV: "1", SYNC_ACCOUNTS: "me", SYNC_VOLUME: runtime.namespace("SyncVolume"), SYNC_ACCOUNT: { idFromName: (x: string) => x, get: () => ({ cloudDevice: async () => "session" }) } });
 runtime = new PortableRuntime({ dataDir: dir, stateDir: join(dir, "state"), classes: { SyncVolume: { construct: (state) => new SyncVolume(state as never, env() as never) } } } as never);
 runtime.start();
 type Own = { fetch(r: Request): Promise<Response>; accountFeedMoved(a: unknown): Promise<void>; accountFeedEnd(a: unknown): Promise<void> };
