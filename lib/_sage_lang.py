@@ -1557,6 +1557,11 @@ def _rr_pow_special(x, o, rev):
 _RR_PARENT = "'Real Field with 53 bits of precision'"
 
 
+def _numpy_float(o):
+    """Whether o is a NumPy scalar of one of its float types."""
+    return type(o).__module__ == "numpy" and type(o).__name__.startswith("float")
+
+
 def _rr_divlike(x, o, op, rev):
     """x % o, x // o or divmod(x, o) (o first if rev) for an RR element x,
     as Sage: the other operand in RR (an integer, a Python float, an RDF
@@ -1566,6 +1571,10 @@ def _rr_divlike(x, o, op, rev):
         return NotImplemented
     if not isinstance(o, (int, float, _Fraction)):
         return NotImplemented
+    if op != "divmod" and _numpy_float(o):
+        # (NumPy's floor and remainder of floats, as Sage)
+        a, b = (o, float(x)) if rev else (float(x), o)
+        return a // b if op == "//" else a % b
     if rev and type(o).__name__ == "RealDoubleElement":
         # (RDF on the left: RDF's own rules and result conventions)
         r = {"%": o.__mod__, "//": o.__floordiv__, "divmod": o.__divmod__}[op](x)

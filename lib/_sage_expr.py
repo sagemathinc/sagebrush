@@ -1748,7 +1748,13 @@ class Expression:
     def __mul__(self, o): return self._bin("mul", o)
     def __rmul__(self, o): return self._bin("mul", o, True)
     def __truediv__(self, o): return self._bin("div", o)
-    def __rtruediv__(self, o): return self._bin("div", o, True)
+    def __rtruediv__(self, o):
+        r = self._bin("div", o, True)
+        if self._s in ("c+", "c-") and not getattr(self, "_sr_infinity", False) and type(r) is Expression and not isinstance(o, Expression):
+            import _parents
+            if (isinstance(o, (int, float, _Fraction)) or _parents._is_real(o)) and o - o == 0:
+                return 0  # (a real number by infinity is ZZ's 0, as Sage)
+        return r
     def __pow__(self, o, mod=None):
         if mod is not None:
             # (the modulus was ignored: pow(SR(2), 3/2, 5) was 2*sqrt(2)), as Sage

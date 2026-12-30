@@ -36,17 +36,27 @@ def _native(value, scalar, P):
 
 
 def power(a, e):
-    """a^e for an inexact exponent e: the power of a's image in AA (in QQbar where its field is not real)."""
+    """a^e for an inexact exponent e: the power of a's image in AA (in QQbar where its field is not real).
+
+    EXAMPLES::
+
+        sage: K.<a> = QuadraticField(2); L.<i> = QuadraticField(-1)
+        sage: a^RR(1.5), i^RealField(20)(1.5), a^RDF(0.5), K(4)^float(0.5), a^RR(0)
+        (1.68179283050743, -0.70711 + 0.70711*I, 1.189207115002721, 2.0, 1)
+    """
     from _sage_nf_more import _algebraic, _nf_real
     from _sage_matrix import _inexact_parent
     from _sage_qqbar import _complex_like, _exact_of_inexact
     from sage_all import AA, QQbar
-    z = _exact_of_inexact(e)
-    if not _complex_like(e) and z is not False and z._q().denominator == 1:
+    n = e
+    if type(e).__module__ == "numpy":
+        n = complex(e) if type(e).__name__.startswith("complex") else float(e)
+    z = _exact_of_inexact(n)
+    if not _complex_like(n) and z is not False and z._q().denominator == 1:
         if not z:
             return a._K(1)
         raise NotImplementedError("use an exact integer for an integral real exponent")
-    _target(a._K, _inexact_parent(e))
+    _target(a._K, _inexact_parent(n))
     return (AA if _nf_real(a._K) else QQbar)(_algebraic(a))._inexact_pow(e)
 
 

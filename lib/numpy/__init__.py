@@ -448,6 +448,9 @@ def _binop(name, rev=False, py=None):
             op = "//" if name == "floor_divide" else "%"
             raise TypeError(f"unsupported operand type(s) for {op}: '{a}' and '{b}'")
         if not isinstance(other, (int, float, complex, ndarray, generic, _np.flatiter)):
+            if hasattr(type(other), "_is_float64") and other._is_float64():
+                # (an element of RealField(p) for p <= 53: a float64 to NumPy, as in Sage)
+                return f(self, float64(other))
             if getattr(type(other), "_meets_numpy", False):
                 # (a matrix or vector of Sage's: the operation with its array)
                 return other._with_numpy_number(pyop, self, not rev)
@@ -497,6 +500,8 @@ def _arith(cls):
     rfd, rrm = _binop("floor_divide", True, "__rfloordiv__"), _binop("remainder", True, "__rmod__")
     def divmod_(f, g, rev=False):
         def h(self, o):
+            if type(o) not in _NO_HOOK and hasattr(type(o), "_is_float64") and o._is_float64():
+                o = float64(o)
             if not rev and type(o) not in _NO_HOOK and _np.is_rational(o):
                 return _np.scalar_rational("divmod", self, o)
             if _fp_watch:
@@ -2037,6 +2042,22 @@ def _inexact_linspace(start, stop, num, endpoint, dt):
     return y, step, div
 
 
+def _past_int64(x):
+    # (a Rational that is a whole number int64 doesn't hold: an object to NumPy)
+    return _np.is_rational(x) and not -2 ** 63 <= x < 2 ** 63 and x.denominator == 1
+
+
+def _no_float(x):
+    """Whether x is an element of Sage's without a float, pi*(1 + 2j) say: an object, which its own operators divide."""
+    if not hasattr(type(x), "parent"):
+        return False
+    try:
+        float(x)
+    except TypeError:
+        return True
+    return False
+
+
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0, *, device=None):
     if device is not None:
         _check_device(device)
@@ -2050,12 +2071,20 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         raise
     if n < 0:
         raise ValueError("Number of samples, %d, must be non-negative." % n)
+    if _past_int64(start) or _past_int64(stop):
+        # (the integers they are)
+        start, stop = [_builtins.int(x) if _np.is_rational(x) and x == _builtins.int(x) else x for x in (start, stop)]
+    if dtype is not None and (_np.object_int(start, True) or _np.object_int(stop, True)) and _dtype_of(_array_dtype(dtype)) == uint64 and _builtins.all(
+            (isinstance(x, (int, float)) or _np.is_rational(x)) and 0 <= x < 18446744073709551616 for x in (start, stop)):
+        # (samples past 2^53 for uint64, which NumPy computes in doubles)
+        start, stop = _builtins.float(start), _builtins.float(stop)
     # Convert array-like endpoints once, before reading their rank or
     # inferring the computation dtype. Python numbers stay weak scalars.
     if isinstance(start, (list, tuple, range)) or (_linspace_kind(start) is None and (hasattr(start, "__array__") or _arange_object(start))):
         start = asarray(start)
     if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and (hasattr(stop, "__array__") or _arange_object(stop))):
         stop = asarray(stop)
+    start, stop = [asarray(x) if _linspace_kind(x) is None and _no_float(x) else x for x in (start, stop)]
     if _np.object_int(start, True) or _np.object_int(stop, True):
         # (in a session of Sage's, objects: exact, also the one that int64 holds)
         start, stop = [array(x, dtype=object) if type(x) is int else asarray(x) for x in (start, stop)]
@@ -3407,6 +3436,8 @@ class ufunc:
             if mask is None:
                 mask = True  # (the ufunc's own call, not a loop chosen by dtype=: complex numbers have an order here)
         held = None  # (the floating-point errors found, reported once the result is stored)
+        if self._op == "reciprocal" and where is True and out is None and (dt if pairs is not None else self._result_dtype(args)).kind in "iu":
+            _np.no_reciprocal(args[0])
         try:
             if _fp_watch and self._op not in _FP_QUIET:
                 r, held = _fp_run(self, args, pairs, loop is not None, order, mask, where, out, late)
@@ -4598,13 +4629,18 @@ conj = conjugate
 
 
 def real(val):
-    v = asarray(val)
-    return v.real if v.ndim else v.real[()]
+    return _part(val, "real")
 
 
 def imag(val):
+    return _part(val, "imag")
+
+
+def _part(val, name):
+    # (an object's part is the object itself or another, no array of no dimensions)
     v = asarray(val)
-    return v.imag if v.ndim else v.imag[()]
+    r = getattr(v, name)
+    return r[()] if not v.ndim and isinstance(r, ndarray) else r
 
 
 def angle(z, deg=False):
@@ -5458,10 +5494,15 @@ def _sum0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValu
     return _np.sum(a, axis, keepdims, dtype, initial is None, m)
 
 
+def _is_infinity(a):
+    """Whether a is Sage's infinity or -infinity, which has no method sum there (the symbolic numbers do)."""
+    return _type(a).__module__ in ("_sage_expr", "sage.symbolic.expression") and a._s in ("c+", "c-")
+
+
 def sum(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValue, where=_NoValue):
     if _type(a) is ndarray and out is None:
         return _sum0(a, axis, dtype, None, keepdims, initial, where)
-    if _type(a) is not ndarray and _own(a, out):
+    if _type(a) is not ndarray and _own(a, out) and not _is_infinity(a):
         r = _wrapreduction(a, "sum", axis, dtype, out, keepdims=keepdims, initial=initial, where=where)
         if r is not _NOMETHOD:
             return r
@@ -9876,7 +9917,14 @@ def isclose(a, b, rtol=1e-05, atol=1e-08, equal_nan=False):
     if _fp_watch:
         return _fp_isclose(a, b, rtol, atol, equal_nan)
     a, b = asarray(a), asarray(b)
-    r = logical_or(less_equal(absolute(a - b), atol + rtol * absolute(b)), equal(a, b))
+    kind = b.dtype.kind
+    if kind in "biu":
+        b = b.astype(result_type(b, 1.0))  # (so that no difference and no absolute value wraps)
+    tol = atol + rtol * absolute(b)
+    r = less_equal(absolute(a - b), tol)
+    if kind in "fc" and not _np.all_finite(tol):
+        r = logical_and(r, isfinite(b))  # (beside an infinite b the tolerance is infinite: only an equal a is close)
+    r = logical_or(r, equal(a, b))
     if equal_nan:
         r = logical_or(r, logical_and(isnan(a), isnan(b)))
     return r[()] if isinstance(r, ndarray) and not r.ndim else r
@@ -10533,7 +10581,9 @@ def isscalar(element):
     if element is None or isinstance(element, ndarray):
         return False
     return (isinstance(element, generic) or isinstance(element, (int, float, complex, bool, str, bytes, memoryview))
-            or isinstance(element, numbers.Number))
+            or isinstance(element, numbers.Number)
+            # (those of Sage's elements that are registered with the module numbers there)
+            or _builtins.any(c.__name__ in ("RealNumberMP", "ComplexNumberMP", "ComplexDoubleElement", "AlgebraicNumber") for c in type(element).__mro__))
 
 
 _NEXTAFTER_UNSUPPORTED = ("ufunc 'nextafter' not supported for the input types, and the inputs could not be safely "
@@ -10584,6 +10634,8 @@ def _float_operand(x, unsupported, alone):
         return x, True, None
     if t is float or t is complex:
         return x, True, None
+    if _np.is_rational(x):
+        x = asarray(x)  # (its array of no dimensions)
     if isinstance(x, generic):
         for c in t.__mro__:
             if c.__module__ == __name__ and c.__name__ in _SCALAR_NAMES:
@@ -10620,7 +10672,7 @@ def _float_object(x):
                 seen.add(id(v))
                 stack.extend(v)
         elif (isinstance(v, numbers.Number) and not isinstance(v, (int, float, complex, generic))
-              and not hasattr(type(v), "__array__")):
+              and not hasattr(type(v), "__array__") and not _np.is_rational(v)):
             return True
     return False
 

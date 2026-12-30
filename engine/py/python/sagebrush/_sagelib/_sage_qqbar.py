@@ -1351,6 +1351,19 @@ class AlgebraicNumber:
     def __truediv__(self, o): return self._binop(o, "/")
     def __rtruediv__(self, o): return self._binop(o, "/", True)
 
+    # (of two algebraic numbers the quotient itself, as in Sage: AA(3)//2 is 3/2; beside an inexact number, _floor_beside)
+    def __floordiv__(self, o): return self._floor(o, False)
+    def __rfloordiv__(self, o): return self._floor(o, True)
+    def __mod__(self, o): return _floor_beside(self, o, "%", False, type(self) is AlgebraicReal)
+    def __rmod__(self, o): return _floor_beside(self, o, "%", True, type(self) is AlgebraicReal)
+
+    def _floor(self, o, rev):
+        r = _floor_beside(self, o, "//", rev, type(self) is AlgebraicReal)
+        if r is not NotImplemented:
+            return r
+        r = self._binop(o, "/", rev)
+        return r if isinstance(r, AlgebraicNumber) and type(o).__name__ != "Expression" else NotImplemented
+
     def __neg__(self):
         return self._new(self._gen, [-x for x in self._c], -self._civ, self._gauss)
 
@@ -1416,7 +1429,8 @@ class AlgebraicNumber:
         """self^e for an inexact number e (NotImplemented for any other), rounded once where e is rational: in e's
         field, in the complex field of its precision for an element of QQbar or for a negative base and a fractional
         e, or a Python number for a Python number.  As Sage, a power past the doubles is an infinity in RDF and CDF
-        and an OverflowError for a Python number.
+        and an OverflowError for a Python number.  A NumPy number gives NumPy's power of that number, a float beside
+        an element of QQbar CDF's.
 
         EXAMPLES::
 
@@ -1435,6 +1449,11 @@ class AlgebraicNumber:
         """
         from _sage_matrix import _inexact_parent
         sa = _sa()
+        if type(e).__module__ == "numpy":
+            if type(e).__name__.startswith("complex"):
+                return complex(self) ** e
+            if isinstance(e, float) or type(e).__name__.startswith("float"):
+                return float(self) ** e if type(self) is AlgebraicReal else self._inexact_pow(float(e))
         P = _inexact_parent(e)
         if P is None:
             return NotImplemented
@@ -1481,6 +1500,8 @@ class AlgebraicNumber:
             (1.77431468418219, Complex Field with 53 bits of precision)
         """
         from _sage_matrix import _inexact_parent
+        if type(self) is AlgebraicNumber and isinstance(b, (int, _F)) and b == 1:
+            return QQbar(1)  # (the one exact number Sage raises to an element of QQbar)
         if type(b).__name__ == "Expression":
             if self and b.is_numeric() and not b:
                 return _zero_power(self)  # (SR(0)^sqrt(2) and SR(0.0)^sqrt(2) are 0)
@@ -2238,6 +2259,41 @@ def _apply(op, a, b, rev):
     if rev:
         a, b = b, a
     return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b if op == "/" else a ** b
+
+
+def _floor_beside(x, o, op, rev, real):
+    """x // o or x % o (o // x or o % x when rev) of an exact number x, real or not, beside an inexact number o, as Sage:
+    of a real number and a Python float (or NumPy's) the float's floor and remainder; else in o's field, or its complex
+    field if x is not real, where // is the quotient. NotImplemented for another o, and where the field has no such
+    operation: RealField(p) has no //, RDF and the complex fields no %.
+
+    EXAMPLES::
+
+        sage: AA(3) // float(2), QQbar(3) // float(2), QuadraticField(2).gen() // float(2), float(2) // QQbar(I)
+        (1.0, 1.5, 0.0, -2.0*I)
+        sage: AA(7/2) % float(2), AA(7/2) % 2.0, AA(3) // RDF(2), QQbar(3) // 2.0
+        (1.5, -0.500000000000000, 1.5, 1.50000000000000)
+    """
+    if isinstance(o, (int, _F, AlgebraicNumber)):
+        return NotImplemented
+    from _sage_lang import _numpy_float
+    if type(o) is float or _numpy_float(o):
+        if real:
+            a, b = (o, float(x)) if rev else (float(x), o)
+            return a // b if op == "//" else a % b
+        P, o = _sa().CDF, float(o)
+    else:
+        from _sage_matrix import _ffmat, _inexact_parent
+        P = _inexact_parent(o)
+        if P is None or type(o) is complex:
+            return NotImplemented
+        if not real:
+            P = _ffmat()._complexified(P)
+    field = type(P).__name__ in ("_RealField", "RealField_")
+    if field == (op == "//") or op == "%" and not field:
+        return NotImplemented
+    a, b = (P(o), P(x)) if rev else (P(x), P(o))
+    return a / b if op == "//" else a % b
 
 
 def _complex_like(o):

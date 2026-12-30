@@ -71,13 +71,14 @@ def _as_ints(start, stop, step):
 
 
 def _in_doubles(x):
-    # (a number that computes in doubles: a Python one, an np.float64, one of Sage's)
+    # (a number that computes in doubles: a Python one, an np.float64, one of Sage's; not a Rational, whose quotients are
+    # exact, so that a range by 1/3 or 1/10 ends before its stop)
     t = type(x)
     if t in (float, _builtins.bool, np.float64):
         return True
     if x is None or isinstance(x, (generic, ndarray, list, tuple, str, bytes, complex)):
         return False
-    return -2 ** 63 <= x < 2 ** 63 if isinstance(x, int) else not np._arange_object(x)
+    return -2 ** 63 <= x < 2 ** 63 if isinstance(x, int) else not np._arange_object(x) and not _np.is_rational(x)
 
 
 def _is_number(x):

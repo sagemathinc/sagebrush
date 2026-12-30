@@ -1,0 +1,16 @@
+float(0) ** K(0) -> 1.0, Complex Double Field
+float(0) ** L(0) -> 1.0, Complex Double Field
+float(0) ** K(2) -> 0.0, Complex Double Field
+float(0) ** L(2) -> 0.0, Complex Double Field
+float(2) ** K(-2) -> 0.25 0, Complex Double Field
+float(2) ** L(-2) -> 0.25 0, Complex Double Field
+float(2) ** K(0) -> 1 0, Complex Double Field
+float(2) ** L(0) -> 1 0, Complex Double Field
+float(2) ** K(2) -> 4 0, Complex Double Field
+float(2) ** L(2) -> 4 0, Complex Double Field
+float(2) ** K(1/2) -> 1.4142135623731 0, Complex Double Field
+float(2) ** L(1/2) -> 1.4142135623731 0, Complex Double Field
+float(2) ** K(-1/2) -> 0.70710678118655 0, Complex Double Field
+float(2) ** L(-1/2) -> 0.70710678118655 0, Complex Double Field
+float(2) ** (i) -> 0.76923890136397 0.63896127631363, Complex Double Field
+float(2) ** (i - 1) -> 0.38461945068199 0.31948063815682, Complex Double Field

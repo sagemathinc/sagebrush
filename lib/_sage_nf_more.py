@@ -115,6 +115,15 @@ def _algebraic(x):
     return _sage_qqbar._convert(x)
 
 
+def _floor_beside(x, o, op, rev):
+    """x // o or x % o (o first when rev) beside one of NumPy's floats o, by the embedding of x's field (as for AA and
+    QQbar; _with_inexact serves Python's and Sage's own numbers); else NotImplemented."""
+    if isinstance(o, (int, _F, NumberFieldElement)) or not isinstance(x, NumberFieldElement) or not _nf_embedded(x._K):
+        return NotImplemented
+    import _sage_qqbar
+    return _sage_qqbar._floor_beside(_algebraic(x), o, op, rev, _nf_real(x._K))
+
+
 def _embedded_image(x, K):
     """The element of the number field K that is the same complex number as x, an element of another field, when
     x's field lies in K by the two embeddings; None otherwise.
@@ -1025,6 +1034,9 @@ class RationalValueMethods:
         # (in a field the quotient itself, as Sage)
         if isinstance(self, NumberFieldElement) and _inexact_number(other):
             return _with_inexact(self, other, "//")
+        r = _floor_beside(self, other, "//", False)
+        if r is not NotImplemented:
+            return r
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return self / other
         try:
@@ -1036,6 +1048,9 @@ class RationalValueMethods:
     def __rfloordiv__(self, other):
         if isinstance(self, NumberFieldElement) and _inexact_number(other):
             return _with_inexact(self, other, "//", True)
+        r = _floor_beside(self, other, "//", True)
+        if r is not NotImplemented:
+            return r
         if _is_algebraic(other) and isinstance(self, NumberFieldElement) and _nf_embedded(self._K):
             return other / self
         try:
@@ -1048,16 +1063,33 @@ class RationalValueMethods:
 
             sage: K.<a> = QuadraticField(2); 2^a, 2.0^a
             (2^sqrt(2), 2.66514414269023)
+            sage: L.<i> = QuadraticField(-1); zero, inf = float(0), float('inf')
+            sage: [zero^L(2), zero^L(0), inf^L(-2), inf^L(0)] == [0, 1, 0, 1], zero^L(-2) == 0
+            (True, False)
         """
-        if not isinstance(self, NumberFieldElement) or not _nf_embedded(self._K):
+        if not isinstance(self, NumberFieldElement):
             return NotImplemented
+        embedded, K = _nf_embedded(self._K), self._K
+        if self._is_rational() and isinstance(b, (int, _F)):
+            # (in the field, as Sage; where that has no root of b, the root in SR)
+            if embedded or self._c[0].denominator == 1:
+                return K(b) ** self
+            r = _sa().QQ(b) ** _sa().QQ(self._c[0])
+            return K(r) if isinstance(r, (int, _F)) else r
+        if not embedded:
+            return K(0) if self._is_rational() and self._c[0] > 0 and isinstance(b, float) and b == 0 else NotImplemented
+        if not hasattr(b, "parent") and type(b).__name__.startswith(("float", "complex")):
+            # (a Python or NumPy number: Python's power, CDF's of a float where the field isn't real)
+            v = _algebraic(self)
+            if type(b).__name__.startswith("complex"):
+                return complex(b) ** complex(v)
+            if _nf_real(K):
+                import _sage_real
+                return _sage_real._cpow(float(b), float(v))
+            C = _sa().CDF
+            return C(float(b)) ** C(v)
         if _inexact_number(b):
             v = _value_beside(self, b)
-            if type(b) is complex:
-                return b ** complex(v)
-            if type(b) is float and v.parent() is _sa().RDF:
-                from _sage_real import _cpow
-                return _cpow(b, float(v))
             return v.parent()(b) ** v
         if isinstance(b, (int, _F)):
             return _sa().SR(b) ** _sa().SR(self)

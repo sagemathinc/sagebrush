@@ -2684,11 +2684,16 @@ class NumberFieldElement(_RationalValue):
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __mod__(self, other):
-        return _more()._with_inexact(self, other, "%") if _inexact_number(other) else NotImplemented
+        if _inexact_number(other):
+            return _more()._with_inexact(self, other, "%")
+        return _more()._floor_beside(self, other, "%", False)  # (NumPy's floats)
 
     def __rmod__(self, other):
         if _inexact_number(other):
             return _more()._with_inexact(self, other, "%", True)
+        r = _more()._floor_beside(self, other, "%", True)
+        if r is not NotImplemented:
+            return r
         # QQ vectors and matrices reduce entries modulo an integer,
         # including an integer represented in a number field.
         mat = _sys.modules.get("_sage_matrix")
@@ -2766,7 +2771,7 @@ class NumberFieldElement(_RationalValue):
         if type(e) is not int:
             if type(e) is _F or isinstance(e, str):
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._K, type(e)))
-            if _inexact_number(e):
+            if _inexact_number(e) or type(e).__module__ == "numpy" and type(e).__name__.startswith(("complex", "float")):
                 from _sage_nf_numeric import power
                 return power(self, e)
             e = _exact_int(e, "an exponent")
