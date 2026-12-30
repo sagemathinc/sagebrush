@@ -4,6 +4,7 @@
 mod bivariate;
 mod curve;
 mod dd;
+mod fixed;
 mod interp;
 mod ppoly;
 mod qr;
@@ -67,6 +68,8 @@ pub enum Error {
     Option,
     /// A result, or a number on the way to it, is not a finite double (in `PPoly::solve` also: all are too close to 0).
     Overflow,
+    /// Large coefficients of a polynomial cancel, also in numbers of 2048 bits: rounding errors would decide which zeros it has.
+    Cancellation,
     TooLarge,
     Cancelled,
 }

@@ -33,7 +33,7 @@ import { EVERY, sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt, versionIn } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
-import { isElsewhere } from "./row-meta";
+import { isElsewhere, type ContentHere } from "./row-meta";
 import { olderHere } from "./older-here";
 import { keptAt } from "./sync-kept";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
@@ -204,10 +204,24 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     const firsts = await firstOf(entries);
     if (!some.length) return firsts;
     ours ??= await owned(some);
-    const known = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
+    const known: ContentHere = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
     // (a data file whose newer version never came has the older one here still: more than a name)
+    // (nor is a notebook, while the synced histories here can't be read: one that nobody opened has its contents only there)
     const older = await olderHere(ws, some);
-    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !older.has(identOf(e)))]);
+    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known) && !(known.unread && e.kind === "notebook") && !older.has(identOf(e)))]);
+  };
+  /** The notebooks of other devices that a sync here moved to another name (by identity, where to) because what is in them
+   *  couldn't be known: one that turns out to be only a name, and is still there, goes. */
+  const ASIDE = `aside:${workspace}`; // (a browser may have two workspaces of one volume)
+  const nameOnly = async () => {
+    for (const [id, to] of Object.entries(load<Record<string, string>>(ASIDE))) {
+      // (as it is now: a listing may be older than the move)
+      const e = await ws.stat(at(to));
+      if (e && identOf(e) === id && e.remote && (!(await bare([e])).has(e) || !(await (await ws.cloudFiles()).unname(ws, e.path, id)))) continue;
+      // (gone, or the person's by now)
+      const { [id]: _, ...rest } = load<Record<string, string>>(ASIDE);
+      save(ASIDE, rest);
+    }
   };
   /** (…such a name at `rel`, or at a folder of its path, makes way for what comes; so does a folder at `rel` that holds
    *  nothing but such names, which is left empty: dropEmpty) */
@@ -307,6 +321,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
       const ours = await owned(all), names = await bare(entries, ours);
+      // (a sync's own listing: what it notes is written under its lock, never by two tabs at once)
+      if (empty) await nameOnly();
       anyBare = names.size > 0;
       const taken = back && o.back ? await o.back() : null;
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
@@ -446,7 +462,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       return b;
     },
-    async write(rel, bytes, expect, ident, is) {
+    // (`way`: an empty folder of that name makes way, as for a file of the volume's)
+    async write(rel, bytes, expect, ident, is, copy, way = true) {
       here();
       rel = rel.normalize("NFC");
       const p = at(rel), kind = kindOf(p);
@@ -476,6 +493,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         const was = await still(rel, e, first ? undefined : expect);
         // (asked after `was` was read: a save since then is another revision than the one named here)
         if (!was || (first && !(await firstOf([e])).has(e)) || (is !== undefined && (await version(rel)) !== is)) return false;
+        // (an editor may have saved to the copy while we checked this notebook. Read the actual document, even
+        //  if its cached hash is recent. This check and the write are still two operations)
+        if (copy !== undefined) {
+          const other = await statFile(copy);
+          if (!other || other.remote || !(await mine(other))) return false;
+          docSha.delete(identOf(other));
+          if (!(await still(copy, other, expect))) return false;
+        }
         const { rev: base, ...expected } = was;
         const w = await ws.write(p, content, { base, expect: expected, keepEmpty: true }).catch((x) => { if (changed(x)) return null; throw x; });
         if (!w) return false;
@@ -483,14 +508,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (first) await o.adopt?.(written);
       } else {
         if (typeof expect === "string") return false;
-        await makeRoom(rel);
+        if (way) await makeRoom(rel);
         try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
-        if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
+        if (folder && (!way || folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;
         // (new here: made only if nothing is at its path, never over a file another tab made meanwhile; the account's)
         let made: Entry | null = null;
         try {
-          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }))) return false;
+          if (!(await makeAt(ws, p, async () => { made = await ws.create(p, { content, ...(ident === undefined ? {} : { ident }) }); }, way))) return false;
         } catch (x) {
           if (codeOf(x) === "invalid" && kind !== "file") return "unread";
           if (full(x)) return "full";
@@ -591,6 +616,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (codeOf(x) === "exists") return "taken";
         throw x;
       }
+      if (e?.remote && e.kind === "notebook" && !e.cloud) save(ASIDE, { ...load<Record<string, string>>(ASIDE), [identOf(e)]: to });
       // (the pair is of the bytes the volume has at `from`: under another name it is this copy's own text)
       const a = load<Aliases>("aliases");
       if (from.normalize("NFC") in a) { delete a[from.normalize("NFC")]; save("aliases", a); }

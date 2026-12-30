@@ -1,7 +1,7 @@
 // ci: checks.3 order=60
-// The Support entry (William, Oct 31): the notebook page's ⋯ menu has one plain link to CoCalc's support form, in a new
-// tab. It adds no query, fragment or page data, and rel withholds the opener and the referrer. No script. It and
-// "How cells run" tell a screen reader they open in a new tab.
+// The Support entry: the notebook page's ⋯ menu has one plain link that writes to the help address, which is also its
+// words, for who has no mail program. It adds no subject, body or page data. No script. "How cells run" tells a screen
+// reader that it opens in a new tab.
 // The whole tag must equal one exact literal, so any other attribute, in any quoting or case (an on* handler, style,
 // download), fails. Checked in web/index.html and web/dist/index.html; under CI the dist page must exist.
 //   node web/test-support-link.mjs
@@ -22,7 +22,7 @@ const ok = (cond, what) => {
 };
 
 const TAG =
-  '<a role="menuitem" id="supportlink" href="https://cocalc.ai/support/new" target="_blank" rel="noopener noreferrer" title="Ask for help: CoCalc\'s support form, in a new tab">';
+  '<a role="menuitem" id="supportlink" href="mailto:help@sagemath.com" title="Write to help@sagemath.com">';
 
 function check(file) {
   const html = readFileSync(file, "utf8");
@@ -35,9 +35,9 @@ function check(file) {
   // (in the ⋯ menu, as a menu item: between its opening tag and its close)
   const menu = html.match(/<div id="moremenu"[\s\S]*?<\/div>/)?.[0] ?? "";
   ok(tag !== "" && menu.includes(tag), `inside: ${file}: #supportlink is inside #moremenu`);
-  // (the menu's two external links say so to a screen reader, in the page's own visually hidden .sr class; the visible
-  // label is unchanged: the coordinator, Oct 31)
-  for (const [id, label] of [["supportlink", "Support"], ["howruns", "How cells run"]]) {
+  ok(/<a\b[^>]*id="supportlink"[^>]*>Support: help@sagemath\.com<\/a>/.test(html), `address: ${file}: #supportlink shows the address`);
+  // (a link that opens a new tab says so to a screen reader, in the page's own visually hidden .sr class)
+  for (const [id, label] of [["howruns", "How cells run"]]) {
     const body = html.match(new RegExp(`<a\\b[^>]*id="${id}"[^>]*>([\\s\\S]*?)</a>`))?.[1] ?? null;
     ok(body === `${label} <span aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span>`, `new-tab: ${file}: #${id} reads "${label} ↗", the arrow hidden from a screen reader, which hears "(opens in a new tab)" (${JSON.stringify(body)})`);
   }

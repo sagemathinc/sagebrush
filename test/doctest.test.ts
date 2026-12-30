@@ -17,7 +17,7 @@ const modules = Object.keys(floor);
 // (their private functions' examples run too: seven of them have no others)
 const withPrivate = new Set(["_graphics", "_sage_expr_more", "_sage_nf_embed",
   "_sage_additive_groups", "_sage_cc", "_sage_characters", "_sage_common_ring", "_sage_constants", "_sage_expr_const",
-  "_sage_families", "_sage_ffmat_nf", "_sage_frac_more", "_sage_graph_plot", "_sage_groups", "_sage_matrix_poly", "_sage_member", "_sage_modsym_split",
+  "_sage_families", "_sage_ffmat_nf", "_sage_frac_more", "_sage_graph_orientation", "_sage_graph_plot", "_sage_groups", "_sage_matrix_poly", "_sage_member", "_sage_modsym_split",
   "_sage_order", "_sage_parts", "_sage_series_coerce"]);
 
 for (const m of modules) {

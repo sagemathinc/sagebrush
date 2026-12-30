@@ -135,7 +135,7 @@ async function startWorker({ variant, site, files, limits, siteServer, filesServ
   if (limits) for (const [id, l] of Object.entries(limits)) await db.prepare("INSERT INTO limits_cache (account_id, limits, fetched) VALUES (?1, ?2, ?3)").bind(id, JSON.stringify(l), 4e9).run();
   const dir = homeSite ? join(here, "../site/public") : DIST;
   const rules = headerRules(dir);
-  const log = { files: [], site: [] }; // (each request to the files domain, and to the site: G-10's share cases)
+  const log = { files: [], site: [], heads: [] }; // (each request to the files domain, and to the site: G-10's share cases; `heads`: both, with their headers)
 
   // (a request the Worker can't answer, as one still in flight when close() disposes it: 502, never an unhandled
   // rejection, which ended a test that had passed every check (the page's last requests at its teardown))
@@ -161,6 +161,7 @@ async function startWorker({ variant, site, files, limits, siteServer, filesServ
 
   handlers.site = async (req, res) => {
     log.site.push(req.url);
+    log.heads.push(JSON.stringify([req.url, req.headers]));
     const url = new URL(req.url, site);
     if (/^\/(api|auth)\//.test(url.pathname)) return viaWorker(req, res, url.href);
     let path = url.pathname;
@@ -180,6 +181,7 @@ async function startWorker({ variant, site, files, limits, siteServer, filesServ
   };
   handlers.files = (req, res) => {
     log.files.push(req.url);
+    log.heads.push(JSON.stringify([req.url, req.headers]));
     return viaWorker(req, res, "https://files.test" + req.url);
   };
   // (for a test that finds the browser stalled: the servers' open sockets, and each request not yet answered, by

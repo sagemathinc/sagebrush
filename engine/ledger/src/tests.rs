@@ -1109,17 +1109,30 @@ fn a_grown_calls_allocated_bytes_count_in_the_share_and_once_in_the_room() {
     let usable = 3000 * MB / SHARE_DEN * FRAG_DEN / FRAG_NUM;
     // 200 MB allocated, 2500 MB left: the rest of the share, not one byte more
     hooks::set_fake_rows(Some(vec![(3000 * MB, 500 * MB, Some(2500 * MB))]));
-    assert!(matches!(reserve_beside("g", usable - 200 * MB + 1, 200 * MB), Err(EngineError::Memory(r)) if (r.live, r.available) == (200 * MB, None)));
+    assert!(matches!(reserve_beside(&mut None, "g", usable - 200 * MB + 1, 200 * MB), Err(EngineError::Memory(r)) if (r.live, r.available) == (200 * MB, None)));
     assert_eq!((resident_bytes(), outstanding_bytes()), (0, 0), "a refusal registers nothing");
-    let (r, held) = reserve_beside("g", usable - 200 * MB, 200 * MB).unwrap();
-    assert_eq!((held.amount(), resident_bytes(), outstanding_bytes()), (200 * MB, 200 * MB, usable - 200 * MB));
-    drop((r, held));
+    let mut lent = None;
+    reserve_beside(&mut lent, "g", usable - 200 * MB, 200 * MB).unwrap();
+    assert_eq!((resident_bytes(), outstanding_bytes()), (200 * MB, usable - 200 * MB));
+    // grown again, what it had isn't counted against it, and is given back in
+    // the same step; refused, it keeps what it had, however little is free now
+    let id = current_chain();
+    reserve_beside(&mut lent, "g", usable - 250 * MB, 250 * MB).unwrap();
+    let has = (250 * MB, usable - 250 * MB);
+    assert_eq!((resident_bytes(), outstanding_bytes()), has);
+    assert_eq!(chain_outstanding(id), has.1);
+    assert!(reserve_beside(&mut lent, "g", usable - 250 * MB + 1, 250 * MB).is_err());
+    assert_eq!((resident_bytes(), outstanding_bytes(), chain_outstanding(id)), (has.0, has.1, has.1));
+    hooks::set_fake_rows(Some(vec![(3000 * MB, 2999 * MB, Some(MB))]));
+    assert!(reserve_beside(&mut lent, "g", usable - 250 * MB, 250 * MB).is_err());
+    assert_eq!((resident_bytes(), outstanding_bytes(), chain_outstanding(id)), (has.0, has.1, has.1));
+    drop(lent);
     assert_eq!((resident_bytes(), outstanding_bytes()), (0, 0));
     // the room, measured with the 200 MB allocated, holds all of itself
     let room = room_for(400 * MB);
     hooks::set_fake_rows(Some(vec![(30000 * MB, 29600 * MB, Some(400 * MB))]));
-    assert!(reserve_beside("g", room, 200 * MB).is_ok());
-    assert!(matches!(reserve_beside("g", room + 1, 200 * MB), Err(EngineError::Memory(r)) if r.available == Some(room)));
+    assert!(reserve_beside(&mut None, "g", room, 200 * MB).is_ok());
+    assert!(matches!(reserve_beside(&mut None, "g", room + 1, 200 * MB), Err(EngineError::Memory(r)) if r.available == Some(room)));
 }
 
 #[test]

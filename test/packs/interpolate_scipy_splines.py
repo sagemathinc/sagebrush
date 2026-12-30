@@ -151,6 +151,10 @@ print(np.allclose(sproot(splrep([0, 1, 2, 3], [1, 2, -1, 0])), [(6 + 52**.5) / 8
 # roots come in order
 p = PPoly([[1.], [0], [-5], [0], [4], [0]], [-2.5, 2.5]).roots()
 print(np.all(np.diff(p) > 0))
+# where large coefficients cancel none is lost: the Taylor polynomial of sin(40 u) to degree 99 has 14 (SciPy finds 12)
+c = np.r_[0., np.cumprod(40. / np.arange(1, 100))] * np.resize([0, 1, 0, -1], 100)
+p = PPoly(c[::-1, None], [0., 1]).roots(extrapolate=False)
+print(len(p), np.allclose(p[:12], np.arange(12) * np.pi / 40, rtol=0, atol=2e-3))
 # fp is what is left, also on a lattice of integers
 a, b = (X * 10).astype(int), (Y * 10).astype(int)
 t, fp, ier, _ = bisplrep(a, b, Z, s=20, full_output=1)

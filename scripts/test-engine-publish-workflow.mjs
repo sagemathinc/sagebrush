@@ -3,7 +3,11 @@
 // of the one release commit it names in this repository, or a dispatch on master, and only by the publish job, which installs nothing and runs only
 // scripts/engine-publish.mjs; the build job holds no secret and pins CI's Bun and Node (an engine's id is its bytes).
 //   node scripts/test-engine-publish-workflow.mjs
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { builtFrom } from "./engine-publish.mjs";
 import { NODE_STEP_NAME, NODE_STEP_OUTPUT, nodeStepRun } from "./node-version-step.mjs";
 
 const wf = readFileSync(".github/workflows/engine-publish.yml", "utf8");
@@ -95,6 +99,17 @@ check(publish.includes("permissions:\n      contents: read") && build.includes("
 // (the engine's bytes: CI's Bun and Node, the commit ci ran)
 check(build.includes('bun-version: "1.4.4"') && nodeStep(build) && (build.match(/^\s+node-version(-file)?:/gm) ?? []).length === 1 && readFileSync(new URL("../.node-version", import.meta.url), "utf8") === "24.22.3\n", "build pins Bun 1.4.4 and Node 24.22.3 (the repository's .node-version)");
 check(build.includes("github.event.workflow_run.head_sha") && build.includes("ref: ${{ steps.sha.outputs.sha }}"), "build checks out the commit ci ran");
+// (what the engine was built with: the step's own lines, run in a folder with a commit, a bun and a pnpm that say their
+// versions; the publisher takes what they write)
+const lines = /\n( {10}ID="\$id" [\s\S]*?built\.json[^\n]*'\n)/.exec(build)?.[1] ?? "";
+check(lines && build.indexOf(lines) > build.indexOf("bun web/build.ts") && build.indexOf(lines) < build.indexOf("actions/upload-artifact@"), "what the engine was built with is written after the build and before the upload");
+const dir = mkdtempSync(join(tmpdir(), "engine-built-")), id = "0123456789abcdef0123", at = join(dir, "web/dist/engine", id);
+try {
+  mkdirSync(at, { recursive: true });
+  for (const [tool, says] of [["git", '[ "$*" = "rev-parse HEAD" ] && echo ' + other], ["bun", '[ "$*" = --version ] && echo 1.4.4'], ["pnpm", '[ "$*" = --version ] && echo 11.0.1']]) { writeFileSync(join(dir, tool), `#!/bin/sh\n${says}\n`); chmodSync(join(dir, tool), 0o755); }
+  execFileSync("bash", ["-e", "-c", lines], { cwd: dir, env: { ...process.env, PATH: dir + delimiter + process.env.PATH, id } });
+  check(builtFrom(at, id).toString() === JSON.stringify({ id, commit: other, node: process.versions.node, bun: "1.4.4", pnpm: "11.0.1" }) + "\n", "the commit and the versions the build ran with, as the publisher takes them");
+} finally { rmSync(dir, { recursive: true, force: true }); }
 // (an older commit's publisher stops at the 429 that two engines published at once can meet: scripts/test-engine-publish.mjs)
 check(publish.includes("ref: ${{ github.workflow_sha }}") && !publish.includes("needs.build.outputs.sha"), "publish's publisher is the one of the workflow's own commit, whatever commit the engine is from");
 

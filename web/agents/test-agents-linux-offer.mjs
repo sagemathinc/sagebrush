@@ -48,7 +48,7 @@ const site = { others: [], me: null, may: () => 404, asked: [], hold: null, out:
 //  with "wait" ("wait 3000": it ends then); and "say off WHY" as the real one says that it can't be used. A turn that
 //  begins with "wait steer" takes words: each said to be given to the agent, but "no answer" and "say off WHY")
 const SPEAKS = `<!doctype html><meta charset="utf-8"><script>
-addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
+addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ memory: { sizes: [1024], asked: 0, runs: null } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
   const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
   p.onmessage = ({ data: { turn: t, steer: s, leave, terminal } }) => {
     // (its terminal asked for: a sign-in that was open as the page was loaded again is open there again, if the test says so)

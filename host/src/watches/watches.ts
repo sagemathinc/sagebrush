@@ -157,7 +157,8 @@ export type WatchesOptions = {
   /** a wake is given up: the host stopped each time its turn began. Said to the person, in its conversation, once;
    *  false: it can't be said now (it's kept until it can) */
   gaveUp?: (chat: string, id: string, tries: number) => boolean;
-  /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own restart */
+  /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own
+   *  restart; refused: its provider refuses whatever it's asked, and the person knows that they wait */
   waits?: (chat: string) => "turn" | "restart" | "refused" | null;
   budget?: WakeBudget;
   /** the turn a conversation's agent runs, by its id; and what became of one: over, however it ended, cut off by the host's
@@ -560,6 +561,7 @@ export function openWatches(o: WatchesOptions) {
       if (!may.size) return false;
       if (!lines.some((h) => may.has(h))) { all = [...may, ...all.filter((h) => !may.has(h))]; lines = batch(all); }
     }
+    if (!into && !lines[0].fresh && o.waits?.(chat) === "refused") return false;
     // (one counted already, going again after a stop, isn't held for the budget it was counted in)
     const id = idOf(lines);
     if (o.budget && !(pend && o.budget.paid(chat, id))) {

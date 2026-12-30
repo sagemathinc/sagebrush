@@ -29,7 +29,7 @@ download signed and install when the person asks, rolling back by themselves if 
 | `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `pair` / `upgrade` / `rollback` commands |
 | `src/release/key.ts`, `version.ts` | the active and recovery keys and the channel a build embeds (a release build refuses the prototype's key), and its version |
 | `build.ts` | `bun build --compile`, one executable per platform |
-| `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
+| `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install`; or, without systemd, `--start-from FILE` and its script `keep` |
 | `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
 | `release/commit.mjs` | the check of the commit a dev release is built from: on master's first-parent line, its ci run green |
@@ -87,7 +87,7 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/chats/questions.ts` | the agents' open questions to the person ([docs/tools.md](docs/tools.md)) |
 | `src/chats/endings.ts` | who ended a turn that was cut off, and the line its agent is told once ([docs/agents.md](docs/agents.md)) |
 | `src/system-text.ts` | what every agent on the host is told as it starts |
-| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
+| `src/verbs/chat.ts` | `chat.create`, `chat.list`, `chat.send`, `chat.questions`, `chat.answer`, `chat.dismiss`, `chat.events`, `chat.interrupt`, `chat.retry`, `chat.set`, `chat.clear`, `chat.afresh`, `chat.back`, `chat.remove`, and the `chat.event` / `chat.list` notifications |
 | `src/memory/store.ts`, `src/checks/checks.ts` | memory: notes as files, the person's word vs an agent's, what a turn is given; checks: the one allowlisted, cached way to check a PR, a run or a file ([docs/memory.md](docs/memory.md)) |
 | `src/agentfile/` | an agent as one file: `agent export` makes one, `agent import` takes one in, and `agent from-cocalc`, which makes one from a CoCalc chat ([docs/agent-file.md](docs/agent-file.md)) |
 | `src/agents/make-agents.ts`, `make-agents-cli.ts` | agents made from a list, one or many at once: `agent new` and `agent list` ([docs/new-agents.md](docs/new-agents.md)) |

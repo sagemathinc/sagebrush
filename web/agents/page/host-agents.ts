@@ -689,7 +689,7 @@ let up = false;
 // (nothing at all while the page's modules still load (left.ts ran): what draws isn't there yet, and the start draws it)
 /** what the turn running in the chat shown says of its host, as it was last drawn */
 let lostSaid: string | null = null;
-const redraw = () => { if (!ran) return; offerAgain(); for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = JSON.stringify([hostAgents.lost(state.current), insteadNow()]); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); sayUnread(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+const redraw = () => { if (!ran) return; offerAgain(); for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = JSON.stringify([hostAgents.lost(state.current), insteadNow(), hostAgents.goesTo(state.current)]); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); sayUnread(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -1485,9 +1485,10 @@ function takeTheirs(host: string, l: Live) {
 }
 /** Another account is signed in: they're kept, each for the account that wrote it. */
 function keepTheirs(l: Left[]) {
-  const all = keepLeft(l.flatMap((x) => x.sent ?? [])), its = l.filter((x) => !x.sent).map((x) => !!x.of && waitApart(x.of, x.text));
+  const why = [keepLeft(l.flatMap((x) => x.sent ?? [])), ...l.filter((x) => !x.sent).map((x) => (!x.of ? "whose" : waitApart(x.of, x.text) ? "" : "room"))];
   // (without its words: somebody else may be here)
-  if (!all || its.includes(false)) toast("A message that had no answer isn't kept: this page can't tell whose it is.", 8000);
+  const not = why.includes("room") ? "this browser's storage is full" : why.includes("whose") ? "this page can't tell whose it is" : "";
+  if (not) toast(`A message that had no answer isn't kept: ${not}.`, 8000);
 }
 /** Whether the words of one that comes back are here for certain, so that the record of it may go. This document may be over
  *  (its box is kept no more), or the storage full: then the record stays as it is, for the next page. */
@@ -2050,6 +2051,7 @@ const hostAgents: import("./state").HostAgents = {
     const l = e.receipt_reason === "update" ? hostOf(id) : undefined;
     return l && { back: () => void l.chats.takeWaiting(id, e.id).then((r) => { if (r && r.was !== "back") toast(toldWords(l.record.name, r.was), 6000); }), off: !!l.link.client && !updatesOf(l.link).going && !!remote(id)?.running() };
   },
+  goesTo(id) { const l = drafts.has(id) ? undefined : hostOf(id), s = l && summaryOf(id); return s?.agent === "open" ? l!.open?.models.find((m) => m.id === s.model)?.name : undefined; },
   label(id) {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return null;
@@ -2131,7 +2133,15 @@ const hostAgents: import("./state").HostAgents = {
   ended(id, turn) {
     const l = hostOf(id), s = stoppedOf(summaryOf(id));
     if (!l || !s || s.turn !== turn.turn_id) return null;
-    return { kind: s.kind, stuck: s.stuck, paused: s.paused, ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON) } : {}) };
+    const afresh = !s.afresh ? undefined : { why: s.stuck ? "stuck" as const : s.kind === "full" ? "full" as const : "filter" as const, go: async (again: boolean) => {
+      const no = (await ensure(l)) ? await l.chats.afresh(id, turn.turn_id, again) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`Not cleared: ${no}.`, 6000);
+    } };
+    const back = s.back && { further: s.back.further, go: async () => {
+      const no = (await ensure(l)) ? await l.chats.back(id, turn.turn_id) : `${l.record.name} can't be reached`;
+      if (no !== null) toast(`It didn't go back: ${no}.`, 6000);
+    } };
+    return { kind: s.kind, stuck: s.stuck, paused: s.paused, ...(afresh ? { afresh } : {}), ...(back ? { back } : {}), ...(s.again ? { again: s.again } : {}), ...(GOES_ON.has(s.kind) && mayResend(id) ? { goOn: () => void resend(id, GO_ON) } : {}) };
   },
   mayResend, resend, clear, clearable: (id) => clearable(nowId(id)),
   settings,
@@ -2546,7 +2556,7 @@ if (typeof window !== "undefined" && uiNext()) {
       for (const [host, l] of live) takeTheirs(host, l);
       const its = left.filter((x) => Date.now() - x.at < LEFT_MS);
       try { sync(); } finally { out = false; left = []; }
-      if (its.length && (e as CustomEvent).detail !== "signed out" && !signingOut()) onceSeen(() => keepTheirs(its));
+      if (its.length && (e as CustomEvent).detail !== "signed out" && !signingOut()) onceSeen(() => { if (!signingOut()) keepTheirs(its); });
       settle(false);
     }
     // (words shown a moment before, as the records went: not left on the screen either)

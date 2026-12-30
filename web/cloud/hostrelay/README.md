@@ -22,6 +22,8 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **A host:** a relay token.
 - **A browser on the site:** its session (same origin, signed in).
 - **A terminal or app client:** a relay token.
+- **A host that reaches another host:** a relay token too. It may name its own key beside it (`key`) and is then asked to
+  sign a nonce of the relay's. The key alone lets nobody in. Hosts don't do this yet, and nothing asks for it.
 - **A pipe** only to a host registered by the client's own account; any other gets 4403, and the host isn't told.
 - **Allowed accounts:** the ids in `HOST_RELAY_ACCOUNTS` (in the config) and `HOST_RELAY_ACCOUNTS_PRIVATE` (a secret),
   comma-separated; or every signed-in account, with
