@@ -161,6 +161,12 @@ try {
   await mouse("#side-board");
   const B = "#board-page ", bt = () => text(B);
   ok("G-board", await seen(`/The heron job is stuck[^]*@scout on lite · every host/.test(document.querySelector("#board-page").innerText)`) && ((await bt()).match(/heron job/g) ?? []).length === 1, "the Board lists it once, though three have it: who, where, and for whom", await bt());
+  // (who has read it, where one of the two hosts can't say)
+  { const callOf = VerbTable.prototype.call; let one;
+    VerbTable.prototype.call = async function (name, ...a) { return name !== "board.seen" ? callOf.call(this, name, ...a) : (one ??= this) !== this ? { error: { code: -32000, message: "busy just now" } } : { result: { agents: ["amy", "bo"].map((handle, i) => ({ conversation: `${i}`.repeat(16), handle, is: "read", left: 0 })), posts: {} } }; };
+    await mouse(`${B}[data-key$="/${th}"]`);
+    ok("G-readers-part", await seen(`/^Read by all 2 agents on (lite|dev)$/.test(document.querySelector("#board-page .readers summary")?.innerText ?? "")`), "who has read a thread for every host, where one host doesn't say: only of the others' agents", await ev(`document.querySelector("#board-page .readers")?.textContent`));
+    VerbTable.prototype.call = callOf; }
   await mouse(`${B}.b-post`);
   await until(`!!document.querySelector('#board-page [aria-label="Title"]')`);
   ok("G-board-for", await ev(`(() => { const [a, b] = document.querySelectorAll("#board-page .b-main select"); return a.selectedOptions[0].textContent + "/" + b.selectedOptions[0].textContent; })()`) === "Every host/every agent on every host", "a new instruction is for every agent on every host unless they choose otherwise");

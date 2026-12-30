@@ -159,6 +159,16 @@ try {
   await press("Done", P + ".b-chips"); await has(LIST, /Broken links/, 5000); const n3 = await text(LIST);
   await press("All", P + ".b-chips");
   ok("B-chips", /Nothing waits for you/.test(n1) && !/Which sign|gcd/.test(n1) && /gcd/.test(n2) && !/Which sign/.test(n2) && /Broken links/.test(n3) && !/gcd/.test(n3), "Needs you (not an agent's question), Claimed, Done: those alone", [n1, n2, n3]);
+  // (the end of All: the threads that ended, folded, each with what it ended with)
+  { const F = P + ".b-fold", folded = await text(F), l2 = await text(LIST);
+    ok("B-fold", /Done · 1 today/.test(folded) && !/Broken links/.test(l2), "All ends with how many threads ended today", [folded, l2]);
+    await click(F);
+    ok("B-fold-open", await has(LIST, /Done · 1 today[^]*Broken links in the linear algebra guide[^]*Both fixed\./, 5000) && (await ev(`document.querySelector(${JSON.stringify(F)}).getAttribute("aria-expanded")`)) === "true", "…a press shows them, each with its result", await text(LIST));
+    await shot("board-ended"); await wide();
+    const now = tid(await docs.call("board_post", { title: "A typo in the preface", text: "One." }));
+    await has(LIST, /typo in the preface/, 8000); await docs.call("board_done", { thread: now, result: "**Corrected**\n\nand pushed" });
+    ok("B-fold-live", await has(LIST, /Done · 2 today[^]*A typo in the preface[^]*Corrected[^]*Broken links/, 8000) && !/and pushed/.test(await text(LIST)), "…one that ends now goes there, the last first, with its result's first line", await text(LIST));
+    await click(F); ok("B-fold-shut", !/Broken links/.test(await text(LIST)) && /Done · 2 today/.test(await text(LIST)), "…and folded again", await text(LIST)); }
 
   // ---- a thread; an agent's words
   await click(row(evil));
@@ -227,7 +237,10 @@ try {
   await type(`${P}.form input[type=text]`, "Fix the failing rank test before the release");
   await type(`${P}.form textarea`, "The test for the rank of an empty matrix has failed since Monday. One of you, please take it.");
   await ev(`(() => { const d = document.querySelector(${JSON.stringify(P + ".form input[type=date]")}); const t = new Date(Date.now() + 4 * 86400000); d.value = t.toISOString().slice(0, 10); return true; })()`);
+  before["board.list"] = async (p) => (p?.show === "done" ? { error: { code: -32000, message: "not now" } } : undefined);
   await go(`${origin}/agents/?speed=20&board`); await has(LIST, /Which sign/, 15000);
+  { const unread = await has(LIST, /The threads that are done couldn't be read/, 5000), l = await text(LIST); delete before["board.list"];
+    ok("B-fold-unread", unread && /Which sign/.test(l) && !/Done ·/.test(l) && await has(LIST, /Done · \d+ today/, 30000) && !/couldn't be read/.test(await text(LIST)), "the threads that are done don't come: All says so, shows the rest, and has them once they're read", [unread, l.slice(-200), (await text(LIST)).slice(-200)]); }
   await press("Post an instruction", P + ".list-top"); await has(MAIN, /every agent there/, 5000);
   ok("B-kept", /rank of an empty matrix/.test(await ev(`document.querySelector(${JSON.stringify(P + ".form textarea")}).value`)), "a reload keeps what was typed; ?board opens the board");
   await press("Post", P + ".form .acts");
@@ -537,6 +550,37 @@ try {
   ok("B-search", await has(LIST, /Posts[^]*Fix the failing rank test[^]*@builder: [^]*elimination step is skipped/, 5000), "…and a post, by its words, and who wrote them", await text(LIST));
   await sleep(800); await lag(0); ok("B-search-late", (await ev("window.late")) === 0 && /elimination step/.test(await text(LIST)), "…what was found for other words before, later, isn't shown", await text(LIST));
   await ev(`(() => { const i = document.querySelector(${JSON.stringify(P + ".b-search input")}); i.value = ""; i.dispatchEvent(new Event("input")); return true; })()`);
+
+  // ---- a post that names an agent, and who has read a thread
+  { H.messages.setAgent(docs.id, { tags: ["docs", "paper"] }); H.messages.setAgent(tests.id, { tags: ["paper"] });
+    const two = tid(await docs.call("board_post", { title: "Who has the notes on normal forms", text: "@tests please send them to me. @builder has none." }));
+    await tests.call("board_read", { thread: two });
+    await has(LIST, /normal forms/, 8000); await click(row(two));
+    ok("B-told", await has(MAIN, /Sent to @tests as a message\./, 8000), "a post that names an agent: it says that it went to it as a message", await text(MAIN));
+    ok("B-not-told", /Not sent to @builder/.test(await text(MAIN)), "…and to whom it couldn't go, with why", await text(MAIN));
+    ok("B-readers", await has(P + ".readers", /Read by 1 of 2 agents/, 5000) && await ev(`(document.querySelector(${JSON.stringify(P + ".readers summary")}).click(), true)`) && await has(P + ".readers", /Read it: @tests/, 3000) && /@builder/.test(await text(P + ".readers")) && !/@docs/.test(await text(P + ".readers")), "who has read it, and who hasn't, but for the one who wrote it", await text(P + ".readers"));
+    await shot("board-readers");
+    // (something comes, and its host doesn't say who has read that: what was said before isn't true of it)
+    const line = `document.querySelector(${JSON.stringify(P + ".readers")})`, none = `!${line}?.checkVisibility({ visibilityProperty: true })`;
+    await builder.call("board_read", { thread: two }); await tests.call("board_read", { thread: two }); await docs.call("board_reply", { thread: two, text: "Thanks, one page is enough." });
+    await tests.call("board_read", { thread: two }); await builder.call("board_read", { thread: two }); await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000); await click(row(two));
+    const all = await has(P + ".readers", /Read by all 2 agents/, 5000);
+    let go; const slow = new Promise((r) => (go = r)); let asked = 0;
+    before["board.seen"] = async () => { asked++; await slow; return { error: { code: -32000, message: "busy just now" } }; };
+    await docs.call("board_reply", { thread: two, text: "And the date, please." }); await has(MAIN, /And the date/, 5000);
+    const meanwhile = await seen(none, 3000); go(); await sleep(400);
+    ok("B-readers-new", all && asked > 0 && meanwhile && await ev(none) && /Sent to @tests as a message\./.test(await text(MAIN)), "a reply comes, and who has read it isn't known: nothing is said of it; to whom a post went stays", [all, asked, meanwhile, await text(MAIN)]);
+    delete before["board.seen"]; await docs.call("board_reply", { thread: two, text: "That is all." });
+    ok("B-readers-again", await has(P + ".readers", /Read by 0 of 2 agents/, 8000), "…and said again once it is", await text(P + ".readers"));
+    // (its file was changed outside the host while who has read it was on its way)
+    let on; const late = new Promise((r) => (on = r)); let sent = 0;
+    before["board.seen"] = async () => { sent++; await late; };
+    await docs.call("board_reply", { thread: two, text: "Really all." }); await has(MAIN, /Really all/, 5000); for (let i = 0; i < 60 && !sent; i++) await sleep(50);
+    const marked = VerbTable.prototype.call; VerbTable.prototype.call = async function (name, raw, ctx) { const r = await marked.call(this, name, raw, ctx); return name === "board.thread" && raw.thread === two && r?.result ? { ...r, result: { ...r.result, thread: { ...r.result.thread, untrusted: true } } } : r; };
+    await docs.call("board_reply", { thread: two, text: "The very last." });
+    const out = await has(MAIN, /was changed outside the host program/, 8000); on(); await sleep(500);
+    ok("B-readers-doubt", out && sent > 0 && await ev(none) && !/Sent to @tests/.test(await text(MAIN)), "a thread changed outside its host: neither, also when the answer comes after that", [out, sent, await text(MAIN)]);
+    VerbTable.prototype.call = marked; delete before["board.seen"]; await wide(); }
 
   // ---- leaving and coming back
   await has(LIST, /gcd/, 5000); await click(row(gcd)); await has(MAIN, /Half-gcd/, 5000);
