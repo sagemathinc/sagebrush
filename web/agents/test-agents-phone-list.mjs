@@ -97,6 +97,21 @@ await rig("agents-phone-list", async (K) => {
   }
   ok(both.every((b) => b.join() === "1,0,true,true"), "PL-both: a question and a stop on one row: the question's sign alone, the stop in words, the @name where it was", both);
   await K.size(402, 711, true);
+  // ---- an agent asks: who, before what may be cut; the arrow whole
+  await H2.tools.call(all[11], "ask_person", { questions: [{ question: "Which branch should this go to?" }] });
+  await open(402, 711); await K.seen(`!!document.querySelector("#threads .asks-row")`);
+  const asks = await P.ev(`(() => { const s = document.querySelector("#threads .asks-row small"), c = document.querySelector("#threads .asks-h .tcaret"), g = document.createRange(); g.selectNodeContents(c); return [s.textContent, Math.round(g.getBoundingClientRect().left - document.querySelector("#threads").getBoundingClientRect().left)]; })()`);
+  await P.ev(`(document.querySelector("#threads .asks-row").scrollIntoView({ block: "center" }), true)`); await K.shot("phone-list-asks");
+  ok(asks[0].startsWith("@claude-12 · big-server · ") && asks[1] >= 0, "PL-asks: what waits says who asks first, and its arrow is whole", asks);
+  // ---- found by its @name: the one called just that first, its name whole
+  const find = async (words) => { await P.ev(`(() => { const i = document.querySelector(".sb-cs input"); i.value = ${js(words)}; i.dispatchEvent(new Event("input")); return true; })()`); await sleep(1200); return P.ev(`[...document.querySelectorAll(".sb-cs-group")].map((g) => { const b = g.querySelector(".sb-cs-ghead b"), h = g.querySelector(".sb-cs-ghead").getBoundingClientRect(), r = b?.getBoundingClientRect(); return [g.dataset.chat, b?.textContent ?? "", !!r && b.scrollWidth <= b.clientWidth + 1 && r.right <= h.right && r.width > 20]; })`); };
+  await P.ev(`(document.querySelector(".sb-cs-btn").click(), true)`);
+  const one = await find("claude-1"); await K.shot("phone-list-search");
+  ok(one[0]?.[0] === all[0] && one.slice(1, 11).map((x) => x[1]).join() === Array.from({ length: 10 }, (_, i) => `@claude-${10 + i}`).join() && one.slice(0, 11).every((x) => x[2]), "PL-find: by its @name, the one called just that first, then those that begin so, each name whole", one.slice(0, 12));
+  const far = await find("@the-agent"), none = await find("@nobody-here");
+  ok(far.length === 1 && far[0][0] === all[39] && far[0][2] && !none.length, "PL-find-at: with its @ too, the longest name whole, and none that isn't there", [far, none]);
+  await find("@claude-22"); await P.ev(`(document.querySelector(".sb-cs-hit").click(), true)`);
+  ok(await K.seen(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(all[21])}`), "PL-find-open: pressed, its chat is shown");
   // ---- a strip beside the list shuts it; the files stay as the person leaves them
   await P.ev(`(document.querySelector("#side-files .sec-h").click(), true)`); await open(402, 711);
   const opened = await P.ev(LOOK); await K.shot("phone-list-files");
