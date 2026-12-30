@@ -48,5 +48,15 @@
   "class": "none",
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
+ },
+ "lib/_sage_entries.py :: without_entries :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a doctest's expected-exception line or a docstring; not a cap"
+ },
+ "lib/_sage_entries.py :: without_entries :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, A.parent(), B.parent() if isinstance(B, _sm.Matrix) else S)) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  }
 }

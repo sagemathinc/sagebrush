@@ -3448,6 +3448,14 @@ class Matrix(_ToNumPy):
         base = self._base if self._base is other._base else sa.QQ
         return base
 
+    def _empty(self, other, op, n):
+        """self op other, with n columns, when it has no entries and self or
+        other, a matrix or a scalar, is over a ring of series, of classes, ...
+        that no entry tells; else None."""
+        if self.nrows() and n or not (_takes_entries(self._base) or (_takes_entries(other._base) if isinstance(other, Matrix) else _kind_of(other) == 2)):
+            return None
+        return _entries().without_entries(self, other, op, self.nrows(), n)
+
     def _finite(self, other, op):
         """self as a matrix over the finite field (or Z/n) of other, an
         FFMatrix not over a generic field, when self is over ZZ, as Sage
@@ -3561,6 +3569,8 @@ class Matrix(_ToNumPy):
                 r = _sage_join.over_whole(self, other)
                 if r is not None:
                     return r
+            if (r := self._empty(other, "/", self.ncols())) is not None:
+                return r
             return self * (QQ(1) / QQ(other))
         if _is_sr_scalar(other):
             return self * (1 / other)
@@ -3699,6 +3709,8 @@ class Matrix(_ToNumPy):
         if not isinstance(other, Matrix):
             return NotImplemented
         self._same_shape(other, "+")
+        if (r := self._empty(other, "+", self.ncols())) is not None:
+            return r
         return Matrix(self._same(other, "+"), _in_one_series_ring([[a + b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self, other), self.ncols())
 
     def __radd__(self, other):
@@ -3730,6 +3742,8 @@ class Matrix(_ToNumPy):
         if not isinstance(other, Matrix):
             return NotImplemented
         self._same_shape(other, "-")
+        if (r := self._empty(other, "-", self.ncols())) is not None:
+            return r
         return Matrix(self._same(other, "-"), _in_one_series_ring([[a - b for a, b in zip(r, s)] for r, s in zip(self._rows, other._rows)], self, other), self.ncols())
 
     def __rsub__(self, other):
@@ -3771,6 +3785,8 @@ class Matrix(_ToNumPy):
             _shape(self.nrows(), other.ncols())
             if not self.ncols() and (R := _entries().empty_product_ring(self, other)) is not None:
                 return _entries().over_held(R, [[0] * other.ncols() for _ in range(self.nrows())], other.ncols())
+            if (r := self._empty(other, "*", other.ncols())) is not None:
+                return r
             if self._base is _sa().ZZ and other._base is _sa().ZZ and self.nrows() * self.ncols() * other.ncols() > 4096:
                 from _sagebrush_lib import linalg
                 return Matrix(_sa().ZZ, linalg.matmul(self._rows, other._rows))
@@ -3828,6 +3844,8 @@ class Matrix(_ToNumPy):
             return self.change_ring(R) * other
         if type(other).__name__ == "ndarray":
             return NotImplemented
+        if (r := self._empty(other, "*", self.ncols())) is not None:
+            return r
         return self._scaled([[a * other for a in r] for r in self._rows], other)
 
     def __rmul__(self, other):
@@ -3841,6 +3859,8 @@ class Matrix(_ToNumPy):
         R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             return other * self.change_ring(R)
+        if (r := self._empty(other, "*", self.ncols())) is not None:
+            return r
         return self._scaled([[other * a for a in r] for r in self._rows], other)
 
     def __xor__(self, other):
@@ -3916,7 +3936,7 @@ class Matrix(_ToNumPy):
             return self.inverse() if e == -1 else self.inverse() ** (-e)
         r, held = identity_matrix(self._base, self.nrows()), self._held()
         if self._poly is not None:
-            r = _loose_matrix([[self._poly(x) for x in row] for row in r._rows], self.nrows())
+            r = _as_held(self, _loose_matrix([[self._poly(x) for x in row] for row in r._rows], self.nrows()))
         elif held is not None:
             r = _entries().over_held(held, r._rows, self.nrows()) if not e else None
         b = self

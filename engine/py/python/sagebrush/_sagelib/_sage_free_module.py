@@ -405,7 +405,7 @@ class FreeModule_:
         _admit_plain_vector(self._degree)
         symbolic = _is_sr(self._base)
         own = None if self._ring is None else self._own(x)
-        into = self._ring or _sa().SR
+        into = self._ring or self._base
         x = list(own) if own is not None else [into(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
         if len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)

@@ -348,6 +348,44 @@ def empty_product_ring(A, B):
     return P if _sm._takes_entries(P) and not _sm._ffmat()._tower(P) else None
 
 
+def without_entries(A, B, op, m, n):
+    """The m x n matrix A op B, m or n 0, where A or B has no entries and
+    is over a ring that only entries tell otherwise (its _base): over the
+    ring where both meet; None for any other A and B.  B may be a number too,
+    for * and /.
+
+    TESTS::
+
+        sage: T = QQ[['t']]; B = matrix(T, 1, 0); Z = matrix(ZZ, 1, 0); I = matrix(ZZ, [[1]])
+        sage: {M.base_ring() for M in (B + Z, Z + B, B - Z, Z - B, I*B, B.transpose()*I, B/2, B*(1/2), T.gen()*Z)} == {T}
+        True
+        sage: (matrix(ZZ[['t']], 0, 1) - matrix(QQ, 0, 1)).base_ring()
+        Power Series Ring in t over Rational Field
+        sage: (matrix(QQ['x'], 0, 0)^2).base_ring()
+        Univariate Polynomial Ring in x over Rational Field
+        sage: (matrix(GF(5)[['t']], 1, 0)/2).base_ring()
+        Power Series Ring in t over Finite Field of size 5
+        sage: matrix(GF(5)[['t']], 1, 0) + matrix(QQ, 1, 0)
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 1 by 0 dense matrices over Power Series Ring in t over Finite Field of size 5' and 'Full MatrixSpace of 1 by 0 dense matrices over Rational Field'
+    """
+    R, sa = A.base_ring(), _sm._sa()
+    if isinstance(B, _sm.Matrix):
+        S = B.base_ring()
+    elif op == "/" and isinstance(B, int) and _sm._ffmat()._characteristic(R):
+        R(1)/R(B)  # (ZeroDivisionError for a multiple of the characteristic, as with entries)
+        S = R
+    else:
+        S = sa.ZZ if isinstance(B, int) and op == "*" else sa.QQ if isinstance(B, (int, _sm._F)) else _sm._ffmat()._scalar_parent(B)
+        if S is None:
+            return None
+    P = common(R, S)
+    if P is None:
+        raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, A.parent(), B.parent() if isinstance(B, _sm.Matrix) else S))
+    return over_held(P, [[] for _ in range(m)], n)
+
+
 def ring_beside_numbers(A, B, product):
     """The ring of the product of A and B, a matrix and a vector, when one is
     over ZZ or QQ and the other over a quotient ring, intervals or a Laurent
@@ -361,12 +399,18 @@ def ring_beside_numbers(A, B, product):
         (True, True)
         sage: (A.change_ring(RIF)*vector([pi, 1])).base_ring()
         Real Interval Field with 53 bits of precision
+        sage: w = vector([ZZ[['t']].gen()])*matrix(QQ, [[1]]); w.base_ring(), w[0].parent() is w.base_ring()
+        (Power Series Ring in t over Rational Field, True)
+        sage: (vector([LaurentSeriesRing(ZZ, 't').gen()])*matrix([[1]])).base_ring()
+        Laurent Series Ring in t over Integer Ring
     """
-    held = lambda x: _sm._apart_ring(x) or next((R for R in (x._ring if isinstance(x, _sm.Vector) else x._held(),) if getattr(R, "_laurent", False)), None)
+    def held(x):
+        R = _sm._apart_ring(x) or (x._ring or x.base_ring() if isinstance(x, _sm.Vector) else x._held())
+        return R if type(R).__name__ in _sm._APART or type(R).__name__ == "SeriesRing_" else None
     for x, y in ((A, B), (B, A)):
         R = held(x)
         if R is not None and (S := y.base_ring()) in (_sm._sa().ZZ, _sm._sa().QQ):
-            return R if common(R, S) is R else None
+            return common(R, S)
         if type(R).__name__ == "RealIntervalField_" and _sm._is_sr(S) and all(type(x).__name__ == "RealIntervalElement" for x in list.__iter__(product)):
             return R
     return None
