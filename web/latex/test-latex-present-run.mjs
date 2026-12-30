@@ -268,16 +268,17 @@ try {
     const open = await until(`document.querySelectorAll(".tex-page").length === 1 && document.querySelector(".tex-src")?.value.includes("Place${N[place]}") && !!document.querySelector(".tex-preview .slide") && document.querySelector(".tex-run")?.textContent === "Run"`, 20000);
     // (what an earlier Run said, gone: only a new one says it again)
     await ev(`document.querySelector(".tex-status").textContent = "", true`);
+    let presented = by !== "Present";
     if (by === "Present") {
       await ev(`document.querySelector(".tex-present-btn").click(), true`);
-      await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+      presented = await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
       await sleep(1000);
     }
     const early = (await ev(`window.__given.length`));
     if (by === "Present") await shiftEnter(); else await ev(`document.querySelector(".tex-run").click(), true`);
     await ran(60000);
-    const got = { open, early, given: await ev(`window.__given.join()`), said: await status(), shown: await ev(`document.querySelector(".tex-preview").textContent.replace(/[\\s,\u2009]/g, "")`) };
-    check(open && early === 0 && (place === "browser" ? got.given === "" && /^Ran 1 .* s$/.test(got.said) && got.shown.includes("1234") : got.given === place && got.said.includes(" on " + place)), `in one page, ${by}, ${place === "browser" ? "a document of this browser" : "one of " + place}${before ? " after one of " + before.replace("browser", "this browser") : ""}: its code goes there and nowhere else`, got);
+    const got = { open, presented, early, given: await ev(`window.__given.join()`), said: await status(), shown: await ev(`document.querySelector(".tex-preview").textContent.replace(/[\\s,\u2009]/g, "")`) };
+    check(open && presented && early === 0 && (place === "browser" ? got.given === "" && /^Ran 1 .* s$/.test(got.said) && got.shown.includes("1234") : got.given === place && got.said.includes(" on " + place)), `in one page, ${by}, ${place === "browser" ? "a document of this browser" : "one of " + place}${before ? " after one of " + before.replace("browser", "this browser") : ""}: its code goes there and nowhere else`, got);
     if (by === "Present") { await key("Escape", "Escape", 27); await until(`!document.querySelector(".tex-present")`, 5000); }
     before = place;
   }
