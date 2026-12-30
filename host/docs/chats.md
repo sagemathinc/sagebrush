@@ -303,7 +303,8 @@ of a chat; clearing it forgets them. `further`: it went back already and was ref
 that place. `turn` is the refused one as the person saw it, and `back` is false once another has begun. While its program looks
 for the place, messages wait. An older version of Claude Code or Codex that can't do it is said, and it isn't offered again
 till another turn has ended well. A host older than 0.1.36, put back between going back and the chat's next message, doesn't
-know of it: Claude Code begins an empty session there.
+know of it, and says nothing: Claude Code begins an empty session there, an open model is given the refused request again,
+and Codex goes on as it went back.
 
 `chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
