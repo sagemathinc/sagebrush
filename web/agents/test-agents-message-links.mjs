@@ -140,7 +140,9 @@ try {
 
   // ---- near, and Back
   // (all of the chat drawn, what's far up in it too: where the person was is read off the log's scroll)
-  await until(`/Question 1:/.test(document.querySelector("#log > .user")?.textContent ?? "")`);
+  // (all of it here: it opens at its end, and the rest comes as one goes up)
+  await until(`(/Question 1:/.test(document.querySelector("#log > .user")?.textContent ?? "") && !document.querySelector("#log .status.above")) || (document.querySelector("#log").scrollTop = 0, false)`, 60000);
+  await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`);
   await place("near"); await sleep(150);
   const t0 = await topOf(), e0 = (await look()).entries;
   await press("near");
@@ -286,11 +288,10 @@ try {
   await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 800, y: 400, deltaX: 0, deltaY: 30 });
   await seen(`document.querySelector("#toast").hidden`, 2000);
   free();
-  await until(`/Question 5:/.test(document.querySelector("#log").textContent)`);
+  await sleep(500);
   const l0 = await marked("Question 5:", 1500);
-  ok("ML-cancel", l0.never && !(await ev(inView("Question 5:"))), "the person does something else meanwhile: they aren't taken there after all", l0);
+  ok("ML-cancel", l0.never && l0.chat === "mine" && !(await ev(inView("Question 5:"))), "the person does something else meanwhile: they aren't taken there after all", l0);
   ok("ML-cancel-quiet", !l0.toast, "…and nothing is said of it", l0.toast);
-  await ev(`(history.back(), true)`); await sleep(1700);
 
   // (slow to say where it is: the chat shown stays)
   held = new Promise((r) => (free = r));
@@ -401,12 +402,15 @@ try {
   await still();
   await press("host");
   ok("ML-renamed", !(await marked("the numbat plan")).never, "its chat has another title now: the same message");
+  // (all of it here: only its end is, when a chat is just opened)
+  await ev(`(navigator.clipboard.write = async (l) => { window.__copied = await (await l[0].getType("text/plain")).text(); }, window.__copied = null, document.querySelector("#copychat").click(), true)`);
+  await until(`/the numbat plan/.test(window.__copied ?? "")`, 15000);
   await sleep(1500); // (its copy kept)
   H.stop();
   await pick("mine");
   await until(`!document.querySelector("#threads .thost .conn.on")`);
   await press("host");
-  ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat read before still goes to it");
+  ok("ML-offline", !(await marked("the numbat plan")).never, "its host stopped: a chat that's all here still goes to it");
 
   await send("Page.navigate", { url: `${origin}/agents/?chat=${chatId(99)}&msg=p1` });
   const away = await seen(`/It may be on a host that isn't connected now: lab box\\.$/.test(document.querySelector("#toast")?.textContent)`, 20000);
