@@ -1,0 +1,43 @@
+[
+  {
+    "name": "griddedInterpolant",
+    "kind": "function",
+    "signature": "F = griddedInterpolant(x, v)\nF = griddedInterpolant(X1, ..., Xn, V)\nF = griddedInterpolant({xg1, ..., xgn}, V)\nF = griddedInterpolant(V)\nF = griddedInterpolant(___, Method)\nF = griddedInterpolant(___, Method, ExtrapolationMethod)\nVq = F(Xq), F(xq1, ..., xqn), F({xq1, ..., xqn})",
+    "summary": "An interpolant of values on a grid, kept as an object: F(...) gives its values at query points.",
+    "doc": "The grid is given by ndgrid arrays or by grid vectors, each increasing or decreasing; with V alone it is 1:size(V,k) along each dimension. The method is linear by default, or nearest, cubic or spline, and in one dimension also next, previous, pchip or makima. Beyond the grid F uses ExtrapolationMethod, which is the method itself unless given; with 'none' it gives NaN. F(Xq) takes a point in each row of a matrix, F(xq1, ..., xqn) arrays of one size, and F({xq1, ..., xqn}) the vectors of a grid. Dimensions of V past the n-th are separate sets of values and come last in the result. GridVectors, Values, Method and ExtrapolationMethod can be read and changed.",
+    "examples": [
+      {
+        "code": "F = griddedInterpolant([0 2 3 7], [4 -1 6 8], 'makima', 'none')",
+        "expected": "\nF = \n\n  griddedInterpolant with properties:\n\n            GridVectors: {[0 2 3 7]}\n                 Values: [4 -1 6 8]\n                 Method: 'makima'\n    ExtrapolationMethod: 'none'\n\n"
+      },
+      {
+        "code": "F = griddedInterpolant([1 2 4], [10 20 40]);\nF([1.5 3 5])",
+        "expected": "\nans =\n\n    15    30    50\n\n"
+      },
+      {
+        "code": "[X, Y] = ndgrid(1:3, 1:2);\nF = griddedInterpolant(X, Y, X + 10*Y);\nF({[1.5 2.5], [1 2]})",
+        "expected": "\nans =\n\n   11.5000   21.5000\n   12.5000   22.5000\n\n"
+      },
+      {
+        "code": "F = griddedInterpolant([1 2 3], [1 4 9]);\nF.Method = 'spline';\nF.ExtrapolationMethod = 'none';\nF([2.5 4])",
+        "expected": "\nans =\n\n    6.2500       NaN\n\n"
+      }
+    ],
+    "differs": [
+      "In two or more dimensions the 'makima', 'next' and 'previous' methods are refused.",
+      "Extrapolation by 'previous' below the first sample point, or by 'next' above the last, is refused: MATLAB's page doesn't say what comes there.",
+      "In one dimension, single values are refused with the 'pchip', 'cubic', 'makima' and 'spline' methods.",
+      "Beyond the grid 'cubic' continues the cubic of the cell at the edge, which MATLAB's page doesn't specify.",
+      "'cubic' and 'spline' results can differ from MATLAB's in the last digits."
+    ],
+    "status": "partial",
+    "see_also": [
+      "interpn",
+      "interp1",
+      "ndgrid"
+    ],
+    "tags": [
+      "interpolation"
+    ]
+  }
+]
