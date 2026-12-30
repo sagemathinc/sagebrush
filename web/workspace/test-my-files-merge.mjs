@@ -612,7 +612,7 @@ async function round(seed, count, { merge = mergeBoth, plant = null, rows = fals
   };
   const waits = (t, at, names, kind) => { for (const m of names) { const f = at[m]; at[m] = async (...args) => { await wait(t, kind); const out = await f(...args); await wait(t, kind); return out; }; } return at; };
   const tab = async (d) => {
-    const t = { d, running: false, dead: false };
+    const t = { d, running: null, dead: false };
     t.closed = new Promise((r) => (t.close = r));
     const { files } = d, is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
     const still = async (p, expect) => { const was = files.get(p), s = was ? await sha256(was) : null; return expect === undefined || (files.get(p) === was && s === expect); };
@@ -635,9 +635,9 @@ async function round(seed, count, { merge = mergeBoth, plant = null, rows = fals
     return t;
   };
   const go = async (t) => {
-    t.running = true;
-    const s = await Promise.race([t.sync.sync(), t.closed]);
-    t.running = false;
+    t.running = Promise.race([t.sync.sync(), t.closed]);
+    const s = await t.running;
+    t.running = null;
     if (t.dead) await closed(t);
     if (s) log.push(`${t.d.name} synced: ${s.state} ${s.message ?? s.generation}: ${[...t.d.files].map(([p, b]) => p + "=" + parts(p, dec.decode(b)).map(([, x]) => x).join(" ")).join("; ")}`);
     return s;
@@ -653,6 +653,10 @@ async function round(seed, count, { merge = mergeBoth, plant = null, rows = fals
   for (let i = 0; i < 8; i++) { const d = pick(devices); for (let k = Math.floor(random() * 4); k > 0; k--) person(d); await go(pick(d.tabs)); }
   quiet = true;
   const fail = (what) => ({ seed, what, log });
+  const tabs = devices.flatMap((d) => d.tabs);
+  // A tab can close at its storage while waiting for a second tab's sync. That sync is still running.
+  await Promise.all(tabs.map((t) => t.running));
+  if (tabs.some((t) => t.running)) return fail("still syncing at the start of the checks at rest");
   for (let i = 0, was = ""; ; i++) {
     for (const t of devices.flatMap((d) => d.tabs)) { const s = await go(t); if (s.state !== "idle") return fail("at rest, not in sync: " + J(s)); }
     const now = J(devices.map((d) => [...d.files].map(([p, b]) => [p, dec.decode(b)]).sort()));
@@ -680,6 +684,8 @@ const run = async (first, rounds, o) => {
   return { count, wrong };
 };
 {
+  const overlap = await run(68049, 1, { rows: true });
+  ok(!overlap.wrong.length, "in rows, seed 68049: after a tab closes, the other finishes before checking the files", overlap.wrong[0]?.what);
   // (b deleted k.md, then received it again and removed just the line a had added, after a close)
   const retry = await run(66679, 1, { rows: true });
   ok(!retry.wrong.length, "in rows, seed 66679: the edit after k.md came back is kept", retry.wrong[0]?.what);
