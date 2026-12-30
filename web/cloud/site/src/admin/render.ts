@@ -2,6 +2,8 @@
 // asset; every value goes through esc().  Metadata (account ids, counts, bytes, times and states) and, in the account
 // browser's views (admin-account-browse r2), verified emails, sign-in providers and labels; never content or file names.
 
+import type { Paid, Sites } from "../../../share/paid.ts";
+
 /** HTML-escaped text: & < > " ' */
 export function esc(v: unknown): string {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -12,6 +14,8 @@ const bytes = (v: unknown) => {
   return esc(n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KiB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(1)} MiB` : `${(n / (1 << 30)).toFixed(2)} GiB`);
 };
 const time = (v: unknown) => (v == null ? "–" : esc(new Date(Number(v) * 1000).toISOString().replace(".000Z", "Z")));
+/** a day as people read it, in UTC: January 29, 2027 */
+const day = (v: unknown) => (v == null ? "–" : esc(new Date(Number(v) * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })));
 /** last_active: the UTC hour it fell in */
 const hour = (v: unknown) => (v == null ? "–" : esc(new Date(Number(v) * 1000).toISOString().slice(0, 13) + ":00Z"));
 
@@ -27,6 +31,8 @@ export function refusal(status: number, why: string): string {
 }
 
 type Row = Record<string, unknown>;
+/** What makes an account paid, in an admin's words */
+const PAID_BY = { plan: "its own plan or trial", grant: "a grant from an admin", site: "a site licence" };
 /** A sign-in provider's name, from an identity's issuer (its URL), never the subject. */
 const provider = (issuer: unknown) => { const s = String(issuer ?? ""); return /workos/i.test(s) ? "WorkOS" : s === "dev" || s.startsWith("dev:") ? "dev sign-in" : s ? s.replace(/^https?:\/\//, "").split("/")[0] : "–"; };
 const table = (head: string[], rows: string[][], left = 1) =>
@@ -81,11 +87,13 @@ export function log(rows: Row[], account: string | null, pageNo: number, more: b
   return `${account ? `<p>The views that showed account ${esc(account)}.</p>` : ""}${rows.length ? table(head, body, 3) : "<p>Nothing recorded.</p>"}<p>${nav}</p>`;
 }
 
-export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row | null, usage: Row | null, purges: Row[], syncReqs: Row[], usageNote: string, block: string): string {
+export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row | null, usage: Row | null, purges: Row[], syncReqs: Row[], usageNote: string, block: string, paid: Paid | null): string {
   const ret = usage?.retention as Row | undefined;
   const signIns = ids.length ? table(["provider", "verified email", "added", "last used"], ids.map((i) => [esc(provider(i.issuer)), esc(i.email ?? "–"), time(i.created), time(i.last_used)])) : "<p>No sign-in method recorded.</p>";
   return `${table(["", "value"], [
     ["account", esc(r.account_id)], ["labels", labels.length ? labels.map(esc).join("<br>") : "–"], ["state", stateOf(r)],
+    // (two rows: the date is the last end of all that makes it paid, which needn't be the end of what is named)
+    ...(paid ? [["paid by now", paid.by ? PAID_BY[paid.by] : "nothing: not a paid account"], ...(paid.by ? [["paid until (UTC)", day(paid.until)]] : [])] : []),
     ["created", time(r.created)], ["last sign-in", time(r.last_login)], ["last active (UTC hour)", hour(r.last_active)], ["live sessions", num(r.sessions)],
     ["shares", num(r.shares)], ["sharing bytes", bytes(r.shared_bytes)], ["sync", sync ? esc(`${sync.state} (gen ${sync.generation})`) : "off"], ["sync claim", sync ? bytes(sync.claim_bytes) : "–"],
   ])}<h2>Sign-in methods</h2>${signIns}<h2>Sync usage</h2>${usage ? table(["", "value"], [
@@ -94,6 +102,9 @@ export function account(r: AccountRow, ids: Row[], labels: string[], sync: Row |
   ]) : `<p>${esc(usageNote)}</p>`}<h2>Purges</h2>${purges.length ? table(["kind", "status", "created", "finished", "collections", "bytes"], purges.map((p) => [esc(p.kind), esc(p.status), time(p.created), time(p.finished), num(p.collections), bytes(p.bytes)]), 2) : "<p>None.</p>"}<h2>Sync deletions</h2>${syncReqs.length ? table(["state", "created", "finished", "docs", "bytes"], syncReqs.map((q) => [esc(q.state), time(q.created), time(q.finished), num(q.docs), bytes(q.bytes)])) : "<p>None.</p>"}${block}`;
 }
 
-export function health(build: string, version: { id?: string; tag?: string } | null): string {
-  return table(["", "value"], [["build", esc(build)], ["Worker version", version ? esc(version.id ?? "–") : "–"], ["version tag", version ? esc(version.tag ?? "–") : "–"]]);
+/** `sites`: the site licences' setting (paid.ts siteSetting): how many domains count, and what is wrong; never which. */
+export function health(build: string, version: { id?: string; tag?: string } | null, sites: { sites: Sites; why: string | null; off: boolean } | null): string {
+  const n = sites?.sites.domains.length ?? 0, count = n === 1 ? "1 domain" : `${num(n)} domains`;
+  return table(["", "value"], [["build", esc(build)], ["Worker version", version ? esc(version.id ?? "–") : "–"], ["version tag", version ? esc(version.tag ?? "–") : "–"],
+    ...(sites ? [["site licences", sites.why ? `<b>${sites.off ? "off" : count}${sites.off ? ":" : ";"} ${esc(sites.why)}</b>` : n === 0 ? "none" : count]] : [])]);
 }

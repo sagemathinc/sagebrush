@@ -2,6 +2,7 @@
 // what changed since (its cells, added, removed or edited, compared by id, else by position).  Read from the share's
 // own records only: the versions list (signed in, the owner's) and the latest version's notebook file.
 import { parseExact } from "../../src/exact-json";
+import type { LinkKind } from "./upload";
 
 export interface Published {
   /** how many versions, and the latest's time (ms) */
@@ -11,7 +12,11 @@ export interface Published {
   changed: string | null;
   /** the latest version's id (its frozen link: /s/<id>@<its first 16 hex digits>) */
   latest: string | null;
+  /** as the site has it; null: it doesn't say */
+  kind: LinkKind | null;
 }
+/** A private link's own list of files, opened with its key (private.ts openPrivate); null: not here. */
+export type Opened = { manifest: { title: string; author?: string; files: readonly { path: string; sha256: string }[] }; read: (path: string) => Promise<Uint8Array> } | null;
 
 type Cell = { id?: string; cell_type?: string; source?: string | string[] };
 const text = (c: Cell) => (Array.isArray(c.source) ? c.source.join("") : c.source ?? "");
@@ -47,21 +52,32 @@ export function cellChanges(before: Cell[], after: Cell[]): string {
   return parts.join(", ");
 }
 
+/** What the site has of share `id`: as anyone gets it, or, where others may not have it now, as its owner does (`own`). */
+export async function shareNow(id: string): Promise<any | null> {
+  const get = (u: string) => fetch(u, { credentials: "same-origin" }).catch(() => null);
+  let r = await get(`/api/share/c/${id}`);
+  if (r?.status === 403) r = await get(`/api/share/mine/${id}`);
+  return r?.ok ? r.json().catch(() => null) : null;
+}
+/** Where a file of it is: at the files host, or, of what only its owner has, asked for at the site (web/cloud/share/own-file.ts) */
+export const fileOf = (c: any, sha256: string) => (c.own ? new URL(`/api/share/mine/${c.id}/${c.version}/${sha256}`, location.href) : new URL(`/c/${c.id}/${sha256}`, c.files_origin)).href;
+
 /** share `id`'s versions and what changed in the notebook `nb` (its path in the share, and its bytes now) since the
  * latest; null if the share can't be read (signed out, another account's, offline) */
-export async function published(id: string, nb: { path: string; data: Uint8Array }): Promise<Published | null> {
+export async function published(id: string, nb: { path: string; data: Uint8Array }, open?: (c: any) => Promise<Opened>): Promise<Published | null> {
   const get = (u: string) => fetch(u, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null), () => null);
-  const [vs, c] = await Promise.all([get(`/api/share/collections/${id}/versions`), get(`/api/share/c/${id}`)]);
+  const [vs, c] = await Promise.all([get(`/api/share/collections/${id}/versions`), shareNow(id)]);
   const list: { created: number }[] | undefined = vs?.versions;
   if (!Array.isArray(list) || !list.length) return null;
   // (the server keeps seconds)
-  const out: Published = { count: list.length, latestMs: 1000 * Math.max(...list.map((v) => v.created)), changed: null, latest: typeof vs.latest === "string" ? vs.latest : null };
-  const f = c?.manifest?.files?.find((x: { path: string }) => x.path === nb.path);
+  const out: Published = { count: list.length, latestMs: 1000 * Math.max(...list.map((v) => v.created)), changed: null, latest: typeof vs.latest === "string" ? vs.latest : null, kind: c?.kind === "private" || c?.kind === "public" ? c.kind : null };
+  const own = out.kind === "private" ? await open?.(c).catch(() => null) ?? null : null;
+  const f = (own ?? c)?.manifest?.files?.find((x: { path: string }) => x.path === nb.path);
   if (!f) return out;
   if (hex(await crypto.subtle.digest("SHA-256", nb.data as BufferSource)) === f.sha256) return { ...out, changed: "" };
   try {
-    const r = await fetch(new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href);
-    const before = r.ok ? cellsOf(await r.arrayBuffer()) : null, after = cellsOf(nb.data);
+    const r = own ? null : await fetch(fileOf(c, f.sha256));
+    const before = own ? cellsOf(await own.read(nb.path)) : r!.ok ? cellsOf(await r!.arrayBuffer()) : null, after = cellsOf(nb.data);
     out.changed = before && after ? cellChanges(before, after) || "only its outputs or settings" : null;
   } catch {}
   return out;
