@@ -169,6 +169,7 @@ jobs:
           echo npm-ci > "$RUNNER_TEMP/step"
           (cd web/cloud/site && npm ci --ignore-scripts)
           (cd web/cloud/files && npm ci --ignore-scripts)
+          for w in pay; do [ ! -d "web/cloud/$w" ] || (cd "web/cloud/$w" && npm ci --ignore-scripts); done
       - name: PROD's settings read and compared, before anything changes (only for the one commit named; writes nothing)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
@@ -178,7 +179,7 @@ jobs:
           if [ -z "$PAST_STRICT_ONCE" ] || [ "$PAST_STRICT_ONCE" != "$COMMIT" ]; then exit 0; fi
           echo "settings-look (nothing was changed)" > "$RUNNER_TEMP/step"
           CHECK=.workflow/web/cloud/deploy/prod-settings.mjs
-          echo "4c38b4cb290fc0a1d7e17ef7c3c8182b19d24b9806e51aa46d58f224d0add088  $CHECK" | sha256sum -c -
+          echo "85312d472f9d66240b91a4515602c54f9ef142df655b27ba583d89b72133bdd8  $CHECK" | sha256sum -c -
           node "$CHECK" look "$RUNNER_TEMP/release"
       - name: PROD's D1 migrations, exactly the files named (pending list, apply, pending list []; before the Workers)
         env:
@@ -227,12 +228,14 @@ jobs:
           CHECK=.workflow/web/cloud/deploy/prod-settings.mjs once= deployed=
           if [ -n "$PAST_STRICT_ONCE" ] && [ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then
             echo settings-before > "$RUNNER_TEMP/step"
-            echo "4c38b4cb290fc0a1d7e17ef7c3c8182b19d24b9806e51aa46d58f224d0add088  $CHECK" | sha256sum -c -
+            echo "85312d472f9d66240b91a4515602c54f9ef142df655b27ba583d89b72133bdd8  $CHECK" | sha256sum -c -
             node "$CHECK" before "$RUNNER_TEMP/release"
             once=1
           fi
-          for w in site:prod files:files-prod; do
+          # (first the Workers that only the site can reach, since its binding needs them; a commit without one has neither its folder nor its output)
+          for w in pay:pay-prod site:prod files:files-prod; do
             dir=web/cloud/${w%%:*}; out=${w#*:}
+            [ -d "$dir" ] || [ -d "$RUNNER_TEMP/release/$out" ] || continue
             echo "cf-deploy-${w%%:*}" > "$RUNNER_TEMP/step"
             rm -rf "$dir/.cloudflare" && mkdir -p "$dir/.cloudflare"
             cp -a "$RUNNER_TEMP/release/$out/output" "$dir/.cloudflare/output"

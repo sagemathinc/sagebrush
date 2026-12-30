@@ -162,11 +162,17 @@ A track gets current pins by merging master, whose CI alone commits them:
   rule.  It refuses such a release too when the address doesn't answer, or not in this form.  By hand, take only a
   version that knows the rule.
 - **Past cf's refusal, once.** cf refuses a deploy after something was saved in Cloudflare's dashboard.  When
-  `PAST_STRICT_ONCE` in cloud-prod.yml names the very commit deployed, `prod-settings.mjs` reads both Workers'
+  `PAST_STRICT_ONCE` in cloud-prod.yml names the very commit deployed, `prod-settings.mjs` reads the Workers'
   settings and compares them with the artifact's, first before the D1 migrations (`look`, which writes nothing) and
   again right before the deploy (`before`); only when all is equal does cf, in the runner's own copy, go on, and
   `after` compares again, once each Worker has another live version than before; after a failed
   deploy it still compares what went out.  Otherwise nothing is deployed.  It says names and kinds, never a value.  Empty: never.
+- **A Worker that only the site can reach** (`inner` in `prod-settings.mjs` WORKERS; now one, for payments).  It has no domain, no
+  route, no workers.dev name and no preview address, and `check-artifact.mjs` refuses an
+  artifact in which it has one or static files, or in which its output and the commit's folder aren't both there.  A
+  commit that has its folder builds it (`build-release.sh`) and cloud-prod.yml deploys it first, since the site's binding needs it;
+  for a commit without the folder nothing changes.  Its folder has a package-lock.json with the site's version of `cf`.
+  Its first deploy makes it at Cloudflare, without secrets, and can't be one named in `PAST_STRICT_ONCE`.
 - **A new secret on PROD**, in this order:
   1. A commit names it in `MAY` (`prod-settings.mjs`), with the Workers that know it, and is on master.  The deploy reads
      that list from its workflow's own commit: start a new run after it, not an old one again, which keeps the old list.
