@@ -1,4 +1,4 @@
-// ci: web-sync.9 order=249 runner=bun
+// ci: web-sync.15 order=249 runner=bun
 //   bun web/cloud/sync/test-cloud-reopen.mjs
 import { createHash } from "node:crypto";
 import { memClient, memWorkspace } from "./marks-model.mjs";
