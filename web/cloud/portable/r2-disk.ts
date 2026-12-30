@@ -167,7 +167,13 @@ export class PortableDiskBucket implements PortableR2Bucket {
     }
     this.db.run("CREATE TABLE IF NOT EXISTS objects (key BLOB PRIMARY KEY, id TEXT NOT NULL, size INTEGER NOT NULL, etag TEXT NOT NULL, uploaded INTEGER NOT NULL, http TEXT NOT NULL, custom TEXT NOT NULL, sha256 TEXT)");
     // (a bucket made before it had this column)
-    if (!this.db.query("SELECT 1 FROM pragma_table_info('objects') WHERE name = 'sha256'").get()) this.db.run("ALTER TABLE objects ADD COLUMN sha256 TEXT");
+    const has = () => !!this.db.query("SELECT 1 FROM pragma_table_info('objects') WHERE name = 'sha256'").get();
+    if (!has()) try {
+      this.db.run("ALTER TABLE objects ADD COLUMN sha256 TEXT");
+    } catch (e) {
+      // (another process that opened it at the same moment added it)
+      if (!has()) throw e;
+    }
   }
   /** Done writing: the WAL checkpointed into the database and the journal back to a plain file, then closed, so the
    * bucket can be opened read-only with nothing beside index.sqlite (no -wal, no -shm) */

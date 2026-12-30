@@ -9,6 +9,7 @@ import { PortableDiskBucket } from "../r2-disk";
 import { PortableR2ObjectBody, R2ChecksumError, sha256HexOf, type PortableR2Bucket } from "../r2";
 import { startTestS3 } from "./s3-server";
 import { Database } from "bun:sqlite";
+import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -161,7 +162,6 @@ async function contract(b: PortableR2Bucket, name: string): Promise<Row> {
 // sweep removes only data files no row names)
 async function diskCrash(root: string): Promise<Row> {
   const dir = join(root, "disk-crash");
-  const { spawn } = await import("node:child_process");
   const p = spawn(process.execPath, [import.meta.path, "--disk-writer", dir], { stdio: ["ignore", "pipe", "inherit"] });
   await new Promise<void>((r) => p.stdout!.once("data", () => r()));
   await Bun.sleep(400);
@@ -230,6 +230,37 @@ function randomFill(n: number, seed: number): Uint8Array {
   return out;
 }
 
+// (two processes that open such a bucket at the same moment: both find the column missing, and wait here for the same
+// lock to add it.  One does, and the other goes on with it)
+async function diskOlderTogether(root: string): Promise<string> {
+  const dir = join(root, "older-together");
+  new PortableDiskBucket(dir).close();
+  const db = new Database(join(dir, "index.sqlite"));
+  db.run("PRAGMA journal_mode=WAL");
+  db.run("ALTER TABLE objects DROP COLUMN sha256");
+  db.run("BEGIN IMMEDIATE");
+  const both = [1, 2].map(() => {
+    const p = spawn(process.execPath, [import.meta.path, "--open", dir], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", began = () => {};
+    const begun = new Promise<void>((r) => (began = r));
+    for (const s of [p.stdout!, p.stderr!]) s.on("data", (d) => { out += d; if (out.includes("opening")) began(); });
+    return { begun, ended: new Promise<{ code: number | null; out: string }>((r) => p.once("close", (code) => (began(), r({ code, out })))) };
+  });
+  await Promise.all(both.map((p) => p.begun));
+  await Bun.sleep(500);
+  db.run("COMMIT");
+  db.close();
+  const ended = await Promise.all(both.map((p) => p.ended));
+  check(ended.every((e) => e.code === 0 && e.out.includes("opened")), "two processes open an older bucket at once", ended.map((e) => [e.code, e.out.slice(-400)]));
+  return "ok";
+}
+
+if (process.argv[2] === "--open") {
+  console.log("opening");
+  new PortableDiskBucket(process.argv[3]).close();
+  console.log("opened");
+  process.exit(0);
+}
 const root = process.argv[2] ?? "/tmp/sagebrush-portable-r2";
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true });
@@ -250,6 +281,7 @@ if (want("disk")) {
   result.disk.sweptOrphans = disk.sweep();
   disk.close();
   result.diskOlder = await diskOlder(root);
+  result.diskOlderTogether = await diskOlderTogether(root);
   result.diskCrash = await diskCrash(root);
 }
 result.ok = true;
