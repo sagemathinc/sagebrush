@@ -973,6 +973,13 @@ n += 2;
     "engine-publish.yml": ["build", "publish"],
     "host-release.yml": ["build"],
   };
+  // (delegate-confine.yml: its Deno is the one sagebrush-agent pins at the commit named, never a version of its own)
+  {
+    const steps = parse(join(root, ".github/workflows/delegate-confine.yml")).jobs.confine.steps;
+    assert.ok(!steps.some((s) => String(s.uses ?? "").startsWith("denoland/setup-deno@") || s.with?.["deno-version"]), "delegate-confine.yml names no Deno of its own");
+    assert.ok(steps.some((s) => s.with?.repository === "sagemathinc/sagebrush-agent" && s.with.ref === "${{ inputs.agent }}"), "delegate-confine.yml reads the agent's pin at the commit named");
+    n += 2;
+  }
   // (Node as a command: a word of its own after a line's start, a blank, ; & | ( ` or $; comment lines aside)
   const NODE_CMD = /(^|[\s;&|(`$])(node|npm|npx|pnpm|corepack|yarn)(?=\s|$)/;
   const nodeLines = (run) => String(run ?? "").split("\n").filter((l) => !/^\s*#/.test(l) && NODE_CMD.test(l)).map((l) => l.trim());
