@@ -6,7 +6,7 @@
 // - In with the recovery code, a browser opens nothing until the person has said which of the others stay: a mark in this
 //   browser (e2e/others-stay.ts), from before the code is used, so that a reload, or another tab, doesn't open it either.
 // - A new drive is claimed as the account's only once its key is stored under the chain.
-// - A removal, or a recovery, isn't finished until the drive's key is sealed for the epoch it began. `finish` does that,
+// - A removal, a recovery or a new recovery code isn't finished until the drive's key is sealed for the epoch it began. `finish` does that,
 //   and is tried again by whichever of the account's browsers sees it isn't done.
 import { accountHash } from "../sync-protocol/protocol";
 import type { CloudClient, CloudDevice } from "./cloud-client";
@@ -49,6 +49,8 @@ export class DriveKeys implements MyFilesKeys {
   private made: { vid: string; config: Bytes; key: Bytes } | null = null;
   /** why a removal's last step isn't done yet, null when there is none */
   unfinished: Unfinished | null = null;
+  /** …and that it is a new recovery code's, not a removal's or a recovery's */
+  ofCode = false;
 
   /** `account`: the account's id; `hash`: its hash, for a page that knows only that. `reads`: only to read by: a change of
    *  keys that isn't finished is left to My files. */
@@ -141,7 +143,7 @@ export class DriveKeys implements MyFilesKeys {
     }
     try {
       const repo = await core.openWithKey(await client.read(own, "config"), got.mk);
-      if (!got.current && !this.o.reads) void this.finish();
+      if ((!got.current || this.device_?.codeUnfinished) && !this.o.reads) void this.finish();
       return { vid: own, repo };
     } finally { got.mk.fill(0); }
   }
@@ -199,16 +201,21 @@ export class DriveKeys implements MyFilesKeys {
     return (this.made = { vid, config, key });
   }
 
-  /** Does what is left of a removal or a recovery (volume-keys.ts sealAgain), if anything is. */
-  finish(): Promise<void> {
+  /** Does what is left of a removal, a recovery or a new recovery code (volume-keys.ts sealAgain), if anything is. `after` a
+   *  change made just now: not by a try that began before it, which may not have seen it. */
+  finish(after = false): Promise<void> {
+    if (after && this.finishing) return this.finishing.catch(() => {}).then(() => this.finish());
     return (this.finishing ??= (async () => {
       if (this.timer) clearTimeout(this.timer);
       this.timer = null;
       const d = this.device_;
       if (!d) return;
-      const r = await (await this.chunk()).sealAgain(d), was = this.unfinished;
+      const m = await this.chunk();
+      const r = await m.sealAgain(d), was = this.unfinished;
       if (r.error) console.warn("my files: keys", r.error);
       this.unfinished = r.left ? r.why ?? "failed" : null;
+      // (as sealAgain read the chain: another browser may have replaced the code since)
+      this.ofCode = !!r.left && d.ofCode;
       if (this.unfinished && this.unfinished !== "sign_in") this.timer = setTimeout(() => void this.finish(), DRIVE_KEYS.finishMs);
       if (was !== this.unfinished) this.tell();
     })().finally(() => { this.finishing = null; }));
