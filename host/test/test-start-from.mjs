@@ -69,6 +69,7 @@ const procs = () => {
   return { host, keepers };
 };
 const one = () => until(() => { const p = procs(); return p.host.length === 1 && p.keepers.length === 1 && existsSync(join(dir, "up")) && p; }, 60_000);
+const extra = [];
 const MINE = "#!/bin/bash\nset -e\necho mine\nexec true";
 
 try {
@@ -191,8 +192,22 @@ try {
   await sh([keep, "remove"]);
   r = await sh(["sh", script, B, "--start-from", "new.sh"]);
   ok(r.code === 0 && /^#!\/bin\/bash\n\[.*# sagebrush-host\n$/.test(text(join(h, "new.sh"))) && (statSync(join(h, "new.sh")).mode & 0o100), "a FILE that isn't there is made", text(join(h, "new.sh")));
+  await sh([keep, "remove"]);
+
+  // (a folder that isn't there yet, written with a slash at its end, through a link and with "..": one folder, one keep)
+  mkdirSync(join(h, "real")); symlinkSync("real", join(h, "via"));
+  const D = join(h, "real", "new"), K2 = `${D}-start/keep`;
+  extra.push(K2, `${D}/-start/keep`);
+  const at = (d) => sh(["sh", script, B, "--start-from", "slash.sh", "--dir", d]);
+  r = await at(`${h}/via/new/`);
+  ok(r.code === 0 && existsSync(K2) && readdirSync(join(h, "real")).sort().join() === "new,new-start" && !readdirSync(D).includes("-start"), "a new folder written with a slash at its end, under a link: keep is beside its real path", r);
+  const again = [];
+  for (const d of [`${h}/via/new/`, D, `${h}//via//new//`, "real/none/../new"]) again.push(await at(d));
+  ok(again.every((x) => x.code === 0 && /Already running/.test(x.out)) && text(join(h, "slash.sh")).match(/# sagebrush-host$/gm).length === 1, "…again, written in four ways: the same host, and one line in FILE", again);
+  r = await sh([K2, "remove"]);
+  ok(r.code === 0 && !existsSync(`${D}-start`) && !/sagebrush-host/.test(text(join(h, "slash.sh"))) && readdirSync(join(h, "real")).join() === "new", "…and keep remove leaves no other keep and no line", r);
 } finally {
-  if (existsSync(keep)) await sh([keep, "stop"]);
+  for (const k of [keep, ...extra]) if (existsSync(k)) await sh([k, "stop"]);
   for (const x of [...procs().keepers, ...procs().host]) try { process.kill(x, "SIGKILL"); } catch {}
   srv.stop(true);
 }

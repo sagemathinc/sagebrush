@@ -135,6 +135,12 @@ say() { printf '%s\n' "$1"; }
 quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 # (a path as given here, from the folder this was run in)
 whole() { case $1 in "~") say "$HOME" ;; "~/"*) say "$HOME/${1#??}" ;; /*) say "$1" ;; *) say "$here/$1" ;; esac; }
+# (the one real path of a whole one, there already or not: however it's written, the same folder gives the same word)
+real() {
+  if [ -d "$1" ]; then (cd "$1" && pwd -P); return; fi
+  up=$(real "$(dirname "$1")"); up=${up%/}
+  case $(basename "$1") in .) say "${up:-/}" ;; ..) say "$(dirname "${up:-/}")" ;; *) say "$up/$(basename "$1")" ;; esac
+}
 
 # (does the host in $dir answer, within half a minute or so?)
 up() { n=0; until "$dir/bin/current" upgrade --status --dir "$dir" >/dev/null 2>&1; do n=$((n + 1)); [ "$n" -lt 60 ] || return 1; sleep 0.5; done; }
@@ -162,8 +168,9 @@ kept() {
       *) die "$k doesn't go with --start-from" ;;
     esac
   done
-  # (the host's folder: a host's already, or new or empty; its real path, by which its processes are known)
-  if [ -d "$dir" ]; then dir=$(cd "$dir" && pwd -P)
+  # (the host's folder: a host's already, or new or empty; its real path, by which its processes and keep are known)
+  dir=$(real "$dir") || die "can't open $dir"
+  if [ -d "$dir" ]; then
     [ -L "$dir/bin/current" ] || [ -z "$(ls -A "$dir")" ] || die "$dir has other things in it: give the host a folder of its own (--dir)"
   fi
   case "$(cd "$HOME" && pwd -P)/" in "${dir%/}"/*) die "$dir can't be the host's folder" ;; esac
