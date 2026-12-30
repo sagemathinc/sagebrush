@@ -29,7 +29,7 @@ download signed and install when the person asks, rolling back by themselves if 
 | `src/release/service.ts` | the systemd user unit and the LaunchAgent, `install`, `uninstall`, `adopt`, and the `pair` / `upgrade` / `rollback` commands |
 | `src/release/key.ts`, `version.ts` | the active and recovery keys and the channel a build embeds (a release build refuses the prototype's key), and its version |
 | `build.ts` | `bun build --compile`, one executable per platform |
-| `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install` |
+| `install.sh` | the one-line installer: the manifest's signature, the executable's sha256, then `install`; or, without systemd, `--start-from FILE` and its script `keep` |
 | `docker/` | the container: its Dockerfile, the entrypoint that restarts the host for an upgrade, and `sagebrush-host` for `docker exec` |
 | `release/manifest.ts`, `release/install-sh.ts` | a release's unsigned manifest, and its install.sh with the production keys filled in |
 | `release/commit.mjs` | the check of the commit a dev release is built from: on master's first-parent line, its ci run green |

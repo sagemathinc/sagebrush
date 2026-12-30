@@ -15,6 +15,11 @@
 #      (SB_CALLER_CWD), not this script's temporary one. Once the host answers, it prints the pairing link, for the
 #      browser you want to pair (the pairing is in the link's #fragment). This script ends as that command does: 0 only
 #      if the version installed is the one running (or with --no-start).
+# On Linux without systemd (a CoCalc project, say), --start-from FILE instead: the host is started by a line put in FILE, a
+# shell script that computer runs at its start (made if it isn't there; what's in it stays), and kept running by a small
+# script, `keep`, in the folder beside the host's (~/.sagebrush-host-start). `keep start`, `stop`, `pair` and `remove` are
+# its commands; `remove` takes the line out again. Everything the host is to have goes on the line each time. A host that
+# runs with other options is only changed with --now, which stops its running turns.
 # Run again on a computer that has the host: it restarts into the new version, keeping the options it had, once its
 # running turns end (--now stops them). An older version than the one there is refused, unless --allow-downgrade is given.
 # Signatures are checked with OpenSSL 3. Where no OpenSSL here can check Ed25519, it says so and relies on HTTPS for
@@ -120,7 +125,187 @@ host() {
   echo "$E: sha256 OK"
   chmod +x "$E"
   # 4. install, start, and the link
+  [ -z "$FROM" ] || { kept "$@"; return; }
   SB_CALLER_CWD=$here "./$E" install --update-url "$B" --channel "$channel" "$@" </dev/null
+}
+
+# (a word for a shell, quoted)
+quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+# (a path as given here, from the folder this was run in)
+whole() { case $1 in "~") echo "$HOME" ;; "~/"*) echo "$HOME/${1#??}" ;; /*) echo "$1" ;; *) echo "$here/$1" ;; esac; }
+
+# --start-from FILE: the host in place, started, and started again with FILE. Nothing before the checks changes anything.
+kept() {
+  [ "$os" = Linux ] || die "--start-from is for Linux: on a Mac, leave it out"
+  for t in flock setsid; do command -v "$t" >/dev/null 2>&1 || die "--start-from needs $t (util-linux), which isn't here"; done
+  FROM='' now='' dir=$HOME/.sagebrush-host words="--update-url $(quoted "$B") --channel $channel"
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --now) now=1; shift; continue ;;
+      --*=*) k=${1%%=*} v=${1#*=}; shift ;;
+      --*) k=$1; [ $# -gt 1 ] || die "$k needs a value"; v=$2; shift 2 ;;
+      *) die "not an option: $1" ;;
+    esac
+    [ -z "$(printf %s "$v" | tr -d '[:print:]\200-\377')" ] || die "$k has a control character in it"
+    case $k in
+      --start-from) [ -n "$v" ] || die "--start-from needs a file"; FROM=$(whole "$v") ;;
+      --dir) dir=$(whole "$v") ;;
+      --work) words="$words --work=$(quoted "$(whole "$v")")" ;;
+      --name-host) words="$words --name=$(quoted "$v")" ;;
+      --relay|--site|--origin|--port|--direct) words="$words $k=$(quoted "$v")" ;;
+      *) die "$k doesn't go with --start-from" ;;
+    esac
+  done
+  # (the host's folder: a host's already, or new or empty; its real path, by which its processes are known)
+  if [ -d "$dir" ]; then dir=$(cd "$dir" && pwd -P)
+    [ -L "$dir/bin/current" ] || [ -z "$(ls -A "$dir")" ] || die "$dir has other things in it: give the host a folder of its own (--dir)"
+  fi
+  case "$(cd "$HOME" && pwd -P)/" in "${dir%/}"/*) die "$dir can't be the host's folder" ;; esac
+  ! grep -q '^ *"service":' "$dir/config.json" 2>/dev/null || die "the host in $dir is installed as a service: leave out --start-from, or uninstall it first ($dir/bin/current uninstall)"
+  if [ -e "$FROM" ]; then
+    [ -f "$FROM" ] && [ -r "$FROM" ] && [ -w "$FROM" ] || die "$FROM isn't a file that can be changed"
+    case $(head -n 1 "$FROM" | tr -d '\000') in "#!"*sh|"#!"*sh\ *) ;; "#!"*) die "$FROM isn't a shell script: start $dir-start/keep start from it yourself" ;; esac
+  fi
+  umask 077
+  S=$dir-start
+  mkdir -p "$S" || die "can't make $S"
+  exec 8>>"$S/install.lock"
+  flock -w 120 8 || die "another install is at work on $dir"
+  # (the PATH stays the first install's, as a service's does: it's where claude and codex are looked for)
+  path=$(sed -n 's/^PATH=//p' "$S/keep" 2>/dev/null | head -n 1)
+  { echo "#!/bin/sh"; echo "# sagebrush-host keep: written by install.sh, which writes it again."
+    echo "dir=$(quoted "$dir")"; echo "from=$(quoted "$FROM")"; echo "PATH=${path:-$(quoted "$PATH")}"; echo "HOME=$(quoted "$HOME")"
+    for k in LANG SB_CLAUDE SB_CODEX; do eval "v=\${$k-}"; [ -z "$v" ] || echo "$k=$(quoted "$v"); export $k"; done
+    echo "host() { exec \"\$1\" run --dir \"\$dir\" $words; }"; keep_text; } >keep.new
+  sh -n keep.new || die "couldn't write the start script"
+  token=$dir/state/relay-token
+  same=1; cmp -s keep.new "$S/keep" || same=
+  [ -z "${SB_RELAY_TOKEN:-}" ] || [ "$SB_RELAY_TOKEN" = "$(cat "$token" 2>/dev/null)" ] || same=
+  runs=; "./$E" upgrade --status --dir "$dir" >/dev/null 2>&1 && runs=1
+  if [ -n "$runs" ] && [ -z "$same" ] && [ -z "$now" ]; then die "a host runs on $dir, with other options or another relay token. Nothing was changed. To change it, stopping its running turns, run the same line with --now at its end"; fi
+  if [ -z "$runs" ] || [ -z "$same" ]; then
+    [ ! -f "$S/keep" ] || { cp "$S/keep" keep.old; "$S/keep" stop; }
+    [ ! -f "$token" ] || cp "$token" token.old
+    # (back to what was there)
+    undo() {
+      [ ! -f keep.old ] || { cp keep.old "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep"; }
+      [ ! -f token.old ] || cp token.old "$token"
+      [ -z "$runs" ] || { "$S/keep" start; echo "The host was started again as it was." >&2; }
+    }
+    { "./$E" adopt --if-newer --dir "$dir" && cp keep.new "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep" &&
+      { [ -z "${SB_RELAY_TOKEN:-}" ] || { mkdir -p "$dir/state" && printf '%s\n' "$SB_RELAY_TOKEN" >"$token.tmp" && mv -f "$token.tmp" "$token"; }; }
+    } || { rm -f "$S/keep.tmp" "$token.tmp"; undo; die "couldn't put the host in place (is the disk full?)"; }
+    "$S/keep" start
+    i=0
+    until "$dir/bin/current" upgrade --status --dir "$dir" >/dev/null 2>&1; do
+      i=$((i + 1))
+      [ "$i" -lt 60 ] || { "$S/keep" stop; echo "The end of its log ($S/host.log):" >&2; tail -n 15 "$S/host.log" >&2; undo; die "NOT STARTED: the host didn't come up"; }
+      sleep 0.5
+    done
+    echo "Started: sagebrush-host, in $dir"
+  else echo "Already running, with these options: sagebrush-host, in $dir"; fi
+  "$S/keep" add || die "the host runs, but nothing starts it again: put this line in $FROM yourself:
+$("$S/keep" line)"
+  echo "It starts with $FROM. Its log: $S/host.log"
+  echo "To take it out again: $(quoted "$S/keep") remove"
+  exec 8>&-
+  # (with nobody at a terminal, an agent runs this: the link isn't for its transcript, so none is made)
+  if [ -t 1 ]; then "$S/keep" pair
+  else echo "To pair a browser, the person runs this in a terminal of their own:"; echo "  $(quoted "$S/keep") pair"; fi
+}
+keep_text() { cat <<'KEEP'
+export PATH HOME
+S=$dir-start log=$S/host.log
+umask 077
+quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
+line() { k=$(quoted "$S/keep"); echo "[ ! -x $k ] || $k start # sagebrush-host"; }
+# (this host's own processes: those that run a program of its folder, the agents' it installed there too)
+mine() { for p in /proc/[0-9]*; do case $(readlink "$p/exe" 2>/dev/null) in "$dir"/*) echo "${p#/proc/}" ;; esac; done; }
+free() { ( flock -n 9 ) 9>>"$S/lock"; }
+# (FILE written whole under another name, then renamed: on a full disk what was there stays. $1: awk's program)
+change() {
+  f=$(readlink -f "$from") || return 1
+  t=$f.sagebrush-$$
+  if [ -e "$f" ]; then cp -p "$f" "$t" && L=$(line) awk "$1" "$f" >"$t"; else L=$(line) awk "$1" /dev/null >"$t" && chmod 700 "$t"; fi && mv -f "$t" "$f" && return
+  rm -f "$t"; return 1
+}
+case ${1-} in
+  # (what FILE runs: back at once. Of several, one keeps the host and the others end)
+  # (without the installer's lock, if it's what runs this)
+  start) setsid "$0" run </dev/null >/dev/null 2>&1 8>&- & ;;
+  run)
+    exec 9>>"$S/lock"
+    flock -n 9 || exit 0
+    # (not where this was started: the installer's folder goes when it ends, and nothing could be started in it again)
+    cd "$HOME" 2>/dev/null || cd /
+    echo $$ >"$S/pid"
+    export SB_HOST_SERVICE=1
+    child= over= pause=1
+    trap 'over=1; [ -z "$child" ] || kill "$child" 2>/dev/null' TERM INT HUP
+    while [ -z "$over" ]; do
+      [ "$(wc -c <"$log" 2>/dev/null || echo 0)" -lt 5000000 ] || mv -f "$log" "$log.1"
+      out=$log; ( : >>"$log" ) 2>/dev/null || out=/dev/null
+      # (a bin/start that isn't the host's is left alone)
+      go=$dir/bin/start
+      head -n 2 "$go" 2>/dev/null | grep -q '^# sagebrush-host start: ' || go=$dir/bin/current
+      began=$(date +%s)
+      host "$go" >>"$out" 2>&1 9>&- &
+      child=$!
+      [ -z "$over" ] || kill "$child" 2>/dev/null
+      while :; do wait "$child"; code=$?; kill -0 "$child" 2>/dev/null || break; done
+      child=
+      # (75: an update asks for a restart. After any other end a pause, longer each time it didn't last a minute)
+      [ -z "$over" ] && [ "$code" != 75 ] || continue
+      [ $(($(date +%s) - began)) -lt 60 ] || pause=1
+      echo "[keep] the host ended ($code): again in $pause s" >>"$out"
+      sleep "$pause" 9>&- & child=$!
+      wait "$child"; child=
+      pause=$((pause * 2)); [ "$pause" -le 60 ] || pause=60
+    done ;;
+  stop)
+    # (its keeper first, known by its lock and its command, or it would start the host again)
+    n=$(cat "$S/pid" 2>/dev/null)
+    if ! free && [ -n "$n" ] && { tr '\0' ' ' <"/proc/$n/cmdline"; } 2>/dev/null | grep -qF "$S/keep run"; then kill "$n"; fi
+    i=0
+    while ! free || [ -n "$(mine)" ]; do
+      i=$((i + 1))
+      [ "$i" -ne 10 ] || kill $(mine) 2>/dev/null
+      [ "$i" -ne 60 ] || kill -9 $(mine) 2>/dev/null
+      [ "$i" -lt 80 ] || { echo "The host in $dir didn't stop." >&2; exit 1; }
+      sleep 0.25
+    done ;;
+  line) line ;;
+  # (at the top, after the first line that says which shell: what comes after may never end)
+  add)
+    [ -z "$from" ] || grep -qxF "$(line)" "$from" 2>/dev/null ||
+      change 'BEGIN { l = ENVIRON["L"] } NR == 1 && !/^#!/ { print l } { print } NR == 1 && /^#!/ { print l } END { if (!NR) { print "#!/bin/bash"; print l } }' ;;
+  # (the link is shown on a screen of its own, cleared on Enter, and then a new one, shown to nobody, ends it: so what a
+  #  terminal keeps of it opens nothing. Without a terminal to ask at, it's printed)
+  pair)
+    said=$("$dir/bin/current" pair --dir "$dir" 2>&1) || { printf '%s\n' "$said" >&2; exit 1; }
+    if [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then
+      back() { printf '\033[2J\033[H\033[?1049l'; }
+      trap 'back; exit 130' INT TERM HUP
+      printf '\033[?1049h\033[2J\033[H%s\n\nOnce the browser is paired, press Enter: the link ends, and this screen is cleared.' "$said"
+      read -r said </dev/tty
+      back
+      "$dir/bin/current" pair --dir "$dir" >/dev/null 2>&1
+      # (whoever sees this terminal could have used the link first: so which browsers are in is said)
+      "$dir/bin/current" browsers --dir "$dir"
+      echo "If one of these isn't yours, remove it."
+      echo "For another link: $(quoted "$S/keep") pair"
+    else printf '%s\n' "$said"; fi ;;
+  remove)
+    "$0" stop || exit 1
+    if [ -f "$from" ] && grep -qxF "$(line)" "$from"; then
+      change '$0 != ENVIRON["L"]' || { echo "Couldn't change $from: take this line out of it yourself, then run this again:" >&2; line >&2; exit 1; }
+    fi
+    rm -rf "$S"
+    echo "The host is stopped, and nothing starts it any more. Your chats and this host's keys are still in $dir. To delete them for good:"
+    echo "  rm -r $(quoted "$dir")" ;;
+  *) echo "usage: keep start | stop | pair | remove" >&2; exit 2 ;;
+esac
+KEEP
 }
 
 main() {
@@ -135,7 +320,8 @@ main() {
   # (one way to write a folder, so that its last name is the folder's: no empty or dot parts, no query, no letter encoded)
   case ${B#*://}/ in *//*|*/./*|*/../*|*[?\#]*|*%[4-7]*|*%2[EeFf]*) die "write the release URL plainly, without //, /./, /../, ?, # or encoded letters: $B" ;; esac
   command -v curl >/dev/null 2>&1 || die "curl isn't installed here"
-  here=$(pwd)
+  here=$(pwd) FROM=
+  for a in "$@"; do case $a in --start-from|--start-from=*) FROM=1 ;; esac; done
   # (the download goes when this ends, however it ends: some shells run the EXIT trap only on a plain exit)
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
   cd "$tmp"

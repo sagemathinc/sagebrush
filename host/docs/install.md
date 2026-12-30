@@ -118,6 +118,34 @@ and what they run. Installing again from another shell doesn't change it; `insta
 there's none. Sign in once there, as the same user: `claude auth login --claudeai`, or `codex login --device-auth`
 ([agents.md](agents.md)).
 
+## Linux without systemd
+
+Where nothing keeps a user's services (a CoCalc project, some containers), `--start-from FILE` at the end of the install
+line has FILE start the host. FILE is a shell script that computer runs whenever it starts; in a CoCalc project that's
+`~/project_init.sh`:
+
+```
+curl -fsSL $B/install.sh | sh -s $B --relay wss://RELAY --start-from ~/project_init.sh
+```
+
+It puts one line in FILE, at its top, and leaves the rest; a FILE that isn't there is made. The line runs
+`~/.sagebrush-host-start/keep start`, which goes on in the background: `keep` starts the host, and starts it again when it
+ends (after an update at once, otherwise after a pause that grows to a minute). However often it's started, one host runs.
+`flock` and `setsid` (util-linux) have to be there. The folder `~/.sagebrush-host-start` also has the log, `host.log`; one
+over 5 MB is put aside (`host.log.1`) when the host next starts.
+
+- `keep pair` shows a pairing link on a screen of its own, and clears it when you press Enter. The link ends then, and the browsers paired with the host are listed: somebody else who
+  sees that terminal could have used the link first. Without a
+  terminal the install makes no link, and says the command: a link is for the person, not for an agent's transcript.
+- `keep stop` stops the host until FILE runs again, or `keep start`.
+- `keep remove` stops it, takes the line out of FILE and removes `keep` with its log. The host's folder stays, and it says
+  how to delete that.
+- **Installing again** needs all the options on the line each time: none is kept from before. The same line again changes
+  nothing. Another option or relay token is refused while the host runs, unless `--now` is given, which stops its running
+  turns. If the host doesn't come up, what was there before runs again.
+- The options are `--dir`, `--work`, `--name-host`, `--relay`, `--site`, `--origin` (one or several), `--port` and `--direct`. Updates and
+  rollbacks work as below; `install` and `uninstall` of `sagebrush-host` itself are for services.
+
 ## Pairing a browser, and where the link works
 
 `sagebrush-host pair` prints a new link from the running host, with no restart. Each link works once, for 5 minutes, and
