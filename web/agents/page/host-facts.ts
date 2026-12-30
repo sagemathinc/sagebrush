@@ -17,7 +17,7 @@ import { updatesOf } from "./host-update";
 /** `asking`: the host hasn't heard yet from the program; `unknown`: the program didn't say. */
 export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; asking: boolean; unknown: boolean };
 export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; /** not installed: how many bytes installing it downloads (a host from before doesn't say) */ size?: number; managed: boolean; asking: boolean; accounts: SignIn[] };
-export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** the codes of those it let in, at any remove, that are still there */ letIn?: string[]; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
 const UNKNOWN_METHOD = -32601;
 /** (a host asked by accounts.list asks each program first) */
 const ASK_MS = 45_000;
@@ -35,10 +35,15 @@ export function programsOf(v: unknown): Program[] {
       .sort((a: SignIn, b: SignIn) => Number(b.id === "default") - Number(a.id === "default")),
   }));
 }
+/** Those that one which was removed had let in, as device.remove answers. */
+export const letInOf = (r: unknown): Device[] => {
+  const l = (r as { letIn?: unknown } | null)?.letIn;
+  return (Array.isArray(l) ? l : []).slice(0, 100).filter((x) => x && typeof x === "object" && text(x.fingerprint, 40)).map((x) => ({ name: text(x.name, 80), current: false, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, code: text(x.fingerprint, 40), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) }));
+};
 function devicesOf(v: unknown): Device[] | null {
   const { devices: l, left } = (v ?? {}) as { devices?: unknown; left?: unknown };
   const out = (Array.isArray(left) ? left : []).slice(-50).filter((x) => x && typeof x === "object").map((x) => ({ ...x, current: false, ...(x.idle === true ? {} : { out: x.left }) }));
-  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
+  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(Array.isArray(x.letIn) && x.letIn.length ? { letIn: x.letIn.slice(0, 100).map((c: unknown) => text(c, 40)).filter(Boolean) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
 }
 /** What the host hasn't heard yet itself (it has just started) stays as it was last known here. */
 function over(was: Program[], now: Program[]): Program[] {
