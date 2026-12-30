@@ -1554,6 +1554,8 @@
     #threads .thread .tplace { order: 5; flex: 0 1 auto; min-width: 0; max-width: 60%; line-height: 16px; } #threads .thread:not(:has(.tas)) .tplace { order: 1; }
     /* (the room of a sign, there or not: one that comes doesn't break a long name elsewhere) */
     #threads .thread:has(.tas) .twait { margin-left: -23px; }
+    /* (it asks, and its last turn didn't end well: the ? alone, the end is in words under it) */
+    #threads .thread:has(.tas):has(.twait:not(.tstop)) .tstop { display: none; }
     body.ui-next #threads .thread:has(.tas) .tas { display: block; flex: 1 1 0; max-width: none; padding-right: 23px; white-space: normal; overflow-wrap: anywhere; color: inherit; font-size: 15px; font-weight: 500; }
     #threads .thread:has(.tas) .tname { order: 4; min-width: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
     #threads .thread:not(:has(.tas)) .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 19px; }

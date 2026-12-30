@@ -82,6 +82,17 @@ await rig("agents-phone-list", async (K) => {
   await K.size(402, 711, true);
   await P.ev(`(document.querySelector("#sidetoggle").click(), true)`);
   ok(await K.seen(`${js([runs, all[39]])}.includes(${first})`), "PL-order: once it's shut, the latest is at the top again");
+  // ---- a question and a stop on one row, as sidebar.ts puts them: the ? alone, the stop in words, and nothing moves
+  const both = [];
+  for (const w of [223, 320, 402]) {
+    await K.size(w, 711, true); await sleep(200);
+    both.push(await P.ev(`(() => { const r = document.querySelector('${K.row(all[4])}'), t = r.querySelector(".tas"), had = r.querySelector(".tplace"), g = document.createRange(), at = () => { g.selectNodeContents(t); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); return [a.left - b.left, a.top - b.top, a.width, a.height, b.height].map(Math.round).join(); };
+      const make = (tag, className, textContent) => Object.assign(document.createElement(tag), { className, textContent }), was = at(), ask = make("span", "twait", "?"), stop = make("span", "twait tstop", "!"), said = make("small", "tplace tstopped", "stopped by its limit");
+      r.prepend(ask); r.prepend(stop); had?.remove(); r.querySelector(".tend").before(said);
+      const out = [ask.getClientRects().length, stop.getClientRects().length, said.getBoundingClientRect().width > 20, was === at()]; for (const e of [ask, stop, said]) e.remove(); if (had) r.querySelector(".tend").before(had); return out; })()`));
+  }
+  ok(both.every((b) => b.join() === "1,0,true,true"), "PL-both: a question and a stop on one row: the question's sign alone, the stop in words, the @name where it was", both);
+  await K.size(402, 711, true);
   // ---- a strip beside the list shuts it; the files stay as the person leaves them
   await P.ev(`(document.querySelector("#side-files .sec-h").click(), true)`); await open(402, 711);
   const opened = await P.ev(LOOK); await K.shot("phone-list-files");
