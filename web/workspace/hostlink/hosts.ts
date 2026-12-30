@@ -3,7 +3,7 @@
 // there's no session secret to keep). Kept in this origin's localStorage, so PROD and DEV each have their own.
 // A record's key never changes: a link naming a known host with another key is refused (a host whose key really
 // changed is forgotten and paired again), so a later link can't redirect a pairing.
-import { hostKey, idbStore, type DeviceKey, type KeyStore } from "./device-key";
+import { hostKey, idbStore, KeyLost, type DeviceKey, type KeyStore } from "./device-key";
 import { b64u, connectHost, hello, portOf, type ConnectOptions, type HostAddress, type HostClient, type Reply, type Way } from "./host-client";
 import { blockedHere, loopbackState, onThisDevice, unanswered, UNANSWERED, whyNot, type Failure, type LoopbackState } from "./loopback";
 import { allowedRelay, HOST_ID, NOISE_KEY, relayAddress, type Pairing } from "./pair-url";
@@ -148,7 +148,21 @@ export async function pairFromLink(p: Pairing, o: PairOptions): Promise<PairResu
   // (stopped already: no key is looked for, or made)
   if (o.signal?.aborted) return { ok: false, message: "Pairing was cancelled." };
   let device: DeviceKey;
-  try { device = o.device ?? (await hostKey(p.host, !!known, o.keys)); } catch (e) { return linkEpoch() !== epoch ? signedOut : { ok: false, message: (e as Error).message }; }
+  try {
+    device = o.device ?? (await hostKey(p.host, !!known, o.keys).catch(async (e) => {
+      if (!(e instanceof KeyLost)) throw e;
+      // (this link is how the person pairs it again: a new key, for this host alone. What's left of the shared one stays,
+      //  for the hosts that know this browser by it)
+      // (signed out meanwhile: nothing more is deleted or made. hostKey goes by the sign-outs from its own start on, so
+      //  that is asked right before it)
+      const over = () => { if (linkEpoch() !== epoch) throw e; };
+      const left = await (o.keys ?? idbStore)(p.host).get();
+      over();
+      if (left !== undefined) await e.drop();
+      over();
+      return hostKey(p.host, false, o.keys);
+    }));
+  } catch (e) { return linkEpoch() !== epoch ? signedOut : { ok: false, message: (e as Error).message }; }
   const fails: Failure[] = [], ways = addressesOf(p), asked = { left: false };
   // (once the code is sent, a stop doesn't count any more, also while it goes a second time, with a new key)
   let renewed = !!o.device, sent = false;
