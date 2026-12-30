@@ -47,6 +47,12 @@ export function mdComing(): Promise<void> | null {
   ]).finally(() => { coming = null; }));
 }
 const WAIT_MS = 5000;
+/** Asked now, for when the editor has come: whether the keyboard is still where it was, or nowhere, or in `box`. Whoever went
+ *  to write elsewhere meanwhile keeps it. */
+export function keysStay(box: HTMLElement): () => boolean {
+  const at = document.activeElement;
+  return () => { const now = document.activeElement; return now === at || now === document.body || box.contains(now); };
+}
 
 /** The file's pictures (pictures.ts picturesOf). */
 export type MdPictures = { get(src: string): { url: string; w: number; h: number } | null; few(n: number): boolean; add(f: File, width?: number): Promise<string | null>; late(md: string): void };

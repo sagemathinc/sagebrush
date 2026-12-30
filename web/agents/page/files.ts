@@ -13,7 +13,7 @@ import { lineView } from "./to-line";
 import { toast, toastKept } from "./dom";
 import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, keysStay, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
 import { FILES, fileBehind, homeRenamed, paneOf, saveHome } from "./home";
 import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, shownHost, type Host } from "./pane";
@@ -322,7 +322,8 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           }
           format.show();
           // (its editor still on its way: read until then)
-          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus, true); });
+          const stays = keysStay(box);
+          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus && stays(), true); });
         };
         toggle.hidden = false;
         toggle.onclick = () => turned(() => ed, () => {
@@ -813,7 +814,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     open: (a, o) => {
       const loc = locations().find((l) => l.id === a.place);
       if (!loc) return;
-      const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}) };
+      const tab = { ...(o?.preview ? { preview: true } : {}), ...(o?.pin ? { pin: true } : {}), ...(o?.made ? { made: true } : {}) };
       // (into the chat clicked in: another may be shown once the file is looked up)
       const into = openInto();
       const asPlace = (l: FileLocation) => how.openLocation(l, { path: a.path, kind: "file", size: 0, mtime_ms: 0, version: "" }, tab, into);

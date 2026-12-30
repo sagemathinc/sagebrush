@@ -31,7 +31,7 @@ import { hooks } from "./hooks";
 import { closedOf, closeTab, goesOn, type Host, hostKey, kernelChanged, ranOrStopped, renderArtifacts, saveDownload, renderBar, shownHost, leavingThread } from "./pane";
 import { copyText, md, typeset } from "./render";
 import { picturesOf } from "./pictures";
-import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
+import { fileLinks, inPlace, mdButtons, mdComing, mdFile, keysStay, turned, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
 import { lineView } from "./to-line";
 import { FILES, homeRenamed, paneOf, saveHome } from "./home";
@@ -890,7 +890,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (mode === "edit" && isMd) {
       // (its editor still on its way: read until then)
       const wait = was || tried ? null : mdComing();
-      if (wait) { drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus, true); }); return; }
+      if (wait) { const stays = keysStay(box); drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus && stays(), true); }); return; }
       const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => { edited(t); const c = threadOfKey(h.key); if (c) pinTab(c, a.id); }, turned: () => format.show() });
       ed = f;
       inPlace(box, f.el, was, f, focus);

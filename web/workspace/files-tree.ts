@@ -46,7 +46,7 @@ export interface TreeHooks {
   about?(place: string): { hint: string; open(): void } | null;
   /** a file opened (from the tree: editable). `preview`: a single click in the tree, a preview tab (the next single
    *  click replaces it, as VS Code has it); `pin`: a double click, a normal tab */
-  open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean }): void;
+  open(a: TreeAddr, how: { readOnly?: boolean; preview?: boolean; pin?: boolean; /** just made here, and named with Enter */ made?: boolean }): void;
   /** a new notebook was named with Enter: the person writes in it next. `into`: it's being opened; `not`: it wasn't made */
   writes?(): { into(a: TreeAddr): void; not(): void };
   /** a file or folder about to be moved or renamed: what's open of it saved first (its tabs follow it after: moved) */
@@ -1353,7 +1353,7 @@ export function createFiles(hooks: TreeHooks) {
     await load(r.place, parentOf(r.path));
   }
   let opens = 0; // (each file opened or asked for numbered: the last one counts)
-  function openFile(r: Row, how: { preview?: boolean; pin?: boolean } = {}) {
+  function openFile(r: Row, how: { preview?: boolean; pin?: boolean; made?: boolean } = {}) {
     if (r.kind !== "file" && r.kind !== "link") return;
     const p = placeOf(r.place);
     // (offline, a file that's all on this device still opens)
@@ -1444,7 +1444,7 @@ export function createFiles(hooks: TreeHooks) {
       const openIt = () => {
         if (opened || !bytes) return;
         opened = true;
-        openFile({ key, place: ed.place, path: to, kind: "file", depth: 0, name, off: false }, { pin: true });
+        openFile({ key, place: ed.place, path: to, kind: "file", depth: 0, name, off: false }, { pin: true, made: !ed.left });
         writes?.into({ place: ed.place, path: to });
       };
       try {
