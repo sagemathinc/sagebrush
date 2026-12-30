@@ -2,13 +2,13 @@
 % and their iteration counts depend on the algorithm).
 r = @(x) round(x * 1e10) / 1e10 + 0;
 % fzero, from a point and from an interval
-show(r(fzero(@sin, 3)));
-show(r(fzero(@cos, [1 2])));
+show(r(fzero(@log, 4)));
+show(r(fzero(@(x) x + log(x), [0.2 1])));  % Lambert's W(1)
 show(r(fzero(@(x) x.^5 + x - 3, 2)));
 show(r(fzero(@(x) cos(2*x), 0.1)));
 show(r(fzero(@(x) x.*tanh(x) - 1, 1)));
 show(r(fzero(@(x) x.*exp(x) - 2, [0 1])));  % Lambert's W(2)
-show(r(fzero(@(x) cosh(x) - 2*sinh(x), [-1 1])));
+show(r(fzero(@(x) 3*exp(-x) - x - 1, [0 2])));  % W(3e) - 1
 show(r(fzero(@(x) exp(x) - 3*cos(x), [-1 1])));
 show(r(fzero(@(x) tanh(x) + x + 1/2, -0.4)));
 show(r(fzero(@(x) x - 1e-3, 0)));
@@ -19,7 +19,7 @@ show(r(fzero(@(x) x - 7, [3 7])));
 show(r(fzero(@(x) atan(x) - 1, 100)));
 show(r(fzero(@(x) exp(x) - 1e5, 1)));
 [x, fval] = fzero(@(x) x - 2, [0 4]); show(r([x fval]));
-show(r(fzero('sin', 3)));
+show(r(fzero('log', 4)));
 show(r(fzero(@(x) x - 2, [0 4], optimset('TolX', 1e-3))) > 1.99);
 show(class(fzero(@(x) x - 2, single([0 4]))));
 show(class(fzero(@(x) single(x) - 2, [0 4])));
@@ -28,17 +28,17 @@ show(r(double(fzero(@(x) x.^2 - 2, single([0 2])))) - sqrt(2) < 1e-6);
 % last digits to the method)
 r8 = @(x) round(x * 1e8) / 1e8 + 0;
 t = optimset('TolX', 1e-12);
-show(r8(fminbnd(@sin, 0, 2*pi, t)));
+show(round(fminbnd(@gamma, 0.5, 3, t) * 1e6) / 1e6);  % (1.46163214..., where psi is 0)
 show(r8(fminbnd(@(x) x.*log(x), 0.1, 1, t)));  % exp(-1)
 show(r8(fminbnd(@(x) (x - 3).^2 ./ x, 1, 7, t)));
-show(r8(fminbnd(@(x) -tan(cos(x)), 3, 8, t)));
+show(round(fminbnd(@(x) x - 2*sin(x), 0, 3, t) * 1e6) / 1e6);  % pi/3
 show(r8(fminbnd(@(x) (x - 2).^2 + 1, -10, 10, t)));
 show(r8(fminbnd(@(x) x.^4 - 3*x.^3 + 2, 0, 5, t)));
 show(r8(fminbnd(@(x) abs(x - 0.7), 0, 1, t)));
 show(round(fminbnd(@(x) -x.*exp(-3*x), 0, 2, t) * 1e6) / 1e6);  % (a flat minimum: sqrt(eps) accuracy)
 [x, fval] = fminbnd(@(x) cos(x), 2, 4, t); show(r8([x fval]));
 show(r8(fminbnd(@(x) x.^2, 3, 3)));
-show(abs(fminbnd(@sin, 0, 2*pi) - 3*pi/2) < 1e-4);
+show(abs(fminbnd(@gamma, 0.5, 3) - 1.4616321450) < 1e-4);
 % fminsearch (to 6 digits with tight tolerances)
 r6 = @(x) round(x * 1e6) / 1e6 + 0;
 t = optimset('TolX', 1e-10, 'TolFun', 1e-12, 'MaxIter', 5000, 'MaxFunEvals', 10000);
@@ -47,7 +47,7 @@ show(r6(fminsearch(@(x) cosh(x(1) - 2) + 5*(x(2) - sin(x(1)))^2, [0, 0], t)));  
 show(r6(fminsearch(@(x) (x - 3)^2 + 1, 0, t)));
 show(r6(fminsearch(@(x) sum((x - [1 2; 3 4]).^2, 'all'), zeros(2), t)));
 show(r6(fminsearch(@(x) (x(1) - 1)^2 + 10*(x(2) + 2)^2 + abs(x(3)), [0; 0; 1], t)));
-[x, fval] = fminsearch(@(x) exp(x(1)) * (4*x(1)^2 + 2*x(2)^2 + x(1)*x(2) + 2*x(2)), [-1 1], t); show(r6([x fval]));
+[x, fval] = fminsearch(@(x) (exp(x(1)) - 2)^2 + (x(2) - x(1))^2 + 3, [1 -2], t); show(r6([x fval]));  % [log(2) log(2) 3]
 % lsqnonneg
 C = [1 2 0; 3 1 1; 0 2 5; 2 0 1; 1 1 1]; d = [4; -1; 2; -5; 3];  % by exact fractions, from the conditions for a minimum
 [x, resnorm, residual] = lsqnonneg(C, d); show(r(x)); show(r(resnorm)); show(r(residual));

@@ -168,10 +168,10 @@ test("sprand: places, values and singular values", () => {
 });
 
 test("lsqnonneg: the least squares over x >= 0 by its conditions", () => {
-  holds(["C = [0.0372 0.2868; 0.6861 0.7071; 0.6233 0.6245; 0.6344 0.6170]; d = [0.8587; 0.1781; 0.0747; 0.8405]; [x, r, res, f, o, l] = lsqnonneg(C, d);",
+  holds(["C = [1 2; 3 1; -1 2; 1 1]; d = [4; -2; 4; 1]; [x, r, res, f, o, l] = lsqnonneg(C, d);",
     "rng(3); ok = true; for k = 1:30, A = rand(12, 5) - .3; b = rand(12, 1) - .4; z = lsqnonneg(A, b); g = A'*(b - A*z); ok = ok && all(z >= 0) && all(g < 1e-12) && all(abs(g(z > 0)) < 1e-12); end"], [
-    // (the page's example: x = [0; 0.6929])
-    "all(abs(x - [0; .6929]) < 1e-4) && f == 1 && abs(r - norm(C*x - d)^2) < 1e-14 && isequal(res, d - C*x) && l(1) < 0", "ok",
+    // (by hand: the second column alone, and the first one's multiplier is -11)
+    "all(abs(x - [0; 1.5]) < 1e-14) && f == 1 && abs(r - norm(C*x - d)^2) < 1e-14 && isequal(res, d - C*x) && abs(l(1) + 11) < 1e-13", "ok",
     "isequal(lsqnonneg(eye(3), [1; -2; 3]), [1; 0; 3])", "abs(lsqnonneg([1 1; 1 1 + 1e-9]*1e10, [1; 1])'*[1; 1] - 1e-10) < 1e-18"]);
   // (columns that only differ far below their size, and a column near the largest double: exact solutions)
   holds(["C = [1 -1; 0 2^-47]; [x, r, s, f] = lsqnonneg(C, [1; 10]);"], ["isequal(x, [10*2^47 + 1; 10*2^47]) && r == 0 && isequal(s, [0; 0]) && f == 1",

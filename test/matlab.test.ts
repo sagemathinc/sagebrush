@@ -999,10 +999,10 @@ test("fminsearch's limits, x0's shape, the problem structure and its refusals", 
   ]);
 });
 
-test("lsqnonneg reproduces its published examples, and its limit, problem structure and refusals", () => {
+test("lsqnonneg: a problem solved by hand, and its limit, problem structure and refusals", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "C = [0.0372 0.2869; 0.6861 0.7071; 0.6233 0.6245; 0.6344 0.6170]; d = [0.8587; 0.1781; 0.0747; 0.8405];",
+    "C = [1 2; 3 1; -1 2; 1 1]; d = [4; -2; 4; 1];",
     "[x,resnorm,residual,exitflag,output,lambda] = lsqnonneg(C,d);",
     "fprintf('%.4f ', x, resnorm, residual, exitflag, output.iterations, lambda); fprintf('\\n'); disp(output.algorithm); disp(output.message);",
     "fprintf('%.4f %.4f\\n', norm(C*x - d), norm(residual)^2);",
@@ -1019,10 +1019,10 @@ test("lsqnonneg reproduces its published examples, and its limit, problem struct
     "try, lsqnonneg([1 2; 3 4], [1; 2], optimset('Display', 'iter')), catch err, disp(err.message), end",
     "try, lsqnonneg([1 NaN; 3 4], [1; 2]), catch err, disp(err.message), end",
   ].join("\n")], { encoding: "utf8" });
-  assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    // (the page prints -0.0000 for the last, a multiplier that is 0 but for rounding, and "Optimization terminated.")
-    "0.0000 0.6929 0.8315 0.6599 -0.3119 -0.3580 0.4130 1.0000 1.0000 -0.1506 0.0000",
-    "active-set", "lsqnonneg: the optimality conditions hold.", "0.9118 0.8315",
+  assert.deepEqual(out.replaceAll("-0.0000", "0.0000").trim().split("\n").map((s: string) => s.trim()), [
+    // (x = (0, 15/10), from the second column alone; the residual (1, -3.5, 1, -0.5) is orthogonal to it and gives the first one -11; the other is 0 but for rounding)
+    "0.0000 1.5000 14.5000 1.0000 -3.5000 1.0000 -0.5000 1.0000 1.0000 -11.0000 0.0000",
+    "active-set", "lsqnonneg: the optimality conditions hold.", "3.8079 14.5000",
     "lsqnonneg: the optimality conditions hold.",
     "[0 1 1]", "lsqnonneg: iteration limit reached.",
     "[0 1 2]", "[3 0]",
@@ -1255,7 +1255,7 @@ test("lsqnonneg keeps a solution of any scale: positivity tested exactly, as Law
     // (mixed active and passive variables, at two scales: the same x, the duals scaled, optimality held)
     "[x,r,res,e,o,l] = lsqnonneg(eye(2), [1;-2]); fprintf('%.15g %.15g %.15g %d %.15g %.15g\\n', x, r, e, l);",
     "[x,r,res,e,o,l] = lsqnonneg(1e8*eye(2), 1e8*[1;-2]); fprintf('%.15g %.15g %.15g %d %.15g %.15g\\n', x, r, e, l);",
-    "C = [0.0372 0.2869; 0.6861 0.7071; 0.6233 0.6245; 0.6344 0.6170]; d = [0.8587; 0.1781; 0.0747; 0.8405];",
+    "C = [1 2; 3 1; -1 2; 1 1]; d = [4; -2; 4; 1];",
     "[x1,r1] = lsqnonneg(C, d); [x2,r2,~,e2,~,l2] = lsqnonneg(1e-6*C, d);",
     "fprintf('%d %d %d\\n', abs(x2(2)*1e-6 - x1(2)) < 1e-12, abs(r2 - r1) < 1e-12, e2); disp(all(x2 >= 0) && all(l2 <= 1e-10) && abs(l2(2)) < 1e-10);",
   ].join("\n")], { encoding: "utf8" });
