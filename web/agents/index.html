@@ -145,7 +145,7 @@
   #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
   @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
   /* (its name for messages beside its title, where the two differ: in the same line, cut before the title is gone) */
-  #threads .thread:has(.tas) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tas { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  #threads .thread:has(.tas) .tname { flex-shrink: 1000000000; min-width: 40px; } #threads .thread:has(.tas) .tplace:not(.tagain) { flex-shrink: 1000000; min-width: 0; } #threads .tas { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
   /* (when it goes on, beside it, whole: the chat's name gives way, its name for messages is in the tip) */
   #threads .thread:has(.tagain) .tas { display: none; } #threads .thread:has(.tagain) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tplace.tagain { flex: 0 1 auto; min-width: 0; max-width: none; }
   dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
@@ -971,6 +971,7 @@
   /* (a section's heading row: the heading, and room beside it for the section's own buttons; in the classic page the row
      isn't a box at all, the heading laid out as before) */
   nav.side .sec-hrow { display: contents; }
+  nav.side .sec-hrow > #sb-hosts-btn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.ui-next nav.side .sec-hrow { display: flex; align-items: center; gap: 2px; flex: none; } body.ui-next nav.side .sec-hrow .sec-h { flex: 1; }
   /* (hosts, behind the preview switch (page/hosts.ts): "Connect a computer" beside the Files heading; the dialog's command) */
   .sb-hosts-plus { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; margin-right: 6px; cursor: pointer; }
@@ -1549,6 +1550,34 @@
     /* (code wider than the window: it scrolls by itself, its file's name and buttons stay) */
     .pane-body .file-body:has(> .code-wrap, > .code-view), .pane-body .place-view:has(> .code-wrap, > .code-view) { overflow-x: auto; }
     #reader-list .rl-head { flex-wrap: wrap; row-gap: 6px; } #reader-list .rl-head > * { white-space: nowrap; }
+  }
+  /* (a phone, or a finger: an agent's whole @name, with its signs, over its title and where it is. A row is as high whatever
+     its agent does, so none moves under the finger) */
+  @media (max-width: 900px), (pointer: coarse) {
+    body.ui-next #threads .trow .thread { flex-wrap: wrap; align-content: center; gap: 0 6px; min-height: 44px; box-sizing: border-box; padding-block: 3px; line-height: 20px; }
+    body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 44px; }
+    #threads .thread .tname { flex: 1 1 0; }
+    #threads .thread :is(.tlead, .tpin, .twait, .tstop, .tend) { order: 1; margin-left: 0; }
+    #threads .thread .tend { order: 2; }
+    #threads .thread:has(.tas)::after { content: ""; order: 3; flex: 0 0 100%; }
+    #threads .thread .tplace { order: 5; flex: 0 1 auto; min-width: 0; max-width: 60%; line-height: 16px; } #threads .thread:not(:has(.tas)) .tplace { order: 1; }
+    /* (the room of a sign, there or not: one that comes doesn't break a long name elsewhere) */
+    #threads .thread:has(.tas) .twait { margin-left: -23px; }
+    /* (it asks, and its last turn didn't end well: the ? alone, the end is in words under it) */
+    #threads .thread:has(.tas):has(.twait:not(.tstop)) .tstop { display: none; }
+    body.ui-next #threads .thread:has(.tas) .tas { display: block; flex: 1 1 0; max-width: none; padding-right: 23px; white-space: normal; overflow-wrap: anywhere; color: inherit; font-size: 15px; font-weight: 500; }
+    #threads .thread:has(.tas) .tname { order: 4; min-width: 0; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 16px; }
+    #threads .thread:not(:has(.tas)) .tname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 19px; }
+    #threads .thread:has(.tnew) .tas { font-weight: 650; }
+  }
+  /* (the list over the page: nearly as wide as a phone, a strip beside it to press it shut, and most of its height is the
+     chats': the board, the memory and the bookmarks are one line of icons) */
+  @media (max-width: 900px) {
+    body.ui-next nav.side { width: min(calc(100vw - 44px), 380px); box-sizing: border-box; }
+    body.ui-next #side-places { display: flex; flex-wrap: nowrap; flex: none; } body.ui-next #side-places > button { position: relative; flex: 1; width: auto; min-width: 0; min-height: 40px; justify-content: center; }
+    body.ui-next #side-places > button > span:not(.bcount) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    body.ui-next #side-places > button > svg { display: block; flex: none; width: 18px; height: 18px; } #side-places > button > .bcount { margin-left: 0; }
+    body.ui-next nav.side .brand #brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; } body.ui-next nav.side .sec-hrow > .sec-h { min-width: 0; overflow: hidden; }
   }
 </style>
 </head>

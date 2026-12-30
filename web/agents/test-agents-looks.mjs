@@ -145,6 +145,8 @@ try {
   await go(await ev("location.href"));
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   if (!(await ev(`!!document.querySelector("nav.side")?.getClientRects().length && document.querySelector("nav.side").getBoundingClientRect().left >= 0`))) { await click("#menu"); await sleep(400); }
+  // (folded till the person opens them)
+  if (!(await ev(`!!document.querySelector("#side-files.open")`))) { await click("#side-files .sec-h"); await sleep(400); }
   const files = await ev(`document.querySelector("#side-files-body").clientHeight`);
   ok("LO-sideways", files > 8, "a phone on its side: the files have room", files);
   const gear = await ev(`(() => { const b = document.querySelector("#side-settings"), r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { w: r.width, h: r.height, hit: b.contains(t), brand: document.querySelector("nav.side #brand").getBoundingClientRect().right <= r.x }; })()`);
