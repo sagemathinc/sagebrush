@@ -1057,7 +1057,8 @@ function offerAgain() {
     if (!d.offered || !l || d.making || d.made !== undefined || d.thread.entries.length) continue;
     const lacks = standing(l, d.choice).lacks;
     if (d.offered === "said" && (!lacks || unsentIn(d.thread.id).trim())) continue;
-    const facts = factsOf(l.link), whole = !!l.opens && (facts.old || (["claude", "codex"] as const).every((a) => facts.program(a)?.asking === false)), c = offer(l);
+    // (all is said once both programs are found and their sign-ins known: else the one that answers first would stay)
+    const facts = factsOf(l.link), whole = !!l.opens && (facts.old || (["claude", "codex"] as const).every((a) => { const p = facts.program(a); return p?.asking === false && p.accounts.every((s) => !s.asking); })), c = offer(l);
     if (whole && d.offered === "yet") d.offered = "said", changed = true;
     // (what it may do there, and its folder, are the person's, and stay with the agent they were for)
     if (c.agent === d.choice.agent) { if (c.model !== d.choice.model || c.effort !== d.choice.effort) d.choice = { ...d.choice, model: c.model, effort: c.effort }, changed = true; }
