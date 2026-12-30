@@ -131,7 +131,7 @@ export const E2E_SCHEMA = [
 ];
 
 /** The entries that need a sign-in confirmed recently: the first, and each that changes who opens the account's files. */
-const FRESH_OPS = new Set(["genesis", "add", "remove", "replace-recovery", "recover", "reset"]);
+const FRESH_OPS = new Set(["genesis", "add", "remove", "epoch", "replace-recovery", "recover", "reset"]);
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
 export const E2E_KEEP = Object.freeze(["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_volume_wraps", "e2e_cli_used", "e2e_volumes_gone", "e2e_times", "e2e_record"]);
@@ -166,7 +166,7 @@ export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "
 type Sql = { exec(q: string, ...b: unknown[]): { toArray(): unknown[] } };
 type Row = Record<string, ArrayBuffer | string | number | null>;
 type Ctx = { aud: string; account: string };
-type State = { seq: number; head: string; base: number; generation: string; epoch: { n: number; keyring: { hash: string } | null }; devices: Map<string, { removed: number | null }> };
+type State = { seq: number; head: string; base: number; generation: string; epoch: { n: number; seq: number; keyring: { hash: string } | null }; recovery: { seq: number }; devices: Map<string, { removed: number | null }> };
 
 const b64 = (b: Uint8Array) => {
   let s = "";
@@ -312,6 +312,8 @@ export class E2EStore {
     }
     if (FRESH_OPS.has(op) && a.fresh !== true) throw new SyncError("forbidden", "changing the account's devices or its recovery code needs a recent sign-in", { reason: FRESH_AUTH });
     if (op === "reset") charge.verified?.();
+    // (the one epoch that a replaced recovery code asks for goes on into the reserve too)
+    else if (op === "epoch" && before && before.recovery.seq > before.epoch.seq) {}
     // (past the ordinary bound, only a verified removal or recovery goes on, into the reserve; a reset at any length)
     else if (this.kept() + 1 > this.bounds.entries && op !== "remove" && op !== "recover") throw new SyncError("limit", "the key chain is at its length bound: only removing a device, recovering or a reset goes on", { max: this.bounds.entries });
     if ([...next.devices.values()].filter((d) => d.removed === null).length > E2E.devices) throw new SyncError("limit", "too many devices", { max: E2E.devices });
