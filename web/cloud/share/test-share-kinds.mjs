@@ -254,7 +254,7 @@ try {
   await type(P, "\nlater = 3");
   await share(P);
   const e1 = await look(P);
-  ok("SK-plan-over", e1.href === b4.href && e1.button === null && (e1.keep ?? "").endsWith(`Your plan has ended. This link opens for others until ${dayOf(now - 1 + 30 * 86400)}. After that only you can open it. A new version needs a plan or a trial.`) && e1.who.startsWith(`Private link. ${PRIVATE}`) && (await kindAt(b4.href)) === "private", "the plan over: the private link stays, till when for others is said, a new version isn't offered, and why", e1);
+  ok("SK-plan-over", e1.href === b4.href && e1.button === null && (e1.keep ?? "").endsWith(`You can no longer create or update private links. This link opens for others until ${dayOf(now - 1 + 30 * 86400)}. After that only you can open it. A new version needs a plan or a trial.`) && e1.who.startsWith(`Private link. ${PRIVATE}`) && (await kindAt(b4.href)) === "private", "the plan over: the private link stays, till when for others is said, a new version isn't offered, and why", e1);
   await shot(P, "6-until");
   const y1a = await mineRows(P);
   ok("SK-mine-until", rowsOf(y1a, "private").length > 0 && rowsOf(y1a, "private").every((r) => r.when.endsWith(` · Opens for others until ${dayOf(now - 1 + 30 * 86400)}`)) && rowsOf(y1a, "public").length > 0 && rowsOf(y1a, "public").every((r) => !/others|Only you/.test(r.when)), "Your shares: the day on each private link, nothing on a public one", y1a);
@@ -265,7 +265,7 @@ try {
   await share(P);
   await P.until(`/changed it since version/.test(${text("#sharestate")})`, 15000).catch(() => {});
   const c1 = await look(P);
-  ok("SK-closed", c1.href === b4.href && c1.button === null && c1.who.startsWith("Private link. Only you can open this now. Sagebrush's servers can't read it.") && !/Anyone with the link/.test(c1.who) && /Your plan has ended\. With a plan it opens for others again\.$/.test(c1.keep ?? ""), "30 days on: nobody is told that others can open it", c1);
+  ok("SK-closed", c1.href === b4.href && c1.button === null && c1.who.startsWith("Private link. Only you can open this now. Sagebrush's servers can't read it.") && !/Anyone with the link/.test(c1.who) && /You can no longer create or update private links\. With a plan or a site licence it opens for others again\.$/.test(c1.keep ?? ""), "30 days on: nobody is told that others can open it", c1);
   ok("SK-closed-changed", c1.state === e1.state && /^You've changed it since version/.test(c1.state) && c1.title === e1.title && c1.author === e1.author, "…its title and what changed since are read the owner's way", [e1, c1]);
   await shot(P, "8-closed");
   const cw = await instead(P), c2 = await look(P);
@@ -280,14 +280,14 @@ try {
   await dev.db.prepare("DELETE FROM grants").run();
   await share(P);
   const nd1 = await look(P);
-  ok("SK-closed-no-day", nd1.who.startsWith("Private link. Only you can open this now. Sagebrush's servers can't read it.") && /on another device\. With a plan it opens for others again\.$/.test(nd1.keep ?? ""), "closed with no day known: said, and no day or ended plan is made up", nd1);
+  ok("SK-closed-no-day", nd1.who.startsWith("Private link. Only you can open this now. Sagebrush's servers can't read it.") && /on another device\. With a plan or a site licence it opens for others again\.$/.test(nd1.keep ?? ""), "closed with no day known: said, and no day or ended plan is made up", nd1);
   await close(P);
   await plan();
   await answer(P, [["share/mine", 503, { error: "not now" }]]);
   await share(P);
   const nd2 = await look(P);
   await back(P);
-  ok("SK-opens-unknown", nd2.who.startsWith("Private link. Sagebrush's servers can't read it.") && !/Anyone|Only you/.test(nd2.who) && !/still works|Your plan/.test(nd2.keep ?? ""), "the site can't say whether it opens: neither is said", nd2);
+  ok("SK-opens-unknown", nd2.who.startsWith("Private link. Sagebrush's servers can't read it.") && !/Anyone|Only you/.test(nd2.who) && !/still works|You can no longer/.test(nd2.keep ?? ""), "the site can't say whether it opens: neither is said", nd2);
   await close(P);
   await dev.db.prepare("DELETE FROM grants").run();
   for (const g of had0) await dev.db.prepare("INSERT INTO grants (id, account_id, private_links, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, 1, ?3, ?4, 'admin', 1, 'test')").bind(g.id, A, g.valid_from, g.valid_until).run();

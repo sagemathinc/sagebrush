@@ -22,10 +22,10 @@ export const KIND_SAYS: Record<LinkKind, string> = {
 export const KINDS = {
   plan: "Private links come with a plan or a trial.",
   ended: "A new version of a private link needs a plan or a trial. This one stays as it is.",
-  // (the plan is over, and it's known since when: for 30 days others still have the link, then its owner only)
-  until: (day: string) => `Your plan has ended. This link opens for others until ${day}. After that only you can open it. A new version needs a plan or a trial.`,
-  closed: "Your plan has ended.",
-  again: "With a plan it opens for others again.",
+  // (the plan, or the site licence, is over, and it's known since when: for 30 days others still have the link, then its owner only)
+  until: (day: string) => `You can no longer create or update private links. This link opens for others until ${day}. After that only you can open it. A new version needs a plan or a trial.`,
+  closed: "You can no longer create or update private links.",
+  again: "With a plan or a site licence it opens for others again.",
   onlyYou: "Only you can open this now. Sagebrush's servers can't read it.",
   // (it isn't known here whether others can open it: another account's link, or the site didn't say)
   sealed: "Sagebrush's servers can't read it.",

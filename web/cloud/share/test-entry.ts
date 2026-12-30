@@ -14,7 +14,9 @@ setPlanSeam(async (env, account) => {
 });
 
 export default {
-  async fetch(req: Request, env: ShareEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
+  async fetch(req: Request, given: ShareEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    // (tests only: the site licences' setting, of the site and of the files host, for this one request)
+    const list = req.headers.get("x-test-licences"), env = list === null ? given : { ...given, SITE_LICENCE_DOMAINS: list, PLAN_BYTES: "50000000000" };
     if (new URL(req.url).hostname === "files.test") return sharedFiles(req, { SYNC_FILES_LIMIT: { limit: async () => ({ success: true }) }, ...env });
     // (tests only: sharePreview's answer, as the site Worker gets it)
     const p = /^\/__preview\/([^/@]+)(?:@(.+))?$/.exec(new URL(req.url).pathname);

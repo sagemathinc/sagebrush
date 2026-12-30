@@ -2,7 +2,7 @@
 // What may be shown of a share (web/cloud/share/shown.ts, migration 0030), in Miniflare with a real D1 and R2: the share page's
 // manifest, its link preview and the files host each asked, for a version that waits, is shown or is refused, for a share
 // taken down, and for a private link; with approval off, as it is until it's switched on, and on; and for a private link whose
-// owner's plan has ended, up to 30 days after and from then on.
+// owner's plan has ended, up to 30 days after and from then on; and the same by a site licence, with a plan beside it and without.
 //   node web/cloud/share/test-share-states.mjs
 import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -40,13 +40,16 @@ const SITE = "https://sagebrush.test", FILES = "https://files.test", A = "111111
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "share", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
   bindings: { SESSION_KEY: "session-key", FILES_ORIGIN: FILES, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_URL_KEY: "url-key", SYNC_SITE_ORIGIN: SITE } }] }));
+/** A request, to a site and a files host with these site licences (test-entry.ts); null: none are set */
+let licences = null;
+const send = (url, o = {}) => dispatch(mf, url, licences === null ? o : { ...o, headers: { ...o.headers, "x-test-licences": licences } });
 try {
   const db = await mf.getD1Database("SHARE_DB");
   for (const { path } of migrations()) for (const s of statements(path)) await db.prepare(s).run();
   await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
   await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(A, JSON.stringify({ tier: "member", storage_bytes: 1e8, max_file_bytes: 1e7, private_links: false })).run();
   let cookie = "";
-  const call = (path, o = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...o, headers: { origin: SITE, ...(cookie ? { cookie } : {}), ...(o.json ? { "content-type": "application/json" } : {}), ...o.headers }, ...(o.json ? { method: "POST", body: JSON.stringify(o.json) } : {}) });
+  const call = (path, o = {}) => send(SITE + path, { redirect: "manual", ...o, headers: { origin: SITE, ...(cookie ? { cookie } : {}), ...(o.json ? { "content-type": "application/json" } : {}), ...o.headers }, ...(o.json ? { method: "POST", body: JSON.stringify(o.json) } : {}) });
   const r = await call("/auth/dev", { json: { token: "dev-token", account_id: A } });
   cookie = (r.headers.get("set-cookie") ?? "").split(";")[0];
   ok(cookie !== "", "signed in", r.status);
@@ -71,14 +74,14 @@ try {
   const approval = (on) => (on ? db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('share_approval', 'on')") : db.prepare("DELETE FROM meta WHERE k = 'share_approval'")).run();
   /** What a reader without a session gets: the version shown (or the status), the version called the latest, and the preview's title */
   const reader = async (id, at) => {
-    const m = await dispatch(mf, `${SITE}/api/share/c/${id}${at ? `?at=${at.slice(0, 16)}` : ""}`, {}), p = await (await dispatch(mf, `${SITE}/__preview/${id}${at ? `@${at.slice(0, 16)}` : ""}`, {})).json();
+    const m = await send(`${SITE}/api/share/c/${id}${at ? `?at=${at.slice(0, 16)}` : ""}`, {}), p = await (await send(`${SITE}/__preview/${id}${at ? `@${at.slice(0, 16)}` : ""}`, {})).json();
     const j = await m.json();
     return m.status === 200 ? [j.version, j.latest, p?.title ?? null] : [m.status, null, p?.title ?? null];
   };
-  const file = async (id, text, method = "GET") => { const f = await dispatch(mf, `${FILES}/c/${id}/${sha(text)}`, { method }); await f.arrayBuffer(); return f.status; };
+  const file = async (id, text, method = "GET") => { const f = await send(`${FILES}/c/${id}/${sha(text)}`, { method }); await f.arrayBuffer(); return f.status; };
 
   // (what a deploy asks before it goes back to a release from before the states: public, yes or no and nothing more)
-  const held = async () => { const r = await dispatch(mf, `${SITE}/api/share/held`, {}); return [r.status, await r.text(), r.headers.get("cache-control")]; };
+  const held = async () => { const r = await send(`${SITE}/api/share/held`, {}); return [r.status, await r.text(), r.headers.get("cache-control")]; };
   const HOLDS = [200, '{"held":true,"links_close":true}', "no-store"], FREE = [200, '{"held":false,"links_close":true}', "no-store"];
   eq(await held(), FREE, "off, and no share at all: nothing is held back");
 
@@ -147,7 +150,7 @@ try {
   }
 
   // ---- a private link once its owner's plan has ended: 30 days more for everybody, then closed, and never public
-  const said = async (id, at) => { const r = await dispatch(mf, `${SITE}/api/share/c/${id}${at ? `?at=${at.slice(0, 16)}` : ""}`, {}); return [r.status, (await r.json()).error ?? null]; };
+  const said = async (id, at) => { const r = await send(`${SITE}/api/share/c/${id}${at ? `?at=${at.slice(0, 16)}` : ""}`, {}); return [r.status, (await r.json()).error ?? null]; };
   const pub = [await reader(a.id), await file(a.id, "a3")], kindOf = async (id) => (await db.prepare("SELECT kind FROM collections WHERE id = ?1").bind(id).first()).kind;
   // (an hour from the 30 days' end on either side, so that how long this test takes doesn't matter)
   // (what the owner's own windows go by: the day it closes, where a plan has ended, and of each private link whether it opens for others)
@@ -175,12 +178,62 @@ try {
   await db.prepare("UPDATE collections SET taken_at = NULL WHERE id = ?1").bind(b.id).run();
   eq(await ends(), ["yes", null, true, false], "…and put back, it opens again");
 
+  // ---- a site licence: whoever has a verified address of a listed domain is paid, for private links too
+  const LIST = "example.edu", noPlan = () => db.prepare("DELETE FROM grants").run();
+  const address = async (email, at) => { await db.prepare("DELETE FROM identities WHERE identity_id = 'site'").run(); if (email) await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at) VALUES ('site', 'https://api.workos.com/x', 'site', ?1, 1, ?2, ?3)").bind(A, email, at).run(); };
+  /** What others get of the link and of its file, and what its owner is told; and whether a private link can be made */
+  const link = async () => [(await said(b.id))[0], await file(b.id, "w1"), ...(await ends()).slice(0, 3)];
+  let made = 0;
+  const make = async () => {
+    const files = [];
+    for (const [path, x] of [["m", `sealed ${++made}`], ["0", `sealed file ${made}`]]) { await (await call(`/api/share/blob/${sha(x)}`, { method: "PUT", body: x, headers: { "content-length": String(x.length) } })).arrayBuffer(); files.push({ path, sha256: sha(x), size: x.length }); }
+    const r = await call("/api/share/first-upload", { json: { kind: "private", files, attempt: String(++attempt).padStart(32, "0") } }), j = await r.json();
+    return r.status === 201 ? j.kind : [r.status, j.error];
+  };
+  const OPEN = [200, 200, "yes", null, true], SHUT = [403, 404, "no", null, false], REFUSED = [403, "plan_required"];
+  await noPlan(); await address(`p@${LIST}`, t0 - 60);
+  eq([await link(), await make()], [SHUT, REFUSED], "a verified address and no site licences: no private links");
+  licences = LIST;
+  eq([await link(), await make()], [OPEN, "private"], "a site licence and no plan: a private link is made, and opens for others");
+  licences = `nonsense,${LIST}`;
+  eq([await link(), await make()], [OPEN, "private"], "…also with an entry beside it that is no domain");
+  // (the licence ends: nobody wrote down when, so there are no 30 days)
+  for (const [what, list] of [["the domain is taken off the list", "example.org"], ["the list is empty", ""]]) { licences = list; eq([await link(), await make()], [SHUT, REFUSED], `the licence ends (${what}): closed for others at once, and none is made`); }
+  licences = LIST;
+  // (somebody is taken off it: another address, none that is verified, no address any more)
+  for (const [what, email] of [["their address is another one", "p@example.org"], ["it is of a subdomain", `p@cs.${LIST}`], ["they have none", null]]) { await address(email, t0 - 60); eq([await link(), await make()], [SHUT, REFUSED], `somebody is off the licence (${what}): closed for others at once, and none is made`); }
+  // (an address that isn't confirmed again counts for 31 days, and its links go on for 30 more, as after a plan)
+  await address(`p@${LIST}`, t0 - 61 * DAY + 3600);
+  eq([await link(), await make()], [[200, 200, "no", { at: t0 + 3600 }, true], REFUSED], "an address not confirmed for 61 days less an hour: none is made, the link still opens, and its owner is told until when");
+  await address(`p@${LIST}`, t0 - 61 * DAY - 3600);
+  eq([await link(), await make()], [[403, 404, "no", { at: t0 - 3600 }, false], REFUSED], "…two hours later it is closed");
+  await address(`p@${LIST}`, t0 - 60);
+  eq(await link(), OPEN, "…and signed in again, it opens at the same address");
+  // (a plan and a licence at once: either is enough, and the later end counts)
+  await until(t0 + DAY);
+  eq([await link(), await make()], [OPEN, "private"], "a plan and a licence: it opens");
+  licences = "example.org";
+  eq([await link(), await make()], [OPEN, "private"], "…the licence ends: the plan goes on");
+  licences = LIST; await until(t0 - 40 * DAY);
+  eq([await link(), await make()], [OPEN, "private"], "…the plan ended 40 days ago: the licence goes on");
+  licences = "example.org"; await until(t0 - 10 * DAY);
+  eq([await link(), await make()], [[200, 200, "no", { at: t0 + 20 * DAY }, true], REFUSED], "…both have ended, the plan 10 days ago: its 30 days still hold");
+  licences = LIST; await address(`p@${LIST}`, t0 - 33 * DAY);
+  eq((await link())[3], { at: t0 + 28 * DAY }, "…both by their time, the address last: 30 days from the later end");
+  await noPlan(); await address(`p@${LIST}`, t0 - 60); await db.prepare("UPDATE accounts SET disabled = 1 WHERE account_id = ?1").bind(A).run();
+  eq([(await said(b.id))[0], await file(b.id, "w1")], [403, 404], "an account that is blocked: closed, licence or not");
+  await db.prepare("UPDATE accounts SET disabled = NULL WHERE account_id = ?1").bind(A).run();
+  await address(null); licences = null;
+  // (a self-hosted site has verified nobody's address)
+  const { linkSites } = await import("data:text/javascript;base64," + execFileSync("bun", ["build", join(here, "shown.ts"), "--format", "esm", "--target", "browser"]).toString("base64")), set1 = { SITE_LICENCE_DOMAINS: LIST, PLAN_BYTES: "50000000000" };
+  eq([linkSites(set1).domains, linkSites({ ...set1, AUTH_PROVIDER: "workos" }).domains, linkSites({ ...set1, AUTH_PROVIDER: "local" }).domains], [[LIST], [LIST], []], "a self-hosted site counts no site licence, whatever its settings say");
+
   // ---- the owner's own way (own-file.ts): the site gives a signed address at the files host, for a file others may not have
   const PAGE = { "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" };
-  const cookieA = cookie, B = "22222222-2222-4222-8222-222222222222", rb = await dispatch(mf, SITE + "/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: B }) }), cookieB = (rb.headers.get("set-cookie") ?? "").split(";")[0];
-  const asOwner = (path, ck = cookieA, h = PAGE) => dispatch(mf, SITE + path, { redirect: "manual", headers: { ...(ck ? { cookie: ck } : {}), ...h } });
+  const cookieA = cookie, B = "22222222-2222-4222-8222-222222222222", rb = await send(SITE + "/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: B }) }), cookieB = (rb.headers.get("set-cookie") ?? "").split(";")[0];
+  const asOwner = (path, ck = cookieA, h = PAGE) => send(SITE + path, { redirect: "manual", headers: { ...(ck ? { cookie: ck } : {}), ...h } });
   const step = async (x, text, ck, h) => { const r = await asOwner(`/api/share/mine/${x.id}/${x.version}/${sha(text)}`, ck, h); await r.arrayBuffer(); return r; };
-  const open = async (address, o = {}) => { const r = await dispatch(mf, address, { redirect: "manual", ...o }); return { status: r.status, text: await r.text(), h: r.headers }; };
+  const open = async (address, o = {}) => { const r = await send(address, { redirect: "manual", ...o }); return { status: r.status, text: await r.text(), h: r.headers }; };
   const list = async (x, ck, h) => { const r = await asOwner(`/api/share/mine/${x.id}?at=${x.version.slice(0, 16)}`, ck, h); return [r.status, await r.json()]; };
   await until(t0 - 40 * DAY); await approval(true);
   const w = await publish("Waiting", { "w2.py": "w2" }), ref = await publish("Refused", { "r.py": "r1" }); await set(ref.version, "refused");
