@@ -11,11 +11,13 @@
 //   peer.became {messages: [{id, to}]}      -> {states: [{state, ago?, ends?} | null]}   …and what became of those it brought
 //   peer.ended {ends: [{turn, at, kind, ids, ...}]} -> {}      …and that host says how the turns ended that had messages from here
 //                                              (messages/ends.ts EndReport): "ends" in an answer above says that it will
-//                                              (a kind it has that this one doesn't know is "unknown")
+//                                              (a kind it has that this one doesn't know is "unknown"). news: [{project, origin, chat, name?,
+//                                              turn, at, kind, ...}]: turns that ended badly, for a project's coordinator: this host's to give from then on (EndNews)
 import { MAX_TEXT, type Messages } from "../messages/messages.ts";
 import type { Peers } from "../peers/peers.ts";
-import type { EndReport, Ends } from "../messages/ends.ts";
+import type { EndNews, EndReport, Ends } from "../messages/ends.ts";
 import { isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
+import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { type CallContext, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 
@@ -49,10 +51,22 @@ export function registerPeerVerbs(t: VerbTable, w: { peers: Peers; messages: Mes
   t.register({
     name: "peer.ended",
     peers: ["host"],
-    params: (raw) => ({ ends: listOf(obj(raw).ends, "ends", (x) => {
-      const o = obj(x), num = (k: string) => (Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 8e15 ? { [k]: o[k] } : {}), yes = (k: string) => (o[k] === true ? { [k]: true } : {}), ids = (k: string) => listOf(o[k], k, (id) => { if (typeof id !== "string" || id.length > 40) throw new VerbError(ERR.BAD_PARAMS, `${k}: ids`); return id; }, ENDED_MAX);
-      return { turn: str(o, "turn", { max: 120 }), kind: o.kind === null ? null : isEndKind(o.kind) ? o.kind : "unknown", at: 0, ...num("at"), ...num("steps"), ...num("again"), ...yes("never"), ...yes("waits"), ...yes("asks"), ...yes("stuck"), ...yes("unsure"), ...(typeof o.says === "string" ? { says: o.says.slice(0, 1000) } : {}), ids: ids("ids"), ...(o.answered === undefined ? {} : { answered: ids("answered") }) } as EndReport;
-    }) }),
-    handler: (p, ctx) => { w.ends.receive(from(ctx), p.ends); return {}; },
+    params: (raw) => {
+      const all = obj(raw), endOf = (o: Record<string, unknown>) => {
+        const num = (k: string) => (Number.isFinite(o[k]) && (o[k] as number) >= 0 && (o[k] as number) <= 8e15 ? { [k]: o[k] } : {}), yes = (k: string) => (o[k] === true ? { [k]: true } : {});
+        return { turn: str(o, "turn", { max: 120 }), kind: o.kind === null ? null : isEndKind(o.kind) ? o.kind : "unknown" as const, at: 0, ...num("at"), ...num("steps"), ...num("again"), ...yes("waits"), ...yes("stuck"), ...(typeof o.says === "string" ? { says: o.says.slice(0, 1000) } : {}), more: { ...yes("never"), ...yes("asks"), ...yes("unsure") } };
+      };
+      return {
+        ends: listOf(all.ends, "ends", (x) => {
+          const o = obj(x), { more, ...end } = endOf(o), ids = (k: string) => listOf(o[k], k, (id) => { if (typeof id !== "string" || id.length > 40) throw new VerbError(ERR.BAD_PARAMS, `${k}: ids`); return id; }, ENDED_MAX);
+          return { ...end, ...more, ids: ids("ids"), ...(o.answered === undefined ? {} : { answered: ids("answered") }) } as EndReport;
+        }),
+        news: all.news === undefined ? [] : listOf(all.news, "news", (x) => {
+          const o = obj(x), { more: _, ...end } = endOf(o);
+          return { ...end, kind: end.kind ?? "unknown", project: str(o, "project", { max: 40 }), origin: o.origin === undefined ? "" : str(o, "origin", { max: 40 }), chat: o.chat === undefined ? "" : str(o, "chat", { max: 40 }), ...(Number.isSafeInteger(o.n) && (o.n as number) > 0 ? { n: o.n as number } : {}), ...(typeof o.name === "string" && HANDLE_RE.test(o.name) ? { name: o.name } : {}) } as EndNews;
+        }),
+      };
+    },
+    handler: (p, ctx) => { const host = from(ctx); w.ends.receive(host, p.ends, p.news.map((x) => ({ ...x, origin: x.origin || host }))); return {}; },
   });
 }

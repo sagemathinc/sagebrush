@@ -3,7 +3,7 @@
 // ci: checks.1 order=51 runner=bun
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { availableAt, limitedUntil, nearlyFull, pick, Pool, score, turnCost, usedOf } from "../src/pool.ts";
+import { availableAt, limitedUntil, limitWindows, MOVE_COLD, MOVE_WARM, nearlyFull, pick, Pool, score, turnCost, usedOf, weekScore } from "../src/pool.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("pool");
@@ -27,8 +27,10 @@ ok(eq(pick([{ id: "fresh" }, soon], cost, undefined, now), { id: "soon" }), "the
 const a = { id: "a", seven_day: { utilization: 0.5, resets_at: s(now + 40 * H) } };
 const b = { id: "b", seven_day: { utilization: 0.5, resets_at: s(now + 20 * H) } };
 const c8 = { id: "c", seven_day: { utilization: 0.5, resets_at: s(now + 5 * H) } };
-ok(eq(pick([a, b], cost, "a", now), { id: "a" }), "sticky: the conversation's own subscription is kept against one 2x better");
-ok(eq(pick([a, c8], cost, "a", now), { id: "a" }) && eq(pick([a, c8], cost, undefined, now), { id: "c" }), "sticky: against one 8x better too; that one is for a conversation that has none yet");
+const nearly = { id: "n", seven_day: { utilization: 0.97, resets_at: s(now + 160 * H) } };
+ok(pick([{ id: "silent" }, nearly], cost, undefined, now).id === "n" && pick([{ id: "silent" }, { ...nearly, limited_until: now + H }], cost, undefined, now).id === "silent", "one that never said how much of it is used isn't taken for an unused one: only when no other has room");
+ok(eq(pick([a, b], cost, "a", now), { id: "a" }), "with no factor given, the conversation's own subscription is kept against one 2x better");
+ok(eq(pick([a, c8], cost, "a", now), { id: "a" }) && eq(pick([a, c8], cost, undefined, now), { id: "c" }), "…against one 8x better too; that one is for a conversation that has none yet");
 const la = { id: "a", limited_until: now + 3 * H }, lb = { id: "b", limited_until: now + 1 * H };
 ok(eq(pick([la, lb], cost, "a", now), { hold_until: now + H, next: "b" }), "none eligible: hold until the earliest, naming it");
 ok(eq(pick([], cost, undefined, now), {}), "no subscriptions: nothing to pick");
@@ -258,6 +260,74 @@ ok(q.samples.length === before + 2, "samples of exactly 0 and 1 are kept");
   ok(of({ a: [1, null, 300], b: [0.5, null, 0] }).pick("a", now).id === "b" && of({ a: [1, null, 0], b: [0.5, null, 0] }).pick("a", now + 4 * H + MIN).id === "a", "a full window holds till its reset, and no longer");
   const f = join(home, "kept.json"); writeFileSync(f, JSON.stringify({ v: 1, data: { members: [{ id: "a", five_hour: { utilization: 1, resets_at: s(now + 2 * H) } }, { id: "b" }], samples: [] } }));
   ok(new Pool(f, ["a", "b"]).pick("a", now).id === "b", "…also one kept over a restart");
+}
+// ---- moving of itself: to one whose week has much more to lose
+{
+  const m = (id, week, hours, five = 0, o = {}) => ({ id, seven_day: { utilization: week, resets_at: s(now + hours * H) }, five_hour: { utilization: five, resets_at: s(now + 3 * H) }, seen: now, heard: { seven_day: now }, ...o });
+  const go = (list, factor, cur = "a") => pick(list, cost, cur, now, factor).id;
+  ok(MOVE_WARM === 3 && MOVE_COLD === 1.2, "(the two factors)");
+  // (an example: half of one left that ends in 3 hours, beside those that don't)
+  ok(go([m("a", 0.3, 100), m("b", 0.5, 3)], MOVE_WARM) === "b", "half of its week left, over in 3 hours: moved to, with the cache still there");
+  ok(go([m("a", 0.5, 40), m("b", 0.5, 20)], MOVE_WARM) === "a" && go([m("a", 0.5, 40), m("b", 0.5, 20)], MOVE_COLD) === "b", "one twice as good: only once the cache is gone");
+  ok(go([m("a", 0.5, 40), m("b", 0.5, 35)], MOVE_COLD) === "a", "one hardly better: never");
+  ok(go([m("a", 0.5, 100, 0.8), m("b", 0.5, 90, 0)], MOVE_WARM) === "a", "its own 5 hours being 80% used is no reason to move");
+  ok(go([m("a", 0.3, 100), m("b", 0.5, 3, 0.6)], MOVE_WARM) === "a" && go([m("a", 0.3, 100), m("b", 0.5, 3, 0.55, { reserved: 0.1 })], MOVE_WARM) === "a", "nor to one whose 5 hours are 60% used, counting turns begun");
+  ok(go([m("a", 0.3, 100), m("b", 0.5, 3, 0, { limited_until: now + H })], MOVE_WARM) === "a", "nor to one at a limit");
+  ok(go([m("a", 0.3, 100), m("b", 0.5, 3, 0, { heard: { seven_day: now - 3 * H } })], MOVE_WARM) === "a" && go([m("a", 0.3, 100, 0, { heard: { seven_day: now - 3 * H } }), m("b", 0.5, 3)], MOVE_WARM) === "a", "nor by numbers three hours old, of either's week");
+  ok(go([m("a", 0.9, 160), { id: "b" }], MOVE_COLD) === "a" && go([{ id: "a" }, m("b", 0.5, 3)], MOVE_COLD) === "a", "nor when how much of either is used was never heard");
+  ok(go([m("a", 0.3, 100), m("b", 0.5, 4), m("c", 0.5, 3)], MOVE_WARM) === "c", "of two, the one with more to lose");
+  ok(go([m("a", 0.3, 100), m("b", 0.5, 4), m("c", 0.5, 3, 0.5)], MOVE_WARM) === "b", "…with the room in their 5 hours counted: many that move at once don't all take the same");
+  ok(go([m("a", 0.2, 100, 0.85, { reserved: 0.2 }), m("b", 0.2, 100)], MOVE_WARM) === "a", "others' turns on its own don't drive it away");
+  ok(pick([m("a", 0.2, 100, 0, { reserved: 0.3 }), m("b", 0.2, 101)], cost, undefined, now).id === "b", "…and a new conversation goes where fewer turns run");
+  ok(weekScore({ id: "x" }, now) === undefined && close(weekScore(m("x", 0.5, 10), now), 0.05), "what a week has to lose an hour");
+  ok(eq(limitWindows({ five_hour: null, seven_day: { utilization: 26, utilization_precise: 26.4, resets_at: new Date(now).toISOString() } }), [{ rateLimitType: "five_hour", utilization: 0, resetsAt: 0, none: true }, { rateLimitType: "seven_day", utilization: 0.264, resetsAt: s(now) }]) && !limitWindows(null).length && !limitWindows({ five_hour: { utilization: "9", resets_at: "?" }, seven_day: { utilization: 3 } }).length,
+    "get_usage's answer: percent, its finer number, and only windows that say both");
+}
+// ---- as they're reported: which week is of now, and one model's own
+{
+  const at = (h) => s(now + h * H), W = (p, id, u, h, ago = 0) => p.report(id, { rateLimitType: "seven_day", utilization: u, resetsAt: at(h) }, now - ago * H), F = (p, id, u) => p.report(id, { rateLimitType: "five_hour", utilization: u, resetsAt: at(2) }, now);
+  const two = (f) => { const p = new Pool(null, ["a", "b"]); f(p); F(p, "b", 0.1); return (model, cur = "a") => p.pick(cur, now, undefined, MOVE_WARM, model).id; };
+  ok(two((p) => { W(p, "a", 0.8, 150); W(p, "b", 0.2, 10); })() === "b", "(both weeks just heard: it moves)");
+  ok(two((p) => { W(p, "a", 0.8, 150, 4); W(p, "b", 0.2, 10); F(p, "a", 0.1); })() === "a", "its own week heard 4 hours ago, its 5 hours just now: it stays");
+  ok(two((p) => { W(p, "a", 0.8, 150); W(p, "b", 0.2, 10, 4); })() === "a", "the other's week heard 4 hours ago, its 5 hours just now: it stays");
+  ok(two((p) => { W(p, "a", 0.8, 150); W(p, "b", 0.2, -0.1, 1); })() === "a", "the other's week was over since: not taken as unused");
+  ok(two((p) => { W(p, "a", 0.8, 150); W(p, "b", 0.2, -0.1, 1); })(undefined, null) === "a", "…nor for a new conversation, while another has room");
+  const answer = (o) => limitWindows({ ...o }), iso = new Date(now + 5 * H).toISOString();
+  for (const [what, o] of [["seven_day_opus", { seven_day_opus: { utilization: 100, resets_at: iso } }], ["model_scoped", { model_scoped: [{ display_name: "Opus", utilization: 99, utilization_precise: 99.5, resets_at: iso }] }]]) {
+    const go = two((p) => { W(p, "a", 0.8, 150); W(p, "b", 0.2, 10); for (const w of answer(o)) p.report("b", w, now); });
+    ok(go("claude-opus-5-6") === "a" && go("claude-opus-5-6", null) === "a" && go("claude-sonnet-5-6") === "b", `${what}: the other's week for Opus is used up: a chat on Opus stays, a new one goes elsewhere too, and one on Sonnet moves`);
+  }
+  const own = two((p) => { W(p, "a", 0.2, 10); W(p, "b", 0.2, 150); for (const w of answer({ seven_day_sonnet: { utilization: 100, resets_at: iso } })) p.report("a", w, now); });
+  ok(own("claude-sonnet-5-6") === "b" && own("claude-opus-5-6") === "a", "its own week for its model used up: it goes on with another; one on another model stays");
+  const p = new Pool(null, ["a"]); for (const w of answer({ model_scoped: [{ display_name: "Opus", utilization: 100, resets_at: iso }, { display_name: "../x", utilization: 1, resets_at: iso }, null] })) p.report("a", w, now);
+  ok(Object.keys(p.members[0].models).join() === "opus" && nearlyFull(p.members[0], cost, now, "claude-opus-5-6")?.of === "model" && !nearlyFull(p.members[0], cost, now, "claude-haiku-5-5") && !limitedUntil(p.members[0], now), "…that is said of the model alone, and an odd name isn't kept", p.members[0]);
+  // (a subscription can lose its 5-hour limit, and get one again)
+  const q = new Pool(null, ["a", "b"]), week = { utilization: 20, resets_at: iso }, tell = (o) => { for (const w of limitWindows({ seven_day: week, ...o })) q.report("a", w, now); };
+  tell({ five_hour: { utilization: 90, resets_at: iso } }); const had = q.members[0].five_hour?.utilization; tell({}); const kept = q.members[0].five_hour?.utilization; tell({ five_hour: null }); q.members[0].reserved = 0.9;
+  ok(had === 0.9 && kept === 0.9 && !q.members[0].five_hour && !usedOf(q.members[0], now).five && availableAt(q.members[0], cost, now) === now && score(q.members[0], now) === weekScore(q.members[0], now), "an answer that says there's no 5-hour window: the number kept from before is gone, and turns begun hold nothing", q.members[0]);
+  q.report("a", { rateLimitType: "five_hour", status: "rejected", resetsAt: s(now + 3 * H) }, now); const refused = limitedUntil(q.members[0], now); tell({ five_hour: null });
+  ok(refused > now && limitedUntil(q.members[0], now) === undefined, "…nor does a refusal by that window hold any longer", q.members[0]);
+  tell({ five_hour: { utilization: 5, resets_at: iso } });
+  ok(q.members[0].five_hour?.utilization === 0.05 && !q.members[0].noFive && availableAt(q.members[0], cost, now) > now, "…one that says it again: it counts again", q.members[0]);
+  ok(p.pick("a", now + 6 * H, undefined, MOVE_WARM, "claude-opus-5-6").id === "a", "…till its reset");
+}
+// ---- twelve subscriptions with made-up numbers, and ten agents for a day: they don't hop, and what would expire first is used
+{
+  const all = [[70, 50], [40, 140], [60, 70], [85, 65], [25, 80], [55, 45], [0, 160], [5, 110], [0, 125], [10, 95], [90, 55], [15, 85]];
+  const p = new Pool(null, all.map((_, i) => `s${i}`)), week = all.map(([u]) => u / 100), five = all.map(() => 0), fiveAt = all.map(() => 0), on = Array(10).fill("s1");
+  let moves = 0, seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let t = now; t < now + 24 * H; t += 6 * 60_000) for (let i = 0; i < on.length; i++) {
+    all.forEach(([, h], k) => {
+      if (fiveAt[k] <= t) { five[k] = 0; fiveAt[k] = t + 5 * H; }
+      p.report(`s${k}`, { rateLimitType: "seven_day", utilization: week[k], resetsAt: s(now + h * H) }, t);
+      p.report(`s${k}`, { rateLimitType: "five_hour", utilization: five[k], resetsAt: s(fiveAt[k]) }, t);
+    });
+    const id = p.pick(on[i], t, undefined, MOVE_WARM).id, k = Number(id?.slice(1));
+    if (id && id !== on[i]) { moves++; on[i] = id; }
+    const w = 0.001 * rnd(); if (id) { week[k] = Math.min(1, week[k] + w); five[k] = Math.min(1, five[k] + w / 0.12); }
+  }
+  ok(moves / on.length < 6, "ten agents for a day: each moves a few times at most", moves);
+  ok(week[1] - 0.4 < 0.2, "…and of the 1.2 weeks they use, little is of the one they began on, whose week ends last but one", week);
 }
 // (review #11: turns reserved hold until the window's reset when that comes first)
 {

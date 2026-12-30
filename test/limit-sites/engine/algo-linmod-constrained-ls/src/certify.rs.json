@@ -1,0 +1,22 @@
+{
+ "engine/algo-linmod-constrained-ls/src/certify.rs :: certificate :: let worst = comb.iter().map(|c| over(left(c), c.abs)).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/certify.rs :: certificate :: radius: if rho == 0.0 { f64::INFINITY } else { (ldexp(radius, s.bs + down) * (1.0 - 1e-15)).min(f64::MAX) }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/certify.rs :: finish :: Status::NotConverged(Reason::Cap) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/certify.rs :: needed :: of_e.chain(of_g).chain(of_x).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ }
+}

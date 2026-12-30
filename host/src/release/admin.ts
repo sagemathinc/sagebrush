@@ -63,6 +63,8 @@ export type AdminOptions = {
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
   browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true }[] | null;
   remove?: (code: string) => { ok: true; /** what it let in, still here */ letIn?: { code: string; name: string; kind: string; lastUsed: number; /** it has no way in any more: signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true }[] } | { ok: false; error: string };
+  /** what's chosen for the subscriptions, changed first by what's given (agents/accounts.ts choice) */
+  subscriptions?: (c: { move?: boolean; ask?: boolean }) => { move: boolean; ask: boolean };
   /** its loopback port */
   port?: () => number | undefined;
   /** what a host that isn't up waits for */
@@ -252,6 +254,11 @@ export function startAdmin(o: AdminOptions) {
         const l = o.browsers?.();
         // (never a key: the code is enough to name one)
         return l ? Response.json({ browsers: l.map(({ fingerprint, name, kind, added, lastUsed, left, idle }) => ({ code: fingerprint, name, kind, added, lastUsed, ...(left && !idle ? { out: left } : {}), ...(idle ? { idle } : {}) })) }) : new Response("not up yet", { status: 503 });
+      }
+      if (path === "/admin/subscriptions") {
+        if (!o.subscriptions) return new Response("not up yet", { status: 503 });
+        const { move, ask } = body ?? {}, is = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+        try { return Response.json({ ok: true, ...o.subscriptions({ move: is(move), ask: is(ask) }) }); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }
       }
       if (path === "/admin/remove") {
         if (!o.remove) return new Response("not up yet", { status: 503 });
