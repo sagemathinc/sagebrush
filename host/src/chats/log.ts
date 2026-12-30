@@ -46,6 +46,11 @@ export type ChatMeta = {
   came?: string;
   /** where in its log its agent last started afresh (Chats.clear) */
   cleared?: number;
+  /** its program no longer had its session, and it goes on in a new one that hasn't been given the end of the chat yet: where
+   *  in its log that was, and which agent's (Chats.lost) */
+  lost?: { at: number; agent: ChatAgent; /** it was to go on from an earlier place, and is given what came after that too */ after?: true };
+  /** Claude Code's session goes on from another one (`in`), from this message of that, and hasn't begun yet */
+  from?: { in: string; id: string };
 };
 
 export const LOG_FORMAT = 1;
@@ -76,6 +81,8 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
+  && (m.from === undefined || (!!m.from && [m.from.in, m.from.id].every((x: unknown) => typeof x === "string" && THREAD_RE.test(x))))
+  && (m.lost === undefined || (!!m.lost && Number.isSafeInteger(m.lost.at) && m.lost.at > 0 && CHAT_AGENTS.includes(m.lost.agent) && (m.lost.after === undefined || m.lost.after === true)))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {

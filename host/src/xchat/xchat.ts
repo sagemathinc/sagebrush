@@ -156,8 +156,8 @@ export function openXchat(o: { dir: string; chats: Chats; index?: () => ChatInde
   }
 
   /** The end of a conversation (endOf), for a clone the person made or approved with a summary (clones/clones.ts), whatever
-   *  the setting for agents reading chats says. */
-  const digest = (chat: string, turns = 3) => endOf(load(chat, Infinity, false).texts, clearedAt(chat), turns, known());
+   *  the setting for agents reading chats says; and for its own agent in a new session (`but`: not these messages). */
+  const digest = (chat: string, turns = 3, but?: ReadonlySet<string>) => { const { texts } = load(chat, Infinity, false); return endOf(but ? texts.filter((x) => !x.id || !but.has(x.id)) : texts, clearedAt(chat), turns, known()); };
 
   function read(me: string, chat: string, last = READ_DEFAULT, tools = false): string {
     if (chat !== me) {

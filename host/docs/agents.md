@@ -221,6 +221,15 @@ own; the host notes it beside its copy (`<copy>.project`), so a new account's tr
 Code also looks for a session by the folder it runs in, so a conversation that goes on in another folder has its newest
 transcript put there first.
 
+**Claude Code removes transcripts** older than `cleanupPeriodDays` (30, where no settings say another number) as one of its
+sessions begins. The host starts it with 3650, unless the person's own settings, or the folder's, have a number: that one
+stays. Codex removes none by itself.
+
+**Where the program has no session any more, and there's no copy it goes on with**, the conversation goes on in a new one
+(`Chats.lost`): in the same turn, the message goes to that session after the end of the chat, quoted, and a notice in the
+chat says so. `chat.given` is noted again for the new session, so a host killed in between still finds out whether its
+agent had the message. The host's copy of the old session is put aside in the chat's `agent/lost-…` folder.
+
 ## What other users can see
 
 Anyone on the computer can see a process's argv (`ps`). So these go to Claude Code in files instead:
