@@ -80,7 +80,7 @@ import { type By, type Word, wordText } from "../xchat/word.ts";
 import { type Again, GOES_ON, type GoesOnTimes, goOnText, leftLine, planOf, unheardText } from "./goes-on.ts";
 import { GO_ON as MANUAL_RETRY, type EndKind, isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { manualKind, TurnEnds, type TurnEnd } from "./turnends.ts";
-import { type Fate, Fates } from "./fates.ts";
+import { type End, type Fate, Fates } from "./fates.ts";
 import { givenAgain } from "./given-again.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { filesIn, openFolder } from "../state-file.ts";
@@ -927,6 +927,8 @@ export class Chats {
   }
   /** What became of another agent's message to this conversation; null: not known. */
   fateOf(chat: string, id: string): Fate | null { return this.fatesOf.get(chat)?.fate(id, this.onward(chat)) ?? null; }
+  /** How its turns ended, in order (fates.ts ended); of an agent brought here from a file, those since. */
+  endsOf(chat: string): (End & { soon?: true; notice?: true })[] { const m = this.logs.get(chat)?.meta; return (this.fatesOf.get(chat)?.ended(this.onward(chat)) ?? []).filter((e) => !m?.came || e.at >= m.created); }
   /** The start of what its agent wrote last. */
   wroteLast(chat: string): string { return this.fatesOf.get(chat)?.wrote ?? ""; }
   /** What its agent does now: works (since), waits for the person (since: an answer, or something to allow), was cut short
