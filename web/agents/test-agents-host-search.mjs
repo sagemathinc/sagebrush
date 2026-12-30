@@ -176,7 +176,7 @@ try {
   const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`, 10000); await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
   /** The search as it is: its places' lines, and its groups as listed, each with its chat's rows and what its heading says. */
-  const search = () => ev(`({ ...window.__sbFind.search(), heads: [...document.querySelectorAll(".sb-cs-ghead")].map((h) => h.innerText.replace(/\\s+/g, " ")), rows: [...document.querySelectorAll(".sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")), now: performance.now() })`);
+  const search = () => ev(`({ ...window.__sbFind.search(), heads: [...document.querySelectorAll(".sb-cs-ghead")].map((h) => h.innerText.replace(/\\s+/g, " ")), rows: [...document.querySelectorAll(".sb-cs-results .sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")), now: performance.now() })`);
   const typed = async (words) => { await ev(`(() => { const i = document.querySelector(".sb-cs input[type=search]"); i.focus(); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("input")); return true; })()`); };
   const line = (s, id = ID) => s.sources.find((x) => x.id === id)?.status ?? "";
   const found = (words, more = "true") => seen(`(() => { const s = window.__sbFind.search(); return s.query === ${JSON.stringify(words)} && s.sources.length > 0 && (${more}); })()`);
@@ -247,8 +247,8 @@ try {
   const off = (await found("goalpost", `s.sources.some((x) => x.id === ${JSON.stringify(ID)} && x.hits)`), await search());
   ok("HS-kept", off.groups.length === 1 && off.groups[0].chat === SHORT && off.groups[0].source === ID && off.groups[0].hits === 2 && (await found("goalpost", `s.sources[1].status === "offline, 2 results kept here"`)), "the host stopped: a chat of its that this browser has seen is found", off);
   ok("HS-says-host", /Fleet plan/.test(off.heads[0]) && /lab box/.test(off.heads[0]), "…its result says its host", off.heads);
-  ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
-  await ev(`(document.querySelectorAll(".sb-cs-hit")[1].click(), true)`);
+  ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-results .sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
+  await ev(`(document.querySelectorAll(".sb-cs-results .sb-cs-hit")[1].click(), true)`);
   ok("HS-opens-kept", await seen(`!window.__sbFind.search().open && window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked and the sidebar search closed", await ev(`window.__sbFind.state()`));
   // Search again while offline: what's kept here. The two tool outputs are only on the host, as their rows weren't opened.
   await key("F", "KeyF", 70, 2 | 8);
@@ -324,7 +324,7 @@ try {
   const p1 = await found("plain", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}"`);
   H.chats.set(PLAIN, { title: "Geometry lab" });
   // (its agent is still called @plain, and is found by that)
-  const p2 = await found("plain", `s.groups.length === 1 && /searching/.test(s.sources[1].status) && [...document.querySelectorAll(".sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")).join() === "@plain name" && document.querySelector(".sb-cs-ghead").innerText.replace(/\\s+/g, " ").startsWith("@plain Geometry lab")`), sGone = await search();
+  const p2 = await found("plain", `s.groups.length === 1 && /searching/.test(s.sources[1].status) && [...document.querySelectorAll(".sb-cs-results .sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")).join() === "@plain name" && document.querySelector(".sb-cs-ghead").innerText.replace(/\\s+/g, " ").startsWith("@plain Geometry lab")`), sGone = await search();
   await typed("geometry shed"); await found("geometry shed");
   H.chats.set(PLAIN, { title: "Geometry shed" });
   const p3 = await found("geometry shed", `s.groups.length === 1 && s.groups[0].chat === "${PLAIN}"`);

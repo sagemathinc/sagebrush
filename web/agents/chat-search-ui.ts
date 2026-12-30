@@ -864,12 +864,22 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   const drawAgents = () => {
     const typed = input.value, l = scope.value === "all" ? o.agents?.(typed) ?? [] : [], n = allOf === typed || l.length <= AGENTS + 1 ? l.length : AGENTS;
     agents.hidden = !l.length;
-    agents.replaceChildren(...l.slice(0, n).map((a) => {
+    // (one that stays as it is stays in the page too: it may be pressed just now, or have the focus)
+    const had = new Map([...agents.children].map((b) => [(b as HTMLElement).dataset.is, b as HTMLElement]));
+    const its = l.slice(0, n).map((a) => {
+      const is = JSON.stringify([a.id, a.name, a.note]), was = had.get(is);
+      if (was) return was;
       const b = el("button", { type: "button", cls: "sb-cs-hit" }, el("b", { textContent: a.name }), el("span", { cls: "sb-cs-meta", textContent: a.note }));
-      b.dataset.agent = a.id; b.title = `${a.name}\n${a.note}`;
+      b.dataset.agent = a.id; b.dataset.is = is; b.title = `${a.name}\n${a.note}`;
       b.onclick = async () => { if (await o.openAgent?.(a.id)) { input.value = ""; api.close(); } };
       return b;
-    }), ...(n < l.length ? [el("button", { type: "button", cls: "sb-cs-hit sb-cs-all", textContent: `${l.length - n} more`, onclick: () => { allOf = typed; drawAgents(); (agents.children[n] as HTMLElement).focus(); } })] : []));
+    });
+    if (n < l.length) {
+      const is = `${l.length - n} more`, more = had.get(is) ?? el("button", { type: "button", cls: "sb-cs-hit sb-cs-all", textContent: is, onclick: () => { allOf = input.value; drawAgents(); (agents.children[AGENTS] as HTMLElement | undefined)?.focus(); } });
+      more.dataset.is = is; its.push(more);
+    }
+    for (const b of had.values()) if (!its.includes(b)) b.remove();
+    its.forEach((b, at) => { if (agents.children[at] !== b) agents.insertBefore(b, agents.children[at] ?? null); });
   };
   const run = () => {
     drawAgents();

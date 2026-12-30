@@ -21,8 +21,11 @@ await rig("agents-agent-filter", async (K) => {
   await type("26"); const at = await found();
   ok(at === "@claude-26,Fleet 26 plans,@claude-126", "AF-26: at once: claude-26 first, then one with a 26 in its title or name", at);
   ok(await P.ev(`!${listed}`), "…in place of the list");
+  // (a chat's first result is its title's: the message is under its "2 more")
+  await seen(`(() => { const b = [...document.querySelectorAll('.sb-cs-group[data-chat="${other}"] .sb-cs-ghead button')].find((b) => /more/.test(b.textContent)); b?.click(); return !!b; })()`, 8000);
   ok(await seen(`[...document.querySelectorAll(".sb-cs-results .sb-cs-hit")].some((x) => /the word 26 is/.test(x.textContent))`, 8000), "AF-words: the words in chats stay below", await P.ev(`document.querySelector(".sb-cs").innerText`));
   await K.shot("filter-26");
+  await P.ev(`(document.querySelector(".sb-cs input").focus(), true)`);
   await key("Enter", "Enter", "\r");
   ok((await shown(ids[26])) && await P.ev(`${listed} && !(${open})`), "AF-enter: Enter: claude-26 is shown, and the list is back", await P.ev(`document.querySelector("#threads .thread.on")?.textContent`));
   await P.ev(`(document.querySelector(".sb-cs-btn").click(), true)`); await sleep(100);
@@ -33,6 +36,12 @@ await rig("agents-agent-filter", async (K) => {
   await key("ArrowUp"); await key("ArrowUp"); const back = await P.ev(`document.activeElement.matches(".sb-cs input")`);
   ok(second === want && back, "AF-arrows: down to the second, and up again to the words", { second, want, back });
   await key("Escape"); ok(await P.ev(`${listed} && !(${open})`), "AF-escape: Escape: the list as it was");
+  // (pressed right after typing, and let go when the search has been drawn again: the same button is there, and it opens)
+  await blur(); await key("/", "Slash", "/"); await P.ev(`(document.activeElement.select(), true)`); await type("claude-9");
+  const at9 = await P.ev(`(() => { const b = document.querySelector(".sb-cs-agents [data-agent]"); window.__nine = b; const r = b.getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+  await K.mouse("mousePressed", at9); await sleep(230);
+  const stays = await P.ev(`window.__nine === document.querySelector(".sb-cs-agents [data-agent]") && document.activeElement === window.__nine`); await K.mouse("mouseReleased", at9);
+  ok(stays && await shown(ids[9]) && await P.ev(`${listed} && !(${open})`), "AF-press: pressed right after typing and let go after the search was drawn again: it opens", { stays, on: await P.ev(`document.querySelector("#threads .thread.on")?.textContent`) });
   for (const typed of ["tables", "big-server"]) { await blur(); await key("/", "Slash", "/"); await P.ev(`(document.activeElement.select(), true)`); await type(typed); const l = await found(); ok(typed === "tables" ? l.split(",").length === 7 : l === "Fleet 26 plans", `AF-${typed}: by a tag, or a computer`, l); await key("Escape"); }
   // (nor behind a window over the page, whatever it's made of)
   await P.ev(`(document.body.append(Object.assign(document.createElement("div"), { id: "over", role: "dialog", textContent: "over the page" })), document.querySelector("#over").setAttribute("role", "dialog"), true)`); await blur(); await key("/", "Slash", "/");
