@@ -52,6 +52,9 @@ if (process.argv.includes("--sandbox")) parseAllow(process.env.PYJS_SANDBOX_ALLO
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "build", "cli");
 mkdirSync(out, { recursive: true });
+// (the one-file programs carry a Bun: that one, and the one that makes them, are checked first, scripts/bun-runtimes.mjs)
+const bunRuntimes = process.argv.includes("--bun") ? await import("./bun-runtimes.mjs") : null;
+bunRuntimes?.checkBun();
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", cwd: root, ...opts });
 // (the npm package's bundles take no input from web/cloud/, which is MS-RSL: scripts/check-no-server-imports.mjs;
 // bun build's metafile keys its inputs relative to the working directory, root)
@@ -248,7 +251,7 @@ if (process.argv.includes("--sea")) {
 // with its bytecode, the packs, the page's sidecar, and the library compiled ahead (scripts/lib-ahead.mjs).
 if (process.argv.includes("--bun")) {
   // (a processor without AVX2, on x64: Bun's baseline builds)
-  const TARGETS = { "x86_64-unknown-linux-gnu": "bun-linux-x64-baseline", "aarch64-unknown-linux-gnu": "bun-linux-arm64", "x86_64-apple-darwin": "bun-darwin-x64-baseline", "aarch64-apple-darwin": "bun-darwin-arm64", "x86_64-pc-windows-msvc": "bun-windows-x64-baseline" };
+  const TARGETS = { "x86_64-unknown-linux-gnu": "bun-linux-x64-baseline", "aarch64-unknown-linux-gnu": "bun-linux-arm64", "x86_64-apple-darwin": "bun-darwin-x64-baseline", "aarch64-apple-darwin": "bun-darwin-arm64" };
   const triples = process.argv.filter((a) => a.startsWith("--target=")).map((a) => a.slice(9));
   for (const t of triples) if (!Object.hasOwn(TARGETS, t)) throw new Error(`build-cli: no such target: ${t} (${Object.keys(TARGETS).join(", ")})`);
   const NATIVE_NAMES = { "x86_64-unknown-linux-gnu": "linux-x64-gnu", "aarch64-unknown-linux-gnu": "linux-arm64-gnu", "x86_64-apple-darwin": "darwin-x64", "aarch64-apple-darwin": "darwin-arm64" };
@@ -265,6 +268,7 @@ if (process.argv.includes("--bun")) {
     const t = Object.keys(TARGETS).find((t) => a.startsWith(t + "="));
     return [t ?? "", resolve(t ? a.slice(t.length + 1) : a)];
   }));
+  for (const t of triples) if (!addons[t]) throw new Error(`build-cli: no native engine given for ${t} (--addon=${t}=FILE)`);
   const said = { PROGRAM: "sagebrush", SOURCE: commit ?? `of version ${version}`, BUILD: [
     "pnpm install --frozen-lockfile && node scripts/wasm-fetch.mjs && pnpm run build",
     "node scripts/build-cli.mjs && SAGEBRUSH_AGENTS=1 bun web/build.ts",
@@ -284,10 +288,13 @@ if (process.argv.includes("--bun")) {
     const own = partsText.replace("__SAGEBRUSH_ADDON_PIN__ = {}", () => `__SAGEBRUSH_ADDON_PIN__ = ${JSON.stringify(pin)}`);
     writeFileSync(join(dir, "entry.cjs"), entry.replace("//PARTS\n", () => own));
     writeFileSync(join(dir, "pyjs.cjs"), own + bundleText.replace(/^#!.*\n/, ""));
-    const exe = join(out, "pyjs-bun" + (t ? "-" + t : "") + (t?.includes("windows") ? ".exe" : ""));
+    const exe = join(out, "pyjs-bun" + (t ? "-" + t : ""));
+    // (without a target, the Bun that makes it)
+    const carried = t ? await bunRuntimes.runtime(TARGETS[t]) : null;
     // (it reads no settings from the folder it starts in)
-    run("bun", ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", ...(t ? [`--target=${TARGETS[t]}`] : []), "--bytecode", "--format=cjs", "--asset-naming=[name].[ext]",
+    run("bun", ["build", "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", ...(t ? [`--target=${TARGETS[t]}`, `--compile-executable-path=${carried.file}`] : []), "--bytecode", "--format=cjs", "--asset-naming=[name].[ext]",
       "entry.cjs", "pyjs.cjs", "sagebrush-latex.cjs", packs.file, SIDE_FILE, AHEAD_FILE, "bun-notices.bin", ...(addon ? ["sagebrush.node"] : []), "--outfile", exe], { cwd: dir });
+    carried?.remove();
     console.log(`bun executable: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB)`);
   }
   rmSync(dir, { recursive: true, force: true });

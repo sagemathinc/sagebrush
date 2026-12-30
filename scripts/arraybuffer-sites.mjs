@@ -368,10 +368,13 @@ export const GENERATED = {
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
 
       "scripts/build-cli.mjs":
-        "7c218cc5ad82ec954570c3551c25ba280218bd75b59b8d75cb8f8b53f5ce64ee",
+        "2d70db8673677ce92de7b2ae9b388f7b8331acd70568abcb3e94b59b5e8e3253",
 
       "scripts/build-id.mjs":
         "e20c7f48ea0cc6b3bcf8dd0381396055b3cd738fc65ca160618e592b6910c179",
+
+      "scripts/bun-runtimes.mjs":
+        "7208ee19057fd56d2b3ebf8a878646b0d796151d0bd48856571ee8a4a56f4091",
 
       "scripts/check-no-server-imports.mjs":
         "e08133841cc70b3de0f5bf03753e9b9a12f67f920b8eddfe7d10ec22e43b3581",

@@ -152,6 +152,7 @@ jobs:
         with:
           bun-version: "1.4.4"
           no-cache: "true"
+      - run: node scripts/bun-runtimes.mjs # (that Bun is the pinned one)
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0

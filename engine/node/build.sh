@@ -21,7 +21,7 @@ fi
 cd "$(dirname "$0")"
 target=${CARGO_TARGET_DIR:-../target}
 if [ "$#" = 0 ]; then
-  cargo build --release -p sagebrush-node
+  cargo build --release --locked -p sagebrush-node
   # (the library is .dylib on macOS, .so on Linux)
   lib=$target/release/libsagebrush_node.dylib
   [ -f "$lib" ] || lib=$target/release/libsagebrush_node.so
