@@ -2,6 +2,7 @@
 // Running a talk's code while presenting it (S2), in headless Chrome against the built site:
 //   - a slider over a list shows the value, drawn and as it moves;
 //   - an interact's controls have the size of the slide's text, presented too;
+//   - a frame's title, a formula in it too, is one line as wide as its slide;
 //   - S with no Run under way does nothing;
 //   - while a Run is under way the count says so ("9 / 10 · running… (S stops)"), and S stops that Run;
 //   - an item the Run didn't reach keeps its value from an earlier run, marked out of date, its title saying why
@@ -135,6 +136,20 @@ try {
   check(same(small) && same(big) && big[0] > small[0] * 1.2, "an interact's controls have the size of the slide's text, in the preview and presented", { small, big });
   await key("Escape", "Escape", 27);
   await until(`!document.querySelector(".tex-present")`, 5000);
+
+  // a title's words and formula, on a wide slide: one line from the slide's left, the page's own header rules not in it
+  const wide = DOC(0).replace("\\end{document}", "\\begin{frame}{A title with $x^2+1$ in it}\nD\n\\end{frame}\n\\end{document}");
+  await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = ${JSON.stringify(wide)}; s.dispatchEvent(new Event("input")); return true; })()`);
+  check(await until(`document.querySelectorAll(".tex-preview .slide").length === 4`, 15000), "(a frame added)");
+  await send("Emulation.setDeviceMetricsOverride", { width: 2560, height: 1440, deviceScaleFactor: 1, mobile: false });
+  await ev(`document.querySelector(".tex-present-btn").click(), true`);
+  await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  await key("4", "Digit4", 52); await key("Enter", "Enter", 13); await sleep(300);
+  const title = await ev(`(() => { const t = document.querySelector(".tex-present .tp-stage .slide-title"); if (!t) return null; const s = t.parentElement.getBoundingClientRect(), b = t.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(t); const lines = new Set([...t.childNodes].filter((n) => n.nodeType === 3).map((n) => { const q = document.createRange(); q.selectNode(n); return Math.round(q.getBoundingClientRect().top); })); return { slide: Math.round(s.width), title: Math.round(b.width), lines: lines.size, high: b.height / parseFloat(getComputedStyle(t).fontSize) }; })()`);
+  check(!!title && Math.abs(title.slide - title.title) <= 4 && title.lines === 1 && title.high < 2.4, "a title with a formula, presented wide: one line, as wide as its slide", title);
+  await key("Escape", "Escape", 27);
+  await until(`!document.querySelector(".tex-present")`, 5000);
+  await send("Emulation.clearDeviceMetricsOverride");
 
   // presenting: S with no Run does nothing; Shift+Enter runs, the count says so, and S stops it
   check((await setText(DOC(30))), "(the sleep made long)");
