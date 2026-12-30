@@ -13,6 +13,7 @@
 //   - the loop's guards: the step cap (0: none) with its "one reply left" note; an empty reply asked again once; a tool
 //     call written as text (gpt-oss) run for it, at most twice, with a nudge; the same failing call a third time, or
 //     the same call REPEAT_STOP times in a row, ends the run ("stuck"), never a silent spin.
+import { thinking, type Refused } from "../../../../web/workspace/agent-chat/kept-chat.ts";
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
@@ -144,20 +145,20 @@ function refusalOf(status: number, said: unknown[], had: number): Refusal | null
   if (reply) return { kind: "reply" };
   return { kind: text ? "unknown" : "unsaid" };
 }
-type History = { chars?: number; shortened?: () => void; /** it waits for the account's credit (or no longer) */ waits?: (on: boolean) => void };
+type History = { chars?: number; /** what of the model's thinking its provider refused: this conversation goes without it */ refused?: Refused; shortened?: () => void; /** it waits for the account's credit (or no longer) */ waits?: (on: boolean) => void };
 type Message = { role: string; content: string | { text?: string }[] };
 
 const wordsOf = (m: Message) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text ?? "").join(""));
 
+const question = (m: Message) => {
+  if (m.role !== "user") return false;
+  const t = wordsOf(m);
+  return !(t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY);
+};
 /** A refused request, retried with less history. Count what's actually sent. Keep the system instructions,
  *  the question and any later corrections. Take whole exchanges, then whole steps of the current exchange,
  *  so a tool call and its results stay together. Never shorten the question to meet a limit. */
 function recent(messages: Message[], chars: number): Message[] {
-  const question = (m: Message) => {
-    if (m.role !== "user") return false;
-    const t = wordsOf(m);
-    return !(t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY);
-  };
   const start = messages.findLastIndex(question);
   if (start < 0) return messages;
   // The latest step is part of the question too. Replaying just the question could repeat the action.
@@ -185,10 +186,13 @@ export const CUT_MAX = 3;
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
 function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string, retryAt?: number) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
-  let took = 0, noReasoning = false;
+  let took = 0, noReasoning = false, told = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, creditWaited = 0, creditTries = 0;
+    const known = history.refused ?? {}, thought = thinking<Message>(typeof init?.body === "string" ? init.body : undefined, known, question);
+    if (noReasoning) thought.drop();
+    const saysPlain = () => { if (thought.plain && !told) { told = true; plain?.(); } };
+    let body = thought.body(), tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, creditWaited = 0, creditTries = 0;
     const freeModel = (() => { try { return /:free$/.test(String(JSON.parse(body ?? "{}")?.model ?? "")); } catch { return false; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: nothing needs them, and an endpoint of the person's own
     //  (a proxy) may refuse them)
@@ -201,26 +205,27 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     let original = 0, trimmed = false, small = false, last = false;
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
     // A limit learned on this chat's model applies to later turns too. Only remember a size it accepted.
-    let messages: Message[] = [];
     let limit = history.chars, learned = limit, sent: Message[] | undefined;
-    const all = () => (messages.length || !body ? messages : (messages = JSON.parse(body).messages ?? []));
+    const all = () => thought.messages();
     const short = () => Buffer.byteLength(JSON.stringify(all().filter((m) => m.role !== "system" && m.role !== "developer"))) < SHORT;
     const shorter = (chars: number) => {
-      all();
-      const next = recent(messages, chars);
-      if (next.length >= (sent ?? messages).length) return false;
+      // (thoughts go only with their exchange: a provider may need those of every tool call it's sent)
+      const next = recent(all(), chars);
+      if (next.length >= (sent ?? all()).length) return false;
       limit = chars;
       sent = next;
       body = JSON.stringify({ ...JSON.parse(body!), messages: sent });
       return true;
     };
-    if (noReasoning && body) { const { reasoning: _, ...b } = JSON.parse(body); body = JSON.stringify(b); }
     if (limit !== undefined) shorter(limit);
     if (took && askedRoom() > took) setRoom(took);
     for (;;) {
       attempts++;
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}) });
       if (r.ok) {
+        thought.taken();
+        saysPlain();
+        if (known.thoughts || known.setting) history.refused = known;
         if (learned !== undefined && sent) history.chars = learned;
         if (sent) history.shortened?.();
         if (original || took) took = askedRoom();
@@ -265,22 +270,22 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // An endpoint may name the field in a validation error or pass on its provider's refusal.
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());
-      // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words;
-      //  OpenRouter can have the provider's own words apart, in `raw`)
-      const dropReasoning = (sure = false) => {
-        if (attempts >= MAX_ATTEMPTS || !refused || !body || noReasoning || !(sure || /reason/i.test(msg) || /reasoning|thinking/i.test(JSON.stringify(j?.error?.metadata?.raw ?? "")))) return false;
-        let b: any = null;
-        try { b = JSON.parse(body); } catch {}
-        if (!b || typeof b !== "object" || !Object.hasOwn(b, "reasoning")) return false;
-        delete b.reasoning; body = JSON.stringify(b); noReasoning = true;
-        plain?.();
+      // (the thinking refused: the setting that asks for it, or what the model thought, sent back. The room asked for, and the
+      //  history's length, stay as they are)
+      const lessThinking = (sure = false) => {
+        if (attempts >= MAX_ATTEMPTS || !body || !(sure ? thought.drop() : thought.refused(r.status, j ?? raw))) return false;
+        if (sure) noReasoning = true;
+        const { max_tokens } = JSON.parse(body);
+        body = JSON.stringify({ ...JSON.parse(thought.body()!), max_tokens });
+        sent = undefined;
+        if (limit !== undefined) shorter(limit);
         return true;
       };
       // (it's the thinking that has no room in the reply: a shorter one wouldn't have it either; not where the words give
       //  the most a reply may have)
-      if (/max_tokens.{0,60}\b(?:must|should|needs? to|ha(?:s|ve) to) be (?:strictly )?(?:greater|larger|more|higher) than.{0,60}(?:thinking|reasoning)/i.test(`${msg}\n${JSON.stringify(j?.error?.metadata?.raw ?? "")}`) && dropReasoning(true)) continue;
+      if (refused && /max_tokens.{0,60}\b(?:must|should|needs? to|ha(?:s|ve) to) be (?:strictly )?(?:greater|larger|more|higher) than.{0,60}(?:thinking|reasoning)/i.test(`${msg}\n${JSON.stringify(j?.error?.metadata?.raw ?? "")}`) && lessThinking(true)) continue;
       if (why?.kind === "other" || why?.kind === "unknown") {
-        if (dropReasoning()) continue;
+        if (lessThinking()) continue;
         if (body && !small && attempts < MAX_ATTEMPTS && askedRoom() > 2048) { small = true; original ||= askedRoom(); setRoom(2048); continue; }
         if (why.kind === "unknown" && body && !last && attempts < MAX_ATTEMPTS && shorter(60_000)) { last = true; continue; }
       } else if (why && body && attempts < MAX_ATTEMPTS) {
@@ -312,7 +317,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
           }
         }
       }
-      if (dropReasoning()) continue;
+      if (lessThinking()) continue;
       if (freeModel && (r.status === 429 || (r.status >= 500 && /rate.?limit/i.test(msg)))) {
         // (at least a second between tries, and at most FREE_TRIES of them, whatever Retry-After says)
         const wait = Math.max(after ?? retryMs() * 2 ** freeTries, FREE_MIN_WAIT());
@@ -696,7 +701,7 @@ function fitReply<M>(messages: M[], chars: number): M[] {
 }
 
 /** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON, whole exchanges dropped from the
- *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. */
+ *  start (an exchange: from a person's message to the next one), so a tool call never loses its result, nor what was thought before it. */
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t === EMPTY_NUDGE || t === CUT_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;

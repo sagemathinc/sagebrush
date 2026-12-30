@@ -330,6 +330,7 @@ const sse = (o) => {
   const chunks = [];
   const ch = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
   const calls = o.calls ?? (o.call ? [o.call] : null);
+  if (o.think) chunks.push(ch({ role: "assistant", reasoning: o.think, reasoning_details: [{ type: "reasoning.text", text: o.think, signature: `sig-${o.think}`, index: 0 }] }));
   if (calls) chunks.push(ch({ role: "assistant", ...(o.text ? { content: o.text } : {}), tool_calls: calls.map((c, i) => ({ index: i, id: o.noIds ? undefined : `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   if (o.error) return new Response(chunks.slice(0, -1).join("") + `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", error: o.error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`, { headers: { "content-type": "text/event-stream" } });
@@ -1413,6 +1414,69 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   await new Promise((r) => setTimeout(r, 500));
   const leftover = existsSync(join(home, "state", "chats", id)) ? execSync(`find ${join(home, "state", "chats", id)}`).toString() : "";
   ok(!leftover, "a conversation removed while its turn runs: its folder isn't made again (its session not kept)", leftover);
+}
+{
+  // ---- what was sent once is sent again unchanged: its provider has it in its cache then
+  const begins = (b, a) => JSON.stringify([b.model, b.tools, b.reasoning]) === JSON.stringify([a.model, a.tools, a.reasoning]) && b.messages.length > a.messages.length && JSON.stringify(b.messages.slice(0, a.messages.length)) === JSON.stringify(a.messages);
+  const steps = (n) => (n % 2 ? { think: `thought${n}`, text: `look${n}`, call: { name: "ls", args: {} } } : { think: `thought${n}`, text: `said${n}` });
+  const talk = async (c, ...qs) => { const from = seen.length; for (const q of qs) { const n = finished(c.L).length; H.chats.send(c.id, { id: `${c.id}-${q}`, text: q }); await until(() => finished(c.L).length > n); } return seen.slice(from).map((x) => x.body); };
+  let n = 0; script = () => steps(++n);
+  const c = newChat("the same bytes"), its = await talk(c, "one", "two", "three"), last = JSON.stringify(its.at(-1).messages);
+  ok(its.length === 6 && its.every((b, i) => !i || begins(b, its[i - 1])), "three messages, a tool used in each: every request begins with the very bytes of the one before", its.map((b, i) => (i ? begins(b, its[i - 1]) : b.messages.length)));
+  ok([1, 2, 3, 4, 5].every((i) => last.includes(`"thought${i}"`) && last.includes(`sig-thought${i}`)), "…with all that the model thought, and what its provider signs it with", last.slice(-600));
+  H.chats.set(c.id, { model: H.models.add({ provider: "openrouter", model: "a/second", name: "Second", key: KEY }).id }); script = () => ({ text: "hello" });
+  const [next] = await talk(c, "four"), told = JSON.stringify(next.messages);
+  ok(/said6/.test(told) && !/thought\d|"reasoning/.test(told), "another model chosen: it's told what was said, not what the one before thought", told.slice(-600));
+  // (nor is it given to a model of the same name at another address)
+  const ep = (base) => H.models.add({ provider: "endpoint", model: "same", base, name: base, key: KEY }).id, e = newChat("same name", ep(OR)); n = 0; script = () => steps(++n);
+  const here = JSON.stringify((await talk(e, "one", "two")).at(-1).messages); H.chats.set(e.id, { model: ep(`${OR}/two`) }); const there = JSON.stringify((await talk(e, "three"))[0].messages);
+  ok(/thought1/.test(here) && /said4/.test(there) && !/thought\d|"reasoning/.test(there), "…nor to a model of the same name at another address", there.slice(-500));
+  // (a provider that refuses thoughts sent back, or the setting: each message is answered, no later one is refused for the same
+  //  again, also after a restart, and nothing goes but what's refused)
+  const before = (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")), thinks = (ms) => ms.some((x) => x.reasoning_details), set = H.models.add({ provider: "openrouter", model: "a/thinker", name: "T", key: KEY, reasoning: { effort: "high" } });
+  const place = (b, s) => (b.reasoning && !/thoughts$/.test(s) ? ["body", "reasoning"] : ["body", "messages", 2, "reasoning_details"]);
+  const KINDS = { "earlier thoughts": (b) => thinks(before(b.messages)), "any thoughts": (b) => thinks(b.messages), "the setting": (b) => !!b.reasoning, "the setting, where tool calls need what was thought": (b) => !!b.reasoning || b.messages.some((x) => x.tool_calls && !x.reasoning_details), both: (b) => !!b.reasoning || thinks(b.messages) };
+  const WORDS = { "a field's place": (b, s) => ({ status: 422, error: { detail: [{ loc: place(b, s), msg: "Extra inputs are not permitted" }] } }), "a bare string": (b, s) => ({ status: 400, error: { error: `unknown field ${place(b, s).at(-1)}` } }), "raw words": (b, s) => ({ status: 400, error: { error: { code: 400, message: "Provider returned error", metadata: { raw: place(b, s).length > 2 ? "messages.3.content.0: Invalid `signature` in `thinking` block" : "Thinking is not supported" } } } }) };
+  for (const [kind, refuses] of Object.entries(KINDS)) for (const [way, says] of Object.entries(WORDS)) {
+    const d = newChat(`${kind} ${way}`, set.id), each = []; let no = 0; n = 0;
+    script = (b) => (refuses(b) ? (no++, says(b, kind)) : steps(++n));
+    for (const q of ["one", "two", "three", "four"]) { no = 0; await talk(d, q); each.push(no); }
+    const end = seen.at(-1).body, old = JSON.stringify(before(end.messages)), its = JSON.parse(readFileSync(join(home, "state", "chats", d.id, "agent", "openmodel-session.json"), "utf8")).history?.refused;
+    ok(finished(d.L).length === 4 && finished(d.L).every((e) => e.outcome === "completed") && each[0] + each[1] >= 1 && each[0] + each[1] <= 4 && each[2] + each[3] === 0 && /look1/.test(old) && /said6/.test(old) && (/thoughts$/.test(kind) ? !!end.reasoning && !!its?.thoughts : !end.reasoning && !!its?.setting) && (!/^the setting/.test(kind) || /sig-thought1/.test(old)), `refused, ${kind}, said by ${way}: every message answered, the same never refused in a later one, nothing else left out`, [each, finished(d.L).map((e) => e.outcome), end.reasoning, its]);
+  }
+  // (only what was thought is refused, in words that could mean the setting: the setting the person chose stays, and is shown)
+  for (const words of ["Unknown field 'reasoning' on assistant", "Unknown field 'reasoning'"]) {
+    const d = newChat(words, set.id); n = 0; script = () => steps(++n); await talk(d, "one");
+    let no = 0; script = (b) => (thinks(b.messages) ? (no++, { status: 400, error: { error: { message: words } } }) : steps(++n));
+    const from = seen.length; await talk(d, "two"); const all = no, two = seen.slice(from).findLast((x) => !thinks(x.body.messages)).body; no = 0; const [three] = (await talk(d, "three")).slice(-1);
+    ok(finished(d.L).every((e) => e.outcome === "completed") && all > 0 && no === 0 && !!two.reasoning && !!three.reasoning && !events(d.L).some((e) => e.type === "turn_info" && e.effort === "default"), `${words}, for what was thought alone: the setting stays, in later messages too`, [all, no, two.reasoning, three.reasoning, finished(d.L).map((e) => e.outcome)]);
+  }
+  for (const status of [429, 408, 503]) {
+    const d = newChat(`busy ${status}`, set.id); let first = true; n = 1; script = () => (first ? ((first = false), { status, error: { error: { message: "max_tokens must be greater than the thinking budget" } } }) : { text: "yes" });
+    const from = seen.length; await talk(d, "one"); const went = seen.slice(from).map((x) => !!x.body.reasoning);
+    ok(went.length === 2 && went.every(Boolean) && finished(d.L).at(-1).outcome === "completed", `a passing ${status} is tried again as it was, whatever it says`, went);
+  }
+  for (const status of [401, 402]) {
+    const d = newChat(`says ${status}`, set.id); n = 0; script = () => steps(++n); await talk(d, "one");
+    const from = seen.length; script = (b) => (b.max_tokens > 32_000 || status === 401 ? { status, error: { error: { code: status, message: "no reasoning tokens for messages with this account" } } } : { status, error: { error: { code: status, message: "no reasoning tokens for messages with this account" } } });
+    H.chats.send(d.id, { id: `s${status}`, text: "two" }); await until(() => finished(d.L).length === 2);
+    ok(seen.slice(from).every((x) => JSON.stringify(x.body.messages) === JSON.stringify(seen[from].body.messages) && !!x.body.reasoning) && seen.length - from <= (status === 401 ? 1 : 2) && finished(d.L).at(-1).outcome === "error", `a ${status} that speaks of reasoning isn't asked again for that`, [seen.length - from, finished(d.L).at(-1)]);
+  }
+}
+{
+  // ---- a conversation too long for a provider that needs what was thought before every tool call: whole exchanges go, the
+  // thoughts of what is still sent stay, and every message is answered
+  const c = newChat("too long"), size = (b) => JSON.stringify(b.messages.filter((x) => x.role !== "system")).length; let k = 0, bare = 0, long = 0;
+  script = (b) => {
+    if (b.messages.some((x) => x.role === "assistant" && x.tool_calls && !x.reasoning && !x.reasoning_content && !x.reasoning_details)) { bare++; return { status: 400, error: { error: { message: "The `reasoning_content` in the thinking mode must be passed back to the API." } } }; }
+    if (size(b) > 9000) { long++; return { status: 400, error: { error: { message: `This model's maximum context length is 2250 tokens. However, your messages resulted in ${Math.floor(size(b) / 4)} tokens.` } } }; }
+    k++; return b.messages.at(-1).role === "tool" ? { think: `t${k}${"z".repeat(1000)}`, text: `said${k}` } : { think: `t${k}${"z".repeat(1000)}`, call: { name: "ls", args: {} } };
+  };
+  for (let q = 1; q <= 8; q++) { H.chats.send(c.id, { id: `l${q}`, text: `question ${q}` }); await until(() => finished(c.L).length === q); }
+  const b = seen.at(-1).body, said = JSON.stringify(b.messages);
+  ok(finished(c.L).length === 8 && finished(c.L).every((e) => e.outcome === "completed") && long > 0 && bare === 0 && /question 8/.test(said) && !/question 1"/.test(said) && b.messages.filter((x) => x.tool_calls).length > 0, "a chat too long for a provider that needs the thoughts of its tool calls: older exchanges go whole, and every message is answered", [finished(c.L).map((e) => e.outcome), long, bare, b.messages.length]);
+  const t = (id) => [{ role: "user", content: `ask ${id}` }, { role: "assistant", content: [{ type: "thinking", thinking: "z".repeat(300) }, { type: "toolCall", id, name: "ls", arguments: {} }] }, { role: "toolResult", toolCallId: id, content: [{ type: "text", text: "x" }] }, { role: "assistant", content: [{ type: "text", text: "yes" }] }], all = [...t("a"), ...t("b"), ...t("c")];
+  ok(JSON.stringify(trimSession(all, JSON.stringify(all).length - 1)) === JSON.stringify(all.slice(4)), "…and what is kept of it for the next message keeps its thoughts too");
 }
 {
   // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)
