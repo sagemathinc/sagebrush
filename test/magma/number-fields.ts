@@ -407,7 +407,7 @@ ${fieldType}
   }
 });
 
-test("the integral basis of a quadratic field is Magma's, also with a denominator of 3, 4 or 6", () => {
+test("the integral basis of a quadratic field is Magma's, also with a denominator of 3, 4, 6 or 9", () => {
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: [
     "P<x>:=PolynomialRing(Integers());",
     "K<a> := NumberField(x^2-45); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
@@ -416,6 +416,8 @@ test("the integral basis of a quadratic field is Magma's, also with a denominato
     "K<a> := NumberField(x^2-20); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
     "K<a> := NumberField(4*x^2+4*x-11); IntegralBasis(K);",
     "K<a> := NumberField(x^2+6*x-11); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+    "K<a> := NumberField(x^2+x+61); IntegralBasis(K); Eltseq(MaximalOrder(K)!a);",
+    "K<a> := NumberField(4*x^2-5); IntegralBasis(K);",
   ].join("\n") + "\n", encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.stdout, [
     "[",
@@ -447,6 +449,15 @@ test("the integral basis of a quadratic field is Magma's, also with a denominato
     "    1/4*(a + 1)",
     "]",
     "[ -1, 4 ]",
+    "[",
+    "    1,",
+    "    1/9*(a - 4)",
+    "]",
+    "[ 4, 9 ]",
+    "[",
+    "    1,",
+    "    1/2*(2*a - 1)",
+    "]",
     "",
   ].join("\n"));
 });
