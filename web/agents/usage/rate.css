@@ -19,6 +19,7 @@
 .win .pace-tick { position: absolute; top: -16px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
 .win .pace-subs { list-style: none; margin: 14px 0 0; padding: 0; font-size: 13px; }
 .win .pace-sub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, 1fr) 72px 126px 168px; align-items: center; gap: 0 10px; min-height: 27px; }
+.win .pace-sub.here { margin-inline: -7px; padding-inline: 7px; background: var(--side); border-radius: 6px; outline-offset: -2px; }
 .win .pace-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .win .pace-bar { height: 6px; border-radius: 3px; background: light-dark(#dbe8f8, #24364b); overflow: hidden; } .win .pace-bar i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--amount); }
 .win .pace-bar.unknown { background: none; border: 1px dashed light-dark(#a9a69b, #6b736c); }

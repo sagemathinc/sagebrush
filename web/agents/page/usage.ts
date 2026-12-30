@@ -12,6 +12,7 @@ import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { factsOf, text } from "./host-facts";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { heardOf, leftLine, paidLine } from "../usage/line";
 import { openPricesSoon } from "./open-models";
 import { drawAnew } from "./render";
 import { current, state } from "./session";
@@ -58,14 +59,35 @@ async function load(): Promise<View | null> {
 }
 /** while the window is open, whose facts redraw it */
 const watched = new Set<Set<() => void>>(), subsChanged = () => view?.changed();
-async function show() {
+async function show(for_?: import("../usage/weeks").At) {
   const at = forgotten, v = await load();
   if (at !== forgotten) return;
   // (how much of the subscriptions is used: as it's known, and asked for now)
   if (v) for (const r of ourHosts() ?? []) { const f = factsOf(linkOf(r)); f.told.add(subsChanged); watched.add(f.told); if (linkOf(r).client) void f.afresh(); }
-  if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
+  if (v) { v.open(for_); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
+/** What was last heard for that line, by computer and sign-in or model; nothing of it is kept. */
+const lines = new Map<string, { heard?: ReturnType<typeof heardOf>; paid?: string | null }>();
+hooks.usageLine = ({ record, agent, signIn, model }) => {
+  const program = agent === "claude" ? "Claude" : "Codex", open = agent === "open", k = JSON.stringify([record.id, agent, open ? model?.id : signIn]);
+  const words = () => { const x = lines.get(k); return (open ? x?.paid : leftLine(program, x?.heard ?? null)) ?? "Show usage"; };
+  return {
+    t: words(),
+    live(say) {
+      const client = linkOf(record).client, at = forgotten;
+      if (!client || (open ? !model : signIn === undefined)) return;
+      const d = new Date(), day = (by: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + by).getTime();
+      void (open ? client.call("usage.get", { from: day(-6), to: day(1), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, 30_000) : client.call("usage.weeks", {}, 30_000)).then((r) => {
+        // (signed out meanwhile: it's nobody's here)
+        if (at !== forgotten || !r.result) return;
+        lines.set(k, open ? { paid: paidLine(model!.name, r.result, model!.id) } : { heard: heardOf(r.result, agent, signIn!) });
+        say(words());
+      });
+    },
+    run: () => void show({ place: record.id, agent, ...(open ? {} : { id: signIn }) }),
+  };
+};
 if (typeof window !== "undefined" && uiNext()) {
   side = Object.assign(document.createElement("button"), { id: "usage-btn", type: "button", hidden: true, title: "Usage and cost" });
   side.setAttribute("aria-label", "Usage and cost"); side.setAttribute("aria-haspopup", "dialog");
@@ -78,12 +100,12 @@ if (typeof window !== "undefined" && uiNext()) {
   hooks.start.push(() => { $("#side-agents .sec-h").after(side); row(); });
   hooks.sideRender.push(row);
   // (out of sight for now, or for as long as nobody is signed in: the window and what it had of the hosts go)
-  onOurs.add(() => { if (hostsHidden()) { forgotten++; view?.gone(); } row(); });
+  onOurs.add(() => { if (hostsHidden()) { forgotten++; lines.clear(); view?.gone(); } row(); });
   const changed = () => { row(); view?.changed(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) changed(); });
   // (signed out, here or in another tab: nothing of it stays on the page)
-  window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; view?.gone(); side.hidden = true; row(); });
+  window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; lines.clear(); view?.gone(); side.hidden = true; row(); });
   // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
   document.addEventListener("toggle", async (e) => {
     const d = e.target as HTMLDetailsElement;

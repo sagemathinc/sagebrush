@@ -23,7 +23,9 @@ export function weeksFrom(a: any, name: string, now = Date.now()): Its[] {
   });
 }
 
-export type Week = { program: string; /** none: nothing has been said yet */ rate?: Rate };
+export type Week = { program: string; /** none: nothing has been said yet */ rate?: Rate; /** which of its subscriptions (SubNow.i) the one asked for is */ here?: number };
+/** A sign-in on a computer, by its id there; the subscription may be signed in on others too. */
+export type At = { place: string; agent: string; id?: string };
 export function openWeeks(o: Computers & { changed: () => void }) {
   const call = asker(o);
   let gen = 0, places = new Map<string, Place>();
@@ -48,11 +50,14 @@ export function openWeeks(o: Computers & { changed: () => void }) {
     /** nothing of it stays */
     forget() { gen++; places = new Map(); },
     /** Each program that has a subscription on some computer; `has`: whether one is known otherwise, till they answered. */
-    weeks(now: number, has: (program: string) => boolean): Week[] {
+    weeks(now: number, has: (program: string) => boolean, at?: At | null): Week[] {
       const its = [...places.values()].flatMap((p) => p.its ?? []), waits = [...places.values()].some((p) => p.asking && !p.its);
       return PROGRAMS.flatMap(([agent, program]): Week[] => {
         const subs = its.filter((x) => x.agent === agent).map((x) => x.sub);
-        return subs.some((s) => !s.gone) ? [{ program, rate: weekRate(subs, now) }] : waits && has(program) ? [{ program }] : [];
+        // (a subscription on several is the first of them that's signed in: week-rate.ts)
+        const mine = at?.agent === agent && at.id !== undefined ? places.get(at.place)?.its?.find((x) => x.agent === agent && x.id === at.id && !x.sub.gone)?.sub : undefined;
+        const i = !mine ? -1 : mine.who === undefined ? subs.indexOf(mine) : subs.findIndex((s) => s.who === mine.who && !s.gone);
+        return subs.some((s) => !s.gone) ? [{ program, rate: weekRate(subs, now), ...(i >= 0 ? { here: i } : {}) }] : waits && has(program) ? [{ program }] : [];
       });
     },
     /** The computers whose subscriptions aren't in it, or as they were when last heard (till they answer again); `first`: not

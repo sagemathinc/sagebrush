@@ -6,21 +6,15 @@
 //   - Each number a mark shows is text beside it, or its label.
 import { type Rate, ratesShown, type State, type SubNow } from "../../workspace/agent-chat/week-rate";
 import { el, type Kid } from "../window/window";
+import { ago, percent, soon } from "./times";
 
-const HOUR = 3_600_000, DAY = 24 * HOUR, FEW = 6;
+const HOUR = 3_600_000, FEW = 6;
 /** What will be unused at a reset is marked from this much on. */
 const LOST = 0.1;
-const clock = (at: number, day: boolean) => new Date(at).toLocaleString("en-US", { ...(day ? { weekday: "short" } : {}), hour: "numeric", ...(new Date(at).getMinutes() ? { minute: "2-digit" } : {}) });
-/** A time within a week: "9 PM" today, "Thu 9 PM" after; with its date six days or more from
- *  now, before or after, where the weekday would say another week's. (A moment before the hour is that hour, and its day) */
-export const soon = (t: number, now: number, at = Math.round(t / 60_000) * 60_000) => (Math.abs(at - now) >= 6 * DAY ? `${new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${clock(at, false)}` : clock(at, new Date(at).toDateString() !== new Date(now).toDateString()));
 /** One decimal; a whole number, of whole things, without. */
 const num = (x: number) => (x > 0 && x < 0.05 ? "under 0.1" : x.toFixed(1));
 /** What renews a day: two decimals under one, as the rates beside it (ratesShown). */
 const perDay = (x: number) => (x >= 0.995 || x <= 0 ? x.toFixed(1) : x < 0.005 ? "under 0.01" : x.toFixed(2));
-/** Never 0% while something is left, nor 100% once something is used. */
-export const percent = (x: number) => (x <= 0 ? 0 : x >= 1 ? 100 : Math.min(99, Math.max(1, Math.round(x * 100))));
-
 const SHAPES: Record<State | "lost", string[]> = {
   more: ["M8 13V3.4M3.8 7.4 8 3.2l4.2 4.2"],
   right: ["m3.2 8.6 3.1 3.1 6.5-7"],
@@ -38,15 +32,13 @@ function icon(kind: keyof typeof SHAPES): SVGElement {
 
 /** (never a time that's past already; rounded up where it's the latest it can be) */
 const forecast = (out: number, now: number, latest?: boolean) => { const step = out - now < 2 * HOUR ? 60_000 : HOUR; return (latest ? Math.ceil(out / step) : Math.round(out / step)) * step; };
-/** How long, short: "5 h". */
-const ago = (ms: number) => { const m = Math.max(1, Math.round(ms / 60_000)); return m < 60 ? `${m} min` : ms < 47.5 * HOUR ? `${Math.round(ms / HOUR)} h` : `${Math.round(ms / HOUR / 24)} days`; };
 /** The answer, in a few words. When they run out is a forecast: to the hour, to the minute in the last two; and of those with
  *  a number alone, where some have none. Where more was used, perhaps, than is known (`least`): only probably, or by then. */
 export const headline = (r: Rate, now: number) => r.state === "more" ? (r.least || r.old ? "Probably room to use more" : "Room to use more") : r.state === "right" ? (r.least || r.old ? "Probably about right" : "About right")
   : r.state === "out" ? `${r.unknown.length ? `${r.known} of ${r.all} ` : ""}${r.out === null || r.out <= now ? "used up" : `${r.unknown.length && r.known > 1 ? "run" : "runs"} out ${r.old ? "about " : r.least ? "by " : ""}${soon(forecast(r.out, now, r.least && !r.old), now)}`}`.replace(/^[ru]/, (c) => c.toUpperCase()) : r.state === "none" ? "Not reported yet" : `Measuring since ${soon(r.since, now)}`;
 
 /** One program's block. `open`: what the person opened of it, kept by who draws it anew; `redraw` once that changed. */
-export function pace(program: string, r: Rate, now: number, open: { how?: boolean; all?: boolean }, redraw: () => void): HTMLElement {
+export function pace(program: string, r: Rate, now: number, open: { how?: boolean; all?: boolean }, redraw: () => void, here?: number): HTMLElement {
   const key = program.toLowerCase(), used = r.perDay, over = r.old ? `over ${Math.round(r.recorded / HOUR)} h` : r.recorded > 23.5 * HOUR ? "last 24 h" : `last ${Math.round(r.recorded / HOUR)} h`;
   const by = r.under !== undefined ? "" : r.old ? "about " : r.least ? "at least " : "", told = r.state !== "measuring";
   const tile = (label: string, value: Kid[]) => el("div", "", {}, el("dt", "", {}, label), el("dd", "", {}, ...value));
@@ -79,7 +71,7 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
     const known = s.left !== undefined, fill = el("i", ""), lost = told && known && !s.old && s.lost !== undefined && s.lost >= LOST ? `${percent(s.lost)}%` : "", waits = known && s.left! > 0 && s.limited !== undefined && s.limited > now;
     if (known) fill.style.width = `${percent(s.left!)}%`;
     const reset = s.resets === undefined ? "" : `resets ${soon(s.resets, now)}`;
-    return el("li", "pace-sub", {}, el("span", "pace-name", { title: s.name }, s.name), el("span", `pace-bar${known ? "" : " unknown"}`, { "aria-hidden": "true" }, known && fill),
+    return el("li", `pace-sub${s.i === here ? " here" : ""}`, s.i === here ? { tabIndex: -1, "data-key": "pace here", "aria-current": "true" } : {}, el("span", "pace-name", { title: s.name }, s.name), el("span", `pace-bar${known ? "" : " unknown"}`, { "aria-hidden": "true" }, known && fill),
       el("span", "pace-left", {}, known ? (s.left! <= 0 ? "used up" : `${percent(s.left!)}% left`) : "not reported yet"), el("span", "pace-reset", {}, reset),
       // (its 5 hours are used up, say: no turn on it until then. An end that's its host's guess isn't told)
       waits ? el("span", "pace-lost", {}, icon("measuring"), s.unsaid ? "limited" : `limited until ${soon(s.limited!, now)}`) : lost && el("span", "pace-lost", { title: `At this pace, ${upTo}${lost} of it is still unused when it resets` }, icon("lost"), `${upTo}${lost} unused then`)
@@ -87,6 +79,8 @@ export function pace(program: string, r: Rate, now: number, open: { how?: boolea
         || (s.old && s.failing !== undefined && now - s.failing > HOUR ? el("span", "pace-lost", { title: `Its program was asked how much is used, and didn't say${s.at ? `. This number is from ${soon(s.at, now)}` : ""}` }, icon("measuring"), `no answer for ${ago(now - s.failing)}`)
           : s.old && known ? el("span", "pace-lost", {}, icon("measuring"), `from ${ago(now - s.at!)} ago`) : s.busy && el("span", "pace-lost", {}, icon("more"), "in use now")));
   };
+  // (the one it was opened for is among those shown)
+  if (subs.findIndex((x) => x.i === here) >= FEW) open.all ??= true;
   const more = el("button", "btn", { type: "button", "data-key": `pace all ${key}`, "aria-expanded": String(!!open.all) }, open.all ? "Show fewer" : `Show all ${subs.length}`);
   more.onclick = () => { open.all = !open.all; redraw(); };
   const how = el("button", "pace-how", { type: "button", "data-key": `pace how ${key}`, "aria-label": `How ${program}'s numbers are counted`, "aria-expanded": String(!!open.how) }, "?");

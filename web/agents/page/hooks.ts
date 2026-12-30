@@ -27,6 +27,9 @@ export type HostButton = { label: string; more?: true; run: (host: string) => vo
 /** What such a button says. */
 export const saysWaits = (b: HostButton, host: string) => { const n = b.waits?.(host); return n ? `${b.label} ${n} ${n === 1 ? "waits" : "wait"} for you` : b.label; };
 export const hooks = {
+  /** The line at the end of the menu under the message box: how much is left of the sign-in a chat uses, or what its open
+   *  model cost, on that chat's computer (page/usage.ts). `signIn`: not there where it isn't known which one it uses. */
+  usageLine: undefined as ((q: { record: HostRecord; agent: "claude" | "codex" | "open"; signIn?: string; model?: { name: string; id: string } }) => { t: string; live: (say: (t: string) => void) => void; run: () => void }) | undefined,
   /** Optional context supplied at send time, only for a paired chat. */
   preface: undefined as SessionHost["preface"],
   prefaceEnd: undefined as SessionHost["prefaceEnd"],

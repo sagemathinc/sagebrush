@@ -11,7 +11,7 @@ import { limits, type Used, wordsOf } from "./limits";
 import { pace } from "./rate";
 import rateCss from "./rate.css" with { type: "text" };
 import css from "./usage.css" with { type: "text" };
-import { openWeeks } from "./weeks";
+import { type At, openWeeks } from "./weeks";
 
 export type ViewOptions = {
   usage: Usage;
@@ -25,7 +25,7 @@ export type ViewOptions = {
   closed?: () => void;
 };
 export type Sub = { place: string; where: string; program: string; name: string; /** its computer's own, whose name says which computer */ own: boolean; who: string; usage: Used };
-export type View = { open(): void; pricesChanged(): void; changed(): void; gone(): void };
+export type View = { /** at: with that sign-in in view */ open(at?: At): void; pricesChanged(): void; changed(): void; gone(): void };
 
 const RANGES: [Range, string][] = [["today", "Today"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["all", "All"]];
 const FEW = 8, EVERY_MS = 60_000;
@@ -59,6 +59,8 @@ export function mountUsage(o: ViewOptions): View {
   /** the place shown ("*": all of them); whether every chat is listed; the bar looked at */
   let only = "*", all = false, at = -1, busy = false, said = "", timer: ReturnType<typeof setTimeout> | undefined, asked = 0;
   const weeks = openWeeks({ ...o.computers, changed: () => { if (win.shown) win.draw(); } });
+  /** the sign-in it was opened for; `aims`: it's to be brought into view once it's there */
+  let here: At | null = null, aims = 0;
   /** what the person opened of each program's rate */
   let opened: Record<string, { how?: boolean; all?: boolean }> = {};
 
@@ -71,8 +73,8 @@ export function mountUsage(o: ViewOptions): View {
   }
   /** How fast the subscriptions are used: of all the computers, whatever place is chosen for what's below. */
   function rates(): Kid[] {
-    const now = Date.now(), l = weeks.weeks(now, (p) => o.subs().some((s) => s.program.startsWith(p))), not = l.length ? weeks.not() : [];
-    return [...l.map(({ program, rate }) => rate ? pace(program, rate, now, (opened[program] ??= {}), () => win.draw())
+    const now = Date.now(), l = weeks.weeks(now, (p) => o.subs().some((s) => s.program.startsWith(p)), here), not = l.length ? weeks.not() : [];
+    return [...l.map(({ program, rate, here }) => rate ? pace(program, rate, now, (opened[program] ??= {}), () => win.draw(), here)
       : el("section", "pace waits", { "aria-label": `${program} subscriptions`, "aria-busy": "true" }, el("header", "pace-head", {}, el("h4", "", {}, program), el("p", "pace-state", {}, "…")))),
       ...(not.length ? [el("div", "pace-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.first ? `Still asking ${p.name}: its subscriptions aren't counted yet.` : p.before ? `No answer from ${p.name}: its subscriptions are as it last said.` : `Subscriptions on ${p.name} aren't counted.`)))] : [])];
   }
@@ -194,13 +196,21 @@ export function mountUsage(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Usage",
-    sig: () => JSON.stringify([weeks.sig(), opened, Math.floor(Date.now() / EVERY_MS), usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
+    sig: () => JSON.stringify([here, weeks.sig(), opened, Math.floor(Date.now() / EVERY_MS), usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
     title: () => [el("span", "", {}, "Usage")],
     body, said: () => said,
-    closed: () => { o.closed?.(); clearTimeout(timer); opened = {}; usage.stop(); said = ""; at = -1; all = false; },
+    // (once, unless the person has begun to use the window meanwhile)
+    drawn: (was) => {
+      const row = aims && win.find(".pace-sub.here");
+      if (!row) return;
+      const late = Date.now() > aims || (was !== undefined && was !== "close");
+      aims = 0;
+      if (!late) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" }); }
+    },
+    closed: () => { o.closed?.(); clearTimeout(timer); opened = {}; here = null; aims = 0; usage.stop(); said = ""; at = -1; all = false; },
   });
   return {
-    open() { if (!win.shown) refresh(true); win.open(); },
+    open(at) { if (at) { here = at; aims = Date.now() + 10_000; } if (!win.shown) refresh(true); win.open(); },
     pricesChanged: () => { if (win.shown) usage.refresh(); },
     // (a sign-in's use changed, say: asked again, not more than every few seconds)
     changed: () => { if (!win.shown) return; if (Date.now() - asked > 5000) { asked = Date.now(); weeks.refresh(); } win.draw(); },

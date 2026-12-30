@@ -1722,11 +1722,15 @@ function lineMenuOf(chat: string) {
   };
   // (of this chat, on this agent, and not while it's being made: else it closes, and nothing in it counts)
   const still = () => { const d = drafts.get(chat); return state.current === chat && !d?.making && (d ? d.choice.agent : summaryOf(nowId(chat))?.agent) === c.agent; };
+  // (the sign-in it's on, as its host says; with none said, the only one there is)
+  const its = open ? [] : factsOf(l.link).program(c.agent as "claude" | "codex")?.accounts.filter((a) => a.signedIn) ?? [], om = open ? l.open?.models.find((m) => m.id === c.model) : undefined;
+  const use = hooks.usageLine?.({ record: l.record, agent: c.agent, signIn: (its.find((a) => a.chats?.includes(id)) ?? (its.length === 1 ? its[0] : undefined))?.id, ...(om?.provider === "openrouter" ? { model: { name: om.name || om.model, id: om.model } } : {}) });
   lineMenu(() => (still() ? lineOf($("#agent-opts"), chat) : null), [
     { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, c.agent, (l, c) => model(l, c, r.v)) })) },
     { rows: open ? [{ t: "Add another model…", run: () => void add() }] : [] },
     { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, c.agent, (l, c) => level(l, c, r.v)) })) },
     { rows: [{ t: open ? "Model settings…" : "Agent and model…", run: () => settings(id) }] },
+    { rows: use ? [use] : [] },
   ], dr ? "" : "A change takes effect at its next turn.");
 }
 function drawLineOf(chat: string) {

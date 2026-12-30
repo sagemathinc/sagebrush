@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
+import { paidLine } from "./usage/line.ts";
 import { weekRate } from "../workspace/agent-chat/week-rate.ts";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
@@ -90,8 +91,8 @@ try {
   ok("UR-icon", await ev(`[...document.querySelectorAll("${D} .pace-state")].every((x) => !!x.querySelector("svg path")) && ${block("Claude")}.querySelector(".pace-state path").getAttribute("d") !== ${block("Codex")}.querySelector(".pace-state path").getAttribute("d")`), "the state has a shape of its own, not only a colour");
   const g = await ev(`["Claude", "Codex"].map((p) => { const b = document.querySelector('${D} .pace[aria-label="' + p + ' subscriptions"]'), r = (q) => b.querySelector(q).getBoundingClientRect(), t = r(".pace-track"); return { used: r(".pace-used").width / t.width, lasts: (r(".pace-tick").left + 1 - t.left) / t.width, over: b.querySelector(".pace-over") ? r(".pace-over").width / t.width : 0, inside: r(".pace-lasts").left >= t.left && r(".pace-lasts").right <= t.right, label: b.querySelector(".pace-gauge").getAttribute("aria-label") }; })`);
   ok("UR-gauge", g[0].used < g[0].lasts && g[1].used > g[1].lasts && !g[0].over && Math.abs(g[1].over - (g[1].used - g[1].lasts)) < 0.01 && g.every((x) => x.inside && x.lasts > 0 && x.lasts < 1) && /^Used a day: 0\.8\. What would last the week: 0\.\d\d a day\.$/.test(g[1].label), "the pace against the mark at what lasts, what goes beyond it drawn as such, and in words for who can't see it", g);
-  const its = await rows("Claude");
-  ok("UR-rows", J(its) === J(["work, 75% left, resets Wed 5 AM, 68% unused then", "lab box's own, 41% left, resets Wed 9 PM, 28% unused then", "spare, not reported yet"]), "each by its next reset, what will be unused then; one with no number yet last, never 0%", its);
+  const rowsNow = await rows("Claude");
+  ok("UR-rows", J(rowsNow) === J(["work, 75% left, resets Wed 5 AM, 68% unused then", "lab box's own, 41% left, resets Wed 9 PM, 28% unused then", "spare, not reported yet"]), "each by its next reset, what will be unused then; one with no number yet last, never 0%", rowsNow);
   ok("UR-clock", J(await rows("Codex")) === J(["lab box's own, 22% left, resets Sat 4 PM", "far box's own, 34% left, resets Mon 2 PM"]), "a host whose clock is ahead: its times are moved to this one's", await rows("Codex"));
   ok("UR-empty", await ev(`(() => { const l = [...${block("Claude")}.querySelectorAll(".pace-sub")], b = l[2].querySelector(".pace-bar"); return b.matches(".unknown") && !b.children.length && Math.abs(l[0].querySelector(".pace-bar i").getBoundingClientRect().width / l[0].querySelector(".pace-bar").getBoundingClientRect().width - 0.75) < 0.02; })()`), "its bar is an empty outline; the others are filled by what's left");
   ok("UR-old", await seen(`/Subscriptions on old mac aren't counted\\./.test(document.querySelector("${D} .pace-not")?.innerText ?? "")`), "a host too old to say is named", await ev(`document.querySelector("${D} .pace-not")?.innerText`));
@@ -193,6 +194,36 @@ try {
   ok("UR-part", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 2 && ${note}.includes("Still asking far box: its subscriptions aren't counted yet.")`)), "one host hasn't answered yet: it's said not to be counted yet", [await rows("Claude"), await ev(note)]);
   weeks["far box"] = far; answer?.(far());
   ok("UR-whole", await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 3 && !${note}.includes("far box")`), "…till it has", [await rows("Claude"), await ev(note)]);
+
+  // ---- the line at the end of the menu under the message box: of the sign-in this chat uses
+  await shut(); labNow = lab;
+  const chats = Object.fromEntries(["claude", "codex"].map((k) => [k, hosts[0].chats.create(k, `a ${k} chat`).id])), LINE = "#agent-opts > .om-line", lastRow = `[...document.querySelectorAll(".om-menu button")].at(-1)`;
+  const chat = async (k) => { await until(`!!document.querySelector('#threads [data-thread="${chats[k]}"]')`); await ev(`(document.querySelector('#threads [data-thread="${chats[k]}"]').click(), true)`); await until(`document.querySelector("${LINE}")?.dataset.chat === "${chats[k]}"`); };
+  const key = async (k) => { const code = { Enter: 13, Escape: 27, End: 35 }[k]; await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, windowsVirtualKeyCode: code, ...(k === "Enter" ? { text: "\r" } : {}) }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: code }); };
+  const menu = async () => { await ev(`(document.querySelector("${LINE}").focus(), true)`); await key("Enter"); await until(`!!document.querySelector(".om-menu")`); }, says = (t) => seen(`${lastRow}?.textContent.replaceAll("\\u00a0", " ") === ${J(t)}`, 6000), its = () => ev(`${lastRow}?.textContent`);
+  await chat("claude"); await menu();
+  ok("UL-claude", await says("Claude: 41% of this week left, resets Wed 9 PM"), "a Claude chat's: what's left of its own sign-in's week, and when that resets", await its());
+  await shot("line-1280");
+  await key("End"); await key("Enter");
+  ok("UL-opens", await seen(`document.activeElement?.matches("${D} .pace-sub.here") && document.activeElement.innerText.includes("lab box's own") && document.activeElement.closest(".pace").getAttribute("aria-label") === "Claude subscriptions"`), "by the keyboard too, it opens the window at that sign-in", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await shot("line-opened"); await key("Escape"); await until(`!document.querySelector("${D}")`);
+  await chat("codex"); await menu(); ok("UL-codex", await says("Codex: 22% of this week left, resets Sat 4 PM"), "a Codex chat's is Codex's", await its());
+  await size(223, 480, true); await sleep(300); await ev(`(document.querySelector(".om-menu") || document.querySelector("${LINE}").click(), true)`); await says("Codex: 22% of this week left, resets Sat 4 PM");
+  const box = await ev(`(() => { const m = document.querySelector(".om-menu"), r = m.getBoundingClientRect(), b = ${lastRow}; b.scrollIntoView({ block: "nearest" }); const q = b.getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth, r.top >= 0, m.scrollWidth <= m.clientWidth, q.bottom <= r.bottom, q.left >= r.left && q.right <= r.right, document.documentElement.scrollWidth <= innerWidth]; })()`);
+  ok("UL-narrow", box.every(Boolean), "a phone at 175%: all of it is there", box); await shot("line-223");
+  await key("Escape"); await size(1280, 900);
+  const only = async (samples) => { labNow = [{ agent: "claude", id: "default", of: "c1", samples }]; await menu(); }, R2 = NOW + 25 * HOUR;
+  await chat("claude"); await only([[NOW - 40 * 60_000, 0.76, R2]]);
+  ok("UL-old", await says("Claude: 24% of this week left (40 min ago), resets Wed 9 PM"), "an older number says how old it is", await its()); await key("Escape");
+  await only([[NOW - 2 * HOUR, 0.6, R2], [NOW - HOUR, 0.65, R2], [NOW - 60_000, 0.64, R2]]); ok("UL-same", await says("Claude: 35% of this week left, resets Wed 9 PM"), "one percent less than before is the same number, as in the window", await its()); await key("Escape");
+  await only([[NOW - 24 * HOUR, 0.5, R2], [NOW - 6 * HOUR, 0.6, R2], [NOW, 0.55, R2]]); ok("UL-late", await says("Claude: 40% of this week left (6 h ago), resets Wed 9 PM"), "one heard late isn't taken: the number and its age are the window's", await its()); await key("Escape");
+  await only([[NOW - 60_000, 1, R2]]); ok("UL-out", await says("Claude: this week is used up, resets Wed 9 PM"), "nothing left", await its()); await key("Escape");
+  await only([[NOW - 30 * HOUR, 0.6, NOW - HOUR]]); ok("UL-over", await says("Show usage"), "its week is over, and nothing is heard of the new one: no number", await its()); await key("Escape");
+  await only([]); ok("UL-none", await says("Show usage"), "nothing known: only that it shows the usage", await its()); await key("End"); await key("Enter");
+  ok("UL-none-opens", await seen(`!!document.querySelector("${D}[open]") && !!${block("Claude")}`), "…which it does");
+  const day = (more) => ({ days: [{ day: "2026-12-29", src: "openrouter", model: "x/y-1", usd: 1.2 }, { day: "2026-12-30", src: "own", model: "x/y-1", usd: 5 }, { day: "2026-12-30", src: "openrouter", model: "x/z", usd: 7 }], ...more });
+  const paid = [paidLine("Why 1", day(), "x/y-1"), paidLine("Why 1", { days: [{ ...day().days[0], none: 5 }] }, "x/y-1"), paidLine("Why 1", { days: [{ ...day().days[0], guess: 1 }] }, "x/y-1"), paidLine("Why 1", day({ reading: { done: 1, total: 2 } }), "x/y-1"), paidLine("Why 1", day(), "x/none")];
+  ok("UL-open", J(paid) === J(["Why 1: $1.20 paid in 7 days", "Why 1: at least $1.20 paid in 7 days", "Why 1: about $1.20 paid in 7 days", null, null]), "an open model's: what was paid for it, where all of it is known", paid);
 
   // ---- whole percents, and numbers that are old
   const at = (id, samples, hours, more = {}) => ({ agent: "claude", id, of: id, samples: samples.map(([h, used]) => [NOW - h * HOUR, used, NOW + hours * HOUR]), ...more }), wasSince = since;
