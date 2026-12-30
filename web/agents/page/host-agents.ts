@@ -1735,7 +1735,9 @@ function drawLineOf(chat: string) {
   if (!l || (!dr && !s)) { const box = $("#agent-opts"); if (box.querySelector(":scope > .om-line") && !lineOf(box, chat)) { box.replaceChildren(); box.hidden = true; } return; }
   const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
   const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
-  const line = drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  // The header shows the chat title. Say here if the chosen agent isn't ready.
+  const lacks = lackWords(standing(l, c)), label = lacks && !open ? `${AGENT_NAMES[c.agent]} · ${name}` : name;
+  const line = drawLine($("#agent-opts"), { chat, label, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: lacks ? [lacks] : [], menu: true }, () => lineMenuOf(chat));
   // (till the host is heard, as it was: the line doesn't move when it is)
   const modes = l.chats.modes[c.agent];
   showNoAsk(line, chat, modes ? neverAsks(modes, modeIn(l, c)) : !dr && !!(s as Listed).noAsk, () => hostAgents.use(chat));
