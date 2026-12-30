@@ -71,6 +71,12 @@ export function dayIn(tz: string): (half: number) => string {
 
 type Chat = { n: number; id: string; upto: number; turn: string; /** each with where it's counted */ last: (Use & { half: number })[]; /** what the turn read runs on, for old records */ model: string };
 
+/** Its tables, as they are written in the file itself: one that has others is made again. */
+const TABLES = [
+  "CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, upto INTEGER NOT NULL, turn TEXT NOT NULL, last TEXT NOT NULL, gone INTEGER NOT NULL, prices TEXT NOT NULL)",
+  `CREATE TABLE used (half INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, pending INTEGER NOT NULL, ${SUMS.map((k) => `"${k}" ${dollars(k) ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (half, chat, agent, model, src, paid, pending)) WITHOUT ROWID`,
+];
+
 export class UsageBook {
   private db: Database | null = null;
   private chats = new Map<string, Chat>();
@@ -104,12 +110,14 @@ export class UsageBook {
       if (v !== BOOK_VERSION) {
         if (v !== 0) throw Object.assign(new Error(`version ${v}`), { code: "SQLITE_SCHEMA" });
         db.transaction(() => {
-          db!.run("CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, upto INTEGER NOT NULL, turn TEXT NOT NULL, last TEXT NOT NULL, gone INTEGER NOT NULL, prices TEXT NOT NULL)");
-          db!.run(`CREATE TABLE used (half INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, pending INTEGER NOT NULL, ${SUMS.map((k) => `"${k}" ${dollars(k) ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (half, chat, agent, model, src, paid, pending)) WITHOUT ROWID`);
+          for (const t of TABLES) db!.run(t);
           db!.run("CREATE INDEX by_chat ON used (chat)");
           db!.run(`PRAGMA user_version = ${BOOK_VERSION}`);
         })();
       }
+      // (the number alone doesn't say it: a host that was never released wrote other columns under the same one)
+      const has = new Set((db.query("SELECT sql FROM sqlite_master WHERE type = 'table'").all() as { sql: string }[]).map((x) => x.sql));
+      if (TABLES.some((t) => !has.has(t))) throw Object.assign(new Error("its columns are other ones"), { code: "SQLITE_SCHEMA" });
       const rows = db.query("SELECT n, id, upto, turn, last FROM chats").all() as { n: number; id: string; upto: number; turn: string; last: string }[];
       this.chats = new Map(rows.map((r) => [r.id, { ...r, last: JSON.parse(r.last) as Chat["last"], model: "" }]));
       this.db = db;

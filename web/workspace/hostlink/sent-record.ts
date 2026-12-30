@@ -12,7 +12,7 @@
 //     were these writes that it's over, or taken back, without having its words, as it hears the host say so: while the
 //     second is here, that says nothing, and the message is in doubt.
 // Two tabs that send the same one again do no harm: it has one id, and its host runs it once.
-import { HOST_SENT } from "./sign-out";
+import { HOST_SENT, inDoubt, notOthers, ownerNow, pairedAt, tabOwner } from "./sign-out";
 
 /** What another page made of one: the person took it back there; its host has it; it's over, its words the person's. */
 export type Fate = "taken" | "there" | "back";
@@ -22,7 +22,19 @@ export type Fate = "taken" | "there" | "back";
  *  its host hasn't said it knows (`told`: it's too old to, and the person was told). `done`: settled, only its id is kept; and of one whose
  *  words are in the box when it was `sent`, and how those are known there (`len`, `sum`).
  *  `gave`: it went back to the box by itself, so nothing that was sent after it goes without it. */
-export type KeptSent = { host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number; gave?: true };
+export type KeptSent = { /** the account that wrote it ("": none was known) */ of?: string; host: string; chat: string; id: string; text: string; at: number; alone?: true; doubt?: number; held?: number; steer?: true; turn?: string; passed?: true; taken?: true; told?: true; done?: "there" | "back"; asked?: number; in?: string; sent?: number; len?: number; sum?: number; gave?: true };
+/** A message is sent by a page of the account that wrote it alone, asked right before it goes: null, while it isn't known
+ *  who is signed in here. */
+export const mayGo = (of: string): boolean | null => {
+  const who = ownerNow();
+  return who === null ? (of ? null : true) : inDoubt() ? null : (!of || of === who) && who === tabOwner();
+};
+/** Since when a kept one is, by all it says. One from before its host was paired as it is now
+ *  never goes by itself, and if it doesn't say whose it is it isn't shown either. */
+const before = (x: KeptSent) => Math.min(...[x.sent, x.asked, x.doubt, x.held, x.at].filter((t): t is number => typeof t === "number" && t > 0)) < pairedAt(x.host);
+const shown = (x: KeptSent) => notOthers(x) && (typeof x.of === "string" || !!x.done || !before(x));
+/** …and whose is what's written here. */
+export const writer = (): string => tabOwner() ?? "";
 const WEEK = 7 * 86_400_000, DONE_MAX = 200, IN_BOX_MAX = 50, CHARS_MAX = 512 * 1024;
 /** how long a tab that gave one back keeps the others from it: until they've surely heard */
 const HEARD_MS = 5000;
@@ -34,7 +46,7 @@ const BUSY_MS = 100, BUSY_LOOKS = 100;
 export function readSent(): KeptSent[] {
   try {
     const v = withoutThere(JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]"));
-    return Array.isArray(v) ? unsettled(v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && (Date.now() - x.at < WEEK || (!x.done && (!!x.alone || (!x.taken && (typeof x.held === "number" || typeof x.doubt === "number"))))))) : [];
+    return Array.isArray(v) ? unsettled(v.filter((x) => typeof x?.id === "string" && typeof x.host === "string" && shown(x) && (Date.now() - x.at < WEEK || (!x.done && (!!x.alone || (!x.taken && (typeof x.held === "number" || typeof x.doubt === "number"))))))) : [];
   } catch { return []; }
 }
 /** The second copy of one. An older page keeps it as it is, whatever its age and however many there are, for it's in doubt
@@ -53,26 +65,47 @@ function unsettled(l: KeptSent[]): KeptSent[] {
   for (const s of l.filter(second)) {
     const id = s.id.slice(0, -SECOND.length), i = l.findIndex((x) => x.id === id), x = l[i];
     if (x && (x.done === "there" || !(x.done || x.taken))) continue;
-    const now: KeptSent = { host: s.host, chat: s.in ?? s.chat, id, text: s.text, at: s.at, doubt: s.asked ?? s.at, ...(s.steer ? { steer: true } : {}), ...(s.turn ? { turn: s.turn } : {}), ...(s.passed ? { passed: true } : {}) };
+    const now: KeptSent = { ...(s.of === undefined ? {} : { of: s.of }), host: s.host, chat: s.in ?? s.chat, id, text: s.text, at: s.at, doubt: s.asked ?? s.at, ...(s.steer ? { steer: true } : {}), ...(s.turn ? { turn: s.turn } : {}), ...(s.passed ? { passed: true } : {}) };
     if (x) l[i] = now; else l.push(now);
   }
   return l;
 }
 /** One in doubt that its host is asked for now: its words are here till a page knows what became of it. */
-export function keepAsked(m: { host: string; chat: string; id: string; text: string; at?: number; steer?: boolean; turn?: string; passed?: boolean }) {
+export function keepAsked(m: { of?: string; host: string; chat: string; id: string; text: string; at?: number; steer?: boolean; turn?: string; passed?: boolean }) {
   const l = readSent(), at = Date.now(), id = m.id + SECOND;
-  if (!l.some((x) => x.id === id)) writeSent([...l, { host: m.host, chat: undefined as never, in: m.chat, id, text: m.text, at, doubt: at, asked: m.at ?? 0, ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.passed ? { passed: true as const } : {}) }]);
+  if (!l.some((x) => x.id === id)) writeSent([...l, { of: m.of || writer(), host: m.host, chat: undefined as never, in: m.chat, id, text: m.text, at, doubt: at, asked: m.at ?? 0, ...(m.steer ? { steer: true as const } : {}), ...(m.turn ? { turn: m.turn } : {}), ...(m.passed ? { passed: true as const } : {}) }]);
 }
 /** The kept ones a page loaded now has to know of, those without an answer in the order they were sent, whichever page
  *  wrote them first. */
-export const sentHere = (): KeptSent[] => { const l = readSent().filter((x) => !second(x)), when = (x: KeptSent) => x.doubt ?? x.held ?? x.at; return l.sort((a, b) => when(a) - when(b)); };
+export const sentHere = (): KeptSent[] => {
+  const all = readSent(), stays = (x: KeptSent) => !x.done && !x.passed && (x.doubt !== undefined || x.held !== undefined) && (x.of === undefined || before(x)), when = (x: KeptSent) => x.doubt ?? x.held ?? x.at;
+  const l = all.map((x) => (stays(x) ? { ...x, passed: true as const } : x));
+  // (written too)
+  if (all.some(stays)) writeSent(l);
+  return l.filter((x) => !second(x)).sort((a, b) => when(a) - when(b));
+};
 /** …written: all that wait, are in doubt or taken back (the chats bound them); of the ones in a box, the latest, and of the
  *  settled. */
 export function writeSent(l: KeptSent[]) {
+  // (another account's: not read here, and kept for them, a month; one that isn't shown as it doesn't say whose it is, whatever its age; each once)
+  let theirs: KeptSent[] = []; const ids = new Set(l.map((x) => x.id));
+  try { theirs = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]").filter((x: any) => typeof x?.host === "string" && !ids.has(x.id) && !shown(x) && (typeof x.of !== "string" || Date.now() - x.at < 30 * 86_400_000)); } catch {}
   const unsure = (x: KeptSent) => !x.done && (x.doubt !== undefined || x.held !== undefined || x.taken || second(x)), size = (x: KeptSent) => JSON.stringify(x).length, sure = l.filter(unsure);
   let room = CHARS_MAX - sure.reduce((n, x) => n + (second(x) ? 0 : size(x)), 0);
-  const all = [...sure, ...l.filter((x) => !x.done && !unsure(x)).slice(-IN_BOX_MAX).reverse().filter((x) => (room -= size(x)) > 0).reverse(), ...l.filter((x) => x.done).slice(-DONE_MAX)];
-  try { if (all.length) localStorage.setItem(HOST_SENT, JSON.stringify(all)); else localStorage.removeItem(HOST_SENT); } catch {}
+  const its = [...sure, ...l.filter((x) => !x.done && !unsure(x)).slice(-IN_BOX_MAX).reverse().filter((x) => (room -= size(x)) > 0).reverse(), ...l.filter((x) => x.done).slice(-DONE_MAX)];
+  // (a full storage: without theirs that are settled, which have no words)
+  if (!put([...theirs, ...its]) && theirs.some((x) => x.done)) put([...theirs.filter((x) => !x.done), ...its]);
+}
+const put = (all: KeptSent[]): boolean => { try { if (all.length) localStorage.setItem(HOST_SENT, JSON.stringify(all)); else localStorage.removeItem(HOST_SENT); return true; } catch { return false; } };
+/** What a page still has (`mine`) as another account's sign-in takes the hosts from it: kept for its own account, each that
+ *  says whose it is (false: one without an answer doesn't). What is written already of one that's over, or taken back,
+ *  stands. */
+export function keepLeft(mine: KeptSent[]): boolean {
+  let l: KeptSent[] = [];
+  try { const v = JSON.parse(localStorage.getItem(HOST_SENT) ?? "[]"); if (Array.isArray(v)) l = v; } catch {}
+  const was = new Map(l.map((x) => [x?.id, x])), its = mine.filter((x) => { const k = was.get(x.id); return !!x.of && (!k || (!k.done && !k.taken && x.doubt !== undefined)); }), ids = new Set(its.map((x) => x.id));
+  if (its.length) { const all = [...l.filter((x) => !ids.has(x?.id)), ...its]; if (!put(all)) put(all.filter((x) => !x.done)); }
+  return mine.every((x) => !!x.of || x.doubt === undefined);
 }
 const fate = (x: KeptSent | undefined): Fate | undefined => x?.done ?? (x?.taken ? "taken" : undefined);
 /** What became of one, as far as any page has written. */
@@ -108,7 +141,7 @@ export function asKept(mine: (KeptSent & { /** it knows it only as words in the 
     if (x.doubt !== undefined && k?.taken) { delete x.doubt; x.taken = true; }
     // (sent again there, and back: that's when it was sent)
     if (x.doubt === undefined && k?.sent !== undefined) { x.sent = Math.max(k.sent, x.sent ?? 0); if (k.gave) x.gave = true; }
-    its.push(x);
+    its.push({ ...x, of: k ? k.of : x.of || writer() });
   }
   return { its, others: kept.filter((x) => x.done || stay.has(x.id) || (!known.has(x.id) && !here.has(x.id))) };
 }
@@ -116,9 +149,9 @@ export function asKept(mine: (KeptSent & { /** it knows it only as words in the 
 const sumOf = (t: string) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };
 const marks = (text: string, sent?: number) => (text && sent !== undefined ? { sent, len: text.length, sum: sumOf(text) } : {});
 /** One that didn't go, for certain: its words are in the box, and every page can tell where. */
-export function keepFailed(m: { host: string; chat: string; id: string; text: string; sent?: number }) {
+export function keepFailed(m: { of?: string; host: string; chat: string; id: string; text: string; sent?: number }) {
   const l = readSent(), was = l.find((x) => x.id === m.id);
-  if (!was?.done && !was?.taken) writeSent([...l.filter((x) => x !== was), { ...m, at: Date.now() }]);
+  if (!was?.done && !was?.taken) writeSent([...l.filter((x) => x !== was), { ...m, of: m.of || was?.of || writer(), at: Date.now() }]);
 }
 /** The messages that came back to a chat's box, on whichever page: when each was sent, and how it's known there. */
 export const sentBack = (chat: string): { id: string; sent: number; len: number; is: (text: string) => boolean }[] => readSent().flatMap((x) => {
@@ -128,10 +161,10 @@ export const sentBack = (chat: string): { id: string; sent: number; len: number;
 });
 
 /** What became of one here, for the other pages: at once. (One settled that was never written concerns none of them.) */
-export function shareFate(m: { host: string; chat: string; id: string; text: string; sent?: number; gave?: true }, f: Fate) {
+export function shareFate(m: { of?: string; host: string; chat: string; id: string; text: string; sent?: number; gave?: true }, f: Fate) {
   const l = readSent(), i = l.findIndex((x) => x.id === m.id), was = l[i];
   if (was?.done || (f !== "taken" && !was) || (f === "taken" && was?.taken)) return;
-  const at = Date.now(), x: KeptSent = f === "taken" ? { ...m, at, taken: true } : { host: m.host, chat: m.chat, id: m.id, text: "", at, done: f, ...(f === "back" ? marks(m.text, m.sent ?? was?.sent ?? was?.doubt) : {}), ...(f === "back" && (m.gave || was?.gave) ? { gave: true as const } : {}) };
+  const at = Date.now(), of = m.of || was?.of || writer(), x: KeptSent = f === "taken" ? { ...m, of, at, taken: true } : { of, host: m.host, chat: m.chat, id: m.id, text: "", at, done: f, ...(f === "back" ? marks(m.text, m.sent ?? was?.sent ?? was?.doubt) : {}), ...(f === "back" && (m.gave || was?.gave) ? { gave: true as const } : {}) };
   writeSent([...l.filter((y) => y !== was && y.id !== m.id + SECOND), x]);
 }
 /** What this page wrote of one, looked after till it has stood for as long as the others need to hear of it: another tab

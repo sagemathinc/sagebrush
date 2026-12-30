@@ -14,6 +14,8 @@ export type Parts = {
   terminal: Kept<TermLook> | null;
   voice: (Kept<boolean> & { about: string }) | null;
   live: () => Live;
+  /** told when what `live` says may be another: another chat shown, its agent's line drawn. Its answer ends that */
+  changed: (f: () => void) => () => void;
 };
 
 const CSS = `
@@ -57,7 +59,7 @@ export function openSettings(p: Parts, returnTo: () => HTMLElement | null): HTML
     { name: "Appearance", where: "Settings", also: "dark light mode theme color colour colors night system look", go: () => to(look) },
     ...(terminal ? [{ name: "Terminal colours", where: "Settings", also: "dark light theme colors shell console", go: () => to(terminal) }] : []),
     ...(mic ? [{ name: "Voice", where: "Settings", also: "dictation dictate microphone mic speak speech talk", go: () => to(mic) }] : []),
-  ], p.live()).map((x) => (x.where === "Settings" ? x : { ...x, go: () => away(x.go) })));
+  ], p.live()).map((x) => (x.where === "Settings" ? x : { ...x, go: () => away(x.go) })), p.changed);
   // (changed elsewhere meanwhile: in another tab, or by the microphone's own Turn off)
   const pick = <T extends string>(box: HTMLElement, k: Kept<T>) => k.on(() => { for (const i of box.querySelectorAll("input")) i.checked = i.value === k.now(); });
   const offs = [pick(look, p.theme), ...(terminal ? [pick(terminal, p.terminal!)] : []), ...(mic ? [p.voice!.on(() => { mic.querySelector("input")!.checked = p.voice!.now(); })] : [])];
