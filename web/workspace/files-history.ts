@@ -1,5 +1,7 @@
 // A file of My files' earlier versions, in a dialog: when each was saved to Cloud and how large it was, newest first,
-// listed as they are found; one looked at (read only), or brought back as a new version (my-files.ts bringBack), with Undo.
+// listed as they are found; one pressed shows its text (read only), and is brought back as a new version from there
+// (my-files.ts bringBack), with Undo. Of those saved within a few minutes the last is shown, the others behind "more".
+// Before them, those this browser kept as the file was written over here ("In this browser"): Cloud may never have had them.
 // And in the Trash, the deleted files only Cloud still has, each put back.
 // In the Cloud chunk (cloud-boot.ts), loaded only where My files is.
 import type { DriveHistory, Version } from "./cloud-history";
@@ -16,11 +18,19 @@ export const HISTORY = {
   /** changes of My files looked through before asking whether to go on, and the time that may take */
   look: 300,
   lookMs: 20_000,
+  /** versions no older than this than the one shown are behind its "more" */
+  burstMs: 10 * 60_000,
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const button = (text: string, f: () => void, cls = "") => { const b = el("button", cls, text); b.type = "button"; b.onclick = f; return b; };
 const words = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200);
+const isToday = (at: Date) => at.toDateString() === new Date().toDateString();
+/** "9:12 PM" (`seconds`: "9:12:36 PM"), with its day before it if that isn't today, or if `day`. */
+const timeText = (time: number, seconds = false, day = false) => {
+  const at = new Date(time), t = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(seconds ? { second: "2-digit" as const } : {}) });
+  return !isToday(at) ? `${at.toLocaleDateString([], { dateStyle: "medium" })}, ${t}` : day ? `Today, ${t}` : t;
+};
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 /** Goes through `found`, giving each to `each` (null: one more change looked through) and saying so in `line`; asks before
@@ -76,7 +86,7 @@ export async function showVersions(mf: MyFiles, path: string, ui: HistoryUI): Pr
   // (closed too once My files isn't open here: another account, or nobody, is signed in)
   const off = mf.onChange((v) => { if (v.state === "locked" || v.state === "unavailable" || v.state === "other-account") setTimeout(() => close(), 0); });
   const close = () => { open = false; closed(); off(); dlg.remove(); };
-  const note = el("p", "muted ft-trash-kept", "Each time this file was saved to Cloud. Bringing one back makes it a new version: the others stay."), list = el("div", "ft-trash-list"), line = el("p", "muted ft-hist-line"), view = el("div", "ft-trash-view"), row = el("div", "row"), cb = button("Close", () => close());
+  const note = el("p", "muted ft-trash-kept", "Bringing one back keeps the others."), list = el("div", "ft-trash-list"), line = el("p", "muted ft-hist-line"), view = el("div", "ft-trash-view"), row = el("div", "row"), cb = button("Close", () => close());
   view.hidden = true;
   line.setAttribute("role", "status");
   row.append(cb);
@@ -88,47 +98,95 @@ export async function showVersions(mf: MyFiles, path: string, ui: HistoryUI): Pr
   cb.focus();
   line.textContent = "Looking…";
 
-  const draw = (h: DriveHistory, v: Version, newest: boolean) => {
-    const it = el("div", "ft-trash-item ft-hist-item"), at = new Date(v.time), acts = el("span", "ft-trash-acts");
-    it.dataset.snapshot = v.snapshot;
-    const was = "/" + v.path === path ? "" : `as ${v.path}`;
-    const look = button("Look", () => {
-      look.disabled = true;
-      h.read(v).then((bytes) => {
-        if (!open) return;
-        view.replaceChildren(el("div", "ft-trash-view-head", `${nameOf(v.path)} · ${at.toLocaleString()} · read only`));
-        const body = el("div", "ft-trash-view-body");
-        view.append(body);
-        showBytes(body, nameOf(v.path), bytes, ui);
-        view.hidden = false;
-        view.scrollIntoView({ block: "nearest" });
-      }).catch((e) => ui.toast(`Couldn't show it: ${words(e)}`, { ms: 5000 })).finally(() => { look.disabled = false; });
-    });
-    acts.append(look);
-    if (newest) acts.append(el("span", "ft-hist-now", "Newest"));
-    else {
-      const back = button("Bring back", () => {
+  type Row = { time: number; /** another is of the same minute */ seconds?: boolean; size: number; as: string; newest: boolean; read(): Promise<Uint8Array>; back(): Promise<(() => Promise<void>) | null> };
+  let shown: HTMLElement | null = null;
+  /** `v`'s text, under its row `it`, with Bring back beside it; pressed again: put away. */
+  const show = async (it: HTMLElement, v: Row) => {
+    const same = shown === it;
+    shown?.setAttribute("aria-expanded", "false");
+    shown = null;
+    view.hidden = true;
+    if (same) return;
+    shown = it;
+    it.setAttribute("aria-expanded", "true");
+    it.focus();
+    let bytes: Uint8Array;
+    try { bytes = await v.read(); } catch (e) {
+      if (open && shown === it) { shown = null; it.setAttribute("aria-expanded", "false"); ui.toast(`Couldn't show it: ${words(e)}`, { ms: 5000 }); }
+      return;
+    }
+    if (!open || shown !== it) return;
+    const at = new Date(v.time), head = el("div", "ft-trash-view-head ft-hist-view-head"), body = el("div", "ft-trash-view-body");
+    head.append(el("span", "", "Read only"));
+    if (!v.newest) {
+      const back = button(`Bring back ${timeText(v.time, v.seconds)}`, () => {
         back.disabled = true;
-        mf.bringBack(path, v).then((undo) => {
+        v.back().then((undo) => {
           close();
           if (!undo) return ui.toast(`${name} is that version already`, { ms: 4000 });
           ui.toast(`${name} is as it was on ${at.toLocaleString()}`, { ms: 8000, undo: () => undo().then(() => ui.toast(`${name} is as it was before`, { ms: 3000 }), (e) => ui.toast(`Not undone: ${words(e)}`, { ms: 6000 })) });
         }, (e) => { back.disabled = false; ui.toast(`Not brought back: ${words(e)}`, { ms: 6000 }); });
       }, "primary");
-      acts.append(back);
+      head.append(back);
     }
-    it.append(Object.assign(el("span", "ft-trash-name", at.toLocaleString()), { title: at.toString() }), el("span", "ft-trash-size", sizeText(v.size)), Object.assign(el("span", "ft-trash-from", was), { title: was }), acts);
-    list.append(it);
+    view.replaceChildren(head, body);
+    showBytes(body, nameOf(v.as || path), bytes, ui);
+    it.after(view);
+    view.hidden = false;
+    view.scrollIntoView({ block: "nearest" });
   };
+  /** Adds versions to `into`, given newest first. */
+  const adder = (into: HTMLElement) => {
+    let top = 0, rest: HTMLElement | null = null, more: HTMLButtonElement | null = null;
+    const minutes = new Map<number, { v: Row; it: HTMLElement }>();
+    const say = (x: { v: Row; it: HTMLElement }) => {
+      x.it.querySelector(".ft-trash-name")!.textContent = timeText(x.v.time, x.v.seconds, true);
+      const back = shown === x.it ? view.querySelector(".primary") : null;
+      if (back) back.textContent = `Bring back ${timeText(x.v.time, x.v.seconds)}`;
+    };
+    return (v: Row): HTMLElement => {
+      const at = new Date(v.time), was = v.as === name || !v.as ? "" : `as ${v.as}`, it = button("", () => void show(it, v), "ft-trash-item ft-hist-item");
+      it.setAttribute("aria-expanded", "false");
+      it.append(Object.assign(el("span", "ft-trash-name"), { title: at.toString() }), el("span", "ft-trash-size", sizeText(v.size)), Object.assign(el("span", "ft-trash-from", was), { title: was }), el("span", "ft-hist-now", v.newest ? "Newest" : ""));
+      const minute = Math.floor(v.time / 60_000), its = minutes.get(minute), me = { v, it };
+      if (its) { v.seconds = its.v.seconds = true; say(its); } else minutes.set(minute, me);
+      say(me);
+      if (into.childElementCount && top - v.time <= HISTORY.burstMs) {
+        if (!rest) {
+          const r = (rest = el("div", "ft-hist-rest")), m = (more = button("", () => { r.hidden = false; m.remove(); (r.firstElementChild as HTMLElement).focus(); }, "ft-hist-more"));
+          r.hidden = true;
+          into.append(m, r);
+        }
+        rest.append(it);
+        more!.textContent = `${rest.querySelectorAll(".ft-hist-item").length} more just before`;
+      } else { top = v.time; rest = more = null; into.append(it); }
+      return it;
+    };
+  };
+  // (kept here: first, for it needs no network, and what was typed here last is here before it's anywhere)
+  try {
+    const kept = await mf.keptHere(path);
+    if (!open) return;
+    if (kept.length) {
+      const here = el("div", "ft-trash-list ft-hist-here");
+      note.before(el("h3", "ft-hist-head", "In this browser"), el("p", "muted ft-trash-kept", "The last 20, for 30 days."), here, el("h3", "ft-hist-head", "In Cloud"));
+      const add = adder(here);
+      for (const v of kept) add({ time: v.time, size: v.size, as: "", newest: false, read: () => mf.readHere(path, v.id), back: () => mf.bringBackHere(path, v.id) }).dataset.kept = String(v.id);
+    }
+  } catch (e) { console.warn("earlier versions kept here:", e); }
+  const offline = () => { line.textContent = "This browser is offline. The versions in Cloud can't be shown now."; };
+  if (!navigator.onLine) return offline();
   try {
     // (what was just changed here: sent first, so it is in the list)
     const waiting = await mf.flush();
     const h = await mf.history();
+    const add = adder(list);
     let found = 0;
-    if (!(await lookThrough(h.versions(path.slice(1).normalize("NFC")), line, () => open, (f) => (closed = f), (v) => draw(h, v, found++ === 0)))) return;
+    if (!(await lookThrough(h.versions(path.slice(1).normalize("NFC")), line, () => open, (f) => (closed = f), (v) => { add({ time: v.time, size: v.size, as: "/" + v.path === path ? "" : v.path, newest: found++ === 0, read: () => h.read(v), back: () => mf.bringBack(path, v) }).dataset.snapshot = v.snapshot; }))) return;
     line.textContent = (found === 0 ? "This file isn't in Cloud yet, so there are no versions of it." : found === 1 ? "There is no earlier version: it was never changed since it was first saved to Cloud." : "That's all of them.") + (waiting && found ? " Changes made just now aren't in Cloud yet, nor in this list." : "");
   } catch (e) {
-    if (open) line.textContent = `Couldn't read the earlier versions: ${words(e)}`;
+    if (open && !navigator.onLine) offline();
+    else if (open) line.textContent = `Couldn't read the earlier versions: ${words(e)}`;
   }
 }
 

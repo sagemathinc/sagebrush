@@ -8,7 +8,7 @@
 //   - a folder of many files renamed: the versions of each go on; files with the same bytes aren't taken for each other;
 //   - never over a change Cloud doesn't have, nor over one made meanwhile; a notebook too;
 //   - nothing more is read once another account, or nobody, is signed in;
-//   - the Agents page: Earlier versions… in a file's menu, Look, Bring back, Undo.
+//   - the Agents page: Earlier versions… in a file's menu, a version pressed, Bring back, Undo.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium node web/cloud/sync/test-my-files-versions.mjs
 import { checks, PLACE, rig } from "./my-files-rig.mjs";
 import { open } from "../../workspace/cloud-devices.mjs";
@@ -173,19 +173,59 @@ try {
     ok((await a.ev(menu)).some((t) => t.startsWith("Earlier versions…")), "the Agents page: Earlier versions… in a file's menu");
     await a.ev(pick);
     await a.until(`/That's all of them/.test(document.querySelector(".ft-hist .ft-hist-line")?.textContent ?? "")`, 20000);
-    const shown = await a.ev(`[...document.querySelectorAll(".ft-hist .ft-hist-item")].map((x) => [x.querySelector(".ft-trash-size").textContent, [...x.querySelectorAll(".ft-trash-acts > *")].map((b) => b.textContent).join()])`);
-    ok(J(shown) === J([["15 B", "Look,Newest"], ["12 B", "Look,Bring back"], ["16 B", "Look,Bring back"]]), "…each version with its size, all but the newest to be brought back", shown);
-    const item = (i, t) => `[...document.querySelectorAll(".ft-hist .ft-hist-item")][${i}].querySelectorAll("button")[${t}].click()`;
-    await a.ev(item(2, 0));
-    await a.until(`document.querySelector(".ft-hist .ft-trash-view-body")?.textContent === "the first words\\n"`, 8000);
-    ok(true, "…Look: its text, read only");
-    await a.ev(item(2, 1));
+    const CLOUD = ".ft-hist .ft-trash-list:not(.ft-hist-here)", seen = `[...document.querySelectorAll("${CLOUD} .ft-hist-item")].filter((x) => x.getClientRects().length).map((x) => [x.querySelector(".ft-trash-size").textContent, x.querySelector(".ft-hist-now").textContent])`, body = `document.querySelector(".ft-hist .ft-trash-view-body")?.textContent`, back1 = `document.querySelector(".ft-hist .ft-trash-view .primary")`;
+    const first3 = await a.ev(seen), moreSays = await a.ev(`document.querySelector("${CLOUD} .ft-hist-more")?.textContent`);
+    ok(J(first3) === J([["15 B", "Newest"]]) && moreSays === "2 more just before", "…of those saved within minutes the last is shown, the others behind \"more\"", { first3, moreSays });
+    await a.ev(`document.querySelector("${CLOUD} .ft-hist-more").click()`);
+    const shown = await a.ev(seen);
+    ok(J(shown) === J([["15 B", "Newest"], ["12 B", ""], ["16 B", ""]]) && !(await a.ev(`!!document.querySelector("${CLOUD} .ft-hist-more")`)), "…pressed: each version with its size", shown);
+    ok(!(await a.ev(`[...document.querySelectorAll(".ft-hist button")].some((b) => /^Bring back/.test(b.textContent))`)), "…no Bring back before a version is looked at");
+    const item = (i) => `[...document.querySelectorAll(".ft-hist .ft-hist-item[data-snapshot]")][${i}].click()`;
+    await a.ev(item(0));
+    await a.until(`${body} === "the last words\\n"`, 8000).catch(() => {});
+    ok((await a.ev(body)) === "the last words\n" && !(await a.ev(`!!${back1}`)), "…the newest pressed: its text, and nothing to bring back", await a.ev(body));
+    await a.ev(item(2));
+    await a.until(`${body} === "the first words\\n"`, 8000);
+    ok(await a.ev(`!!${back1} && document.querySelector(".ft-hist .ft-trash-view").previousElementSibling.dataset.snapshot === [...document.querySelectorAll(".ft-hist .ft-hist-item[data-snapshot]")][2].dataset.snapshot && document.querySelectorAll('.ft-hist [aria-expanded="true"]').length === 1`), "…another pressed: its text under it, with Bring back");
+    const marks = await a.ev(`(() => { const its = [...document.querySelectorAll(".ft-hist .ft-hist-item")].filter((x) => x.getClientRects().length), open = document.querySelector('.ft-hist [aria-expanded="true"]'), bg = (x) => getComputedStyle(x).backgroundColor; return { said: open.querySelector(".ft-trash-name").textContent, back: ${back1}.textContent, focus: document.activeElement === open, alone: its.filter((x) => bg(x) === bg(open)).length === 1, times: its.map((x) => x.querySelector(".ft-trash-name").textContent) }; })()`);
+    const plain = (t) => t.replace(/\u202f/g, " ");
+    ok(marks.focus && marks.alone && /^Today, \d/.test(marks.said) && marks.back === "Bring back " + marks.said.replace("Today, ", "") && marks.times.every((t) => /^Today, \d+:\d\d(:\d\d)? [AP]M$/.test(plain(t))) && new Set(marks.times.slice(-3)).size === 3, "…it alone is marked, Bring back says which it is, and those of one minute have their seconds", marks);
+    if (process.env.SHOT) { const { data } = await a.send("Page.captureScreenshot", { format: "webp", quality: 70 }); console.log("SHOT1 " + data); }
+    await a.ev(item(2));
+    ok(await a.ev(`document.querySelector(".ft-hist .ft-trash-view").hidden`), "…pressed again: put away");
+    await a.ev(item(2));
+    await a.until(`!document.querySelector(".ft-hist .ft-trash-view").hidden && !!${back1}`, 8000);
+    await a.ev(`${back1}.click()`);
     const text = `${W}.read("/words.txt").then((r) => new TextDecoder().decode(r.content))`;
     await a.until(`!document.querySelector(".ft-hist")`, 10000);
     ok((await a.ev(text)) === "the first words\n" && /^words\.txt is as it was on /.test(await a.ev(`document.querySelector("#toast").textContent`)), "…Bring back: the file is that version, and it says so", await a.ev(`document.querySelector("#toast").textContent`));
     await a.ev(`[...document.querySelectorAll("#toast button")].find((b) => b.textContent === "Undo").click()`);
     await a.until(`${text}.then((t) => t === "the last words\\n")`, 10000);
     ok(true, "…Undo: as it was before");
+
+    // ---- what this browser kept as the file was written over here, which Cloud never had: there too, and with no network
+    const net = (offline) => a.send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await a.send("Network.enable", {}); await net(true);
+    for (const t of ["typed while offline\n", "and over it\n"]) await a.ev(`${W}.putFile("/words.txt", new TextEncoder().encode(${J(t)})).then(() => true)`);
+    const here = (i) => `[...document.querySelectorAll(".ft-hist .ft-hist-item[data-kept]")][${i}]`, rows = `[...document.querySelectorAll(".ft-hist .ft-hist-item[data-kept]")].map((x) => x.querySelector(".ft-trash-size").textContent)`;
+    await a.ev(menu); await a.ev(pick);
+    await a.until(`!!${here(0)}`, 20000).catch(() => {});
+    const kept = await a.ev(rows), heads = await a.ev(`[...document.querySelectorAll(".ft-hist h3")].map((x) => x.textContent)`);
+    ok(kept[0] === "20 B" && kept.length > 1 && heads[0] === "In this browser" && heads[1] === "In Cloud", "Earlier versions… offline: what was written over here is listed, in this browser, the newest first", { kept, heads });
+    await a.until(`/offline/.test(document.querySelector(".ft-hist-line").textContent)`, 5000).catch(() => {});
+    const line = await a.ev(`document.querySelector(".ft-hist-line").textContent`);
+    ok(line === "This browser is offline. The versions in Cloud can't be shown now.", "…and that those in Cloud can't be shown", line);
+    await a.ev(`${here(0)}.click()`);
+    await a.until(`document.querySelector(".ft-hist .ft-trash-view-body")?.textContent === "typed while offline\n"`, 8000).catch(() => {});
+    if (process.env.SHOT) { const { data } = await a.send("Page.captureScreenshot", { format: "webp", quality: 60 }); console.log("SHOT2 " + data); }
+    ok((await a.ev(`document.querySelector(".ft-hist .ft-trash-view-body")?.textContent ?? ""`)) === "typed while offline\n", "…pressed: its text");
+    await a.ev(`${back1}.click()`);
+    await a.until(`!document.querySelector(".ft-hist")`, 10000).catch(() => {});
+    const back = await a.ev(text);
+    await a.ev(`[...document.querySelectorAll("#toast button")].find((b) => b.textContent === "Undo").click()`);
+    await a.until(`${text}.then((t) => t === "and over it\\n")`, 10000).catch(() => {});
+    ok(back === "typed while offline\n" && (await a.ev(text)) === "and over it\n", "…Bring back, and Undo", { back, now: await a.ev(text) });
+    await net(false);
   } finally { await p.close(); }
 } catch (e) {
   console.error(e);

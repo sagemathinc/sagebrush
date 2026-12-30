@@ -1466,6 +1466,26 @@ export class MyFiles {
     this.before.until = setTimeout(() => this.forgetPast(), MY_FILES.pastMs);
     return this.before.of;
   }
+  /** What this browser kept of the file at `path` ("/a/b.txt") as it was written over here, newest first: with no network, and
+   *  whether or not Cloud ever had it. */
+  async keptHere(path: string): Promise<{ id: number; time: number; size: number }[]> {
+    const { ws } = this.h, e = await ws.stat(path);
+    if (e?.kind !== "file") return [];
+    return (await ws.history(path)).filter((v) => v.fid === e.fid).map((v) => ({ id: v.id!, time: v.t, size: v.size })).reverse();
+  }
+  readHere(path: string, id: number): Promise<Uint8Array> { return this.h.ws.versionById(path, id); }
+  /** …and the file made that again, as a new version, what it had kept like any: what undoes it, as long as nobody changed the
+   *  file since; null when it is that already. */
+  async bringBackHere(path: string, id: number): Promise<(() => Promise<void>) | null> {
+    const { ws } = this.h, e = await ws.stat(path), bytes = await ws.versionById(path, id);
+    if (e?.kind !== "file" || !e.fid) throw new Error("this file isn't here any more");
+    if (e.sha256 === (await sha256(bytes))) return null;
+    const now = await ws.restoreVersion(path, id, { fid: e.fid, rev: e.rev ?? 0 }), was = (await ws.history(path)).at(-1);
+    return async () => {
+      if (!was) throw new Error("what it was isn't kept here any more");
+      await ws.restoreVersion(path, was.id!, { fid: now.fid!, rev: now.rev ?? 0 });
+    };
+  }
   /** The file at `path` ("/a/b.txt") made what it was in `v`, as a new version. What is there now has to be in Cloud
    *  first, so it stays one of the file's versions: a file with changes Cloud doesn't have is left as it is. Null when it is
    *  that already; else what undoes it, as long as nobody changed the file since. */

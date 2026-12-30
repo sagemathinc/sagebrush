@@ -1163,7 +1163,14 @@
   .ft-trash-head { font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line, #ddd); }
   .ft-trash-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ft-trash-from, .ft-trash-when, .ft-trash-size { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ft-trash-acts { display: flex; gap: 6px; align-items: center; justify-content: flex-end; } .ft-trash-acts button { font-size: 12.5px; padding: 3px 9px; }
-  .ft-hist-item { grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr) 190px; } .ft-hist-line { font-size: 12.5px; } .ft-hist-head { font-size: 14px; margin: 12px 0 0; } .ft-hist-now { color: var(--muted); font-size: 12.5px; min-width: 92px; text-align: center; }
+  .ft-hist-line { font-size: 12.5px; } .ft-hist-head { font-size: 14px; margin: 12px 0 0; } .ft-hist-now { color: var(--muted); font-size: 12.5px; text-align: right; }
+  .ft-trash button.ft-hist-item { grid-template-columns: minmax(0, 1.4fr) 76px minmax(0, 1fr) 70px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line, #eee); border-radius: 0; padding: 6px 4px; }
+  .ft-trash button.ft-hist-item:hover { background: var(--card); }
+  .ft-trash button.ft-hist-item[aria-expanded="true"] { background: color-mix(in srgb, var(--accent2) 14%, var(--bg)); box-shadow: inset 4px 0 0 var(--accent2); padding-left: 12px; border-bottom-color: transparent; }
+  .ft-hist .ft-trash-view { box-shadow: inset 4px 0 0 var(--accent2); }
+  .ft-trash button.ft-hist-more { border: 0; background: none; color: var(--muted); padding: 5px 4px; font-size: 12.5px; }
+  .ft-hist .ft-trash-list { max-height: none; } .ft-hist .ft-trash-view { border-top: 0; margin: 0; padding: 8px 4px 8px 12px; border-bottom: 1px solid var(--line, #ddd); }
+  .ft-hist-view-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 28px; }
   .ft-hist-cell { margin: 0 0 2px; } .ft-hist-cell.markdown { background: none; } .ft-hist-out { margin: 0 0 8px; padding-left: 12px; border-left: 2px solid var(--line, #ddd); font-size: 12px; white-space: pre-wrap; }
   .ft-trash-view { border-top: 1px solid var(--line, #ddd); margin-top: 8px; padding-top: 8px; max-height: 36vh; overflow: auto; } .ft-trash-view-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .ft-row.droparea { background: rgba(26,115,232,.09); } /* the rows shown under the folder a drop goes into */
