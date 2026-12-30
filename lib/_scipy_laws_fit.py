@@ -7,11 +7,27 @@ from scipy import optimize
 from _scipy_rv import FitDataError, fit as _general
 
 
+class _NoValue(Exception):
+    pass
+
+
 class root_scalar:
     # (scipy.optimize.root_scalar with a bracket: brentq)
     def __init__(self, f, args=(), bracket=None):
-        self.root, info = optimize.brentq(f, *bracket, args=args, full_output=True, disp=False)
-        self.converged = info.converged
+        # (SciPy's: where the function has no value the search ends there, not converged)
+        at = [np.nan]
+
+        def seen(x, *args):
+            at[0] = x
+            y = f(x, *args)
+            if y != y:
+                raise _NoValue
+            return y
+        try:
+            self.root, info = optimize.brentq(seen, *bracket, args=args, full_output=True, disp=False)
+            self.converged = info.converged
+        except _NoValue:
+            self.root, self.converged = at[0], False
 
 
 def _penalized(dist, theta, x):
