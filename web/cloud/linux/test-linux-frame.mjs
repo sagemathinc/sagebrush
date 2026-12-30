@@ -23,6 +23,7 @@
 //   - a turn's events, its model and thinking level on the agent's command line, steer and Stop;
 //   - a message's pictures, checked again here: given to Claude Code as image blocks and to Codex as image inputs, each
 //     after a line with its path, in a turn, a steer and a steer sent on as a follow-up; one bad picture refuses the turn;
+//   - a picture Codex drew goes to the page as bytes, right before its step's end;
 //   - a steered turn's usage is the sum of its lines' results; a thinking level Claude Code doesn't take is neither on its
 //     command line nor reported;
 //   - Clear while a resumed process is still starting: the next message goes to a fresh session;
@@ -62,6 +63,7 @@ import production from "./src/prod.ts";
 import { DEPLOYMENTS } from "./deployments.ts";
 import { devtoolsPort } from "../../test-port.mjs";
 import { hostFrame } from "../../workspace/agent-frame-host.ts";
+import { DRAWN_MAX } from "../../workspace/drawn.ts";
 import { cleanPictures } from "../../workspace/message-pictures.ts";
 
 let failures = 0, count = 0;
@@ -167,6 +169,8 @@ function fakeCodex(chat) {
       if (m.params.effort) th.effort = m.params.effort;
       F.codexTurns.push({ thread: m.params.threadId, text, model: m.params.model ?? null, effort: m.params.effort ?? null });
       cur = "turn-" + (++n); F.codexPrompts.push(text); reply({ turn: { id: cur } });
+      // ("items": what globalThis.__items has, each as Codex tells it, before its answer)
+      if (text === "items") for (const [i, item] of globalThis.__items.entries()) for (const method of ["item/started", "item/completed"]) send({ jsonrpc: "2.0", method, params: { threadId: thread, turnId: cur, item: { id: "it" + i, ...(method === "item/started" ? { type: item.type, status: "in_progress" } : item) } } });
       if (text !== "wait") { send({ jsonrpc: "2.0", method: "item/completed", params: { threadId: thread, turnId: cur, item: { type: "agentMessage", id: "i" + n, text: "codex: " + text } } }); me.end("completed"); }
     } else if (m.method === "turn/steer") {
       F.codexInputs.push(m.params.input);
@@ -764,6 +768,28 @@ try {
   const inputs = JSON.parse(await evalIn(G, "JSON.stringify(__fake.codexInputs.slice(-3))"));
   const given = (n, text) => [{ type: "text", text: `Picture 1 of 1 in the person's message: /Attachments/c1/${n}.png` }, { type: "image", url: `data:image/png;base64,${PNG}` }, { type: "text", text }];
   ok(JSON.stringify(inputs) === JSON.stringify([given(1, "wait"), given(2, "this too"), given(2, "this too")]), "  ...each an image input after a line with its path, the refused steer's kept for the follow-up", inputs);
+
+  // ---- a picture Codex drew: its bytes go to the page as a message of their own, right before its step's end
+  await evalIn(G, `globalThis.__items = ${JSON.stringify([
+    { type: "imageGeneration", status: "completed", revisedPrompt: "a numbat at dusk", result: PNG, savedPath: "/root/.codex/generated_images/t/a.png" },
+    { type: "imageGeneration", status: "failed", revisedPrompt: "a quoll", result: "", failure: { type: "usageLimitExceeded", limitId: "x", resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
+    { type: "imageGeneration", status: "completed", revisedPrompt: "a bilby", result: "not base64!", savedPath: "/root/.codex/generated_images/t/b.png" },
+  ])}; true`);
+  ok(readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8").includes(`const DRAWN_MAX = ${String(DRAWN_MAX).replace(/\B(?=(\d{3})+$)/g, "_")};`), "a drawn picture's largest size is the same in the frame as in the page");
+  await codexTurn(780, "d1", "", "", "items");
+  ok(await until(() => finished(780, "completed"), 5000), "a Codex turn that draws: completed");
+  const from780 = JSON.parse(await ev(`JSON.stringify(__h.log.filter((m) => m.drew || m.event?.turn === 780).map((m) => m.drew ? { drew: [m.drew.turn, m.drew.call, m.drew.bytes instanceof Uint8Array, btoa(String.fromCharCode(...m.drew.bytes))] } : m.event.draft))`));
+  const at780 = from780.findIndex((m) => m.drew), end780 = from780[at780 + 1], rows780 = from780.filter((m) => m.type === "tool_call_started" || m.type === "tool_call_finished");
+  const said780 = (call) => rows780.filter((m) => m.call === call).map((m) => (m.type === "tool_call_started" ? m.name : [m.status, m.summary]));
+  ok(JSON.stringify(from780[at780]) === JSON.stringify({ drew: [780, "it0", true, PNG] }) && end780?.type === "tool_call_finished" && end780.call === "it0" && end780.status === "ok" && end780.summary === "a numbat at dusk" && from780.filter((m) => m.drew).length === 1 && !JSON.stringify(rows780).includes(PNG), "  ...its bytes in a message of their own right before its step's end, and in no event", from780.slice(Math.max(0, at780 - 1), at780 + 2));
+  ok(said780("it0")[0] === "Drew a picture" && /^not drawn: its picture limit is reached until \d{4}-/.test(said780("it1")[1]?.[1]) && said780("it1")[1][0] === "error" && JSON.stringify(said780("it2")[1]) === JSON.stringify(["error", "drawn, but it isn't a picture that can be shown here"]) && rows780.some((m) => /Codex has it at \/root\/\.codex\/generated_images\/t\/b\.png/.test(m.body ?? "")), "  ...one not drawn, and one that isn't a picture: each said, with why", [said780("it1"), said780("it2")]);
+
+  // (at the limit: counted in bytes, as the page counts them)
+  await evalIn(G, `globalThis.__items = [${DRAWN_MAX - 1}, ${DRAWN_MAX}, ${DRAWN_MAX + 1}].map((n) => ({ type: "imageGeneration", status: "completed", revisedPrompt: "a wombat", result: "A".repeat(Math.ceil((n * 4) / 3)) + "=".repeat((3 - (n % 3)) % 3) })); true`);
+  await codexTurn(781, "d1", "", "", "items");
+  await until(() => finished(781, "completed"), 20000);
+  const sizes = JSON.parse(await ev(`(() => { const l = __h.log.filter((m) => m.drew?.turn === 781), r = [l.map((m) => m.drew.bytes.length), __h.log.filter((m) => m.event?.turn === 781 && m.event.draft.type === "tool_call_finished").map((m) => m.event.draft.summary)]; for (const m of l) __h.log.splice(__h.log.indexOf(m), 1); return JSON.stringify(r); })()`));
+  ok(JSON.stringify(sizes[0]) === JSON.stringify([DRAWN_MAX - 1, DRAWN_MAX]) && sizes[1].length === 3 && sizes[1][1] === "a wombat" && /^drawn, but too large/.test(sizes[1][2]), "  ...one of exactly the largest size goes to the page, one a byte larger doesn't", sizes);
 
   // ---- Clear while a turn's Codex is starting, that turn then finishing there: the next message is on a new thread
   await evalIn(G, "globalThis.__holdSpawn = new Promise((r) => (globalThis.__release = r)); true");

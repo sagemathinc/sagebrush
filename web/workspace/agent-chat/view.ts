@@ -169,7 +169,7 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   return div;
 }
 
-/** the step of a picture an agent draws (host/src/agents/tools.ts) */
+/** the step of a picture an agent draws (host/src/agents/tools.ts, web/cloud/linux/src/frame-client.js) */
 const DREW = "Drew a picture";
 const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), [DREW]: iconHtml("image") };
 

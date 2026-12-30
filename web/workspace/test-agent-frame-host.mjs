@@ -6,10 +6,12 @@
 // prompt. With the page's own grant (page/linux-grant.ts: its run verb arguments as the executor takes them, and a run
 // verb's call ending with its turn), the Linux origin map (linux-origin.ts) and the Agents page's frame-src
 // (csp-policy.mts). A message's pictures (message-pictures.ts): which it names, the port's limits, sent with its turn or
-// steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
+// steer once read, only to a frame that takes them, and said when they don't go. A picture Codex drew: kept, then its step's
+// end. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
 import { CLOUD_ROOT } from "./cloud-at.ts";
-import { ACTOR, cleanDraft, cleanResult, END_MS, FRAME_PROTOCOL, hostFrame, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
+import { ACTOR, cleanDraft, cleanResult, END_MS, FRAME_PROTOCOL, hostFrame, MAX_DRAWN, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
+import { DRAWN_MAX } from "./drawn.ts";
 import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
@@ -144,6 +146,62 @@ function setup(over = {}) {
   ok(refused === bad.length, `${bad.length} malformed messages from the frame: each refused`, { refused, dropped: t.log.dropped });
   ok(t.log.calls.length === 0 && emitted.length === 0 && t.log.ready.length === 0 && t.log.status.length === 0 && t.log.show.length === 0 && t.log.catalog.length === 0, "  ...and none acted on: no call, event, status, panel or catalog", { calls: t.log.calls.length, emitted });
   ok(t.seen.every((m) => !m.result), "  ...no tool answer for a malformed call");
+}
+
+// ---- a picture Codex drew: judged and kept by the page, then its step's end says where it is; the turn's end waits for it
+{
+  const asked = [], kept = [];
+  let keep = async () => ({ path: `/Attachments/c1/drawn-${kept.length}.png`, w: 3, h: 2 });
+  const t = setup({ drewMs: 300, drew: async (chat, bytes) => { asked.push([chat, bytes.length]); const r = await keep(bytes); kept.push(r); return r; } });
+  t.hello(); await tick();
+  const begin = async (agent = "codex", chat = "c1") => { const got = []; t.host.turn({ chat, agent, model: "", effort: "", prompt: "draw" }, (d) => got.push(d)); await tick(); return { got, id: t.seen.findLast((m) => m.turn).turn.id }; };
+  const start = (id, call) => t.fromFrame({ event: { turn: id, draft: { type: "tool_call_started", call, tool: "Drew a picture" } } });
+  const pic = (id, call, n = 4) => t.fromFrame({ drew: { turn: id, call, bytes: new Uint8Array(n) } });
+  const end = (id, call, status = "ok") => t.fromFrame({ event: { turn: id, draft: { type: "tool_call_finished", call, status, duration_ms: 5, summary: "a numbat", body: "a numbat" } } });
+  const over = (id, outcome = "completed") => t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome } } });
+  const say = (id, text) => t.fromFrame({ event: { turn: id, draft: { type: "text_delta", message: "m", revision: 1, text } } });
+  const ends = (got) => got.filter((d) => d.type === "tool_call_finished"), last = (got) => got.at(-1)?.type;
+
+  const a = await begin();
+  let free; keep = () => new Promise((r) => (free = r));
+  start(a.id, "x"); pic(a.id, "x"); end(a.id, "x"); say(a.id, "there"); over(a.id);
+  await tick(30);
+  ok(ends(a.got).length === 0 && last(a.got) === "text_delta" && t.host.running().length === 1, "a picture being kept: its step hasn't ended yet, nor its turn", a.got);
+  free({ path: "/Attachments/c1/drawn-1.png", w: 3, h: 2 });
+  await tick(30);
+  ok(JSON.stringify(ends(a.got)) === JSON.stringify([{ type: "tool_call_finished", call: "x", status: "ok", duration_ms: 5, summary: "a numbat", body: "a numbat", picture: { path: "/Attachments/c1/drawn-1.png", w: 3, h: 2 } }]) && last(a.got) === "turn_finished" && asked.join() === "c1,4" && t.host.running().length === 0, "  ...kept: the step says where it is and its size, not its bytes; then the turn ends", a.got);
+
+  const b = await begin();
+  keep = async () => ({ why: "drawn, but it isn't a picture that can be shown here" });
+  start(b.id, "x"); pic(b.id, "x"); end(b.id, "x"); await tick(20);
+  ok(ends(b.got)[0]?.status === "error" && ends(b.got)[0].summary === "drawn, but it isn't a picture that can be shown here" && /^a numbat\n\n── output ──\ndrawn, but/.test(ends(b.got)[0].body) && !("picture" in ends(b.got)[0]), "one the page doesn't take: its step says why", ends(b.got));
+  keep = async () => { throw Object.assign(new Error("/private/path"), { code: "quota" }); };
+  start(b.id, "y"); pic(b.id, "y"); end(b.id, "y"); await tick(20);
+  ok(ends(b.got)[1]?.summary === "drawn, but it couldn't be kept here (quota)", "one that couldn't be saved: said, by the error's code alone", ends(b.got)[1]);
+  keep = () => new Promise(() => {});
+  start(b.id, "z"); pic(b.id, "z"); end(b.id, "z"); over(b.id); await tick(500);
+  ok(ends(b.got)[2]?.summary === "drawn, but it couldn't be kept here" && last(b.got) === "turn_finished", "one whose saving never ends: the turn ends all the same", b.got.slice(-2));
+
+  keep = async () => ({ path: "/Attachments/c1/drawn-9.png", w: 3, h: 2 });
+  let n = asked.length;
+  const c = await begin();
+  start(c.id, "x"); start(c.id, "y"); pic(c.id, "x"); end(c.id, "y"); end(c.id, "x"); pic(c.id, "x"); end(c.id, "x", "error"); pic(c.id, "x"); over(c.id, "interrupted"); await tick(20);
+  ok(asked.length === n && ends(c.got).length === 3 && ends(c.got).every((d) => !d.picture), "a picture for another call than the one that ends next, for one that failed, or for none: never kept", [asked.length - n, ends(c.got)]);
+  const was = t.log.dropped.length, d = await begin("claude", "c2");
+  pic(d.id, "x"); pic(999, "x"); pic(c.id, "x"); await tick(20);
+  ok(t.log.dropped.length === was + 3 && asked.length === n, "a picture in a turn of Claude's, in one there isn't, or in one that has ended: refused", t.log.dropped.slice(was));
+  const e = await begin(), bad = [{ turn: e.id, call: "x", bytes: "iVBORw0KGgo=" }, { turn: e.id, call: "x", bytes: new Uint8Array(DRAWN_MAX + 1) }, { turn: e.id, call: "x", bytes: new Uint8Array(4), path: "/x.png" }, { turn: e.id, call: 1, bytes: new Uint8Array(4) }];
+  for (const m of bad) t.fromFrame({ drew: m });
+  await tick(20);
+  ok(t.log.dropped.slice(was + 3).join() === bad.map(() => "malformed drew").join(), "one that isn't bytes, is too large, or names a file: refused", t.log.dropped.slice(was + 3));
+  for (let i = 0; i <= MAX_DRAWN; i++) { start(e.id, `k${i}`); pic(e.id, `k${i}`); end(e.id, `k${i}`); }
+  over(e.id); await tick(60);
+  ok(ends(e.got).filter((x) => x.picture).length === MAX_DRAWN && ends(e.got).filter((x) => x.status === "error").length === 1 && last(e.got) === "turn_finished", `more than ${MAX_DRAWN} in one turn: the rest said, not kept`, ends(e.got).length);
+  const old = setup(); old.hello(); await tick();
+  const seen = []; old.host.turn({ chat: "c1", agent: "codex", model: "", effort: "", prompt: "draw" }, (x) => seen.push(x)); await tick();
+  const oid = old.seen.findLast((m) => m.turn).turn.id;
+  old.fromFrame({ event: { turn: oid, draft: { type: "tool_call_started", call: "x", tool: "Drew a picture" } } }); old.fromFrame({ drew: { turn: oid, call: "x", bytes: new Uint8Array(4) } }); old.fromFrame({ event: { turn: oid, draft: { type: "tool_call_finished", call: "x", status: "ok", duration_ms: 5 } } }); await tick(20);
+  ok(ends(seen)[0]?.status === "ok" && old.log.dropped.length === 1, "a page that keeps none: the step alone", [seen, old.log.dropped]);
 }
 
 // ---- the grant: only a granted tool, only during a running turn of that chat's agent

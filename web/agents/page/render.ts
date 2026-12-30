@@ -563,7 +563,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     mdWithFiles: (src, attached) => hostAgents?.has(thread.id)
       ? md(src, { links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
       : chatMd(src),
-    ...(uiNext() && hostAgents?.has(thread.id) ? { picture: pictures.shown } : {}),
+    ...(uiNext() ? { picture: pictures.shown } : {}),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ended: (t: Turn) => endedOf(thread, t),

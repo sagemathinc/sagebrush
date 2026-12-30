@@ -26,6 +26,8 @@
 // checked here as the frame checks them. Only to a frame that says it takes them ({ takes: { pictures: true } }, before
 // its ready); to an older one the message goes with a line saying where the agent can look at them. A turn or steer waits
 // for its pictures (and its turn for that ready): nothing of it is sent before, and Stop meanwhile means it never is.
+// A picture Codex drew comes with its call's end ({ drew: { turn, call, bytes } }, right before it): `drew` judges and keeps
+// it, in this browser's files, and the chat's event gets where it is and its size, never its bytes, once it's there.
 // Nothing that begins something there or goes to an agent leaves while `may` says no (somebody is signing out: the page's
 // rule, page/linux-may.ts): it waits here, and a frame that knows of it ({ tells: { steers: true } }, before its ready)
 // is told to give its agents nothing new meanwhile either. A steer is delivered once that frame has said that its agent
@@ -41,6 +43,7 @@
 
 import { CLOUD_ROOT } from "./cloud-at";
 import { modelsOf, paidOf } from "./agent-chat/usage";
+import { DRAWN_MAX } from "./drawn";
 import { cleanPictures, leftNote, olderNote, SHORT_NOTE, type MessagePictures, type Picture } from "./message-pictures";
 
 export const FRAME_PROTOCOL = 1;
@@ -116,6 +119,10 @@ export interface FrameHostOptions {
    *  ended in the middle of a file from now on); and a turn's end (`cut`: it was stopped, or failed), with the turns still
    *  at work, and whether another is being stopped */
   cloud?: { on(): boolean; says: string; op(f: FileOp, who: AtWork[]): Promise<FileAnswer>; stopping(): void; ended(cut: boolean, left: AtWork[], stopping: boolean): void };
+  /** a picture Codex drew in its turn in `chat`: kept, and where it is and its size; or why it isn't, in words */
+  drew?(chat: string, bytes: Uint8Array): Promise<{ path: string; w: number; h: number } | { why: string }>;
+  /** for tests: how long a picture may take to be kept */
+  drewMs?: number;
   /** for tests: the channel to hand over */
   channel?(): ChannelLike;
 }
@@ -210,6 +217,8 @@ export function cleanResult(r: ToolResult): ToolResult {
   return { content: content.length ? content : [{ type: "text", text: r?.isError ? "refused" : "no answer" }], ...(r?.isError ? { isError: true } : {}) };
 }
 const refusal = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+/** Pictures drawn in one turn that are shown, at most. */
+export const MAX_DRAWN = 50;
 /** The operations below /cloud, and each argument's rule. */
 export const MAX_FILE_PART = 4 << 20;
 /** Operations asked and not yet answered, at most (Linux itself asks far fewer at once). */
@@ -253,6 +262,7 @@ const IN: Record<string, (v: any) => boolean> = {
   dressed: (d) => keysAre(d, []),
   lasts: (l) => keysAre(l, ["on"]) && typeof l.on === "boolean",
   left: (l) => keysAre(l, ["ok"]) && typeof l.ok === "boolean",
+  drew: (d) => keysAre(d, ["turn", "call", "bytes"]) && int(d.turn) && str(d.call, 256) && d.bytes instanceof Uint8Array && d.bytes.buffer instanceof ArrayBuffer && d.bytes.length <= DRAWN_MAX,
 };
 /** How long the frame may take to write its disk, twice, and end Linux. */
 const LEAVE_MS = 45_000;
@@ -269,7 +279,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   //  msg: the turn message itself, while it waits in `pending` for a port (taken out if the turn ends first)
   //  held: it waits for its pictures, so it isn't in `pending` yet; wake: ends its wait for a frame's ready;
   //  steers: the steers before, while one waits for its own; stopping: the person pressed Stop, so those waiting don't go
-  type Running = { chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: (more: boolean) => void; more?: boolean; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
+  //  drew: a picture that came, for the call about to end; keeping: those being kept, which the turn's end waits for
+  type Running = { drew?: { call: string; bytes: Uint8Array }; drawn?: number; keeping?: Promise<void>; chat: string; agent: AgentId; emit: (d: Draft) => void; steerable: boolean; end: () => void; ac: AbortController; gen: number; msg: unknown; accepted?: (more: boolean) => void; more?: boolean; held?: boolean; wake?: () => void; steers?: Promise<void>; stopping?: boolean };
   // (whether the frame on this port takes pictures; and the turns with pictures waiting for its ready, which tells)
   let takes = false, readied = false;
   // (whether it says of each steer whether its agent was given it: to one that doesn't, none is sent, for nobody could
@@ -393,6 +404,17 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     asked--; onWay.delete(f.id);
     answer(atWork().length ? r : over);
   }
+  /** The end of a call that drew `bytes`, said once the picture is kept (or why it isn't: the step says so). */
+  async function keep(id: number, t: Running, d: Draft, bytes: Uint8Array) {
+    t.drawn = (t.drawn ?? 0) + 1;
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const no = (e?: unknown) => ({ why: `drawn, but it couldn't be kept here${typeof (e as { code?: unknown } | null)?.code === "string" ? ` (${(e as { code: string }).code.slice(0, 40)})` : ""}` });
+    const p = t.drawn > MAX_DRAWN ? { why: `drawn, but only ${MAX_DRAWN} of a turn's pictures are shown` }
+      : await Promise.race([Promise.resolve().then(() => o.drew!(t.chat, bytes)).catch(no), new Promise<{ why: string }>((r) => { late = setTimeout(() => r(no()), o.drewMs ?? 10_000); })]);
+    clearTimeout(late);
+    if (turns.get(id) !== t) return;
+    t.emit("why" in p ? { ...d, status: "error", summary: p.why, body: `${d.body ?? ""}\n\n── output ──\n${p.why}`.trim() } : { ...d, picture: p });
+  }
   function onPort(e: { data: unknown; ports?: readonly unknown[] }, from: PortLike) {
     if (from !== port) return;
     const m = e.data, k = oneKey(m);
@@ -422,8 +444,24 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         const d = cleanDraft(v.draft);
         if (!d) return drop("malformed event");
         if (d.type === "text_delta" || d.type === "tool_call_started" || d.type === "turn_usage" || (d.type === "turn_finished" && d.outcome === "completed")) took(t);
-        t.emit(d);
-        if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); ended(t, d.outcome !== "completed"); }
+        const drew = t.drew;
+        t.drew = undefined;
+        if (drew && d.type === "tool_call_finished" && d.call === drew.call && d.status === "ok") {
+          t.keeping = Promise.all([t.keeping, keep(v.turn, t, d, drew.bytes)]).then(() => {});
+          return;
+        }
+        const say = () => {
+          t.emit(d);
+          if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); ended(t, d.outcome !== "completed"); }
+        };
+        // (its pictures first: a call that hasn't ended when its turn does never will)
+        if (d.type === "turn_finished" && t.keeping) { t.steerable = false; void t.keeping.then(() => { if (turns.get(v.turn) === t) say(); }); } else say();
+        return;
+      }
+      case "drew": {
+        const t = turns.get(v.turn);
+        if (!t || t.agent !== "codex" || !o.drew) return drop("a picture for no running turn of Codex's");
+        t.drew = { call: v.call, bytes: v.bytes };
         return;
       }
     }

@@ -166,7 +166,8 @@ function start() {
   document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(askedBy(c)); });
   // (a picture an agent drew, in the chat)
   document.addEventListener("click", (e) => {
-    const path = (e.target as Element | null)?.closest?.<HTMLElement>("#log [data-picture]")?.dataset.picture, at = path ? hostAgents?.attachedAt(current().id, path) : null;
+    const path = (e.target as Element | null)?.closest?.<HTMLElement>("#log [data-picture]")?.dataset.picture, chat = current().id;
+    const at = path && (hostAgents?.attach(chat) ? hostAgents.attachedAt(chat, path) : `browser:${path}`);
     if (at) void openAddress(at);
   });
   installChipCopy();

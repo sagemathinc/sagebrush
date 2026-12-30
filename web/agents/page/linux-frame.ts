@@ -64,6 +64,8 @@ export type LinuxFrameDeps = {
   cloud?: FrameHostOptions["cloud"];
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
+  /** a picture Codex drew: kept in this browser's files */
+  drew?: FrameHostOptions["drew"];
   /** what goes to the agent after a message of the person's (their memory: page/global.ts); given: whether it did; afresh:
    *  the chat's agent starts again with nothing */
   more?(chat: string, message: string): Promise<string>;
@@ -291,7 +293,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     own.say("Loading…");
     d.begun?.();
     host = hostFrame({
-      win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}),
+      win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}), ...(d.drew ? { drew: d.drew } : {}),
       look: () => look,
       dressed: () => { dressed = true; seen(); },
       memory: memoryChosen,

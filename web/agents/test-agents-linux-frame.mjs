@@ -13,6 +13,7 @@
 // context clear kept across reloads until the frame has it; >_ shows the panel; the reload guard.
 // Pictures: read on a PNG, JPEG, GIF, WebP (drawn for real: scaled, its first frame, a photo's place dropped) and on what
 // can't be one; a message's pictures sent with its turn and its steer to a frame that takes them, and to an older one said.
+// A picture Codex drew: kept in this browser with the chat's others, shown in the chat, there after a reload.
 // The page's CSP admits only the two deployments' Linux origins in frame-src (test-agent-frame-host.mjs checks that), so
 // this test bypasses CSP to frame its loopback stand-in. Who is offered any of it: test-agents-linux-offer.mjs.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
@@ -480,6 +481,23 @@ try {
   await say("B again");
   const t7 = await nthTurn(9);
   ok("LF-chat-keeps-agent", t7.chat === chatB && t7.agent === "codex", "another chat switched to Claude afterwards: this chat's next turn still goes to Codex", t7);
+  // ---- a picture Codex drew: kept in this browser with the chat's others, shown in the chat, opened beside with a click
+  const draws = (call, bytes) => fe(`(async () => {
+    const e = (draft) => __f.send({ event: { turn: ${t7.id}, draft } });
+    e({ type: "tool_call_started", call: ${JSON.stringify(call)}, tool: "Drew a picture", name: "Drew a picture", summary: "" });
+    __f.send({ drew: { turn: ${t7.id}, call: ${JSON.stringify(call)}, bytes: await (${bytes})() } });
+    e({ type: "tool_call_finished", call: ${JSON.stringify(call)}, status: "ok", summary: "a numbat", body: "a numbat", duration_ms: 40 });
+    return true; })()`);
+  const keptHere = () => ev(`${REG}.list(${JSON.stringify(`/Attachments/${chatB}`)}).then((l) => l.map((e) => e.path), () => [])`);
+  const pictureThere = `[...document.querySelectorAll("#log .drawn img")].some((i) => i.naturalWidth === 90 && i.naturalHeight === 60)`;
+  await draws("d1", `async () => { const c = new OffscreenCanvas(90, 60); c.getContext("2d").fillRect(0, 0, 90, 60); return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()); }`);
+  const drawnOk = await until(pictureThere, 8000).catch(notYet), files1 = await keptHere();
+  ok("LF-drawn", drawnOk && files1.length === 1 && new RegExp(`^/Attachments/${chatB}/drawn-[0-9a-f]{12}\\.png$`).test(files1[0]), "a picture Codex drew: in the chat, and kept with that chat's others", [drawnOk, files1]);
+  await press("#log .drawn");
+  ok("LF-drawn-beside", await until(`[...document.querySelectorAll("#artifacts img")].some((i) => i.naturalWidth === 90)`, 8000).catch(notYet), "  ...a click opens it beside", await ev(`document.querySelector("#artifacts")?.innerText`));
+  await ev(`(document.querySelector('#artifacts [data-close]').click(), true)`); await until(`!document.body.classList.contains('has-artifact')`);
+  await draws("d2", `async () => new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>")`);
+  ok("LF-drawn-not", await until(`/drawn, but it isn't a picture that can be shown here/.test(document.querySelector("#log").textContent)`, 8000).catch(notYet) && (await keptHere()).length === 1 && await ev(`document.querySelectorAll("#log .drawn").length === 1`), "  ...one that isn't a picture: said, and nothing kept", await keptHere());
   await fe(`(__f.send({ event: { turn: ${t7.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(500);
 
@@ -489,6 +507,7 @@ try {
   const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
   await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
+  ok("LF-drawn-reload", await until(pictureThere, 20000).catch(notYet), "a picture Codex drew: there after a reload", await ev(`document.querySelector("#log .drawn")?.outerHTML`));
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 5000);
   await press(".cl-dlg .cl-clear-go");
