@@ -2451,6 +2451,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-ec-nf"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-classgroup",
+ "sagebrush-ec-local",
+ "sagebrush-fq",
+ "sagebrush-interrupt",
+ "sagebrush-nf",
+ "sagebrush-par",
+]
+
+[[package]]
 name = "sagebrush-flint"
 version = "0.1.0"
 dependencies = [

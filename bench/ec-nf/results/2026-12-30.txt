@@ -1,0 +1,11 @@
+bench/ec-nf/run.sh 100000, at 167c794d2c, on a rented build machine: 32 CPUs, Intel Xeon @ 2.80GHz, rustc 1.99.1.
+Q(i): 100000 curves, 99910 conductors, 90 singular, 0 refused; one thread 3740 curves/s, 32 threads 60424 curves/s
+  smallest conductor norms: [("25", 67651), ("25", 68101), ("64", 27514), ("64", 28592), ("64", 42668)]
+Q(sqrt 5): 100000 curves, 99922 conductors, 78 singular, 0 refused; one thread 3928 curves/s, 32 threads 60760 curves/s
+  smallest conductor norms: [("31", 16313), ("31", 49492), ("36", 50334), ("36", 67651), ("41", 5612)]
+The smallest conductor norms of the curves 67651 and 68101 over Q(i), and 16313, 49492 and 5612 over Q(sqrt 5), were
+checked with the exact route.
+
+bench/ec-nf/run.sh 100000, at the next commit (the curves also list primes where the equation isn't minimal), on a
+rented build machine with 64 CPUs, Intel Xeon @ 2.80GHz:
+Q(i): one thread 3934 curves/s, 64 threads 119196 curves/s; Q(sqrt 5): one thread 4064 curves/s, 64 threads 97532 curves/s

@@ -1,0 +1,23 @@
+[package]
+name = "sagebrush-ec-nf"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Local data and conductors of elliptic curves over number fields, one curve or many (clean-room)"
+publish = false
+
+[dependencies]
+sagebrush-ec-local = { path = "../ec-local" }
+sagebrush-nf = { path = "../nf" }
+sagebrush-fq = { path = "../fq" }
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-classgroup = { path = "../classgroup" }
+sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-par = { path = "../par" }
+num-traits = "0.2"
+
+[dev-dependencies]
+sagebrush-par = { path = "../par", features = ["parallel"] }
+
+[lints]
+workspace = true
