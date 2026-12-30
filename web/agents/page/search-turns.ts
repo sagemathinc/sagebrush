@@ -133,6 +133,7 @@ function start({ headerTools }: PageSlots) {
 if (uiNext()) {
   hooks.start.push(start);
   hooks.threadEntries.push(() => reader?.paint() ?? null);
+  hooks.sending.push((text) => reader?.sending(text));
   hooks.sent.push(() => reader?.sent());
   hooks.threadRender.push(() => findBar?.refresh());
 }

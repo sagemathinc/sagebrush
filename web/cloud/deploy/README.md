@@ -152,6 +152,12 @@ A track gets current pins by merging master, whose CI alone commits them:
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
+- **Past cf's refusal, once.** cf refuses a deploy after something was saved in Cloudflare's dashboard.  When
+  `PAST_STRICT_ONCE` in cloud-prod.yml names the very commit deployed, `prod-settings.mjs` reads both Workers'
+  settings and compares them with the artifact's, first before the D1 migrations (`look`, which writes nothing) and
+  again right before the deploy (`before`); only when all is equal does cf, in the runner's own copy, go on, and
+  `after` compares again, once each Worker has another live version than before; after a failed
+  deploy it still compares what went out.  Otherwise nothing is deployed.  It says names and kinds, never a value.  Empty: never.
 - **PROD's D1.** Before the Workers, the deploy job applies PROD's D1 migrations (`d1-migrate.mjs --mode prod`, the
   same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN`: D1 edit (account-scoped: Cloudflare can't
   narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned
