@@ -1,0 +1,445 @@
+kinds: int float complex ? i1 u1 i2 u2 i4 u4 i8 u8 f4 f8 c8 c16
+of three: int float complex ? i2 f4 f8
+ff->f dd->d fF->F dD->D
+    ddDdffffddddfdFD ddDdddddddddfdFD ---------------- ddDfffffddddfdFD fdDfffffddddfdFD fdDfffffddddfdFD fdDfffffddddfdFD fdDfffffddddfdFD ddDdddddddddddDD ddDdddddddddddDD ddDdddddddddddDD ddDdddddddddddDD ffFfffffddddfdFD ddDdddddddddddDD ---------------- ----------------
+    jv the same
+    yv the same
+    iv the same
+    kv the same
+    jve the same
+    yve the same
+    ive the same
+    kve the same
+fF->F dD->D
+    DDDDFFFFDDDDFDFD DDDDDDDDDDDDFDFD ---------------- DDDFFFFFDDDDFDFD FDDFFFFFDDDDFDFD FDDFFFFFDDDDFDFD FDDFFFFFDDDDFDFD FDDFFFFFDDDDFDFD DDDDDDDDDDDDDDDD DDDDDDDDDDDDDDDD DDDDDDDDDDDDDDDD DDDDDDDDDDDDDDDD FFFFFFFFDDDDFDFD DDDDDDDDDDDDDDDD ---------------- ----------------
+    hankel1 the same
+    hankel2 the same
+    hankel1e the same
+    hankel2e the same
+ld->d ff->f dd->d
+    dd-ddddddddddd-- dd-dddddddddfd-- ---------------- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- ff-fffffddddfd-- dd-ddddddddddd-- ---------------- ----------------
+    yn the same
+    kn the same
+f->f d->d
+    dd-fffffddddfd--
+    j0 the same
+    j1 the same
+    y0 the same
+    y1 the same
+    i0 the same
+    i1 the same
+    k0 the same
+    k1 the same
+    i0e the same
+    i1e the same
+    k0e the same
+    k1e the same
+    itstruve0 the same
+    it2struve0 the same
+    itmodstruve0 the same
+    ber the same
+    bei the same
+    ker the same
+    kei the same
+    berp the same
+    beip the same
+    kerp the same
+    keip the same
+    exprel the same
+    cosm1 the same
+    round the same
+    gammasgn the same
+    sindg the same
+    cosdg the same
+    tandg the same
+    cotdg the same
+    gammaln the same
+    ndtri the same
+    ellipk the same
+    ellipe the same
+    entr the same
+    exp10 the same
+    exp2 the same
+    cbrt the same
+    zetac the same
+ff->f dd->d
+    dd-dffffddddfd-- dd-dddddddddfd-- ---------------- dd-fffffddddfd-- fd-fffffddddfd-- fd-fffffddddfd-- fd-fffffddddfd-- fd-fffffddddfd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- ff-fffffddddfd-- dd-ddddddddddd-- ---------------- ----------------
+    struve the same
+    modstruve the same
+    mathieu_a the same
+    mathieu_b the same
+    powm1 the same
+    boxcox the same
+    boxcox1p the same
+    inv_boxcox the same
+    inv_boxcox1p the same
+    huber the same
+    pseudo_huber the same
+    owens_t the same
+    beta the same
+    betaln the same
+    gammainc the same
+    gammaincc the same
+    ellipkinc the same
+    ellipeinc the same
+    binom the same
+    poch the same
+    rel_entr the same
+    kl_div the same
+f->FFFF d->DDDD
+    DD-FFFFFDDDDFD--
+    kelvin the same
+f->ffff d->dddd F->FFFF D->DDDD
+    ddDfffffddddfdFD
+    airy the same
+    airye the same
+f->ffff d->dddd
+    dd-fffffddddfd--
+    itairy the same
+f->ff d->dd F->FF D->DD
+    ddDfffffddddfdFD
+    fresnel the same
+f->FF d->DD
+    DD-FFFFFDDDDFD--
+    modfresnelp the same
+    modfresnelm the same
+ff->ff dd->dd
+    dd-dffffddddfd-- dd-dddddddddfd-- ---------------- dd-fffffddddfd-- fd-fffffddddfd-- fd-fffffddddfd-- fd-fffffddddfd-- fd-fffffddddfd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- dd-ddddddddddd-- ff-fffffddddfd-- dd-ddddddddddd-- ---------------- ----------------
+    pbdv the same
+    pbvv the same
+    pbwa the same
+fff->ff ddd->dd
+    dd-dffd dd-ddfd ------- dd-dffd fd-fffd ff-fffd dd-dddd
+    dd-ddfd dd-ddfd ------- dd-ddfd dd-ddfd ff-fffd dd-dddd
+    ------- ------- ------- ------- ------- ------- -------
+    dd-dffd dd-ddfd ------- dd-fffd fd-fffd ff-fffd dd-dddd
+    fd-fffd dd-ddfd ------- fd-fffd fd-fffd ff-fffd dd-dddd
+    ff-fffd ff-fffd ------- ff-fffd ff-fffd ff-fffd dd-dddd
+    dd-dddd dd-dddd ------- dd-dddd dd-dddd dd-dddd dd-dddd
+    mathieu_cem the same
+    mathieu_sem the same
+    mathieu_modcem1 the same
+    mathieu_modcem2 the same
+    mathieu_modsem1 the same
+    mathieu_modsem2 the same
+f->f d->d F->F D->D
+    ddDfffffddddfdFD
+    wrightomega the same
+    gamma the same
+    loggamma the same
+    psi the same
+    rgamma the same
+    erf the same
+    erfc the same
+    erfcx the same
+    erfi the same
+    ndtr the same
+    log_ndtr the same
+    exp1 the same
+    spence the same
+    expm1 the same
+    log1p the same
+fff->f ddd->d
+    dd-dffd dd-ddfd ------- dd-dffd fd-fffd ff-fffd dd-dddd
+    dd-ddfd dd-ddfd ------- dd-ddfd dd-ddfd ff-fffd dd-dddd
+    ------- ------- ------- ------- ------- ------- -------
+    dd-dffd dd-ddfd ------- dd-fffd fd-fffd ff-fffd dd-dddd
+    fd-fffd dd-ddfd ------- fd-fffd fd-fffd ff-fffd dd-dddd
+    ff-fffd ff-fffd ------- ff-fffd ff-fffd ff-fffd dd-dddd
+    dd-dddd dd-dddd ------- dd-dddd dd-dddd dd-dddd dd-dddd
+    wright_bessel the same
+    log_wright_bessel the same
+    radian the same
+    betainc the same
+    lpmv the same
+ff->f dd->d FF->F DD->D
+    ddDdffffddddfdFD ddDdddddddddfdFD DDDDDDDDDDDDFDFD ddDfffffddddfdFD fdDfffffddddfdFD fdDfffffddddfdFD fdDfffffddddfdFD fdDfffffddddfdFD ddDdddddddddddDD ddDdddddddddddDD ddDdddddddddddDD ddDdddddddddddDD ffFfffffddddfdFD ddDdddddddddddDD FFFFFFFFDDDDFDFD DDDDDDDDDDDDDDDD
+    xlogy the same
+    xlog1py the same
+written in Python
+    dddffffddddfd dddddddddddfd ddfffffddddfd fdfffffddddfd fdfffffddddfd fdfffffddddfd fdfffffddddfd ddddddddddddd ddddddddddddd ddddddddddddd ddddddddddddd fffffffddddfd ddddddddddddd
+    jvp the same
+    yvp the same
+    ivp the same
+    kvp the same
+written in Python
+    ddddddddddddd ddddddddddddd ddddddddddddd fdfffffddddfd fdfffffddddfd fdfffffddddfd fdfffffddddfd ddddddddddddd ddddddddddddd ddddddddddddd ddddddddddddd fffffffddddfd ddddddddddddd
+    jvp the same
+    yvp the same
+    ivp the same
+    kvp the same
+written in Python
+    DDDFFFFDDDDFD DDDDDDDDDDDFD DDFFFFFDDDDFD FDFFFFFDDDDFD FDFFFFFDDDDFD FDFFFFFDDDDFD FDFFFFFDDDDFD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD FFFFFFFDDDDFD DDDDDDDDDDDDD
+    h1vp the same
+    h2vp the same
+written in Python
+    DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD FDFFFFFDDDDFD FDFFFFFDDDDFD FDFFFFFDDDDFD FDFFFFFDDDDFD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD FFFFFFFDDDDFD DDDDDDDDDDDDD
+    h1vp the same
+    h2vp the same
+written in Python
+    dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd dd-dddddddddd
+    spherical_jn the same
+    spherical_yn the same
+    spherical_in the same
+    spherical_kn ['dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd', 'dddddddddddfd']
+written in Python
+    DDDDDDDDDDDDD DDDDDDDDDDDDD DDFFFFFDDDDFD DDFFFFFDDDDFD DDFFFFFDDDDFD DDFFFFFDDDDFD DDFFFFFDDDDFD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD DDFFFFFDDDDFD DDDDDDDDDDDDD
+    sph_harm_y the same
+written in Python
+    DDDDDDDDDDDDD DDDDDDDDDDDDD DDFFFFFDDDDFD DDFFFFFDDDDFD DDFFFFFDDDDFD DDFFFFFDDDDFD DDFFFFFDDDDFD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD DDDDDDDDDDDDD DDFFFFFDDDDFD DDDDDDDDDDDDD
+    sph_harm_y_all the same
+written in Python
+    ddddddddddddd
+    sph_legendre_p the same
+    sph_legendre_p_all ['ddfffffddddfd']
+written in Python
+    ddddddddddddd ddddddddddddd ------------- dddddddddddfd dddddddddddfd dddddddddddfd dddddddddddfd ddddddddddddd ddddddddddddd ddddddddddddd ddddddddddddd ddfffffddddfd ddddddddddddd
+    diric the same
+sc.hankel1(f4(1), 10000001.5) = complex64 complex64 -0.000177546,0.000179275
+sc.hankel1(np.array([1, 0], 'f'), 10000001.5) = ndarray complex64 -0.000177546,0.000179275 -0.000179275,-0.000177546
+sc.hankel2(f4(1), 10000001.5) = complex64 complex64 -0.000177546,-0.000179275
+sc.hankel2(np.array([1, 0], 'f'), 10000001.5) = ndarray complex64 -0.000177546,-0.000179275 -0.000179275,0.000177546
+sc.hankel1e(f4(1), 10000001.5) = complex64 complex64 -0.000178412,-0.000178412
+sc.hankel1e(np.array([1, 0], 'f'), 10000001.5) = ndarray complex64 -0.000178412,-0.000178412 0.000178412,-0.000178412
+sc.hankel2e(f4(1), 10000001.5) = complex64 complex64 -0.000178412,0.000178412
+sc.hankel2e(np.array([1, 0], 'f'), 10000001.5) = ndarray complex64 -0.000178412,0.000178412 0.000178412,0.000178412
+sc.jv(f4(1), 10000001.5) = float32 float32 -0.000177546
+sc.jv(np.array([1, 0], 'f'), 10000001.5) = ndarray float32 -0.000177546 -0.000179275
+sc.yv(f4(1), 10000001.5) = float32 float32 0.000179275
+sc.yv(np.array([1, 0], 'f'), 10000001.5) = ndarray float32 0.000179275 -0.000177546
+sc.jve(f4(1), 10000001.5) = float32 float32 -0.000177546
+sc.jve(np.array([1, 0], 'f'), 10000001.5) = ndarray float32 -0.000177546 -0.000179275
+sc.yve(f4(1), 10000001.5) = float32 float32 0.000179275
+sc.yve(np.array([1, 0], 'f'), 10000001.5) = ndarray float32 0.000179275 -0.000177546
+sc.jvp(f4(1), 10000001.5) = float32 float32 -0.000179275
+sc.jvp(np.array([1, 0], 'f'), 10000001.5) = ndarray float32 -0.000179275 0.000177546
+sc.yvp(f4(1), 10000001.5) = float32 float32 -0.000177546
+sc.yvp(np.array([1, 0], 'f'), 10000001.5) = ndarray float32 -0.000177546 -0.000179275
+sc.h1vp(f4(1), 10000001.5) = complex64 complex64 -0.000179275,-0.000177546
+sc.h1vp(np.array([1, 0], 'f'), 10000001.5) = ndarray complex64 -0.000179275,-0.000177546 0.000177546,-0.000179275
+sc.h2vp(f4(1), 10000001.5) = complex64 complex64 -0.000179275,0.000177546
+sc.h2vp(np.array([1, 0], 'f'), 10000001.5) = ndarray complex64 -0.000179275,0.000177546 0.000177546,0.000179275
+sc.jv(-5.0000001, z) = complex64 complex64 -2.34419e-09,-1.27535e-09
+sc.jv(-5.0000001, np.array([z])) = ndarray complex64 -2.34419e-09,-1.27535e-09
+sc.yv(-5.0000001, z) = complex64 complex64 2.09598e+07,-1.14019e+07
+sc.yv(-5.0000001, np.array([z])) = ndarray complex64 2.09598e+07,-1.14019e+07
+sc.iv(-5.0000001, z) = complex64 complex64 2.34591e-09,1.27679e-09
+sc.iv(-5.0000001, np.array([z])) = ndarray complex64 2.34591e-09,1.27679e-09
+sc.kv(-5.0000001, z) = complex64 complex64 3.28783e+07,-1.78962e+07
+sc.kv(-5.0000001, np.array([z])) = ndarray complex64 3.28783e+07,-1.78962e+07
+sc.jve(-5.0000001, z) = complex64 complex64 -2.32087e-09,-1.26266e-09
+sc.jve(-5.0000001, np.array([z])) = ndarray complex64 -2.32087e-09,-1.26266e-09
+sc.yve(-5.0000001, z) = complex64 complex64 2.07512e+07,-1.12885e+07
+sc.yve(-5.0000001, np.array([z])) = ndarray complex64 2.07512e+07,-1.12885e+07
+sc.ive(-5.0000001, z) = complex64 complex64 2.12267e-09,1.15529e-09
+sc.ive(-5.0000001, np.array([z])) = ndarray complex64 2.12267e-09,1.15529e-09
+sc.kve(-5.0000001, z) = complex64 complex64 3.65321e+07,-1.9414e+07
+sc.kve(-5.0000001, np.array([z])) = ndarray complex64 3.65321e+07,-1.9414e+07
+sc.hankel1(-5.0000001, z) = complex64 complex64 1.14019e+07,2.09598e+07
+sc.hankel1(-5.0000001, np.array([z])) = ndarray complex64 1.14019e+07,2.09598e+07
+sc.hankel2(-5.0000001, z) = complex64 complex64 -1.14019e+07,-2.09598e+07
+sc.hankel2(-5.0000001, np.array([z])) = ndarray complex64 -1.14019e+07,-2.09598e+07
+sc.hankel1e(-5.0000001, z) = complex64 complex64 1.35725e+07,1.99149e+07
+sc.hankel1e(-5.0000001, np.array([z])) = ndarray complex64 1.35725e+07,1.99149e+07
+sc.hankel2e(-5.0000001, z) = complex64 complex64 -9.16042e+06,-2.17745e+07
+sc.hankel2e(-5.0000001, np.array([z])) = ndarray complex64 -9.16042e+06,-2.17745e+07
+sc.yn(1.99999999, f4(1)) = float32 float32 -1.65068
+sc.yn(1.99999999, 1.0) = float64 float64 -0.781213
+sc.yn([1.99999999, 3], f4(1)) = ndarray float64 -0.781213 -5.82152
+sc.kn(1.99999999, f4(1)) = float32 float32 1.62484
+sc.kn(1.99999999, 1.0) = float64 float64 0.601907
+sc.kn([1.99999999, 3], f4(1)) = ndarray float64 0.601907 7.10126
+sc.jvp(1.99999999, f4(-1), 0) = float32 float32 0.114903
+sc.jvp(1.99999999, f4(-1), 1) = float64 float64 nan
+sc.ivp(1.99999999, f4(-1), 0) = float32 float32 0.135748
+sc.ivp(1.99999999, f4(-1), 1) = float64 float64 nan
+sc.jv(0, 10 ** 30) = float64 float64 -5.589e-16
+sc.boxcox(10 ** 30, 2) = float64 float64 5e+59
+sc.hyp2f1(.5, 1.5, 2.5, part) = ndarray float64 1.11356 1.14267 1.2515 1.29815
+sc.hyp2f1(part, part, 2.5, part[0]) = ndarray float64 1.01328 1.02365 1.04467 1.06894
+sc.hyp1f1(.5, 1.5, part) = ndarray float64 1.11471 1.14042 1.22389 1.25399
+sc.wright_bessel(part, 1.5, part) = ndarray float64 1.51303 1.59021 1.7975 1.85487
+sc.wrightomega(part) = ndarray float64 0.687375 0.713114 0.793634 0.821556
+sc.pbdv(part, part) = ndarray float64 0.851844 0.832592 0.791739 0.783249 ndarray float64 0.186192 0.214044 0.284134 0.303669
+sc.jv(1.5, part[:, ::-1]) = ndarray float64 0.0602207 0.0460094 0.126351 0.108692
+sc.hankel1(part, part) = ndarray complex128 0.613504,-1.16218 0.585263,-1.09244 0.52311,-0.951117 0.507329,-0.917414
+sc.struve(0, part.T) = ndarray float64 0.196793 0.345668 0.235023 0.380886
+sc.mathieu_a(1, part) = ndarray float64 1.29981 1.35659 1.52012 1.57229
+sc.spherical_jn([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., False) = ndarray float64 nan nan -0.454649 0.454649 -0.454649 -0.435398 -0.198448 -0.0607221
+sc.spherical_jn(2.5, [[-2.], [0.], [2.]], False) = ndarray float64 -0.198448 0 0.198448
+spherical_jn False ['0.0', '-0.0', '-0.0', '-0.0', '0.0', '-0.0']
+sc.spherical_jn([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., True) = ndarray float64 nan nan -0.435398 0.435398 -0.435398 0.0192509 0.137726 0.0770038
+sc.spherical_jn(2.5, [[-2.], [0.], [2.]], True) = ndarray float64 0.137726 0 0.137726
+spherical_jn True ['0.0', '-0.0', '0.0', '0.0', '-0.0', '0.0']
+sc.spherical_yn([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., False) = ndarray float64 nan nan 0.208073 -0.208073 0.208073 -0.350612 -0.733991 -1.48437
+sc.spherical_yn(2.5, [[-2.], [0.], [2.]], False) = ndarray float64 -0.733991 -inf -0.733991
+spherical_yn False ['-0.0', '0.0', '0.0', '0.0', '-0.0', '0.0']
+sc.spherical_yn([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., True) = ndarray float64 nan nan -0.350612 0.350612 -0.350612 -0.558685 -0.750375 -2.23474
+sc.spherical_yn(2.5, [[-2.], [0.], [2.]], True) = ndarray float64 -0.750375 nan 0.750375
+spherical_yn True ['-0.0', '0.0', '-0.0', '-0.0', '0.0', '-0.0']
+sc.spherical_in([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., False) = ndarray float64 nan nan -1.81343 1.81343 -1.81343 -0.974383 -0.351856 -0.0947425
+sc.spherical_in(2.5, [[-2.], [0.], [2.]], False) = ndarray float64 -0.351856 0 0.351856
+sc.spherical_in([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., True) = ndarray float64 nan nan 0.974383 -0.974383 0.974383 0.839047 0.446599 0.162371
+sc.spherical_in(2.5, [[-2.], [0.], [2.]], True) = ndarray float64 0.446599 0 0.446599
+sc.spherical_kn([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., False) = ndarray float64 nan nan -5.80335 -5.80335 -5.80335 -2.90168 -1.45084 0.725419
+sc.spherical_kn(2.5, [[-2.], [0.], [2.]], False) = ndarray float64 -1.45084 inf 0.345449
+sc.spherical_kn([-3.5, -2.5, -.5, 0., .5, 1.5, 2.5, 3.5], -2., True) = ndarray float64 nan nan 2.90168 2.90168 2.90168 2.90168 0.725419 2.90168
+sc.spherical_kn(2.5, [[-2.], [0.], [2.]], True) = ndarray float64 0.725419 -inf -0.677612
+sc.mathieu_a(1., 1., out=...) = ndarray float64 1.85911
+sc.mathieu_a(1., 1., out=None) = float64 float64 1.85911
+sc.mathieu_a(1., 1., out=(None,)) = float64 float64 1.85911
+sc.mathieu_a(1., 1., out=(None, None)) = ValueError The 'out' tuple must have exactly one entry per ufunc output
+sc.mathieu_a(1., 1., out=(...,)) = TypeError must use `...` as `out=...` and not per-operand/in a tuple
+sc.mathieu_a(1., 1., out=(..., ...)) = ValueError The 'out' tuple must have exactly one entry per ufunc output
+sc.mathieu_a(1., 1., out=3) = TypeError return arrays must be of ArrayType
+sc.mathieu_a(1., 1., out=np.zeros(1)) = ndarray float64 1.85911
+sc.mathieu_a(1., 1., ...) = TypeError out=... is only allowed as a keyword argument.
+sc.mathieu_a(1., 1., None) = float64 float64 1.85911
+sc.mathieu_a(1., 1., None, None) = TypeError mathieu_a() takes from 2 to 3 positional arguments but 4 were given
+sc.mathieu_a(1., 1., None, out=None) = TypeError cannot specify 'out' as both a positional and keyword argument
+sc.mathieu_a(1., 1., np.zeros(1)) = ndarray float64 1.85911
+sc.mathieu_cem(1., 1., 1., out=...) = ndarray float64 0.856617 ndarray float64 0.00210034
+sc.mathieu_cem(1., 1., 1., out=None) = TypeError 'out' must be a tuple of arrays
+sc.mathieu_cem(1., 1., 1., out=(None,)) = ValueError The 'out' tuple must have exactly one entry per ufunc output
+sc.mathieu_cem(1., 1., 1., out=(None, None)) = float64 float64 0.856617 float64 float64 0.00210034
+sc.mathieu_cem(1., 1., 1., out=(...,)) = ValueError The 'out' tuple must have exactly one entry per ufunc output
+sc.mathieu_cem(1., 1., 1., out=(..., ...)) = TypeError must use `...` as `out=...` and not per-operand/in a tuple
+sc.mathieu_cem(1., 1., 1., out=3) = TypeError 'out' must be a tuple of arrays
+sc.mathieu_cem(1., 1., 1., out=np.zeros(1)) = TypeError 'out' must be a tuple of arrays
+sc.mathieu_cem(1., 1., 1., ...) = TypeError out=... is only allowed as a keyword argument.
+sc.mathieu_cem(1., 1., 1., None, ...) = TypeError out=... is only allowed as a keyword argument.
+sc.mathieu_cem(1., 1., 1., None) = float64 float64 0.856617 float64 float64 0.00210034
+sc.mathieu_cem(1., 1., 1., None, None) = float64 float64 0.856617 float64 float64 0.00210034
+sc.mathieu_cem(1., 1., 1., None, out=None) = TypeError cannot specify 'out' as both a positional and keyword argument
+sc.mathieu_cem(1., 1., 1., np.zeros(1)) = ndarray float64 0.856617 ndarray float64 0.00210034
+sc.mathieu_a(1., 1., out=..., dtype='f') = ndarray float32 1.85911
+sc.mathieu_b([1, 2], 3., out=...) = ndarray float64 -2.78538 3.27692
+sc.wrightomega(1., out=...) = ndarray float64 1
+sc.wright_bessel(1., 1., 1., out=...) = ndarray float64 2.27959
+ours
+jv 208 combinations right
+yv 208 combinations right
+iv 208 combinations right
+kv 208 combinations right
+jve 208 combinations right
+yve 208 combinations right
+ive 208 combinations right
+kve 208 combinations right
+hankel1 208 combinations right
+hankel2 208 combinations right
+hankel1e 208 combinations right
+hankel2e 208 combinations right
+yn 169 combinations right
+kn 169 combinations right
+j0 13 combinations right
+j1 13 combinations right
+y0 13 combinations right
+y1 13 combinations right
+i0 13 combinations right
+i1 13 combinations right
+k0 13 combinations right
+k1 13 combinations right
+i0e 13 combinations right
+i1e 13 combinations right
+k0e 13 combinations right
+k1e 13 combinations right
+itstruve0 13 combinations right
+it2struve0 13 combinations right
+itmodstruve0 13 combinations right
+ber 13 combinations right
+bei 13 combinations right
+ker 13 combinations right
+kei 13 combinations right
+berp 13 combinations right
+beip 13 combinations right
+kerp 13 combinations right
+keip 13 combinations right
+exprel 13 combinations right
+cosm1 13 combinations right
+round 13 combinations right
+gammasgn 13 combinations right
+sindg 13 combinations right
+cosdg 13 combinations right
+tandg 13 combinations right
+cotdg 13 combinations right
+struve 169 combinations right
+modstruve 169 combinations right
+mathieu_a 169 combinations right
+mathieu_b 169 combinations right
+powm1 169 combinations right
+boxcox 169 combinations right
+boxcox1p 169 combinations right
+inv_boxcox 169 combinations right
+inv_boxcox1p 169 combinations right
+huber 169 combinations right
+pseudo_huber 169 combinations right
+owens_t 169 combinations right
+kelvin 13 combinations right
+airy 16 combinations right
+airye 16 combinations right
+itairy 13 combinations right
+modfresnelp 13 combinations right
+modfresnelm 13 combinations right
+pbdv 169 combinations right
+pbvv 169 combinations right
+pbwa 169 combinations right
+mathieu_cem 216 combinations right
+mathieu_sem 216 combinations right
+mathieu_modcem1 216 combinations right
+mathieu_modcem2 216 combinations right
+mathieu_modsem1 216 combinations right
+mathieu_modsem2 216 combinations right
+wrightomega 16 combinations right
+wright_bessel 216 combinations right
+log_wright_bessel 216 combinations right
+radian 216 combinations right
+jvp 169 combinations right
+jvp 2 169 combinations right
+yvp 169 combinations right
+yvp 2 169 combinations right
+ivp 169 combinations right
+ivp 2 169 combinations right
+kvp 169 combinations right
+kvp 2 169 combinations right
+h1vp 169 combinations right
+h1vp 2 169 combinations right
+h2vp 169 combinations right
+h2vp 2 169 combinations right
+xlogy ['f', 'f'] [[2.0, 1.100000023841858], [1.100000023841858, 1.2999999523162842]]
+xlog1py ['f', 'f'] [[2.0, 1.100000023841858], [1.100000023841858, 1.2999999523162842]]
+sc.struve(0, 1.) = float64 float64 0.568657
+sc.struve([0, 1.5], f4(2)) = ndarray float64 0.790859 0.450661
+sc.sph_harm_y(51, 1, 1., 1.) = ndarray complex128 -0.0821978,-0.128015
+sc.sph_harm_y([60, 2], 1, 1., [[.5], [1.]]) = ndarray complex128 0.00862377,0.00471119 -0.30824,-0.168393 0.00530941,0.00826891 -0.189775,-0.295557
+sc.hankel1(0, 1.) = complex128 complex128 0.765198,0.088257
+sc.hankel1(f4(1), 101.5) = complex64 complex64 0.0147497,-0.0778125
+sc.hankel2(1.5, [-2., 3.]) = ndarray complex128 -0.395623,-0.491294 0.477718,-0.0870081
+sc.jv(2.5, 3.) = float64 float64 0.41271
+sc.jv(0, 1+1j) = complex128 complex128 0.937608,-0.49653
+sc.yv(1, [1., 2.]) = ndarray float64 -0.781213 -0.107032
+sc.iv(1, 2.) = float64 float64 1.59064
+sc.ive(1, 2.) = float64 float64 0.215269
+sc.kv(.5, 2.) = float64 float64 0.119938
+sc.kve(.5, 2.) = float64 float64 0.886227
+sc.j0(1.) = float64 float64 0.765198
+sc.j1(1.) = float64 float64 0.440051
+sc.y0(1.) = float64 float64 0.088257
+sc.y1(1.) = float64 float64 -0.781213
+sc.airy(1.5) = float64 float64 0.0717495 float64 float64 -0.097382 float64 float64 1.87894 float64 float64 1.88621
+sc.airye(1.5) = float64 float64 0.244185 float64 float64 -0.33142 float64 float64 0.552094 float64 float64 0.554231
+sc.fresnel(1.5) = float64 float64 0.697505 float64 float64 0.445261
+sc.spherical_jn(2, -2.) = float64 float64 0.198448
+sc.spherical_jn(2.5, -2.) = float64 float64 -0.198448
+sc.spherical_yn(2.5, -2., True) = float64 float64 -0.750375
+sc.jn_zeros(1, 2) = ndarray float64 3.83171 7.01559
+sc.jnp_zeros(1, 2) = ndarray float64 1.84118 5.33144
+sc.yn_zeros(1, 2) = ndarray float64 2.19714 5.42968
+sc.xlogy(np.full(100000, 2.), 3.)[-1] = float64 float64 2.19722
+sc.xlog1py(np.full(100000, 2.), 3.)[-1] = float64 float64 2.77259
+sc.struve(0, 100.) = RuntimeError no module
+sc.sph_harm_y(2, 1, 1., 1., diff_n=1) = RuntimeError no module
+sc.jv(1, 1+1j) = RuntimeError no module
+sc.k0(1.) = RuntimeError no module
+sc.jvp(1, 2.) = RuntimeError no module
+sc.ynp_zeros(1, 2) = RuntimeError no module
+sc.mathieu_a(1, 1.) = RuntimeError no module

@@ -13,7 +13,7 @@ import { devtoolsPort, startServe } from "../test-port.mjs";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
-import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
+import { chatId, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
 import { titleFrom } from "../workspace/agent-chat/title.ts";
 import { hostSearch, KEEP_MAX } from "./page/host-search.ts";
 
@@ -99,6 +99,17 @@ synthChat(chatsDir, { id: SHORT, title: "Fleet plan", turns: 6, at: Date.now() -
 synthChat(chatsDir, { id: OTHER, title: "Another one", turns: 5, at: Date.now() - 3 * day, say: (i) => (i === 2 ? { agent: "nobody has moved the goalpost here" } : {}) });
 synthChat(chatsDir, { id: MADE, title: "Cobalt notebook", turns: 2, at: Date.now() - 6 * day, say: (i) => (i === 1 ? { person: "Cobalt notebook" } : {}) });
 synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
+
+// (short chats this browser hasn't read: one reply continues across a wake, another is then revised as a whole)
+const wakes = [[chatId(5), "afterneedle", 1], [chatId(6), "finalneedle", 2], [chatId(7), "olderneedle", 1, true]];
+for (const [id, word, revision] of wakes) synthChat(chatsDir, { id, title: "Watching", turns: 1, at: Date.now() - 8 * day, events(i) {
+  const lines = turnEvents(i, { agent: "before", calls: 0 }), end = lines.pop();
+  const say = (event) => lines.push(["turn.event", { turn_id: "t1", agent: "claude", event }]);
+  lines.push(["chat.message", { id: "h1", author: "host", text: "a wake", steer: true }], ["chat.receipt", { id: "h1", state: "delivered", turn_id: "t1" }]);
+  if (revision === 2) say({ type: "message_revised", message: "m1", revision });
+  say({ type: "text_delta", message: "m1", revision, text: revision === 1 ? " " + word : "before " + word });
+  return [...lines, end];
+} });
 
 // (the host's calls: `at` one of them: held, or refused, before the host sees it)
 const at = {}, calls = [];
@@ -237,6 +248,23 @@ try {
   await found("another one", `s.groups.length === 1 && s.groups[0].chat === "${OTHER}"`);
   await click(`.sb-cs-group[data-chat="${OTHER}"] .sb-cs-hit`);
   ok("HS-name-opens", await seen(`new URLSearchParams(location.search).get("chat") === "${OTHER}" && /nobody has moved/.test(${log}) && !window.__sbFind.state().open`), "a result that is a chat's name opens that chat, at its messages", await ev(`[location.search, window.__sbFind.state()]`));
+
+  // (an older host reading the same log reports a single piece across a wake)
+  for (const [id, word, revision, older] of wakes) {
+    if (older) at["chat.search"] = async (raw) => {
+      const { table, ctx } = line0, r = await call0.call(table, "chat.search", raw, ctx);
+      delete r.result.wakePieces;
+      for (const h of r.result.hits) delete h.piece;
+      return r;
+    };
+    await key("F", "KeyF", 70, 2 | 8);
+    await typed(word);
+    const remote = await found(word, `s.groups.length === 1 && s.groups[0].chat === "${id}" && s.sources[1].status === "1 result"`);
+    await click(`.sb-cs-group[data-chat="${id}"] .sb-cs-hit`);
+    const marked = await seen(`window.__sbFind.state().thread === "${id}" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].some(r => r.toString() === "${word}")`, 5000);
+    delete at["chat.search"];
+    ok(`HS-wake-${older ? "old" : revision}`, remote && marked, "a host result after a wake in the same message opens at the matching words", await ev("window.__sbFind.state()"));
+  }
 
   // ---- a chat never opened here, whose name its host made of its first message: the message alone, not its name too
   await key("F", "KeyF", 70, 2 | 8);

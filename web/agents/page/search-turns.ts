@@ -80,7 +80,7 @@ async function openHit(hit: OpenHit, closeSearch: () => void) {
   if (h.field === "title") { findBar?.close(); return; }
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
-  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), field: h.field, key: h.key, exact } });
+  findBar?.open(h.query, { matchCase: h.matchCase, wholeWord: h.wholeWord, target: { entry: h.entry, part: h.part, piece: h.piece ?? (exact ? 0 : undefined), beforeWakes: h.beforeWakes, field: h.field, key: h.key, exact } });
 }
 
 /** The Turns view's state of the chat shown changed: kept with the chat, one on a host too. */

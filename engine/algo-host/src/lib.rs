@@ -288,6 +288,7 @@ const UNIFORM: u32 = 1;
 const BELOW: u32 = 2;
 const EXCHANGE: u32 = 3;
 const CALLBACK: u32 = 4;
+const ROOM: u32 = u32::MAX;
 
 /// Ask the host; it reads `input` and fills `output`.
 // SAFETY: the pointers and lengths are those of two live slices, exclusive for `output`; the host reads `input` and
@@ -307,6 +308,13 @@ pub fn stop() -> bool {
 /// the host asks the kernel to stop.
 pub fn callback(i: u32, input: &[f64], rows: usize, output: &mut [f64]) -> Option<()> {
     (host(CALLBACK + i, input, rows, output, 0.0) == 0.0).then_some(())
+}
+
+/// A phase of the running call that not every call has needs more than the call's row said: from now on it may take `need`,
+/// counted as there (`results` is not looked at).  False: there is no room for it, or the host asks the kernel to stop; the
+/// kernel returns `STOPPED`, and the host explains a refusal.
+pub fn room(need: &Need) -> bool {
+    host(ROOM, &[need.work, need.largest], 1, &mut [], 0.0) == 0.0
 }
 
 /// The caller's NumPy generator: `random()`.

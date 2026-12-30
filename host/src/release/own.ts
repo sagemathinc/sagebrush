@@ -12,7 +12,7 @@ import { EXE, FORMAT, KEPT, MANIFEST_MAX, SIG_MAX, VERSION_RE, isLink, isSignatu
 const TMP = /^\.[a-z-]+(\.json)?\.[0-9a-f]{12}\.tmp$|^[a-z-]+\.(json|sig)\.tmp-[0-9a-f]{8}$/;
 const files = (...names: string[]) => { const s = new Set(names); return (n: string, p: string) => s.has(n) && isFile(p); };
 /** Written by the host itself, at the top of its folder. */
-const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|accounts\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
+const TOP_FILES = /^(config\.json|upgrade-note\.json|upgrade-pending\.json|upgrade-starts(\.back)?|host-keys\.json|sessions\.json|account-lists\.json|accounts\.json|chat-accounts\.json|open-models\.json|models\.json|kernels\.json|pool-[A-Za-z0-9_-]+\.json)$/;
 /** In versions/<version>: the executable (also as it's being copied or downloaded, or put aside for the one replacing it)
  *  and its signed manifest. */
 const VERSION_FILE = new RegExp(`^${EXE}(\\.part(-[0-9a-f]{8})?)?$|^manifest\\.(json|sig)(\\.tmp-[0-9a-f]{8})?$`);
@@ -30,7 +30,7 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("clock.json", "gone.json", "ages.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
-  messages: files("agents.json", "names.json", "rates.json"),
+  messages: files("agents.json", "names.json", "rates.json", "ends.json"),
   board: (n, p) => files("told.json", "person.json", "reads.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),

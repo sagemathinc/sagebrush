@@ -39,6 +39,8 @@ const isObj = (o: unknown): o is Record<string, unknown> => !!o && typeof o === 
 export const isKey = (s: unknown): s is string => unb64u(s, 32) !== null;
 export const isVouchedKind = (k: unknown): k is VouchedKind => (VOUCHED_KINDS as readonly unknown[]).includes(k);
 
+/** `x` as an account a statement names, by its form alone, or null. */
+export const readAccount = (x: unknown): AccountNamed | null => (isAccount(x) ? x : null);
 const isAccount = (x: unknown): x is AccountNamed => isObj(x) && only(x, ["site", "account", "generation"])
   && typeof x.site === "string" && SITE.test(x.site) && typeof x.account === "string" && ACCOUNT.test(x.account) && typeof x.generation === "string" && GENERATION.test(x.generation);
 export const sameAccount = (a: AccountNamed, b: AccountNamed) => a.site === b.site && a.account === b.account && a.generation === b.generation;

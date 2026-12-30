@@ -135,7 +135,7 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   const real = (await import("node:fs")).realpathSync(d);
   ok(defaultDir(join(d, "bin", "current")) === real && defaultDir(exe) === real && !defaultDir("/tmp/x/sagebrush-host").startsWith("/tmp"), "without --dir, an executable in a host's folder means that folder (through bin/current too); another, the usual one", defaultDir(exe));
   if (SB !== undefined) process.env.SB_HOST_DIR = SB;
-  for (const f of ["config.json", "host-keys.json", "sessions.json", "pool-claude.json"]) writeFileSync(join(d, f), "{}");
+  for (const f of ["config.json", "host-keys.json", "sessions.json", "pool-claude.json", "chat-accounts.json"]) writeFileSync(join(d, f), "{}");
   for (const f of ["state", "chats", "memory/notes", "messages", "xchat", "watches", "sensors/approved", "sensors/state", "agents/claude-2.1.0", "logs", "clones"]) mkdirSync(join(d, f), { recursive: true });
   for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json", "xchat/settings.json", "watches/watches.json", "watches/budget.json", "sensors/sensors.json", `sensors/approved/s0123abcd.${"a".repeat(64)}.json`, "sensors/state/s0123abcd.json", "clones/clones.json", `clones/brief-${"a2".repeat(8)}.txt`]) writeFileSync(join(d, f), "");
   let o = ownEntries(d);

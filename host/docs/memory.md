@@ -101,6 +101,15 @@ A message goes to an agent's name on this host (`tests`; the code says `handle`)
 - The sender is the calling conversation's name, from the tool endpoint's token.
 - What one agent sends another goes in the order it was sent. While one waits, whatever for, the next waits behind it. An agent that works gets it into its turn ([agents.md](agents.md)).
 
+**What became of it (`src/messages/ends.ts`).** Whoever wrote to another agent doesn't wait for one that has stopped. This host tells the sender, in one line of its own, never as that agent or the person:
+- always, when the turn that had the message is cut short (why, the provider's own sentence as a quotation, and what is sensible now), when its agent never gets it, or when nobody can say whether it did;
+- with `expect_reply`, when that turn ends well and the sender got nothing from that agent while it ran; and when that agent's host has been out of reach for 15 minutes since it had the message;
+- with `tell_after_minutes`, when nothing has begun on it by then.
+
+Each is said once, also over a restart, and several messages in one turn are one line. A turn that goes on by itself in a moment, or after an update, is nobody's news: how it ends is. The line is a wake: it waits while a turn runs, and counts against the person's pause and count of wakes. It answers no agent's message, so it never causes another.
+
+`list_agents` says what each agent does now, and since when: it works, is idle, waits for the person, or was stopped, and why; how many messages wait there; whose messages it hasn't answered (only of those who share a tag with the one who asks); and the start of what it wrote last, if the person lets agents read other chats (and, on a rented model, lets that model).
+
 **The person's own words (`person_said`).** An agent that acts on something the person said doesn't retell it: it names their message by its address (`message:<chat>/<message>`, from `find_message`), at most three with one `send_message`. The host then shows it to the other agent itself, above the sender's text (`src/xchat/word.ts`):
 - the words, whole, with the chat, the time and the browser they came from;
 - what they answered: the question with all its options and which of them the person chose, their own words beside it apart; or else the last message of that chat's agent before it, and whether it was at work then;
@@ -120,6 +129,7 @@ No agent can write such a block. Each line of what anybody wrote stands after `>
 - It has one id, and one state: it waits here, it waits there (in the recipient's queue, or in its turn, not read yet), or it's over (delivered, or not). Only the other host's answer about that id changes it. Where an answer got lost, that host is asked what became of the id before anything is done or said. So it arrives once, or it's said that it didn't. It has arrived when its agent is given it, which the other host writes down first: stopped just before that, it still has the message, in its place among what waits, and gives it once it's back.
 - What waited there over a start of that host is looked at again just before its agent is given it: not after a day, nor past `within_minutes` (the sender's chat says so), nor once the sender's host doesn't work with that one any more (the recipient's chat says so).
 - One that waited in a queue there as that host stopped goes again, before those sent after it. One that the person's Stop dropped doesn't.
+- How a turn there ended is that host's word (`peer.ended`), kept on its disk until the sender's host has it. The sender's host writes the line itself, and only of a message that it sent there. A host from before this can't say it, which the sender is told if it asked for an answer.
 - `within_minutes` counts from the call while the message is held here. What was left of it as it went is counted from when the message reaches the other host.
 - Which host it's from is the receiving host's own word, from the record the person signed. The name and tags are the sending host's word.
 - Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken. Refused ones count too, also across a restart. The person is told once as that limit begins to hold messages up (at most once an hour, or once a day for the day's), in the conversation the message was for.

@@ -385,7 +385,9 @@ const ON = {
   filed: (r) => { const w = asked.get(r.id); if (w) { asked.delete(r.id); w(r); } },
   // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
   leave: () => { void alone(leave).catch((e) => { console.warn("Linux didn't leave:", e); return false; }).then((ok) => post({ left: { ok } })); },
-  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); const id = broken ?? (signing ? null : Object.keys(AGENTS).find(marked)); if (id) void ensureAgent(id, broken ? undefined : resumed(id)).catch(() => {}); }, (e) => failed(e)); },
+  // (…and hears when there is no sign-in to go on with: one that took it for open lets go of it)
+  // (all of Linux taken out since it was asked for: none is started for it, however long the check took)
+  terminal: () => { const born = quits; void may().then(() => bootLinux(born)).then(() => { if (!look) show(true); const id = broken ?? (signing ? null : Object.keys(AGENTS).find(marked)); if (id) void ensureAgent(id, broken ? undefined : resumed(id)).catch(() => {}); else if (look && !signing) show(false); }, (e) => failed(e)); },
   memory: (m) => { mib = m.mib; },
   look: (l) => {
     look = { light: l.light, colors: { ...l.colors } };
@@ -820,12 +822,13 @@ let closeCard = () => {};
  *  sign-in that waits for the code with it. Not where anything else goes on there, or where the disk would go with it. */
 let renewing = null;
 async function lighter(vm, id) {
+  const born = quits;
   // (asked again once the disk is written, which takes a while: another chat's turn may have begun, or this one's been stopped)
   const may = () => !unkept && machine === vm && waiting.get(id)?.size > 0 && ![...ready.keys()].some((k) => k !== id) && ![...turns.values()].some((t) => t.agent !== id);
   if (!may() || !(await vm.sync({ timeout: 15000 }).catch(() => false)) || !may()) return vm;
   // (what begins from here on waits for the new one)
   await (renewing = endMachine().finally(() => { renewing = null; }));
-  return bootLinux();
+  return bootLinux(born);
 }
 function signInCard(vm, id, again, isIn, toTerminal) {
   const agent = AGENTS[id], { command, site, hosts, reach } = agent.card;
@@ -871,7 +874,7 @@ function signInCard(vm, id, again, isIn, toTerminal) {
       // (the command has ended: it's signed in, or the code didn't fit, and the next one is for a link of its own)
       async end() {
         if (!open || mine !== run) return;
-        if (await isIn().catch(() => false)) { markOpen(null); tell("Signed in."); wakeSignIns(); return; }
+        if (await isIn().catch(() => false)) { tell("Signed in."); wakeSignIns(); return; }
         if (!open || mine !== run) return;
         // (in the program's own words, after the code)
         const why = /wasn't accepted/.test(out) ? "That code didn't fit: it may be incomplete, or from an earlier try."
@@ -938,7 +941,8 @@ done`;
 const T = { t0: 0 };
 const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
 // (not while something is being taken out of this browser: after it)
-const bootLinux = async () => { while (removing || renewing) await (removing ?? renewing); return startLinux(); };
+// (…and what waited as all of Linux was taken out makes none anew: that ended it)
+const bootLinux = async (born = quits) => { while (removing || renewing) await (removing ?? renewing); if (born !== quits) throw new Error(REMOVED); return startLinux(); };
 /** A Linux that isn't there in time: said. Should it come later, it is ended, and till then no other has the disk. */
 const intoTime = (late) => inTime(late, START_MS, "Linux didn't start within 6 minutes. Try again; closing other tabs and apps gives it more memory. If that doesn't help, reload this page.", () => {
   unended = true;
@@ -1101,6 +1105,8 @@ async function signOutOf(vm, id) {
 async function quit() {
   quits++;
   for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", REMOVED);
+  // (a sign-in opened again by itself has no turn, and none is to be opened again)
+  aside(); markOpen(null);
   // (one that is starting has the disk: it's let go of once that has ended itself, startLinux)
   if (!machine && linux) return;
   if (unended) throw new Error(STUCK);
@@ -1306,7 +1312,7 @@ function ensureAgent(id, t) {
   let w = waiting.get(id);
   if (!w) waiting.set(id, (w = new Set()));
   if (signing && signing.id !== id) aside();
-  if (t && !t.ended) { w.add(t); void t.done.then(() => { w.delete(t); wakeSignIns(); }); }
+  if (t && !t.ended) { w.add(t); void t.done.then(() => { w.delete(t); if (!w.size && signing?.id === id) signing.stopped(); wakeSignIns(); }); }
   // (a turn waiting on this agent's sign-in, again (Stop, then a retry): the sign-in is shown again)
   if (ready.has(id)) { if (signing?.id === id) signing.ask(); return ready.get(id); }
   const agent = AGENTS[id];
@@ -1332,28 +1338,28 @@ function ensureAgent(id, t) {
     // (the keyboard is the page's to give, where it draws the window: the person may be typing elsewhere)
     // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
     let carded = false, asked = false, again;
-    const ask = () => { show(true); status(carded ? `Sign in to ${agent.product}.` : agent.signIn, null, `${agent.product}: sign in`, !carded); if (!look && !carded) xt.focus(); };
+    // (marked as open before anything is waited for: the page may go at any moment. And no longer as soon as its last turn is stopped,
+    //  whatever is still under way then)
+    const ask = () => { if (!w.size) return; if (carded) markOpen(id, (again ??= marked(id)) + 1); show(true); status(carded ? `Sign in to ${agent.product}.` : agent.signIn, null, `${agent.product}: sign in`, !carded); if (!look && !carded) xt.focus(); };
+    const stopped = () => { markOpen(null); status(`${agent.product}: sign-in stopped (no turn waits for it); the next message to ${agent.product} shows it again.`, null, `${agent.product}: not signed in`); show(false); };
     const inTerminal = async () => { closeCard(); carded = false; await terminal(vm, agent.terminal, agent.env); ask(); };
     while (!(await signedIn())) {
       if (!w.size) {
         if (ready.get(id) === p) ready.delete(id);
         if (signing?.run === run) {
-          closeCard(); markOpen(null);
+          closeCard();
           await terminal(vm, "exec bash -l", {});
           signing = null;
-          status(`${agent.product}: sign-in stopped (no turn waits for it); the next message to ${agent.product} shows it again.`, null, `${agent.product}: not signed in`);
-          show(false);
+          stopped();
           wakeSignIns();
         } else if (!signing) status(`${agent.product} is installed. Its sign-in comes with the next message to it, or Retry in the chat.`, null, `${agent.product}: not signed in`);
         throw GAVE_UP;
       }
       if (!signing || (signing.run === run && !asked)) {
-        signing = { id, ask, run };
+        signing = { id, ask, stopped, run };
         carded = !!agent.card && matchMedia("(pointer: coarse)").matches;
         if (carded) {
           ask();
-          // (marked before anything is waited for: the page may go at any moment)
-          markOpen(id, (again ??= marked(id)) + 1);
           if (fresh) { const had = vm; vm = await lighter(vm, id); fresh = vm === had; }
           // (stopped meanwhile: no sign-in begins)
           if (!w.size) continue;
@@ -1364,18 +1370,19 @@ function ensureAgent(id, t) {
       await nap();
     }
     if (!unkept) markUsed(await diskName());
-    // (also where the sign-in was on the disk already as the page came back)
-    if (marked(id)) markOpen(null);
     // (the terminal back to a shell before another agent's sign-in may take it)
-    if (signing?.run === run) { closeCard(); markOpen(null); await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
+    if (signing?.run === run) { closeCard(); await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
     if (!signing) {
       status(`${agent.product} ${ver} is signed in and running (Linux in ${T.boot} s, ${agent.product} ready at ${T[id]} s). Chat in the Agents page; ${agent.firstAnswer}.`, null, `${agent.product} ${ver} · signed in`);
       show(false);
     }
+    // (the page's own mark first, by those words: a page loaded again between the two finds the sign-in on the disk, and both go.
+    //  Also where it was there already as the page came back)
+    if (marked(id)) markOpen(null);
     if (id === "codex") await codexCatalog(vm);
     return vm;
   })();
-  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { closeCard(); signing = null; wakeSignIns(); } if (e !== GAVE_UP) { broken = id; failed(e, w.size > 0); } });
+  p.catch((e) => { if (ready.get(id) === p) ready.delete(id); if (signing?.run === run) { closeCard(); signing = null; wakeSignIns(); } if (e !== GAVE_UP && e?.message !== REMOVED) { broken = id; failed(e, w.size > 0); } });
   ready.set(id, p);
   return p;
 }
