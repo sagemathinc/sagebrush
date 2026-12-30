@@ -78,6 +78,10 @@ try {
   ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file, which released hosts read");
   { const { other } = ownEntries(join(home, "state")); ok(other.length === 0, "a host that has been used: every file in its folder is one uninstall knows for its own (src/release/own.ts)", other); }
 
+  // ---- how many it takes in a day from each other host
+  const lim = (await client.call("messages.list", {})).result, set = await client.call("messages.limit", { day: 5000 }), bad = await client.call("messages.limit", { day: 5 });
+  ok(lim.day === 1000 && Array.isArray(lim.taken) && set.result?.day === 5000 && !!bad.error && (await client.call("messages.list", {})).result.day === 5000, "how many messages a day from each other host: the person's to say, by a page of theirs", [lim.day, set, bad]);
+
   // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
   for (const [key, fruit] of [["k7Qp-2xZ", "plum"], ["Vn3_wT8sLr5-Hd1", "fig"]]) {
     H.models.add({ provider: "endpoint", base: "https://models.example.com/v1", model: `short-${key.length}`, key });

@@ -61,7 +61,7 @@ function world(names, o = {}) {
     if (gone) { W.off(a.i, b.i); setTimeout(() => W.on(a.i, b.i), 0); }
     return gone || !up(a, b) || b.run !== its || a.run !== run ? closed : { result: JSON.parse(JSON.stringify(r)) };
   };
-  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, called: o.called, now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
+  const open = (h) => { h.run = {}; h.M = openMessages({ dir: h.dir, chats: h.chats, called: o.called, limit: (l) => (h.limits ??= []).push(l), now, log: (l) => h.lines.push(l), retryMs: o.retryMs ?? 3_600_000, listMs: o.listMs, alert: (c, text, about, again) => { if (W.dies?.(h, "before")) throw new Error("killed"); const r = h.chats.notice(c, text, about, again); if (W.dies?.(h, "after")) throw new Error("killed"); return r; }, others: { place: h.place, list: () => W.hosts.filter((x) => joined(h, x)).map((x) => ({ id: x.id, name: x.name, connected: up(h, x) })), call: call(h, h.run), secret: (id, use) => (joined(h, by(id)) ? createHash("sha256").update([h.id, id].sort().join() + use).digest() : null) } }); h.up = true; };
   names.forEach((n, i) => { const h = { i, name: n, place: n.toLowerCase().replace(/ /g, "-"), id: o.ids?.[i] ?? "abcdefgh"[i].repeat(26), dir: join(dir, String(i)), chats: mkChats(now, o.lazy), lines: [], up: false }; mkdirSync(h.dir, { recursive: true }); W.hosts.push(h); });
   for (const h of W.hosts) open(h);
   const both = (i, j, f) => { const [a, b] = [W.hosts[i], W.hosts[j]]; return Promise.all([f(a, b), f(b, a)]); };
@@ -542,6 +542,25 @@ for (const offline of [false, true]) {
   W.t += 61_000; for (let i = 0; i < HOST_MINUTE + 5; i++) bring(`k${i}`, `else-${i}`, `else ${i}`);
   const said = B.chats.notices(b).filter((x) => /Messages from the agents on studio wait there for now: more than 60 messages in a minute/.test(x));
   ok(said.length === 1, "the person is told that a host's limit holds messages up, once, not for each", B.chats.notices(b));
+  W.end();
+}
+// ================= the day's limit, which the person sets
+{
+  const W = await two(), [A, B] = W.hosts, a = W.agent(0, 0), b = W.agent(1, 0), to = "a-1-0@big-server", day = () => (B.limits ?? []).map((l) => l.key.replace(/:.*/, ""));
+  await W.send(0, a, to, "to see a tag"); const tags = W.messages(0)[0].params.tags, bring = (i) => { W.t += 1100; return B.M.receive(A.id, { id: `d${i}`, from: `by-${i % 20}`, tags, to: "a-1-0", text: `number ${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10) % 10]}${"abcdefghij"[Math.floor(i / 100)]}` }); };
+  ok(B.M.hostDay() === 1000 && [0, 99, 1.5, "5000", 2e6, null].every((n) => !B.M.setHostDay(n).ok) && B.M.setHostDay(100).ok && B.M.hostDay() === 100, "a thousand from each other host, or what the person says: a number within reason");
+  let r; for (let i = 0; i < 78; i++) r = bring(i);
+  const none = day().length; bring(78); const near = day(); for (let i = 79; i < 99; i++) r = bring(i);
+  ok(none === 0 && near.join() === "near100" && r.state && B.limits[0].tags.join() === "t" && B.limits[0].chat === b && /on studio have sent this host 80 of the 100 messages/.test(B.limits[0].text), "at four fifths of it that's said, once", B.limits);
+  const first = W.t, over = bring(99), more = bring(100);
+  ok(over.later === "many" && over.day === true && more.later === "many" && day().join() === "near100,day100" && /They aren't lost, and go on by themselves from 20\d\d-\d\d-\d\d \d\d:\d\d UTC/.test(B.limits[1].text) && B.M.taken()[0].sent === 100, "full: later ones wait at the other host, and it's said, with the time", [over, B.limits]);
+  const said = await W.send(0, a, to, "one of an agent's");
+  ok(/as many as they may/.test(said) && held(A) === 1 && A.limits?.length === 1 && A.limits[0].tags.join() === "t" && /to big-server wait here now/.test(A.limits[0].text), "…at the other host too, where they wait", [said, A.limits]);
+  const at = new Date(/from (20\S+ \S+) UTC/.exec(B.limits[1].text)[1].replace(" ", "T") + "Z").getTime(); W.halt(1); await W.start(1);
+  ok(B.M.hostDay() === 100 && bring(101).later === "many" && day().length === 2, "started again: the same, and not said again", day());
+  ok(B.M.setHostDay(5000).ok, "the person has it take more"); await A.M.met(B.id);
+  ok(held(A) === 0 && B.chats.texts(b).concat(B.chats.waiting(b)).some((t) => /one of an agent's/.test(t)) && bring(102).state, "…and what waited comes", held(A));
+  B.M.setHostDay(100); W.t = at - 60_000; const still = bring(103).later; W.t = at + 120_000; ok(still === "many" && !!bring(104).state, "at that time there's room by itself", still);
   W.end();
 }
 // ================= at random: each message comes once, or it's said that it didn't; and in order
