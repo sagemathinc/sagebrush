@@ -322,10 +322,10 @@ await part("two that wait for each other", async () => {
     D.held.add("l1"); D.ask("l1", { after: 0.005 }); D.fate.set("l2", { is: "runs", turn: "t9" }); D.ask("l2", { after: 0.005 }); await sleep(500); D.held.delete("l1"); D.fate.set("l1", { is: "runs", turn: "t9" }); D.E.start();
     const late = D.said().filter((x) => /^\[not begun\]/.test(x)); ok(late.length === 1 && /about l1/.test(late[0]), "nothing had begun by the time its sender gave, and it began just after: that's said", late);
     // (into a turn there that hasn't read it)
-    D.says = (h, m) => ({ result: { states: [{ state: "started", ends: true, unread: true }] } }); D.ask("u1", { after: 0.003 }, { host: X }); await sleep(400);
+    D.says = (h, m) => ({ result: { states: [{ state: "started", ends: true, unread: true }] } }); D.ask("u1", { after: 0.003 }, { host: X }); await until(() => /about u1/.test(D.said().at(-1)));
     ok(/^\[not begun\] .*about u1.*hasn't come to it/.test(D.said().at(-1)), "one that a turn on another host hasn't read yet: the same", D.said().at(-1));
     // (its host said that it had begun, and can't be asked since)
-    D.says = () => null; D.ask("u2", { after: 0.003 }, { host: X }); D.E.begun?.("u2"); D.ask("u3", { after: 0.003 }, { host: X }); await sleep(400);
+    D.says = () => null; D.ask("u2", { after: 0.003 }, { host: X }); D.E.begun?.("u2"); D.ask("u3", { after: 0.003 }, { host: X }); await until(() => /about u3/.test(D.said().at(-1)));
     const unasked = D.said().filter((x) => /about u[23]/.test(x)); ok(unasked.length === 1 && /about u3.*can't be asked now whether it has begun/.test(unasked[0]), "one that had begun on another host, which can't be asked since: nothing is said; of one that isn't known to have, it is", unasked);
     D.E.stop();
   }
