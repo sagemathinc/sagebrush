@@ -164,6 +164,11 @@ function start() {
   const askedBy = (c: HTMLElement) => c.dataset.written ?? c.dataset.addr ?? "";
   document.addEventListener("click", (e) => { const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(askedBy(c)); });
   document.addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const c = chipOf(e); if (!c) return; e.preventDefault(); void openAddress(askedBy(c)); });
+  // (a picture an agent drew, in the chat)
+  document.addEventListener("click", (e) => {
+    const path = (e.target as Element | null)?.closest?.<HTMLElement>("#log [data-picture]")?.dataset.picture, at = path ? hostAgents?.attachedAt(current().id, path) : null;
+    if (at) void openAddress(at);
+  });
   installChipCopy();
   // (a place registered, gone or changed state: the chat's addresses made chips where they now can be, and every chip's
   //  badge repainted, at the next frame; only when the places or their states did change, not on each file's)

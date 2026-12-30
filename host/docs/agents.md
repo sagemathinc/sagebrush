@@ -61,7 +61,9 @@ A driver turns the program's output into the page's turn events (`src/agents/tur
 - `turn_started`, `turn_info` (the model);
 - `message_revised` and `text_delta`;
 - `thinking_delta`;
-- `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words);
+- `tool_call_started` and `tool_call_finished` (`src/agents/tools.ts` puts a call in words). A picture that Codex draws is
+  such a call: its finish has `picture`, the file's path (`Attachments/drawn-….png`) and its size in pixels. The bytes come
+  in Codex's own item, never from a file it names, and are kept with the files attached to the chats (`src/agents/drawn.ts`);
 - `turn_usage` (what the turn used: below);
 - `artifact` (a file the agent wrote in its folder, shown beside the chat: `path` in the host's working folder, or `file`,
   its whole path, in a folder chosen for the conversation that isn't in that one);

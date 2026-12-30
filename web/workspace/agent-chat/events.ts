@@ -35,6 +35,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       body_cut?: true;
       diff?: { path: string; before: string; after: string };
       saved?: string[];
+      picture?: Picture;
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; body_left?: number; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
@@ -129,6 +130,8 @@ export interface UserEntry {
   tried?: string[];
 }
 
+/** A picture the agent drew: its file, as a message names an attached one, and its size in pixels. */
+export type Picture = { path: string; w: number; h: number };
 export interface ToolCall {
   call: string;
   tool: string;
@@ -145,6 +148,7 @@ export interface ToolCall {
   left?: { in?: number; out?: number; diff?: true };
   /** the addresses of the files the call kept (an open model's Python run), as the page knows them */
   saved?: string[];
+  picture?: Picture;
 }
 
 export interface Attention {
@@ -408,6 +412,9 @@ export const TOOL_STATUSES = ["running", "ok", "error", "unknown"] as const;
 export const ATTENTION_STATES = ["open", "approved", "denied"] as const;
 export const ARTIFACT_KINDS = ["markdown", "code", "diff", "notebook", "board"] as const;
 const OUTCOMES: readonly TurnOutcome[] = ["completed", "interrupted", "error"];
+const side = (v: unknown) => Number.isInteger(v) && (v as number) > 0 && (v as number) <= 8192;
+/** A drawn picture as the view can show it: a file's path and a size there can be; anything else, none. */
+export const pictureOf = (v: any): Picture | undefined => (typeof v?.path === "string" && v.path.length <= 1000 && side(v.w) && side(v.h) ? { path: v.path, w: v.w, h: v.h } : undefined);
 const oneOf = <T extends string>(v: unknown, xs: readonly T[]): v is T => typeof v === "string" && (xs as readonly string[]).includes(v);
 /** An artifact's language as a name the view can show: letters, digits and "+#._-", at most 32; anything else, none. */
 export const langOf = (v: unknown): string | undefined => (typeof v === "string" && /^[A-Za-z0-9+#._-]{1,32}$/.test(v) ? v : undefined);
@@ -556,6 +563,8 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       tool.body_cut = e.body_cut;
       tool.duration_ms = count(e.duration_ms);
       tool.diff = e.diff;
+      const pic = pictureOf(e.picture);
+      if (pic) tool.picture = pic;
       if (e.body_left !== undefined || e.diff_left !== undefined) tool.left = { ...tool.left, out: e.seq, ...(e.diff_left !== undefined ? { diff: true as const } : {}) };
       if (Array.isArray(e.saved)) tool.saved = e.saved.filter((x) => typeof x === "string").slice(0, 200);
       break;

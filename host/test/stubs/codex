@@ -25,6 +25,11 @@
 //              "patchlate P" with one that grows while it waits,
 //              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
 //   "think twice"  two thoughts in a row, a command, and another
+//   "draw HOW WHAT"  it draws a picture of WHAT, said as Codex 0.177 says it: the picture in the item, and saved under
+//              $CODEX_HOME/generated_images. HOW: ok; wait (while the file "drawing" is beside $STUB_LOG); failed; limit (its limit
+//              for pictures is reached); text (what came is none); large (9 MB of one); wide (a header of 9000 pixels a side);
+//              away (none in the item, only a file's path: $STUB_AWAY)
+//   "draw2 HOW WHAT"  two in one turn: one, then one drawn HOW ("wait": once the file is gone)
 //   "sub …"    a subagent works in the turn, in a thread of its own, on another model
 //   "moved …"  Codex moves the turn to another model
 //   "tellcut"  it says what the thread used so far again, as Codex does for a turn that's stopped, then nothing till it is
@@ -52,6 +57,7 @@
 // after that long, and the turn goes on.
 // Every turn reports token use and the rate limits (42% of the 5-hour window used), and writes the thread's rollout
 // under $CODEX_HOME/sessions.
+import { crc32, deflateSync } from "node:zlib";
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -147,6 +153,28 @@ async function want(turnId, itemId, what, x) {
   return yes ? act() : "refused";
 }
 const held = [];
+/** a PNG, `w` by `h`, one colour each half */
+function png(w, h) {
+  const chunk = (type, data) => { const b = Buffer.concat([Buffer.from(type), data]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([n, b, c]); };
+  const head = Buffer.alloc(13), row = (rgb) => Buffer.concat([Buffer.from([0]), ...Array(w).fill(Buffer.from(rgb))]);
+  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const rows = w * h < 1e7 ? Buffer.concat(Array.from({ length: h }, (_, y) => row(y < h / 2 ? [20, 24, 82] : [230, 180, 60]))) : Buffer.alloc(9);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+async function draw(id, how, what, t) {
+  const item = { type: "imageGeneration", id: `ig_${id}_${Math.random().toString(36).slice(2, 8)}`, status: "in_progress", revisedPrompt: null, result: "", transparentBackground: null, failure: null, generationId: null };
+  const say = (method, x) => note(method, { threadId: thread, turnId: id, item: { ...item, ...x } });
+  say("item/started", {});
+  while (how === "wait" && !t.interrupted && existsSync(join(dirname(process.env.STUB_LOG), "drawing"))) await sleep(25);
+  if (t.interrupted) return;
+  if (how === "failed" || how === "limit") return say("item/completed", { status: "failed", revisedPrompt: what, failure: how === "limit" ? { type: "usageLimitExceeded", limitId: "image_gen", resetsAt: Math.floor(Date.now() / 1000) + 7200 } : null });
+  const bytes = how === "text" ? Buffer.from("<svg onload=alert(1)>") : how === "large" ? Buffer.concat([png(64, 48), Buffer.alloc(9_000_000)]) : how === "wide" ? png(9000, 9000) : png(1536, 1024);
+  const dir = join(process.env.CODEX_HOME, "generated_images", thread), savedPath = join(dir, `${item.id}.png`);
+  if (how === "away") return say("item/completed", { status: "completed", revisedPrompt: what, result: undefined, fileId: "file_1", savedPath: process.env.STUB_AWAY });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(savedPath, bytes);
+  say("item/completed", { status: "completed", revisedPrompt: what, result: bytes.toString("base64"), savedPath });
+}
 async function runTurn(id, given) {
   // (what's open beside the chat, said after the message: quoted with it, but no part of what it asks for)
   const text = given.replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
@@ -224,6 +252,9 @@ async function runTurn(id, given) {
     item({ type: "commandExecution", command: "true", aggregatedOutput: "", exitCode: 0, status: "completed" }, "c");
     item({ type: "reasoning", summary: ["**Thought three**"] }, "three");
   }
+  const drawing = /^draw (\S+)(?: (.*))?$/s.exec(text), both = /^draw2 (\S+) (.*)$/s.exec(text);
+  if (drawing) await draw(id, drawing[1], drawing[2] ?? "", t);
+  if (both) { await draw(id, "ok", both[2], t); await draw(id, both[1], `${both[2]}, again`, t); }
   if (text.startsWith("slow")) await till(text, text.startsWith("slower") ? 5000 : 1500, () => t.interrupted);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);

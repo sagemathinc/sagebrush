@@ -18,6 +18,8 @@ const WORDS: Record<string, (a: Args) => [string, string]> = {
   web_search: (a) => /^open_?page$/i.test(s(a.action?.type)) ? ["Opened", s(a.action.url)]
     : /^find_?in_?page$/i.test(s(a.action?.type)) ? ["Looked in", `${s(a.action.url)}${a.action.pattern ? ` for “${s(a.action.pattern)}”` : ""}`]
     : ["Searched the web for", s(a.action?.query ?? a.query)],
+  // (a picture it drew: drawn.ts)
+  imageGeneration: (a) => ["Drew a picture", s(a.prompt)],
   // (the host's own tools over MCP, by address)
   volumes: () => ["Listed the places", ""], ls: (a) => ["Listed files", s(a.path)], read: (a) => ["Read", s(a.path)], write: (a) => ["Wrote", s(a.path)],
   search: (a) => ["Searched file names for", `${s(a.query)}${a.path ? ` in ${s(a.path)}` : ""}`],

@@ -18,6 +18,7 @@ import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts"
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, BACK_MS, copyRecord, endOf, GONE, notSignedIn, noWayBack, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Spot, type Turn, type WentBack } from "./turn.ts";
+import type { Drawn } from "./drawn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -132,6 +133,13 @@ export function lineOf(l: any): Line | Line[] | null {
   return [...texts.flatMap((t) => { const own = CODEX_OWN.exec(t)?.[0]; return own ? [{ said: t, own: OWN_WHOLE.test(t) ? "" : own.trim() }] : []; }), ...(said.trim() ? [{ said }] : [])];
 }
 
+/** Why Codex drew no picture; for its picture limit also until when, if it names a time that can be (in seconds). */
+const undrawn = (failure: any): string => {
+  if (failure?.type !== "usageLimitExceeded") return "not drawn";
+  const until = typeof failure.resetsAt === "number" ? failure.resetsAt * 1000 : 0, now = Date.now();
+  return `not drawn: its picture limit is reached${until > now && until < now + 366 * 86_400_000 ? ` until ${new Date(until).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`;
+};
+
 export type CodexOptions = {
   /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
    *  without this, one starts nothing), with the temporary folders its sandbox must leave out */
@@ -151,6 +159,8 @@ export type CodexOptions = {
   kept?: (chat: string) => { file: string; rel: string } | null;
   onRollout?: (chat: string, file: string, rel: string) => void;
   onRateLimit?: (account: string, info: unknown) => void;
+  /** keeps a picture Codex drew (base64), to be shown in the chat (drawn.ts); without this, only its step is */
+  keepDrawn?: (data: unknown) => Drawn | { why: string };
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
@@ -516,14 +526,24 @@ export class CodexDriver {
       calls.set(id, { at: Date.now(), tool, on, input });
       emit({ type: "tool_call_started", call: id, tool: what, name: what, summary: on.slice(0, 200), input: input.slice(0, 16384) });
     };
-    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output)) => {
+    const toolFinished = (id: string, ok: boolean, output: string, killed = wasKilled(output), drew?: { of: string; why?: string; picture?: Drawn }) => {
       const c = calls.get(id);
       if (!c) return;
-      const line = callRow(c.on, killed && mine?.place.outOfMemory() ? noMemory("it") : null, toolOutcome(c.tool, output, ok), ok);
-      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at });
+      if (drew) { c.on = drew.why ? "" : drew.of; c.input = drew.of; }
+      const line = callRow(c.on, drew?.why ?? (killed && mine?.place.outOfMemory() ? noMemory("it") : null), toolOutcome(c.tool, output, ok), ok);
+      emit({ type: "tool_call_finished", call: id, status: ok ? "ok" : "error", summary: line, ...toolBody(c.input, output), duration_ms: Date.now() - c.at, ...(drew?.picture ? { picture: drew.picture } : {}) });
+    };
+    // (a picture it drew comes with the item: kept, and shown at its step. A file it names is never read)
+    const drew = (it: any) => {
+      const failed = it.status === "failed" || !!it.failure, of = typeof it.revisedPrompt === "string" ? it.revisedPrompt : "";
+      const d = failed ? { why: undrawn(it.failure) } : this.o.keepDrawn?.(it.result) ?? { why: "drawn, but it can't be shown here" };
+      if (!("why" in d)) return toolFinished(it.id, true, "", false, { of, picture: d });
+      toolFinished(it.id, false, `${d.why}${!failed && typeof it.savedPath === "string" ? `\nCodex has it at ${it.savedPath}` : ""}`, false, { of, why: d.why });
     };
     const text = (id: string, t: string) => { emit({ type: "message_revised", message: id, revision: 1 }); emit({ type: "text_delta", message: id, revision: 1, text: t }); };
-    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch"]);
+    const TOOLISH = new Set(["commandExecution", "mcpToolCall", "fileChange", "webSearch", "imageGeneration"]);
+    // (these run within one answer of the model's: no request of their own comes after them)
+    const WITHIN = new Set(["webSearch", "imageGeneration"]);
     const label = (it: any) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : String(it.type);
     const what = (it: any) => it.type === "commandExecution" ? String(it.command ?? "")
       : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {})
@@ -581,7 +601,6 @@ export class CodexDriver {
         if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") toolStarted(it.id, label(it), what(it));
         else if (m.method === "item/completed" && it) {
           if (it.type === "agentMessage" || it.type === "reasoning") { reads.request(); reads.work(); }
-          // (not a web search: that runs within one answer of the model's)
           else if (it.type === "userMessage") {
             // Confirmation is enough for another agent's message. The person's own words,
             // including answers to questions, still need work in response.
@@ -590,10 +609,11 @@ export class CodexDriver {
             else if (!said) { reads.step(); reads.request(); }
             else if (!reads.took(said)) reads.step();
           }
-          else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (it.type !== "webSearch") reads.step(); }
+          else if (TOOLISH.has(it.type)) { if (!calls.has(it.id)) reads.work(); if (!WITHIN.has(it.type)) reads.step(); }
           if (it.type === "agentMessage" && it.text) text(`codex:${mine?.thread ?? "t"}:${it.id}`, it.text);
           else if (it.type === "contextCompaction") compacted();
           else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) emit({ type: "thinking_delta", text: r }); }
+          else if (it.type === "imageGeneration") { toolStarted(it.id, label(it), what(it)); drew(it); }
           else if (TOOLISH.has(it.type)) {
             toolStarted(it.id, label(it), what(it));
             const ok = !["failed", "declined"].includes(it.status) && !it.error && (it.exitCode === undefined || it.exitCode === null || it.exitCode === 0);

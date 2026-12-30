@@ -3,7 +3,7 @@
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { againAt, type EndKind, END_ROW } from "./turn-end";
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, pictureOf, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { creditHelp, creditLinks, creditWords } from "./credit-help";
 import { subscriptionHtml, useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
@@ -24,6 +24,9 @@ export interface TurnHooks {
   /** whether a turn runs in another tab, so that its permission prompts are answered there */
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
+  /** a picture the agent drew, by its file: its blob: URL, if it is at hand (else it's asked for, and the turn drawn again).
+   *  Without this, none is shown */
+  picture?(path: string): { url: string } | null;
   md(src: string): string;
   /** An imported answer with files resolved by its host. */
   mdWithFiles?(src: string, attached: string[]): string;
@@ -166,7 +169,9 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
   return div;
 }
 
-const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
+/** the step of a picture an agent draws (host/src/agents/tools.ts) */
+const DREW = "Drew a picture";
+const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image"), [DREW]: iconHtml("image") };
 
 /** A turn that doesn't stand under the message it answers (one tried again, a later message waiting above it): which one, in
  *  short. Turns of the same message may stand between them. */
@@ -222,6 +227,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       if (t) steps[parts.length] = t;
       if (t) keys[parts.length] = `tool:${esc(String(t.call))}`;
       if (t) parts.push(toolHtml(t, !!h.next, pi, turn.cut?.by === "person"));
+      // (a picture it drew is no step: it stands under them, in view)
+      const drawn = t && h.picture ? drawnHtml(t, h.picture) : "";
+      if (drawn) parts.push(drawn);
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -463,7 +471,7 @@ function keepNow(div: HTMLElement, turn: Turn, scope: string, now: string[], h: 
 /** Whether a call left something the person should see without opening anything: a file it changed or kept (the words are
  *  the agents' own for it: host/src/agents/tools.ts, web/agents/om). */
 const CHANGES = /^(?:wrote|edited|copied|moved|trashed|write|edit|multiedit|notebookedit|copy|move|trash|diff|image)$/i;
-const leaves = (t: ToolCall) => !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
+const leaves = (t: ToolCall) => (t.tool === DREW && t.status === "error") || !!t.diff || !!t.left?.diff || !!t.saved?.length || (t.status !== "error" && (CHANGES.test(t.tool) || CHANGES.test(t.name ?? "")));
 /** A length of time, in short: "0.9 s", "2 min 5 s". */
 const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s`);
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
@@ -560,7 +568,7 @@ function attButtons(a: Attention): string {
 }
 
 /** A step's words while it runs ("Ran Python": "Running Python"). */
-const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching" };
+const DOING: Record<string, string> = { Ran: "Running", Read: "Reading", Wrote: "Writing", Edited: "Editing", Listed: "Listing", Opened: "Opening", Searched: "Searching", Checked: "Checking", Fetched: "Fetching", Drew: "Drawing" };
 const doing = (name: string) => { const [first] = name.split(" ", 1); return Object.hasOwn(DOING, first) ? DOING[first] + name.slice(first.length) : name; };
 /** What a step is, on its row, and on a running turn's last line (`now`). */
 function stepWords(t: ToolCall, next: boolean, now = false): string {
@@ -568,7 +576,7 @@ function stepWords(t: ToolCall, next: boolean, now = false): string {
   //  "Ran Python —")
   const line = next && !t.summary?.trim() ? codeLine(toolInput(t.tool, t.name, t.input)) : t.summary ?? "";
   const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
-  return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.name ?? t.tool)}${chip}`;
+  return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.tool === DREW && t.status !== "ok" ? "Picture" : t.name ?? t.tool)}${chip}`;
 }
 export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = false): string {
   const stopped = byPerson && t.status === "unknown";
@@ -586,6 +594,14 @@ export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = fa
   const body = input + (t.left ? `<p class="left-out" data-call="${esc(String(t.call))}" data-seqs="${[t.left.in, t.left.out].filter(Boolean).join()}">Loading…</p>` : t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (the classic view: open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" && !next ? " open" : ""}><summary>${state}${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
+}
+
+/** The picture a call drew, under its row, in a box of its own size before it's there: a click opens it beside. */
+function drawnHtml(t: ToolCall, get: NonNullable<TurnHooks["picture"]>): string {
+  const p = pictureOf(t.picture);
+  if (!p) return "";
+  const it = get(p.path), what = esc(t.summary?.trim() || "A picture the agent drew");
+  return `<button type="button" class="drawn" data-picture="${esc(p.path)}" title="Open it beside the chat" style="--w:${p.w};--h:${p.h}">${it ? `<img src="${esc(it.url)}" alt="${what}">` : `<span role="img" aria-label="${what}">${iconHtml("image")}</span>`}</button>`;
 }
 
 const isText = (a: Artifact) => a.kind === "code" && /\.(txt|log|csv|tsv)$/i.test(a.path ?? a.title);

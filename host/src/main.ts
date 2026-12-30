@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { keepDrawn } from "./agents/drawn.ts";
 import { type FromProgram, openFromProgram } from "./messages/from-program.ts";
 import { type MakeAgents, openMakeAgents } from "./agents/make-agents.ts";
 import { claudeModel } from "./agents/claude-models.ts";
@@ -381,6 +382,7 @@ export function startHost(o: HostOptions) {
           return rel && rel.length <= 512 && !rel.split(/[\\/]/).includes("..") && !rel.startsWith(sep) && !rel.startsWith("/") ? { file: f, rel } : null;
         },
         onRateLimit: (account, info) => accounts.report("codex", account, info),
+        keepDrawn: (data) => keepDrawn(join(workIn(home, work).home, "Attachments"), data),
         onCompact: compacted, onProcess: running.onProcess,
       },
       open: {

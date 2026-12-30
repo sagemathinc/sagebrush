@@ -1016,6 +1016,8 @@
   /* ==== end of the next UI's shell ==== */
   /* ==== the next UI's chat view (page landing S2): classes only the new parts use (a tool's code, a model getting ready
      on this browser's GPU, a turn's speeds and cost), so the classic page draws as it did ==== */
+  .drawn { display: block; box-sizing: border-box; padding: 0; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--side); color: var(--muted); cursor: pointer; width: min(100%, var(--w) * 1px, min(60vh, 520px) * var(--w) / var(--h)); aspect-ratio: var(--w) / var(--h); }
+  .drawn img { display: block; width: 100%; height: 100%; } .drawn span { display: grid; place-items: center; height: 100%; } .drawn:hover { border-color: light-dark(#c9c5b8, #4e514e); }
   details.tool pre.in { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--code); color: inherit; max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 13px; }
   details.tool pre.in:last-child { border-radius: 0 0 8px 8px; }
   /* (tool calls: one that's over is a quiet line of text, several one after the other a line of steps that opens to them;
