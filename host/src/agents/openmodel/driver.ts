@@ -25,6 +25,7 @@ import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { freshFacts, replyRoom, thinkingOf } from "./facts.ts";
 import { openEnd } from "../../../../web/workspace/agent-chat/turn-end.ts";
+import type { Refused } from "../../../../web/workspace/agent-chat/kept-chat.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { estimatedOpen, type OpenPrice } from "../../../../web/workspace/agent-chat/prices.ts";
@@ -70,7 +71,7 @@ const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Pr
 });
 const SESSION_FORMAT = 1;
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
-type Session = { v: number; turn?: string; history?: { chars?: number; noThoughts?: boolean }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
+type Session = { v: number; turn?: string; history?: { chars?: number; refused?: Refused }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
 /** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
  *  or another model's), up to its message `at` if what came after is given again; then what the turn was given (`said`, as it was given, and `m`,
  *  as the model has it), that the model answers (`heard`: only then it had what came before), and its own messages, with the ids of what each
@@ -487,7 +488,7 @@ export class OpenModelDriver {
     const chars = stored?.model === model && stored.history?.chars;
     if (chars && Number.isSafeInteger(chars) && chars > 0) history.chars = chars;
     // (nor does another model refuse what this one's provider did)
-    if (stored?.model === model && stored.history?.noThoughts) history.noThoughts = true;
+    if (stored?.model === model && stored.history?.refused) history.refused = { ...stored.history.refused };
     const handover = other ? handoverOf(stored!.messages, handoverRoom(m.facts?.context)) : null;
     if (handover) text = handover.head + text;
     if (handover?.messages.length) {
@@ -619,7 +620,7 @@ export class OpenModelDriver {
         if (!t.dropped) {
           // Even without a planned retry, Go on can quote this opening.
           const its = !did && (r.stop === "error" || r.stop === "aborted" && !handover) ? { turn: turnId, at: before } : undefined;
-          try { this.keepSession(chat, model, session, its, history.chars || history.noThoughts ? history : undefined, turnId); }
+          try { this.keepSession(chat, model, session, its, history.chars || history.refused ? history : undefined, turnId); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

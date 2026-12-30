@@ -550,9 +550,8 @@ export function openModels(d: OMDeps) {
       // (the chat's own model's transcript (Pi's), while it's the same model and no "Context cleared" came since; else
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
-      const known = answeredIn(t), stored = ownTranscript(t.omSession, key, clears, known);
-      // (as it was sent, what the model thought too: its provider has it in its cache then. Not where that's refused)
-      const kept = stored && (t.omSession?.noThoughts ? withoutThought(stored) : stored);
+      // (as it was sent, what the model thought too: its provider has it in its cache then)
+      const known = answeredIn(t), kept = ownTranscript(t.omSession, key, clears, known);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -650,6 +649,7 @@ export function openModels(d: OMDeps) {
       // (what a small context leaves out is said, once a turn)
       const fitted = (x: PiSpec) => {
         if (local) return;
+        if (t.omSession?.model === key) x.refused = { ...t.omSession.refused };
         x.opening = first ? { whole: first, now: first, of(most) { shortened = false; const now = before(most); this.scraps = scrap || (first.includes(EARLIER) && !now.includes(EARLIER)); return now; } } : undefined;
         x.onFitted = (left) => {
           const lost = (w: string) => first.includes(w) && !x.opening!.now.includes(w), gone = lost(EARLIER), cutLast = !gone && shortened;
@@ -846,8 +846,8 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const noThoughts = local || !!spec.noThoughts || (!!kept && !!t.omSession?.noThoughts), sent = withoutPictures(asSent(r.session)), whole = noThoughts ? withoutThought(sent) : sent, messages = trimSession(whole, sessionMax(local ? undefined : m.context ?? m.caps?.window));
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}), ...(noThoughts && !local ? { noThoughts: true } : {}) }; d.save();
+          const sent = withoutPictures(asSent(r.session)), whole = local ? withoutThought(sent) : sent, messages = trimSession(whole, sessionMax(local ? undefined : m.context ?? m.caps?.window));
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}), ...(spec.refused?.thoughts || spec.refused?.setting ? { refused: spec.refused } : {}) }; d.save();
         }
       };
       used = () => {

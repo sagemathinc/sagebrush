@@ -3,6 +3,7 @@
 // the model loop here: the page's bundle carries only this.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Thread } from "../../workspace/agent-chat/events";
+import type { Refused } from "../../workspace/agent-chat/kept-chat";
 import type { OpenPrice } from "../../workspace/agent-chat/prices";
 import type { Caps } from "./core-backends";
 
@@ -59,7 +60,7 @@ export type OpenModel = {
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead).
  *  `turns`: the chat's answered turns it follows on from, and its own: one answered in another tab meanwhile isn't in it,
  *  so the chat's words are given instead. `saw`: the model could see pictures then: else it lacks the chat's recent ones, once it's said to. */
-export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[]; saw?: boolean; /** its provider refused the thoughts sent back to it: kept without them */ noThoughts?: boolean };
+export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[]; saw?: boolean; /** what of the model's thinking its provider refused */ refused?: Refused };
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */

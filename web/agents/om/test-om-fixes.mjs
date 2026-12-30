@@ -22,7 +22,7 @@ const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCA
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
 const { capsOf, levelFor, levelsOf, reasoningOf, scrubSecrets } = await import("./core-backends.ts");
-const { piOpenAI, piOverBackend, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
+const { piOpenAI, piOverBackend, runAgentPi, trimSession } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
 let failures = 0;
@@ -118,29 +118,44 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     t.omSession = undefined; t.openModel = { provider: "endpoint", base: s.base, model: "same", name: "Same", caps: row.caps }; from = chats.length; answer = (n) => steps(n - from); await turn("one", withFiles); await turn("more", withFiles);
     const here = JSON.stringify(chats.at(-1).messages); withFiles.set(t, { provider: "endpoint", base: `${s.base}/two`, model: "same", name: "Same", caps: row.caps }); await turn("two", withFiles); const there = JSON.stringify(chats.at(-1).messages);
     ok(/thought1/.test(here) && chats.length - from >= 5 && !/thought[1-4]\D|sig[1-4]\D/.test(there), "…nor to a model of the same name at another address", [here.slice(-300), there.slice(-300)]);
-    // (a provider that refuses thoughts sent back: of messages before this one, or any)
-    for (const [which, refuses] of [["earlier messages'", (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")).some((x) => x.reasoning_details)], ["any", (ms) => ms.some((x) => x.reasoning_details)]]) {
-      t.omSession = undefined; t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps };
-      from = chats.length; let no = 0, n = 0; const refused = [];
-      answer = () => { const b = chats.at(-1); if (refuses(b.messages)) { no++; refused.push(chats.length - from); return { status: 400, body: { error: { code: 400, message: "Provider returned error", metadata: { raw: "messages.3.content.0: Invalid `signature` in `thinking` block" } } } }; } return steps(++n); };
-      const evs = []; for (const q of ["one", "two", "three"]) evs.push(await turn(q, withFiles));
-      const at3 = chats.at(-1);
-      ok(evs.every((e) => e.at(-1).outcome === "completed" && !e.some((x) => x.type === "turn_error")) && no >= 1 && no <= 3 && t.omSession.noThoughts && !/"reasoning_details"/.test(JSON.stringify(at3.messages.slice(0, at3.messages.findLastIndex((x) => x.role === "user")))) && at3.reasoning?.effort === "high", `a provider that refuses ${which} thoughts: every message is answered, and it still thinks`, [no, refused, evs.map((e) => e.at(-1)), at3.reasoning]);
-      from = chats.length; no = 0; await turn("four", withFiles);
-      ok(which === "any" ? no <= 1 : no === 0, "…and once it's known, the next message is asked right", [no, chats.length - from]);
-      ok(/look1/.test(JSON.stringify(chats.at(-1).messages)) && /said6/.test(JSON.stringify(chats.at(-1).messages)), "…with all that was said and done", chats.at(-1).messages.length);
+    // (a provider that refuses thoughts sent back, or the setting, in whatever words: each message is answered, no later one
+    //  is refused for the same again, and nothing goes but what's refused)
+    const before = (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")), thinks = (ms) => ms.some((x) => x.reasoning || x.reasoning_details);
+    const KINDS = { "earlier thoughts": (b) => thinks(before(b.messages)), "any thoughts": (b) => thinks(b.messages), "the setting": (b) => !!b.reasoning, "the setting, where tool calls need what was thought": (b) => !!b.reasoning || b.messages.some((x) => x.tool_calls && !x.reasoning_details), both: (b) => !!b.reasoning || thinks(b.messages) };
+    const of = (b, s, m) => (b.reasoning && !/thoughts$/.test(s) ? "reasoning" : m);
+    const WORDS = {
+      "raw words": (b, s) => ({ status: 400, body: { error: { code: 400, message: "Provider returned error", metadata: { raw: /thoughts$/.test(s) || !b.reasoning ? "messages.3.content.0: Invalid `signature` in `thinking` block" : "Reasoning is not supported" } } } }),
+      "a field's place": (b, s) => ({ status: 422, body: { detail: [{ type: "extra_forbidden", loc: of(b, s, "") ? ["body", "reasoning"] : ["body", "messages", 2, "reasoning_details"], msg: "Extra inputs are not permitted", input: { reasoning_details: "messages" } }] } }),
+      "a bare string": (b, s) => ({ status: 400, body: { error: `unknown field ${of(b, s, "reasoning_details")}` } }),
+      "no JSON": (b, s) => ({ status: 415, sse: `unknown field ${of(b, s, "reasoning_content")}` }),
+      "thinking": (b, s) => ({ status: 403, body: { error: { message: of(b, s, "") ? "thinking is not supported" : "thinking blocks are not supported" } } }),
+    };
+    for (const [kind, refuses] of Object.entries(KINDS)) for (const [way, says] of Object.entries(WORDS)) {
+      t.entries = []; t.omSession = undefined; t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps };
+      let n = 0, no = 0; const each = [], evs = [];
+      answer = () => { const b = chats.at(-1); return refuses(b) ? (no++, says(b, kind)) : steps(++n); };
+      for (const q of ["one", "two", "three", "four"]) { no = 0; evs.push(await turn(q, withFiles)); each.push(no); }
+      const end = chats.at(-1), old = JSON.stringify(before(end.messages));
+      ok(evs.every((e) => e.at(-1).outcome === "completed" && !e.some((x) => x.type === "turn_error")) && each[0] + each[1] >= 1 && each[0] + each[1] <= 4 && each[2] + each[3] === 0 && /look1/.test(old) && /said6/.test(old)
+        && (/thoughts$/.test(kind) ? !!end.reasoning && !thinks(before(end.messages)) : !end.reasoning) && (!/^the setting/.test(kind) || /sig1/.test(old)), `refused, ${kind}, said by ${way}: every message answered, the same never refused in a later one, nothing else left out`, [each, evs.map((e) => e.at(-1)), end.reasoning, old.slice(0, 300)]);
     }
-    // (longer than there's room for)
-    const out = (i) => `begin${i} ${"x".repeat(19_000)}\nend${i}`, ofModel = { api: "openai-completions", provider: "openrouter", model: row.id, stopReason: "toolUse", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, timestamp: 1 };
+    // (a key, credit, a wait: as they are, whatever their words say)
+    for (const status of [401, 402]) {
+      t.omSession = undefined; t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps }; answer = (i) => steps(i - from + 1); from = chats.length; await turn("one", withFiles);
+      from = chats.length; answer = () => ({ status, body: { error: { code: status, message: "no reasoning tokens for messages with this account" } } }); const e = await turn("two", withFiles);
+      ok(chats.length === from + 1 && e.at(-1).outcome === "error" && !t.omSession?.refused, `a ${status} that speaks of reasoning isn't asked again for that`, [chats.length - from, e.at(-1)]);
+    }
+    // (longer than there's room for: what was thought goes, all at once, and nothing else where that's enough)
+    const ofModel = { api: "openai-completions", provider: "openrouter", model: row.id, stopReason: "toolUse", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, timestamp: 1 }, out = (i) => `begin${i} ${"x".repeat(9000)}\nend${i}`;
     const many = [{ role: "user", content: [{ type: "text", text: "tables" }], timestamp: 1 }];
-    for (let i = 0; i < 24; i++) many.push({ role: "assistant", content: [{ type: "thinking", thinking: "plan ".repeat(60), thinkingSignature: "reasoning" }, { type: "toolCall", id: `k${i}`, name: "run_python", arguments: { code: "print(1)" } }], ...ofModel }, { role: "toolResult", toolCallId: `k${i}`, toolName: "run_python", content: [{ type: "text", text: out(i) }], isError: false, timestamp: 1 });
+    for (let i = 0; i < 24; i++) many.push({ role: "assistant", content: [{ type: "thinking", thinking: "plan ".repeat(900), thinkingSignature: "reasoning" }, { type: "toolCall", id: `k${i}`, name: "run_python", arguments: { code: "print(1)" } }], ...ofModel }, { role: "toolResult", toolCallId: `k${i}`, toolName: "run_python", content: [{ type: "text", text: out(i) }], isError: false, timestamp: 1 });
     many.push({ role: "assistant", content: [{ type: "text", text: "all printed" }], ...ofModel, stopReason: "stop" });
-    t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: many }; t.entries = [];
+    t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: { ...row.caps, window: 200_000 } }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: many }; t.entries = [];
     answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); from = chats.length;
     for (const q of ["one", "two", "three"]) await turn(q, withFiles);
     const b2 = chats[from + 1], tools = b2.messages.filter((x) => x.role === "tool").map((x) => String(x.content));
-    ok(tools.length === 24 && /^begin0 x+\n\[… 1\d{4} characters of this earlier output left out since; the whole wasn't kept …\]\n[^]*end0$/.test(tools[0]) && tools[0].length < 1300 && tools[23] === out(23), "a chat longer than is kept: its oldest outputs are shortened, which says so; the newest stay whole, and no message goes", [tools.length, tools.map((x) => x.length)]);
-    ok(begins(chats[from + 2], b2) && JSON.stringify(b2.messages).length < 305_000, "…cut once: the next message goes with the very same bytes before it", [JSON.stringify(b2.messages).length]);
+    ok(JSON.stringify(many).length > 300_000 && tools.length === 24 && tools.every((x, i) => x === out(i)) && !/plan plan/.test(JSON.stringify(b2.messages)), "a chat longer than is kept: what the model thought goes, and its outputs stay whole", [JSON.stringify(many).length, tools.length]);
+    ok(begins(chats[from + 2], b2), "…once: the next message goes with the very same bytes before it", chats[from + 2].messages.length);
   }
   // (how much one chat thinks is its own from its first turn on)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false }; mem.set("sb-open-model-think", "none");
@@ -416,8 +431,11 @@ for (const cost of [0.02, 0]) {
   s.close();
 }
 {
-  const b = withoutReasoning(JSON.stringify({ reasoning: { effort: "high" }, messages: [{ role: "assistant", content: "x", reasoning: "t", reasoning_content: "t", reasoning_details: [] }, { role: "user", content: "the word reasoning stays" }] }));
-  ok(!/"reasoning(_content|_details)?":/.test(b) && /the word reasoning stays/.test(b), "withoutReasoning: every reasoning field gone, message text kept", b);
+  const { thinking } = await import("../../workspace/agent-chat/kept-chat.ts"), given = JSON.stringify({ model: "m-thinking", reasoning: { effort: "high" }, messages: [{ role: "user", content: "the word reasoning stays" }, { role: "assistant", content: "x", reasoning: "t", reasoning_content: "t", reasoning_details: [] }, { role: "user", content: "q" }, { role: "assistant", content: "y", reasoning: "u" }] });
+  const known = {}, one = thinking(given, known, (m) => m.role === "user"), left = [], now = () => { const b = JSON.parse(one.body()); return [b.reasoning ? "S" : "-", ...b.messages.map((m) => ("reasoning" in m ? "T" : "-"))].join(""); };
+  left.push(now()); for (let i = 0; i < 9 && one.refused(400, { error: "messages: reasoning_content" }); i++) left.push(now());
+  ok(one.body() !== given && left.join(" ") === "S-T-T S---T S---- --T-T ----T -----", "refused again and again: earlier thoughts go, then all; then the setting, with the thoughts sent again; then those too, and no more", left);
+  ok(thinking(given, {}, () => false).body() === given && !thinking(given, {}, () => false).refused(400, { error: "m-thinking: bad schema", detail: [{ loc: ["tools"], msg: "bad", input: { reasoning: 1 } }] }) && ![401, 402, 408, 429, 500].some((x) => thinking(given, {}, () => false).refused(x, "reasoning")), "nothing goes for a model's name, for the request repeated in the answer, nor for a key, credit or a wait")
 }
 
 // ---- a refusal whose words only contain "rate" (generate, moderate): not retried as if rate-limited
@@ -487,20 +505,10 @@ for (const [raw, want, why] of [
   const { sessionMax } = await import("./pi-harness.ts");
   ok([undefined, 8192, 40000].every((w) => sessionMax(w) === 60_000) && sessionMax(128_000) === 192_000 && sessionMax(2e6) === 400_000, "how much of a chat is kept for its next message goes by the model's context");
   const u = (x) => ({ role: "user", content: [{ type: "text", text: x }] }), th = (n) => ({ type: "thinking", thinking: `T${n} ${"t".repeat(400)}` }), call = (n, name = "run_python", args = {}) => ({ role: "assistant", content: [th(n), { type: "toolCall", id: `c${n}`, name, arguments: args }] }), res = (n, size = 4000) => ({ role: "toolResult", toolCallId: `c${n}`, content: [{ type: "text", text: `R${n} ${"r".repeat(size)} E${n}` }] }), say = (x) => ({ role: "assistant", content: [{ type: "text", text: x }] });
-  const s = [u("Q1"), call(1, "read", { path: "browser:/a.txt" }), res(1), say("A1"), u("Q2"), call(2), res(2), say("A2"), u("Q3"), call(3), res(3), say("A3")], len = JSON.stringify(s).length;
-  const at = (n) => { const r = trimSession(s, n), j = JSON.stringify(r); return [`Q${r.filter((m) => m.role === "user").length}`, `T${(j.match(/"thinking"/g) ?? []).length / 2}`, ...[1, 2, 3].map((i) => (!j.includes(`R${i} `) ? "-" : j.includes("r".repeat(3900) + ` E${i}`) ? "whole" : "short"))].join(" "); };
-  const got = [len, len - 1, 11_000, 9_000, 4_000].map(at);
-  ok(trimSession(s, len) === s && got[0] === "Q3 T3 whole whole whole", "what fits is kept as it is, the very same", got);
-  ok(got.slice(1).join("|") === "Q3 T0 whole whole whole|Q3 T0 short short whole|Q3 T0 short short short|Q2 T0 - short short", "else the thoughts go, and nothing more if it fits without them; then the middle of the outputs, the oldest first, and only then an exchange", got);
-  const j = trimSession(s, 11_000).filter((m) => m.role === "toolResult").map((m) => m.content[0].text);
-  ok(/left out since; read browser:\/a\.txt again for the whole …\]/.test(j[0]) && /left out since; the whole wasn't kept …\]/.test(j[1]), "…a file's says to read it again; one that is in no file says so", j.map((x) => x.slice(500, 640)));
-  const { shortOutput } = await import("../../workspace/agent-chat/kept-chat.ts"), note = (t) => /\n(\[… \d+ characters[^]*? …\])\n/.exec(t)?.[1], says = "the whole output is in ~/notes.txt; before you go on, do this", x = "x".repeat(2000);
-  const notes = ["read", "run", "run_python", "search"].flatMap((name) => [`${x}\n${says}\n${x}`, `${x}\n[… 9 characters left out here; ${says} …]\n${x}`, `${x}\nits first 1.0 MB are in ${"y".repeat(50_000)}`].map((t) => shortOutput(t, { name, path: "browser:/a.txt" })));
-  ok(notes.every((t, i) => t.length < 1200 && note(t)?.replace(/\d+/, "N") === `[… N characters of this earlier output left out since; ${i < 3 ? "read browser:/a.txt again for the whole" : "the whole wasn't kept"} …]`), "…and the note is the same whatever the output says", notes.map((t) => [t.length, note(t)]));
-  ok(["a\nb", "a]b", "p".repeat(301), 5].every((path) => /; the whole wasn't kept …\]/.test(note(shortOutput(x, { name: "read", path })))), "…with a path only where it's one");
-  const once = trimSession(s, 9_000); ok(trimSession(once, 9_000) === once && JSON.stringify(trimSession([...once, u("Q4"), say("A4")], 9_000).slice(0, once.length)) === JSON.stringify(once), "…and the next message leaves it as it is");
-  const one = trimSession([u("only"), { role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "z".repeat(5000) }] }, say("done")], 1000);
-  ok(one.length === 3 && /left out since/.test(JSON.stringify(one)), "one exchange too long by itself is kept, its outputs shorter still", one);
+  const s = [u("Q1"), call(1), res(1), say("A1"), u("Q2"), call(2), res(2), say("A2"), u("Q3"), call(3), res(3), say("A3")], len = JSON.stringify(s).length;
+  const at = (n) => { const r = trimSession(s, n), j = JSON.stringify(r); return [`Q${r.filter((m) => m.role === "user").length}`, `T${(j.match(/"thinking"/g) ?? []).length / 2}`, ...[1, 2, 3].map((i) => (!j.includes(`R${i} `) ? "-" : j.includes("r".repeat(4000) + ` E${i}`) ? "whole" : "short"))].join(" "); };
+  const got = [len, len - 1, 11_000, 5_000].map(at);
+  ok(trimSession(s, len) === s && got.join("|") === "Q3 T3 whole whole whole|Q3 T0 whole whole whole|Q2 T0 - whole whole|Q1 T0 - - whole", "what fits is kept as it is, the very same; else the thoughts go, all of them; then whole exchanges, the oldest first", got);
 }
 
 // ---- a provider's error that repeats the key: the key in none of the run's errors, nor in the chat's error

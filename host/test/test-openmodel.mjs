@@ -158,7 +158,7 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const user = (t) => ({ role: "user", content: [{ type: "text", text: t }] });
   const tr = trimSession([user("first " + "y".repeat(400)), { role: "assistant", content: [{ type: "text", text: "a" }] }, user("second"), { role: "assistant", content: [{ type: "text", text: "b" }] }], 300);
   const one = trimSession([user("only"), { role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "z".repeat(5000) }] }, { role: "assistant", content: [{ type: "text", text: "done" }] }], 1000);
-  ok(tr.length === 2 && JSON.stringify(tr).includes("second") && one.length === 3 && /left out since/.test(JSON.stringify(one)), "trimSession: a person's message kept as parts is a cut point; one exchange too long keeps its messages, its tool results cut short", { tr: tr.length, one: one.length });
+  ok(tr.length === 2 && JSON.stringify(tr).includes("second") && one.length === 3 && /\[… cut\]/.test(JSON.stringify(one)), "trimSession: a person's message kept as parts is a cut point; one exchange too long keeps its messages, its tool results cut short", { tr: tr.length, one: one.length });
 }
 
 // ================= the tools
@@ -1429,28 +1429,35 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const ep = (base) => H.models.add({ provider: "endpoint", model: "same", base, name: base, key: KEY }).id, e = newChat("same name", ep(OR)); n = 0; script = () => steps(++n);
   const here = JSON.stringify((await talk(e, "one", "two")).at(-1).messages); H.chats.set(e.id, { model: ep(`${OR}/two`) }); const there = JSON.stringify((await talk(e, "three"))[0].messages);
   ok(/thought1/.test(here) && /said4/.test(there) && !/thought\d|"reasoning/.test(there), "…nor to a model of the same name at another address", there.slice(-500));
-  // (a provider that refuses thoughts sent back: of messages before this one, or any)
-  for (const [which, refuses] of [["earlier messages'", (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")).some((x) => x.reasoning_details)], ["any", (ms) => ms.some((x) => x.reasoning_details)]]) {
-    const d = newChat(`refuses ${which}`); let no = 0; n = 0;
-    script = (b) => (refuses(b.messages) ? (no++, { status: 400, error: { error: { code: 400, message: "Provider returned error", metadata: { raw: "messages.3.content.0: Invalid `signature` in `thinking` block" } } } }) : steps(++n));
-    await talk(d, "one", "two", "three"); const first = no; no = 0; const four = await talk(d, "four");
-    ok(finished(d.L).length === 4 && finished(d.L).every((e) => e.outcome === "completed") && first >= 1 && first <= 3 && /look1/.test(JSON.stringify(four.at(-1).messages)) && /said6/.test(JSON.stringify(four.at(-1).messages)), `a provider that refuses ${which} thoughts: every message is answered, with all that was said and done`, [first, finished(d.L)]);
-    ok(which === "any" ? no <= 1 : no === 0, "…and once it's known, the next message is asked right", no);
-    // (known after a restart too: it's kept with the conversation)
-    ok(JSON.parse(readFileSync(join(home, "state", "chats", d.id, "agent", "openmodel-session.json"), "utf8")).history?.noThoughts === true, "…which is kept with it");
+  // (a provider that refuses thoughts sent back, or the setting: each message is answered, no later one is refused for the same
+  //  again, also after a restart, and nothing goes but what's refused)
+  const before = (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")), thinks = (ms) => ms.some((x) => x.reasoning_details), set = H.models.add({ provider: "openrouter", model: "a/thinker", name: "T", key: KEY, reasoning: { effort: "high" } });
+  const place = (b, s) => (b.reasoning && !/thoughts$/.test(s) ? ["body", "reasoning"] : ["body", "messages", 2, "reasoning_details"]);
+  const KINDS = { "earlier thoughts": (b) => thinks(before(b.messages)), "any thoughts": (b) => thinks(b.messages), "the setting": (b) => !!b.reasoning, "the setting, where tool calls need what was thought": (b) => !!b.reasoning || b.messages.some((x) => x.tool_calls && !x.reasoning_details), both: (b) => !!b.reasoning || thinks(b.messages) };
+  const WORDS = { "a field's place": (b, s) => ({ status: 422, error: { detail: [{ loc: place(b, s), msg: "Extra inputs are not permitted" }] } }), "a bare string": (b, s) => ({ status: 400, error: { error: `unknown field ${place(b, s).at(-1)}` } }), "raw words": (b, s) => ({ status: 400, error: { error: { code: 400, message: "Provider returned error", metadata: { raw: place(b, s).length > 2 ? "messages.3.content.0: Invalid `signature` in `thinking` block" : "Thinking is not supported" } } } }) };
+  for (const [kind, refuses] of Object.entries(KINDS)) for (const [way, says] of Object.entries(WORDS)) {
+    const d = newChat(`${kind} ${way}`, set.id), each = []; let no = 0; n = 0;
+    script = (b) => (refuses(b) ? (no++, says(b, kind)) : steps(++n));
+    for (const q of ["one", "two", "three", "four"]) { no = 0; await talk(d, q); each.push(no); }
+    const end = seen.at(-1).body, old = JSON.stringify(before(end.messages)), its = JSON.parse(readFileSync(join(home, "state", "chats", d.id, "agent", "openmodel-session.json"), "utf8")).history?.refused;
+    ok(finished(d.L).length === 4 && finished(d.L).every((e) => e.outcome === "completed") && each[0] + each[1] >= 1 && each[0] + each[1] <= 4 && each[2] + each[3] === 0 && /look1/.test(old) && /said6/.test(old) && (/thoughts$/.test(kind) ? !!end.reasoning && !!its?.thoughts : !end.reasoning && !!its?.setting) && (!/^the setting/.test(kind) || /sig-thought1/.test(old)), `refused, ${kind}, said by ${way}: every message answered, the same never refused in a later one, nothing else left out`, [each, finished(d.L).map((e) => e.outcome), end.reasoning, its]);
+  }
+  for (const status of [401, 402]) {
+    const d = newChat(`says ${status}`, set.id); n = 0; script = () => steps(++n); await talk(d, "one");
+    const from = seen.length; script = (b) => (b.max_tokens > 32_000 || status === 401 ? { status, error: { error: { code: status, message: "no reasoning tokens for messages with this account" } } } : { status, error: { error: { code: status, message: "no reasoning tokens for messages with this account" } } });
+    H.chats.send(d.id, { id: `s${status}`, text: "two" }); await until(() => finished(d.L).length === 2);
+    ok(seen.slice(from).every((x) => JSON.stringify(x.body.messages) === JSON.stringify(seen[from].body.messages) && !!x.body.reasoning) && seen.length - from <= (status === 401 ? 1 : 2) && finished(d.L).at(-1).outcome === "error", `a ${status} that speaks of reasoning isn't asked again for that`, [seen.length - from, finished(d.L).at(-1)]);
   }
 }
 {
-  // ---- a request refused as too long: what goes first
-  const c = newChat("too long"), before = H.models.get(m.id).run; H.models.set(m.id, { run: true });
-  let k = 0; script = (b) => (b.messages.at(-1)?.role === "tool" ? (++k % 4 ? { think: "plan", call: { name: "run", args: { command: `seq ${k} 9000` } } } : { text: "printed" }) : { think: "plan", call: { name: "run", args: { command: "seq 1 9000" } } });
-  H.chats.send(c.id, { id: "l1", text: "print them" }); await until(() => finished(c.L).length === 1);
-  const size = (b) => JSON.stringify(b.messages).length;
-  script = (b) => (size(b) > 24_000 ? { status: 400, error: { error: { message: "This model's maximum context length is 8000 tokens. However, your messages resulted in 9000 tokens." } } } : { text: "short enough" });
+  // ---- a request refused as too long: what the model thought before goes first, and nothing else where that's enough
+  const c = newChat("too long"), size = (b) => JSON.stringify(b.messages).length; let k = 0;
+  script = (b) => (b.messages.at(-1)?.role === "tool" ? (++k % 4 ? { think: "plan ".repeat(3000), call: { name: "ls", args: {} } } : { text: "looked" }) : { think: "plan ".repeat(3000), call: { name: "ls", args: {} } });
+  H.chats.send(c.id, { id: "l1", text: "look at them" }); await until(() => finished(c.L).length === 1);
+  script = (b) => (size(b) > 40_000 ? { status: 400, error: { error: { message: "This model's maximum context length is 8000 tokens. However, your messages resulted in 9000 tokens." } } } : { text: "short enough" });
   H.chats.send(c.id, { id: "l2", text: "and now?" }); await until(() => finished(c.L).length === 2);
-  const b = seen.at(-1).body, tools = b.messages.filter((x) => x.role === "tool").map((x) => String(x.content));
-  ok(finished(c.L).at(-1).outcome === "completed" && /print them/.test(JSON.stringify(b.messages)) && tools.length === 4 && /earlier output left out since; the whole wasn't kept …\]/.test(tools[0]) && !events(c.L).some((e) => e.type === "text_delta" && /left out to fit/.test(e.text)), "a request too long: old outputs are shortened, which each says, before any message goes", [tools.map((x) => x.length), finished(c.L).at(-1)]);
-  H.models.set(m.id, { run: !!before });
+  const b = seen.at(-1).body;
+  ok(finished(c.L).at(-1).outcome === "completed" && /look at them/.test(JSON.stringify(b.messages)) && b.messages.filter((x) => x.role === "tool").length === 4 && !/plan plan/.test(JSON.stringify(b.messages)) && !events(c.L).some((e) => e.type === "text_delta" && /left out to fit/.test(e.text)), "a request too long: what was thought before goes, and no message", [b.messages.length, size(b), finished(c.L).at(-1)]);
 }
 {
   // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)
