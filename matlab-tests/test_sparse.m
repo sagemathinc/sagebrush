@@ -1,7 +1,9 @@
 % Sparse matrices: construction, queries, indexing, and full values.
 % (issparse is printed on its own: Octave's mat2str writes a sparse matrix
 % in full, MATLAB's as a call to sparse, so show() is given full(x).)
-S = sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 4);
+% (The expected lines that depend on S were worked out apart from Sagebrush, MATLAB
+% and Octave: with NumPy, mpmath and exact fractions.)
+S = sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 4);
 sp(S);
 sp(sparse([1 1 2], [1 1 2], [2 3 4]));
 sp(sparse([1 2], [1 2], [3 -3], 3, 3));

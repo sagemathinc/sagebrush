@@ -1,7 +1,9 @@
 % Sparse matrices: what MATLAB's operations on them return: class,
 % sparsity, size, number of nonzeros and every value (num, below), or
 % the error.
-S = sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 4);
+% (The expected lines that depend on S were worked out apart from Sagebrush, MATLAB
+% and Octave: with NumPy, mpmath and exact fractions.)
+S = sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 4);
 F = full(S); F(1, 1) = 1;
 L = S > 2;
 C = sparse([1 2 4], [1 3 4], [1+2i, -3, 2i], 4, 4);
@@ -152,7 +154,7 @@ try, r = exp(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.ide
 try, r = cos(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = sin(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = log(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
-try, r = log1p(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
+try, r = round(log1p(S),10); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = round(S/3); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = floor(S/3); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = ceil(S/3); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
@@ -204,13 +206,13 @@ try, r = dot(S,F); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.i
 try, r = norm(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = norm(S,1); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = norm(S,inf); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
-try, r = norm(S,'fro'); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
+try, r = round(norm(S,'fro'),10); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = norm(v); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = trace(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = det(S); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = det(speye(3)); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = rank(full(S)); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
-try, r = cond(full(S)); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
+try, r = round(cond(full(S)),10); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = condest(S+speye(4)); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = S'; fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = S.'; fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
@@ -291,7 +293,7 @@ try, r = L(2,2); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.ide
 try, r = C(1,1); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = b(sparse([1 0 1 0])>0); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = S(sparse(2),2); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
-try, r = S\b; fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
+try, r = round(S\b,10); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = (S+speye(4))\b; fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = (S+speye(4))\speye(4); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end
 try, r = inv(S+speye(4)); fprintf('%s', num(r)); catch e, fprintf('ERROR %s: %s\n', e.identifier, e.message); end

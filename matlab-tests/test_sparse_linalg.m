@@ -1,8 +1,10 @@
 % Sparse matrices: linear algebra, spdiags, spfun, sprand, 'like', cast,
 % accumarray's sparse result, and matrix structure.  (Results that depend
 % on the order of floating-point operations are rounded to 10 digits.)
+% (The expected lines that depend on S were worked out apart from Sagebrush, MATLAB
+% and Octave: with NumPy, mpmath and exact fractions.)
 r = @(x) round(x * 1e10) / 1e10 + 0;
-S = sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 4);
+S = sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 4);
 A = S + speye(4);
 b = [1; 2; 3; 4];
 % solving: full for a full right side, sparse for a sparse one
@@ -30,7 +32,7 @@ sp(spdiags([1 2 3; 4 5 6; 7 8 9]', [-1 0 1], 3, 3));
 sp(spdiags([1 2 3; 4 5 6; 7 8 9]', [-1 0 1], 3, 4));
 sp(spdiags([1 2 3; 4 5 6; 7 8 9]', [-1 0 1], 4, 3));
 [B, d] = spdiags(S); sp(B); sp(d);
-sp(spdiags(S, 0)); sp(spdiags(S, [-1 3]));
+sp(spdiags(S, 0)); sp(spdiags(S, [-3 2]));
 sp(spdiags([9; 9; 9; 9], 0, S));
 % spfun, sprand's shape
 sp(spfun(@exp, S)); sp(spfun(@(x) x - 1, S));
@@ -46,7 +48,7 @@ sp(accumarray([1 1; 2 2; 1 1], [1 2 3], [3 3], [], [], true));
 % structure
 show(issymmetric(S + S')); show(issymmetric(S)); show(isdiag(speye(3))); show(isdiag(S)); show(istril(tril(S)));
 show(istril(S)); show(istriu(triu(S))); show(bandwidth(S, 'lower')); show(bandwidth(S, 'upper'));
-show(isbanded(S, 2, 3)); show(isbanded(S, 1, 3)); show(ishermitian(sparse([1 2i; -2i 1])));
+show(isbanded(S, 3, 1)); show(isbanded(S, 3, 0)); show(ishermitian(sparse([1 2i; -2i 1])));
 show(issymmetric([1 2; 2 1])); show(istril([1 0; 2 3])); show(bandwidth([1 2 0; 0 1 2; 0 0 1], 'upper'));
 
 % nzmax's reservation lasts through assignment (and grows past it)

@@ -1,6 +1,8 @@
 % Sparse matrices: arithmetic, comparisons, logic and elementwise functions,
 % and which results stay sparse.
-S = sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 4);
+% (The expected lines that depend on S were worked out apart from Sagebrush, MATLAB
+% and Octave: with NumPy, mpmath and exact fractions.)
+S = sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 4);
 F = full(S); F(1, 1) = 1;
 L = S > 2;
 C = sparse([1 2 4], [1 3 4], [1+2i, -3, 2i], 4, 4);
@@ -31,10 +33,10 @@ sp(C == 0); sp(C ~= 0); sp(S <= v); sp(S == 3);
 % logic
 sp(~S); sp(~L); sp(not(L)); sp(S & F); sp(S & L); sp(S | L); sp(S & 1); sp(L & true);
 % elementwise functions: sparse
-sp(abs(-S)); sp(abs(C)); sp(sqrt(S)); sp(sqrt(-S)); sp(exp(S)); sp(cos(S)); sp(sin(S)); sp(log1p(S));
+sp(abs(-S)); sp(abs(C)); sp(sqrt(S)); sp(sqrt(-S)); sp(exp(S)); sp(cos(S)); sp(sin(S)); sp(round(log1p(S) * 1e10) / 1e10);
 sp(round(S / 3)); sp(floor(S / 3)); sp(ceil(S / 3)); sp(fix(-S / 3)); sp(sign(-S)); sp(real(C)); sp(imag(C));
 sp(angle(C)); sp(mod(S, 2)); sp(rem(S, 2)); sp(isnan(S)); sp(isinf(S)); sp(atan2(S, F));
-sp(double(L)); sp(logical(S)); sp(double(S)); sp(atan(S)); sp(sinh(S)); sp(tanh(S));
+sp(double(L)); sp(logical(S)); sp(double(S)); sp(atan(S)); sp(round(sinh(S) * 1e10) / 1e10); sp(tanh(S));
 sp(sparse([1 NaN 0]) .* 2); sp(sparse([0 1]) .* [Inf 1]); sp(sparse([0 1]) ./ 0); sp(isnan(sparse([NaN 0 1])));
 
 function sp(x)

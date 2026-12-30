@@ -40,22 +40,22 @@ test("'omitmissing' and 'includemissing' in the moving statistics and smoothdata
   ["fliplr(\"abc\")", "string 'abc'"],
 ]));
 
-test("makima: the page's formula, by hand, and the same in interp1 and fillmissing", () => values([
+test("makima: the documented formula, by hand, and the same in interp1 and fillmissing", () => values([
   // (slopes 0 1 0 0 between, -2 -1 before and 0 0 after: derivatives -0.375 0.5 0 0 0 at the points)
   ["makima(1:5, [0 0 1 1 1], [1.5 2.5 3.5])", "double [-0.109375 0.5625 1]"],
   ["interp1(1:5, [0 0 1 1 1], [1.5 2.5 6], 'makima')", "double [-0.109375 0.5625 1]"],
   ["pp = makima(1:5, [0 0 1 1 1]); :: ppval(pp, 2.5)", "double 0.5625"],
   // (no overshoot beside a flat region)
-  ["makima(-3:3, [-1 -1 -1 0 1 1 1], -3:0.5:3)", "double [-1 -1 -1 -1 -1 -0.625 0 0.625 1 1 1 1 1]"],
+  ["makima(0:5, [4 4 4 1 1 1], 0:0.5:5)", "double [4 4 4 4 4 2.5 1 1 1 1 1]"],
   ["makima([1 2 3 4], [1 2 3 4; 4 3 1 0], [1.5 2.5])", "double [1.5 2.5;3.625 2]"],
   ["makima([1 2], [3 5], 1.5)", "double 4"],
   ["round(fillmissing([0 0 NaN 4 5], 'makima') - [0 0 makima([1 2 4 5], [0 0 4 5], 3) 4 5], 12)", "double [0 0 0 0 0]"],
 ]));
 
-test("vecnorm: the page's examples, and no overflow or underflow", () => values([
-  ["vecnorm([2 2 2])", "double 3.4641"],
-  ["vecnorm([2 2 2], 1)", "double 6"],
-  ["vecnorm([2 0 1; -1 1 0; -3 3 0])", "double [3.74166 3.16228 1]"],
+test("vecnorm: norms by hand, and no overflow or underflow", () => values([
+  ["vecnorm([1 -4 8])", "double 9"],
+  ["vecnorm([1 -4 8], 1)", "double 13"],
+  ["vecnorm([2 1 0; 0 -3 2; 5 1 1])", "double [5.38516 3.31662 2.23607]"],
   ["vecnorm([1e200 1e200; 1e-200 0], 2, 2)", "double [1.41421e+200;1e-200]"],
   ["vecnorm([3 -4], 2, 3)", "double [3 4]"],
   ["vecnorm([1 NaN 2; Inf 1 3], Inf)", "double [Inf NaN 3]"],
@@ -70,26 +70,29 @@ test("dec2base", () => values([
   ["dec2base(10.5, 8)", "! dec2base: D must be an array of nonnegative integers, each at most flintmax."],
 ]));
 
-test("residue: the page's examples, a triple pole, a conjugate pair of double poles, and the way back", () => values([
-  ["[r, p, k] = residue([-4 8], [1 6 8]); :: [r p]", "double [-12 -4;8 -2]"],
-  ["[b, a] = residue([-12; 8], [-4; -2], []); :: {b, a}", "double [-4 8 1 6 8]"],
-  ["[r, p, k] = residue([2 1 0 0], [1 0 1 1]); :: round([r p [k; 0; 0]], 4)",
-    "double [0.5354+1.039i 0.3412+1.1615i 2;0.5354-1.039i 0.3412-1.1615i 0;-0.0708 -0.6823 0]"],
-  ["[r, p, k] = residue([2 0 0 1 0], [1 0 1]); :: {r.', p.', k}", "double [0.5-1i 0.5+1i 0+1i 0-1i 2 0 -2]"],
-  // (s^2 + 2s + 3 = (s + 1)^2 + 2)
-  ["[r, p, k] = residue([1 2 3], [1 3 3 1]); :: round([r p], 6)", "double [1 -1;0 -1;2 -1]"],
-  ["[r, p, k] = residue([1 0], [1 0 2 0 1]); [b, a] = residue(r, p, k); :: round([b a], 6) + 0", "double [0 0 1 0 1 0 2 0 1]"],
+test("residue: real and complex poles, a quotient, a triple pole, a conjugate pair of double poles, and the way back", () => values([
+  // (5/(s + 7) - 2/(s + 3))
+  ["[r, p, k] = residue([3 1], [1 10 21]); :: [r p]", "double [5 -7;-2 -3]"],
+  ["[b, a] = residue([5; -2], [-7; -3], []); :: {b, a}", "double [3 1 1 10 21]"],
+  // (s^3 + 4s^2 + 9s + 10 = (s + 2)((s + 1)^2 + 4), and each residue is b(p)/a'(p))
+  ["[r, p, k] = residue([3 0 1 0], [1 4 9 10]); :: round([r p [k; 0; 0]], 4)",
+    "double [-3.4-1.2i -1+2i 3;-3.4+1.2i -1-2i 0;-5.2 -2 0]"],
+  // (s^2 - 4, and (3s + 21)/(s^2 + 4))
+  ["[r, p, k] = residue([1 0 0 3 5], [1 0 4]); :: {r.', p.', k}", "double [1.5-5.25i 1.5+5.25i 0+2i 0-2i 1 0 -4]"],
+  // (2s^2 - 3s + 4 = 2(s - 2)^2 + 5(s - 2) + 6)
+  ["[r, p, k] = residue([2 -3 4], [1 -6 12 -8]); :: round([r p], 5)", "double [2 2;5 2;6 2]"],
+  ["[r, p, k] = residue([1 3], [1 0 8 0 16]); [b, a] = residue(r, p, k); :: round([b a], 6) + 0", "double [0 0 1 3 1 0 8 0 16]"],
   ["residue(1, 0)", "! residue: a must have a nonzero coefficient."],
 ]));
 
-test("validatestring: the page's matches and errors", () => values([
-  ["validatestring(\"WON\", [\"wind\" \"wonder\" \"when\"])", "string 'wonder'"],
-  ["validatestring(\"rig\", [\"righteously\" \"right\" \"righteous\"])", "string 'right'"],
-  ["validatestring('r', {'square', 'Rectangle'})", "char 'Rectangle'"],
-  ["validatestring(\"show\", [\"showcase\" \"show up\" \"showtimes\"])",
-    "! Expected input to match one of these values:\n\n'showcase', 'show up', 'showtimes'\n\nThe input, show, matched more than one valid value."],
-  ["validatestring('mi', {'cm', 'm', 'in'}, 'findArea', 'units', 4)",
-    "! Expected input number 4, units, to match one of these values:\n\n'cm', 'm', 'in'\n\nThe input, 'mi', did not match any of the valid values."],
+test("validatestring: matches and errors", () => values([
+  ["validatestring(\"PLA\", [\"plow\" \"plate\" \"pine\"])", "string 'plate'"],
+  ["validatestring(\"comp\", [\"computers\" \"compute\" \"computer\"])", "string 'compute'"],
+  ["validatestring('t', {'circle', 'Triangle'})", "char 'Triangle'"],
+  ["validatestring(\"open\", [\"openly\" \"open in\" \"opening\"])",
+    "! Expected input to match one of these values:\n\n'openly', 'open in', 'opening'\n\nThe input, open, matched more than one valid value."],
+  ["validatestring('oz', {'kg', 'g', 'lb'}, 'addWeight', 'mass', 2)",
+    "! Expected input number 2, mass, to match one of these values:\n\n'kg', 'g', 'lb'\n\nThe input, 'oz', did not match any of the valid values."],
 ]));
 
 test("isoutlier: each method's points and limits, NaN left out", () => values([
@@ -108,12 +111,13 @@ test("isoutlier: each method's points and limits, NaN left out", () => values([
   ["isoutlier([1 2 3], 'gesd')", "logical [false false false]"],
 ]));
 
-test("rmoutliers: the page's examples", () => values([
+test("rmoutliers: a vector, rows, columns, and places given", () => values([
   ["rmoutliers([31 28 30 74 29 33 30 32 210 27 31 29 34 30 28])", "double [31 28 30 29 33 30 32 27 31 29 34 30 28]"],
-  ["[B, R, T] = rmoutliers([2 290 1 2; 1 0 323 1; 0 2 3 2; 1 1 2 3]); :: {B(:)', R', find(T)'}", "double [0 1 2 1 3 2 2 3 1 1 0 0 5 10]"],
-  ["rmoutliers([1 1 1; 1 100 1; 1 100 1; 1 1 100; 1 1 1])", "double [1 1 1;1 1 1]"],
-  ["rmoutliers([1 1 1; 1 100 1; 1 100 1; 1 1 100; 1 1 1], 2)", "double [1;1;1;1;1]"],
-  ["rmoutliers([1 2 3; 4 5 6], 'OutlierLocations', logical([0 1 0; 1 1 0]), 'MinNumOutliers', 2)", "double [1 2 3]"],
+  // (medians 4, 5 and 5, each median deviation 1)
+  ["[B, R, T] = rmoutliers([3 5 4; 4 6 900; 5 4 6; -700 5 5; 4 7 3]); :: {B(:)', R', find(T)'}", "double [3 5 4 5 4 7 4 6 3 0 1 0 1 0 4 12]"],
+  ["rmoutliers([7 7 7 7; 7 -50 7 7; 7 7 7 60; 7 7 7 7; 7 7 7 7])", "double [7 7 7 7;7 7 7 7;7 7 7 7]"],
+  ["rmoutliers([7 7 7 7; 7 -50 7 7; 7 7 7 60; 7 7 7 7; 7 7 7 7], 2)", "double [7 7;7 7;7 7;7 7;7 7]"],
+  ["rmoutliers([8 3 5; 2 9 4], 'OutlierLocations', logical([0 1 0; 1 1 0]), 'MinNumOutliers', 2)", "double [8 3 5]"],
 ]));
 
 test("paddata, trimdata and resize: patterns, sides, dimensions and fill values", () => values([
@@ -202,8 +206,8 @@ test("residue: the way back takes close poles as one too; single values", () => 
   ["[b, a] = residue([1 2], [1 1.0005], []); [r, p] = residue(b, a); :: round(r, 6)", "double [1;2]"],
   // (two conjugate pairs of close poles: real polynomials)
   ["[b, a] = residue([1 1 2 2], [1+2i 1-2i 1.0001+2i 1.0001-2i], []); :: isreal([b a])", "logical true"],
-  ["residue(single([-4 8]), single([1 6 8]))", "single [-12;8]"],
-  ["[b, a] = residue(single([-12; 8]), [-4; -2], []); :: {b, a}", "single [-4 8 1 6 8]"],
+  ["residue(single([3 1]), single([1 10 21]))", "single [5;-2]"],
+  ["[b, a] = residue(single([5; -2]), [-7; -3], []); :: {b, a}", "single [3 1 1 10 21]"],
 ]));
 
 test("resize, paddata and trimdata: struct arrays, dimensions checked, a dimension cut before another grows", () => values([

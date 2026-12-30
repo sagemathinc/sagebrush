@@ -2,8 +2,8 @@
 % across their ranges, to 10 significant digits (the last digits of special functions differ between
 % implementations; test/matlab.test.ts checks the precision, and the
 % values for tiny erfcinv arguments, where Octave's are less accurate).
-p(psi(0.5)); p(psi(1, 3)); p(pi^2/6 - 5/4);
-p(beta((1:6)', 5)); p(betaln(700, 650));
+p(psi(0.5)); p(psi(1, 0.5)); p(pi^2/2);
+p(beta([1.5; 4; 9], [2; 0.5; 6])); p(betaln(700, 650));
 p(erfcinv(0.7)); p(erfcinv([-3 0 0.25 1.6 2 Inf])); p(erfcinv([0.05 1.4; 1 0.75]));
 p(erfinv(1 - 1e-100));
 p(erfcx(7)); p(erfcx([-Inf -2 0 0.5 20 Inf])); p(erfcx([-1.5 12; 2.4 3])); p(erfcx(60));
@@ -28,14 +28,14 @@ p(gammainc([1000 2000], [1 2], 'scaledupper')); p(gammainc(1000, 0, 'scaledlower
 p(gammainc(5e-324, [0.5 1])); p(gammainc(5e-324, 1, 'scaledlower')); p(gammainc(5e-324, 1, 'upper'));
 fprintf('%s\n', class(gammainc(single(1), 2)));
 % besselj: a range from 0, real orders across the regions, negative integer orders, scale
-p(besselj(4, 0:6)); p(besselj(4, 0:6, 1)); p(besselj(0:4, 2.5)); p(besselj(0:4, 17.5));
+p(besselj(3, 0:0.8:4)); p(besselj(3, 0:0.8:4, 1)); p(besselj(0:4, 2.5)); p(besselj(0:4, 17.5));
 p(besselj(0.3, [0.01 1 7 40 1000])); p(besselj(2.5, [0.5 5 50])); p(besselj(-3, [1 4 9]));
 p(besselj(50, [10 45 50 55 100])); p(besselj(100, [1 90 110 1e4])); p(besselj(0, [1e5 1e6]));
 p(besselj([0 1 2], 0)); p(besselj(0.5, 0));
 fprintf('%s\n', class(besselj(single(1), 2)));
 % bessely: a range from 0, real orders across the regions, negative orders, the values at 0,
 % scale; and besselj at negative non-integer orders
-p(bessely(2, 0:4)); p(bessely(2, 0:4, 1)); p(bessely(0:4, 2.5)); p(bessely(0:4, 17.5));
+p(bessely(1, 0:0.7:2.8)); p(bessely(1, 0:0.7:2.8, 1)); p(bessely(0:4, 2.5)); p(bessely(0:4, 17.5));
 p(bessely(0.3, [1e-5 0.01 1 7 40 1000])); p(bessely(2.5, [0.5 5 50])); p(bessely(-3, [1 4 9]));
 p(bessely(50, [10 45 50 55 100])); p(bessely(100, [90 110 1e4])); p(bessely(0, [1e5 1e6]));
 p(bessely(-0.3, [0.5 2 30])); p(bessely(-2.5, [1 10])); p(bessely(-10.7, [3 20]));

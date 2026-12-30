@@ -100,7 +100,7 @@ show(get(gcf, 'Number'));
 close all
 % spy: a marker at each nonzero, rows down (its label and default marker differ: MATLAB's "nz = 5" and '.')
 figure('visible', 'off');
-spy(sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 6));
+spy(sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 6));
 h = get(gca, 'Children');
 show(get(gca, 'YDir')); show(get(gca, 'XLim')); show(get(gca, 'YLim')); show(get(h, 'XData')); show(get(h, 'YData')); show(get(h, 'LineStyle'));
 spy(speye(3), 'r.', 12);

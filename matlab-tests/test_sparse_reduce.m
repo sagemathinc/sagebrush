@@ -1,5 +1,7 @@
 % Sparse matrices: reductions, shape functions, sort and unique, max and min.
-S = sparse([3 2 3 4 1], [1 2 2 3 4], [1 2 3 4 5], 4, 4);
+% (The expected lines that depend on S were worked out apart from Sagebrush, MATLAB
+% and Octave: with NumPy, mpmath and exact fractions.)
+S = sparse([2 4 1 3 2], [2 1 2 4 3], [3 2 1 6 3], 4, 4);
 F = full(S); F(1, 1) = 1;
 L = S > 2;
 C = sparse([1 2 4], [1 3 4], [1+2i, -3, 2i], 4, 4);
@@ -19,9 +21,9 @@ sp(all(sparse([1 NaN])));
 sp(reshape(S, 2, 8)); sp(reshape(S, 16, 1)); sp(reshape(S, [], 2)); sp(reshape(S, 8, [])); sp(reshape(S, [1 16]));
 sp(repmat(S, 2, 1)); sp(repmat(v, 1, 2)); sp(repmat(v, [2 2])); sp(repmat(S, 0, 1));
 sp(kron(S, speye(2))); sp(kron(S, F)); sp(kron(F, S)); sp(kron(v, v')); sp(kron(L, L));
-sp(diag(S)); sp(diag(S, 1)); sp(diag(S, -1)); sp(diag(S, 3)); sp(diag(v)); sp(diag(v, 1)); sp(diag(v, -2));
+sp(diag(S)); sp(diag(S, 1)); sp(diag(S, -1)); sp(diag(S, -3)); sp(diag(v)); sp(diag(v, 1)); sp(diag(v, -2));
 sp(diag(sparse([1; 2]))); sp(diag(sparse(2, 3)));
-sp(tril(S)); sp(triu(S)); sp(tril(S, -1)); sp(triu(S, 1)); sp(tril(S, 2)); sp(triu(sparse(ones(3, 4)), -1));
+sp(tril(S)); sp(triu(S)); sp(tril(S, -1)); sp(triu(S, 1)); sp(triu(S, -2)); sp(triu(sparse(ones(3, 4)), -1));
 sp(fliplr(S)); sp(flipud(S)); sp(rot90(S)); sp(circshift(S, 1)); sp(permute(S, [2 1])); sp(squeeze(S));
 sp(blkdiag(S, speye(2))); sp(blkdiag(F, S)); sp(blkdiag(F, F)); sp(blkdiag(sparse(1), 2, sparse([3 4])));
 % sort and unique
