@@ -751,7 +751,7 @@ try {
       // (one sent on another way in while the one before it is on its way once more, whose answer `first` says; meanwhile `then`)
       const between = async (then, first) => {
         const M = await page(), c = (await M.chats.create("claude")).id, t = Date.now(); M.drop(); box = ""; await locksGone("m-one");
-        writeSent([{ host: "h", chat: c, id: "m-one", text: "the first", at: t, doubt: t - 60_000 }]);
+        writeSent([{ of: "", host: "h", chat: c, id: "m-one", text: "the first", at: t, doubt: t - 60_000 }]);
         const B = await load(); await B.open(); const call = B.client.call; let go, asked = false, way = "one"; Object.defineProperty(B.caller, "way", { get: () => way }); const gate = new Promise((f) => (go = f));
         B.client = { ...B.client, call: async (m, p, ...a) => { if (m !== "chat.send" || p.id !== "m-one" || asked) return call(m, p, ...a); asked = true; await gate; return first(() => call(m, p, ...a)); } };
         await B.chats.open(c); void B.chats.resume(); await until(() => asked, 4000); way = "another";
