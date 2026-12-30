@@ -130,14 +130,14 @@ try {
   ok("AF-export-said", /3 messages, 1 file\./.test(await ev(D)) && /Whoever has the file can read all of it/.test(await ev(D)) && /What's not in it/.test(await ev(D)) && await nothingLeft(), "what's in it is said, and the host keeps none of it", [await ev(D), incoming()]);
   await shot("2-done");
   await press("Close"); rmSync(join(home, "mine.sbagent.zip"), { force: true }); writeFileSync(join(home, "mine.sbagent.zip"), readFileSync(mine)); rmSync(mine);
-  await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg}")`); await tick("For someone else");
+  await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .clq-tick")`); await tick("For someone else");
   ok("AF-export-knows", JSON.stringify(await on("Also what the agent knows")) === "[false,false]", "for someone else, what the agent knows only if it's ticked");
   await press("Export"); await until(`/Downloaded /.test(${D})`);
   const their = await landed(), z2 = their && await unzip(their);
   ok("AF-export-other", z2 && !z2["context/claude.jsonl"] && !/tool_call/.test(z2["log.jsonl"]) && /Where do numbats live/.test(z2["log.jsonl"]) && /Read it through before you give it away/.test(await ev(D)), "for someone else: only what the two wrote, and it says to read it through", z2 && Object.keys(z2));
   await press("Close"); rmSync(their);
   at["agentfile.export"] = () => ({ error: { code: -32602, message: "it's working just now" } });
-  await menuOf(A); await press("Export…", ".tmenu"); await press("Export");
+  await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .primary")`); await press("Export");
   ok("AF-export-no", await seen(`/Not exported: it's working just now\\./.test(${D})`) && await ev(`!document.querySelector("${dlg} .primary").disabled`), "refused: why, and it can be tried again", await ev(D));
   at["agentfile.export"] = () => ({ error: { code: -32601, message: "no" } }); await press("Export");
   ok("AF-old", await seen(`/Not exported: update the host on lab box first\\./.test(${D})`), "a host from before it: said to update it", await ev(D));

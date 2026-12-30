@@ -75,7 +75,7 @@ export const LEFT_OUT = {
   "sync-slowed": "the long tier's: the sync suites slowed down",
   // (its preparation is a program of the hosted service's own tree, which has another license: a file here may not name it,
   // scripts/check-no-server-imports.mjs)
-  "web-sync.10": HOSTED, "web-sync.11": HOSTED, "web-sync.12": HOSTED, "web-sync.13": HOSTED,
+  "web-sync.10": HOSTED, "web-sync.11": HOSTED, "web-sync.12": HOSTED, "web-sync.13": HOSTED, "web-sync.14": HOSTED,
   inline: "a workflow runs it by a step of its own, with what that step prepares (another browser, a server, a build)",
   "interrupt-matrix": "a job of its own, by the clock: nothing may run beside it",
 };

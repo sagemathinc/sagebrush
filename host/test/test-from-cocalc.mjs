@@ -7,7 +7,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
-import { blobsIn, claudeSession, fromCocalc, whose } from "../src/agentfile/from-cocalc.ts";
+import { blobsIn, claudeSession, fromCocalc, sessionEnd, whose } from "../src/agentfile/from-cocalc.ts";
 import { look, openFile, unpack } from "../src/agentfile/read.ts";
 import { make as exportChat } from "../src/agentfile/make.ts";
 import { AgentFile } from "../src/agentfile/write.ts";
@@ -183,6 +183,14 @@ try {
 
   // ================= the context
   ok(!text.includes("ANOTHER CHAT'S") && claudeSession("../../x", home) === null && claudeSession(uu("9"), home) === null, "only the session the thread names is read");
+  // (a session longer than what is read at once: only its end, with the last compaction and what that one kept)
+  const long = join(home, "long.jsonl"), pad = (n, c) => cl(uu(n), null, "user", c.repeat(900)), cut = { ...cl(uu(3), uu(2), "system", ""), message: undefined, subtype: "compact_boundary", compactMetadata: { preservedSegment: { headUuid: uu(2), tailUuid: uu(2) } } };
+  const after = [cl(uu(4), uu(3), "user", 'the summary, and the words "compact_boundary" in it'), cl(uu(5), uu(4), "assistant", [{ type: "text", text: "Going on." }])];
+  writeFileSync(long, J([pad(1, "o"), pad(1, "p"), pad(2, "k"), pad(1, "q"), cut, ...after]));
+  const total = statSync(long).size, tail = sessionEnd(long, [1700, 3600, total + 1]), first_ = sessionEnd(long, [total]);
+  ok(tail && !tail.includes("oooo") && tail.includes("kkkk") && tail.includes("Going on.") && tail.split("\n").filter(Boolean).every((l) => JSON.parse(l)), "a long session: its end, as far back as what the last compaction kept", tail?.slice(0, 200));
+  ok(first_ === readFileSync(long, "utf8") && sessionEnd(long, [600]) === null, "a short one whole; without a compaction in reach, none");
+
   const lost = await make(LOST, "lost.sbagent"), la = await inside(lost.path);
   ok(lost.context === null && lost.program === "claude" && !Object.keys(la).some((n) => n.startsWith("context/")) && /isn't in this project/.test(lost.left_out[0]), "a session that isn't there: made without, and said", lost);
   const cx = await make(CODEX, "codex.sbagent"), ca = await inside(cx.path), cc = String(ca["context/codex.jsonl"]);

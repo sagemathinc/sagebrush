@@ -26,6 +26,8 @@ const BETWEEN = 502349735;
 const TAKEN = 502400576;
 /** …and one in which a file is fetched just as a sync takes it off, which is cut off then, and is put back elsewhere */
 const OFF = 930002369;
+// (a file d there, and here a folder d with a file put back in it that waits to be sent: neither stops the other files)
+const STUCK = 950000060;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
 const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
@@ -38,7 +40,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await run(M, STUCK, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -55,6 +57,24 @@ if (!process.argv.includes("--plant")) {
 //  "together": of those, as they are, with two versions put together), or the stories so called first. Two versions stay apart in
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
+  ["one file's own error stops the sync", "if (this.leaveOut(e))", "if (false)", 1],
+  ["…or it is left out again and again without a pause", "this.trouble].filter(([, t]) => t.at > performance.now())", "this.trouble].filter(() => false)", 1],
+  ["…or many files are, one after another", "if (++this.met > FEW)", "if (false)", 1],
+  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && !backNow.has(p) && (instead.size || mayBe(p, still)))", "if (false)", 1],
+  ["…or one that went to such a name, and waits with it, goes", "instead.size || mayBe(p, still)", "mayBe(p, still)", 1],
+  ["…or is written over there by another file at it", "if (await swaps(p, is, bytes))", "if (false)", 1],
+  ["…or goes here, though the new one hasn't come", 'kind !== "removed" || ours.has(p) || !coming.size || !((p in agreed) || local.has(p))', "true", 1],
+  ["…or only one of an unfinished pull goes", "!((p in agreed) || local.has(p))", "!(p in agreed)", 1],
+  ["…or what the volume has of it by now is forgotten", 'later(p, kind === "removed" ? GOES : LATER);', "ours.delete(p);", 1],
+  ["…or another file at its old name is written over the only one here", "!isToken(now) && await onlyHere(p, bytes)", "false", 1],
+  ["…or is where it comes before one that can't be read", "!late.has(p) && local.has(p) && !isToken", "false && local.has(p) && !isToken", 1],
+  ["one whose contents can't be read as the files are listed stops the sync", "bad.set(rel, x);", "throw x;", 1],
+  ["…or the version two changes are put together from does", "await bothOf(p, now, bytes, sha).catch(its(p))", "await bothOf(p, now, bytes, sha)", 1],
+  ["…or one that isn't here is asked about again", "if (leftOut.has(p) || local.has(p) ||", "if (local.has(p) ||", 1],
+  ["…or what is at the old name of one that is sent under a new one", "from !== undefined && of === undefined && leftOut.has(from)", "false", 1],
+  ["…or one that made way for it is taken for deleted here", "...this.leftOut, ...Object.keys(base.unread ?? {}).filter((p) => isLater(base.unread[p]))", "...this.leftOut", 1],
+  ["…or its mark isn't said any more", "this.unmarked.has(p)", "true", 1],
+  ["an older version put back there is deleted for the newer one that was deleted here", "ours.get(p) === null && journal.brought(p, sha)", "false", 1],
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
   ["…or after one that was cut short", "this.rested = false;\n    try {", "try {", 1],
   ["…or whose record the store refused", "if (refused)\n        throw refused.error;\n      await this.record.kept();\n      if (s.state === \"idle\")\n        this.rested = true;", "if (s.state === \"idle\")\n        this.rested = true;\n      if (refused)\n        throw refused.error;", 1],
@@ -102,7 +122,7 @@ const PLANTS = [
   ["one there is no room for is said by itself where files are only listed", "this.o.listOnly || (this.files.fits?.(p) ?? true)", "this.files.fits?.(p) ?? true", 1],
   ["…or as well as its folder", "delete agreed[p];\n        delete unread[p];\n        twins.delete(p);\n        ours.delete(p);\n      };", "delete agreed[p];\n        twins.delete(p);\n        ours.delete(p);\n      };", 1],
   ["a copy's name that is taken is tried for ever", "if (await this.files.sha(p) !== sha)\n          break;", "break;", 1],
-  ["what is at the old name of a move that waits is sent", "staying.add(p);", "", 1],
+  ["what is at the old name of a move that waits is sent", "pushed[m.path] !== agreed[p])", "false)", 1],
   ["a file not listed for want of room isn't said", 'isOver(how === "all" ? EVERY : dirOf(p));', "", 1],
   ["two that stand for one file are not told apart", "if (was)\n              await this.outdated(", "if (false)\n              await this.outdated(", 1],
   ["a file made here as another was to be listed isn't seen", "if (now === null)\n                await again();\n              continue;", "continue;", 1],
@@ -129,8 +149,9 @@ const PLANTS = [
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
   ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && ours.has(q) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
   ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
-  ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), (r) => r);", "await this.files.remove(path, sha, is);", 930002369],
+  ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), () => true);", "await this.files.remove(path, sha, is);", 930002369],
   ["…or one of them that the person put back goes once more", "this.taking([[path, is]]);", "", 1],
+  ["…or one the person deleted just then counts as the volume's still", "this.files.remove(path, sha, is), () => true)", "this.files.remove(path, sha, is), (r) => r)", 1],
   ["…or though another version was put at the other name there", "gone.has(p) || changed.has(p)", "gone.has(p)", 1],
   ["the journal isn't asked for a sent file's old name", "if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p))", "if (false)", 502349735],
   ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
@@ -144,11 +165,18 @@ const PLANTS = [
 const span = Number(process.env.SPAN ?? 3000);
 let missed = 0;
 const own = await load(source);
-for (const [what, find, put, seed, back] of PLANTS) {
+// (PART=1/4 …: every fourth of them)
+const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
+for (const [i, [what, find, put, seed, back]] of PLANTS.entries()) {
+  if (i % parts !== part - 1) continue;
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
   const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
-  let bad = (await cases(M)) ?? (back instanceof RegExp ? await moments(M, /closed/.test(back) ? 1 : 7, { only: back, near: /closed/.test(back) ? 8 : Infinity }) : null);
+  let bad = await cases(M);
+  const shut = back instanceof RegExp && /closed/.test(back), some = (m, k) => (back instanceof RegExp ? moments(m, shut ? 1 : 7, { only: back, near: shut ? 8 : Infinity, seed: 59 * k }) : null);
+  bad ??= await some(M, 0);
+  // (some of the moments, and if none of those shows it, others)
+  for (let k = 1; !bad && !shut && back instanceof RegExp && k < 12; k++) bad = await some(M, k);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
     const r = await run({ ...M, apart }, at, from + span - at, {}, many);

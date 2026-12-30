@@ -8,17 +8,12 @@ import { execFileSync } from "node:child_process";
 // without the inspect module.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
-test("scipy.optimize: methods and constraints not ported raise NotImplementedError", () => {
+test("scipy.optimize: derivative forms and types not ported raise NotImplementedError", () => {
   const out = py(`
 import numpy as np
 from scipy.optimize import minimize
 f = lambda x: float(np.sum((x - 1.0) ** 2))
 cases = [
-    lambda: minimize(f, [0.0, 0.0], method="COBYLA"),
-    lambda: minimize(f, [0.0, 0.0], method="SLSQP", bounds=[(0, 1), (0, 1)]),
-    lambda: minimize(f, [0.0, 0.0], constraints=[{"type": "eq", "fun": lambda x: x[0] - x[1]}]),
-    lambda: minimize(f, [0.0, 0.0], method="trust-constr"),
-    lambda: minimize(f, [0.0, 0.0], method="Powell"),
     lambda: minimize(f, [0.0, 0.0], method="trust-krylov", jac=lambda x: 2 * (x - 1.0), hess="cs"),
     lambda: minimize(f, [0.0], method="Newton-CG", jac=lambda x: 2 * (x - 1.0), hess="3-point"),
     lambda: minimize(f, np.zeros(3), method="dogleg", jac=lambda x: x - 1 + 0j, hess=lambda x: np.eye(3) + 1.0),
@@ -37,11 +32,6 @@ for c in cases:
         print("NotImplementedError", str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.optimize: minimize's method 'COBYLA'",
-    "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
-    "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
-    "NotImplementedError scipy.optimize: minimize's method 'trust-constr'",
-    "NotImplementedError scipy.optimize: minimize's method 'Powell'",
     "NotImplementedError scipy.optimize: trust-krylov with hess='cs'",
     "NotImplementedError scipy.optimize: Newton-CG with hess='3-point'",
     "NotImplementedError scipy.optimize: dogleg with jac dtype complex128",
@@ -241,12 +231,11 @@ for v in ([5e-324], [1e-320, 3e-320], [M, M], [1e-160, 3e-160], [3e300, 4e300], 
   ].join("\n"));
 });
 
-test("scipy.optimize: unsupported root and least-squares paths identify the option", () => {
+test("scipy.optimize: unsupported least-squares paths identify the option", () => {
   const out = py(`
-from scipy.optimize import least_squares, root
+from scipy.optimize import least_squares
 f = lambda x: x - 1
 for case in [
-    lambda: root(f, 0., method="krylov"),
     lambda: least_squares(lambda x: x + x[0], [2., 3.], bounds=(0, 100)),
     lambda: least_squares(f, 0., method="dogbox"),
     lambda: least_squares(f, 0., tr_solver="lsmr"),
@@ -260,7 +249,6 @@ for case in [
         print(str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "scipy.optimize: root's method 'krylov'",
     "scipy.optimize: least_squares method='trf' with coupled Jacobian (gesdd)",
     "scipy.optimize: least_squares method='dogbox'",
     "scipy.optimize: least_squares tr_solver='lsmr'",
@@ -309,4 +297,22 @@ for method in ("trf", "lm"):
 `);
   assert.equal(out, "hybr True True True\nlm True True True\ntrf True True\nlm True True\n"
     + ["trf 2-point", "trf 3-point", "lm 2-point", "lm 3-point"].map((l) => l + " True True True True\n").join(""));
+});
+
+test("SLSQP where SciPy is wrong or refuses: a constraint that writes into its argument, a float32 start, no limits at all", () => {
+  // (SciPy 1.18.1 calls [7, 7, 7] a success, refuses float32, and has an IndexError for the last)
+  const out = py(`
+import numpy as np, warnings
+from scipy.optimize import LinearConstraint, minimize
+warnings.simplefilter("ignore")
+def total(x):
+    s = x.sum() - 1
+    x[:] = 7
+    return s
+r = minimize(lambda x: float(x @ x), np.arange(3.0), method="SLSQP", constraints={"type": "ineq", "fun": total})
+print(r.success, r.x.round(4).tolist())
+r = minimize(lambda x: float((x - 1) @ (x - 1)), np.zeros(2, np.float32), method="SLSQP", constraints=LinearConstraint([[1, 1]]))
+print(r.success, r.x.round(4).tolist(), r.x.dtype)
+`);
+  assert.equal(out, "True [0.3333, 0.3333, 0.3333]\nTrue [1.0, 1.0] float64\n");
 });

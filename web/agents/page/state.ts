@@ -124,8 +124,11 @@ export type HostAgents = {
   ids(): string[];
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
-  /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
-  retry(id: string, turn: import("../../workspace/agent-chat/events").Turn): Promise<void>;
+  /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again. `install`,
+   *  `to`: what the button said as it was pressed: a yes to installing that agent's program, and whose its messages will be */
+  retry(id: string, turn: import("../../workspace/agent-chat/events").Turn, install: boolean, to?: { agent: string; model?: string }): Promise<void>;
+  /** the chat's agent now, and an open one's model ("": none is chosen) */
+  whose(id: string): { agent: string; model?: string } | undefined;
   /** the agent or model chosen for the chat since that turn, which has its message: its name, and what installing it there
    *  first downloads; null: still the turn's own */
   /** the chat's open model isn't on its host any more */
