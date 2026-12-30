@@ -2935,7 +2935,7 @@ void main(){
         if (!wrap.isConnected) return;
         if (e.key === "Escape" && !move.fly) over?.leave();
         else if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          const all = [close, ...wrap.querySelectorAll("canvas, .sb3d-buttons button")].filter((x) => x.getClientRects().length), i = all.indexOf(document.activeElement);
+          const all = [close, ...wrap.querySelectorAll("canvas, .sb3d-handle, .sb3d-buttons button")].filter((x) => x.tabIndex >= 0 && x.getClientRects().length), i = all.indexOf(document.activeElement);
           all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus({ preventScroll: true });
         } else return;
         e.preventDefault(); e.stopImmediatePropagation();

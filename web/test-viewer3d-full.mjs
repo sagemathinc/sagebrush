@@ -99,6 +99,17 @@ try {
   await press("Escape");
   const s3 = await closed();
   ok(tabbed.every((x) => x.startsWith("view ")) && tabbed.some((x) => /Close/.test(x)) && tabbed.some((x) => /Home/.test(x)) && under === "" && back(s3), "Tab goes round its own buttons, never into the page under it, and Escape ends it", { tabbed, under, s3 });
+  // (with a point that glows, whose light is a canvas of its own over the picture, and a handle)
+  await ev(`(() => { const at = document.querySelector("#at"); at.replaceChildren(); at.sbHandle = () => {}; SagebrushViewer3d.mount(at, ${JSON.stringify({ ...scene, objects: [plate, { type: "points", pos: [0.5, 0.5, 0.2], color: "#ff0000", size: 20, glow: 1 }, { type: "handle", id: "a", points: [[0.2, 0.2, 0], [0.8, 0.2, 0]], value: [0] }] })}); return 1; })()`);
+  await until(`!!document.querySelector("canvas")?.style.width`);
+  await open();
+  const light = await until(`!!document.querySelector(".sb3d-light")?.getClientRects().length`);
+  const round = [];
+  for (let i = 0; i < 14; i++) { await press("Tab", "Tab", 9); round.push(await ev(`((e) => e.className === "sb3d-handle" ? "handle" : e.textContent || e.tagName)(document.activeElement)`)); }
+  await press("Escape");
+  await closed();
+  const turn = round.indexOf(round[0], 1);
+  ok(light && turn > 0 && round.every((x, i) => x === round[i % turn]) && new Set(round.slice(0, turn)).size === turn && ["CANVAS", "handle", "Home"].every((x) => round.includes(x)) && round.some((x) => /Close/.test(x)), "…also with a glowing point and a handle in the scene", { light, round });
   // (its output replaced meanwhile)
   await ev(`window.steps = history.length, 1`);
   await open();
