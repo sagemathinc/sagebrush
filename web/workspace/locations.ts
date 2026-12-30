@@ -55,6 +55,11 @@ export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; 
  *  the path now, or its bytes are others. */
 export type Expect = { id?: string; sha256?: string; folder?: FolderExpect };
 
+/** `limit` entries of a folder from `offset` on, in the tree's order; `hidden`: dot files counted too; `find`: names to be placed. */
+export type ListAsk = { offset: number; limit: number; hidden: boolean; find?: string[] };
+/** `total` in all, in the same order for every page of one `version`; `found`: where the names in `find` are. `full`: all at once. */
+export type ListedPage = { entries: LocationEntry[]; offset: number; total: number; version: string; found?: Record<string, number> } | { full: true; entries: LocationEntry[]; truncated?: boolean };
+
 export interface FileLocation {
   /** unique among the registered: "browser", "cloud:<vid>", "machine:<id>" */
   readonly id: string;
@@ -97,6 +102,8 @@ export interface FileLocation {
   list(dir: string, wanted?: string): Promise<LocationEntry[]>;
   /** `list`, with whether it was cut short: more is in the folder than `entries` (absent: `list` is always whole). */
   listing?(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }>;
+  /** `listing`, or a page of it where it would be cut short, for the Files tree (files-tree.ts, PlaceIO.listPage). */
+  listPage?(dir: string, o: ListAsk): Promise<ListedPage>;
   /** Every entry of the folder, or refused in words: never a part of it (absent: `list` is always whole). `live`: as the
    *  place has it now, never its saved copy's. `left`: how many links aren't among them, as they can't be followed. */
   listWhole?(dir: string, o?: { live?: boolean }): Promise<{ entries: LocationEntry[]; left: number; links?: Map<string, string> }>;
