@@ -2456,6 +2456,9 @@ export class VolumeSync {
             by.set(p, { id: "", path: p, trashed: false, mark: { vid: this.vid, ...mark } });
             break;
           }
+          // (the file may have gone since the listing. In that case discard the earlier
+          //  expectation so change writes the new one before it creates the file)
+          if (now === null && journal.did.get(p)?.some((x) => x !== null && x !== sha)) journal.settle(p, [null], []);
           const ident = now === null ? journal.identFor(p) ?? this.files.ident?.(p) : undefined;
           // (one that was to be removed: only as it was then. Saved again since, as it was too, it is looked at anew)
           const put = await journal.change(p, now === null ? [null] : known(p), sha, () => this.files.write(p, bytes!, now, ident, now === null ? undefined : meant.get(p)), (r) => r === true, ident !== undefined, ident);
