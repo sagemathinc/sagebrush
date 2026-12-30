@@ -113,6 +113,8 @@ const CSS = `
   #reader-list .rl-head .rl-high { flex: none; display: inline-flex; align-items: center; gap: 4px; }
   #reader-list .rl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   #reader-list .rl-row.unread .rl-dot { background: var(--accent); }
+  /* (the number the open turn has above it: Turn 3 of 9) */
+  #reader-list .rl-num { flex: none; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); margin-right: -4px; }
   #reader-list .rl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   #reader-list .rl-l1, #reader-list .rl-l2 { display: flex; gap: 7px; align-items: baseline; min-width: 0; white-space: nowrap; }
   #reader-list .rl-who { flex: none; font-size: 12px; color: var(--muted); min-width: 0; }
@@ -127,6 +129,7 @@ const CSS = `
   #reader-list .rl-chip.high, #reader-bar .rl-chip.high { border-color: light-dark(#e2a08c, #825345); color: light-dark(#a3361c, #f08d74); background: light-dark(#fff2ec, #2e231e); font-weight: 650; }
   #reader-list .rl-chip.low, #reader-bar .rl-chip.low { color: var(--muted); }
   #reader-list .rl-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 280px) { #reader-list .rl-stats { display: none; } #reader-list .rl-row { gap: 6px; } }
   #reader-list .rl-row.unread .rl-time { color: var(--ink); font-weight: 600; }
   #reader-list .rl-star { flex: none; border: 0; background: none; font-size: 15px; color: light-dark(#c9c5b8, #7d817e); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
   #reader-list .rl-star.on { color: light-dark(#d19a00, #a47800); }
@@ -408,6 +411,7 @@ export function mountReader(d: ReaderDeps) {
       //  without one, what started it, and the reply)
       const title = subject || startT, second = subject && (itemState(it) !== "error" || replyLine(it)) ? startT : reply;
       html.push(`<div class="rl-row${read ? "" : " unread"}${it.id === sel ? " sel" : ""}${needs ? " needs" : ""} ${pri}" role="option" aria-selected="${it.id === sel}" data-k="${k}" data-id="${esc(it.id)}" style="top:${k * ROW}px">` +
+        `<span class="rl-num" style="min-width:${String(vis.length).length}ch">${k + 1}</span>` +
         `<span class="rl-dot"${read ? "" : ` aria-label="unread"`}></span>` +
         `<div class="rl-main"><div class="rl-l1"><span class="rl-who k-${o}">${esc(originLabel(it))}</span><span class="rl-start${subject ? " subj" : ""}">${esc(title)}</span></div>` +
         `<div class="rl-l2">${chip(it)}<span class="rl-reply">${esc(second)}</span></div></div>` +
