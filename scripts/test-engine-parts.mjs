@@ -4,7 +4,7 @@
 // matrix names exactly the parts the scripts know.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,6 +106,24 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   tool("gdb", has);
   const many = go(`for i in 1 2 3 4 5; do echo x > "${cores}/core.$i"; done; stacks_print`);
   ok(many.split("=== native stacks: process").length === 4 && many.includes("2 more core dumps not shown"), "three of five shown in full");
+  // (with STACKS_KEEP: a file for every one of them, and no core dump there; the log as before)
+  const keep = join(d, "keep"), five = (env = {}, first = "") => {
+    rmSync(keep, { recursive: true, force: true });
+    const out = go(`${first} for i in 1 2 3 4 5; do echo MEMORY > "${cores}/core.$i"; done; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`, { ...HOSTED, STACKS_KEEP: keep, ...env });
+    return { out, files: existsSync(keep) ? readdirSync(keep).sort() : [] };
+  };
+  const all = five();
+  assert.deepEqual(all.files, [1, 2, 3, 4, 5].map((i) => `stacks-${i}.txt`), "every crash has its file");
+  ok(all.files.every((f, i) => { const t = readFileSync(join(keep, f), "utf8"); return t.includes(`core-file ${cores}/core.${i + 1}`) && t.split("\n").length > 1000 && !t.includes("MEMORY"); }), "each with its own stacks, whole, and nothing of the core dump");
+  ok(all.out.split("=== native stacks: process").length === 4 && all.out.split("\n").length < 1220 && all.out.includes("2 more core dumps not shown (2 of them written to files)") && all.out.includes("LEFT:0"), "the log still shows three, 400 lines each");
+  const late = five({}, "STACKS_LEFT=0;");
+  ok(late.files.length === 3 && late.out.includes("(0 of them written to files)"), "when the time for the rest is used up, it says how many have no file");
+  tool("gdb", "trap '' TERM; while :; do sleep 1; done");
+  const slow = five({}, "STACKS_TIME=0.2; STACKS_REST=0.2; STACKS_KILL=0.1;");
+  ok(slow.out.includes("LEFT:0") && slow.out.includes("more core dumps not shown"), "a gdb that never ends holds up none of them");
+  tool("gdb", has);
+  writeFileSync(join(d, "afile"), "");
+  ok(five({ STACKS_KEEP: join(d, "afile", "x") }).out.split("=== native stacks: process").length === 4, "a directory that can't be made: the log shows them as before");
   tool("gdb", "exit 1");
   go(`echo x > "${cores}/core.72"; stacks_print`); // (gdb fails)
   tool("sudo", "exit 1");
@@ -113,6 +131,12 @@ for (const p of ["sage-1", "sage-2", "corpora", "node"]) ok(sh.join("\n").includ
   rmSync(d, { recursive: true, force: true });
 }
 ok(sh.includes('stacks_on "$dir/cores" "$SAGEBRUSH_ADDON"') && sh.findIndex((l) => l.startsWith("stacks_on ")) < sh.findIndex((l) => /^\s*run /.test(l)), "native-ci.sh turns them on, for the addon under test, before its first command");
+{
+  const steps = ci.jobs["engine-native"].steps, run = steps.findIndex((s) => /native-ci\.sh/.test(s.run ?? "")), up = steps.findIndex((s) => /^actions\/upload-artifact@/.test(s.uses ?? ""));
+  const dir = steps[run].env.STACKS_KEEP;
+  ok(dir === "${{ runner.temp }}/native-stacks" && up > run && steps[up].if === "always()" && steps[up].with.path === `${dir}/stacks-*.txt` && steps[up].with["retention-days"] === 7, "engine-native keeps the stacks' text files, and nothing else, for seven days");
+}
+ok(sh.findIndex((l) => l.includes('echo "machine: ')) < sh.findIndex((l) => l.startsWith("sh engine/node/build.sh")) && sh.some((l) => l.includes('echo "machine: ')), "native-ci.sh names the machine's processor before it builds");
 ok(sh.includes(". scripts/native-stacks.sh") && sh.includes("  stacks_print || true"), "native-ci.sh prints the stacks after each command");
 // (the hooks addon, which only the panic rows use, is built in the node part only)
 ok(/if in_part node; then\n  \(cd engine\/node && cargo build --release -p sagebrush-node --features test-hooks\)/.test(sh.join("\n")), "the test-hooks addon is built only where the panic rows run");

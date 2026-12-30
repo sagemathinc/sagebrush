@@ -6,6 +6,8 @@
 #                         nobody's own is changed, a self-hosted runner's included.
 #   stacks_print          print, then remove, those that came since: the signal, the command, every thread's stack.
 #                         stacks_on has it run once more as the shell exits, so a command that ends the script is seen.
+# With STACKS_KEEP=DIR2 in the environment (ci.yml keeps DIR2 as an artifact) every crash's stacks are also written there,
+# one file each, those too that the log doesn't show. Text only: a core dump holds the process's memory, so none is kept.
 # Neither ever fails its caller or changes its exit status: without root, gdb or a core dump, a crash is reported as it
 # was before.
 STACKS_DIR=""
@@ -13,6 +15,9 @@ STACKS_LINES=400 # (at most so many lines of a core dump's stacks,)
 STACKS_TIME=300  # (seconds for each gdb, killed 10 later if it hasn't ended: one that waits on a file ignores the first signal)
 STACKS_KILL=10
 STACKS_MOST=3    # (and so many core dumps shown each time: a build that always crashes mustn't flood the log)
+STACKS_FILE=5000 # (at most so many lines in a file of STACKS_KEEP,)
+STACKS_REST=60   # (seconds for each gdb of a core dump that only goes to a file,)
+STACKS_LEFT=600  # (and seconds for all of those in a job, so that hundreds of crashes don't run it into its time limit)
 
 stacks_on() {
   [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && [ "$(uname -s)" = Linux ] || return 0
@@ -50,9 +55,17 @@ stacks_of() {
   rm -rf "$STACKS_DIR/root" # (links only)
 }
 
+# One core dump's stacks: to its file, if they are kept, and on.
+stacks_text() {
+  if [ -n "${STACKS_KEEP:-}" ] && mkdir -p "$STACKS_KEEP" 2> /dev/null; then
+    stacks_of "$1" 2>&1 | head -n "$STACKS_FILE" > "$STACKS_KEEP/stacks-${1##*.}.txt" || true
+    cat "$STACKS_KEEP/stacks-${1##*.}.txt"
+  else stacks_of "$1" 2>&1; fi
+}
+
 stacks_print() {
   [ -n "$STACKS_DIR" ] || return 0
-  stacks_n=0
+  stacks_n=0 stacks_kept=0
   for stacks_file in "$STACKS_DIR"/core.*; do
     [ -f "$stacks_file" ] || continue
     stacks_n=$((stacks_n + 1))
@@ -60,8 +73,13 @@ stacks_print() {
       # (gdb isn't on the runners' image: fetched at the first crash only)
       command -v gdb > /dev/null || { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq gdb; } > /dev/null 2>&1 || true
       echo "=== native stacks: process ${stacks_file##*.} ==="
-      if command -v gdb > /dev/null; then stacks_of "$stacks_file" 2>&1 | head -n "$STACKS_LINES" || true
+      if command -v gdb > /dev/null; then stacks_text "$stacks_file" | head -n "$STACKS_LINES" || true
       else echo "native stacks: it left a core dump, but gdb couldn't be installed to read it"; fi
+    elif [ -n "${STACKS_KEEP:-}" ] && [ "$STACKS_LEFT" -gt 0 ] && command -v gdb > /dev/null; then
+      stacks_from=$(date +%s)
+      (STACKS_TIME=$STACKS_REST; stacks_text "$stacks_file") > /dev/null || true
+      STACKS_LEFT=$((STACKS_LEFT - $(date +%s) + stacks_from))
+      [ ! -s "$STACKS_KEEP/stacks-${stacks_file##*.}.txt" ] || stacks_kept=$((stacks_kept + 1))
     fi
     rm -f "$stacks_file" "$STACKS_DIR/frames.gdb" 2> /dev/null || {
       echo "native stacks: a core dump can't be removed, so no more are shown"
@@ -69,5 +87,5 @@ stacks_print() {
       return 0
     }
   done
-  [ "$stacks_n" -le "$STACKS_MOST" ] || echo "native stacks: $((stacks_n - STACKS_MOST)) more core dumps not shown"
+  [ "$stacks_n" -le "$STACKS_MOST" ] || echo "native stacks: $((stacks_n - STACKS_MOST)) more core dumps not shown${STACKS_KEEP:+ ($stacks_kept of them written to files)}"
 }
