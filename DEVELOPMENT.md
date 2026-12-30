@@ -155,7 +155,7 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `checks` (5 parts since Dec 26 2026) | security, bundles, generated files and web assets; Mermaid | 3.9 min |
 | `size-totals` | the size record, the offline catalog's totals and the npm package metrics, on a build of its own | |
 | `web-sync` | sharing, sync, the engines and the PWA, in Chrome | 22.2 min |
-| `web-runner` | the runner, the workspace and the board frame, in Chrome | 11.8 min (8 cores; below) |
+| `web-runner` | the runner, the workspace and the board frame, in Chrome (two shards; the time is both together) | 11.8 min (8 cores; below) |
 | `interrupt-matrix` | Stop and Ctrl-C across hosts and modes (CI's set) | 6.5 min |
 | `web-browser` (board, notebook, latex) | the notebook's and the boards' browser suites | 40.6 min |
 | `conformance` (Node, Deno, Bun) | the catalog's examples and coverage | 1.5 min |

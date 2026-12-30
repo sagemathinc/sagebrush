@@ -46,7 +46,7 @@ try {
     const got = await P.ev(`({ host: location.host, line: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-cmd code")?.textContent ?? null, says: document.querySelector("dialog.sb-hosts-dlg[open] .sb-hosts-add").textContent })`);
     const from = `https://get.sagebrush.space/host/${LINES[name]}`;
     if (LINES[name]) ok(got.host === name && got.line?.startsWith(`curl -fsSL ${from}/install.sh | sh -s ${from} `) && got.line.includes(`--site https://${name} `), `${name}: the line, from its channel`, got);
-    else ok(got.host === name && got.line === null && /^Hosts can't be added from this site yet/.test(got.says) && !got.says.includes("get.sagebrush.space"), `${name}: no line, and it says so`, got);
+    else ok(got.host === name && got.line === null && /^Computers can't be added from this site yet/.test(got.says) && !got.says.includes("get.sagebrush.space"), `${name}: no line, and it says so`, got);
     ok(P.errors.length === 0, `${name}: no exceptions on the page`, P.errors);
   }
 } finally { await B?.close(); server?.stop(true); rmSync(dir, { recursive: true, force: true }); }
