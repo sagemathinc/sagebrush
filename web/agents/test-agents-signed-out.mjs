@@ -144,7 +144,7 @@ try {
   await sleep(2500);
   ok(await R.ev(HID) && !(await R.ev("window.__shown")), "a page opened at that chat, signed out: never shown, not for a moment", (await R.ev(ALL)).slice(0, 400));
   await R.ev(`(document.getElementById("sb-hosts-btn")?.click(), true)`);
-  ok(await seen(R, `/^Your hosts[^]*Sign in to see[^]*Already a host/.test(document.querySelector("dialog.sb-hosts-dlg")?.innerText ?? "") && !/lab box/.test(${ALL})`, 4000), "…the list of hosts names none", said);
+  ok(await seen(R, `/^Your hosts[^]*Sign in to see[^]*Already installed/.test(document.querySelector("dialog.sb-hosts-dlg")?.innerText ?? "") && !/lab box/.test(${ALL})`, 4000), "…the list of hosts names none", said);
 
   who = "?";
   await R.go(`&chat=${chat}`);
