@@ -93,6 +93,16 @@ test("scatter, scatter3 and errorbar draw a series for each column of a matrix",
   ]);
 });
 
+test("errorbar uses a scalar length at every point of every series, including the axis limits", () => {
+  assert.deepEqual(run([
+    "s = errorbar(1:3, [2 4 3], 0.5); axis tight; disp(2*ylim), disp(2*s.YNegativeDelta), disp(2*s.YPositiveDelta)",
+    "y = [1 2 3; 6 7 8]; s = errorbar(1:3, y, 2, [3 4 5]); disp(numel(s)), disp(s(2).YNegativeDelta), disp(s(2).YPositiveDelta)",
+    "s = errorbar(1:3, y, 2, 3, 'horizontal'); axis tight; disp(xlim), disp(s(1).XNegativeDelta), disp(s(2).XPositiveDelta)",
+    "s = errorbar(1:3, y, 1, 2, 3, 4); disp([s(2).YNegativeDelta s(2).YPositiveDelta s(2).XNegativeDelta s(2).XPositiveDelta])",
+    "s = errorbar(y, 2); disp(numel(s)), disp(s(3).XData), disp(s(3).YPositiveDelta)",
+  ]), ["3 9", "1", "1", "2", "2", "3 4 5", "-1 6", "2", "3", "1 2 3 4", "3", "1 2", "2"]);
+});
+
 test("a histogram's properties: what is refused changes nothing, a part assigned sets the whole, the last bin option counts", () => {
   const h = "h = histogram(1:3, [0 2 4]);";
   const all = "disp(h.Data), disp(h.BinEdges), disp(h.Values), disp(h.Normalization)";

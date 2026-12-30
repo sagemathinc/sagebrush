@@ -1122,6 +1122,10 @@ class Stem(Line):
         return d
 
 
+def _error_length(lengths, i):
+    return lengths[0] if len(lengths) == 1 else lengths[i] if i < len(lengths) else 0.0
+
+
 class ErrorBar(Line):
     _mclass = "matlab.graphics.chart.primitive.ErrorBar"
     TYPE = "errorbar"
@@ -1138,7 +1142,7 @@ class ErrorBar(Line):
         v = _vec(self.props[axis.upper() + "Data"])
         lo = _vec(self.props[axis.upper() + "NegativeDelta"])
         hi = _vec(self.props[axis.upper() + "PositiveDelta"])
-        a = [t - (lo[i] if i < len(lo) else 0.0) for i, t in enumerate(v)] + [t + (hi[i] if i < len(hi) else 0.0) for i, t in enumerate(v)]
+        a = [t - _error_length(lo, i) for i, t in enumerate(v)] + [t + _error_length(hi, i) for i, t in enumerate(v)]
         a = [t for t in a if t == t]
         return (min(a), max(a)) if a else None
 
@@ -2942,11 +2946,16 @@ def errorbar_(nargout, args):
     # (an empty array omits that half of the bars)
     given = {"XData": x, "YData": y, "YNegativeDelta": yn, "YPositiveDelta": yp, "XNegativeDelta": xn, "XPositiveDelta": xp}
     given = {k: v for k, v in given.items() if v is not None and (k[1:] == "Data" or _m._numel(v))}
+    # A scalar length applies to every point and doesn't choose the direction of the series.
+    fixed = {k: _vec(v) for k, v in given.items() if k.endswith("Delta") and _m._numel(v) == 1}
+    series = {k: v for k, v in given.items() if k not in fixed}
+    sets = _sets3(list(series.values()))
     ax.newplot()
     color, ls, marker = _linespec(spec) if spec else (None, None, None)
     out = []
-    for cols in _sets3(list(given.values())):
-        data = {k: _colvec(v) for k, v in zip(given, cols)}
+    for cols in sets:
+        data = {k: _colvec(v) for k, v in zip(series, cols)}
+        data.update({k: _colvec(v) for k, v in fixed.items()})
         if x is None:
             data["XData"] = _colvec(list(range(1, len(cols[0]) + 1)))
         eb = ErrorBar(ax, Color=_rgb_value(color or ax.next_color()), LineStyle=_m.Char(ls or ("none" if marker else "-")),
@@ -5561,8 +5570,8 @@ def _draw_errorbar(c, mx, label):
             continue
         cap = 0.012 * (cap_span or 1.0)
         for i, (x, y) in enumerate(zip(xs, ys)):
-            a = lo[i] if i < len(lo) else (lo[0] if len(lo) == 1 else 0.0)
-            b = hi[i] if i < len(hi) else (hi[0] if len(hi) == 1 else 0.0)
+            a = _error_length(lo, i)
+            b = _error_length(hi, i)
             if horizontal:
                 segx += [x - a, x + b, None, x - a, x - a, None, x + b, x + b, None]
                 segy += [_fy(y), _fy(y), None, _fy(y) - cap, _fy(y) + cap, None, _fy(y) - cap, _fy(y) + cap, None]
