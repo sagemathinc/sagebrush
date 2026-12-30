@@ -57,6 +57,9 @@ LEFT JOIN sn ON sn.account_id = a.account_id
 WHERE a.account_id = ?4`,
   // whether an account exists, is being deleted and is blocked, before it is blocked or unblocked (?1 = its id)
   STATE: `SELECT deleting, disabled FROM accounts WHERE account_id = ?1`,
+  // what we have of one account's VAT number, and whether it waits to buy (vat.ts; ?1 = its id).  The number itself is at Stripe
+  VAT: `SELECT b.customer_id AS customer, v.mark, v.state, v.at, v.ok_at, (b.subscription_id IS NULL OR b.over_id IS b.subscription_id) AS buys
+FROM billing_vat v JOIN billing_accounts b ON b.account_id = v.account_id WHERE v.account_id = ?1`,
   // Q-A3: sync's rows for the shown accounts (?1 = a JSON array of their hashes)
   A3: `SELECT account_hash, state, generation, claim_bytes FROM sync_accounts
 WHERE account_hash IN (SELECT value FROM json_each(?1))`,

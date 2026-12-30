@@ -14,8 +14,8 @@ const FORM_BODY_MAX = 2048;
 const page = (id: string) => `/admin/account/${id}`;
 /** a form's name in its token's row: one account's, one action's */
 const formOf = (op: BlockOp, id: string) => `${op}:${id}`;
-const when = (s: unknown) => new Date(Number(s) * 1000).toISOString().replace(".000Z", "Z");
-const recent = (g: LtiGate) => { const t = reauthAt(g.who); return t !== null && g.now() * 1000 - t <= LTI_REAUTH_MS; };
+export const when = (s: unknown) => new Date(Number(s) * 1000).toISOString().replace(".000Z", "Z");
+export const recent = (g: LtiGate) => { const t = reauthAt(g.who); return t !== null && g.now() * 1000 - t <= LTI_REAUTH_MS; };
 
 /** The account view's section: what blocking does, and the form for it, or why there is none. */
 export async function blockSection(g: LtiGate, r: { account_id: string; deleting?: unknown; disabled?: unknown }, listed: boolean, head: boolean): Promise<string> {
@@ -33,29 +33,43 @@ export async function blockSection(g: LtiGate, r: { account_id: string; deleting
   return section(`<form method="post" action="${esc(page(id))}/${op}"><label><input type="checkbox" name="confirm" value="yes" required> I mean it</label><input type="hidden" name="form_token" value="${tok}"> <button>${op === "block" ? "Block this account" : "Unblock this account"}</button></form>`);
 }
 
-/** The POST of either form, for an admitted admin; `target`, the account's hash. */
-export async function handleBlock(req: Request, env: ShareEnv, ctx: Ctx, g: LtiGate, op: BlockOp, id: string, target: string, listed: boolean): Promise<Response> {
+/** What a form of the admin page sent (here, and vat.ts's): only from the page itself, by a session re-authenticated within the
+ * last 5 minutes; else the refusal.  `back`: the page to come back to after signing in. */
+export async function sentForm(req: Request, g: LtiGate, back: string): Promise<URLSearchParams | Response> {
   if (!g.sameOrigin) return g.refuse(403, "only from this page");
-  if (!recent(g)) { const to = reauthLink(g.who.kind, page(id)); return g.refuse(403, `sign in again first (within 5 minutes): ${to}`, { "x-reauth": to }); }
+  if (!recent(g)) { const to = reauthLink(g.who.kind, back); return g.refuse(403, `sign in again first (within 5 minutes): ${to}`, { "x-reauth": to }); }
   if ((req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() !== "application/x-www-form-urlencoded") return g.refuse(415, "unsupported form");
   const len = req.headers.get("content-length");
   if (len === null || !/^[0-9]{1,9}$/.test(len) || Number(len) > FORM_BODY_MAX) return g.refuse(413, "too large");
-  const f = new URLSearchParams(await req.text());
-  if (f.get("confirm") !== "yes") return g.refuse(400, "tick the box to confirm");
+  return new URLSearchParams(await req.text());
+}
+/** Takes the form's token, once, and then records the action with the account it is about (`target`, its hash); a refusal if
+ * either can't be done: then nothing may be changed. */
+export async function onceRecorded(g: LtiGate, form: string, tok: string | null, view: string, target: string): Promise<Response | null> {
   let taken: boolean;
   try {
-    taken = await take(g, formOf(op, id), f.get("form_token") ?? undefined);
+    taken = await take(g, form, tok ?? undefined);
   } catch {
     return g.refuse(503, "the form couldn't be checked; try again");
   }
   if (!taken) return g.refuse(403, "this form is no longer valid: open the page again");
   // (recorded first, with whose account it is; if either row can't be written, nothing is done)
   try {
-    const row = await g.db.prepare(SQL.AUDIT).bind(g.now(), g.who.id, op, target, null, null, null).first<{ id: number }>();
+    const row = await g.db.prepare(SQL.AUDIT).bind(g.now(), g.who.id, view, target, null, null, null).first<{ id: number }>();
     await g.db.prepare(SQL.TARGETS).bind(row!.id, JSON.stringify([target])).run();
   } catch {
     return g.refuse(503, "the action couldn't be recorded, so nothing was done");
   }
+  return null;
+}
+
+/** The POST of either form, for an admitted admin; `target`, the account's hash. */
+export async function handleBlock(req: Request, env: ShareEnv, ctx: Ctx, g: LtiGate, op: BlockOp, id: string, target: string, listed: boolean): Promise<Response> {
+  const f = await sentForm(req, g, page(id));
+  if (f instanceof Response) return f;
+  if (f.get("confirm") !== "yes") return g.refuse(400, "tick the box to confirm");
+  const no = await onceRecorded(g, formOf(op, id), f.get("form_token"), op, target);
+  if (no) return no;
   if (op === "block" && listed) return g.refuse(409, "this account is on the admin list (ADMIN_ACCOUNTS): take it off the list first");
   try {
     const a = await g.db.prepare(SQL.STATE).bind(id).first<{ deleting: number | null; disabled: number | null }>();

@@ -19,6 +19,8 @@ export interface Paid {
   paid: boolean;
   /** by what; where several hold, the first of plan, grant, site */
   by: "plan" | "grant" | "site" | null;
+  /** whether a site licence holds now, by whatever else it is paid too */
+  site: boolean;
   /** when it ends, if nothing changes (seconds): the latest end of all that hold; null where it isn't paid */
   until: number | null;
   /** its room for synced files: 0 where it isn't paid; else the largest that anything gives it, never a sum, and at least
@@ -30,15 +32,36 @@ export interface Paid {
 }
 
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const UNREADABLE = "the list can't be read";
 /**
  * The domains that have a site licence, from their setting: separated by commas, each trimmed, empty ones dropped, in
- * small letters.  Exactly these: a subdomain is another domain.  One entry that is no domain, and the whole list counts for
- * nobody; `why` says so.
+ * small letters.  Exactly these: a subdomain is another domain.  An entry that is no domain counts for nobody, and
+ * the others count: `why` says which it is by its place in the setting (from 1, empty ones not counted), never its text.
  */
 export function siteDomains(raw: string | undefined): { domains: readonly string[]; why: string | null } {
+  if (typeof (raw ?? "") !== "string") return { domains: [], why: UNREADABLE };
   const all = (raw ?? "").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s !== "");
-  if (!all.every((s) => DOMAIN.test(s))) return { domains: [], why: "the site licences' list has an entry that isn't a domain: no site licences" };
-  return { domains: [...new Set(all)], why: null };
+  const bad = all.flatMap((s, i) => (DOMAIN.test(s) ? [] : [i + 1])), last = bad.at(-1);
+  const why = bad.length === 0 ? null : bad.length === 1 ? `entry ${last} isn't a domain` : `entries ${bad.slice(0, -1).join(", ")} and ${last} aren't domains`;
+  return { domains: [...new Set(all.filter((s) => DOMAIN.test(s)))], why };
+}
+
+export interface SiteSettings { SITE_LICENCE_DOMAINS?: string; PLAN_BYTES?: string }
+/** The site licences of this deployment, from its settings; the room of each account is the paid plan's, PLAN_BYTES.
+ * `why` says what is wrong, naming no domain.  `off`: for that, no site licences at all, where the list can't be read or
+ * there is no right number for the room; else only an entry of the list doesn't count. */
+export function siteSetting(env: SiteSettings): { sites: Sites; why: string | null; off: boolean } {
+  const { domains, why } = siteDomains(env.SITE_LICENCE_DOMAINS);
+  if (domains.length === 0) return { sites: NO_SITES, why, off: why === UNREADABLE };
+  const raw = env.PLAN_BYTES, room = typeof raw === "string" && /^[1-9][0-9]{0,15}$/.test(raw) ? Number(raw) : 0;
+  if (room > 0 && room <= GRANT_STORAGE_MAX) return { sites: { domains, storage_bytes: room }, why, off: false };
+  return { sites: NO_SITES, why: "PLAN_BYTES isn't a number of bytes", off: true };
+}
+/** The same for every caller that asks whether an account is paid: what it passes as `sites`; the log says what is wrong. */
+export function sitesOf(env: SiteSettings): Sites {
+  const { sites, why, off } = siteSetting(env);
+  if (why) console.log(`site licences${off ? " off" : ""}: ${why}`);
+  return sites;
 }
 
 /** The bound value that PAID's ?d is. */
@@ -84,12 +107,44 @@ export async function paidNow(db: D1, account: string, t: number, sites: Sites):
     .first<{ open: number; plan: number | null; given: number | null; seen: number | null; room: number | null; class_room: number | null; remote: number }>();
   const n = (v: unknown) => v === null || Number.isSafeInteger(v);
   if (!r || (r.open !== 0 && r.open !== 1) || (r.remote !== 0 && r.remote !== 1) || ![r.plan, r.given, r.seen, r.room, r.class_room].every(n)) throw new Error("grants unreadable");
-  if (r.open === 0) return { paid: false, by: null, until: null, storage_bytes: 0, remote: false };
+  if (r.open === 0) return { paid: false, by: null, site: false, until: null, storage_bytes: 0, remote: false };
   const site = r.seen === null ? null : r.seen + CLASS_EMAIL_FRESH_S;
   const by = r.plan !== null ? "plan" : r.given !== null ? "grant" : site !== null ? "site" : null;
   return {
-    paid: by !== null, by, until: by === null ? null : Math.max(r.plan ?? 0, r.given ?? 0, site ?? 0),
+    paid: by !== null, by, site: site !== null, until: by === null ? null : Math.max(r.plan ?? 0, r.given ?? 0, site ?? 0),
     storage_bytes: by === null ? 0 : Math.max(FREE_STORAGE_BYTES, r.room ?? 0, r.class_room ?? 0, site === null ? 0 : sites.storage_bytes),
     remote: by !== null || r.remote === 1,
   };
+}
+
+/** How long an account's private links go on opening for others once it isn't paid any more (seconds); after that for their
+ * owner only.  They never become public. */
+export const LINKS_GO_ON_S = 30 * 86400;
+/**
+ * SQL, a condition: account ?a is paid at ?t, or was at some moment after ?s (seconds).  ?f is freshAfter(s), not of t; ?d
+ * as in PAID.  Never for an account that is blocked or being closed.  A domain taken off the list ends what it gave at
+ * once: nobody wrote down when that was.
+ */
+export const PAID_LATELY = (a: string, t: string, s: string, f: string, d: string) => `(${OPEN(a)} AND (EXISTS (SELECT 1 FROM grants g WHERE g.account_id = ${a} AND ${PAYS}
+  AND g.valid_from <= ${t} AND MIN(g.valid_until, COALESCE(g.revoked_at, g.valid_until)) > MAX(${s}, g.valid_from)
+  AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)) OR EXISTS (SELECT 1 ${SITE(a, f, d)})))`;
+
+/** Whether the account is paid at t, or was in the `within` seconds before.  Throws when it can't be read, as paidNow. */
+export async function paidLately(db: D1, account: string, t: number, sites: Sites, within = LINKS_GO_ON_S): Promise<boolean> {
+  const r = await db.prepare(`SELECT ${PAID_LATELY("?1", "?2", "?3", "?4", "?5")} AS yes`).bind(account, t, t - within, freshAfter(t - within), domainsValue(sites)).first<{ yes: number }>();
+  if (!r || (r.yes !== 0 && r.yes !== 1)) throw new Error("grants unreadable");
+  return r.yes === 1;
+}
+
+/** The last moment the account was paid (seconds), where that is over at t: with the same rules as PAID_LATELY.  null: it is
+ * paid now, or it never was, or it is blocked or being closed.  Throws when it can't be read. */
+export async function paidEnded(db: D1, account: string, t: number, sites: Sites): Promise<number | null> {
+  const r = await db.prepare(`SELECT ${OPEN("?1")} AS open,
+    (SELECT MAX(MIN(g.valid_until, COALESCE(g.revoked_at, g.valid_until))) FROM grants g WHERE g.account_id = ?1 AND ${PAYS}
+      AND g.valid_from <= ?2 AND MIN(g.valid_until, COALESCE(g.revoked_at, g.valid_until)) > g.valid_from
+      AND NOT EXISTS (SELECT 1 FROM grant_classes c WHERE c.grant_id = g.id)) AS given,
+    (SELECT MAX(i.email_at) ${SITE("?1", "0", "?3")}) AS seen`).bind(account, t, domainsValue(sites)).first<{ open: number; given: number | null; seen: number | null }>();
+  if (!r || (r.open !== 0 && r.open !== 1) || ![r.given, r.seen].every((v) => v === null || Number.isSafeInteger(v))) throw new Error("grants unreadable");
+  const last = Math.max(r.given ?? 0, r.seen === null ? 0 : r.seen + CLASS_EMAIL_FRESH_S);
+  return r.open === 0 || last === 0 || last > t ? null : last;
 }

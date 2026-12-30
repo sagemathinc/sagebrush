@@ -4,7 +4,7 @@
 // DELETE /api/share/collections/<id> discards the share for good.  A share with no version yet (an older page's
 // empty one) has no page, so it isn't listed.  Of a private one the server knows neither title nor key: both are in the browser that
 // made it (link-keys.ts), and anywhere else it can only be deleted.
-import { recordGone, shareStatus, signInUrl } from "./upload";
+import { dayOf, recordGone, shareStatus, signInUrl } from "./upload";
 import { withKey } from "./link-key";
 import { linkKeys, type LinkRow } from "./link-keys";
 import { when, linkWithCopy } from "./versions";
@@ -25,10 +25,14 @@ export const MINE = {
   forget: "Forget this key",
   forgetAsk: (title: string) => `Forget the key of “${title}”? If the link is found again, you can't open, copy or update it from here.`,
   forgetFailed: "Couldn't forget it. Try again in a moment.",
-  keyless: "Its key isn't in this browser, so it can't be opened or copied here. The link still works for whoever has it.",
+  keyless: "Its key isn't in this browser, so it can't be opened or copied here.",
+  works: "The link still works for whoever has it.",
+  // (once the plan has ended: private-link rows only)
+  until: (day: string) => `Opens for others until ${day}`,
+  onlyYou: "Only you can open it now",
 };
 
-type Share = { id: string; title: string; created: number; updated: number; latest: string | null; kind?: string };
+type Share = { id: string; title: string; created: number; updated: number; latest: string | null; kind?: string; /** of a private one: whether others can open it now */ opens?: boolean };
 
 const STYLE = `#sbminedlg{border:1px solid var(--line);border-radius:10px;background:var(--cell);color:var(--fg);padding:14px 16px;width:min(620px,94vw)}
 #sbminedlg::backdrop{background:rgba(0,0,0,.35)}#sbminedlg .note{color:var(--muted);font-size:13px;margin:2px 0 8px}
@@ -69,7 +73,7 @@ export async function openYourShares(): Promise<void> {
     return closed;
   }
   let shares: Share[], keys: LinkRow[] = [], lacks: LinkRow[] = [];
-  const me = s.me.account_id;
+  const me = s.me.account_id, ends = s.me.private_links_end;
   try {
     // (read before the list is asked for: a link made meanwhile isn't taken for one that is gone. A browser that can't say
     //  which it has: as with none)
@@ -116,7 +120,7 @@ export async function openYourShares(): Promise<void> {
     const url = at(`/s/${c.id}`), name = secret ? mine?.title || MINE.private : c.title || c.id;
     const r = el("div", { className: "row" });
     r.dataset.id = c.id;
-    const what = el("div", { className: "what" }, el("b", { textContent: name, ...(secret ? {} : { title: url }) }), el("span", { className: "when", textContent: `${secret && mine ? `${MINE.private} · ` : ""}${c.created === c.updated ? "published" : "updated"} ${day(c.updated)}` }), ...(secret && !mine ? [el("div", { className: "when", textContent: MINE.keyless })] : []));
+    const what = el("div", { className: "what" }, el("b", { textContent: name, ...(secret ? {} : { title: url }) }), el("span", { className: "when", textContent: `${secret && mine ? `${MINE.private} · ` : ""}${c.created === c.updated ? "published" : "updated"} ${day(c.updated)}${!secret ? "" : c.opens === false ? ` · ${MINE.onlyYou}` : c.opens && ends ? ` · ${MINE.until(dayOf(ends.at))}` : ""}` }), ...(secret && !mine ? [el("div", { className: "when", textContent: MINE.keyless + (c.opens ? ` ${MINE.works}` : "") })] : []));
     const copy = el("button", { type: "button", textContent: "Copy link" });
     copy.onclick = () => void navigator.clipboard?.writeText(url).then(() => { copy.textContent = "Copied"; }, () => {});
     const open = el("button", { type: "button", textContent: "Open", title: "Open in a new tab" });

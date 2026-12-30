@@ -20,17 +20,36 @@ const ok = (c, what, detail) => { count++; if (!c) { failures++; console.log("FA
 const tmp = mkdtempSync(join(tmpdir(), "paid-"));
 writeFileSync(join(tmp, "paid.mjs"), execFileSync("bun", ["build", join(here, "paid.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
 const P = await import(pathToFileURL(join(tmp, "paid.mjs")).href);
+const load = async (name, file) => { writeFileSync(join(tmp, name), execFileSync("bun", ["build", join(here, file), "--format", "esm", "--target", "node"], { encoding: "utf8" })); return import(pathToFileURL(join(tmp, name)).href); };
+const { userOf } = await load("workos.mjs", "../../share/identity/workos.ts");
 rmSync(tmp, { recursive: true, force: true });
 
 const T = 1_800_000_000, DAY = 86400, GB = 1e9, FREE = 256 * 1024 * 1024, FRESH = 31 * DAY;
 
 // ---- the setting
 {
-  const d = (raw) => { const r = P.siteDomains(raw); return r.why === null ? r.domains.join() : "none: " + (r.domains.length === 0 && /isn't a domain/.test(r.why)); };
+  const d = (raw) => { const r = P.siteDomains(raw); return r.domains.join() + (r.why === null ? "" : ` (${r.why})`); };
   for (const raw of [undefined, "", " , ,"]) ok(d(raw) === "", "1a nothing there: no site licences, and nothing wrong", raw);
   ok(d(" uni.example ,, Dept.Uni.Example,uni.example") === "uni.example,dept.uni.example", "1b trimmed, in small letters, each once", d(" uni.example ,, Dept.Uni.Example,uni.example"));
   for (const bad of ["uni", "@uni.example", "a@uni.example", "*.uni.example", ".uni.example", "uni.example.", "uni..example", "-uni.example", "uni_x.example", "uni.example;b.example", "https://uni.example", "10.0.0.1", "ünï.example", "a".repeat(64) + ".example", "%", "uni.example b.example"])
-    ok(d(bad) === "none: true" && d("good.example," + bad) === "none: true", "1c an entry that is no domain: the whole list counts for nobody, and it says so", bad);
+    ok(d(bad) === " (entry 1 isn't a domain)" && d(`good.example,${bad},fine.example`) === "good.example,fine.example (entry 2 isn't a domain)", "1c an entry that is no domain counts for nobody; the others count, and its place is said, never its text", bad);
+  ok(d("a.example,, x ,b.example,y,@z") === "a.example,b.example (entries 2, 4 and 5 aren't domains)" && d("x,a.example,y") === "a.example (entries 1 and 3 aren't domains)", "1c several of them; an empty place isn't counted", d("a.example,, x ,b.example,y,@z"));
+  for (const raw of [5, {}, ["a.example"], true]) ok(d(raw) === " (the list can't be read)", "1c a setting that is no text: nobody", raw);
+  // (what every caller passes)
+  const said = [], log = console.log;
+  const of = (raw, bytes = "50000000000") => { console.log = (x) => said.push(x); try { return P.sitesOf({ SITE_LICENCE_DOMAINS: raw, PLAN_BYTES: bytes }); } finally { console.log = log; } };
+  for (const raw of [undefined, "", ","]) ok(of(raw) === P.NO_SITES && of(raw, null) === P.NO_SITES && said.length === 0, "1d not set, or set to nobody: no site licences, and nothing said", raw);
+  const two = of("Example.edu, example.org");
+  ok(two.domains.join() === "example.edu,example.org" && two.storage_bytes === 50 * GB && said.length === 0, "1d the domains, with the room of a paid plan", two);
+  const rest = of("example.edu,p@example.org");
+  ok(rest.domains.join() === "example.edu" && rest.storage_bytes === 50 * GB && said.join() === "site licences: entry 2 isn't a domain", "1d one entry that is no domain: the others count, and it is said without naming any", said);
+  said.length = 0; ok(of("p@example.org") === P.NO_SITES && said.join() === "site licences: entry 1 isn't a domain", "1d no entry that is a domain: nobody", said);
+  for (const bytes of [null, 5, "", "0", "05", " 5", "+5", "-5", "1.5", "1e9", "50 GB", "0x10", "1099511627777", "9".repeat(20)]) { said.length = 0; ok(of("example.edu", bytes) === P.NO_SITES && said.length === 1 && /PLAN_BYTES/.test(said[0]), "1e no right number for the room: nobody, and it says so", bytes); }
+  const say = (raw, bytes) => P.siteSetting({ SITE_LICENCE_DOMAINS: raw, PLAN_BYTES: bytes });
+  const page = (raw, bytes) => { const x = say(raw, bytes); return `${x.sites.domains.length} ${x.off} ${x.why}`; };
+  ok(page("example.edu,nonsense", "5") === "1 false entry 2 isn't a domain" && page("nonsense", "5") === "0 false entry 1 isn't a domain" && page("example.edu,nonsense") === "0 true PLAN_BYTES isn't a number of bytes" && page(7, "5") === "0 true the list can't be read"
+    && page("") === "0 false null" && page("example.edu", "5") === "1 false null", "1e what is wrong, for the admin's page, and whether all is off; nothing where nothing is");
+  ok(of("example.edu", "1099511627776").storage_bytes === 2 ** 40, "1e the most that a grant may have");
 }
 
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "db", modules: true, script: "export default { fetch() { return new Response('') } }", compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"] }] }));
@@ -94,6 +113,19 @@ try {
     await is("no - 0", "3b an address that isn't exactly of that domain, or was confirmed too long ago", a);
     if (email === "p@uni.example") await is("site 0 50 remote", "3b ...a second before that it counted", a, T - 1);
   }
+  // addresses as WorkOS gives them, with other alphabets among them: stored as sign-in stores them (userOf)
+  { const EDU = { domains: ["example.edu", "xn--bcher-kva.example"], storage_bytes: 50 * GB };
+    const signedIn = async (email, email_verified = true) => { const x = await account(); await address(x, userOf({ user: { id: "u", email, email_verified } }).email, T); return x; };
+    for (const email of ["p@example.edu", " P@Example.EDU ", "p\u00e9@example.edu", "\u5b66\u751f@example.edu", "p+x@example.edu", "p@xn--bcher-kva.example"])
+      await is("site 31 50 remote", "3d of that domain, whatever its case and the alphabet before the @: " + email, await signedIn(email), T, EDU);
+    await is("no - 0", "3d not verified: nothing", await signedIn("p@example.edu", false), T, EDU);
+    for (const [what, email] of [["a Cyrillic a", "p@ex\u0430mple.edu"], ["...as a mail system writes it", "p@xn--exmple-4nf.edu"], ["a Cyrillic e", "p@example.\u0435du"], ["wide letters", "p@\uff45xample.edu"], ["a wide full stop", "p@example\u3002edu"],
+      ["a wide @", "p\uff20example.edu"], ["a wide @ before another domain", "p\uff20example.edu@evil.test"], ["an invisible space", "p@example\u200b.edu"], ["an accent", "p@exampl\u00e9.edu"], ["an accent of its own", "p@example\u0301.edu"],
+      ["a dot at the end", "p@example.edu."], ["another ending", "p@example.edu.example"], ["a sub-domain", "p@mail.example.edu"], ["a longer name", "p@myexample.edu"], ["two @", "p@example.edu@example.edu"]])
+      await is("no - 0", "3d a look-alike: " + what, await signedIn(email), T, EDU);
+    // (safe, and not yet more: such a domain counts in the form with xn--, on the list and in the address)
+    await is("no - 0", "3d a listed domain in its other form", await signedIn("p@b\u00fccher.example"), T, EDU);
+  }
   // a class: its students and its holder get its room, and aren't paid
   { const holder = await account(), student = await account();
     const g = await grant(holder, { seats: 30, private_links: 1, remote: 1 });
@@ -125,6 +157,36 @@ try {
   }
   await is("plan 30 70 remote", "4e ...and as before when that is taken back", a);
 
+  // ---- paid until lately: for 30 days after the end, private links go on opening
+  // (each time also the day it ended, which must say the same as the two answers do)
+  const lately = async (want, what, a, t, sites = SITES) => {
+    const got = await P.paidLately(db, a, t, sites), now = (await P.paidNow(db, a, t, sites)).paid, end = await P.paidEnded(db, a, t, sites);
+    ok(got === want && got === (now || (end !== null && end > t - P.LINKS_GO_ON_S)) && !(now && end !== null) && (end === null || end <= t), what, { want, got, now, end, t: (t - T) / DAY });
+  };
+  const ended = async (want, what, a, t, sites = SITES) => { const e = await P.paidEnded(db, a, t, sites); ok(e === want, "5m " + what, e === null ? e : (e - T) / DAY); };
+  const L = P.LINKS_GO_ON_S;
+  ok(L === 30 * DAY, "5l thirty days", L);
+  a = await account(); await lately(false, "5l nothing ever", a, T); await ended(null, "never paid: no day", a, T);
+  const plan = await grant(a, { source: "stripe", storage_bytes: 20 * GB, remote: 1 }), end = T + 10 * DAY;
+  for (const [t, want] of [[T - DAY - 1, false], [T, true], [end, true], [end + L - 1, true], [end + L, false]]) await lately(want, "5l a plan: from its beginning to 30 days after its end", a, t);
+  await ended(null, "still paid: no day", a, end - 1); await ended(end, "the day it ended, that very moment", a, end); await ended(end, "...and years later", a, end + 900 * DAY);
+  await run("UPDATE grants SET revoked_at = ?2, revoked_by = 'x' WHERE id = ?1", plan, T + 2 * DAY);
+  await ended(T + 2 * DAY, "taken back early: that day", a, end);
+  await is("no - 0", "5l taken back early: not paid", a, T + 2 * DAY);
+  for (const [t, want] of [[T + 2 * DAY + L - 1, true], [T + 2 * DAY + L, false]]) await lately(want, "5l ...and 30 days from that day, not from the end it had", a, t);
+  await run("UPDATE grants SET revoked_at = ?2 WHERE id = ?1", plan, end + 5 * DAY);
+  await lately(false, "5l taken back after its end: that end counts", a, end + L);
+  await run("UPDATE grants SET revoked_at = ?2 WHERE id = ?1", plan, T - 2 * DAY);
+  await lately(false, "5l taken back before it began: it never was", a, T);
+  a = await account(); await grant(a, { remote: 1 }); await lately(false, "5l a grant that never made it paid", a, T);
+  a = await account(); await address(a, "p@uni.example");
+  for (const [t, want] of [[T + 30 * DAY, true], [T + 30 * DAY + L - 1, true], [T + 30 * DAY + L, false]]) await lately(want, "5l a site licence: 30 days more than the address counts", a, t);
+  await ended(T + 30 * DAY, "a site licence: when the address stopped counting", a, T + 50 * DAY);
+  await grant(a, { source: "stripe", storage_bytes: GB, valid_until: T + 40 * DAY }); await ended(T + 40 * DAY, "of two, the later", a, T + 50 * DAY); await ended(null, "...while that runs: no day", a, T + 35 * DAY); await run("DELETE FROM grants WHERE account_id = ?1", a);
+  await lately(false, "5l ...the domain taken off the list: over at once", a, T, P.NO_SITES);
+  for (const col of ["disabled", "deleting"]) { await run(`UPDATE accounts SET ${col} = 1 WHERE account_id = ?1`, a); await lately(false, "5l " + col + ": never", a, T); await run(`UPDATE accounts SET ${col} = NULL WHERE account_id = ?1`, a); }
+  { const holder = await account(), g = await grant(holder, { seats: 5, storage_bytes: GB }); await run("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, ?3, 1)", g, T + 9 * DAY, GB); await lately(false, "5l a class's holder isn't, by it", holder, T); }
+
   // ---- it can't be read: neither yes nor no
   const fails = async (f) => { try { await f(); return false; } catch { return true; } };
   const broken = (first) => ({ prepare: () => ({ bind: () => ({ first }) }) });
@@ -132,6 +194,8 @@ try {
   ok((await P.paidNow(broken(async () => row), a, T, SITES)).paid === false, "5a (a row that is whole is an answer)");
   for (const [what, x] of [["no row", null], ["no word on the account", { ...row, open: null }], ["an end that is no number", { ...row, plan: "soon" }], ["no word on the address", { ...row, seen: undefined }]]) ok(await fails(() => P.paidNow(broken(async () => x), a, T, SITES)), "5a it throws: " + what);
   ok(await fails(() => P.paidNow(broken(async () => { throw new Error("down"); }), a, T, SITES)), "5b the database is away: it throws");
+  for (const f of [async () => { throw new Error("down"); }, async () => null, async () => ({ yes: null })]) ok(await fails(() => P.paidLately(broken(f), a, T, SITES)), "5b ...paidLately too");
+  for (const f of [async () => { throw new Error("down"); }, async () => null, async () => ({ open: 1, given: "x", seen: null }), async () => ({ open: null, given: null, seen: null })]) ok(await fails(() => P.paidEnded(broken(f), a, T, SITES)), "5b ...paidEnded too");
   for (const room of [undefined, NaN, -1, 0.5, "5", 2 ** 60]) ok(await fails(() => P.paidNow(db, a, T, { ...SITES, storage_bytes: room })), "5c a site licence's room that is no number of bytes: it throws", String(room));
 } finally { await mf.dispose(); }
 

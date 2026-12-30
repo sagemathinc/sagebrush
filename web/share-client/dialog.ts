@@ -11,8 +11,8 @@
 // a close that gets through (a second Esc, a programmatic close) shows it again,
 // and opening Share again only shows it (UI-4, UI-B1).
 import { createPicker, type PickerHost } from "./picker";
-import { AUTHOR_HINT, type LazyFile, type LinkKind } from "./upload";
-import { published, when, type Opened } from "./versions";
+import { AUTHOR_HINT, dayOf, type LazyFile, type LinkKind, type LinksEnd } from "./upload";
+import { published, shareNow, when, type Opened } from "./versions";
 
 /** What a link of each kind lets be read (design/e2e-encryption.md, "Two kinds of link"): said before anything is sent, and on the link. */
 export const KIND_SAYS: Record<LinkKind, string> = {
@@ -22,26 +22,41 @@ export const KIND_SAYS: Record<LinkKind, string> = {
 export const KINDS = {
   plan: "Private links come with a plan or a trial.",
   ended: "A new version of a private link needs a plan or a trial. This one stays as it is.",
+  // (the plan, or the site licence, is over, and it's known since when: for 30 days others still have the link, then its owner only)
+  until: (day: string) => `You can no longer create or update private links. This link opens for others until ${day}. After that only you can open it. A new version needs a plan or a trial.`,
+  closed: "You can no longer create or update private links.",
+  again: "With a plan or a site licence it opens for others again.",
+  onlyYou: "Only you can open this now. Sagebrush's servers can't read it.",
+  // (it isn't known here whether others can open it: another account's link, or the site didn't say)
+  sealed: "Sagebrush's servers can't read it.",
   keep: "Keep this link: Sagebrush doesn't have its key and can't show it again on another device.",
-  keyless: "This private link's key isn't in this browser, so the link can't be shown here, or get a new version. It still works for whoever has it.",
+  keyless: "This private link's key isn't in this browser, so the link can't be shown here, or get a new version.",
+  works: "It still works for whoever has it.",
   instead: {
     private: "This makes a new, private link. The public one works until you end it, and what was public may have been copied.",
     public: "This makes a new, public link, which Sagebrush can read. The private one works until you end it.",
   } as Record<LinkKind, string>,
+  insteadStays: "This makes a new, public link, which Sagebrush can read. The private one stays until you end it.",
   still: {
-    private: (at: string) => `The private link you had, ${at}, still works. End it? That can't be undone.`,
+    private: (at: string, opens: Opens = null) => `The private link you had, ${at}, ${opens === true ? "still works" : opens === false ? "is still there, though only you can open it now" : "is still there"}. End it? That can't be undone.`,
     public: (at: string) => `The public link you had, ${at}, still works, and Sagebrush can read it. End it? That can't be undone.`,
-  } as Record<LinkKind, (at: string) => string>,
-  over: { private: "The private link you had has ended.", public: "The public link you had has ended. What was public may have been copied." } as Record<LinkKind, string>,
-  notOver: "It couldn't be ended: it still works. Try again in a moment.",
-  another: "This link belongs to another account, so it wasn't ended: it still works. Sign in to that account to end it.",
+  } as Record<LinkKind, (at: string, opens?: Opens) => string>,
+  gone: { private: "The private link you had has ended.", public: "The public link you had has ended. What was public may have been copied." } as Record<LinkKind, string>,
+  notOver: (works: boolean) => `It couldn't be ended${works ? ": it still works" : ""}. Try again in a moment.`,
+  another: (works: boolean) => `This link belongs to another account, so it wasn't ended${works ? ": it still works" : ""}. Sign in to that account to end it.`,
   notFound: "Sagebrush's server doesn't find this link now, so it couldn't be ended.",
   doubt: "Sagebrush's server says that this link is public, though it was made as a private one here. No new version goes to it. Make a new link, and end this one.",
 };
 /** Where a site has private links beside the public ones: the notebook's own link's kind, and the choice for a new one. */
+/** Whether others can open a private link now, as the site says of this account's own; "theirs": it isn't one of this account's; null: not known */
+export type Opens = boolean | "theirs" | null;
 export interface ShareKinds {
   /** whether the person may make a private one now ("unknown": it couldn't be asked, which is neither) */
   may: () => "yes" | "no" | "unknown";
+  /** once the plan of who is signed in has ended, where that is known: till when their own private links open for others */
+  ends: () => LinksEnd | null;
+  /** …and of the link it has, or of one it had */
+  opens: (id?: string) => Opens;
   /** of the link it has, as made or as its key here says; and the site says that it's private, though nothing here does. (That one is
    *  public is never taken from the site where anything here says private.) */
   kind: () => LinkKind;
@@ -134,23 +149,23 @@ export function createShareDialog(h: ShareDialogHost) {
   const radios = [...d.querySelectorAll<HTMLInputElement>("#sharekind input")];
   const drawKind = () => {
     if (!K) return;
-    const has = !!link(), may = K.may(), kind = K.kind(), keyless = has && K.keyless(), stuck = keyless || (has && doubt);
+    const has = !!link(), may = K.may(), ends = K.ends(), kind = K.kind(), opens = K.opens(), keyless = has && K.keyless(), stuck = keyless || (has && doubt);
     // (chosen between only while there is a choice: not of a link it has, nor of a try that may have made one)
     kindBox.hidden = has && !(stuck && !unsure);
     for (const r of radios) { r.checked = r.value === choice; r.disabled = busy || (unsure && r.value !== choice) || (r.value === "private" && may === "no"); }
     ($(d, "#sharekindplan")).hidden = may !== "no";
     kindNote.hidden = !(has && anew) || stuck;
-    if (!kindNote.hidden) kindNote.firstChild!.textContent = KINDS.instead[choice] + " ";
+    if (!kindNote.hidden) kindNote.firstChild!.textContent = (choice === "public" && opens !== true ? KINDS.insteadStays : KINDS.instead[choice]) + " ";
     kindBack.hidden = unsure;
     kindBack.disabled = other.disabled = busy;
     keepNote.hidden = !has || kind !== "private";
     // (what may not be: a new version of a private one once the plan has ended)
     const ended = has && kind === "private" && may === "no";
-    keepNote.textContent = doubt ? KINDS.doubt : keyless ? KINDS.keyless : KINDS.keep + (ended ? ` ${KINDS.ended}` : "");
+    keepNote.textContent = doubt ? KINDS.doubt : (keyless ? KINDS.keyless + (opens === true ? ` ${KINDS.works}` : "") : KINDS.keep) + (!ended || opens === "theirs" ? "" : opens === false ? `${ends ? ` ${KINDS.closed}` : ""} ${KINDS.again}` : opens && ends ? ` ${KINDS.until(dayOf(ends.at))}` : keyless ? "" : ` ${KINDS.ended}`);
     if (ended && !anew) btn.hidden = true;
     other.hidden = stuck || unsure || anew || (kind === "public" && may === "no");
     other.textContent = kind === "public" ? "Make a private link instead…" : "Make a public link instead…";
-    if (has) { who.firstChild!.textContent = doubt ? "Made as a private link. " : `${kind === "private" ? "Private" : "Public"} link. ${KIND_SAYS[kind]} `; card.link.parentElement!.hidden = keyless; cardBox.append(keepNote); }
+    if (has) { who.firstChild!.textContent = doubt ? "Made as a private link. " : `${kind === "private" ? "Private" : "Public"} link. ${kind === "public" || opens === true ? KIND_SAYS[kind] : opens === false ? KINDS.onlyYou : KINDS.sealed} `; card.link.parentElement!.hidden = keyless; cardBox.append(keepNote); }
     else who.firstChild!.textContent = "Whoever has the link can also run it and make a copy. ";
   };
   /** Each of the links it had before: asked once whether it ends, and what became of it said. */
@@ -160,14 +175,14 @@ export function createShareDialog(h: ShareDialogHost) {
       const row = document.createElement("div"), say = document.createElement("span"), end = document.createElement("button"), leave = document.createElement("button");
       row.dataset.id = id;
       end.type = leave.type = "button";
-      say.textContent = KINDS.still[kind](`${location.host}/s/${id}`) + " ";
+      say.textContent = KINDS.still[kind](`${location.host}/s/${id}`, K!.opens(id)) + " ";
       end.textContent = "End it";
       leave.textContent = "Keep it";
       end.onclick = async () => {
         end.disabled = leave.disabled = true;
         const is = await K!.end(id).catch(() => "there" as const);
-        if (is === "ended") row.replaceChildren(KINDS.over[kind]);
-        else { say.textContent = (is === "another" ? KINDS.another : is === "gone" ? KINDS.notFound : KINDS.notOver) + " "; end.disabled = leave.disabled = false; }
+        if (is === "ended") row.replaceChildren(KINDS.gone[kind]);
+        else { say.textContent = (is === "another" ? KINDS.another(kind === "public") : is === "gone" ? KINDS.notFound : KINDS.notOver(kind === "public" || K!.opens(id) === true)) + " "; end.disabled = leave.disabled = false; }
       };
       leave.onclick = () => { K!.leave(id); row.remove(); };
       row.append(say, end, " ", leave);
@@ -340,7 +355,7 @@ export function createShareDialog(h: ShareDialogHost) {
       delete titleIn.dataset.typed;
       titleIn.oninput = () => (titleIn.dataset.typed = "1");
       const id = now ? new URL(now).pathname.match(/^\/s\/([a-z2-7]{12})/)?.[1] : null;
-      if (id) void fetch(`/api/share/c/${id}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then(async (c) => (c?.kind === "private" ? K?.open(c) : c)).then((c) => {
+      if (id) void shareNow(id).then(async (c) => (c?.kind === "private" ? K?.open(c) : c)).then((c) => {
         if (me === authorOpen && !authorIn.dataset.typed && typeof c?.manifest?.author === "string") authorIn.value = c.manifest.author;
         // (only over the page's default, the notebook's name, or nothing: never over a title typed or set meanwhile)
         const untouched = titleIn.value === "" || titleIn.value === titleIn.dataset.nameDefault;

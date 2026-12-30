@@ -125,7 +125,7 @@ async function startWorker({ variant, site, files, limits, siteServer, filesServ
       compatibilityDate: "2026-10-01",
       d1Databases: ["SHARE_DB"],
       r2Buckets: ["SHARE_BUCKET"],
-      bindings: { SESSION_KEY: "dev-session-key", PURGE_KEY: "dev-purge-key", FILES_ORIGIN: files, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" },
+      bindings: { SESSION_KEY: "dev-session-key", PURGE_KEY: "dev-purge-key", FILES_ORIGIN: files, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_URL_KEY: "dev-url-key", SYNC_SITE_ORIGIN: site },
     }],
   }));
   const db = await mf.getD1Database("SHARE_DB");

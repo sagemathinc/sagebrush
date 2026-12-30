@@ -60,6 +60,8 @@ interface Shared {
   version: string;
   latest: string;
   files_origin: string;
+  /** its owner has it, others may not: each file is asked for at the site (web/cloud/share/own-file.ts) */
+  own?: boolean;
   /** "private": sealed in the page that made it, its key in the link (private.ts) */
   kind?: string;
   manifest: { title: string; license?: string; author?: string; created: string; files: File[] };
@@ -193,11 +195,19 @@ export const WORDS = {
   assignment: { dated: "Handed out", original: "the handout", back: "Back to the handout", asShared: "as handed out", version: false, mine: false,
     yours: (_at: string) => "This is your copy, saved in this browser. To come back to it, open the assignment from your course in this same browser." },
 };
+/** A private link that opens for its owner only by now (web/cloud/share/shown.ts, LINK_OPEN): not why */
+export const LINK_CLOSED = "This private link isn't open any more. Ask whoever sent it to you.";
 export const LOADERS: [RegExp, (m: RegExpMatchArray) => Promise<Loaded | string>][] = [
   // (a share: /s/<id>, or a version of it, /s/<id>@<version>, from the share server; its files from the files origin)
   [/^\/s\/([a-z2-7]{12})(?:@([0-9a-f]{8,64}))?\/?$/, async (m) => {
-    const r = await fetch(`/api/share/c/${m[1]}${m[2] ? `?at=${m[2]}` : ""}`);
-    if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : r.status === 403 ? "This collection isn't available." : `The collection could not be loaded (HTTP ${r.status}).`;
+    const at = m[2] ? `?at=${m[2]}` : "";
+    let r = await fetch(`/api/share/c/${m[1]}${at}`);
+    // (closed for others: its owner still has it, by their session)
+    if (r.status === 403 && (await r.clone().json().catch(() => null))?.error === "link_closed") {
+      const own = await fetch(`/api/share/mine/${m[1]}${at}`, { credentials: "same-origin" }).catch(() => null);
+      if (own?.ok) r = own;
+    }
+    if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : r.status === 403 ? ((await r.json().catch(() => null))?.error === "link_closed" ? LINK_CLOSED : "This collection isn't available.") : `The collection could not be loaded (HTTP ${r.status}).`;
     const c = (await r.json()) as Shared;
     if (c.kind === "private") return loadPrivate(c);
     // (the link had a key, so it was made as a private one)
@@ -216,7 +226,7 @@ export const LOADERS: [RegExp, (m: RegExpMatchArray) => Promise<Loaded | string>
 const privateChunk = () => import(new URL("/sagebrush-share-private.js", location.href).href) as Promise<typeof import("./private")>;
 async function loadPrivate(c: Shared): Promise<Loaded | string> {
   const m = await privateChunk();
-  const o = await m.openPrivate(linkKeyText, c.manifest.files, (f) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href);
+  const o = await m.openPrivate(linkKeyText, c.manifest.files, (f) => c.own ? new URL(`/api/share/mine/${c.id}/${c.version}/${f.sha256}`, location.href).href : new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href);
   if (typeof o === "string") return o;
   return { id: c.id, version: c.version, latest: c.latest, manifest: o.manifest, fileUrl: (f: File) => o.urlOf(f.path), sealed: { read: o.read, key: linkKeyText! } };
 }

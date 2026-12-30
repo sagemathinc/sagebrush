@@ -178,7 +178,7 @@ jobs:
           if [ -z "$PAST_STRICT_ONCE" ] || [ "$PAST_STRICT_ONCE" != "$COMMIT" ]; then exit 0; fi
           echo "settings-look (nothing was changed)" > "$RUNNER_TEMP/step"
           CHECK=.workflow/web/cloud/deploy/prod-settings.mjs
-          echo "7242baf5eaa4b192ddbf6fa953233b3b2b029f27e313c5b390f2ddd61e951c14  $CHECK" | sha256sum -c -
+          echo "4c38b4cb290fc0a1d7e17ef7c3c8182b19d24b9806e51aa46d58f224d0add088  $CHECK" | sha256sum -c -
           node "$CHECK" look "$RUNNER_TEMP/release"
       - name: PROD's D1 migrations, exactly the files named (pending list, apply, pending list []; before the Workers)
         env:
@@ -227,7 +227,7 @@ jobs:
           CHECK=.workflow/web/cloud/deploy/prod-settings.mjs once= deployed=
           if [ -n "$PAST_STRICT_ONCE" ] && [ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then
             echo settings-before > "$RUNNER_TEMP/step"
-            echo "7242baf5eaa4b192ddbf6fa953233b3b2b029f27e313c5b390f2ddd61e951c14  $CHECK" | sha256sum -c -
+            echo "4c38b4cb290fc0a1d7e17ef7c3c8182b19d24b9806e51aa46d58f224d0add088  $CHECK" | sha256sum -c -
             node "$CHECK" before "$RUNNER_TEMP/release"
             once=1
           fi

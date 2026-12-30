@@ -12,7 +12,12 @@ export interface Me {
   limits: { storage_bytes: number; max_file_bytes: number } | null;
   /** whether a private link may be made now; absent: this site has none */
   private_link?: "yes" | "no" | "unknown";
+  /** only once a plan has ended, where that is known: when this account's private links stop, or stopped, opening for others (seconds) */
+  private_links_end?: LinksEnd;
 }
+export type LinksEnd = { at: number };
+/** "January 29", as the person's own clock has that moment */
+export const dayOf = (s: number) => new Date(s * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" });
 /** A link is one of these from its making on: private, sealed in the page that makes it, or public. */
 export type LinkKind = "private" | "public";
 /** `error`: the check itself failed (the network, a 5xx, no answer in time), which says nothing

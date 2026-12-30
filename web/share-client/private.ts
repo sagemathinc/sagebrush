@@ -17,7 +17,9 @@ export async function openPrivate(text: string | null, sealed: readonly Sealed[]
   const key = text === null ? null : await linkKey(text);
   if (!key) return text ? PRIVATE_LINK.wrongKey : PRIVATE_LINK.noKey;
   const get = async (f: Sealed) => {
-    const r = await fetch(urlOf(f), { credentials: "omit", referrerPolicy: "no-referrer" });
+    // (the owner's own way asks the site first, by their session: view.ts)
+    const url = new URL(urlOf(f), location.href);
+    const r = await fetch(url, { credentials: url.origin === location.origin ? "same-origin" : "omit", referrerPolicy: "no-referrer" });
     if (!r.ok) throw new Error(`The files couldn't be loaded (HTTP ${r.status}). Try again in a moment.`);
     return new Uint8Array(await r.arrayBuffer());
   };

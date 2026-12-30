@@ -8,7 +8,7 @@ import { withKey } from "./link-key";
 import { kindOf, publish } from "./publish";
 import { ShareSent } from "./sent";
 import { shareStatus, signInUrl, type LinkKind, type Me } from "./upload";
-import type { Opened } from "./versions";
+import { fileOf, type Opened } from "./versions";
 
 export interface ShareNotebookHost {
   ws: Workspace;
@@ -201,11 +201,20 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   const isPrivate = () => { const d = h.shown(); return kindOf(d) === "private" || (!!d.share_id && whole.has(d.share_id)); };
   const mayHaveKeys = () => { const d = h.shown(); return !!(me?.private_link || d.share_id || d.share_attempt); };
   const readKeys = async () => { if (me && mayHaveKeys()) for (const r of await linkKeys.all(me.account_id).catch(() => [])) if (r.id) whole.set(r.id, withKey(plain(r.id), r.key)); };
+  // (this account's own links as the site lists them, and whether others can open each; null: it couldn't be asked)
+  let own: Map<string, boolean | null> | null = null;
+  const readOwn = async () => {
+    if (!me || !(h.shown().share_id || kinds.before().length)) return;
+    const v = await fetch("/api/share/mine", { credentials: "same-origin", signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    own = Array.isArray(v?.collections) ? new Map(v.collections.map((c: any) => [c?.id, typeof c?.opens === "boolean" ? c.opens : null])) : null;
+  };
   const site = (name: string) => import(new URL(name, import.meta.url).href);
   const privately = (): Promise<typeof import("./private-publish")> => site("sagebrush-share-private-publish.js").catch(() => { throw Object.assign(new Error("What makes a private link couldn't be loaded, so nothing was published. Check your connection and try again."), { plain: true }); });
   let triedKind: LinkKind = "public";
   const kinds = {
     may: () => me?.private_link ?? "no",
+    ends: () => me?.private_links_end ?? null,
+    opens: (id: string = h.shown().share_id) => (!own ? null : own.has(id) ? own.get(id)! : "theirs" as const),
     kind: (): LinkKind => (isPrivate() ? "private" : "public"),
     isPrivate: () => { if (h.here()) h.setMeta({ share_kind: "private" }); },
     keyless: () => isPrivate() && !whole.has(h.shown().share_id),
@@ -215,7 +224,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
       if (!key) return null;
       const at = `${c.id}@${c.version}`;
       // (what couldn't be read is asked for again the next time)
-      if (!opened.has(at)) opened.set(at, (async () => { const m: typeof import("./private") = await site("sagebrush-share-private.js"), o = await m.openPrivate(key, c.manifest.files, (f) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href); return typeof o === "string" ? null : o; })().catch(() => { opened.delete(at); return null; }));
+      if (!opened.has(at)) opened.set(at, (async () => { const m: typeof import("./private") = await site("sagebrush-share-private.js"), o = await m.openPrivate(key, c.manifest.files, (f) => fileOf(c, f.sha256!)); return typeof o === "string" ? null : o; })().catch(() => { opened.delete(at); return null; }));
       return opened.get(at)!;
     },
     before: () => { const b = h.shown().share_before; return Array.isArray(b) ? b.filter((x: any) => typeof x?.id === "string" && x.id !== h.shown().share_id).map((x: any) => ({ id: x.id as string, kind: (x.kind === "private" ? "private" : "public") as LinkKind })) : []; },
@@ -265,8 +274,8 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
       return { path: file + ".sbreplay", data: new Uint8Array(await new Response(new Blob([a.json]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()), versions: a.versions };
     },
     upload: (o, progress) => publish({ ref: h.ref, account: () => me?.account_id ?? null, sent, here: h.here, shown: h.shown, stored: h.stored, setMeta: h.setMeta, saved: h.saved, privately, keyHere: (id) => whole.has(id) }, { ...o, title: o.title.trim() || h.name }, progress)
-      .then((r) => { tried = false; const id = h.shown().share_id; if (r.kind === "private" && id && r.url.includes(id)) whole.set(id, r.url); return r; },
-        async (e) => { if (e?.unsure) { tried = !h.shown().share_id || !!o.anew; triedKind = o.kind ?? "public"; } else if (e?.settled || e?.code === "plan" || e?.code === "unknown") tried = false; await readKeys(); throw e; }),
+      .then((r) => { tried = false; const id = h.shown().share_id; if (r.kind === "private" && id && r.url.includes(id)) { whole.set(id, r.url); (own ??= new Map()).set(id, true); } return r; },
+        async (e) => { if (e?.unsure) { tried = !h.shown().share_id || !!o.anew; triedKind = o.kind ?? "public"; } else if (e?.settled || e?.code === "plan" || e?.code === "unknown") tried = false; await Promise.all([readKeys(), readOwn()]); throw e; }),
   });
   const over = new Promise<void>((r) => d.addEventListener("close", () => setTimeout(() => {
     // (an upload under way shows it again: dialog.ts)
@@ -298,7 +307,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   if (!d.open) return over;
   me = s.enabled ? s.me : null;
   // (before the form is shown: what it says of the notebook's link depends on them)
-  await readKeys();
+  await Promise.all([readKeys(), readOwn()]);
   if (!d.open) return over;
   const none = !s.enabled && !("error" in s);
   checking.dataset.state = "done";

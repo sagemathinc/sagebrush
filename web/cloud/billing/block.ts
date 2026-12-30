@@ -2,7 +2,8 @@
 import type { D1 } from "../share/server.ts";
 import { newGrantId } from "../share/grants.ts";
 
-/** For billing_ends (one that was only to stop with its period may have to end now; never the reverse) */
+/** For billing_ends: one that is on the list stays as it is.  (Its table knows a second kind, to stop with its period: nothing
+ * writes that now, and if there were one it would end now) */
 export const NOW_WINS = "ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL, customer_id = excluded.customer_id, charge_id = excluded.charge_id, account_id = excluded.account_id, why = excluded.why WHERE how = 'end' AND excluded.how = 'now'";
 
 /**
