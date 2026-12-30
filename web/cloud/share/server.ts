@@ -64,7 +64,9 @@ import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
 import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { shutOut } from "../billing/block.ts";
+import { billingWords, type TermsEnv } from "../billing/terms.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
+import { NO_SITES, paidNow } from "./paid.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
 import { purgeFleet } from "../fleet/purge.ts";
 import { freshCovers, freshRefusal } from "../auth/fresh.ts";
@@ -1245,16 +1247,18 @@ async function localLimits(env: ShareEnv, id: string): Promise<Limits | null> {
 export class GrantsUnavailable extends Error {}
 
 /** With WorkOS sign-in: Sagebrush's free plan, with what the account's grants active now give (grants.ts grantTotals:
- * the largest storage, never a sum); read from the primary each time, so a revocation counts on the next request. */
+ * the largest storage, never a sum), and private links for whoever is paid (paid.ts); read from the primary each time, so
+ * a revocation counts on the next request. */
 async function grantLimits(env: ShareEnv, id: string): Promise<Limits> {
-  let g;
+  let g, p;
   try {
-    g = await grantTotals(env.SHARE_DB!, id, now());
+    const t = now();
+    [g, p] = await Promise.all([grantTotals(env.SHARE_DB!, id, t), paidNow(env.SHARE_DB!, id, t, NO_SITES)]);
   } catch {
     throw new GrantsUnavailable("grants unreadable");
   }
-  if (g.count === 0) return FREE_LIMITS;
-  return { tier: "grant", storage_bytes: Math.max(FREE_LIMITS.storage_bytes, g.storage_bytes ?? 0), max_file_bytes: FREE_LIMITS.max_file_bytes, private_links: FREE_LIMITS.private_links || g.private_links };
+  if (g.count === 0 && !p.paid) return FREE_LIMITS;
+  return { tier: "grant", storage_bytes: Math.max(FREE_LIMITS.storage_bytes, g.storage_bytes ?? 0, p.storage_bytes), max_file_bytes: FREE_LIMITS.max_file_bytes, private_links: FREE_LIMITS.private_links || p.paid };
 }
 
 /** The account's limits: with WorkOS sign-in, Sagebrush's free plan and the account's grants; with "local", the
@@ -1854,8 +1858,8 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
     ...grantsPurge(db, account, h, t, admin),
     // (what it pays: its customer at Stripe goes on the list of what must end there (0027, billing/plan.ts endAtStripe),
     // and its subscription by itself, since the customer may have to stay until what we owe back is settled (0028); that
-    // list, and the card that had a trial, know the account by its hash from now on.  Both migrations are required before
-    // this server is deployed)
+    // list, what was given back (billing_refunds), and the card that had a trial, know the account by its hash from now on.
+    // Also where payments are off: 0027, 0028 and 0031 must be on a site before this server, or no account can be closed there)
     ...(admin
       ? [
           db.prepare(`INSERT INTO billing_ends (id, created_at, customer_id, charge_id, subscription_id, account_id, why)
@@ -1865,6 +1869,8 @@ function closing(env: ShareEnv, account: string, h: string, t: number, admin: bo
             WHERE true ON CONFLICT (id) DO UPDATE SET how = 'now', created_at = excluded.created_at, tried_at = NULL, why = excluded.why WHERE how = 'end'`).bind(account, t, h),
           db.prepare("UPDATE billing_ends SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
           db.prepare("UPDATE billing_owed SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("UPDATE billing_refunds SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
+          db.prepare("DELETE FROM billing_trials_allowed WHERE account_id = ?1").bind(account),
           // (never looked at: nobody has had anything for what was paid until now, so none of it counts as used)
           db.prepare("INSERT INTO billing_over (subscription_id, customer_id, account_id, paid_n, at) SELECT subscription_id, customer_id, account_id, COALESCE(paid_n, 0), ?2 FROM billing_accounts WHERE account_id = ?1 AND subscription_id IS NOT NULL ON CONFLICT DO NOTHING").bind(account, t),
           db.prepare("UPDATE billing_over SET account_id = ?2 WHERE account_id = ?1").bind(account, h),
@@ -2408,7 +2414,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
+    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), ...(await billingWords(env as TermsEnv, id)), ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
