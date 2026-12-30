@@ -13,7 +13,11 @@
 //   case-insensitive);
 // - a conditional put accepts etagMatches / etagDoesNotMatch only (S3 has no
 //   time-based preconditions for writes): uploadedBefore/After on a put throw;
-// - a list never includes metadata (R2's `include` option isn't provided).
+// - a list never includes metadata (R2's `include` option isn't provided), nor checksums.
+//
+// An object's `checksums.sha256` is what its put was given, kept as user metadata of its own (SHA_META), as not every
+// service keeps S3's own checksums; it isn't among the object's customMetadata.  The name ends in 128
+// random bits, so that no object has a custom key of that name; a put that brings one is refused.
 
 import { createHash, createHmac } from "node:crypto";
 import {
@@ -39,6 +43,8 @@ export interface S3Config {
   secretAccessKey: string;
 }
 
+const META = "x-amz-meta-", SHA_META = META + "sagebrush-sha256-941aa9e57cccaa112633951ccea94f85";
+const shaOf = (v: string | null) => (/^[0-9a-f]{64}$/.test(v ?? "") ? v! : undefined);
 const EMPTY_SHA = createHash("sha256").update("").digest("hex");
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 const encPath = (p: string) => p.split("/").map(enc).join("/");
@@ -138,10 +144,10 @@ export class PortableS3Bucket implements PortableR2Bucket {
     if (h.get("cache-control")) http.cacheControl = h.get("cache-control")!;
     const custom: Record<string, string> = {};
     h.forEach((v, k) => {
-      if (k.startsWith("x-amz-meta-")) custom[k.slice(11)] = v;
+      if (k.startsWith(META) && k !== SHA_META) custom[k.slice(META.length)] = v;
     });
     const uploaded = h.get("last-modified") ? new Date(h.get("last-modified")!) : new Date();
-    return new PortableR2Object(key, size, unquote(h.get("etag")), uploaded, http, custom, range);
+    return new PortableR2Object(key, size, unquote(h.get("etag")), uploaded, http, custom, range, shaOf(h.get(SHA_META)));
   }
 
   private conditions(c: R2Conditional | undefined, write: boolean): Record<string, string> {
@@ -168,13 +174,18 @@ export class PortableS3Bucket implements PortableR2Bucket {
     if (m.contentDisposition) headers["content-disposition"] = m.contentDisposition;
     if (m.contentEncoding) headers["content-encoding"] = m.contentEncoding;
     if (m.cacheControl) headers["cache-control"] = m.cacheControl;
-    for (const [k, v] of Object.entries(opts.customMetadata ?? {})) headers[`x-amz-meta-${k.toLowerCase()}`] = v;
+    for (const [k, v] of Object.entries(opts.customMetadata ?? {})) {
+      const h = META + k.toLowerCase();
+      if (h === SHA_META) throw new Error(`put: the custom metadata key ${k} is the store's own`);
+      headers[h] = v;
+    }
+    if (opts.sha256 !== undefined) headers[SHA_META] = actual;
     const r = await this.request("PUT", key, { headers, body: bytes, payloadHash: actual });
     if (r.status === 412) return void (await r.arrayBuffer()) ?? null;
     if (!r.ok) return this.fail(r);
     await r.arrayBuffer();
     const etag = unquote(r.headers.get("etag")) || md5.toString("hex");
-    return new PortableR2Object(key, bytes.byteLength, etag, new Date(r.headers.get("date") ?? Date.now()), { ...m }, { ...(opts.customMetadata ?? {}) });
+    return new PortableR2Object(key, bytes.byteLength, etag, new Date(r.headers.get("date") ?? Date.now()), { ...m }, { ...(opts.customMetadata ?? {}) }, undefined, opts.sha256 === undefined ? undefined : actual);
   }
 
   async get(key: string, opts: R2GetOptions = {}): Promise<PortableR2ObjectBody | PortableR2Object | null> {
@@ -189,7 +200,7 @@ export class PortableS3Bucket implements PortableR2Bucket {
       if (rg.length === 0) {
         // (an empty range: R2 answers an empty body; S3 has no empty byte range)
         const h = await this.head(key);
-        return h ? new PortableR2ObjectBody(new PortableR2Object(h.key, h.size, h.etag, h.uploaded, h.httpMetadata, h.customMetadata, { offset: rg.offset ?? 0, length: 0 }), new Response(new Uint8Array(0)).body!) : null;
+        return h ? new PortableR2ObjectBody(new PortableR2Object(h.key, h.size, h.etag, h.uploaded, h.httpMetadata, h.customMetadata, { offset: rg.offset ?? 0, length: 0 }, h.sha256), new Response(new Uint8Array(0)).body!) : null;
       }
     }
     const r = await this.request("GET", key, { headers });
