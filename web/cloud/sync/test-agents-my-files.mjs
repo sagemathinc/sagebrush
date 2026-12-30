@@ -31,6 +31,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startCloud } from "./test-harness.mjs";
 import { TEST_KEYS } from "./my-files-test-keys.mjs";
+import { deadline } from "../../test-deadline.mjs";
 import { device, deviceOrigin, offline } from "../../workspace/cloud-devices.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -210,12 +211,25 @@ try {
   // ---- told of the other's changes, and quiet otherwise (the timed look is 30 s without the feed, minutes with it)
   {
     const row = (name) => `[...document.querySelectorAll("#side-files-body .ft-name")].some((x) => x.textContent === ${J(name)})`;
-    const t = Date.now();
-    await put(a, "/told.txt", "made on a");
-    await b.until(row("told.txt"), 20000);
-    const took = Date.now() - t;
-    ok(took < 5000, "b: a file made on a is in b's Files tree a moment later", took);
-    console.log(`     (${took} ms after it was made)`);
+    // The proxy sees Cloud's first successful commit before forwarding the answer to a.
+    // A refused attempt may be retried, and the feed can reach b before the proxy hears back.
+    const committed = Promise.withResolvers();
+    origins[0].rewrite((url, status) => {
+      if (url.endsWith("/commit") && status === 200) committed.resolve(performance.now());
+    });
+    const t = performance.now();
+    try {
+      await put(a, "/told.txt", "made on a");
+      const [sent, there] = await Promise.all([
+        deadline("My files", "successful commit", () => committed.promise, 30000),
+        b.until(row("told.txt"), 30000).then(() => performance.now()),
+      ]);
+      const took = Math.max(0, there - sent);
+      ok(took < 5000, "b: a file made on a is in b's Files tree a moment later", { took, sent: sent - t });
+      console.log(`     (${Math.round(took)} ms after it was in Cloud, ${Math.round(there - t)} ms after it was made)`);
+    } finally {
+      origins[0].rewrite(null);
+    }
     await b.until(`(${PLACE}).line === "saved"`);
     await new Promise((r) => setTimeout(r, 2500));
     // (six minutes gone by, then the page shown: a look that finds nothing)
@@ -268,6 +282,8 @@ try {
   await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
   await a.until(`true`).then(() => new Promise((r) => setTimeout(r, 200)));
   await asks(a, "Sign out?");
+  // (its title is there first, its text once it's known what waits)
+  await a.until(`/hasn't reached Cloud yet/.test(${DLG}?.innerText ?? "")`, 20000).catch(() => {});
   const said = await a.ev(`${DLG}.innerText`);
   ok(/1 change in My files hasn't reached Cloud yet/.test(said) && dialogs.length === 0, "a: Sign out offline with a change not in Cloud: asked first", { said, dialogs });
   await press(a, "Stay");
