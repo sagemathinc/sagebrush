@@ -5,12 +5,14 @@
 //   - while a Run is under way the count says so ("9 / 10 · running… (S stops)"), and S stops that Run;
 //   - an item the Run didn't reach keeps its value from an earlier run, marked out of date, its title saying why
 //     (the run was stopped; an item before it failed); a new item with no earlier value shows its chip;
-//   - after a reload, the same (the results file).
+//   - after a reload, the same (the results file);
+//   - with no network, a Run says so within seconds, not after its minute to start.
 //   bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-present-run.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
 import { KEPT } from "./engine/sagetex.mjs";
 
@@ -71,6 +73,30 @@ try {
   const setText = async (t) => { await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = ${JSON.stringify(t)}; s.dispatchEvent(new Event("input")); return true; })()`); return until(`document.querySelector(".tex-src").value === ${JSON.stringify(t)} && /out of date/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000); };
 
   await send("Page.enable");
+  // a server of this test's own, ended while the talk is open: no network from then on
+  const cutOff = async (path, before) => {
+    const srv = spawn("python3", [join(dirname(fileURLToPath(import.meta.url)), "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      const at = `http://127.0.0.1:${await new Promise((r) => srv.stdout.once("data", (d) => r(Number(String(d).match(/\d+/)[0]))))}/`;
+      await send("Page.navigate", { url: at });
+      check(await until(`location.origin + "/" === ${JSON.stringify(at)} && !!window.sagebrush?.workspace`, 60000), "(the workspace at a server of its own)");
+      const id = await ev(`window.sagebrush.workspace.create(${JSON.stringify(path)}, { content: new TextEncoder().encode(${JSON.stringify(DOC(0))}) }).then((e) => e.fid)`);
+      await send("Page.navigate", { url: at + "?tex=" + encodeURIComponent(id) });
+      check(await until(`!!document.querySelector(".tex-page .tex-run") && document.querySelectorAll(".tex-preview .slide").length >= 3`, 60000), "(the talk open there)");
+      // (Run's own code is here before the network goes)
+      await ev(`import("/sagebrush-latex-run.js").then(() => true)`);
+      await before();
+    } finally { srv.kill("SIGKILL"); await sleep(300); }
+  };
+  await send("Page.enable");
+  // with no network, Run says so at once, not after its minute to start
+  await cutOff("/no-network.tex", async () => {});
+  const t0 = Date.now();
+  await ev(`document.querySelector(".tex-run").click(), true`);
+  const saidIt = await until(`/without a network connection/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000);
+  check(saidIt && Date.now() - t0 < 10000 && (await ev(`document.querySelector(".tex-run").textContent`)) === "Run", "no network: Run says so at once", [await status(), Date.now() - t0]);
+  errors.length = 0;
+
   await send("Page.navigate", { url: site });
   check(await until(`!!window.sagebrush?.workspace`, 60000), "(the workspace)");
   const fid = await ev(`window.sagebrush.workspace.create("/present-run.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC(0))}) }).then((e) => e.fid)`);
