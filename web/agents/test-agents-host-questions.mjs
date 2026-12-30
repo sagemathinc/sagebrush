@@ -324,6 +324,17 @@ try {
   ok("HQ-file-caret", /^before and after\n\nFile: `[^`]*mid\.txt`$/.test(await words(b)), "a file attached while writing: the caret stays in its words", await words(b));
   await clear();
 
+  // (words that don't say whose they are, from before this browser was paired with the host as it is: not shown, and kept)
+  {
+    const [q] = await askThem({ question: "And now?" }), old = { text: "written before the pairing", picks: [], asked: "And now?", at: 1000 };
+    await put(`${A}/${q}`, old); await put(`${A}/q999`, old); await sleep(300);
+    await into(q, "written now");
+    const kept = async () => Object.values(JSON.parse((await ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) ?? "{}")).map((x) => x.text).sort().join();
+    for (let i = 0; i < 60 && !/written now/.test(await kept()); i++) await sleep(50);
+    ok("HQ-kept-old", (await words(q)) === "written now" && /written before the pairing,written before the pairing,written now/.test(await kept()), "words from before the pairing that don't say whose they are: not in the box, and still kept once others are written", [await words(q), await kept()]);
+    await clear(); await ev(`(() => { const v = JSON.parse(localStorage.getItem(${JSON.stringify(KEY)}) ?? "{}"); localStorage.setItem(${JSON.stringify(KEY)}, JSON.stringify(Object.fromEntries(Object.entries(v).filter(([, x]) => x.at !== 1000)))); return true; })()`);
+  }
+
   // (characters that turn text around, or show as nothing, are written out; an emoji's own stay)
   [a] = await askThem({ title: "A\u200bB", question: "Which \u202eeno\u202c \u2764\ufe0f?", options: [{ label: "Beta \u202eabc\u202c", description: "as\u2066is" }] });
   await until(`document.querySelectorAll(${JSON.stringify(ask(a) + " .ask-opt")}).length === 1`, 5000);
