@@ -60,10 +60,26 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 /** The file beside the command line's bundle: the modules in Brotli's format, one after the other: a fifth smaller than
  * gzip's, for about 0.6 s of the build for each megabyte of modules (four at a time, in zlib's threads). */
 export const SIDE_FILE = "sagebrush-algos.bin";
-/** The areas whose modules have the big integers (engine/bigint and dashu) in them, about 120 KB each: they are one Brotli
- * stream, which has that code once.  An area that isn't listed is only stored less well, and one that isn't there is left out. */
-const TOGETHER = new Set(("airy certify combinatorial cylinder elliptic hypergeo kummer legendre mathieu parabolic polynomials quadrature " +
-  "special spheroidal").split(" "));
+/** The areas stored together, a line for each Brotli stream: a module has its own copy of what Rust and the crates it
+ * uses put in it, and a stream has that once, which makes the file a fifth smaller.  A stream is unpacked whole at the
+ * first call of one of its modules (4 ms for each megabyte), so it holds one subject.  An area that isn't listed is only
+ * stored less well, and one that isn't there is left out. */
+export const TOGETHER = [
+  // (with the big integers, engine/bigint and dashu, in them: about 120 KB each)
+  "airy certify combinatorial cylinder elliptic hypergeo kummer legendre mathieu parabolic polynomials quadrature special spheroidal",
+  "bessel expint wigner zeta",
+  "bounded cones convex descent evolution interior knapsack linprog mip nonlinear optimize quadprog solvers tours",
+  "approx chebyshev cubature denoise interpolate minimax orthogonal polyfit rational roots scattered transforms",
+  "boundary delays dynamics implicit ode pde waves",
+  "choosek cluster density frames linkage medoids metrics mixtures modes numerals partition records text windows words",
+  "eigen eigs krylov leastsq linear mateq matfun sparse spectra",
+  "bayes distributions hazards hypothesis multiple multivariate normals power quality resample risks sampler smooth survival tables",
+  "audio signal spectrum wavelets",
+  "control loops plant",
+  "classify ensemble factors kernels manifold neural penalised regress sequence statespace",
+  "arima choice errors forecast glm linmod logits mixed repeated season volatility",
+  "contour curves hulls mesh polygons shapes triangles",
+].map((line) => line.split(" "));
 /** Modules in Brotli's format, with a window over all of them: with the usual 4 MB one doesn't see the first any more. */
 const brotli = (b) => promisify(brotliCompress)(b, { params: {
   [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: b.length,
@@ -71,10 +87,11 @@ const brotli = (b) => promisify(brotliCompress)(b, { params: {
 } });
 /** Its bytes, and where each area's module is in it, which the bundle has: [offset, length, SHA-256 of the module] of a
  * module by itself, and [offset, length, SHA-256 of the module, its offset and its length in the unpacked stream] of others. */
-export async function algosSide(bytes) {
+export async function algosSide(bytes, together = TOGETHER) {
   const areas = {}, modules = Object.entries(algosParts(bytes));
-  const streams = modules.filter(([area]) => !TOGETHER.has(area)).map((m) => [m]), big = modules.filter(([area]) => TOGETHER.has(area));
-  if (big.length) streams.push(big);
+  const listed = new Set(together.flat());
+  const streams = [...modules.filter(([area]) => !listed.has(area)).map((m) => [m]),
+    ...together.map((line) => modules.filter(([area]) => line.includes(area))).filter((stream) => stream.length > 0)];
   const packed = await Promise.all(streams.map((s) => brotli(Buffer.concat(s.map(([, module]) => module)))));
   let at = 0;
   for (const [k, stream] of streams.entries()) {

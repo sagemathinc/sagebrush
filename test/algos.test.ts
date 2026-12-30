@@ -219,14 +219,27 @@ assert held()[1] == failed + 1, (failed, held())
 });
 
 test("the command line's file of modules: each reads back as it was built, those of one stream too, in any order", async () => {
-  const { algosParts, algosSide } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
-  const { madeAreas } = await import(join(root, "scripts/packs-areas.mjs"));
+  const { algosParts, algosSide, TOGETHER } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
+  const { areas: known, madeAreas } = await import(join(root, "scripts/packs-areas.mjs"));
+  // (a name misspelt in the lists would only be stored less well, and nobody would see it)
+  const listed: string[] = TOGETHER.flat();
+  // (subjects whose packs are on their way: listed before they are here, so that each finds its place as it comes)
+  const coming = ("combinatorial delays denoise elliptic evolution expint implicit choosek knapsack kummer legendre linkage medoids minimax " +
+    "numerals polynomials spheroidal tours wigner words").split(" ");
+  assert.deepEqual(listed.filter((area, i) => !(Object.hasOwn(known(), area) || coming.includes(area)) || listed.indexOf(area) !== i), []);
   const whole = readFileSync(join(root, "wasm/sagebrush-algos.wasm")), built: Record<string, Uint8Array> = algosParts(whole);
   const { file, areas, blob } = await algosSide(whole), g = globalThis as any, zlib = require("node:zlib"), unpack = zlib.brotliDecompressSync;
-  const names = Object.keys(built), together = names.filter((area) => areas[area].length === 5);
+  const names = Object.keys(built), streams = new Map<number, string[]>();
+  for (const area of names) streams.set(areas[area][0], [...(streams.get(areas[area][0]) ?? []), area]);
+  const together = [...streams.values()].find((s) => s.includes("certify"))!;
   assert.deepEqual(Object.keys(areas).sort(), names.sort());
   assert.deepEqual(names, madeAreas().sort());
-  assert.ok(together.length > 1 && together.every((area) => areas[area][0] === areas[together[0]][0]));
+  assert.ok(together.length > 1);
+  // (a stream is a line of the lists, or a module by itself)
+  for (const s of streams.values()) {
+    const line: string[] = TOGETHER.find((line: string[]) => line.includes(s[0])) ?? [s[0]];
+    assert.deepEqual(s, names.filter((area) => line.includes(area)));
+  }
   let unpacked = 0;
   zlib.brotliDecompressSync = (...a: any[]) => (unpacked++, unpack(...a));
   try {
@@ -235,8 +248,53 @@ test("the command line's file of modules: each reads back as it was built, those
       g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
       unpacked = 0;
       for (const area of order) assert.ok(Buffer.from(built[area]).equals(areaBytes(area)), area);
-      // (the stream is unpacked once)
-      assert.equal(unpacked, names.length - together.length + 1);
+      // (each stream is unpacked once, whatever is read between two of its modules)
+      assert.equal(unpacked, streams.size);
+    }
+    // each area as the first one asked for, and two of a stream one after the other: neither's bytes are the other's
+    for (const area of names) {
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      assert.ok(Buffer.from(built[area]).equals(areaBytes(area)), area);
+    }
+    for (const s of streams.values()) if (s.length > 1) {
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      const first = areaBytes(s[0]), second = areaBytes(s[1]);
+      second.fill(0);
+      assert.ok(Buffer.from(built[s[0]]).equals(first) && Buffer.from(built[s[1]]).equals(areaBytes(s[1])), s[0]);
+      first.fill(0);
+      assert.ok(Buffer.from(built[s[2] ?? s[0]]).equals(areaBytes(s[2] ?? s[0])), s[0]);
+    }
+    // two at the same moment, in two threads that read one file
+    const { Worker } = require("node:worker_threads"), dir = mkdtempSync(join(tmpdir(), "algos-side-"));
+    try {
+      writeFileSync(join(dir, file), blob);
+      writeFileSync(join(dir, "cli.js"), "");
+      const gate = new Int32Array(new SharedArrayBuffer(8)), [a, b] = together;
+      const got = await Promise.all([a, b].map((area) => new Promise((done, fail) => {
+        const w = new Worker(`const { parentPort, workerData: d } = require("node:worker_threads");
+          const { areaBytes } = require(d.reader);
+          globalThis.__SAGEBRUSH_ALGOS_SIDE__ = d.side;
+          Atomics.add(d.gate, 0, 1);
+          Atomics.notify(d.gate, 0);
+          while (Atomics.load(d.gate, 0) < 2) Atomics.wait(d.gate, 0, 1, 10000);
+          parentPort.postMessage(areaBytes(d.area));`,
+          { eval: true, workerData: { reader: DIST + "/src/runtime/algos-modules.js", side: { file, areas }, gate, area, sagebrushCli: { entry: join(dir, "cli.js") } } });
+        w.on("message", done);
+        w.on("error", fail);
+      })));
+      assert.ok(Buffer.from(built[a]).equals(got[0] as Uint8Array) && Buffer.from(built[b]).equals(got[1] as Uint8Array));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // a stream that is damaged as it is stored: each of its areas is refused in words, and the other streams are read
+    for (const s of streams.values()) {
+      const bad = Buffer.from(blob), at = areas[s[0]][0];
+      bad.fill(0xff, at + 40, at + 104);
+      g.__SAGEBRUSH_ALGOS_BIN__ = bad.toString("base64");
+      g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
+      for (const area of s.slice(0, 2)) assert.throws(() => areaBytes(area), /^Error: sagebrush-algos\.bin isn't this build's: install Sagebrush again$/);
+      const other = names.find((area) => !s.includes(area))!;
+      assert.ok(Buffer.from(built[other]).equals(areaBytes(other)));
     }
     // damaged in one module: that one is refused, after another of the stream was read too
     const [a, b] = together, bytes = Buffer.from(unpack(blob.subarray(areas[a][0], areas[a][0] + areas[a][1])));
@@ -255,9 +313,9 @@ test("the command line's file of modules: each reads back as it was built, those
 
 test("the command line's file of modules: another build's, a damaged or a missing one is said, never run", async () => {
   const { algosSide } = await import(join(root, "scripts/algos-archive.mjs")), { areaBytes } = require(DIST + "/src/runtime/algos-modules.js");
-  const { file, areas, blob } = await algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm"))), g = globalThis as any;
-  // (each by itself: those of one stream are in the test below)
-  const [a, b] = Object.keys(areas).filter((area) => areas[area].length === 3);
+  // (each by itself: those of one stream are in the test above)
+  const { file, areas, blob } = await algosSide(readFileSync(join(root, "wasm/sagebrush-algos.wasm")), []), g = globalThis as any;
+  const [a, b] = Object.keys(areas);
   const use = (areas: any, bin?: Buffer) => {
     g.__SAGEBRUSH_ALGOS_SIDE__ = { file, areas };
     if (bin === undefined) delete g.__SAGEBRUSH_ALGOS_BIN__;

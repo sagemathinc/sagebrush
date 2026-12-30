@@ -9,8 +9,9 @@ interface Side {
   // (from, size: where the module is in the unpacked stream, if others are in it too)
   areas: Record<string, [at: number, length: number, sha256: string, from?: number, size?: number]>;
 }
-// The unpacked stream of several modules, kept from the first call of one on, so that the next one costs nothing.
-let kept: { side: Side; at: number; bytes: Uint8Array } | null = null;
+// The unpacked streams of several modules, by their place in the file, kept from the first call of one on, so that the next
+// one costs nothing.
+let kept: { side: Side; streams: Map<number, Uint8Array> } | null = null;
 
 const builtin = (name: string): any => (globalThis as any).process?.getBuiltinModule?.(name);
 
@@ -55,11 +56,12 @@ export function areaBytes(area: string): Uint8Array {
   }
   if (!Object.hasOwn(side.areas, area)) throw new Error(`this build has no area ${area}`);
   const [at, length, sha256, from, size] = side.areas[area];
-  const all = from !== undefined && kept?.side === side && kept.at === at ? kept.bytes : unpacked(side, at, length);
+  if (kept?.side !== side) kept = { side, streams: new Map() };
+  const all = kept.streams.get(at) ?? unpacked(side, at, length);
   // (Brotli's format has no checksum, and a stream may be damaged in one module only: each is checked)
   const b = all !== null && from !== undefined ? all.slice(from, from + size!) : all;
   if (b === null || sha256Hex(b) !== sha256) throw new Error(`${side.file} isn't this build's: install Sagebrush again`);
-  if (from !== undefined) kept = { side, at, bytes: all! };
+  if (from !== undefined) kept.streams.set(at, all!);
   return b;
 }
 
