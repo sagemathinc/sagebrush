@@ -28,6 +28,7 @@ import { keepView, viewToRestore } from "../workspace/view-state";
 import { anyLeft, bare, bound, fileUnkept, follow, inFile, inTab, isKept, keepFile, mayBeLeft, onUnkept, takeLeft, takeTab } from "../agents/page/kept-files";
 import type { Kept } from "../agents/page/location-file";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out";
+import { indentKeys } from "./indent-keys";
 import { sha256Bytes as shaOf } from "../workspace/sha256-bytes";
 
 export const CODE = { openBytes: 4 * 2 ** 20, editBytes: EDIT_BYTES, viewBytes: 2 ** 20, liveBytes: 256 * 1024, saveMs: 600 };
@@ -199,8 +200,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   addEventListener("keydown", keys, { signal: life.signal });
   ta.addEventListener("scroll", () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; ln.style.transform = `translateY(${-ta.scrollTop}px)`; });
   ta.addEventListener("keydown", (ev) => {
-    // (Tab indents, as in the notebook's editor; Shift+Tab leaves the field)
-    if (ev.key === "Tab" && !ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ta.readOnly) { ev.preventDefault(); document.execCommand?.("insertText", false, lg === "python" || lg === "sage" ? "    " : "\t") || ta.setRangeText("    ", ta.selectionStart, ta.selectionEnd, "end"); ta.dispatchEvent(new Event("input")); }
+    // (the indentation, as in the notebook's cells; Escape leaves Edit)
+    indentKeys(ta, ev, path);
   });
 
   // ---- saving as you type: over the revision read or saved, never over another's change. One write at a time, in a
