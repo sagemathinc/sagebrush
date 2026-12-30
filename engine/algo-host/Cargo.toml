@@ -7,6 +7,7 @@ description = "The slots, callbacks and heap bound that Sagebrush's wasm modules
 
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
 sagebrush-wasmheap = { path = "../wasmheap" }
 
 [lints]

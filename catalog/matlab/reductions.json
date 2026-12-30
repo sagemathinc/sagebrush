@@ -886,9 +886,9 @@
   {
     "name": "isoutlier",
     "kind": "function",
-    "signature": "TF = isoutlier(A)\nTF = isoutlier(A, method)\nTF = isoutlier(A, 'percentiles', threshold)\nTF = isoutlier(A, movmethod, window)\nTF = isoutlier(___, dim)\nTF = isoutlier(___, 'ThresholdFactor', factor)\n[TF, L, U, C] = isoutlier(___)",
+    "signature": "TF = isoutlier(A)\nTF = isoutlier(A, method)\nTF = isoutlier(A, 'percentiles', threshold)\nTF = isoutlier(A, movmethod, window)\nTF = isoutlier(___, dim)\nTF = isoutlier(___, 'ThresholdFactor', factor)\nTF = isoutlier(___, 'SamplePoints', x)\nTF = isoutlier(A, 'gesd', 'MaxNumOutliers', n)\n[TF, L, U, C] = isoutlier(___)",
     "summary": "Which elements lie far from the others in their column.",
-    "doc": "method is 'median' (the default), 'mean' or 'quartiles'; movmethod is 'movmedian' or 'movmean'.",
+    "doc": "method is 'median' (the default), 'mean', 'quartiles', 'grubbs' (Grubbs' test, one outlier removed at a time) or 'gesd' (the generalized extreme Studentized deviate test for up to 'MaxNumOutliers' outliers); for these two 'ThresholdFactor' is the level of the test, 0.05 if not given. movmethod is 'movmedian' or 'movmean', with a window in elements, or in the units of 'SamplePoints'.",
     "examples": [
       {
         "code": "isoutlier([57 59 60 100 59 58 57 58 300])",
@@ -897,14 +897,20 @@
       {
         "code": "[TF, L, U, C] = isoutlier([60 59 49 49 58 100 61 57 48 58]);\n[L U C]",
         "expected": "\nans =\n\n   46.8805   69.1195   58.0000\n\n"
+      },
+      {
+        "code": "find(isoutlier([3 5 4 6 90 5 4 5 95 6], 'gesd', 'MaxNumOutliers', 3))",
+        "expected": "\nans =\n\n     5     9\n\n"
       }
     ],
     "differs": [
-      "Not supported: 'grubbs' and 'gesd', 'SamplePoints', tables, the center C of 'quartiles' and 'percentiles', and moving methods on data with NaN."
+      "Not supported: tables, the center C of 'quartiles' and 'percentiles', the thresholds and the center of 'grubbs' and 'gesd' (MATLAB's documentation doesn't say how they are formed), and moving methods on data with NaN.",
+      "With 'SamplePoints' whether an element at the very edge of a window belongs to it is decided by the rounded difference of the two points: for points such as 0:0.1:1 some edge elements count and others don't. Whole numbers as points have no such rounding."
     ],
     "status": "partial",
     "see_also": [
       "rmoutliers",
+      "filloutliers",
       "median",
       "prctile"
     ],
@@ -935,6 +941,7 @@
     "status": "partial",
     "see_also": [
       "isoutlier",
+      "filloutliers",
       "rmmissing"
     ],
     "tags": [
@@ -1049,5 +1056,132 @@
       "Duration and calendar duration arrays are unavailable."
     ],
     "status": "partial"
+  },
+  {
+    "name": "filloutliers",
+    "kind": "function",
+    "signature": "B = filloutliers(A, fillmethod)\nB = filloutliers(A, fillmethod, findmethod)\nB = filloutliers(A, fillmethod, movmethod, window)\nB = filloutliers(___, dim)\nB = filloutliers(___, Name, Value)\n[B, TF, L, U, C] = filloutliers(___)",
+    "summary": "Outliers replaced: by a value, the center, the nearer threshold, a neighbour, or interpolation between the others.",
+    "doc": "fillmethod is a number, 'center', 'clip' (the threshold passed), 'previous', 'next', 'nearest', 'linear', 'spline', 'pchip' or 'makima'. Outliers are found down each column, or along `dim`, by the methods and options of isoutlier, or given as a logical array by 'OutlierLocations'. With 'SamplePoints' the values belong to those places. TF marks the outliers; L, U and C are the thresholds and the center.",
+    "examples": [
+      {
+        "code": "filloutliers([3 5 4 6 90 5 4 5 3 6], 'linear')",
+        "expected": "\nans =\n\n  Columns 1 through 7\n\n    3.0000    5.0000    4.0000    6.0000    5.5000    5.0000    4.0000\n\n  Columns 8 through 10\n\n    5.0000    3.0000    6.0000\n\n"
+      },
+      {
+        "code": "[B, TF] = filloutliers([2 3 40; 1 2 4; 2 -90 5; 3 4 6], 'next', 'mean', 'ThresholdFactor', 1.4)",
+        "expected": "\nB =\n\n     2     3     4\n     1     2     4\n     2     4     5\n     3     4     6\n\n\nTF =\n\n  4×3 logical array\n\n   0   0   1\n   0   0   0\n   0   1   0\n   0   0   0\n\n"
+      }
+    ],
+    "differs": [
+      "'clip' and 'center' with 'grubbs' or 'gesd', and 'center' with 'quartiles' or 'percentiles', are refused, as are the thresholds and centers isoutlier doesn't give. Tables and data other than double and single are not supported.",
+      "Not yet checked against MATLAB: an outlier with no value to fill it from (as 'previous' at the start) becomes NaN, 'nearest' breaks a tie toward the next value, and 'linear' goes on along the last two values past an end.",
+      "With 'SamplePoints' whether an element at the very edge of a window belongs to it is decided by the rounded difference of the two points: for points such as 0:0.1:1 some edge elements count and others don't. Whole numbers as points have no such rounding."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isoutlier",
+      "rmoutliers",
+      "fillmissing"
+    ],
+    "tags": [
+      "data cleaning"
+    ]
+  },
+  {
+    "name": "movmad",
+    "kind": "function",
+    "signature": "M = movmad(A, k)\nM = movmad(A, [kb kf])\nM = movmad(___, dim)\nM = movmad(___, nanflag)\nM = movmad(___, 'Endpoints', e)\nM = movmad(___, 'SamplePoints', x)",
+    "summary": "Moving median absolute deviation: in each element's window, the median distance from the window's median.",
+    "doc": "The windows, `dim`, `nanflag` ('includenan', the default, or 'omitnan') and 'Endpoints' ('shrink', the default, 'discard', 'fill' or a value) are those of movmedian. With 'SamplePoints', increasing places of the elements, the window is a length in their units, or a duration if they are datetimes or durations.",
+    "examples": [
+      {
+        "code": "movmad([1 2 4 8 16 3], 3)",
+        "expected": "\nans =\n\n    0.5000    1.0000    2.0000    4.0000    5.0000    6.5000\n\n"
+      },
+      {
+        "code": "movmad([1 2 4 8 16 3], 4, 'Endpoints', 'discard')",
+        "expected": "\nans =\n\n    1.5000    3.0000    2.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Tables and complex data are not supported. With 'SamplePoints' only 'Endpoints', 'shrink' is.",
+      "With 'SamplePoints' whether an element at the very edge of a window belongs to it is decided by the rounded difference of the two points: for points such as 0:0.1:1 some edge elements count and others don't. Whole numbers as points have no such rounding."
+    ],
+    "status": "partial",
+    "see_also": [
+      "movmedian",
+      "movstd",
+      "median",
+      "isoutlier"
+    ],
+    "tags": [
+      "statistics",
+      "data"
+    ]
+  },
+  {
+    "name": "detrend",
+    "kind": "function",
+    "signature": "D = detrend(A)\nD = detrend(A, n)\nD = detrend(A, n, bp)\nD = detrend(___, nanflag)\nD = detrend(___, 'Continuous', tf)\nD = detrend(___, 'SamplePoints', x)",
+    "summary": "Data less its least-squares line, or polynomial of degree n, down each column.",
+    "doc": "`n` is a degree, or 'constant' (0) or 'linear' (1, the default). `bp` gives breakpoints, as places or as a logical vector: each piece between them gets its own polynomial, and the pieces meet at the breakpoints unless 'Continuous' is false. `nanflag` is 'includenan' (the default) or 'omitnan', which fits the known values only. 'SamplePoints' are the places of the values, increasing; 1, 2, 3, ... if not given.",
+    "examples": [
+      {
+        "code": "detrend([1 2 6 3 8 10], 'constant')",
+        "expected": "\nans =\n\n   -4.0000   -3.0000    1.0000   -2.0000    3.0000    5.0000\n\n"
+      },
+      {
+        "code": "detrend([1 3 2 5])",
+        "expected": "\nans =\n\n   -0.1000    0.8000   -1.3000    0.6000\n\n"
+      },
+      {
+        "code": "round(detrend([1 2 3 10 20 30], 1, 3.5, 'Continuous', false), 10) == 0",
+        "expected": "\nans =\n\n  1×6 logical array\n\n   1   1   1   1   1   1\n\n"
+      }
+    ],
+    "differs": [
+      "Tables are not supported.",
+      "Rounding differs from MATLAB's by the order of eps times the data."
+    ],
+    "status": "partial",
+    "see_also": [
+      "polyfit",
+      "mean"
+    ],
+    "tags": [
+      "signal",
+      "data"
+    ]
+  },
+  {
+    "name": "lscov",
+    "kind": "function",
+    "signature": "x = lscov(A, B)\nx = lscov(A, B, w)\nx = lscov(A, B, C)\nx = lscov(A, B, C, alg)\n[x, stdx, mse, S] = lscov(___)",
+    "summary": "Least squares with weights w or a covariance C of the errors, with standard errors of the solution.",
+    "doc": "x minimizes (B - A*x)' * diag(w) * (B - A*x) for nonnegative weights w, or (B - A*x)' * inv(C) * (B - A*x) for a covariance matrix C, which may be singular if the equations agree with it. `alg` is 'chol' or 'orth'. stdx are the standard errors, mse the mean squared error and S the estimated covariance of x. If the columns of A depend on each other, a warning is given, and x and stdx are 0 in the columns left out.",
+    "examples": [
+      {
+        "code": "lscov([1 0; 1 1; 1 2; 1 3], [1; 3; 2; 5])",
+        "expected": "\nans =\n\n    1.1000\n    1.1000\n\n"
+      },
+      {
+        "code": "[x, stdx, mse] = lscov([1 0; 1 1; 1 2; 1 3], [1; 3; 2; 5], [1; 1; 0; 2])",
+        "expected": "\nx =\n\n    1.2963\n    1.2593\n\n\nstdx =\n\n    0.3229\n    0.1481\n\n\nmse =\n\n    0.1481\n\n"
+      }
+    ],
+    "differs": [
+      "Complex data is not supported. 'chol' and 'orth' are computed by the same method, and the messages of the errors are Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "mldivide",
+      "pinv",
+      "polyfit"
+    ],
+    "tags": [
+      "linear algebra",
+      "statistics"
+    ]
   }
 ]
