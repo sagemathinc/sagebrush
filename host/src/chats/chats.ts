@@ -1113,7 +1113,7 @@ export class Chats {
   /** Whether a message ever came to a conversation that's open here, or is known to it: one taken back before it came. */
   knows(chat: string, id: string): boolean { return !!this.seen.get(chat)?.has(id) || !!this.fell.get(chat)?.has(id) || this.withdrawn.has(`${chat}\0${id}`); }
   /** Whether its log was moved here whole and not read through since (adopt): what messages it has isn't known then. */
-  unread(chat: string): boolean { return this.adopted.has(chat); }
+  unreadLog(chat: string): boolean { return this.adopted.has(chat); }
   /** The group that a message which hasn't been read yet is kept for here; undefined: none, or it isn't known. */
   groupOf(chat: string, id: string): string | undefined {
     return [...(this.queued.get(chat) ?? []), ...this.untold(chat), ...(this.its.get(chat) ?? []), ...(this.ungiven.get(chat)?.msgs ?? [])].find((m) => m.id === id)?.group;

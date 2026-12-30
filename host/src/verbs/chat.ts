@@ -245,7 +245,7 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       const l = known(p.conversation), as = p.brief ? brief : undefined;
       // (one made elsewhere wasn't read as it came: its log says which messages it has, all of it, whatever this page and its
       //  lead hold. Looked up first: what follows is of one moment)
-      const its = p.end && p.about?.length && chats.unread(p.conversation) ? await l.messages() : undefined;
+      const its = p.end && p.about?.length && chats.unreadLog(p.conversation) ? await l.messages() : undefined;
       const last = l.last, said = p.brief ? { brief: true } : {};
       if (!p.end) return { events: l.after(p.after, p.max, p.bytes, as), last, ...said };
       const events = l.end(p.after, p.max, p.bytes, p.before, as), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
