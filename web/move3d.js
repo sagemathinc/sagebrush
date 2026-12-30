@@ -12,7 +12,7 @@
 // attach(el, options): el is the element drawn in, nothing to press inside it. All options but draw may be left out:
 //   draw()        draw the view: called in an animation frame, once for all that changed since the last
 //   size()        [width, height] of the drawing, CSS pixels (el's own)
-//   fov           the angle of view from top to bottom, degrees (30)
+//   fov           the angle of view from top to bottom, degrees (30), or a function that says so
 //   ortho         true: parallel projection. Half the height seen is camera().dist * tan(fov / 2)
 //   pick(x, y)    the drawing's point [x, y, z] at a pixel of el, or null (ray(x, y) helps). Without it a double click
 //                 goes home
@@ -66,7 +66,7 @@
     // the eye, and moving shifts both.
     const homeView = () => ({ az: -60, el: 25, zoom: 1, t: [0, 0, 0], ...start });
     let view = homeView();
-    const th = Math.tan((fov * Math.PI) / 180 / 2), U = D / 5.2;
+    const half = () => Math.tan(((typeof fov === "function" ? fov() : fov) * Math.PI) / 180 / 2), U = D / 5.2;
     const zoomed = (z) => Math.min(ZMAX, Math.max(ZMIN, z));
     let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1, released = false;
     let vel = [0, 0, 0];
@@ -90,11 +90,11 @@
     }
     function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
     function pan(dx, dy) {
-      const c = camera(), s = (2 * c.dist * th) / size()[1];
+      const c = camera(), s = (2 * c.dist * half()) / size()[1];
       view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
     }
     function ray(x, y) {
-      const c = camera(), [W, H] = size(), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
+      const c = camera(), [W, H] = size(), th = half(), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
       if (ortho) {
         // (parallel rays: from the point of the eye's plane under the cursor)
         const s = c.dist * th;

@@ -1,0 +1,42 @@
+3
+3
+3
+3
+3
+3
+3
+ValueError
+ValueError
+ValueError
+TypeError
+TypeError
+1.414213562373095?
+1.414213562373095?
+-1.414213562373095?
+1.259921049894873?
+0
+-7
+0.3333333333333334?
+TypeError
+0.618033988749895?
+(True, True, False, False)
+(True, True, False, False)
+(True, True, False, False)
+(True, True, False, False)
+(True, True, False, False)
+(True, True, False, False)
+[True, True, True, False, False, False, True, False, False]
+True
+False
+(False, False)
+(False, False)
+(False, False)
+(False, False)
+(True, True)
+4.?
+1.?e1
+0.?e1
+1.?e1
+ValueError
+1.414213562373095?
+TypeError

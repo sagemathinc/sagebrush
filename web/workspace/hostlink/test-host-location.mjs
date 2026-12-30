@@ -22,6 +22,7 @@ import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./
 import { LocationDoc } from "../location-doc.ts";
 import { spaceFilesOf } from "../../agents/page/space-view.ts";
 import { addressOf, HomeUnknown, names as nameable, OutsideHome, resolve, resolveSoon } from "../address.ts";
+import { placeIOOf } from "../place-io.ts";
 import { fileTools } from "../../agents/om/file-tools.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
 import { ENTRIES_MAX, walk } from "./host-download.ts";
@@ -463,6 +464,9 @@ try {
     ok(await until(() => C.copied() !== null && toldC > 0, 3000) && C.copied().time === time, "the host off: that a copy stands in is found by itself, told, with when it was saved");
     ok(C.status() === "offline" && !C.writable(), "…still offline, and nothing is written from here");
     ok((await C.list("/")).map((e) => e.path).join() === "/cc" && (await C.list("/cc")).map((e) => e.path).join() === "/cc/a.txt,/cc/b.txt", "its folders are listed from the copy");
+    const source = placeIOOf(C);
+    const liveOnly = await reason(source.read("/cc/a.txt", { live: true }));
+    ok(liveOnly === "offline" && source.saved(), "a live read refuses a saved copy when the host goes away", liveOnly);
     const ra = await C.read("/cc/a.txt");
     ok(dec(ra.bytes) === "a, saved\n" && ra.version === v && C.copied("/cc/a.txt"), "a file is read from it, and said to be");
     ok((await C.versions(["/cc/a.txt"]))[0].version === v, "a file read from the copy is compared with the copy");
@@ -609,6 +613,65 @@ try {
     const soon3 = await Promise.race([r3, new Promise((r) => setTimeout(r, 1000, "still waiting"))]);
     ok(soon3 === "stopped", "\u2026and while the host is being reached: at once", soon3);
     up(false); L1.close(); L2.close(); L3.close();
+  }
+
+  // The page asks for the comparison even if the host predates the checked reply.
+  {
+    const d = "/checked", one = join(home, d, "one");
+    mkdirSync(join(home, d, "empty"), { recursive: true }); writeFileSync(one, "one");
+    symlinkSync("one", join(home, d, "inside")); symlinkSync("../notes.md", join(home, d, "outside")); symlinkSync("gone", join(home, d, "gone"));
+    const io = placeIOOf(L), l = await io.listWhole(d, { live: true });
+    const rows = [["empty", -1, ""], ...["gone", "inside"].map(n => [n,-2,l.links?.get(n)]), ["one", 3, (await io.read(d + "/one")).etag], ["outside", -2, l.links?.get("outside")]];
+    const folder = { files: 1, sum: createHash("sha256").update(JSON.stringify(rows)).digest("hex") };
+    const sent = [], original = conn.call;
+    conn.call = async (...args) => { const r = await original(...args); if (args[0] === "fs.trash") sent.push([args[1],r.result]); return r; };
+    const undo = await io.trash(d, { folder }).catch(e => e.message);
+    conn.call = original;
+    ok(typeof undo === "function" && l.links?.size === 3 && sent[0]?.[0].expect?.sum === folder.sum && sent[0][1]?.checked === true, "the host checks files, empty folders and relative links in the Trash", [sent, String(undo)]);
+    if (typeof undo === "function") await undo();
+    writeFileSync(one,"newer");
+    const why = await reason(io.trash(d, {folder}));
+    ok(why === "conflict" && existsSync(one) && readFileSync(one, "utf8") === "newer", "a changed original is restored and the conflict reaches the page", why);
+    // (its time over, the host at it still: the word the Files tree says "may be in the Trash" by; the host finishes)
+    {
+      const now = await io.listWhole(d, { live: true });
+      const rows2 = rows.map(([p, n, v]) => (p === "one" ? [p, 5, now.entries.find((e) => e.name === "one").version] : [p, n, v]));
+      const folder2 = { files: 1, sum: createHash("sha256").update(JSON.stringify(rows2)).digest("hex") };
+      let done; conn.call = (...args) => { const r = original(...args); if (args[0] !== "fs.trash") return r; done = r; return Promise.resolve({ timeout: true }); };
+      const code = await io.trash(d, { folder: folder2 }).then(() => null, (e) => e.code); conn.call = original;
+      const r = await done;
+      ok(code === "offline" && r.result?.checked === true && !existsSync(join(home, d)), "no answer to a checked folder in time: the page has no answer to go by, and the host finishes", [code, r]);
+    }
+    let asked = 0, got;
+    const old = hostLocation({ ...conn, call: async (m,p) => {
+      if (m === "fs.trash") { asked++; got = p.expect; return {result:{id:"old", path:p.path}}; }
+      return {result:m === "fs.home" ? {home:"/old"} : {items:[]}};
+    } }, { id:"old",label:"old",place:"old" });
+    const did = await placeIOOf(old).trash("/folder", {folder});
+    ok(asked === 1 && got?.sum === folder.sum && typeof did === "function", "older host without checked accepts one request and the page does not repeat it");
+    old.close();
+  }
+
+  // ---- a folder of more files than the host gives at once: its list says it isn't whole; the whole one has every file, or is refused
+  {
+    mkdirSync(join(home, "great-many"));
+    for (let i = 0; i < 5200; i++) writeFileSync(join(home, "great-many", `f${i}.txt`), "x");
+    const io = placeIOOf(L), some = await io.list("/great-many"), { entries: all } = await io.listWhole("/great-many", { live: true });
+    ok(some.truncated === true && some.entries.length === 5000, "a folder of 5,200 files: its list says it isn't whole", [some.truncated, some.entries.length]);
+    ok(all.length === 5200 && new Set(all.map((e) => e.name)).size === 5200 && all.every((e) => e.kind === "file" && e.version), "\u2026and the whole one has every file, each with its version", all.length);
+    writeFileSync(join(home, "great-many", "one-more.txt"), "x");
+    ok((await io.listWhole("/great-many", { live: true })).entries.some((e) => e.name === "one-more.txt"), "\u2026one added since is in the next");
+    mkdirSync(join(home, "linked"));
+    writeFileSync(join(home, "linked", "a.txt"), "x");
+    symlinkSync(join(home, "linked", "a.txt"), join(home, "linked", "to-a")); symlinkSync(join(home, "nowhere"), join(home, "linked", "to-nothing")); symlinkSync(join(home, ".sagebrush-host"), join(home, "linked", "to-host"));
+    const linked = await io.listWhole("/linked", { live: true });
+    ok(linked.left === 2 && linked.entries.map((e) => e.name).join() === "a.txt,to-a", "\u2026and says how many links in it can't be followed (one leads nowhere, one into the host's own folder)", linked);
+    ok(!("truncated" in (await io.list("/"))), "a list that is whole doesn't say otherwise");
+    // (hosts that answer otherwise: `answer` is what they say to fs.list)
+    const entries = Array.from({ length: 5 }, (_, i) => ({ name: `f${i}`, kind: "file", size: 1, mtime: 1, etag: "e" }));
+    const from = async (answer) => { const c = { online: () => true, ensure: async () => true, onNotify: () => () => {}, onState: () => () => {}, call: async (m) => (m === "fs.list" ? answer() : { result: { home: "/h" } }) }; const X = hostLocation(c, { id: "whole", label: "old host", place: "o" }); try { return await placeIOOf(X).listWhole("/d", { live: true }).then((l) => l.entries.length, (e) => e.message); } finally { X.close(); } };
+    const is = [await from(() => ({ result: { entries, total: 5, version: "1" } })), await from(() => ({ result: { entries, truncated: true } })), await from(() => ({ result: { entries } })), await from(() => ({ result: { entries, total: 5, version: "1", truncated: true } })), await from(() => { throw new Error("no answer in time"); })];
+    ok(is[0] === 5 && /more than the host lists/.test(is[1]) && /doesn't say whether/.test(is[2]) && /more than the host lists/.test(is[3]) && typeof is[4] === "string", "a list cut short, one from a host that doesn't say how many there are, and one that doesn't come: none is taken for whole", is);
   }
 
   // ---- a folder's listing, by a stand-in for the host: pages of at most 5000, a version that changes with the folder

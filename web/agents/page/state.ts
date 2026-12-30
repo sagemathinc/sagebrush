@@ -82,6 +82,8 @@ export type HostAgents = {
   has(id: string): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
+  /** those that haven't said yet what chats they have, by name: asked now, or not reached; null: which hosts there are isn't known */
+  unheard(): { asked: string[]; away: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser keeps it (asks nothing of its host) */
@@ -99,7 +101,7 @@ export type HostAgents = {
   waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
+  label(id: string): { agent: string; /** what it lacks there ("not installed here"), else "" */ lacks: string; /** it lacks a sign-in, and this one can be signed in from here */ signIn?: { agent: "claude" | "codex"; id: string }; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean, liveOnly?: boolean): Promise<void>;
@@ -109,6 +111,11 @@ export type HostAgents = {
   about(id: string): { host: string; title: string; agent: string } | null;
   /** whether what this browser kept of a host's chat is still being read */
   keptUnread(id: string): boolean;
+  /** a chat the address named that no host has listed yet: shown once one has */
+  awaited(id: string): boolean;
+  /** a chat there with nothing in it here, though it isn't known to be empty: what to say in its place. `soon`: it's being
+   *  read. null: it's empty, or its messages are here */
+  unread(id: string): { words: string; soon?: true } | null;
   /** a chat as this browser has it now (asks nothing of its host) */
   here(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** every chat on a host, the last changed first */
@@ -116,9 +123,18 @@ export type HostAgents = {
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
   /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
-  retry(id: string, turn: string): Promise<void>;
+  retry(id: string, turn: import("../../workspace/agent-chat/events").Turn): Promise<void>;
+  /** the agent or model chosen for the chat since that turn, which has its message: its name, and what installing it there
+   *  first downloads; null: still the turn's own */
+  /** the chat's open model isn't on its host any more */
+  modelGone(id: string, turn?: import("../../workspace/agent-chat/events").Turn): boolean;
+  /** another key for the open model whose key that turn's error says was refused, there; null: the chat has another model now */
+  newKey(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => void) | null;
+  insteadOf(id: string, turn: import("../../workspace/agent-chat/events").Turn): { name: string; size?: number } | null;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
+  /** what the person can do under a chat's last turn, which didn't end well (view.ts `ended`); null: it isn't that one */
+  ended(id: string, turn: import("../../workspace/agent-chat/events").Turn): ReturnType<NonNullable<import("../../workspace/agent-chat/view").TurnHooks["ended"]>>;
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
   resend(id: string, text: string): Promise<void>;
@@ -149,18 +165,28 @@ export type HostAgents = {
     whole(): import("../chat-search-ui").WholeChat | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
   };
-  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
+  /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
+   *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; /** …or it ended without an answer: that, cut off, or the person stopped it */ noAnswer?: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** the host's own window, at what was pressed */
+  panel(host: string, view?: import("./host-page").HostAt): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
-  agentIn(id: string): { title: string; host: string } | null;
-  create(host: string): void;
+  agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
+  /** whether its host can do that for it (HostChats.can) */
+  can(id: string, what: "rename" | "lead"): boolean;
+  /** that asked of its host again. null once it's known, or why not */
+  fresh(id: string): Promise<string | null>;
+  /** …and of every host that's connected, for all its chats */
+  freshAll(): Promise<string | null>;
+  /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
+  putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
+  /** a new chat there, shown: its id once it is; null if it stays closed */
+  create(host: string, project?: string): Promise<string | null>;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;

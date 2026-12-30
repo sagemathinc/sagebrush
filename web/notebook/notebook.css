@@ -75,6 +75,15 @@
 .sbnb .cell .adder button { padding: 1px 10px; font-size: 12px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .sbnb .cell:hover > .adder { visibility: visible; }
 @media (hover: none) { .sbnb .cell.active > .adder { visibility: visible; } }
+/* (a touch screen: a cell's toolbar only shows once the cell is touched, so it is in the space under the cell, beside
+   + Code and + Text: at the top it covered the first line, and came between the finger and the text. The space is under
+   every cell, so none moves as one is touched) */
+@media (hover: none) and (pointer: coarse) {
+  .sbnb:where(:not(.readonly, .runonly)) .cell { padding-bottom: 26px; }
+  .sbnb .cell .head { top: auto; bottom: -6px; right: 4px; }
+  .sbnb .cell .head select { max-width: 78px; }
+  .sbnb .cell .adder { left: 0; bottom: -4px; transform: none; gap: 4px; }
+}
 /* (not below the last cell: the notebook's own + Code + Text is right there: William's H10) */
 .sbnb .cell:last-child > .adder { display: none; }
 .sbnb .cell.dragging { opacity: .4; }
@@ -106,7 +115,7 @@
 .sbnb figure.plot svg, .sbnb figure.plot img { display: block; max-width: 100%; height: auto; }
 /* (a 2D plot on white in both themes, as the graph view's canvas: its axes and text, currentColor, dark on it;
    William, Oct 27; a 3D plot keeps its own) */
-.sbnb figure.plot:not(.plot3d) > svg { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
+.sbnb figure.plot:not(.plot3d) > :is(svg, img) { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
 .sbnb .interact .colorpick { display: inline-flex; align-items: stretch; gap: 0; }
 .sbnb .interact .colorpick input[type=text] { width: 9em; border-top-right-radius: 0; border-bottom-right-radius: 0; font-family: ui-monospace, monospace; }
 .sbnb .interact .colorpick .swatch { width: 34px; min-height: 28px; padding: 0; border-radius: 0 6px 6px 0; border-left: 0; }
@@ -176,8 +185,8 @@
 .sbnb .interact .radios { display: flex; flex-direction: column; gap: 2px; }
 .sbnb .interact .radios label { color: var(--fg); font-family: inherit; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .sbnb .interact button.toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.sbnb .interact .valid.ok { color: #3b8a3b; font-weight: 600; }
-.sbnb .interact .valid.bad { color: #c0392b; }
+.sbnb .interact .valid.ok { color: light-dark(#3b8a3b, #7cc487); font-weight: 600; }
+.sbnb .interact .valid.bad { color: light-dark(#c0392b, #ff8a80); }
 .sbnb .interact .media { max-width: 100%; height: auto; }
 .sbnb .interact .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; }
 .sbnb .interact .tags input[type=text] { width: 8em; }
@@ -258,6 +267,7 @@
   .sbnb .cell .head { right: 6px; }
   .sbnb .cell .head button, .sbnb .cell .head select { padding: 1px 5px; }
   .sbnb .cell .adder button { padding: 1px 8px; }
+  @media (hover: none) and (pointer: coarse) { .sbnb .cell .adder { left: 0; } .sbnb .cell .head { right: 4px; } }
 }
 
 /* Printing: prompts, code without the editor's textarea, outputs; 3D views as
@@ -278,8 +288,8 @@
   .sbnb .sb3d-buttons, .sbnb .player { display: none !important; }
 }
 /* the reactive notebook: code edited since it ran; not run (an ancestor failed); an error in the graph */
-.sbnb .cell.edited .runb { color: #b45309; }
-.sbnb .cell.edited .gutter .n::after { content: "*"; color: #b45309; }
+.sbnb .cell.edited .runb { color: light-dark(#b45309, #f5c574); }
+.sbnb .cell.edited .gutter .n::after { content: "*"; color: light-dark(#b45309, #f5c574); }
 .sbnb .cell.cancelled .out, .sbnb .cell.cancelled .n { opacity: .6; }
 .sbnb .cell.manual .runb { outline: 1px dashed currentColor; outline-offset: -3px; }
 .sbnb .out .fixes { display: flex; flex-wrap: wrap; gap: .4em; margin: .3em 0; }

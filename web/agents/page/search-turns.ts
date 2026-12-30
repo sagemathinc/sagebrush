@@ -5,14 +5,14 @@
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, leaveFiles } from "./home";
+import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
-import { lastOpen, mayLeaveThread } from "./pane";
+import { lastOpen, mayLeaveThread, renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
-import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
+import { fullscreen, delegateUi, editor, hostAgents, setOpenArtifact, setFullscreen } from "./state";
 import { uiNext } from "./ui-flag";
 
 let findBar: FindBar | null = null;
@@ -38,17 +38,19 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
   if (chat === state.current) {
     if (fileMode && !(await leaveFiles())) return false;
     // (the board gone from over it, once it's sure to be shown)
-    boardPlace.leave(same);
+    leavePlaces(same);
     at?.show();
+    uncoverChat();
     renderAll();
   } else {
     if (!(await mayLeaveThread())) return false;
     // (gone meanwhile: its host forgotten, or removed there)
     if (!(await there())) return false;
-    boardPlace.leave();
+    leavePlaces();
     at?.show();
     state.current = chat;
     setOpenArtifact(lastOpen(current()));
+    uncoverChat();
     save();
     renderAll();
   }
@@ -59,7 +61,7 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
 let pressed = 0;
 /** A result of Search chats: its chat shown, then found in it at its place. One far back in a chat on a host: with what's
  *  around it read first (host-past.ts). */
-async function openHit(hit: OpenHit) {
+async function openHit(hit: OpenHit, closeSearch: () => void) {
   // (a new chat found by its name may have been made on its host since)
   const h = { ...hit, chat: hit.source === "browser" ? hit.chat : hostAgents?.nowId(hit.chat) ?? hit.chat };
   // (a host's results are of its own chats only)
@@ -72,6 +74,7 @@ async function openHit(hit: OpenHit) {
   if (!(await there())) { lost(); return; }
   if (typeof at === "string") { toast(`Couldn't open it: ${at}`, 5000); return; }
   if (!(await showChatAt(h.chat, there, at))) return;
+  closeSearch();
   if (h.field === "title") { findBar?.close(); return; }
   // (a host's result says which side of a steer it's on, but for the first)
   const exact = h.source !== "browser" && h.seq !== undefined;
@@ -84,6 +87,8 @@ function keepReader() { save(); hostAgents?.keep(current().id); }
 /** The chat list's section in view, as the person's own clicks would show it: unfolded, its sidebar shown (kept so, as
  *  those are), and where the sidebar is the narrow window's overlay, that opened. */
 function showChats() {
+  // (a file in full screen lies over the list)
+  if (fullscreen) { setFullscreen(false); renderArtifacts(); }
   const sec = $("#side-agents"), is = (c: string) => document.body.classList.contains(c);
   if (!sec.classList.contains("open")) $(".sec-h", sec).click();
   if (is("side-hidden")) $("#menu").click();
@@ -110,7 +115,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !boardPlace.on, save: keepReader, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,

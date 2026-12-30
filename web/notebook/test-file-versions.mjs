@@ -217,6 +217,20 @@ const by = async (what, f, want) => {
   console.log(`${ok ? "ok  " : "FAIL"} what waits for its turn is dated as it was read, what comes after it isn't${ok ? "" : `: ${rows}`}`);
   h.close();
 }
+// ---- a notebook closed right after it was opened, and its database with it, as the versions stored are read: no error, and
+//      nothing is written. Another error is said, and so is that one while the notebook is open
+for (const [what, closed, name, at, says] of [
+  ["closed as the newest version is asked for", true, "InvalidStateError", "latestVersionTime", false], ["closed as the versions are read", true, "InvalidStateError", "loadInitial", false],
+  ["closed, and another error", true, "UnknownError", "latestVersionTime", true], ["the database gone, the notebook open", false, "InvalidStateError", "latestVersionTime", true]]) {
+  const b = browser(what, () => 0)(), h = await new NotebookHistory(b).init(); let wrote = 0, error = "";
+  if (at === "loadInitial") b.latestVersionTime = async () => "another tab's";
+  b[at] = async () => { if (closed) h.close(); throw new DOMException("The database connection is closing.", name); };
+  await h.withFile(() => { wrote++; }).catch((e) => { error = e.name; });
+  const ok = error === (says ? name : "") && !wrote;
+  if (!ok) wrong++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}: ${says ? "said" : "no error"}${ok ? "" : `: ${error || "none"}, written ${wrote}`}`);
+  if (!closed) h.close();
+}
 await by("opened in two tabs: one version", async () => {}, ["x"]);
 // (opened again with what the browser kept of the file: shown at once, and read only if it has changed since. With the
 //  versions from before, or none)

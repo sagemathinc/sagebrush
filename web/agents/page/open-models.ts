@@ -10,7 +10,7 @@ import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
+import { labelOf, modelMark, normalizeSaved, sameModel, seesOf, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -19,8 +19,9 @@ import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
-import { editor, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
+import { editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
+import { fileMode, shownFile } from "./home";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -62,10 +63,10 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
   const locs = locations(), shownHere = current().id === chat, closed = new Set(Array.isArray(t.closed) ? t.closed : []);
   const out: { address: string; shown?: boolean }[] = [];
   for (const a of t.artifacts ?? []) {
-    if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
+    if (!a.path || (closed.has(a.id) && !(shownHere && shownFile() === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && !fileMode && shownFile() === a.id ? { shown: true } : {}) });
   }
   return out;
 }
@@ -75,6 +76,8 @@ const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) 
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+/** OpenRouter's public list read (no key), its prices kept in this browser (agent-chat/prices.ts). */
+export const openPricesSoon = () => (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.knownCatalogue()).then(() => {});
 /** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
 export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));
@@ -145,6 +148,22 @@ export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel |
   return before;
 }
 
+/** Whether the model whose key was refused in that turn is the chat's still: another key is for that one, never for the one chosen since. */
+export const refusedNow = (id: string, turn: { info?: { of?: string } }) => { const m = modelOf(id); return !!m && m.provider !== "webllm" && modelMark(m) === turn.info?.of; };
+/** Another key for the open model of a chat, once its provider refused the one it has: the model stays. */
+export async function otherKey(t = current()): Promise<void> {
+  const now = modelOf(t.id);
+  if (!now || now.provider === "webllm") return;
+  let got: Awaited<ReturnType<typeof load>>;
+  try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return; }
+  if (current().id !== t.id) return;
+  picking?.gone.abort();
+  const mine = picking = { chat: t.id, gone: new AbortController() };
+  const m = await got.c.pickOpenModel(now, undefined, mine.gone.signal, true);
+  if (picking === mine) picking = null;
+  if (m) { renderAll(); renderHeader(); }
+}
+
 /** The same, and a line in the chat says which model it goes on with, if it has turns: whether one was picked. */
 export async function changeOpenModel(t = current()): Promise<boolean> {
   const had = await chooseOpenModel(t);
@@ -156,7 +175,7 @@ export async function changeOpenModel(t = current()): Promise<boolean> {
   const now = pageAgent?.label(t.id) ?? null;
   // (another model, whatever it is called: two of an endpoint's can have one name (a/small, b/small), told apart by
   //  their ids, or by the endpoint's address)
-  const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
+  const other = !sameModel(was, m);
   const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
   if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, ${GIVEN_SO_FAR}`);
   return true;
@@ -195,7 +214,8 @@ function drawForChat(t: { id: string }) {
     small.textContent = "in your browser";
     who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
     void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void changeOpenModel()); } }, () => {});
-  } else if (opts.querySelector(":scope > .om-line")) {
+  // (a chat on a host draws its own: page/host-agents.ts)
+  } else if (opts.querySelector(":scope > .om-line") && !hostAgents?.has(t.id)) {
     opts.replaceChildren();
     opts.hidden = true;
   }

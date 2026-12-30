@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
+import { bumpVersion, raiseNameError, unexpectedKeyword, sageLayer } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -204,6 +204,9 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
+// (Python code written for Sage: said once no folder on sys.path has a sage of the person's own.  In Sage mode
+// lib/_sage_shim.py finds the module)
+const NO_SAGE = " in Python mode. Sage's names and syntax are in Sage mode: run the file with `sagebrush --sage FILE.py`, or name it FILE.sage; a command with `sagebrush --sage -c '...'`";
 export function importModule(name: string, from?: any): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
@@ -284,8 +287,13 @@ export function importModule(name: string, from?: any): any {
     }
   } else {
     m = loader.load(name, from);
+    if (m === null && name === "sage" && !sageLayer.python) {
+      // (no sage of the person's own on sys.path: Sagebrush's, whose finder answers from now on)
+      importModule("_sage_python");
+      return importModule(name, from);
+    }
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ""}`);
       e.name = name;
       throw e;
     }
@@ -1501,6 +1509,7 @@ newBuiltinModule("math", (m) => {
   // rounded half to even, an overflow is OverflowError
   fn(m, "ldexp", (x: any, i: any) => {
     const v = F(x);
+    if (i instanceof PrimBox && O.isPyInt(i.$v) && lookupType(typeOf(i), "_pyjs_numpy_scalar") !== true) i = i.$v; // (an instance of a subclass of int, not one of NumPy's)
     if (!O.isPyInt(i) && typeof i !== "boolean") raise(T.TypeError, "Expected an int as second argument to ldexp.");
     if (v === 0 || !Number.isFinite(v)) return O.mkfloat(v);
     const big = BigInt(typeof i === "boolean" ? +i : i);
@@ -2203,6 +2212,7 @@ function standsForC(f: any, helpers = false, table = cFunctions): void {
 // takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
 // _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
 export function libraryModuleRan(m: any, path: string | null): void {
+  if (sageLayer.after !== null && path !== null) callObj(sageLayer.after, [m]);
   if (path !== "functools.py") return;
   const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
   const cls = m.partial;

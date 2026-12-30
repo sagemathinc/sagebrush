@@ -18,7 +18,7 @@ const home = tempHome(), macKey = new Uint8Array(32).fill(3), P = { by: "person"
 function start(dir, spoil) {
   const logs = [], log = (s) => logs.push(s);
   let bridge;
-  const memory = openMemory({ dir: join(dir, "memory"), host: "lite", macKey, log, place: (id) => global.place(id), shared: (id) => bridge?.shared(id) ?? true, handleExists: () => true, mayHandOff: () => true }), global = openGlobal({ dir: join(dir, "global"), macKey, signers: () => [], log });
+  const memory = openMemory({ dir: join(dir, "memory"), host: "lite", macKey, log, place: (id) => global.place(id), shared: (id) => bridge?.shared(id) ?? true, handOffTo: () => "" }), global = openGlobal({ dir: join(dir, "global"), macKey, signers: () => [], log });
   spoil?.(global);
   bridge = bridgeMemory({ global, memory, me: () => ({ host: "hosth000", name: "lite" }), log });
   return { memory, global, bridge, logs };

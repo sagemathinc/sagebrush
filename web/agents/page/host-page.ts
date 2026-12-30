@@ -4,7 +4,7 @@
 //   - Its longer parts, the list of sign-ins and the version with its updates, are shown in its place, as large as it is,
 //     with a way back; what's longer scrolls in there.
 //   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), whether it
-//     works with the person's other hosts (host-together.ts), forgetting it) is closed: opened by the person,
+//     works with the person's other hosts (host-together.ts), how often its agents may be woken (host-wakes.ts), forgetting it) is closed: opened by the person,
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
@@ -14,15 +14,35 @@ import { pairedBrowsers } from "./host-browsers";
 import { factsOf } from "./host-facts";
 import { together } from "./host-together";
 import { agentsMay } from "./host-names";
+import { wakesOf } from "./host-wakes";
 import { updatesOf, versionLine } from "./host-update";
 import { hooks, saysWaits } from "./hooks";
 import { watchWay, wayOf } from "./host-way";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
-/** …or its main part, with what holds for all its agents open. */
-export type HostAt = HostView | "agents";
+/** …or its main part, with Details open: at its start, or with the keyboard on one thing in it. */
+export type HostAt = HostView | "details" | "wakes" | "paid-wakes" | "pause" | "agents" | "hold" | "hosts" | "browsers" | "forget";
 type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
+
+/** The keyboard on `to`, and `to` in sight, though the window's lines are still being filled: until the person does
+ *  something there. One that can't be used yet, or not at all (its line says why): on its line meanwhile, never on another. `instead`: what stands
+ *  there where a computer has no such thing. */
+function aim(d: HTMLDialogElement, to: HTMLElement, instead?: HTMLElement) {
+  const its = to.closest("dd") ?? to, there = (e?: HTMLElement) => !!e?.getClientRects().length;
+  const go = () => {
+    const line = there(instead) ? instead! : its, on = to.matches(":disabled") || !there(to) ? line : to;
+    if (on === line) line.tabIndex = -1;
+    if (document.activeElement !== on) { on.focus({ preventScroll: true }); if (on instanceof HTMLInputElement && on.type === "text") on.select(); }
+    (on === to ? to.closest("label") ?? to : line).scrollIntoView({ block: "center" });
+  };
+  const seen = new MutationObserver(go), acts = ["pointerdown", "keydown", "wheel", "touchstart"];
+  const off = () => { seen.disconnect(); for (const e of acts) d.removeEventListener(e, off, true); };
+  for (const e of acts) d.addEventListener(e, off, { capture: true, passive: true });
+  d.addEventListener("close", off, { once: true });
+  seen.observe(d, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "hidden"] });
+  go();
+}
 
 /** The hosts' windows open now: `draw` is told as their chats change (page/host-agents.ts). */
 export const panels = new Set<() => void>();
@@ -57,7 +77,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
-  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), may = agentsMay(link), down = el("p", { className: "muted" });
+  const id = el("dd", { textContent: r.id }), reached = el("dd"), paired = pairedBrowsers(link, facts), others = together(link), may = agentsMay(link), wakes = wakesOf(link), down = el("p", { className: "muted" }), forget = button("Forget this host", () => h.forget(d));
   // (the way it is now, and how far: asked only while Details is open. Two lines are kept for it, whatever it says)
   reached.style.minHeight = "2lh";
   const drawReached = () => {
@@ -68,9 +88,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   };
   let unwatch: (() => void) | undefined;
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
+  const added = (more: boolean) => hooks.hostPanel.filter((b) => !!b.more === more).map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
-    el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
+    el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
+    el("div", { className: "row" }, ...added(true), forget), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
   const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN);
@@ -81,9 +102,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     ...si.rows,
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
     el("div", { className: "hp-reach" }, plain, other),
-    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
+    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...added(false)),
     details);
-  details.addEventListener("toggle", () => { watch(details.open); if (details.open) void may.read(); });
+  details.addEventListener("toggle", () => { watch(details.open); if (details.open) { void may.read(); void wakes.read(); } });
   views.signins = el("section", { className: "hp-over" }, si.view);
   views.updates = el("section", { className: "hp-over" }, whole, none);
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
@@ -103,12 +124,14 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     plain.classList.toggle("on", facts.deployment === "account");
     other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.draw(); others.draw(); si.draw(); drawVersion(); drawReached();
+    paired.draw(); others.draw(); wakes.draw(); si.draw(); drawVersion(); drawReached();
   }
-  link.state.add(draw); link.notify.add(others.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
-  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
-  show(first === "agents" ? "main" : first); draw();
+  link.state.add(draw); link.notify.add(others.told); link.notify.add(wakes.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
+  d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.notify.delete(wakes.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  const PARTS: Partial<Record<HostAt, HTMLElement>> = { wakes: wakes.box, "paid-wakes": wakes.paid, pause: wakes.pause, agents: may.reads, hold: may.holds, hosts: others.box, browsers: paired.el, forget }, part = PARTS[first];
+  show(first in views ? first as HostView : "main"); draw();
   d.showModal();
-  if (first === "agents") { details.open = true; may.el.scrollIntoView({ block: "center" }); may.focus(); }
+  if (part) { details.open = true; if (part === wakes.paid) wakes.askPaid(); aim(d, part, part === wakes.paid ? wakes.noPaid : undefined); }
+  if (first === "details") { details.open = true; details.scrollIntoView({ block: "start" }); details.querySelector("summary")!.focus(); }
   if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }
 }

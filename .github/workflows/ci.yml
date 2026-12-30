@@ -514,7 +514,8 @@ jobs:
         # longest job; its second cut, the same day, made it 2.  3 since Dec 5 2026, for make test's 30 min on one
         # machine: test-name-shard K/4 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
         # 9 min each on CI's runners (14 and 13 at 2, unweighted).  4 since Dec 28 2026: at 3 each took 22 min and up to 29.8
-        # on a slow machine, and one was cut off at its 30 on master with nothing failed)
+        # on a slow machine, and one was cut off at its 30 on master with nothing failed.  Each in two processes, and the
+        # weights measured again, since the same day: a slow machine still took one past 30 min)
         shard: [1, 2, 3, 4]
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
@@ -554,8 +555,20 @@ jobs:
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/4
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/4
+          # (two processes, each with half of this shard: the tests of one file run one after another, on one of the
+          #  machine's CPUs.  The second's output comes after the first's, also when the step is cut off)
+          half() {
+            local bad=0
+            node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js "$1/8" || bad=1
+            node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js "$1/8" || bad=1
+            return $bad
+          }
+          log="$RUNNER_TEMP/second-half.log"; bad=0
+          half $((${{ matrix.shard }} + 4)) > "$log" 2>&1 & second=$!
+          trap 'cat "$log"' EXIT
+          half ${{ matrix.shard }} || bad=1
+          wait "$second" || bad=1
+          exit $bad
 
   checks:
     needs: [changes, wasm-modules]
@@ -1518,6 +1531,13 @@ jobs:
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
+    # (on the long tier a second part, side by side, for the Numbl corpus and the Python tutorial: after the documents'
+    #  sync they began at about 19 minutes and were cut off at 25 on every night, Dec 26-29 2026.  The matrix keeps the
+    #  job's id: ci's needs.web-runner-sync.result is success only when every part's is)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2]' || '[1]') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
@@ -1544,6 +1564,7 @@ jobs:
           python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the documents' sync
+        if: matrix.part == 1
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
@@ -1559,7 +1580,7 @@ jobs:
           node scripts/web-tests.mjs run web-runner-sync.1
       # (the Numbl corpus ratchet, its target web-runner-sync.2: the long tier's)
       - name: the Numbl corpus
-        if: needs.changes.outputs.long == 'true'
+        if: needs.changes.outputs.long == 'true' && matrix.part == 2
         run: node scripts/web-tests.mjs run web-runner-sync.2
 
   # The Agents page with the person's own computers (hosts), in Chrome against the assembled host: their own job, split from
@@ -3233,6 +3254,7 @@ jobs:
           python3 engine/py/test_pairing.py
           python3 engine/py/test_chat.py
           python3 engine/py/test_sage_names.py
+          python3 engine/py/test_units.py
           python3 engine/py/test_integers.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py

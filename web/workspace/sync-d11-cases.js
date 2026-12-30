@@ -1531,9 +1531,10 @@ export async function run(only = "") {
   const pick = String(only).startsWith("case:") ? String(only).slice(5).split(",") : null;
   for (const t of [renamedOnReads, astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
     if (pick && !pick.includes(t.name)) continue;
-    // (each case at most 2 minutes: one that hangs is named, and the rest go on)
+    // (each case at most 5 minutes: one that hangs is named, and the rest go on. n8Meter takes 47 s with the machine to itself, and
+    //  up to 143 s was measured beside other suites)
     let timer;
-    try { await Promise.race([t(), new Promise((_, no) => { timer = setTimeout(() => no(new Error("timed out after 120 s")), 120_000); })]); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); } finally { clearTimeout(timer); }
+    try { await Promise.race([t(), new Promise((_, no) => { timer = setTimeout(() => no(new Error("timed out after 300 s")), 300_000); })]); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); } finally { clearTimeout(timer); }
     W.Workspace.rewriteCut = null;
     W.setConfirmedCut(null);
     W.REPLAY.before = null;
