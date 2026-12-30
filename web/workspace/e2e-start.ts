@@ -3,6 +3,7 @@
 // sync is end-to-end encrypted (sync-e2e.ts), and for "Sign out everywhere…" (account.ts), whose dialog lists that
 // account's command-line devices, so a page without them carries none of this code.
 export { begunHere, DeviceKeys, DeviceKeysError, forgetKeys, forgetLost, resetDevice, startOverEnrollment } from "./e2e/device-keys";
+export { Asked, canCompare, CompareError, Shown, whyNot } from "./e2e/compare-run";
 export { openAll, sealAgain, unfinished, VolumeKeys, waitsForRemoval } from "./e2e/volume-keys";
 export { mintDocCek, unwrapDocCek } from "./e2e/doc-cek";
 export { sealOps, sopsItem, envHashOf, verifyRow, PULL_START, SealedHalt, sealFile, openFile, sealedSize } from "./sync-seal";

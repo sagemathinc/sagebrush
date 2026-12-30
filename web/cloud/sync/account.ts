@@ -4473,6 +4473,20 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
+  /** Two of the account's browsers compared by six digits (e2e-compare.ts): a message written, one read, those that wait, or
+   *  one ended. */
+  async e2eCompare(a: { account: string; bind?: { account?: string; generation?: number }; do: "post" | "read" | "waiting" | "end"; session?: unknown; step?: unknown; msg?: unknown }): Promise<Result<unknown>> {
+    return attemptAsync(async () => {
+      const store = await this.e2eFor(a.account, a.bind), now = this.e2eNow(), wait = this.e2eMail.take(1, now);
+      if (wait) throw new SyncError("rate", "too many messages; wait", { retry_after: wait });
+      const c = store.comparing();
+      if (a.do === "post") return c.post(a.session, a.step, a.msg, now);
+      if (a.do === "waiting") return { waiting: c.waiting(await store.headNow(), now) };
+      if (a.do === "end") return c.end(a.session);
+      return c.read(a.session, a.step, now) ?? { msg: null };
+    });
+  }
+
   /** The E2E clock: now, except in tests, where a seam may shift it or freeze it (so a rate test's buckets don't refill). */
   private e2eNow(): number {
     return (this.e2eFrozen ?? Date.now()) + this.e2eShift;
@@ -4510,7 +4524,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.record === "keep") { this.sql.exec("DROP TABLE IF EXISTS test_e2e_record"); this.sql.exec("CREATE TABLE test_e2e_record AS SELECT * FROM e2e_record"); }
     if (a.record === "back") { this.sql.exec("DELETE FROM e2e_record"); this.sql.exec("INSERT INTO e2e_record SELECT * FROM test_e2e_record"); }
     const out: Record<string, number> = {};
-    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
+    for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_compare", "e2e_volume_wraps", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);
       out[t] = there ? Number(this.one(`SELECT COUNT(*) AS n FROM ${t}`)!.n) : -1;
     }

@@ -824,7 +824,7 @@ await section("deleting the synced data keeps the chain; deleting the account do
   const acct = await objectOf(P);
   ok(await until(async () => { await acct.wakeNow().catch(() => {}); return (await acct.lifecycle())?.state === null; }, 30_000), "the deletion finishes");
   const kept = await seam(P, {});
-  ok(kept.e2e_chain === 2 && kept.e2e_head === 1 && kept.e2e_wrappers >= 2 && kept.e2e_mailbox === -1, "the chain, its head and its current wrappers stay; the mailbox goes: " + JSON.stringify(kept));
+  ok(kept.e2e_chain === 2 && kept.e2e_head === 1 && kept.e2e_wrappers >= 2 && kept.e2e_mailbox === -1 && kept.e2e_compare === -1, "the chain, its head and its current wrappers stay; the mailbox and the comparisons go: " + JSON.stringify(kept));
   const offChain = await get(s, P, "/api/sync/v1/e2e/chain");
   ok(offChain.status === 409 || offChain.status === 403, "with sync off, a request bound to the deleted generation is refused: " + offChain.status);
   const plain = await answer(await at(SITE, "/api/sync/v1/e2e/chain", { headers: { cookie: s, origin: SITE } }));

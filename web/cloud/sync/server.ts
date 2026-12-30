@@ -543,6 +543,23 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
     }
     // the new browsers waiting for one of the account's devices to answer (each finds the other by this, not by a typed id)
     if (p === "/api/sync/v1/e2e/enroll" && m === "GET") return answer(await (stub as unknown as Pick<CloudAccount, "e2eWaiting">).e2eWaiting({ account: who.id, bind }), json);
+    // two of the account's browsers compared by six digits (e2e-compare.ts)
+    if (p === "/api/sync/v1/e2e/compare" && m === "GET") return answer(await stub.e2eCompare({ account: who.id, bind, do: "waiting" }), json);
+    const cm = p.match(/^\/api\/sync\/v1\/e2e\/compare\/([a-z2-7]{25}[aeimquy4])\/([1-5]|end)$/);
+    if (cm && m === "GET" && cm[2] !== "end") return answer(await stub.e2eCompare({ account: who.id, bind, do: "read", session: cm[1], step: Number(cm[2]) }), json);
+    if (cm && m === "POST" && cm[2] === "end") return answer(await stub.e2eCompare({ account: who.id, bind, do: "end", session: cm[1] }), json);
+    if (cm && m === "POST") {
+      if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");
+      const text = await readBounded(req, 8 << 10);
+      if (text === null) return err(413, "limit", { limit: "body_bytes", max: 8 << 10 });
+      let b: Record<string, unknown>;
+      try {
+        b = fields(JSON.parse(text), ["msg"], "message");
+      } catch {
+        return err(400, "invalid", { message: "send {msg}" });
+      }
+      return answer(await stub.e2eCompare({ account: who.id, bind, do: "post", session: cm[1], step: Number(cm[2]), msg: b.msg }), (v) => json(v, 201));
+    }
     const mb = p.match(/^\/api\/sync\/v1\/e2e\/enroll\/([a-z2-7]{25}[aeimquy4])\/([1-5])$/);
     if (mb && m === "GET") return answer(await stub.e2eMailRead({ account: who.id, bind, session: mb[1], phase: Number(mb[2]) }), json);
     if (mb && m === "POST") {

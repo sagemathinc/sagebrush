@@ -35,6 +35,7 @@ import { EPOCH_ID, SEALED_VOLUME_KEY, VOLUME_ID, VOLUME_KEY_ALG, VOLUME_KEY_GENE
 import { CLOUD_CHALLENGE, cloudTokenMessage } from "../workspace/e2e/cloud-token.mjs";
 import { CLI_CHALLENGE, cliTokenMessage } from "../workspace/e2e/cli-token.mjs";
 import { CLI_ACCESS, cliAccessHash } from "../workspace/e2e/cli-join.mjs";
+import { COMPARE_SCHEMA, CompareStore } from "./e2e-compare.ts";
 import { accountRecordHash, accountRecordMessage, RECORD_KINDS, RECORD_SIZES } from "../workspace/e2e/account-record.mjs";
 import { verifyStrict } from "../workspace/e2e/core/sealed-prims.mjs";
 
@@ -128,6 +129,8 @@ export const E2E_SCHEMA = [
   // (the account's own record (account-record.mjs): its newest version, whole, with what its signature covers, so that a
   // device can check who wrote it and when in the key chain's life)
   "CREATE TABLE IF NOT EXISTS e2e_record (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL, generation TEXT NOT NULL, head TEXT NOT NULL, epoch INTEGER NOT NULL, signer TEXT NOT NULL, sealed BLOB NOT NULL, sig TEXT NOT NULL)",
+  // (two browsers of the account compared by six digits (e2e-compare.ts): never an enrollment, and gone with a purge)
+  COMPARE_SCHEMA,
 ];
 
 /** The entries that need a sign-in confirmed recently: the first, and each that changes who opens the account's files. */
@@ -216,6 +219,8 @@ export class E2EStore {
   private has(): boolean {
     return this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_chain'").toArray().length > 0;
   }
+  /** Where the verified key chain stands; null: there's none. */
+  async headNow(): Promise<string | null> { return (await this.state())?.head ?? null; }
   storedSeq(): number {
     if (!this.has()) return -1;
     const r = this.sql.exec("SELECT MAX(seq) AS s FROM e2e_chain").toArray()[0] as Row;
@@ -472,6 +477,15 @@ export class E2EStore {
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_mailbox'").toArray().length === 0) return null;
     const r = this.sql.exec("SELECT msg, expires FROM e2e_mailbox WHERE session = ? AND phase = ? AND expires > ?", session, phase, now).toArray()[0] as Row | undefined;
     return r ? { msg: r.msg as string, expires: Number(r.expires) } : null;
+  }
+
+  /** Two of the account's browsers compared (e2e-compare.ts). */
+  comparing(): CompareStore {
+    ready();
+    return new CompareStore(this.sql, this.transaction, this.ctx, {
+      state: () => this.state(), seq: () => this.storedSeq(), moved: () => this.stale(),
+      used: (s) => !!this.joinRow(s) || this.sql.exec("SELECT 1 AS x FROM e2e_mailbox WHERE session = ?", s).toArray().length > 0,
+    });
   }
 
   /** Everything of the key chain's dropped, for good: the account was deleted. */
