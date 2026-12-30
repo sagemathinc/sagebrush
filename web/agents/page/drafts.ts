@@ -7,7 +7,7 @@ import { follow, mend, readKept, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_AT_KEY, DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_AT_KEY, DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, DRAFT_OF, draftFor, draftMark, isHostChat, isNewHostChat, othersApart, ownerNow, tabOwner } from "../../workspace/hostlink/sign-out";
 import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
@@ -26,7 +26,9 @@ const DRAFTS = DRAFTS_KEY;
 follow([DRAFTS, HOST_EARLY], () => { if (readEarly().some((e) => e.page === page)) hold(); if (unkept.size || draftsPending.size) sayWhich(); });
 const draftMax = () => (chatStore ? 512 : 64) * 1024;
 const draftsMax = () => (chatStore ? 1024 : 512) * 1024;
-export function readDrafts(text?: string | null): Record<string, string> {
+/** The record as it is, with whose each draft of a host's chat is (DRAFT_OF): what a write is made from, so another
+ *  account's goes at no write. */
+function allDrafts(text?: string | null): Record<string, string> {
   const d: Record<string, string> = Object.create(null);
   try {
     const v = JSON.parse((text === undefined ? readKept(DRAFTS) : text) ?? "{}");
@@ -34,6 +36,15 @@ export function readDrafts(text?: string | null): Record<string, string> {
   } catch {}
   return d;
 }
+/** The drafts to show: none that another account typed. */
+export function readDrafts(): Record<string, string> {
+  const d = allDrafts(), who = ownerNow();
+  for (const id of Object.keys(d)) if (!id.startsWith(DRAFT_OF) && !draftFor(d, id, who)) delete d[id];
+  for (const k of Object.keys(d)) if (k.startsWith(DRAFT_OF)) delete d[k];
+  return d;
+}
+/** Whose the words of a draft are: the account this page was of as they were typed. */
+const typedBy = new Map<string, string>();
 // (drafts not written yet, and those that can't be: here, so a chat shows its own again)
 export const draftsPending = new Map<string, string>();
 /** the ones too long to be written, waiting there though their chat's other changes have been */
@@ -65,7 +76,7 @@ function keepTimes(has: (id: string) => boolean) {
 /** Closed pages' words that are in a chat's box here, and not yet stored as its draft: let go of once they are, or once
  *  the box was emptied (sent, taken out); never put in it a second time. */
 const taken = new Map<string, Early[]>();
-const same = (a: Early, b: Early) => a.chat === b.chat && a.page === b.page && a.text === b.text;
+const same = (a: Early, b: Early) => a.chat === b.chat && a.page === b.page && a.text === b.text && (a.of === b.of || !a.of || !b.of);
 /** the chats that couldn't be stored (the classic UI's), to which no draft would come back */
 const homeless = new Set<string>();
 /** What this chat's box would have after a reload. */
@@ -123,7 +134,8 @@ function sayUnkept() {
   if (said.textContent !== why) said.textContent = why;
   said.hidden = !why;
 }
-const size = (d: Record<string, string>, l: Early[]) => JSON.stringify(d).length + (l.length ? JSON.stringify(l).length : 0);
+// (another account's, waiting for it, take no room of this one's)
+const size = (d: Record<string, string>, l0: Early[], l = l0.filter((e) => e.page === page || ours(e))) => JSON.stringify(d, (k, v) => (k.startsWith(DRAFT_OF) ? undefined : v)).length + (l.length ? JSON.stringify(l).length : 0);
 /** Whether a chat that isn't this browser's is on a host: this tab's hosts have it, or the lists kept of them say so (a
  *  page that shows no hosts, or hasn't heard from them yet), or it's a new chat for one, in this tab or another, begun
  *  in the last week or still kept (HOST_NEW). */
@@ -151,8 +163,10 @@ function writeDrafts() {
   //  deleted since included)
   if (over || !draftsPending.size) return;
   mend(DRAFTS); mend(HOST_EARLY);
+  othersApart();
+  const who = ownerNow();
   // (what's written is made from these texts, whatever another tab writes meanwhile)
-  const from = readKept(DRAFTS), from0 = readKept(HOST_EARLY), d = readDrafts(from), l0 = readEarly(from0);
+  const from = readKept(DRAFTS), from0 = readKept(HOST_EARLY), d = allDrafts(from), l0 = readEarly(from0);
   let l = l0;
   const beside = new Set<string>();
   // (what was typed since the last write, what's sent or cleared and still stored, and words beside another tab's draft.
@@ -163,8 +177,9 @@ function writeDrafts() {
   const puts: [string, string][] = [];
   for (const [id, t] of now) {
     // (another tab's words, which these don't go on from (nor a closed page's this box has too): they stay. Nothing here, as after sending: nothing to keep)
-    const theirs = d[id] ?? "";
-    if (theirs.trim() && theirs !== had.get(id) && !t.startsWith(theirs) && !taken.get(id)?.some((e) => e.text === theirs)) {
+    // (the draft of another account than the one that typed these: each stays its own's, whatever they have in common)
+    const hidden = !draftFor(d, id, typedBy.get(id) || ownerNow()), theirs = hidden ? "" : d[id] ?? "";
+    if (hidden || theirs.trim() && theirs !== had.get(id) && !t.startsWith(theirs) && !taken.get(id)?.some((e) => e.text === theirs)) {
       beside.add(id);
       if (!t.trim()) l = letGo(l, id); else puts.push([id, t]);
       continue;
@@ -209,7 +224,7 @@ function writeDrafts() {
     } catch {}
   }
   const there = onHosts();
-  if (stored) for (const id of Object.keys(d)) if (!stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
+  if (stored) for (const id of Object.keys(d)) if (!id.startsWith(DRAFT_OF) && !stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) delete d[id];
   // (a chat of this browser's that was deleted, here or in another tab: its words go with it, and don't keep the person
   //  from leaving the page)
   if (stored) for (const id of [...draftsPending.keys()]) if (!ofHost(id) && !stored.has(id) && !state.threads.some((t) => t.id === id) && !there(id)) {
@@ -238,6 +253,11 @@ function writeDrafts() {
     if (l.some((e) => e.page === page)) hold();
     writeEarly(l, from0);
   }
+  for (const [id, t] of puts) if (ofHost(id) && !beside.has(id) && d[id] === t) d[DRAFT_OF + id] = draftMark(typedBy.get(id) ?? "", t);
+  for (const k of Object.keys(d)) if (k.startsWith(DRAFT_OF) && !(k.slice(DRAFT_OF.length) in d)) delete d[k];
+  // (all of them are written again: one that says nobody's is the hosts' account's,
+  //  if that was the same all along)
+  if (who !== null && who === ownerNow()) for (const id of Object.keys(d)) if (ofHost(id) && draftFor(d, id, null)) d[DRAFT_OF + id] = draftMark(who, d[id]);
   try {
     writeKept(DRAFTS, JSON.stringify(d), from);
     // (this page's own beside it, and closed pages' in it, once the draft has them)
@@ -290,15 +310,18 @@ const writeEarly = (l: Early[], from: string | null) => { try { writeKept(HOST_E
 function changeEarly(f: (l: Early[]) => Early[]) { const from = readKept(HOST_EARLY), l = readEarly(from), next = f(l); if (next.length !== l.length || next.some((e, i) => e !== l[i])) writeEarly(next, from); }
 // (an account that never comes back: its old words go from the storage too)
 try { const from = readKept(HOST_EARLY), l = readEarly(from); if (JSON.parse(from ?? "[]")?.length !== l.length) writeEarly(l, from); } catch {}
-/** Whether an account's words are for the one the hosts are of now (none known then: whose the hosts have become). */
-const ours = (e: Early) => e.of === "" || e.of === ownerNow();
+/** Whether an account's words are for the one the hosts are of now. Nobody's: in this browser's own chats everybody's, else
+ *  only while none is known (they become the first one's that is: sign-out.ts, ownerSeen). */
+const ours = (e: Early) => e.of === (ownerNow() ?? "") || (e.of === "" && !!e.chat && !ofHost(e.chat));
+/** The account what's typed now is of ("": none known). */
+const whose = () => tabOwner() || of;
 const own = (e: Early, id: string) => e.chat === id && e.page === page;
 /** `l` with what's typed here in a chat whose draft is another tab's, as this page's words (nothing: without them). Too
  *  long: the last copy that wasn't stays. As it was typed: at the time it was. */
 function keepApart(l: Early[], id: string, text: string): Early[] {
   if (!text.trim()) return letGo(l, id);
   if (JSON.stringify(text).length > draftMax() || l.some((e) => own(e, id) && e.text === text)) return l;
-  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? ownerNow() ?? of : "", at: when.get(id) ?? Date.now(), text }];
+  return [...letGo(l, id), { chat: id, page, of: ofHost(id) ? typedBy.get(id) || whose() : "", at: when.get(id) ?? Date.now(), text }];
 }
 /** `l` without this page's words for a chat, and without those of closed pages its box has taken in. */
 function letGo(l: Early[], id: string): Early[] { const its = taken.get(id) ?? []; return l.filter((e) => !own(e, id) && !its.some((x) => same(x, e))); }
@@ -362,7 +385,8 @@ function around(words: string, all: string) {
 function drafted(id: string, all: string, was: string, mine: Early[]) {
   if (mine.length) taken.set(id, [...(taken.get(id) ?? []), ...mine]);
   const typed = draftsPending.has(id);
-  if (all !== was) putDraft(id, all, true, mine.length ? Math.max(typedAt(id), ...mine.map((e) => e.at).filter(Number.isFinite)) : undefined);
+  // (they're those of who typed them)
+  if (all !== was) putDraft(id, all, true, mine.length ? Math.max(typedAt(id), ...mine.map((e) => e.at).filter(Number.isFinite)) : undefined, mine.find((e) => e.of)?.of);
   // (no room for them as one: they stay stored as they are, and a reload, or the next look at this chat, has them again.
   //  Nothing was typed here, so nothing is this tab's to keep)
   if (!typed && draftsPending.get(id) === all && comesBack(id, all)) { draftsPending.delete(id); refused.delete(id); unkept.delete(id); sayUnkept(); }
@@ -415,7 +439,7 @@ export function typedBefore(id: string, words: string, from: string) {
 /** Words typed for a new chat before the page was there: kept under no chat till it's made (its place may be asked). */
 export function forNew(words: string) {
   hold();
-  changeEarly((l) => [...l.filter((e) => !own(e, "")), { chat: "", page, of: ownerNow() ?? of, at: Date.now(), text: words }]);
+  changeEarly((l) => [...l.filter((e) => !own(e, "")), { chat: "", page, of: whose(), at: Date.now(), text: words }]);
 }
 /** …and now it's the chat shown. */
 export function newDraft(id: string, words: string) {
@@ -449,18 +473,18 @@ export function dropOwnEarly() { early = ""; asks(); mend(HOST_EARLY); changeEar
 /** A chat that's gone: nothing typed for it stays. */
 export function forgetEarly(...ids: string[]) { mend(HOST_EARLY); changeEarly((l) => l.filter((e) => !(ids.includes(e.chat) && ours(e)))); }
 /** `at`: when it was typed, if that isn't now (words kept from before, put together or back). */
-export function putDraft(id: string, text: string, now = false, at?: number) {
+export function putDraft(id: string, text: string, now = false, at?: number, by = whose()) {
   if (waits(id)) {
     early = text;
     if (text.trim()) hold();
     // (with no room left for it beside the others, the last copy that had stays)
-    const from = readKept(HOST_EARLY), l = readEarly(from), next = [...l.filter((e) => !own(e, id)), ...(text.trim() ? [{ chat: id, page, of, at: Date.now(), text }] : [])], room = size(readDrafts(), next) <= draftsMax();
+    const from = readKept(HOST_EARLY), l = readEarly(from), next = [...l.filter((e) => !own(e, id)), ...(text.trim() ? [{ chat: id, page, of: of || whose(), at: Date.now(), text }] : [])], room = size(readDrafts(), next) <= draftsMax();
     if (room || !text.trim()) writeEarly(next, from);
     if (!text.trim() || (!off() && readEarly().some((e) => own(e, id) && e.text === text))) unkept.delete(id); else unkept.set(id, whyNot(off() ? "off" : room ? "full" : "room", readEarly().some((e) => own(e, id))));
     sayUnkept();
     return;
   }
-  if (draftsPending.get(id) !== text) when.set(id, at || Date.now());
+  if (draftsPending.get(id) !== text) { when.set(id, at || Date.now()); typedBy.set(id, by); }
   draftsPending.set(id, text);
   fresh.add(id);
   tooLong.delete(id);
@@ -488,10 +512,11 @@ export function hasDraft(id: string): boolean {
   if (draftOf === id || waits(id) || draftsPending.has(id)) return !!unsentIn(id).trim();
   let raw: string | null = null;
   try { raw = localStorage.getItem(DRAFTS); } catch {}
-  if (raw !== written.raw) written = { raw, ids: new Set(Object.entries(readDrafts()).flatMap(([k, t]) => (t.trim() ? [k] : []))) };
+  const of = ownerNow();
+  if (raw !== written.raw || of !== written.of) written = { raw, of, ids: new Set(Object.entries(readDrafts()).flatMap(([k, t]) => (t.trim() ? [k] : []))) };
   return written.ids.has(id);
 }
-let written: { raw: string | null; ids: Set<string> } = { raw: null, ids: new Set() };
+let written: { raw: string | null; of: string | null; ids: Set<string> } = { raw: null, of: null, ids: new Set() };
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** What's there with `gone` characters taken out at `at`, or `words` put there: in the box what the person is writing goes on. */

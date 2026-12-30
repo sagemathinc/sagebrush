@@ -543,7 +543,7 @@ try {
   ok(inP && front, "another account is signed in as the page is looked at again: nothing of the one before is in it, nor in another tab", await Promise.all([P, Q].map((T) => T.ev(`${ALL}.match(/.{0,80}(lab box|first words|for Ada).{0,40}/gs)`))));
   let k2; for (let i = 0; i < 50 && ((k2 = await kept(P)).dbs || k2.hosts); i++) await sleep(100);
   await sleep(1000);
-  ok(k2.hosts === 0 && !k2.lists && k2.dbs === 0 && H.transport.connections() === 0 && !(await P.ev(`/first words|for Ada|thought for later/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…its pairing, chats and unsent text are deleted, and no connection is open", { k2, open: H.transport.connections() });
+  ok(k2.hosts === 0 && !k2.lists && k2.dbs === 0 && H.transport.connections() === 0 && !(await P.ev(`(() => { const { "sb-host-early-v1": early, ...rest } = { ...localStorage }, its = /first words|for Ada|thought for later/; return its.test(JSON.stringify({ ...rest, ...sessionStorage })) || JSON.parse(early ?? "[]").some((x) => its.test(x.text) && x.of !== "acct-1"); })()`)), "…its pairing and chats are deleted, what it hadn't sent is kept for it alone, and no connection is open", { k2, open: H.transport.connections() });
   ok(await P.ev("window.__same === true"), "…with no load of the page");
   // ---- the notes and the board for all of the person's agents, which this browser has itself, with no computer paired
   who = "acct-1";
