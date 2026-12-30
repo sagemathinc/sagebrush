@@ -3,7 +3,9 @@
 // own admins, never cocalc.ai's.  A grant opens access only; no grant raises or bypasses a spending control.
 //
 //   POST /api/admin/grants                { request_id, account_id, storage_bytes?, private_links?, remote?, gpu?,
-//                                           seats?, valid_from?, valid_until, note? } -> { grant }
+//                                           seats?, valid_from?, valid_until, note? } -> { grant, gives }
+//                                         (gives: what it opens.  With room or private links the account is paid, and
+//                                         has private links and the Linux relay too: paid.ts)
 //   POST /api/admin/grants/<id>/revoke    { reason } -> { grant }
 //   GET  /api/admin/grants?account=<id>   { grants, audit }
 //
@@ -13,6 +15,7 @@
 // most ADMIN_BODY_MAX bytes, a valid request, and then ADMIN_RATE.  Every refusal writes nothing (not even a rate hit)
 // and says nothing about who is an admin; an exact retry of a made grant writes nothing either.
 import type { D1 } from "./server.ts";
+import { gives } from "./paid.ts";
 
 /** A grant's storage cap and longest window, as the migration's CHECKs (seconds). */
 export const GRANT_STORAGE_MAX = 1099511627776;
@@ -242,7 +245,7 @@ async function createGrant(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   // (valid_from as asked, absent as null: an absent one defaults to now, which a retry a second later mustn't change)
   const hash = await deps.sha256Hex(JSON.stringify([b.account_id, storage, pl, rm, gp, seats, b.valid_from ?? null, until, note]));
   const prior = await db.prepare(`SELECT ${GRANT_COLS}, request_hash FROM grants WHERE source = 'admin' AND source_ref = ?1`).bind(b.request_id).first<Record<string, unknown>>();
-  if (prior) return prior.request_hash === hash ? json(200, { grant: strip(prior), retried: true }) : json(409, { error: "this request_id was used for another grant" });
+  if (prior) return prior.request_hash === hash ? json(200, { grant: strip(prior), gives: gives(prior), retried: true }) : json(409, { error: "this request_id was used for another grant" });
   // (a new grant only: its window, from now when valid_from is absent, must still be ahead)
   const from = (b.valid_from ?? t) as number;
   if (!((until as number) > from && (until as number) - from <= GRANT_WINDOW_MAX_S)) return bad("valid_until: after valid_from, and at most 2 years after it");
@@ -263,11 +266,11 @@ async function createGrant(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   } catch {
     // (a concurrent request with the same request_id won: read it as a retry)
     const won = await db.prepare(`SELECT ${GRANT_COLS}, request_hash FROM grants WHERE source = 'admin' AND source_ref = ?1`).bind(b.request_id).first<Record<string, unknown>>();
-    if (won) return won.request_hash === hash ? json(200, { grant: strip(won), retried: true }) : json(409, { error: "this request_id was used for another grant" });
+    if (won) return won.request_hash === hash ? json(200, { grant: strip(won), gives: gives(won), retried: true }) : json(409, { error: "this request_id was used for another grant" });
     return json(503, { error: "the grant couldn't be written; try again" });
   }
   const row = await db.prepare(`SELECT ${GRANT_COLS} FROM grants WHERE id = ?1`).bind(id).first();
-  if (row) return json(201, { grant: row });
+  if (row) return json(201, { grant: row, gives: gives(row as Record<string, unknown>) });
   return (await actorLive(db, actor)) ? json(404, { error: "no such account, or it can't hold a grant" }) : signedOut();
 }
 

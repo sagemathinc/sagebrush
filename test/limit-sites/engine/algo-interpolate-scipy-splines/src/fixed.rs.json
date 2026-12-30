@@ -1,0 +1,17 @@
+{
+ "engine/algo-interpolate-scipy-splines/src/fixed.rs :: carries_go_through_full_words :: const M: u64 = u64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/fixed.rs :: size :: scaled(1.0, self.unit).min(f64::MAX) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-interpolate-scipy-splines/src/fixed.rs :: values_and_derivatives_are_those_of_whole_numbers :: for c in [f64::MAX / 4.0, 1.0, f64::MIN_POSITIVE, f64::from_bits(3)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (s, nest, tol, max_terms, maxiter) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

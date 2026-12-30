@@ -742,14 +742,23 @@ pub fn call(req: &str) -> String {
     let v = serde_json::from_str::<Value>(req).map_err(|e| e.to_string());
     // (parsed: the tree is live, measured from here, no longer outstanding)
     drop(parse);
-    match v.and_then(|v| dispatch_with_proofs(&v)) {
-        Ok(v) => json!({ "ok": v }),
+    let reply = v.and_then(|v| match v.get("fn").and_then(Value::as_str).unwrap_or("") {
+        // (its reply is written as text at once)
+        "primes" => primes_op(&v),
+        _ => {
+            let r = dispatch_with_proofs(&v);
+            // (the request, and what json! copies, go before the reply's text is made)
+            drop(v);
+            r.map(|v| json!({ "ok": v })).map(|v| v.to_string())
+        }
+    });
+    match reply {
+        Ok(text) => text,
         Err(e) => match REFUSED.with(|c| c.borrow_mut().take()) {
-            Some(r) => json!({ "memory": memory_error_value(&r) }),
-            None => error_json(e, sagebrush_poly::take_internal_raised()),
+            Some(r) => json!({ "memory": memory_error_value(&r) }).to_string(),
+            None => error_json(e, sagebrush_poly::take_internal_raised()).to_string(),
         },
     }
-    .to_string()
 }
 
 /// The bytes serde_json's Value tree (a BTreeMap per object, on a 64-bit
@@ -2118,8 +2127,11 @@ const PRIMES_SPAN_MAX: u64 = 1 << 24;
 /// stop must be at most 2^53, so that every prime is exact as a JavaScript number.
 const PRIMES_STOP_MAX: u64 = 1 << 53;
 
-/// The primes p with start <= p < stop, in increasing order.
-fn primes_op(v: &Value) -> Result<Value, String> {
+/// `{"ok":[...]}`: the primes p with start <= p < stop, in increasing order, about 8 bytes for each (a list
+/// of JSON values has 32 and its text beside it).
+fn primes_op(v: &Value) -> Result<String, String> {
+    // (as every op's, though there is nothing to prove here)
+    opt_u64(v, "prime_work")?;
     let get = |k: &str| v.get(k).and_then(Value::as_u64).ok_or(format!("primes: {k} must be a nonnegative integer"));
     let (start, stop) = (get("start")?, get("stop")?);
     if stop > PRIMES_STOP_MAX {
@@ -2128,7 +2140,15 @@ fn primes_op(v: &Value) -> Result<Value, String> {
     if stop > start && stop - start > PRIMES_SPAN_MAX {
         return Err(format!("primes: stop - start must be at most {PRIMES_SPAN_MAX}, not {}", stop - start));
     }
-    Ok(json!(sagebrush_primes::primes_in(start, stop)))
+    let mut out = String::from("{\"ok\":[");
+    if let Err(bytes) = sagebrush_primes::primes_text(start, stop, &mut out) {
+        if let Some(l) = series_ops::loan("a list of primes") {
+            l.failed(bytes as u64);
+        }
+        return Err("primes: the memory for the list was refused".to_string());
+    }
+    out.push_str("]}");
+    Ok(out)
 }
 
 fn dispatch_with_proofs(v: &Value) -> Result<Value, String> {
@@ -2148,7 +2168,6 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "li" => li_op(v),
         // ---- pi(x) and the primes in a window: engine/primes (prime_pi.rs, sieve.rs) ----
         "prime_pi" => prime_pi_op(v),
-        "primes" => primes_op(v),
         "progress_tables" => serde_json::from_str(&sagebrush_interrupt::progress::tables_json()).map_err(|e| e.to_string()),
         "progress_selftest" => progress_selftest(v),
         // (tests only, compiled into test builds alone: an op whose factoring

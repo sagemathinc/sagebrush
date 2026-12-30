@@ -1,6 +1,6 @@
 # np.save and np.load (strings, Fortran order, byte orders, malformed files), np.savez, np.savez_compressed and NpzFile,
 # np.choose, np.unique_all and its three siblings, compared with NumPy by numpy-tests/run.py.
-# Not compared, as Sagebrush differs: arrays of objects (saved as a pickle by NumPy, refused here), the type of a
+# Not compared, as Sagebrush differs: arrays of objects (test_pickle.py), the type of a
 # memory-mapped array, the order of np.unique_values and np.unique(sorted=False) (NumPy's isn't sorted; ours is), and strings
 # in the other byte order (held in the machine's own here).
 import base64

@@ -2441,7 +2441,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-ec-local"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
 name = "sagebrush-flint"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-fq"
 version = "0.1.0"
 dependencies = [
  "sagebrush-bigint",
@@ -2560,6 +2577,18 @@ name = "sagebrush-nd"
 version = "0.1.0"
 dependencies = [
  "sagebrush-par",
+]
+
+[[package]]
+name = "sagebrush-nf"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-classgroup",
+ "sagebrush-fq",
+ "sagebrush-interrupt",
 ]
 
 [[package]]

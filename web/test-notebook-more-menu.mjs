@@ -72,7 +72,7 @@ try {
   })()`), "Install follows Search functions, with no More tools (its row is gone), and Files is named Python's files");
   ok(await ev(`(() => {
     const a = Object.fromEntries(["howruns", "tipslink", "aboutlink", "llmslink", "supportlink"].map((id) => [id, document.getElementById(id).getAttribute("href")]));
-    return JSON.stringify(a) === JSON.stringify({ howruns: "/articles/notebook/01-how-cells-run", tipslink: "/?home#tips", aboutlink: "/?home", llmslink: "/llms.txt", supportlink: "https://cocalc.ai/support/new" });
+    return JSON.stringify(a) === JSON.stringify({ howruns: "/articles/notebook/01-how-cells-run", tipslink: "/?home#tips", aboutlink: "/?home", llmslink: "/llms.txt", supportlink: "mailto:help@sagemath.com" });
   })()`), "every Help link keeps its destination");
 
   // With every conditional row offered, the closed groups keep an 800x600

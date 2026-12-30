@@ -1,16 +1,19 @@
 // ci: web-browser/latex order=48 chrome
 // Running a talk's code while presenting it (S2), in headless Chrome against the built site:
 //   - a slider over a list shows the value, drawn and as it moves;
+//   - an interact's controls have the size of the slide's text, presented too;
 //   - S with no Run under way does nothing;
 //   - while a Run is under way the count says so ("9 / 10 · running… (S stops)"), and S stops that Run;
 //   - an item the Run didn't reach keeps its value from an earlier run, marked out of date, its title saying why
 //     (the run was stopped; an item before it failed); a new item with no earlier value shows its chip;
-//   - after a reload, the same (the results file).
+//   - after a reload, the same (the results file);
+//   - with no network, a Run says so within seconds, not after its minute to start.
 //   bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-present-run.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
 import { KEPT } from "./engine/sagetex.mjs";
 
@@ -71,6 +74,30 @@ try {
   const setText = async (t) => { await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = ${JSON.stringify(t)}; s.dispatchEvent(new Event("input")); return true; })()`); return until(`document.querySelector(".tex-src").value === ${JSON.stringify(t)} && /out of date/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000); };
 
   await send("Page.enable");
+  // a server of this test's own, ended while the talk is open: no network from then on
+  const cutOff = async (path, before) => {
+    const srv = spawn("python3", [join(dirname(fileURLToPath(import.meta.url)), "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      const at = `http://127.0.0.1:${await new Promise((r) => srv.stdout.once("data", (d) => r(Number(String(d).match(/\d+/)[0]))))}/`;
+      await send("Page.navigate", { url: at });
+      check(await until(`location.origin + "/" === ${JSON.stringify(at)} && !!window.sagebrush?.workspace`, 60000), "(the workspace at a server of its own)");
+      const id = await ev(`window.sagebrush.workspace.create(${JSON.stringify(path)}, { content: new TextEncoder().encode(${JSON.stringify(DOC(0))}) }).then((e) => e.fid)`);
+      await send("Page.navigate", { url: at + "?tex=" + encodeURIComponent(id) });
+      check(await until(`!!document.querySelector(".tex-page .tex-run") && document.querySelectorAll(".tex-preview .slide").length >= 3`, 60000), "(the talk open there)");
+      // (Run's own code is here before the network goes)
+      await ev(`import("/sagebrush-latex-run.js").then(() => true)`);
+      await before();
+    } finally { srv.kill("SIGKILL"); await sleep(300); }
+  };
+  await send("Page.enable");
+  // with no network, Run says so at once, not after its minute to start
+  await cutOff("/no-network.tex", async () => {});
+  const t0 = Date.now();
+  await ev(`document.querySelector(".tex-run").click(), true`);
+  const saidIt = await until(`/without a network connection/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000);
+  check(saidIt && Date.now() - t0 < 10000 && (await ev(`document.querySelector(".tex-run").textContent`)) === "Run", "no network: Run says so at once", [await status(), Date.now() - t0]);
+  errors.length = 0;
+
   await send("Page.navigate", { url: site });
   check(await until(`!!window.sagebrush?.workspace`, 60000), "(the workspace)");
   const fid = await ev(`window.sagebrush.workspace.create("/present-run.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC(0))}) }).then((e) => e.fid)`);
@@ -95,6 +122,19 @@ try {
   check(await until(`${slide("Two")}?.querySelector(".sageinteract .si-v")?.textContent === "20"`, 20000), "a slider over a list shows its value, not its position", await ev(`${slide("Two")}?.querySelector(".si-v")?.textContent ?? null`));
   await ev(`(() => { const i = ${slide("Two")}.querySelector(".sageinteract input[type=range]"); i.value = "2"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   check(await until(`${slide("Two")}.querySelector(".si-v")?.textContent === "30" && /n = 30/.test(${slide("Two")}.querySelector(".si-out")?.textContent ?? "")`, 20000), "moved, it shows the new value, and its code ran with it", await ev(`[${slide("Two")}.querySelector(".si-v")?.textContent, ${slide("Two")}.querySelector(".si-out")?.textContent]`));
+
+  // the controls beside their words: the same type size, in the preview and on the slide presented, whatever its width
+  const sizes = (root) => ev(`(() => { const at = ${root}?.querySelector(".sageinteract .si-controls"); if (!at) return null; const extra = document.createElement("div"); extra.innerHTML = '<input type="text"><select><option>a</option></select><button>b</button>'; at.append(extra); const px = (e) => parseFloat(getComputedStyle(e).fontSize), r = [px(at), ...[...extra.children].map(px)]; const w = at.querySelector("input[type=range]").getBoundingClientRect().width / r[0]; extra.remove(); return [...r, Math.round(w)]; })()`);
+  const same = (r) => !!r && r.slice(1, 4).every((x) => Math.abs(x - r[0]) < 0.1) && r[4] === 9;
+  const small = await sizes(slide("Two"));
+  await ev(`document.querySelector(".tex-present-btn").click(), true`);
+  await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  await key("2", "Digit2", 50); await key("Enter", "Enter", 13);
+  await until(`!!document.querySelector(".tex-present .tp-stage .sageinteract")`, 5000);
+  const big = await sizes(`document.querySelector(".tex-present .tp-stage")`);
+  check(same(small) && same(big) && big[0] > small[0] * 1.2, "an interact's controls have the size of the slide's text, in the preview and presented", { small, big });
+  await key("Escape", "Escape", 27);
+  await until(`!document.querySelector(".tex-present")`, 5000);
 
   // presenting: S with no Run does nothing; Shift+Enter runs, the count says so, and S stops it
   check((await setText(DOC(30))), "(the sleep made long)");

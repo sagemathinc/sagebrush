@@ -1589,6 +1589,8 @@ export class ChatSession {
         const m = e.params as { id: string; text: string };
         // (a message the person sent from another tab: shown as sent; never queued again, never sent again)
         if (e.method === "chat.message" && !mine) {
+          // The host log names no browser account. An existing writer can't opt in for this one.
+          if (!thread.omWriters?.includes("?")) (thread.omWriters ??= []).push("?");
           // (the person's own words, and apart from them the note the page put in front, if it did)
           const sp = splitPreface(m.id, m.text);
           thread.entries.push({ kind: "user", id: m.id, text: sp.text, ...(sp.context ? { context: sp.context } : {}), mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
