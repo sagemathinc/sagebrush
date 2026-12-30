@@ -58,6 +58,13 @@ try {
   const open = async (id) => { await P.navigate(`${site}/agents/?speed=20&chat=${id}&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`); };
 
   const who = text("#who"), D = "dialog.host-chat-dlg ", GONE = `not installed here (${mb} MB)`;
+  // The header's accessible name can include a warning that isn't visible on the page.
+  const visibleWarning = (agent) => P.ev(`(() => {
+    const w = document.querySelector("#agent-opts .om-l-warn"), r = w?.getBoundingClientRect();
+    return !!w && w.textContent === "not installed here" && document.querySelector("#agent-opts .om-l-name")?.textContent === "${agent}"
+      && r.width > 50 && r.height > 8 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+      && w.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  })()`);
   const row = (label, v) => P.ev(`(() => { const s = [...document.querySelectorAll("${D}.hcs-row")].find((r) => r.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); if (!s) return null; const v = ${JSON.stringify(v ?? null)}; if (v !== null) { s.value = v; s.onchange(); } return { value: s.value, all: [...s.options].map((o) => o.textContent) }; })()`);
   const button = (t) => P.ev(`([...document.querySelectorAll("${D}button")].find((b) => b.textContent === ${JSON.stringify(t)}).click(), true)`);
   // (a page that has just begun shows the name before a press on it does anything)
@@ -73,6 +80,7 @@ try {
   await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
   await P.until(`!!document.querySelector("#threads .thost .conn.on") && /on lite/.test(${who})`);
   ok(await seen(`${who} === "Claude Code · not installed here on lite"`), "HO-none: nothing is ready: Claude Code, and that it isn't installed", await P.ev(who));
+  ok(await visibleWarning("Claude Code"), "HO-visible-Claude: Claude Code and its installation warning are in sight under the message box");
   await shot(P, "offer-wide-0-none");
   await settings();
   ok(await seen(`[...document.querySelectorAll("${D}option")].filter((o) => o.textContent.endsWith("${GONE}")).length === 2`) && await P.ev(`document.querySelector("${D}.hcs-size").textContent === "Claude Code isn't on lite yet. Your first message to it installs it: a download of ${mb} MB."`), "HO-size: where it's chosen: both, each with the size its host gives", [await row("Agent"), await P.ev(text(D))]);
@@ -231,6 +239,7 @@ try {
   // ---- one chosen that isn't there: that's the yes, with its size in view
   await settings(); await row("Agent", "codex"); await P.until(`/a download of/.test(${text(D)})`); await button("Save");
   ok(await seen(`${who} === "Codex · not installed here on lite"`) && R.asked.length === 0, "HO-chosen: chosen by the person: it stays, and nothing is downloaded yet", [await P.ev(who), R.asked]);
+  ok(await visibleWarning("Codex"), "HO-visible-Codex: Codex and its installation warning are in sight under the message box");
   await say("write a haiku");
   ok(await seen(`/haiku/.test(${text("#log .turn:last-of-type")}) && !/Working|Install it/.test(${log})`, 60_000) && !!H.programs.find("codex") && await P.ev(`!document.querySelector("#log .retry")`), "HO-chosen-runs: its first message installs it, with no second question", await P.ev(log));
   ok(await seen(`!/not installed/.test(${who})`), "HO-there: …and the header says so no more", await P.ev(who));

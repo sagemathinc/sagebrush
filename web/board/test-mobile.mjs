@@ -17,6 +17,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
+import { TEXT, words, writtenWhereRead } from "./written-where-read.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -173,6 +174,33 @@ try {
   check(await until("document.activeElement?.closest?.('.mb-edit') && document.activeElement.value === 'Third block'", 3000), "a tap on another block writes in that one: " + await ev("document.activeElement?.value"));
   await tapEl("[data-sbb=top]");
   check(await until("window.sagebrush.board.snapshot().doc.nodes.find((x) => x.id === 'about').text === 'First\\n\\nblock, now two\\n\\nSecond block\\n\\nThird block'", 3000), "what was written is kept: " + await ev("JSON.stringify(window.sagebrush.board.snapshot().doc.nodes.find((x) => x.id === 'about').text)"));
+  // a note is written where it's read: each kind of block, and its title; the caret at its letters, none under 16 pixels
+  for (const [w, h] of [[W, H], [1440, 900]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: w === W }); await sleep(300);
+    await ev(`window.sagebrush.board.edit((d) => { const n = d.nodes.find((x) => x.id === 'about'); n.text = ${JSON.stringify(TEXT.trim())}; n.title = "Its title"; n.detail = "gypq jumping"; }).then(() => 1)`);
+    await ev("window.sagebrush.board.editing(true), window.board.focus(['about'], true)"); await sleep(1500);
+    const item = "window.board.cache.get('about')", read = await ev(`!!${item}`) ? await words(ev, item) : {};
+    const t = read.title0, box = (sel) => ev(`(() => { const r = ${item}.querySelector(${JSON.stringify("SEL")}).getBoundingClientRect(); return [r.top + r.height / 2, r.left]; })()`.replace("SEL", sel)), was = await box(":scope > b"), top = () => ev("window.board.clientRect('about').top"), top0 = await top(); await tap(t[1] + 2, t[0]); await sleep(80); await tap(t[1] + 2, t[0]);
+    await until("!!document.querySelector('.board-editing .mb')", 3000); await sleep(400);
+    // (the board may make room for the note's buttons: all of it moves for that, not the words in their note)
+    const by = (await top()) - top0; for (const a of [was, ...Object.values(read)]) a[0] += by;
+    const now = await words(ev, "document.querySelector('.board-editing .mb')"), title = await ev("(() => { const e = document.querySelector('.board-editing .be-title'), r = e.getBoundingClientRect(); return [parseFloat(getComputedStyle(e).fontSize), r.top + r.height / 2, r.left]; })()");
+    for (const k of ["Its0", "title0", "gypq0", "jumping0"]) delete read[k];
+    const off = Object.entries(read).filter(([k, a]) => now[k === "title1" ? "title0" : k] && (Math.abs(a[0] - now[k === "title1" ? "title0" : k][0]) > .5));
+    check(!off.length && title[0] >= 16 && Math.abs(title[1] - was[0]) <= .5 && Math.abs(title[2] - was[1]) <= .5, `${w} wide: a note opened to write in: its words and title where they were: ${JSON.stringify([off.slice(0, 4).map(([k, a]) => [k, a, now[k]]), title, was])}`);
+    const texts = Object.fromEntries(Object.entries(read).map(([k, a]) => [k === "title1" ? "title0" : k, a]));
+    const r = await writtenWhereRead({ ev, tap, sleep, root: "document.querySelector('.board-editing .mb')", read: texts });
+    check(r.looked > 100 && !r.off.length, `${w} wide: every block of a note is written where it's read: ${JSON.stringify(r.off).slice(0, 1500)}`);
+    if (w === W) {
+      // (its detail too, which shows only as near as on the phone here: no letter cut off at the bottom, and none elsewhere than the caret's)
+      const D = "document.querySelector('.board-editing .board-detail')", d = await ev(`(() => { const r = ${D}.getBoundingClientRect(); return [r.left + 20, r.bottom - 6]; })()`);
+      await tap(...d); await sleep(350);
+      const cut = await ev(`(() => { const pre = ${D}.querySelector("pre"), ta = ${D}.querySelector("textarea"), g = document.createRange(); g.setStart(pre.firstChild.firstChild ?? pre.firstChild, 0); g.setEnd(pre.firstChild.firstChild ?? pre.firstChild, 1); const a = g.getBoundingClientRect(), p = pre.getBoundingClientRect(), t = ta.getBoundingClientRect(); return { on: document.activeElement === ta, text: ta.value, size: parseFloat(getComputedStyle(ta).fontSize), below: p.bottom - a.bottom, field: Math.abs((t.top + t.bottom) / 2 - (a.top + a.bottom) / 2) }; })()`);
+      check(cut.on && cut.text === "gypq jumping" && cut.size >= 16 && cut.below >= -.5 && cut.field <= 1, `${w} wide: a note's detail being written has its letters whole, where its field is: ${JSON.stringify(cut)}`);
+    }
+    await ev("document.activeElement?.blur()"); await tapEl("[data-sbb=top]"); await sleep(500);
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 3, mobile: true }); await sleep(300);
   // in Edit, two fingers, the first on a note: a pinch (the board zooms), not a drag of the note
   {
     const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });

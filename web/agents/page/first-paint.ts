@@ -446,7 +446,7 @@ function chatShape(above: number) {
 function headShape() {
   const who = $("#who"), id = state.current;
   if (!who.querySelector(".conn.on") || !(live() || linuxOf(id) || pageAgent?.label(id))) return null;
-  return { name: [...who.childNodes].filter((n) => n.nodeType === 3).map((n) => (n as Text).data).join("").trim(), where: who.querySelector("small")?.textContent ?? "" };
+  return { name: who.querySelector(".who-agent")?.textContent?.trim() ?? "", where: who.querySelector("small")?.textContent ?? "" };
 }
 
 let ready = false, stopped = false, /** in the browser's back/forward cache, or shown again from it: a newer page may have kept its own since */ cached = over, timer = 0, wrote = 0, ids: string[] = [];
