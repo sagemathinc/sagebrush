@@ -38,7 +38,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { memoryGuard } from "./modules";
 import { areaBytes } from "./algos-modules";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { initialMemory, moduleAllowance } from "./engine";
 import { ARRAY_LIMITS, NDArray } from "./numpy";
 import { RetiredDebt } from "./retired-debt";
@@ -274,7 +274,7 @@ function kernel(): Kernel {
   compiled(SKLTREE, "Sagebrush's decision trees need");
   const what = "A new decision-tree kernel instance";
   check(what, 0, BigInt(SKLTREE.start));
-  K = instance(what, SKLTREE, { interrupted: () => INTR[0] & INTR_CTRL_C }).exports as unknown as Kernel;
+  K = instance(what, SKLTREE, { interrupted: () => readIntr() & INTR_CTRL_C }).exports as unknown as Kernel;
   gen++;
   live.clear();
   return K;

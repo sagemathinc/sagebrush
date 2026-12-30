@@ -39,9 +39,9 @@ _set_loops("add multiply maximum minimum fmax fmin", 2, "?" + _LOOP_INTS + _LOOP
 _set_loops("subtract power", 2, _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX + "O")
 _set_loops("float_power", 2, "dgDG")
 _set_loops("true_divide", 2, _LOOP_FLOATS + _LOOP_COMPLEX + "O")
-_set_loops("floor_divide remainder", 2, _LOOP_INTS + _LOOP_FLOATS + "O")
+_set_loops("floor_divide remainder fmod", 2, _LOOP_INTS + _LOOP_FLOATS + "O")
 _set_loops("arctan2 hypot", 2, _LOOP_FLOATS + "O")
-_set_loops("copysign logaddexp", 2, _LOOP_FLOATS)
+_set_loops("copysign logaddexp logaddexp2", 2, _LOOP_FLOATS)
 _set_loops("equal not_equal less less_equal greater greater_equal", 2, "?" + _LOOP_INTS, "?",
            ["qQ?", "Qq?"] + ["%s%s?" % (c, c) for c in _LOOP_FLOATS + _LOOP_COMPLEX] + ["OO?", "OOO"])
 _set_loops("logical_and logical_or logical_xor", 2, "?" + _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX, "?", ["OOO"])
@@ -552,7 +552,7 @@ def compute_loop(self, pairs, where=True):
     try:
         return self._apply_cast(pairs)
     except TypeError as e:
-        if "not supported for complex input" not in str(e):
+        if "not supported for the input types" not in str(e):
             raise
         if boolean:
             r, bad = _complex_bool_loop(op, *[asarray(x).astype(t) for x, t in pairs])

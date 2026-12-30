@@ -78,6 +78,21 @@ test("numbers in a set's tuples and sequences go into the ring of their place", 
   ]);
 });
 
+test("a number at a residue's, a field element's or a matrix's place, looked up by in and Index", () => {
+  rows([
+    ["T := [<GF(5)!1,1>]; Index(T,<6,1>); Index(T,<1/6,1>); Index(T,<2,1>); Position(T,<6,1>); Index({@<GF(5)!1,1>@},<6,1>);", "1 1 0 1 1"],
+    ["Index(T,<1/5,1>);", "Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["Index(T,<true,1>);", "Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["Index(T,<1>);", "Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["<1,1,1> in T;", "Runtime error in 'in': No valid universe containing all elements"],
+    ["T := [<Integers(6)!1,1>]; Index(T,<7,1>); Index(T,<1/2,1>);", "1 Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["T := [<IdentityMatrix(Integers(),2),1>]; Index(T,<1,1>); Index(T,<1/2,1>);", "1 Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["Index([<1,1>],<IdentityMatrix(Integers(),2),1>);", "Runtime error in 'Index': Cannot coerce element into the universe"],
+    ["[1..2] in {[GF(5)|1,2]}; [6,1/2] in [[GF(5)|1,3]]; [[6]] in {[[GF(5)|1]]}; <3> in {<GF(9)!0>}; <[1],1> in {<[GF(5)|1],1>}; {@6@} in {{GF(5)|1}};", "true true true true true false"],
+    ["[1] in [[IdentityMatrix(Integers(),2)]]; [1/2] in [[IdentityMatrix(Integers(),2)]]; <GF(5)!1> in {<1>}; <GF(5)!1> in {<6>};", "true false true false"],
+  ]);
+});
+
 test("numbers and matrices in one place of a set's tuples", () => {
   rows([
     ["A := IdentityMatrix(Integers(),2); #{<A>,<1>}; {<A>} eq {<1>}; <1> in {<A>}; <2> in {<A>}; <3,1> in {<A,1>}; <1/2> in {<A>};", "1 true true false false false"],

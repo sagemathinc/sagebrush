@@ -22,7 +22,9 @@ export const RESULT_MAX = 6000;
 /** A tool's answer: its text (what the model reads) and its pictures (PNG or JPEG data URLs: given to an agent that sees
  *  them (file-tools.ts `sees`), otherwise not the model's);
  *  `saved`: the addresses of the files a run kept (run_python), from the page itself, never read out of the text. */
-export type ToolOut = { text: string; isError?: boolean; images?: string[]; saved?: string[] };
+export type ToolOut = { text: string; isError?: boolean; images?: string[]; saved?: string[];
+  /** by the place of each of `images`: the file it's of (its address, what it's known by, and which of a notebook's plots), to be read again from there; null: of none */
+  kept?: ({ at: string; id: string; plot?: number } | null)[] };
 export interface Tools {
   call(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut>;
 }
@@ -74,7 +76,7 @@ export type RunResult = {
   errors: string[];
   wallMs: number;
 };
-export type RunOpts = { maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal; onStep?: (s: Step) => void; schema?: object;
+export type RunOpts = { maxSteps: number; maxTokens: number; temperature?: number; signal: AbortSignal; onStep?: (s: Step) => void; schema?: object;
   /** the conversation before this message (a chat's earlier exchanges), between the system prompt and the message */
   history?: Msg[];
   /** the person's words sent while the work runs (a steer): taken before each model turn, said as theirs */

@@ -236,7 +236,7 @@ for (const ret of ["/\t/evil.example/proof", "/\n/evil.example/", "/\r/evil.exam
   const oauth = (r.headers.getSetCookie().find((c) => c.startsWith("__Host-sb_oauth=")) ?? "").split(";")[0].slice("__Host-sb_oauth=".length);
   const kept = JSON.parse(Buffer.from(oauth.split(".")[0], "base64url").toString("utf8")).ret;
   ok(kept === "/?share" && cb.headers.get("location") === "/?share", `a quick link's cells in the return are dropped: not in the sign-in's cookie (${JSON.stringify(kept)}), nor in the redirect back`);
-  for (const [ret, want] of [["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"]]) {
+  for (const [ret, want] of [["/?share#c=eyJ4", "/?share"], ["/docs/storage#leaves", "/docs/storage#leaves"], ["/#m=sage", "/#m=sage"], ["/agents/#outside=a-bot&code=ab12", "/agents/"], ["/agents/#x=1&code=ab12", "/agents/"], ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"]]) {
     const { cb: c2 } = await signIn(R, { ret });
     ok(c2.headers.get("location") === want, `the return ${ret}: ${want}`);
   }

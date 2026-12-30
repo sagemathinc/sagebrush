@@ -9,7 +9,7 @@ import itertools
 from fractions import Fraction as _F
 
 import _sage_ff as _ff
-from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind,
+from _sage_ffmat import (FFMatrix, FFVector, FFSubspace, _Basis, _nf_ring, _admit_size, _complex_kind, _echelon, _field_elements, _in_ring, _inexact_kind, _own_poly,
                          _mod_pushout, _mod_ring, _never_meets, _num_kind, _pushout, _real_numeric_kind, _real_part_field, _rhs_entries,
                          _ring_class, _scalar_parent, _vector_matrix, _vector_pushout, identity_matrix, _sa, _vec_base)
 
@@ -341,6 +341,11 @@ class FFMatrixMethods:
         """
         if not self.is_square():
             raise ValueError("self must be a square matrix")
+        if self._rows and getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            t = _sage_realmat.is_nilpotent(self) if _sage_realmat._numeric_field(self._base) else None
+            if t is not None:
+                return t
         return all(not c for c in self.charpoly().list()[:-1])
 
     def is_idempotent(self):
@@ -437,19 +442,8 @@ class FFMatrixMethods:
         return FFMatrix(self._base, [[r[j] for j in idx] for r in self._rows], len(idx))
 
     def matrix_from_rows_and_columns(self, rows, columns):
-        """The submatrix of the given rows and columns, in those orders.
-
-        EXAMPLES::
-
-            sage: matrix(GF(101), [[1, 2, 3], [4, 5, 6]]).matrix_from_rows_and_columns([1], [2, 0])
-            [6 4]
-        """
-        from _sage_matrix import _bounded_list
-        from _sage_ffmat import _admit_size
-        ri = self._checked_indices(_bounded_list(rows), self.nrows())
-        ci = self._checked_indices(_bounded_list(columns), self._ncols)
-        _admit_size(self._base, len(ri), len(ci))
-        return FFMatrix(self._base, [[self._rows[i][j] for j in ci] for i in ri], len(ci))
+        from _sage_matrix import _extract_block
+        return _extract_block(self, rows, columns)
 
     def antitranspose(self):
         """The transpose about the anti-diagonal.
@@ -615,7 +609,15 @@ class FFMatrixMethods:
             raise ValueError("must be a square matrix")
         if n == 0:
             return FFMatrix(self._base, [], 0)
-        c = self.charpoly().list()
+        if getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            rows = _sage_realmat.adjugate(self) if _sage_realmat._numeric_field(self._base) else None
+            if rows is not None:
+                return FFMatrix(self._base, rows, n)
+        f = self.charpoly()
+        if getattr(self._base, "_numeric", False):
+            f = self._field_charpoly(f.parent())
+        c = f.list()
         one, zero = self._base.one(), self._base.zero()
         # Horner: P = A^(n-1) + c_{n-1} A^(n-2) + ... + c_1 I
         I = FFMatrix(self._base, [[one if i == j else zero for j in range(n)] for i in range(n)], n)
@@ -756,7 +758,7 @@ class FFMatrixMethods:
         out = []
         if hasattr(self._base, "_split_eigenvalues"):
             return self._base._split_eigenvalues(self.charpoly())
-        for g, e in self.charpoly().factor():
+        for g, e in self.fcp():
             d = int(g.degree())
             if d == 1:
                 out.append((-g[0] / g[1], int(e)))
@@ -850,21 +852,6 @@ class FFMatrixMethods:
         import _sage_eigen
         return _sage_eigen.eigenvectors(self, "left", *args, **kwds)
 
-    def _eigenspaces(self, side, format, multiplicity):
-        if format not in (None, "all", "galois"):
-            raise ValueError("format keyword must be None, 'all' or 'galois', not %s" % (format,))
-        self._square_for(side)
-        ev = self._split_eigenvalues("eigenspaces of a matrix whose characteristic polynomial does not split over %r are not supported yet (Sage gives them over extension fields)" % self._base)
-        n = self.nrows()
-        out = []
-        for lam, e in ev:
-            M = self - lam * identity_matrix(self._base, n)
-            if side == "left":
-                M = M.transpose()
-            E = _UserSubspace(self._base, n, M._kernel_basis())
-            out.append((lam, E, _sa().Integer(e)) if multiplicity else (lam, E))
-        return _Sequence(out)
-
     def eigenspaces_right(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, right eigenspace)], each space with its echelon basis
         as the user basis (Sage's printing).
@@ -883,7 +870,10 @@ class FFMatrixMethods:
             sage: len(matrix(GF(5), [[1]]).eigenspaces_right(algebraic_multiplicity=True)[0])
             3
         """
-        return self._eigenspaces("right", format, algebraic_multiplicity)
+        import _sage_eigen
+        return _sage_eigen.eigenspaces(self, "right", format, var, algebraic_multiplicity)
+
+    right_eigenspaces = eigenspaces_right
 
     def eigenspaces_left(self, format="all", var="a", algebraic_multiplicity=False):
         """[(eigenvalue, left eigenspace)].
@@ -900,7 +890,10 @@ class FFMatrixMethods:
             [  1 100])
             ]
         """
-        return self._eigenspaces("left", format, algebraic_multiplicity)
+        import _sage_eigen
+        return _sage_eigen.eigenspaces(self, "left", format, var, algebraic_multiplicity)
+
+    left_eigenspaces = eigenspaces_left
 
     def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon
@@ -981,7 +974,13 @@ class FFMatrixMethods:
         """
         if not self.is_square():
             raise TypeError("self must be square")
-        return self.charpoly(var).factor()
+        f = self.charpoly(var)
+        if self._rows and getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            t = _sage_realmat.factored_charpoly(self, f) if _sage_realmat._numeric_field(self._base) else None
+            if t is not None:
+                return t
+        return f.factor()
 
     def _jordan_chains(self, lam):
         # Sage's Jordan chains for the eigenvalue lam: tops v taken from the
@@ -1278,7 +1277,12 @@ class FFMatrixMethods:
             x + 5
         """
         n = self.nrows()
-        R = _ff.PolynomialRing_ff(self._base, var)
+        R = _sa().PolynomialRing(self._base, var) if _nf_ring(self._base) else _ff.PolynomialRing_ff(self._base, var)
+        if n and self.is_square() and getattr(self._base, "_numeric", False):
+            import _sage_realmat
+            c = _sage_realmat.minpoly(self) if _sage_realmat._numeric_field(self._base) else None
+            if c is not None:
+                return _own_poly(R(c))
         powers = [identity_matrix(self._base, n)]
         for d in range(1, n + 1):
             powers.append(powers[-1] * self)
@@ -1287,7 +1291,7 @@ class FFMatrixMethods:
             if k.dimension() > 0:
                 c = k._basis[-1]
                 f = R(list(c))
-                return f.monic()
+                return _own_poly(f.monic())
         return self.charpoly(var)
 
     def multiplicative_order(self):

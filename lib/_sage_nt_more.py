@@ -3,7 +3,12 @@ sage_all's thin wrappers (CRT_list, two_squares, solve_mod, hilbert_symbol,
 QuadraticForm, ...), kept out of the eagerly loaded prelude."""
 
 import sage_all as _sa
-from sage_all import (GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction, _Polynomial, _QQ, _Expr, _c_long, _integral_real, _math, _poly_like, _q, _real_kind, _symbolic, binomial, digits, e, factor, factorial, gamma, inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prod, sign, sum, valuation, x, xgcd)
+from _parents import _is_expression
+from sage_all import (ComplexField, Factorization, GAPError, Integer, QQ, RR, Rational, SR, ZZ, _Fraction,
+                      _Polynomial, _QQ, _c_long, _complex_kind, _inexact, _integral_real, _math, _poly_like, _q,
+                      _real_kind, _symbolic, _xgcd_int, binomial, crt, digits, e, factor, factorial, gamma,
+                      inverse_mod, is_prime, lcm, legendre_symbol, matrix, n, next_prime, parent, prime_range, prod,
+                      sign, sum, valuation, x, xgcd)
 
 def is_pseudoprime(n):
     """Whether n passes the probable prime test.
@@ -271,7 +276,7 @@ def _crt_pair(a, b, m, n):
     else:
         if not g and isinstance(g, int):
             raise ZeroDivisionError("Integer division by zero")
-        q, r = delta.quo_rem(g) if _is_poly(delta) or isinstance(delta, (_Expr, _Fraction)) else (
+        q, r = delta.quo_rem(g) if _is_poly(delta) or (isinstance(delta, _Fraction) or _is_expression(delta)) else (
             divmod(delta, g) if _real_kind(delta) is not None else (delta // g, delta % g))
     if r:
         raise ValueError("no solution to crt problem since gcd(%s,%s) does not divide %s-%s" % (m, n, a, b))
@@ -343,18 +348,18 @@ def _check_modulus(a, m):
     if _is_poly(m):
         if m.variable_name() != a.variable_name():
             _no_parent(a, m)
-    elif isinstance(m, (str, bytes, _Expr)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
+    elif (isinstance(m, (str, bytes)) or _is_expression(m)) or (_real_kind(m) is not None and isinstance(a, Polynomial_ff)):
         _no_parent(a, m)
 
 def _proved_integer(x):
     # (a symbolic number by proof only, as ZZ takes it: Integer also takes the
     # floor of a double, and pow() had a TypeError for each of them)
-    return Integer(x._integer_() if isinstance(x, _Expr) else x)
+    return Integer(x._integer_() if _is_expression(x) else x)
 
 
 def _is_modulus_one(m):
     # (Sage compares the modulus, of any type but str and bool, with 1 first)
-    if isinstance(m, _Expr):
+    if _is_expression(m):
         return m._s == SR(1)._s
     if type(m).__name__ == "_ContinuedFraction":
         return len(m) == 1 and m[0] == 1
@@ -389,7 +394,7 @@ def _constant_modulus(m):
 def _refused_modulus(m):
     # the moduli Sage refuses for a residue (I is not one; it is symbolic here)
     from _sage_ff import IntegerMod
-    if isinstance(m, _Expr):
+    if _is_expression(m):
         # (1.0*I is a number of CC in Sage)
         return m._op()[0] not in ("rational", "complex") and not (m._op()[0] == "float" and complex(m).imag)
     if type(m).__name__ == "_ContinuedFraction":
@@ -432,17 +437,21 @@ def _own_pow(a):
 
 def _inverse_mod_general(a, m):
     # inverse_mod beyond a pair of ints with a nonzero modulus.
+    if type(m).__name__ == "PolynomialInexact" and type(a) is Rational and a or (
+            type(a).__name__ in ("AlgebraicReal", "AlgebraicNumber") and a and (type(m).__name__ == "PolynomialInexact" or _is_poly(m))):
+        # (a unit of its own field, whatever the polynomial)
+        return a.parent()(1) if m == 1 else ~a
     if _own_pow(a):
         if _is_modulus_one(m):
             return a.parent()(1)
         if type(a).__name__ not in _COMPLEX and not _is_padic(a) and a and m and (
                 isinstance(m, _Fraction) or type(m).__name__ == "NumberFieldElement"
-                or isinstance(m, _Expr) and m._op()[0] == "complex"):
+                or _is_expression(m) and m._op()[0] == "complex"):
             return a.parent()(1) / a
         if isinstance(m, int) or _is_padic(a) and _is_padic(m):
             _no_parent(a, m)
         return pow(a, -1, m)
-    if isinstance(a, _Expr):
+    if _is_expression(a):
         return pow(a, -1, m)   # (as before, a TypeError)
     from _sage_ff import FiniteFieldElement, IntegerMod
     residue = isinstance(a, (IntegerMod, FiniteFieldElement))
@@ -747,7 +756,7 @@ def cyclotomic_polynomial(n, var='x'):
         (x^4 - x^2 + 1, w^2 + w + 1)
     """
     if not isinstance(var, str):
-        if _poly_like(var) or (isinstance(var, _Expr) and var.is_symbol()):
+        if _poly_like(var) or (_is_expression(var) and var.is_symbol()):
             var = str(var)
         else:
             raise TypeError("cyclotomic_polynomial: expected a variable name or generator")
@@ -758,7 +767,7 @@ def cyclotomic_polynomial(n, var='x'):
 def _cyclotomic_coeffs(n):
     """Return the integer coefficients of the cyclotomic polynomial."""
     from _sage_ff import FiniteFieldElement, IntegerMod
-    if n is None or isinstance(n, (str, bytes, _Expr, IntegerMod, FiniteFieldElement)):
+    if n is None or (isinstance(n, (str, bytes, IntegerMod, FiniteFieldElement)) or _is_expression(n)):
         raise TypeError("the order of a cyclotomic polynomial must be a number, not %s" % type(n).__name__)
     if n <= 0:
         raise ArithmeticError("n=%s must be positive" % n)
@@ -910,7 +919,7 @@ def _real_coefficient(c):
     # The floating-point number a symbolic coefficient is, else None.
     from _sage_expr import _py_number
     try:
-        value = _py_number(c._s) if isinstance(c, _Expr) else c
+        value = _py_number(c._s) if _is_expression(c) else c
     except (TypeError, ValueError):
         return None
     return value if _real_kind(value) is not None else None
@@ -1312,6 +1321,12 @@ def _rational_part(v):
     return v
 
 def _step_factorial(x, a, step):
+    if type(a).__name__ == "Expression":
+        try:
+            k = a._integer_()
+            a = k if k >= 0 else a  # (the value is in x's ring then, as in Sage)
+        except TypeError:
+            pass
     if isinstance(a, int) and a >= 0:
         if a == 0:
             return x**0
@@ -1573,6 +1588,92 @@ def _sigma_reciprocal(m, k):
     return Rational._from_coprime_ints(num, den)
 
 
+def _factor_limit(n, limit):
+    """factor(n, limit=L): the primes up to L with their powers, and the cofactor left whole
+    (factor(98, limit=2) is 2 * 49)."""
+    if limit <= 0:
+        raise ValueError("bound must be positive")
+    rest, out = abs(n), []
+    limit = max(limit, 5)  # (2, 3 and 5 are always tried, as Sage: factor(35, limit=2) is 5 * 7)
+    small = min(limit, 1 << 20)
+    for p in prime_range(min(small, _math.isqrt(rest)) + 1):
+        if p * p > rest:
+            break
+        e = 0
+        while rest % p == 0:
+            rest //= p
+            e += 1
+        if e:
+            out.append((p, e))
+    if limit > small and rest > small * small and not is_prime(rest):
+        # (a limit past 2^20: the primes up to it, from the full factorization of what is left)
+        F, rest = factor(rest), 1
+        for p, e in F:
+            if p <= limit:
+                out.append((p, e))
+            else:
+                rest *= p ** e
+    # (the cofactor, or the last prime)
+    return Factorization(out + ([(rest, 1)] if rest > 1 else []), -1 if n < 0 else 1)
+
+
+def _inexact_field(args):
+    """The real or complex field where numbers meet, as Sage's coercion finds it: the coarsest of their
+    fields, the first of several (RealField(3) with RDF, RR(6) with RDF(9)), and complex when one of them
+    is.  Integers, rationals and algebraic numbers go into it; nothing else does (Sage's gcd and lcm with a
+    symbolic constant are in SR)."""
+    from _sage_rdf import RDF, CDF
+    fields, cx = [], False
+    for a in args:
+        kind = _real_kind(a)
+        if kind is not None:
+            fields.append((RDF if kind in ("float", "rdf") else parent(a), 1))
+        elif _complex_kind(a):
+            cx = True
+            fields.append((CDF if type(a) is complex or type(a).__name__ == "ComplexDoubleElement" else parent(a), 0))
+        elif type(a).__name__ == "AlgebraicNumber":
+            cx = True
+        elif not isinstance(a, (int, _Fraction)) and type(a).__name__ != "AlgebraicReal":
+            other = next((b for b in args if _inexact(b)), args[0])
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (parent(other), parent(a)))
+    if not fields:  # (elements of AA beside rational numbers: gcd(AA(6), 4) is 2)
+        import _sage_qqbar
+        return _sage_qqbar.AA
+    # (a complex field before a real one of its precision: RR(6) with CDF(3) is in CDF)
+    K, real = min(fields, key=lambda t: (int(t[0].precision()), t[1]))
+    if cx and real:
+        K = CDF if K is RDF else ComplexField(int(K.precision()))
+    return K
+
+
+def _integral_reals(a, b):
+    """The integers a and b are, in the real field where they meet, or None."""
+    if _complex_kind(a) or not (a - a == 0 and b - b == 0 and a == a.floor() and b == b.floor()):
+        return None
+    return int(a.floor()), int(b.floor())
+
+
+def _gcd_inexact(a, b):
+    """gcd in a real or complex field, as Sage's: of real integers the integers' (gcd(AA(-2), 4) is 2), else 1."""
+    K = _inexact_field((a, b))
+    a, b = K(a), K(b)
+    z = _integral_reals(a, b)
+    return K(_math.gcd(*z) if z is not None else int(a != 0 or b != 0))
+
+
+def _lcm_inexact(a, b):
+    K = _inexact_field((a, b))
+    a, b = K(a), K(b)
+    if a - a != 0 or b - b != 0:
+        raise ValueError("lcm of an infinite or undefined number")
+    z = _integral_reals(a, b)
+    if z is not None:
+        return K(_math.lcm(*z))
+    if type(a).__name__ == "AlgebraicReal":
+        raise ValueError("lcm of an algebraic number that is no integer")  # (Sage's too)
+    return K(0) if a == 0 or b == 0 else K(1)
+
+
 # ------------------------------------------------------------------ residues
 # gcd, lcm, xgcd, valuation and the functions of an integer's factorization
 # at an element of GF(q) or Z/nZ.  Such an element belongs to its own ring: a
@@ -1595,6 +1696,14 @@ def _residue_meet(a, b):
         R = _vector_pushout(A.base_ring() if polys[0] else A, B.base_ring() if polys[1] else B)
     except NotImplementedError:
         R = None
+    if R is None and not any(polys):
+        # (GF(4) and GF(8) meet in GF(64), GF(5) and the Laurent series over it in their field)
+        try:
+            R = _sa.parent(a + b)
+        except (TypeError, ArithmeticError, NotImplementedError):
+            return None, a, b
+        if type(R).__name__ == "SeriesRing_" and R.is_field():
+            return R, R(a), R(b)
     if R is None or not _mod_ring(R):
         return None, a, b
     if polys[0] and polys[1] and A.variable_name() != B.variable_name():
@@ -1650,6 +1759,8 @@ def residue_gcd(a, b):
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
+    if type(R).__name__ == "SeriesRing_":
+        return R(1 if x or y else 0)
     if hasattr(x, "gcd"):
         try:
             return x.gcd(y)
@@ -1688,7 +1799,7 @@ def residue_lcm(a, b):
     except TypeError:
         R = None
     if R is not None:
-        if hasattr(x, "lcm"):
+        if hasattr(x, "lcm") and type(R).__name__ != "SeriesRing_":
             return x.lcm(y)
         if R.is_field() and not _in_z_mod_n(x):
             return R(1 if x and y else 0)
@@ -1738,7 +1849,7 @@ def residue_xgcd(a, b):
     R, x, y = _residue_meet(a, b)
     if R is None:
         raise _no_common_parent(a, b)
-    if hasattr(x, "xgcd"):
+    if hasattr(x, "xgcd") and type(R).__name__ != "SeriesRing_":
         return x.xgcd(y)
     if not R.is_field():
         raise AttributeError("%r object has no attribute 'xgcd'" % type(x).__name__)

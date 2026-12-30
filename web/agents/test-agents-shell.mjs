@@ -191,6 +191,8 @@ try {
     ok("SH-phone-head", Math.abs(top.last - top.box) <= 2 && top.wide <= 390 && !(await small(".top button:not([hidden], #menu)", 30)).length, "…its header's buttons at the right, each large enough", [top, await small(".top button:not([hidden], #menu)", 30)]);
     // (by a finger: opened with the keyboard, closing it takes that back to the message box)
     await tap(...await A.ev(`(() => { const r = document.querySelector('#menu').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+    // (the files are read after the page is there)
+    await A.until(`!!document.querySelector('#side-files-body .ft-more')`, 20000);
     const list = await small("#threads .thread, #threads .thread-more, #threads .tnew-host, #side-files-body .ft-row:not(.ft-note), #side-files-body .ft-more, nav.side .sec-hrow > button:not(.sec-h)", 34);
     ok("SH-phone-list", !list.length, "the chats and files: every row and its button large enough", list);
     const cut = await A.ev(`(() => { const e = [...document.querySelectorAll('#threads .thread')].find((x) => /zebra/.test(x.textContent)).querySelector('.tname'), s = getComputedStyle(e); return e.scrollWidth > e.clientWidth && s.overflow === 'hidden' && s.textOverflow === 'ellipsis'; })()`);

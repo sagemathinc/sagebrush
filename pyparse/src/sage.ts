@@ -8,12 +8,12 @@
 //
 //   SageNumber    kind, digits            1.5: kind "Integer", "RealNumber" or "ComplexNumber" (2j), the digits as typed
 //   SageGen       value, n                x.0, x.0r (n: a bigint)
-//   SageRange     func, items, step       [1,3..n], (1..n): func "ellipsis_range" or "ellipsis_iter", ".." as Ellipsis;
-//                                         step: Python's keyword node of [1..n, step=2], or null
+//   SageRange     func, items, step, rest [1,3..n], (1..n): func "ellipsis_range" or "ellipsis_iter", ".." as Ellipsis;
+//                                         step: Python's keyword node of [1..n, step=2], or null; rest: those of **k
 //   SageGens      target, names, typed, names_span, more, more_span, also, value    R.<x,y> = v (a statement)
 //                                         typed: the names' letters as typed (𝑥, where the name is x); more: the names
 //                                         beside R in "R.<x>, phi = v", or null; also: S in "R.<x> = S = v"
-//   SageEmpty     value, brackets         QQ[], only as the value of SageGens
+//   SageEmpty     value, brackets         QQ[], only at the end of the value of SageGens
 //   SageFunction  target, args, head, value           f(x, y) = e (a statement); head: the place of "f(x, y)"
 //   BinOp         implicit: true          2x
 //
@@ -22,10 +22,10 @@
 import * as AST from "./ast.gen";
 import { KEYWORDS } from "./parser.gen";
 import { SageGeneratedParser } from "./sage-parser.gen";
-import { numberNode } from "./sage-actions";
-import { PyComplex, parseNumber, type ParseWarning } from "./pegen";
+import { LAST, lastPart, namedPart, numberNode } from "./sage-actions";
+import { PegenError, PyComplex, parseNumber, type ParseWarning } from "./pegen";
 import * as T from "./tokens.gen";
-export { PegenError } from "./pegen";
+export { PegenError };
 
 class SageParser extends SageGeneratedParser {
   number_token(): any {
@@ -39,22 +39,39 @@ export interface SageOptions {
   implicit?: number | boolean;
   /** a cell: the prompts of a pasted session are skipped */
   prompts?: boolean;
+  /** a file, to be lowered with `hoist`: R.<x>, n = S, 3 and V.<a,b> = K^2 are right there; in a cell the names go to
+   *  the last number, which Sage refuses */
+  file?: boolean;
   warn?: (w: ParseWarning) => void;
   interactive?: boolean;
+  /** `from __future__ import barry_as_FLUFL` holds from the start (<> for !=) */
+  barry?: boolean;
 }
 
 /** Parses Sage source: the tree of what was typed.  Throws PegenError, its place in the typed text. */
 export function parseSage(source: string, mode: "exec" | "eval" | "single" = "exec", opts: SageOptions = {}): any {
   const implicit = opts.implicit === true ? 5 : Number(opts.implicit ?? 0);
-  return new SageParser(source, {
-    warn: opts.warn, interactive: opts.interactive, bareEnd: mode === "eval",
-    syntax: { implicit, prompts: !!opts.prompts, keywords: KEYWORDS },
+  const run = (text: string, warn: SageOptions["warn"]) => new SageParser(text, {
+    warn, interactive: opts.interactive, barry: opts.barry, bareEnd: mode === "eval",
+    syntax: { implicit, prompts: !!opts.prompts, file: !!opts.file, keywords: KEYWORDS },
   }).run(mode);
+  try {
+    return run(source, opts.warn);
+  } catch (e) {
+    // (a backslash that ends the last line has nothing to join: Sage drops it.  A prompt waits for more.)
+    const end = /(?:\\\n)+$/.exec(source);
+    if (end === null || opts.interactive || mode === "single" || !(e instanceof PegenError) || !/^unexpected EOF/.test(e.info.msg)) throw e;
+    try {
+      return run(source.slice(0, end.index) + end[0].replace(/\\/g, " "), undefined);
+    } catch {
+      throw e;
+    }
+  }
 }
 
 /** The fields of Sage's nodes that hold nodes or lists of them, for a walk over the tree. */
 export const SAGE_FIELDS: Record<string, string[]> = {
-  SageNumber: [], SageGen: ["value"], SageRange: ["items", "step"], SageEmpty: ["value"],
+  SageNumber: [], SageGen: ["value"], SageRange: ["items", "step", "rest"], SageEmpty: ["value"],
   SageGens: ["target", "names", "more", "also", "value"], SageFunction: ["target", "args", "value"],
 };
 
@@ -67,15 +84,16 @@ const load = (id: string, s: Span) => AST._PyAST_Name(id, AST.Load, ...place(s))
 const call = (f: any, args: any[], s: Span) => AST._PyAST_Call(f, args, [], ...place(s));
 
 // CPython refuses to read or compile a decimal number of more digits, so Sage's Integer gets it as a string
-const MAX_DIGITS = 4300;
+export const MAX_DIGITS = 4300;
+
+/** A whole number's digits without "_" and leading zeros: Python's own reading of 042 is refused, and Sage's is 42. */
+const wholeDigits = (n: any): string => (/^[0-9_]+$/.test(n.digits) ? n.digits.replace(/_/g, "").replace(/^0+(?=.)/, "") : n.digits);
 
 /** The call that makes a number: Integer(5), RealNumber('1.5'), ComplexNumber(0, '2'). */
 function numberCall(n: any): any {
   let args: any[];
   if (n.kind === "Integer") {
-    const decimal = /^[0-9_]+$/.test(n.digits);
-    // (Integer('...') counts "_" as no digit, and Python's own reading of 042 is refused: 42)
-    const digits = decimal ? n.digits.replace(/_/g, "").replace(/^0+(?=.)/, "") : n.digits;
+    const decimal = /^[0-9_]+$/.test(n.digits), digits = wholeDigits(n);
     args = [constant(decimal && digits.length > MAX_DIGITS ? digits : parseNumber(digits), n)];
   } else if (n.kind === "RealNumber") args = [constant(n.digits, n)];
   else args = [constant(0n, n), constant(n.digits, n)];
@@ -85,6 +103,9 @@ function numberCall(n: any): any {
 export interface LowerOptions {
   /** make each number once, at the module's top (a file), rather than where it stands (a cell) */
   hoist?: boolean;
+  /** a whole number is an int constant of its value where it stands, for a reader that takes those of Sage code for
+   *  Integers.  (5r is an int constant too, with or without this: the two look the same then.) */
+  plainIntegers?: boolean;
 }
 
 // what a number's slot is called: no name a person can type; the same number has the same slot, since the files of a
@@ -94,16 +115,24 @@ const slotName = (n: any) => `.${n.kind}(${n.digits})`;
 // the field that holds a node's left side
 const LEFT: Record<string, string> = { BinOp: "left", Attribute: "value", Subscript: "value", Call: "func", SageGen: "value" };
 
+// (as typed: f(1..3, **k, step=2))
+const inOrder = (l: any[]) => l.sort((a, b) => a.lineno - b.lineno || a.col_offset - b.col_offset);
+
 class Lower {
   slots: Map<string, any> | null; // the numbers made at the top, by slot; null: made in place
   private annotation = false; // (an annotation's numbers stay in place: printed as text it would show a slot's name)
 
+  private plain: boolean;
+
   constructor(opts: LowerOptions) {
+    this.plain = !!opts.plainIntegers;
     this.slots = opts.hoist ? new Map() : null;
   }
 
   private number(n: any): any {
-    if (this.slots === null || this.annotation) return numberCall(n);
+    if (this.plain && n.kind === "Integer") return constant(parseNumber(wholeDigits(n)), n);
+    // (the last part of R.<x> = v: Integer(5, names=('x',)), as Sage writes it where the number is made in place)
+    if (this.slots === null || this.annotation) return n.names ? { ...numberCall(n), keywords: n.names } : numberCall(n);
     const id = slotName(n);
     if (!this.slots.has(id)) this.slots.set(id, n);
     return load(id, n);
@@ -157,7 +186,7 @@ class Lower {
         right ??= this.node(n.right);
         return left === n.left && right === n.right && n.implicit === undefined ? n : AST._PyAST_BinOp(left, n.op, right, ...place(n));
       }
-      case "SageGen": return call(AST._PyAST_Attribute(left, "gen", AST.Load, ...place(n)), [constant(n.n, n)], n);
+      case "SageGen": return AST._PyAST_Call(AST._PyAST_Attribute(left, "gen", AST.Load, ...place(n)), [constant(n.n, n)], n.names ?? [], ...place(n));
       case "Attribute": return left === n.value ? n : { ...n, value: left };
       case "Subscript": {
         const slice = this.node(n.slice);
@@ -179,7 +208,7 @@ class Lower {
       case "BinOp": return n.op === AST.Pow ? this.power(n) : this.spine(n);
       case "UnaryOp": return this.power(n);
       case "Attribute": case "Subscript": case "Call": case "SageGen": return this.spine(n);
-      case "SageRange": return AST._PyAST_Call(load(n.func, n), this.list(n.items), n.step ? [this.node(n.step)] : [], ...place(n));
+      case "SageRange": return AST._PyAST_Call(load(n.func, n), this.list(n.items), this.list(n.step ? inOrder([n.step, ...n.rest]) : n.rest), ...place(n));
       case "SageGens": return this.gens(n);
       case "SageFunction": return this.function(n);
     }
@@ -196,23 +225,33 @@ class Lower {
     return out ?? n;
   }
 
+  /** The value of R.<x,y> = v with the names in its last part: f(1, names=('x', 'y')), QQ['x, y'], QQ[['x, y']]. */
+  private named(value: any, ids: string[], span: Span): any {
+    const last = namedPart(value);
+    if (last === null) return value;
+    const list = () => constant(ids.join(", "), span);
+    const names = () => AST._PyAST_keyword("names", AST._PyAST_Tuple(ids.map((id) => constant(id, span)), AST.Load, ...place(span)), ...place(span));
+    const empty = (l: any) => l._type === "List" && l.elts.length === 0;
+    let e: any;
+    if (last._type === "SageEmpty") e = AST._PyAST_Subscript(last.value, list(), AST.Load, ...place(last));
+    else if (empty(last)) e = { ...last, elts: [list()] };
+    else if (last._type === "Subscript" && empty(last.slice)) e = { ...last, slice: { ...last.slice, elts: [list()] } };
+    else if (last._type === "Call") e = { ...last, keywords: [...last.keywords, names()] };
+    else if (last._type === "SageNumber" || last._type === "SageGen") e = { ...last, names: [names()] };
+    else return value;
+    const above: any[] = [];
+    for (let n = value; n !== last; n = lastPart(n)) above.push(n);
+    for (let n = above.pop(); n !== undefined; n = above.pop()) {
+      const f = LAST[n._type];
+      e = { ...n, [f]: Array.isArray(n[f]) ? [...n[f].slice(0, -1), e] : e };
+    }
+    return e;
+  }
+
   /** R.<x,y> = v: R = v with the names, then (x, y) = R._first_ngens(2). */
   private gens(n: any): any[] {
     const span = n.names_span as Span, ids: string[] = n.typed;
-    const e = n.value;
-    let value: any;
-    if (e._type === "SageEmpty") {
-      value = AST._PyAST_Subscript(this.node(e.value), constant(ids.join(", "), span), AST.Load, ...place(e));
-    } else if (e._type === "Subscript" && e.slice._type === "List" && e.slice.elts.length === 0) {
-      const names = AST._PyAST_List([constant(ids.join(", "), span)], AST.Load, ...place(e.slice));
-      value = AST._PyAST_Subscript(this.node(e.value), names, AST.Load, ...place(e));
-    } else {
-      value = this.node(e);
-      if (e._type === "Call") {
-        const names = AST._PyAST_Tuple(ids.map((id) => constant(id, span)), AST.Load, ...place(span));
-        value = { ...value, keywords: [...value.keywords, AST._PyAST_keyword("names", names, ...place(span))] };
-      }
-    }
+    const value = this.node(this.named(n.value, ids, span));
     // (the places: the whole statement's, the names' for what the form itself does with them)
     const first = AST._PyAST_Attribute(load(n.target.id, n.target), "_first_ngens", AST.Load, ...place(span));
     const target = n.more === null ? n.target

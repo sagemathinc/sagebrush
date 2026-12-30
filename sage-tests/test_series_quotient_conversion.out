@@ -1,0 +1,78 @@
+PowerSeriesRing(Frac(QQ['y']), 't')(1/QQ['y']['x'].gen()) | TypeError
+PowerSeriesRing(Frac(QQ['y']), 't')(QQ['y']['x'](QQ['y'].gen())/QQ['y']['x'].gen()) | TypeError
+PowerSeriesRing(Frac(QQ['y']), 't')(1/(1 + QQ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+PowerSeriesRing(QQ['y'], 't')(1/QQ['x']['y'].gen()) | TypeError
+PowerSeriesRing(QQ['y'], 't')(QQ['x']['y'](QQ['x'].gen())/QQ['x']['y'].gen()) | TypeError
+PowerSeriesRing(QQ['y'], 't')(1/(1 + QQ['x']['y'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Univariate Polynomial Ring in y over Rational Field
+PowerSeriesRing(QQ['y'], 't')(1/QQ['y']['x'].gen()) | TypeError
+PowerSeriesRing(QQ['y'], 't')(QQ['y']['x'](QQ['y'].gen())/QQ['y']['x'].gen()) | TypeError
+PowerSeriesRing(QQ['y'], 't')(1/(1 + QQ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Univariate Polynomial Ring in y over Rational Field
+PowerSeriesRing(QQ, 't')(1/QQ['t'].gen()) | TypeError
+PowerSeriesRing(QQ, 't')(1/(1 + QQ['t'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Rational Field
+PowerSeriesRing(QQ, 't')((QQ['t'].gen() + QQ['t'].gen()**2)/QQ['t'].gen()) | 1 + t | Power Series Ring in t over Rational Field
+LaurentSeriesRing(Frac(QQ['y']), 't')(1/QQ['y']['x'].gen()) | TypeError
+LaurentSeriesRing(Frac(QQ['y']), 't')(QQ['y']['x'](QQ['y'].gen())/QQ['y']['x'].gen()) | TypeError
+LaurentSeriesRing(Frac(QQ['y']), 't')(1/(1 + QQ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Rational Field
+LaurentSeriesRing(QQ['y'], 't')(1/QQ['x']['y'].gen()) | TypeError
+LaurentSeriesRing(QQ['y'], 't')(QQ['x']['y'](QQ['x'].gen())/QQ['x']['y'].gen()) | TypeError
+LaurentSeriesRing(QQ['y'], 't')(1/(1 + QQ['x']['y'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Univariate Polynomial Ring in y over Rational Field
+LaurentSeriesRing(QQ['y'], 't')(1/QQ['y']['x'].gen()) | t^-1 | Laurent Series Ring in t over Univariate Polynomial Ring in y over Rational Field
+LaurentSeriesRing(QQ['y'], 't')(QQ['y']['x'](QQ['y'].gen())/QQ['y']['x'].gen()) | y*t^-1 | Laurent Series Ring in t over Univariate Polynomial Ring in y over Rational Field
+LaurentSeriesRing(QQ['y'], 't')(1/(1 + QQ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Univariate Polynomial Ring in y over Rational Field
+LaurentSeriesRing(QQ, 't')(1/QQ['t'].gen()) | t^-1 | Laurent Series Ring in t over Rational Field
+LaurentSeriesRing(QQ, 't')(1/(1 + QQ['t'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Rational Field
+LaurentSeriesRing(QQ, 't')((QQ['t'].gen() + QQ['t'].gen()**2)/QQ['t'].gen()) | 1 + t | Laurent Series Ring in t over Rational Field
+PowerSeriesRing(SR, 't')(QQ['y']['x'].gen()) | x | Power Series Ring in t over Symbolic Ring
+PowerSeriesRing(SR, 't')(1/QQ['y']['x'].gen()) | 1/x | Power Series Ring in t over Symbolic Ring
+PowerSeriesRing(Frac(ZZ['y']), 't')(1/ZZ['y']['x'].gen()) | TypeError
+PowerSeriesRing(Frac(ZZ['y']), 't')(ZZ['y']['x'](ZZ['y'].gen())/ZZ['y']['x'].gen()) | TypeError
+PowerSeriesRing(Frac(ZZ['y']), 't')(1/(1 + ZZ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+PowerSeriesRing(ZZ['y'], 't')(1/ZZ['x']['y'].gen()) | TypeError
+PowerSeriesRing(ZZ['y'], 't')(ZZ['x']['y'](ZZ['x'].gen())/ZZ['x']['y'].gen()) | TypeError
+PowerSeriesRing(ZZ['y'], 't')(1/(1 + ZZ['x']['y'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Univariate Polynomial Ring in y over Integer Ring
+PowerSeriesRing(ZZ['y'], 't')(1/ZZ['y']['x'].gen()) | TypeError
+PowerSeriesRing(ZZ['y'], 't')(ZZ['y']['x'](ZZ['y'].gen())/ZZ['y']['x'].gen()) | TypeError
+PowerSeriesRing(ZZ['y'], 't')(1/(1 + ZZ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Univariate Polynomial Ring in y over Integer Ring
+PowerSeriesRing(ZZ, 't')(1/ZZ['t'].gen()) | TypeError
+PowerSeriesRing(ZZ, 't')(1/(1 + ZZ['t'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Power Series Ring in t over Integer Ring
+PowerSeriesRing(ZZ, 't')((ZZ['t'].gen() + ZZ['t'].gen()**2)/ZZ['t'].gen()) | 1 + t | Power Series Ring in t over Integer Ring
+LaurentSeriesRing(Frac(ZZ['y']), 't')(1/ZZ['y']['x'].gen()) | TypeError
+LaurentSeriesRing(Frac(ZZ['y']), 't')(ZZ['y']['x'](ZZ['y'].gen())/ZZ['y']['x'].gen()) | TypeError
+LaurentSeriesRing(Frac(ZZ['y']), 't')(1/(1 + ZZ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Integer Ring
+LaurentSeriesRing(ZZ['y'], 't')(1/ZZ['x']['y'].gen()) | TypeError
+LaurentSeriesRing(ZZ['y'], 't')(ZZ['x']['y'](ZZ['x'].gen())/ZZ['x']['y'].gen()) | TypeError
+LaurentSeriesRing(ZZ['y'], 't')(1/(1 + ZZ['x']['y'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Univariate Polynomial Ring in y over Integer Ring
+LaurentSeriesRing(ZZ['y'], 't')(1/ZZ['y']['x'].gen()) | t^-1 | Laurent Series Ring in t over Univariate Polynomial Ring in y over Integer Ring
+LaurentSeriesRing(ZZ['y'], 't')(ZZ['y']['x'](ZZ['y'].gen())/ZZ['y']['x'].gen()) | y*t^-1 | Laurent Series Ring in t over Univariate Polynomial Ring in y over Integer Ring
+LaurentSeriesRing(ZZ['y'], 't')(1/(1 + ZZ['y']['x'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Univariate Polynomial Ring in y over Integer Ring
+LaurentSeriesRing(ZZ, 't')(1/ZZ['t'].gen()) | t^-1 | Laurent Series Ring in t over Integer Ring
+LaurentSeriesRing(ZZ, 't')(1/(1 + ZZ['t'].gen())) | 1 - t + t^2 - t^3 + t^4 - t^5 + t^6 - t^7 + t^8 - t^9 + t^10 - t^11 + t^12 - t^13 + t^14 - t^15 + t^16 - t^17 + t^18 - t^19 + O(t^20) | Laurent Series Ring in t over Integer Ring
+LaurentSeriesRing(ZZ, 't')((ZZ['t'].gen() + ZZ['t'].gen()**2)/ZZ['t'].gen()) | 1 + t | Laurent Series Ring in t over Integer Ring
+PowerSeriesRing(SR, 't')(ZZ['y']['x'].gen()) | x | Power Series Ring in t over Symbolic Ring
+PowerSeriesRing(SR, 't')(1/ZZ['y']['x'].gen()) | 1/x | Power Series Ring in t over Symbolic Ring
+PowerSeriesRing(Frac(GF(5)['y']), 't')(1/GF(5)['y']['x'].gen()) | TypeError
+PowerSeriesRing(Frac(GF(5)['y']), 't')(GF(5)['y']['x'](GF(5)['y'].gen())/GF(5)['y']['x'].gen()) | TypeError
+PowerSeriesRing(Frac(GF(5)['y']), 't')(1/(1 + GF(5)['y']['x'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Power Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+PowerSeriesRing(GF(5)['y'], 't')(1/GF(5)['x']['y'].gen()) | TypeError
+PowerSeriesRing(GF(5)['y'], 't')(GF(5)['x']['y'](GF(5)['x'].gen())/GF(5)['x']['y'].gen()) | TypeError
+PowerSeriesRing(GF(5)['y'], 't')(1/(1 + GF(5)['x']['y'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Power Series Ring in t over Univariate Polynomial Ring in y over Finite Field of size 5
+PowerSeriesRing(GF(5)['y'], 't')(1/GF(5)['y']['x'].gen()) | TypeError
+PowerSeriesRing(GF(5)['y'], 't')(GF(5)['y']['x'](GF(5)['y'].gen())/GF(5)['y']['x'].gen()) | TypeError
+PowerSeriesRing(GF(5)['y'], 't')(1/(1 + GF(5)['y']['x'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Power Series Ring in t over Univariate Polynomial Ring in y over Finite Field of size 5
+PowerSeriesRing(GF(5), 't')(1/GF(5)['t'].gen()) | TypeError
+PowerSeriesRing(GF(5), 't')(1/(1 + GF(5)['t'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Power Series Ring in t over Finite Field of size 5
+PowerSeriesRing(GF(5), 't')((GF(5)['t'].gen() + GF(5)['t'].gen()**2)/GF(5)['t'].gen()) | 1 + t | Power Series Ring in t over Finite Field of size 5
+LaurentSeriesRing(Frac(GF(5)['y']), 't')(1/GF(5)['y']['x'].gen()) | TypeError
+LaurentSeriesRing(Frac(GF(5)['y']), 't')(GF(5)['y']['x'](GF(5)['y'].gen())/GF(5)['y']['x'].gen()) | TypeError
+LaurentSeriesRing(Frac(GF(5)['y']), 't')(1/(1 + GF(5)['y']['x'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Laurent Series Ring in t over Fraction Field of Univariate Polynomial Ring in y over Finite Field of size 5
+LaurentSeriesRing(GF(5)['y'], 't')(1/GF(5)['x']['y'].gen()) | TypeError
+LaurentSeriesRing(GF(5)['y'], 't')(GF(5)['x']['y'](GF(5)['x'].gen())/GF(5)['x']['y'].gen()) | TypeError
+LaurentSeriesRing(GF(5)['y'], 't')(1/(1 + GF(5)['x']['y'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Laurent Series Ring in t over Univariate Polynomial Ring in y over Finite Field of size 5
+LaurentSeriesRing(GF(5)['y'], 't')(1/GF(5)['y']['x'].gen()) | t^-1 | Laurent Series Ring in t over Univariate Polynomial Ring in y over Finite Field of size 5
+LaurentSeriesRing(GF(5)['y'], 't')(GF(5)['y']['x'](GF(5)['y'].gen())/GF(5)['y']['x'].gen()) | y*t^-1 | Laurent Series Ring in t over Univariate Polynomial Ring in y over Finite Field of size 5
+LaurentSeriesRing(GF(5)['y'], 't')(1/(1 + GF(5)['y']['x'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Laurent Series Ring in t over Univariate Polynomial Ring in y over Finite Field of size 5
+LaurentSeriesRing(GF(5), 't')(1/GF(5)['t'].gen()) | t^-1 | Laurent Series Ring in t over Finite Field of size 5
+LaurentSeriesRing(GF(5), 't')(1/(1 + GF(5)['t'].gen())) | 1 + 4*t + t^2 + 4*t^3 + t^4 + 4*t^5 + t^6 + 4*t^7 + t^8 + 4*t^9 + t^10 + 4*t^11 + t^12 + 4*t^13 + t^14 + 4*t^15 + t^16 + 4*t^17 + t^18 + 4*t^19 + O(t^20) | Laurent Series Ring in t over Finite Field of size 5
+LaurentSeriesRing(GF(5), 't')((GF(5)['t'].gen() + GF(5)['t'].gen()**2)/GF(5)['t'].gen()) | 1 + t | Laurent Series Ring in t over Finite Field of size 5
+PowerSeriesRing(SR, 't')(GF(5)['y']['x'].gen()) | TypeError
+PowerSeriesRing(SR, 't')(1/GF(5)['y']['x'].gen()) | TypeError

@@ -14,6 +14,7 @@
 //   7. Equal positions: the cells in one order on every device (position, then id).
 //   9. A Markdown cell's attachment changed, and nothing else: a new version with it (Codex B06); unchanged: none.
 //  10. Every notebook mode reads back from its records as itself (#18342: CPython and GNU R read back as Python).
+//  11. A notebook that is a file, typed in two tabs at once: what each had, then the two together, each as it was.
 //   bun web/notebook/test-record-base.mjs
 import { MemoryPatchStore } from "patchflow";
 import { LINK_MODES } from "./nbformat.js";
@@ -320,6 +321,20 @@ for (const how of ["cleared", "refused", "left", "twice", "both refused"]) {
   const want = [...(how === "twice" ? [] : ["x = 1,"]), "x = 2,", "x = 3,y", ...(how === "left" ? [] : ["x = 4,y"])];
   check(said === (how.endsWith("refused") ? "not done" : "cleared") && waited && early === before.length && !h.waiting?.() && J(values) === J(want) && how.endsWith("refused") === back.versions().some((v) => before.includes(v.time)) && (how !== "left" || !h.session),
     `11. typed while a Clear runs (${how}): ${J([said, waited, early, values])}`);
+}
+
+{
+  // 12. (typed: a file's notebook, open in two tabs)
+  const stores = [new MemoryPatchStore(), new MemoryPatchStore()], [a, b] = await Promise.all(stores.map((x) => new NotebookHistory(x).init()));
+  const told = () => { a.session.applyRemoteBatch([...stores[1].patches]); b.session.applyRemoteBatch([...stores[0].patches]); };
+  const G = nb([["c1", "x"], ["c2", "y"]], "python"), inA = nb([["c1", "x\n# a"], ["c2", "y"]], "python"), inB = nb([["c1", "x"], ["c2", "y\n# b"]], "python"), M = nb([["c1", "x\n# a"], ["c2", "y\n# b"]], "python");
+  a.typed(G); told(); b.typed(G);
+  a.typed(inA); b.typed(inB); told();
+  const all = (h) => J(h.versions().map((v) => cellsOf({ committed: () => h.valueAt(v.time) }).map((c) => c[1]))), text = (l) => l.map((d) => d.cells.map((c) => c.code));
+  check(a.heads().length === 2 && J(cellsOf(a)) === J(M.cells.map((c) => [c.id, c.code, "code"])), `12. typed in two tabs at once: two versions, which put together are the notebook (${J(cellsOf(a))})`);
+  a.typed(M); told(); b.typed(M); told();
+  const l = JSON.parse(all(b)), first = [J(text([G, inA, inB, M])), J(text([G, inB, inA, M]))];
+  check(first.includes(J(l)) && all(a) === all(b), `12. …and once both have it, it's a version of its own, the newest, and once (${J(l)})`);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);

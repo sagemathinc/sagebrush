@@ -16,7 +16,10 @@ const places = new Map<string, Place>();
 let awaited = "";
 /** The chat shown at its place (none: its end), held there while what's in it still changes its height (formulas,
  *  pictures, code set a moment later), till the person moves; and where that put the log. */
-let held: { id: string; at?: Place; top: number; high: number } | null = null;
+let held: { id: string; at?: Place; top: number; high: number; to?: Shown } | null = null;
+/** …or the message in it the person was taken to: only as the log itself changes its size (a phone turned) is that
+ *  brought back in sight, where `y` says. What's written under it doesn't move it. */
+type Shown = { el: () => HTMLElement | null; y: (r: DOMRect, room: number) => number; w: number; h: number };
 
 /** The same for the part far back in a chat (page/host-past.ts) shown last, on this page alone: that chat's own place
  *  stays what it was, as the part's messages may not be in what's loaded of the chat. */
@@ -27,7 +30,7 @@ export function keepPlace() {
   const log = $("#log"), id = drawnChat();
   // (not shown now, its messages not here yet, or still held at its place: what's known of it stays; nor one that's gone:
   //  not asked of a part, as asking for a chat only looked at far back would load the whole of it)
-  if (!id || !uiNext() || !log.clientHeight || id === awaited || held?.id === id || (!drawnPart() && !session.chat(id))) return;
+  if (!id || !uiNext() || !log.clientHeight || id === awaited || (held?.id === id && !held.to) || (!drawnPart() && !session.chat(id))) return;
   const all = renderedEntries();
   if (!all.size) return;
   if (drawnPart()) part = null; else places.delete(id);
@@ -44,6 +47,7 @@ export function keepPlace() {
 function put() {
   const log = $("#log");
   if (!held || !log.clientHeight) return;
+  if (held.to) { putShown(held.to); return; }
   const node = held.at && renderedNode(held.at.entry);
   // (that message isn't drawn now, as in the Turns view)
   if (held.at && !node) return;
@@ -53,6 +57,25 @@ function put() {
     log.scrollTop += r.top - log.getBoundingClientRect().top - Math.max(held.at!.off, 1 - r.height);
   } else log.scrollTop = log.scrollHeight;
   held.top = log.scrollTop; held.high = log.scrollHeight;
+}
+
+function putShown(to: Shown) {
+  const log = $("#log"), n = to.el(), turned = log.clientWidth !== to.w || log.clientHeight !== to.h;
+  if (!n) return;
+  const r = n.getBoundingClientRect(), L = log.getBoundingClientRect(), by = r.top - L.top;
+  if (by < -1 || by + Math.min(r.height, L.height * 0.6) > L.height + 1) {
+    // (moved out of sight as the chat goes on: it's let go)
+    if (!turned) { held = null; return; }
+    log.scrollTop += by - to.y(r, L.height);
+  }
+  to.w = log.clientWidth; to.h = log.clientHeight;
+  held!.top = log.scrollTop; held!.high = log.scrollHeight;
+}
+/** The message the person was taken to in the chat drawn, kept in sight till they move. */
+export function keepShown(el: Shown["el"], y: Shown["y"]) {
+  const log = $("#log"), id = drawnChat();
+  if (!uiNext() || !id || !log.clientHeight) return;
+  held = { id, top: log.scrollTop, high: log.scrollHeight, to: { el, y, w: log.clientWidth, h: log.clientHeight } };
 }
 
 /** The person moves in the chat shown, or goes somewhere in it (a match, a turn, a question): it isn't brought back to
@@ -119,6 +142,8 @@ export function mountReadPlaces() {
   const log = $("#log");
   for (const x of [log, ...log.children]) watchSize(x);
   for (const t of ["wheel", "touchmove", "pointerdown", "keydown"]) log.addEventListener(t, letGo, { passive: true });
+  // A disclosure can be opened without a pointer or key event, including by assistive technology.
+  log.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest("summary")) letGo(); });
   // (a press elsewhere by the chat, as on what goes to a question, or a key that moves it from the box or finds in it)
   document.querySelector("main")?.addEventListener("pointerdown", () => { held = null; }, { capture: true, passive: true });
   addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.key === "PageUp" || e.key === "PageDown") held = null; }, { capture: true, passive: true });
@@ -126,7 +151,7 @@ export function mountReadPlaces() {
   log.addEventListener("scroll", () => {
     // (moved by something else than the hold, nothing in it having changed its height: a message found, a question gone to)
     if (held && log.clientHeight && held.id === drawnChat()) {
-      if (log.scrollHeight !== held.high) put(); else if (Math.abs(log.scrollTop - held.top) > 2) held = null;
+      if (log.scrollHeight !== held.high || (held.to && (log.clientWidth !== held.to.w || log.clientHeight !== held.to.h))) put(); else if (Math.abs(log.scrollTop - held.top) > 0.5) held = null;
     }
     clearTimeout(timer);
     timer = window.setTimeout(keepPlace, 150);

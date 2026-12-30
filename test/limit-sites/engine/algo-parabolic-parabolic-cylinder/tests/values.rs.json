@@ -1,0 +1,12 @@
+{
+ "engine/algo-parabolic-parabolic-cylinder/tests/values.rs :: any_doubles_at_all :: _ => Options { max_steps: next(&mut s) % 300, max_bits: next(&mut s) % 300, scaled: i % 2 == 0 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-parabolic-parabolic-cylinder/tests/values.rs :: call :: const FULL: Options = Options { max_steps: 1_000_000, max_bits: 4000, scaled: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

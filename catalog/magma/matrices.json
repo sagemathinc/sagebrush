@@ -340,6 +340,428 @@
     ]
   },
   {
+    "name": "Matrix",
+    "kind": "function",
+    "signature": "(<Rng> R, <Mtrx> A) -> Mtrx",
+    "summary": "The matrix A with its entries coerced into R. Matrix(A) is A itself; a vector gives a matrix of one row.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 9]);\nMatrix(GF(7), A);",
+        "expected": "[1 2]\n[3 2]\n"
+      },
+      {
+        "code": "Matrix(Vector([1, 2, 3]));",
+        "expected": "[1 2 3]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ChangeRing"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ChangeRing",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Rng> R) -> Mtrx",
+    "summary": "The matrix or vector A with its entries coerced into R.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 9]);\nChangeRing(A, GF(7));",
+        "expected": "[1 2]\n[3 2]\n"
+      },
+      {
+        "code": "ChangeRing(Vector([1/2, 3]), GF(5));",
+        "expected": "(3 3)\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "Matrix"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SwapRows",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "The matrix A with rows i and j exchanged.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]);\nSwapRows(A, 1, 2);",
+        "expected": "[3 4]\n[1 2]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "SwapColumns"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SwapRows",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngIntElt> i, <RngIntElt> j)",
+    "summary": "Exchanges rows i and j of A, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]); SwapRows(~A, 1, 2); A;",
+        "expected": "[3 4]\n[1 2]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "SwapColumns"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SwapColumns",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "The matrix A with columns i and j exchanged.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]);\nSwapColumns(A, 1, 2);",
+        "expected": "[2 1]\n[4 3]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "SwapRows"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SwapColumns",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngIntElt> i, <RngIntElt> j)",
+    "summary": "Exchanges columns i and j of A, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]); SwapColumns(~A, 1, 2); A;",
+        "expected": "[2 1]\n[4 3]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "SwapRows"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "AddRow",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "The matrix A with c times row i added to row j.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]);\nAddRow(A, 10, 1, 2);",
+        "expected": "[ 1  2]\n[13 24]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "AddColumn"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "AddRow",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngElt> c, <RngIntElt> i, <RngIntElt> j)",
+    "summary": "Adds c times row i of A to row j, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]); AddRow(~A, 10, 1, 2); A;",
+        "expected": "[ 1  2]\n[13 24]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "AddColumn"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "AddColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "The matrix A with c times column i added to column j.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]);\nAddColumn(A, 10, 1, 2);",
+        "expected": "[ 1 12]\n[ 3 34]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "AddRow"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "AddColumn",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngElt> c, <RngIntElt> i, <RngIntElt> j)",
+    "summary": "Adds c times column i of A to column j, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]); AddColumn(~A, 10, 1, 2); A;",
+        "expected": "[ 1 12]\n[ 3 34]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "AddRow"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MultiplyRow",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i) -> Mtrx",
+    "summary": "The matrix A with row i multiplied by c.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]);\nMultiplyRow(A, 5, 2);",
+        "expected": "[ 1  2]\n[15 20]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "MultiplyColumn"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MultiplyRow",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngElt> c, <RngIntElt> i)",
+    "summary": "Multiplies row i of A by c, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]); MultiplyRow(~A, 5, 2); A;",
+        "expected": "[ 1  2]\n[15 20]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "MultiplyColumn"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MultiplyColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i) -> Mtrx",
+    "summary": "The matrix A with column i multiplied by c.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]);\nMultiplyColumn(A, 5, 2);",
+        "expected": "[ 1 10]\n[ 3 20]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "MultiplyRow"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MultiplyColumn",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngElt> c, <RngIntElt> i)",
+    "summary": "Multiplies column i of A by c, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 2, [1, 2, 3, 4]); MultiplyColumn(~A, 5, 2); A;",
+        "expected": "[ 1 10]\n[ 3 20]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "MultiplyRow"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RemoveRow",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i) -> Mtrx",
+    "summary": "The matrix A with row i left out.",
+    "examples": [
+      {
+        "code": "A := Matrix(3, 2, [1, 2, 3, 4, 5, 6]);\nRemoveRow(A, 2);",
+        "expected": "[1 2]\n[5 6]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RemoveColumn"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RemoveRow",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngIntElt> i)",
+    "summary": "Takes row i out of A, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(3, 2, [1, 2, 3, 4, 5, 6]); RemoveRow(~A, 2); A;",
+        "expected": "[1 2]\n[5 6]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RemoveColumn"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RemoveColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i) -> Mtrx",
+    "summary": "The matrix A with column i left out.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 3, [1, 2, 3, 4, 5, 6]);\nRemoveColumn(A, 1);",
+        "expected": "[2 3]\n[5 6]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RemoveRow"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RemoveColumn",
+    "kind": "procedure",
+    "signature": "(<Mtrx> ~A, <RngIntElt> i)",
+    "summary": "Takes column i out of A, in place.",
+    "examples": [
+      {
+        "code": "A := Matrix(2, 3, [1, 2, 3, 4, 5, 6]); RemoveColumn(~A, 1); A;",
+        "expected": "[2 3]\n[5 6]\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields only."
+    ],
+    "status": "partial",
+    "see_also": [
+      "RemoveRow"
+    ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
     "name": "Determinant",
     "kind": "function",
     "signature": "(<Mtrx> X) -> RngElt",
@@ -419,15 +841,19 @@
     "name": "CharacteristicPolynomial",
     "kind": "function",
     "signature": "(<MtrxS> X) -> RngUPolElt",
-    "summary": "The characteristic polynomial of a square matrix, in a new polynomial ring.",
+    "summary": "The characteristic polynomial of a square matrix, over the matrix's own ring.",
     "examples": [
       {
         "code": "CharacteristicPolynomial(Matrix(GF(5), 2, 2, [1, 2, 3, 4]));",
         "expected": "$.1^2 + 3\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(Integers()); CharacteristicPolynomial(Matrix(2, 2, [1, 2, 3, 4]));",
+        "expected": "x^2 - 5*x - 2\n"
       }
     ],
     "differs": [
-      "Matrices over finite fields only: over the integers and the rationals it is refused.",
+      "Matrices over the integers, the rationals and finite fields; over other rings it is refused in words.",
       "Over a finite field, eliminations of more than 2*10^6 entry products (about 125 rows) are refused, as are products and powers past that work."
     ],
     "status": "partial",
@@ -780,6 +1206,31 @@
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MinimalPolynomial",
+    "kind": "function",
+    "signature": "(<MtrxS> X) -> RngUPolElt",
+    "summary": "The monic polynomial of least degree that has the square matrix X as a root.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); MinimalPolynomial(Matrix(3, 3, [2, 0, 0, 0, 2, 0, 0, 0, 2]));",
+        "expected": "x - 2\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(GF(5)); MinimalPolynomial(Matrix(GF(5), 2, 2, [1, 1, 0, 1]));",
+        "expected": "x^2 + 3*x + 1\n"
+      }
+    ],
+    "differs": [
+      "Matrices over the integers, the rationals and finite fields; over other rings it is refused in words.",
+      "Over an extension field of a finite field, a matrix whose characteristic polynomial is refused is refused here too."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18-5",
     "tags": [
       "matrices"
     ]

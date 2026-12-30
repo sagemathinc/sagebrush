@@ -1,0 +1,17 @@
+{
+ "engine/algos-cones/src/socp_ipm.rs :: size :: call.give_f64s(vec![status, limit, r.iterations as f64, r.primal_objective, r.dual_objective]) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-cones/src/socp_ipm.rs :: size :: let limit = (r.stop == Stop::IterationLimit) as u32 as f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-cones/src/socp_ipm.rs :: size :: let options = Options { max_iter: numbers[1] as usize, tol: numbers[2], nearly_tol: numbers[3], ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -255,6 +255,52 @@ def in_turn(f, times, n):
   } finally { auto.on = false; }
 });
 
+test("a function that is slower compiled goes back to Python after three checks in a row, and calls of another kind do not decide", () => {
+  // (a clock that only these programs move: each call takes the times given for it, whatever machine this is)
+  const usual = [100, 1, 5];
+  // [so many calls, milliseconds compiled, milliseconds in Python], then whether it is still compiled, the checks and at most so many compiled calls
+  const rows: [string, number[][], boolean, number | null, number][] = [
+    // (at 5 times as fast, as is assumed at first, the first check comes after 150 calls)
+    ["loses", [[3000, 1, 0.64]], false, 3, 160],
+    ["gains", [[3000, 1, 5]], true, null, 3000],
+    ["loses later", [[160, 1, 5], [3000, 1, 0.64]], false, 4, 500],
+    ["one other", [usual, [1, 0.5, 0.25], [900, 1, 5]], true, null, 1001],
+    ["two others", [usual, [2, 0.5, 0.25], [900, 1, 5]], true, null, 1002],
+    ["three others", [usual, [3, 0.5, 0.25], [900, 1, 5]], false, 3, 103],
+    ["a very short one after two", [usual, [2, 0.5, 0.32], [1, 0.002, 0.01], [897, 1, 5]], true, null, 1000],
+    ["small ones among large", [usual, [3, 0.1, 0.064], [897, 1, 5]], true, null, 1000],
+    // (what gains little goes back no sooner)
+    ["two others, little gained", [[380, 1, 1.2], [2, 0.5, 0.25], [600, 1, 1.2]], true, null, 982],
+    ["a small one, little gained", [[380, 1, 1.2], [1, 0.1, 0.02], [600, 1, 1.2]], true, null, 981],
+    // (the long call is not run in Python as well)
+    ["a long one after a loss", [usual, [1, 0.5, 0.32], [1, 100, 500]], true, 1, 102],
+  ];
+  const r = spawnSync(process.execPath, ["-e", `
+let clock = 0, compiled = 0, now;
+performance.now = () => clock += 1e-5;
+const D = process.argv[1], C = require(D + "/compile"), { auto, plain } = require(D + "/jit/state"), { tuning } = require(D + "/jit/auto"), E = require(D + "/jit/emit-js");
+const { invoke } = E;
+let alone = true;
+E.invoke = (...xs) => { if (alone) compiled++; clock += now[1]; return invoke(...xs); };
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  tuning.hot = 0;
+  for (const [name, calls] of JSON.parse(process.argv[2])) {
+    const m = C.execModule("def f(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\n", "<f>", "f"), h = m.f.$hot, { f } = h;
+    h.f = (...xs) => { alone = false; if (plain.on) clock += now[2]; const r = f(...xs); alone = true; return r; };
+    compiled = 0;
+    for (now of calls) for (let i = 0; i < now[0] && h.on; i++) m.f(50);
+    console.log(JSON.stringify([name, h.on, h.checks, compiled]));
+  }
+});`, join(__dirname, "..", "src"), JSON.stringify(rows)], { encoding: "utf8" });
+  const got = r.stdout.trim().split("\n").map(l => JSON.parse(l || "null"));
+  assert.equal(got.length, rows.length, r.stdout + r.stderr);
+  rows.forEach(([name, , on, checks, most], i) => {
+    assert.ok(got[i][0] === name && got[i][1] === on && (checks === null || got[i][2] === checks) && got[i][3] <= most, r.stdout);
+  });
+});
+
 test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
   for (const step of ["0.02", "0.1"]) {
     const r = spawnSync(process.execPath, ["-e", `

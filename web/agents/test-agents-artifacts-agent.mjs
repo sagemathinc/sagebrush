@@ -10,7 +10,7 @@
 import {
   artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
   FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, putRecord,
-  record, refOf, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
+  record, refOf, runIn, S, send, shown, shownOf, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
 } from "./test-artifacts-kit.mjs";
 
 const AGENT = "Claude"; // (the stand-in's name, test-artifacts-kit.mjs)
@@ -154,6 +154,8 @@ await suite(async () => {
     const f5 = await call("workspace.read", { path: P5 });
     ok(held && closed5 && r5?.ended === "stopped" && !JSON.stringify(f5.content.json.cells[0].outputs ?? []).includes("CLOSED 5"), "PR5: the pane closed while the run waits: the run ends, stopped, nothing saved", { held, closed5, r5 });
     event(t5, { type: "turn_finished", outcome: "completed" });
+    // (the person has the panel open again: what the agent makes is shown there, and run)
+    await shownOf(P5);
     // (PR-SELF: a notebook the agent creates in its turn runs once by itself in the pane; the agent's own run of it,
     //  asked at once while that run still holds the cell, runs it and answers with what it ran: done, its output,
     //  saved; never the cell "skipped" and the run "error", which the agent reads as its run not allowed)
@@ -339,6 +341,7 @@ await suite(async () => {
       await holdAt("mount");
       const pr = runIn(P, turn);
       const held = await until(`window.__held === true`, 30000).catch(() => false);
+      await shownOf(P); // (closed above by the person)
       const shown = await until(`document.querySelector('#artifacts .tab.on')?.dataset.tab === ${JSON.stringify(P)} && !!document.querySelector('${PANE} .nb-root .cell textarea')`, 30000).catch(() => false);
       await until(`(() => { const t = document.querySelector('${PANE} .nb-root .cell textarea'); t?.focus(); return !!t && document.activeElement === t; })()`, 10000).catch(() => false);
       await send("Input.insertText", { text: "  # mine" });
@@ -441,6 +444,22 @@ await suite(async () => {
     ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
       "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
     event(t, { type: "turn_finished", outcome: "completed" });
+    // (a narrow window, the chat in front of its files (page/home.ts): run in the pane behind it, saved, the chat stays)
+    {
+      const N = "/notes/run-narrow.ipynb", size = (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await size(390, 844);
+      notes.length = 0;
+      await ask("run it here");
+      const tn = `t${++S.turnN}`;
+      await call("workspace.create", { path: N, content: docFor(N, [{ code: "print('NARROW', 6 * 7)" }]), mode: "python" });
+      event(tn, { type: "turn_started" });
+      await sleep(300);
+      const rn = await runIn(N, tn), front = await ev(`!document.body.classList.contains("has-artifact")`), fn = await call("workspace.read", { path: N });
+      ok(rn?.ended === "done" && rn.saved === "saved" && rn.cells?.[0]?.out === "NARROW 42\n" && front && JSON.stringify(fn.content.json.cells[0].outputs ?? []).includes("NARROW 42"),
+        "the next UI, a narrow window: the agent's run is in the pane behind the chat, its output saved, the chat still in front", { rn, front });
+      event(tn, { type: "turn_finished", outcome: "completed" });
+      await size(1280, 900);
+    }
     await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     await freshPage();
   }
@@ -469,14 +488,26 @@ await suite(async () => {
     await ev(`(${row}.click(), true)`);
     await until(`document.querySelectorAll('${PANE} .nb-root .cell').length === 2`, 20000);
     await sleep(1000);
-    const edit = async (e) => {
-      const r = await call("workspace.read", { path }), cells = r.content.json.cells;
-      return call("notebook.edit", { conversation: S.conv, path, ref: r.ref, base: r.rev, was: Object.fromEntries(cells.map((c) => [c.id, cellHash(c)])), turn_id: t, ...e(cells) }).then(() => "ok", (err) => err.message);
+    const edit = async (e, target = path) => {
+      const r = await call("workspace.read", { path: target }), cells = r.content.json.cells;
+      return call("notebook.edit", { conversation: S.conv, path: target, ref: r.ref, base: r.rev, was: Object.fromEntries(cells.map((c) => [c.id, cellHash(c)])), turn_id: t, ...e(cells) }).then(() => "ok", (err) => err.message);
     };
     const one = await edit((c) => ({ set: [{ id: c[0].id, source: "x = 2" }] })), two = await edit((c) => ({ insert: [{ source: "x + 2", after: c[0].id }] }));
     const codes = (await call("workspace.read", { path })).content.json.cells.map((c) => c.code ?? c.source), shows = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell')].map((c) => c.cell.ta.value)`);
     const want3 = JSON.stringify(["x = 2", "x + 2", "x + 1"]);
     ok(one === "ok" && two === "ok" && JSON.stringify(codes) === want3 && JSON.stringify(shows) === want3, "the new page: an agent's edits of a notebook whose cells never ran are made, shown and saved", { one, two, codes, shows });
+    // A notebook run elsewhere may have a different execution count in both the cell and its result.
+    const other = "/other-counts.ipynb", doc = docFor(other, [{ code: "6 * 7" }, { code: "print(2)" }]);
+    Object.assign(doc.json.cells[0], { n: 7, outputs: [{ output_type: "execute_result", execution_count: 7, data: { "text/plain": "42" }, metadata: {} }] });
+    await call("workspace.create", { path: other, content: doc, mode: "python" });
+    const otherRow = row.replace(path, other);
+    await until(`!!${otherRow}`, 10000);
+    await ev(`(${otherRow}.click(), true)`);
+    await until(`document.querySelector('${PANE} .nb-root .cell textarea')?.value === "6 * 7"`, 20000);
+    const result = await edit((c) => ({ set: [{ id: c[1].id, source: "print(3)" }] }), other);
+    const kept = (await call("workspace.read", { path: other })).content.json.cells;
+    ok(result === "ok" && kept[1].code === "print(3)" && kept[0].code === "6 * 7" && kept[0].outputs[0]?.data["text/plain"] === "42",
+      "an agent can edit a notebook run elsewhere without losing another cell's result", { result, kept });
     event(t, { type: "turn_finished", outcome: "completed" });
     await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     S.FEATURES = false;
@@ -781,7 +812,9 @@ await suite(async () => {
       if (await ev(`!!document.querySelector('#close')`)) { await ev(`document.querySelector('#close').click()`); await until(`!document.body.classList.contains('has-artifact')`, 10000); }
       const r = await readOf(path);
       const res = await edit(path, r, { set: [{ id: ids[0], source: "x = 7" }] });
-      ok(res.ok && (await ev(`!!${tabJs(path)}`)) && (await rec(path)).cells[0].code === "x = 7", "E14: a notebook that isn't open is opened (its tab), then edited", res);
+      const shut = await ev(`!document.body.classList.contains('has-artifact')`);
+      await shownOf(path);
+      ok(res.ok && shut && (await ev(`!!${tabJs(path)}`)) && (await rec(path)).cells[0].code === "x = 7", "E14: a notebook that isn't open, in a panel the person closed: edited, the panel still closed; its tab is there as they open it", { res, shut });
     }
     // E18: applyEdits throwing after its first change (a test hook): put back, nothing saved, during or after
     {

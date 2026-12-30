@@ -2,13 +2,10 @@
 An outer polynomial keeps its polynomial or number field coefficients in
 their own ring.  Also the square roots of polynomials (IsSquare, Sqrt)."""
 
-import math as _math
-
 import _magma as _m
-from _magma import (MRange, MSeq, MagmaError, Parent, PolynomialRing, _MFFPoly, _MFFPolyRing,
-                    _Fraction, _MFinField, _MFunRatElt, _MPolyRingZQ, _MPolyVariable, _NOCOERCE, _QQ, _ZZ,
-                    _admit_poly_ranges, _arg_error, _coefficient_ring, _coerce, _coerce_struct, _ff_sqrt,
-                    _global_name, _int, _sa, _sp)
+from _magma import (MRange, MSeq, MagmaError, Parent, PolynomialRing, _MFFPoly, _MFFPolyRing, _MFinField, _MPolyRingZQ,
+                    _MPolyVariable, _NOCOERCE, _QQ, _ZZ, _admit_poly_ranges, _arg_error, _coefficient_ring, _coerce,
+                    _coerce_struct, _global_name, _int, _sp)
 
 
 def polynomial_seq(Q):
@@ -119,194 +116,326 @@ class _MCoeffPoly:
         return isinstance(other, _MCoeffPoly) and self.R is other.R and self.cs == other.cs
 
 
-def _root_coeffs(F, r0, div, zero):
-    """The coefficients of the root, of leading coefficient r0, of the
-    polynomial with coefficients F (constant first, an even degree 2m), or
-    None if it has none: r's coefficients from the top, each from one of
-    F's by div (None where it doesn't divide), then F's lower half checked.
-    r is that of a square, up to sign, in a ring without 2 as a zero divisor."""
-    m = (len(F) - 1) // 2
-    r = [r0]
-
-    def term(t, i):
-        # the sum of r[i] r[t-i] over i <= .. <= t-i, each pair once
-        s = 0
-        while 2 * i < t:
-            s = s + r[i] * r[t - i]
-            i += 1
-        s = s + s
-        return s + r[i] * r[i] if 2 * i == t else s
-
-    for k in range(1, m + 1):
-        q = div(F[2 * m - k] - term(k, 1))
-        if q is None:
-            return None
-        r.append(q)
-    for t in range(m + 1, 2 * m + 1):
-        if not zero(F[2 * m - t] - term(t, t - m)):
-            return None
-    return r[::-1]
-
-
-def _root_newton(P, c, r0):
-    """_root_coeffs for F = c over a prime field, by products of the engine:
-    the reversed root is that of the reversed F as a power series, from
-    y -> y (3 - F y^2) / 2, which doubles the terms of F^(-1/2) known."""
-    m = (len(c) - 1) // 2
-    F = P(c[::-1])
-    y, half, n = P([1 / r0]), P([1 / P.base_ring()(2)]), 1
-    three = P([P.base_ring()(3)])
-    while n <= m:
-        n = min(2 * n, m + 1)
-        y = (y * (three - ((y * y).truncate(n) * F.truncate(n)).truncate(n))).truncate(n) * half
-    r = (y * F.truncate(m + 1)).truncate(m + 1)
-    if r * r != F:
-        return None
-    r = list(r._c)
-    return ([P.base_ring()(0)] * (m + 1 - len(r)) + r[::-1])
-
-
-# The most bits of the integer F(2^B) below (its root takes about 2 s).
-_ROOT_BITS = 1 << 25
-
-
-def _root_integers(F):
-    """_root_coeffs over the integers by one integer square root, F(2^B)'s.
-    With S the sum of F's absolute values and F = r^2, the squares of r's
-    coefficients add up to at most S (Parseval: |r|^2 = |F| on the unit
-    circle).  So they are the balanced digits of r(2^B), 2^B > 4 S; and
-    digits whose squares add up to at most S have a square with coefficients
-    of at most S (Cauchy-Schwarz), F itself when it agrees at 2^B."""
-    m = (len(F) - 1) // 2
-    S = sum(abs(a) for a in F)
-    w = (S.bit_length() + 2 + 3) // 4  # (hexadecimal digits of a slot)
-    if len(F) * 4 * w > _ROOT_BITS:
-        import _memguard
-        raise _memguard.memory_guard("The square root of a polynomial of degree %d" % (2 * m), len(F) * w // 2, _ROOT_BITS // 8,
-                                     "one polynomial", fixed=True)
-    half = 1 << (4 * w - 1)
-
-    def offset(n):
-        return int(("8" + "0" * (w - 1)) * n, 16)
-
-    N = int("".join("%0*x" % (w, a + half) for a in reversed(F)), 16) - offset(len(F))
-    if N < 0:
-        return None
-    R = _math.isqrt(N)
-    if R * R != N:
-        return None
-    h = "%x" % (R + offset(m + 1))
-    if len(h) > w * (m + 1):
-        return None
-    h = h.zfill(w * (m + 1))
-    r = [int(h[i:i + w], 16) - half for i in range(0, len(h), w)]
-    return r[::-1] if sum(a * a for a in r) <= S else None
-
-
 def square_root(f, where):
-    """A square root of f, a polynomial over the integers, the rationals or
-    a finite field or a rational function, in f's own ring, or None if it
-    has none there.  Of the two, Magma 2.18-5's: over Z and Q its leading
-    coefficient is positive; of a rational function over Z or Q the
-    numerator's is negative, over GF(p) it is the smaller of the two residues
-    when the denominator is monic.  A polynomial's over a finite field is
-    Sqrt's of its leading coefficient, for p = 1 mod 4 not always the one of
-    the two that Magma takes."""
-    if isinstance(f, _MFunRatElt):
-        n, d = f.v.numerator(), f.v.denominator()
-        if not n:
-            return f
-        if isinstance(f.F._ground, _MFinField):
-            # (n and d have no common factor: a square exactly when both are, d monic)
-            R, c = _MFFPolyRing(f.F._ground), 1 / d.leading_coefficient()
-            r = square_root(_MFFPoly(R, R.P([a * c for a in n._c])), where)
-            s = None if r is None else square_root(_MFFPoly(R, R.P([a * c for a in d._c])), where)
-            if s is None:
-                return None
-            # (of r and -r the one whose leading coefficient is the smaller residue, unlike a polynomial's root)
-            if 2 * int(r.p._c[-1]) > R.F.p:
-                r = _MFFPoly(R, -r.p)
-            return _MFunRatElt(f.F, f.F._frac(r.p)) / _MFunRatElt(f.F, f.F._frac(s.p))
-        # (n/d = nd/d^2)
-        r = square_root(n * d, where)
-        if r is None:
-            return None
-        if d.leading_coefficient() > 0:
-            r = -r
-        return _MFunRatElt(f.F, f.F._frac(r)) / _MFunRatElt(f.F, f.F._frac(d))
-    if isinstance(f, _m._sfrac.FractionFieldElement):
-        # (a quotient of polynomials over Z or Q: the same rule)
-        n, d = f.numerator(), f.denominator()
-        if not n:
-            return f
-        r = square_root(n * d, where)
-        return None if r is None else (-r if d.leading_coefficient() > 0 else r) / d
-    ff = isinstance(f, _MFFPoly)
-    c = f.p._c if ff else f._c
-    if not c:
-        return f
-    v = next(i for i, a in enumerate(c) if a)
-    if v % 2 or len(c) % 2 == 0:
-        return None
-    c, low = c[v:], v // 2
-    if not (ff and f.R.F.p == 2):
-        # (a polynomial in x^k with a constant term: its roots are too, as power series)
-        k = _math.gcd(*(i for i, a in enumerate(c) if a))
-        if k > 1:
-            if (len(c) - 1) // k % 2:
-                return None
-            r = square_root(_MFFPoly(f.R, f.R.P(c[::k])) if ff else f._make(c[::k]), where)
-            if r is None:
-                return None
-            spread = [0] * (low + ((len(c) - 1) // 2 + 1))
-            spread[low::k] = (r.p if ff else r)._c
-            return _MFFPoly(f.R, f.R.P([f.R.F.K(a) for a in spread])) if ff else f._make(spread)
-    if ff:
-        K = f.R.F.K
-        if f.R.F.p == 2:
-            # (the squares are the polynomials in x^2: the Frobenius map)
-            return None if any(c[1::2]) else _MFFPoly(f.R, f.R.P([K(0)] * low + [_ff_sqrt(a) if a else a for a in c[::2]]))
-        if not c[-1].is_square():
-            return None
-        r0, m = _ff_sqrt(c[-1]), len(c) // 2
-        engine = _m._ffp_engine(f.p, _m._sff._ENGINE_POLY_MUL_MAX, len(c))
-        if not engine:
-            _m._ffp_admit(m * m, f.R, "a square root", where)
-        if engine and m > 64:
-            r = _root_newton(f.R.P, list(c), r0)
-        elif f.R.F.n == 1:
-            p = f.R.F.p
-            inv = pow(2 * int(r0), -1, p)
-            r = _root_coeffs([int(a) for a in c], int(r0), lambda a: a * inv % p, lambda a: a % p == 0)
-        else:
-            inv = 1 / (r0 + r0)
-            r = _root_coeffs(list(c), r0, lambda a: a * inv, lambda a: not a)
-        return None if r is None else _MFFPoly(f.R, f.R.P([K(0)] * low + [K(a) for a in r]))
-    # f = (g/L) F, F primitive: a square exactly when g/L and F are (Gauss)
-    q = [_Fraction(a) for a in c]
-    if q[-1] < 0:
-        return None
-    L = _math.lcm(*(a.denominator for a in q))
-    F = [int(a * L) for a in q]
-    g = _math.gcd(*F)
-    s = _math.isqrt(g * L)
-    F = [a // g for a in F]
-    r0 = _math.isqrt(F[-1])
-    # (a square's values at 0, 1 and -1 are squares: most others stop here)
-    if s * s != g * L or r0 * r0 != F[-1] or not all(a >= 0 and _math.isqrt(a) ** 2 == a for a in (
-            F[0], sum(F), sum(F[::2]) - sum(F[1::2]))):
-        return None
+    """A square root of f, a polynomial over the integers, the rationals or a finite field, or a rational function, in
+    f's own ring or field; None if it has none there.  `where` is the intrinsic's name, for a refusal.
 
-    def div(a):
-        b, rem = divmod(a, 2 * r0)
-        return None if rem else b
-
-    r = _root_integers(F) if len(F) > 128 else _root_coeffs(F, r0, div, lambda a: a == 0)
+    Of the two roots: over the integers and the rationals the one with a positive leading coefficient, over a finite
+    field the one whose leading coefficient is the root Magma gives of f's; a rational function over the integers or
+    the rationals has the negative leading coefficient, one over GF(p) the smaller of the two.  (Rewritten from public
+    sources: Magma 2.18's printed answers.)"""
+    if isinstance(f, _m._MFunRatElt):
+        return _root_of_quotient(f)
+    if isinstance(f, _MFFPoly):
+        r = _finite_root(f.R, list(f.p._c))
+        return None if r is None else _MFFPoly(f.R, f.R.P(r))
+    if not _m._zq_poly(f):
+        raise MagmaError("a square root of this value is not supported yet", "'%s'" % where, True)
+    r = _rational_root(f._c)
     if r is None:
         return None
-    if f._ring._base is _sp.ZZ:
-        return f._make([0] * low + [a * s for a in r])
-    return f._make([0] * low + [_sa._q(_Fraction(a * s, L)) for a in r])
+    return f.parent()([int(c) for c in r] if f._ring._base is _sp.ZZ else r)
+
+
+def _root_of_quotient(f):
+    # n/d in lowest terms is a square exactly when n and the monic d are: the two are prime to each other
+    F, n, d = f.F, f.v._num._c, f.v._den._c
+    if not n:
+        return f
+    if F._char:
+        R = _m._ffpoly_ring(F._ground)
+        r = _finite_root(R, list(n))
+        s = None if r is None else _finite_root(R, list(d))
+        if s is None:
+            return None
+        if 2 * int(r[-1]) > F._char:
+            r = [-c for c in r]
+        if s[-1] != 1:
+            s = [-c for c in s]
+    else:
+        r = _rational_root(n)
+        s = None if r is None else _rational_root(d)
+        if s is None:
+            return None
+        r = [-c for c in r]
+        r, s = ([_m._Rational(c) for c in p] for p in (r, s))
+    B = F._backend_ring
+    return _m._MFunRatElt(F, _m._sfrac.FractionFieldElement(B(r), B(s), reduce=False))
+
+
+# If f = r^2 and f(0) isn't 0, and f is a polynomial in x^g, then r is one too where the characteristic is not 2: over a
+# field with a primitive g-th root of unity w, r(w x)^2 = r(x)^2, so r(w x) = r(x), the values at 0 being equal; for g the
+# characteristic p, f' = 2 r r' = 0 gives r' = 0.  So the powers of x and the common divisor of the exponents are taken
+# out first, and what is left is short for a polynomial with few terms far apart.
+
+def _taken_out(cs):
+    """(k, g, core): cs is x^k times core(x^g), core(0) not 0; k is odd or core of odd degree for no square."""
+    k = next(i for i, c in enumerate(cs) if c)
+    cs = cs[k:]
+    g = 0
+    for i, c in enumerate(cs):
+        if c:
+            g = _m._math.gcd(g, i)
+            if g == 1:
+                break
+    return k, g or 1, cs[::g or 1]
+
+
+def _put_back(r, k, g, zero):
+    out = [zero] * (k // 2 + (len(r) - 1) * g + 1)
+    for i, c in enumerate(r):
+        out[k // 2 + i * g] = c
+    return out
+
+
+def _is_int_square(n):
+    return n >= 0 and _m._math.isqrt(n) ** 2 == n
+
+
+def _rational_root(cs):
+    """The root with a positive leading coefficient of the polynomial with rational coefficients cs, as numbers."""
+    if not cs:
+        return []
+    if cs[-1] < 0 or len(cs) % 2 == 0:
+        return None
+    k, g, cs = _taken_out(list(cs))
+    if k % 2 or len(cs) % 2 == 0:
+        return None
+    # f = (u/v) F, F with integer coefficients and content 1: by Gauss's lemma the square of a polynomial of content 1
+    # has content 1, so f is a square exactly when u/v and F are
+    gcd = _m._math.gcd
+    v = 1
+    for c in cs:
+        d = int(c.denominator)
+        if v % d:
+            v = v // gcd(v, d) * d
+    F = [int(c.numerator) * (v // int(c.denominator)) for c in cs]
+    u = 0
+    for c in F:
+        u = gcd(u, c)
+    if u > 1:
+        F = [c // u for c in F]
+    d = gcd(u, v)
+    u, v = u // d, v // d
+    if not (_is_int_square(u) and _is_int_square(v)):
+        return None
+    r = _integer_root(F)
+    if r is None:
+        return None
+    u, v = _m._math.isqrt(u), _m._math.isqrt(v)
+    if v > 1:
+        r = [_m._Rational(c * u) / v for c in r]
+    elif u > 1:
+        r = [c * u for c in r]
+    return _put_back(r, k, g, 0)
+
+
+def _integer_root(F):
+    """The root of F, integer coefficients with F(0) and the leading one not 0, of even degree; or None.
+
+    F = r^2 makes every value F(a) a square: one that isn't proves that there is no root.  The value at 2^N is made and
+    read off as a number: if it is s^2, the digits of s in base 2^N, between -2^(N-1) and 2^(N-1), are the coefficients
+    of r as soon as these are smaller than that; whether they are is decided by squaring the polynomial.  If not, N is
+    doubled.  This ends: F = h^2 + e with a polynomial h over Q and deg e < deg h, so for large a the value F(a) lies
+    strictly between the squares next to h(a)^2, in units of h's denominator, unless e = 0."""
+    if len(F) == 1:
+        return [_m._math.isqrt(F[0])] if _is_int_square(F[0]) else None
+    if not (_is_int_square(F[0]) and _is_int_square(F[-1]) and _is_int_square(sum(F))
+            and _is_int_square(sum(-c if i & 1 else c for i, c in enumerate(F)))):
+        return None
+    m = len(F) // 2
+    top = max(abs(c) for c in F).bit_length()
+    size = (top // 2 + 8) // 8 + 1  # (N = 8*size)
+    P = _m._zq_ring(_sp.ZZ)
+    f = P(F)
+    while True:
+        need = max(size, top // 8 + 2)
+        _m._poly_admit(8 * len(F) * need, "A square root of a polynomial of degree %d" % (len(F) - 1))
+        a = _value_at_power(F, size, top)
+        if a < 0:
+            return None
+        s = _m._math.isqrt(a)
+        if s * s != a:
+            return None
+        r = _digits(s, size, m + 1)
+        if r is not None and r[-1] > 0:
+            q = P(r)
+            if q * q == f:
+                return r
+        size *= 2
+
+
+def _value_at_power(F, size, top):
+    """F(2^(8 size)), made from bytes: coefficients that fit into `size` bytes are laid side by side, longer ones in
+    several rows."""
+    rows = top // (8 * size) + 1
+    total = 0
+    mask = (1 << 8 * size) - 1
+    for sign in (1, -1):
+        part = [c * sign if c * sign > 0 else 0 for c in F]
+        if not any(part):
+            continue
+        for j in range(rows):
+            line = b"".join([((c >> 8 * size * j) & mask).to_bytes(size, "little") for c in part])
+            total += (int.from_bytes(line, "little") << 8 * size * j) * sign
+    return total
+
+
+def _digits(s, size, count):
+    """The digits of s >= 0 in base B = 2^(8 size), from -B/2 to B/2 - 1, lowest first; None if there are more than count."""
+    if s.bit_length() > 8 * size * count:
+        return None
+    raw = s.to_bytes(size * count, "little")
+    out, carry, B = [], 0, 1 << 8 * size
+    for i in range(count):
+        d = int.from_bytes(raw[i * size:(i + 1) * size], "little") + carry
+        carry = 1 if 2 * d >= B else 0
+        out.append(d - B if carry else d)
+    return None if carry else out
+
+
+def _field_root(F, c):
+    """The root Magma gives of the square c of the finite field F; where no rule for its choice applies, the backend's."""
+    if F.n == 1:
+        return _m._ff_sqrt(c)
+    try:
+        return _m._ff_sqrt(c) if F.q <= _m._FF_POWERS_MAX else c.sqrt()
+    except MagmaError:
+        return c.sqrt()
+
+
+def _finite_root(R, cs):
+    """The root of the polynomial with coefficients cs over the finite field of R, as a list; or None."""
+    F = R.F
+    if not cs:
+        return []
+    if len(cs) % 2 == 0:
+        return None
+    zero = F.K(0)
+    if F.p == 2:
+        # (the squares are the polynomials in x^2: squaring is additive, and each element has one root)
+        if any(cs[1::2]):
+            return None
+        return [c.sqrt() if c else c for c in cs[::2]]
+    if not cs[-1].is_square():
+        return None
+    k, g, cs = _taken_out(cs)
+    if k % 2 or len(cs) % 2 == 0 or not cs[0].is_square():
+        return None
+    r = _core_root(R, cs)
+    return None if r is None else _put_back(r, k, g, zero)
+
+
+def _core_root(R, cs):
+    """The root for p odd and cs of even degree 2m, with a leading coefficient c that is a square."""
+    F = R.F
+    lead = _field_root(F, cs[-1])
+    m = len(cs) // 2
+    if not m:
+        return [lead]
+    terms = [(i, c) for i, c in enumerate(cs) if c]
+    if not _values_are_squares(F, terms):
+        return None
+    # The root of f/c is monic; reversed, it is the power series y = 1 + .. with y^2 = h, h the reversed f/c, up to x^m
+    inv = 1 / cs[-1]
+    h = [c * inv if c else c for c in reversed(cs)]
+    fast = _m._ffp_engine(R.P(cs), _ENGINE_MAX, 1)
+    # (with the engine's products, few steps of the recurrence are tried: for a sparse root they are all)
+    y = _sparse_series(F, h, m, _FEW if fast else None)
+    if y is None:
+        y = _newton_series(R, h, m)
+    r = [c * lead for c in reversed(y)]
+    if fast:
+        square = _product(R.P, r, r, 2 * m + 1)
+        if square[m:] != cs[m:]:
+            raise RuntimeError("the series of a square root is wrong")  # (it determines the upper half, square or not)
+        return r if square[:m] == cs[:m] else None
+    square = {}
+    some = [(i, c) for i, c in enumerate(r) if c]
+    for i, a in some:
+        for j, b in some:
+            square[i + j] = square[i + j] + a * b if i + j in square else a * b
+    return r if {i: c for i, c in square.items() if c} == dict(terms) else None
+
+
+_ENGINE_MAX = _m._sff._ENGINE_POLY_MUL_MAX
+_FEW = 1 << 16
+
+
+def _values_are_squares(F, terms):
+    """Whether f is a square at some elements of the field, as it is everywhere if it is the square of a polynomial."""
+    K = F.K
+    points = [K(a) for a in range(1, min(F.p, 25))]
+    if F.n > 1:
+        x = K.gen()
+        points += [x + a for a in points[:12]] + [x ** j for j in range(1, 13)]
+    for a in points:
+        s, at, power = K(0), 0, K(1)
+        for i, c in terms:
+            power = power * a ** (i - at)
+            at = i
+            s = s + c * power
+        if s and not s.is_square():
+            return False
+    return True
+
+
+def _sparse_series(F, h, m, steps):
+    """y with y^2 = h up to x^m, y(0) = h(0) = 1: y_k = (h_k - the sum of y_i y_(k-i) over 0 < i < k)/2.  The products
+    of y's nonzero coefficients are added up as these are found; None after more than `steps` of them."""
+    zero, half = F.K(0), 1 / F.K(2)
+    y, some, work = [zero] * (m + 1), [], 0
+    y[0] = F.K(1)
+    sums = {}
+    for k in range(1, m + 1):
+        c = h[k]
+        if k in sums:
+            c = c - sums.pop(k)
+        if not c:
+            continue
+        c = c * half
+        y[k] = c
+        work += len(some) + 1
+        if steps is not None and work > steps:
+            return None
+        twice = c + c
+        for i, b in some:
+            if i + k <= m:
+                sums[i + k] = sums[i + k] + twice * b if i + k in sums else twice * b
+        if 2 * k <= m:
+            sums[2 * k] = sums[2 * k] + c * c if 2 * k in sums else c * c
+        some.append((k, c))
+    return y
+
+
+def _product(P, a, b, n):
+    """The first n coefficients of a*b, for coefficient lists a and b: in pieces that the engine takes."""
+    size = _ENGINE_MAX
+    A, B = ([P(v[i:i + size]) for i in range(0, len(v), size)] for v in (a, b))
+    out = [P.base_ring()(0)] * n
+    for k in range((n - 1) // size + 1):
+        s = P([])
+        for i in range(max(0, k - len(B) + 1), min(k + 1, len(A))):
+            s = s + A[i] * B[k - i]
+        for j, c in enumerate(s._c, k * size):
+            if c and j < n:
+                out[j] = out[j] + c
+    return out
+
+
+def _newton_series(R, h, m):
+    """The same y by Newton's iteration for the inverse root z = h^(-1/2): if z^2 h = 1 + e with e = O(x^n), then
+    z (3 - z^2 h)/2 = z (1 - e/2) is right up to x^(2n), as (1 + e)(1 - e/2)^2 = 1 + O(e^2); and y = z h."""
+    P, K = R.P, R.F.K
+    half, one = 1 / K(2), K(1)
+    z, n = [one], 1
+    while n <= m:
+        n = min(2 * n, m + 1)
+        t = _product(P, _product(P, z, z, n), h[:n], n)
+        t = [-c * half if c else c for c in t]
+        t[0] = t[0] + half + one
+        z = _product(P, z, t, n)
+    return _product(P, z, h[:m + 1], m + 1)
 
 
 # Publish both types for the prelude's isinstance checks.

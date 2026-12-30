@@ -34,8 +34,6 @@ bandwidth
 bar
 barh
 beep
-besselj
-bessely
 beta
 betaln
 bin2dec
@@ -294,7 +292,6 @@ loglog
 logm
 logspace
 lower
-lsqnonneg
 lt
 lu
 magic

@@ -75,6 +75,7 @@ export const FAMILIES = {
   "term.": "P2",
   "usage.": "P2", // what the agents used, added up
   "clone.": "P2", // cloning a conversation, with its authority
+  "agentfile.": "P2", // an agent as one file: made, taken in
   "page.": "P4", // the page answering the host's reads and writes of its files
   "host.": "P3", // activity, sessions, upgrades
   "fs.": "P4", // files and folder watches
@@ -86,6 +87,7 @@ export const FAMILIES = {
   "global.": "P6", // the records of global notes and board threads, carried by the person's page
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
+  "job.": "P7", // the commands an agent started that go on after its turn: which run, and ending one
   "watch.": "P7",
   "wake.": "P7",
   "fresh.": "P7",

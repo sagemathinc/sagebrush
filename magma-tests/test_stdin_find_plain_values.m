@@ -1,0 +1,18 @@
+S := {1..6}; T := {2, 3/1, 9}; S diff T; S sdiff T; S meet T; S subset T;
+A := {<1, "a">, <2, "b">}; B := {<2, "b">, <3, "a">}; A diff B; A meet B; #(A sdiff B); <2, "b"> in A; <2, "c"> in A;
+A := {[1, 2], [3]}; [1, 2] in A; [1/1, 2/1] in A; [1/2] in A; [3] in A; [] in A; [1..2] in A; {[3]} meet A; A diff {[3]}; A diff {[1..2]};
+{[1/2, 1]} meet {[1/2, 1/1]}; [1] in {[1/1]}; [1] in [[1/2], [1]]; <1, 1/2> in {<1/1, 1/2>}; <1> in [<1/1>]; <1/1> in [<1>];
+Index([5, 6, 7, 6], 6); Index([5, 6], 8); Index(["a", "b"], "b"); Index([1/2, 3], 3); Index([1/2, 3], 3/1); Index([<1, 2>, <3, 4>], <3, 4>); Index([[1], [2, 3]], [2, 3]); Index([[1], [2, 3]], [2..3]);
+Index({@ 5, 7, 9 @}, 9); Index({@ 5, 7, 9 @}, 8); Index({@ <1, "x">, <2, "y"> @}, <2, "y">); Position({@ 3, 1 @} join {@ 7 @}, 7); Index({@ 2, 1 @} diff {@ @}, 2);
+Index([true, false], false); Index([<true, 1>], <true, 1>); Index([<1, true>, <1, false>], <1, false>); <1, false> in {<1, true>}; true in {true}; {true} diff {true}; {<1, true>} meet {<1, true>, <1, false>};
+Index([[], [1]], []); [] in {[], [1]}; {[]} diff {[]}; [Integers() | ] in {[Rationals() | ]};
+{* 1, 1, 2 *} diff {* 1 *}; {* 1, 1 *} meet {* 1 *}; 1 in {* 1 *}; {1, 2} subset {* 1, 2 *}; {* 1, 1, 2 *} sdiff {* 1 *};
+[1, 2] in [[1, 2], [3, 4]]; [2, 1] in [[1, 2], [3, 4]]; "ab" in {"ab", "c"}; "a" in ["ab", "c"]; "a" in "ab";
+R := RealField(10); 1 in {R!1}; <1, 2> in {<R!1, R!2>}; Index([R!1, R!2], 2); {R!1} meet {R!1}; GF(5)!1 in {GF(5)!1}; <GF(5)!1> in {<GF(5)!1>}; Index([GF(5)!1, GF(5)!2], 7);
+<1> in {<GF(5)!1>}; [1] in {[GF(5)!1]}; {[6]} meet {[GF(5)!1]};
+L := [* 1 *]; M := L; Append(~L, "a"); L; M; for x in L do Append(~L, 0); end for; #L; N := [* L *]; Append(~L, 1); #N[1]; #L;
+x := [1]; L := [* *]; Append(~L, x); x[1] := 2; L; Append(~x, 5); L; L[1][1] := 8; x;
+procedure p(~L) Append(~L, 1); Append(~L, "b"); end procedure; L := [* *]; K := L; p(~L); L; K;
+S := [1/2]; S cat:= [1/3]; S cat:= [2/3, 5]; S; {Type(x) : x in S}; S := [<1/2, 1>]; S cat:= [<1/3, 2>]; S cat:= [<3, 1/2>]; S; Universe(S);
+G := {@ <i, j> : i in [1..20], j in [1..20] @}; &+[Index(G, g) : g in G]; #{g : g in G | <g[2], g[1]> in G}; T := {[i, j] : i in [1..30], j in [1..30]}; #[1 : i in [1..30], j in [1..30] | [j, i] in T]; #({1..3000} diff {1000..2000});
+exists{x : x in {1..5} | x gt 4}; forall{x : x in {<1, 2>, <3, 4>} | x in {<1, 2>, <3, 4>}}; 1 in {}; <1, 2> in {}; <1, 2> in []; Index([], 1);

@@ -133,5 +133,5 @@ hash(N(3)) == hash(3)  =>  True
 {M(2): 1}[2]  =>  1
 b in N  =>  True
 c in L  =>  False
-N(b) in M  =>  False
+N(b) in M  =>  True
 hash(M(b)) == hash(b)  =>  False

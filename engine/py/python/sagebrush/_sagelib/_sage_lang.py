@@ -7,6 +7,7 @@
 """
 
 import math as _m
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _Fraction
 
@@ -739,7 +740,7 @@ class RealNumber(float):
 
     def __round__(self, ndigits=None):
         # Python's rounding (half to even), as Sage's round(x)
-        if ndigits is not None:
+        if ndigits is not None and _operator.index(ndigits):
             return RealNumber(round(float(self), ndigits))
         return round(float(self))
 
@@ -1123,7 +1124,10 @@ def _literal_identity(x, o, unit):
     if isinstance(o, bool) or amb is not None:
         return x
     if isinstance(sage_all.Integer, type):
-        return None if isinstance(o, sage_all.Integer) else x
+        if isinstance(o, sage_all.Integer):
+            return None
+        if _ints_apart():
+            return x
     if hasattr(x, "_ambiguous_copy"):
         return x._ambiguous_copy()
     r = _RealLiteral(float(x)) if not isinstance(x, _RealBig) else _rr_from_mp(x._mp)
@@ -1278,7 +1282,7 @@ class _RealBig(RealNumber):
         return self._mp.ceil()
 
     def __round__(self, ndigits=None):
-        if ndigits is not None:
+        if ndigits is not None and _operator.index(ndigits):
             raise NotImplementedError("round(x, ndigits) of an RR element past the doubles is not available in sagebrush yet")
         return self._mp.round()
 
@@ -2127,14 +2131,14 @@ class SymbolicFunction:
 
     def _wrap(self, r, args=None):
         """r, computed from expressions, with the arguments."""
-        from _sage_expr import Expression
+        from _parents import _is_expression
         from _sage_matrix import Matrix, Vector
         args = args or self._args
         if isinstance(r, Matrix) and getattr(r.base_ring(), "_symbolic_ring", False):
             M = Matrix(r.base_ring(), [[SymbolicFunction(e, args) for e in row] for row in r._rows], r.ncols())
             M._subdiv = r._subdiv
             return M
-        if isinstance(r, Expression) or isinstance(r, Vector) and all(isinstance(e, Expression) for e in r):
+        if _is_expression(r) or isinstance(r, Vector) and all(_is_expression(e) for e in r):
             return SymbolicFunction(r, args)
         return r
 
@@ -2346,8 +2350,8 @@ class _Text:
 
 def _evaluate(e, subs):
     """e with the variables named in subs replaced (Sage evaluates)."""
-    from _sage_expr import Expression
-    if not isinstance(e, Expression):
+    from _parents import _is_expression
+    if not _is_expression(e):
         return e
     return e.subs(**subs)
 
@@ -2420,10 +2424,38 @@ def _install_int_methods(sa):
         import _sbengine
     except ImportError:
         return _integer_class(sa, methods)
+    if _sbengine.python_layer():  # (a Python program: its own ints stay Python's)
+        return _integer_class(sa, methods)
+    _extend_int()
+
+
+_extended = False  # (whether ints have them)
+
+
+def _ints_apart():
+    """Whether a plain int is Python's and Sage's Integer another type: under CPython, and in a Python program that imports
+    sage until a Sage cell has run, where a whole number typed in is an int."""
+    import sage_all
+    return isinstance(sage_all.Integer, type) and not _extended
+
+
+def _extend_int():
+    """Gives Python's ints Sage's Integer methods, for Sage mode: (12).factor()."""
+    global _extended
+    import _sage_integer
+    import _sbengine
+    _extended = True
     _sbengine.extend_type(int, "numerator", property(lambda n: _CallableInt(n)))
     _sbengine.extend_type(int, "denominator", property(lambda n: _CallableInt(1)))
-    for name, f in methods.items():
+    for name, f in _sage_integer.METHODS.items():
         _sbengine.extend_type(int, name, f)
+
+
+try:
+    import _sbengine as _engine
+    _IN_CPYTHON = False
+except ImportError:  # (CPython)
+    _IN_CPYTHON = True
 
 
 def _integer_class(sa, methods):
@@ -2433,6 +2465,12 @@ def _integer_class(sa, methods):
 
     def wrap(r):
         return Integer(r) if type(r) is int else r
+
+    from _parents import _is_expression, _numpy_kind
+
+    def right(b):
+        # (a NumPy integer on the right of one of Sage's comes into ZZ, as in Sage: ZZ(1)/np.int64(3) is 1/3)
+        return b.__index__() if not isinstance(b, int) and _numpy_kind(type(b)) == "int" else b
 
     class Integer(int):
         __slots__ = ()
@@ -2448,6 +2486,7 @@ def _integer_class(sa, methods):
         denominator = property(lambda n: _CallableInt(1))
 
         def __truediv__(self, other):
+            other = right(other)
             if isinstance(other, int):
                 return sa._QQ(int(self), int(other))
             return NotImplemented
@@ -2457,16 +2496,42 @@ def _integer_class(sa, methods):
                 return sa._QQ(int(other), int(self))
             return NotImplemented
 
+        def __invert__(self):
+            # (Sage's ~n is the inverse 1/n, not Python's bitwise complement)
+            return sa._intdiv(1, int(self))
+
         def __pow__(self, other, mod=None):
+            other = right(other)
             if mod is None and isinstance(other, int) and other < 0:
                 return sa._QQ(1, int(self) ** -int(other))
-            r = int.__pow__(self, other, mod)
+            if mod is not None and not (isinstance(other, int) and isinstance(mod, int)):
+                # (a whole number of QQ or SR as exponent or modulus)
+                whole = all(isinstance(n, (int, sa.Rational)) or _is_expression(n) for n in (other, mod))
+                return sa._power_of_index(self, other, mod) if whole else NotImplemented
+            if mod is not None:
+                # (a power itself modulo 0, and modulo -m what it is modulo m, as in Sage)
+                if mod == 0:
+                    return self ** other
+                try:
+                    return wrap(int.__pow__(self, other, abs(int(mod))))
+                except ValueError:
+                    raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (self, abs(int(mod)))) from None
+            r = int.__pow__(self, other)
             return wrap(r) if r is not NotImplemented else r
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
-        for name in ("__%s__" % op, "__r%s__" % op):
-            def f(a, b, _g=getattr(int, name)):
+        # (int << Integer is an int, in Sage too)
+        for name in ("__%s__" % op, "__r%s__" % op)[:1 if "shift" in op else 2]:
+            def f(a, b, _g=getattr(int, name), _left=not name.startswith("__r") or name == "__rshift__",
+                  _back={"__lshift__": int.__rshift__, "__rshift__": int.__lshift__}.get(name)):  # (3 << np.int64(-1) is 3 >> 1)
+                if _back is not None and isinstance(b, int) and -2 ** 63 <= b < 0:
+                    return wrap(_back(a, -int(b)))  # (8 << -2 is 8 >> 2; a raw int's is Python's ValueError)
                 r = _g(a, b)
+                if r is NotImplemented and _left:
+                    b = right(b)
+                    if _back is not None and type(b) is int and b < 0:
+                        return wrap(_back(a, -b))
+                    r = _g(a, b)
                 return wrap(r) if r is not NotImplemented else r
             f.__name__ = name
             setattr(Integer, name, f)
@@ -2474,15 +2539,15 @@ def _integer_class(sa, methods):
     # asked with the integer first, as Sage answers by the operand order
     # at unequal precisions
     import operator
-    for name in ("__lt__", "__le__", "__gt__", "__ge__"):
+    _OPS = {"__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
+    for name in _OPS:
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
             v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)
             if r is NotImplemented and type(b).__name__ == "Expression":
-                from _sage_expr import _expr
-                return getattr(_expr(int(a)), _n)(b)
+                return b._rel(_OPS[_n], int(a), True)  # (0 < x, with b's own rules: -1 < I^2 is False)
             return r
         c.__name__ = name
         setattr(Integer, name, c)
@@ -2507,7 +2572,7 @@ def _integer_class(sa, methods):
             continue
         setattr(Integer, name, method(f))
     Integer.str = int_str
-    Integer.__module__ = "sagebrush.sage"
+    Integer.__module__ = "sagebrush.sage" if _IN_CPYTHON else "sage.rings.integer"  # (where pickle finds it)
     Integer.__qualname__ = Integer.__name__ = "Integer"
     return Integer
 

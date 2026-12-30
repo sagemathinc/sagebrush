@@ -1,7 +1,10 @@
 import { figureJSON } from "./figure.mjs";
+import { needsOnce } from "../needs-once.js";
+import { keepChunks } from "../keep-chunk.js";
 const modules = new Map();
 const renderer = (url) => {
-  if (!modules.has(url)) modules.set(url, import(url).catch((e) => { modules.delete(url); throw e; }));
+  const used = keepChunks("sagebrush-plotly.js");
+  if (!modules.has(url)) modules.set(url, import(url).then((m) => (used(), m), (e) => { modules.delete(url); throw navigator.onLine === false ? new Error(needsOnce("Plotly")) : e; }));
   return modules.get(url);
 };
 

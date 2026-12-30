@@ -127,16 +127,14 @@ test("quadgk and integral that are exactly 0: one finite waypoint on a line, and
   assert.doesNotMatch(r.stderr + r.stdout, /[Ww]arning/);
 });
 
-test("quadgk warns when waypoints are too close for the arithmetic, or every sample beside them was 0", () => {
+test("quadgk with waypoints 2^-46 apart, and of a function that is 0", () => {
   const r = run([
-    "h = 2^-46; [q, e] = quadgk(pulse(1, h), 0, 2, 'Waypoints', [1 1+h]); disp(e > 0)",
-    "q = quadgk(@(x) 0*x, 0, 2, 'Waypoints', [1 1+1e-9]);",
-    "q = quadgk(@(x) 0*x, 0, 2, 'Waypoints', 1);",
+    // (the 63 doubles inside the pulse are each sampled and the integral is exact, so a bound of 0 is right; the bound asked
+    // for before, above 0, came from our own earlier code)
+    "h = 2^-46; [q, e] = quadgk(pulse(1, h), 0, 2, 'Waypoints', [1 1+h]); disp([abs(q - 1) <= e, abs(q - 1) < 1e-14])",
+    "disp([quadgk(@(x) 0*x, 0, 2, 'Waypoints', [1 1+1e-9]), quadgk(@(x) 0*x, 0, 2, 'Waypoints', 1)])",
   ]);
-  assert.equal(r.stdout.trim().split("\n")[0].trim(), "1");
-  const all = r.stdout + r.stderr;
-  assert.equal(all.match(/close together for the precision/g)?.length, 1);
-  assert.equal(all.match(/a narrow feature may have been missed/g)?.length, 1);
+  assert.deepEqual((r.stdout + r.stderr).trim().split(/\s+/), ["1", "1", "0", "0"]);
 });
 
 test("a singular matrix of large values gives its warning once", () => {

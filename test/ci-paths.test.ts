@@ -534,13 +534,18 @@ test("ci.yml: the long tier's jobs and steps run only where the changes job says
   const numbl = step("the Numbl corpus");
   assert.match(numbl, /if: needs\.changes\.outputs\.long == 'true'/);
   assert.match(numbl, /web-tests\.mjs run web-runner-sync\.2/);
-  const art = step("the agents chat's artifacts, without LaTeX and with its test build");
-  assert.match(art, /if: needs\.changes\.outputs\.long == 'true'/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=0 bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.3\n/);
-  assert.match(art, /SAGEBRUSH_LATEX_PREVIEW=test bun web\/build\.ts\n\s+node scripts\/web-tests\.mjs run web-artifacts\.2/);
-  // (the ordinary artifacts step: the default build and .1 only)
+  // (web-artifacts' two builds of the long tier: one in each of its parts, with its own setting and suites, and not the other's)
+  const parts = [["the agents chat's artifacts, without LaTeX", 1, "0", 3], ["the agents chat's artifacts, with LaTeX's test build", 2, "test", 2]] as const;
+  for (const [name, part, setting, suites] of parts) {
+    const art = step(name);
+    assert.match(art, new RegExp(`\\n\\s+if: needs\\.changes\\.outputs\\.long == 'true' && matrix\\.part == '${part}'\\n`), name);
+    assert.match(art, new RegExp(`SAGEBRUSH_AGENTS=1 SAGEBRUSH_LATEX_PREVIEW=${setting} bun web/build\\.ts\\n\\s+node scripts/web-tests\\.mjs run web-artifacts\\.${suites}(?![0-9])`), name);
+    assert.deepEqual([[...art.matchAll(/SAGEBRUSH_LATEX_PREVIEW=/g)].length, [...art.matchAll(/web-tests\.mjs run /g)].length], [1, 1], name);
+  }
+  // (the ordinary artifacts step: the default build and .1 only, in both parts)
   const plain = step("the agents chat's artifacts");
-  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW/);
+  assert.doesNotMatch(plain, /web-artifacts\.[23]|SAGEBRUSH_LATEX_PREVIEW|\bif:/);
+  assert.match(plain, /web-tests\.mjs run web-artifacts\.1 --shard \$\{\{ matrix\.part \}\}\/2$/);
   assert.match(step("the documents' sync"), /web-tests\.mjs run web-runner-sync\.1(?![0-9])/);
   assert.doesNotMatch(step("the documents' sync"), /web-runner-sync\.2|web-tests\.mjs run web-runner-sync(?![.])/);
   // (the controls: long-only jobs the final gate waits for; nightly.yml is gone, so they never run twice)

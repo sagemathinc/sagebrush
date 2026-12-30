@@ -1,0 +1,12 @@
+{
+ "engine/algo-airy-fresnel/src/lib.rs ::  :: pub use crate::zeros::{zero, zeros, Kind, MAX_INDEX}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-airy-fresnel/src/lib.rs :: rounding :: assert_eq!((to(2 * top - 1, 969).value, to(1, 5000).value, to(-1, 5000).value), (f64::MAX, f64::INFINITY, f64::NEG_INFINITY)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

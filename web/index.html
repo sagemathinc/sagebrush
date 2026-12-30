@@ -11,11 +11,11 @@
 <meta name="theme-color" content="#AE472A">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
-<script>try { const q = new URLSearchParams(location.search), t = q.has("tex") && q.get("embed") === "1" && parent !== window ? "light" : localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
+<script>try { const q = new URLSearchParams(location.search), t = q.has("tex") && q.get("embed") === "1" && parent !== window && !parent.document.documentElement.classList.contains("themed") ? "light" : localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
 <script>/* (the cross-document view transition only between the pages that ask for it, this one and the board's (/ and
   /board/): to any other page (one without the rule, /agents/, a share) it is skipped here, before the page goes, or the
   page that comes rejects it unhandled; and a transition skipped (another navigation, a hidden page) rejects its
-  promises: handled, so a skipped fade is never an error) */ for (const t of ["pageswap", "pagereveal"]) addEventListener(t, (e) => { const v = e.viewTransition; if (!v) return; for (const p of [v.ready, v.finished, v.updateCallbackDone]) p?.catch(() => {}); if (t === "pageswap") { let to = null; try { to = new URL(e.activation.entry.url).pathname; } catch {} if (to !== "/" && to !== "/board/") v.skipTransition(); } });</script>
+  promises: handled, so a skipped fade is never an error) */ for (const t of ["pageswap", "pagereveal"]) addEventListener(t, (e) => { const v = e.viewTransition; if (!v) return; for (const p of [v.ready, v.finished, v.updateCallbackDone]) p?.catch(() => {}); if (t === "pageswap") { let to = null; try { to = new URL(e.activation.entry.url).pathname; } catch {} if (to !== location.pathname && to !== "/board/") v.skipTransition(); } });</script>
 <!-- the phone layout (a flag while it is new): ?phone=1 turns it on in this browser, ?phone=0 off -->
 <script>/* the landing view (/?home): set before the page draws, so the notebook never flashes there */ try { if (new URLSearchParams(location.search).has("home")) document.documentElement.classList.add("landing"); } catch {}</script>
 <!-- (the phone layout: on for a phone, a touch screen whose shorter side is at most 640px, whichever way it is held;
@@ -136,9 +136,9 @@
   #landing footer { padding: 18px 0 0; }
   /* (a notebook another tab is editing: read-only here, and why: web/notebook/journal.js's writer lock) */
   #unsaved { margin-top: 6px; font-size: 13px; color: var(--err); white-space: pre-line; overflow-wrap: anywhere; }
-  #copybar { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
+  #copybar, .cells-kept { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
   #copybar[hidden] { display: none; }
-  #copybar span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  #copybar span, .cells-kept span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
   #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
@@ -227,7 +227,7 @@
   #docresults li.area .sum { -webkit-line-clamp: 4; }
   #docresults .none { color: var(--muted); font-size: 13px; cursor: default; }
   /* a catalog entry's status, and the requests (Partly and Not yet, and a search with no match) */
-  .badge.st-works { border-color: #2e7d32; color: #2e7d32; } .badge.st-partly { border-color: #9a6b00; color: #9a6b00; } .badge.st-not-yet { border-color: #b3261e; color: #b3261e; }
+  .badge.st-works { border-color: currentColor; color: light-dark(#2e7d32, #7cc487); } .badge.st-partly { border-color: currentColor; color: light-dark(#9a6b00, #f5c574); } .badge.st-not-yet { border-color: currentColor; color: light-dark(#b3261e, #ff8a80); }
   #docresults .req a, #docrequest { font-size: 13px; }
   .badge { font: 11px system-ui, sans-serif; border: 1px solid var(--accent2); color: var(--accent2); border-radius: 4px; padding: 0 4px; margin-left: 6px; white-space: nowrap; }
   #docdlg { border: 1px solid var(--line); border-radius: 10px; background: var(--cell); color: var(--fg); padding: 14px 16px; width: min(780px, 94vw); }
@@ -515,7 +515,7 @@
     @page { margin: 14mm 12mm; }
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, .bar, #copybar, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
+    header, footer, .bar, #copybar, .cells-kept, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
     /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
     #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn, #sbcorner { display: none !important; }
     body.wsfiles { padding-left: 0 !important; }
@@ -761,7 +761,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
         <button type="button" id="sharecardmore" aria-label="More" aria-haspopup="menu" aria-expanded="false" hidden>⋯</button>
       </div>
       <div id="sharecardmenu" class="sharemenu" role="menu" hidden><button type="button" role="menuitem" id="shareversionlink">Copy a link to this version only</button></div>
-      <p class="note" id="sharewho">Anyone with the link can view, run and copy it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
+      <p class="note" id="sharewho">Anyone with the link can view, run and copy it, and Sagebrush can read it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
     </div>
     <div class="sharestaterow"><p class="sharestate" id="sharestate" aria-live="polite"></p><div class="shareaction"><button class="primary" id="shareupload">Publish link</button> <span id="shareprogress" class="note"></span></div></div>
     <div class="result" id="shareresult" aria-live="polite"></div>
@@ -942,7 +942,8 @@ import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
-import { tellWaiting } from "./keep-offline.ts";
+import { keepCells } from "./page/cells-kept.ts";
+import { noteOffline, tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -2132,7 +2133,19 @@ const typedUnsaved = () => {
   const doc = nb.snapshot();
   return written(doc) === was ? null : { ...doc, name: docName() };
 };
-if (!LOCAL) keepTyped(typedUnsaved);
+if (!LOCAL) keepTyped(typedUnsaved, () => typedCells?.drafts() ?? [], () => typedCells?.again());
+// (what is typed in one of this browser's notebooks and isn't saved as the page goes: back when it is opened again, here or
+// beside a chat: web/page/cells-kept.ts. One left for another: kept till its saves, made as it is left, are done)
+let typedCells = null, typedLeft = [];
+nb.on("attached", (s) => {
+  if (typedCells) typedLeft.push(typedCells);
+  const id = s?.id;
+  typedCells = LOCAL || current.kind !== "browser" || !id || id !== current.id ? null
+    : keepCells(nb, { ref: id, name: docName, shown: () => nb.store === s && current.id === id, back: () => { statusEl.textContent = "What you typed here before, and wasn't saved, is back."; }, ask: (b) => $("#copybar").after(b) });
+  if (!nb.leftOutstanding) typedLeave();
+});
+const typedLeave = () => { for (const t of typedLeft) t.end(t.ref !== typedCells?.ref); typedLeft = []; };
+nb.on("left", (n) => { if (!n) typedLeave(); });
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
@@ -2526,16 +2539,31 @@ $("#closeconsole").onclick = () => toggleConsole(false);
 }
 
 // ------------------------------------------------------------ theme, mode, toolbar
-function setTheme(t) {
+function showTheme(t) {
   themeEl.value = t;
   $("#sbcorner").dataset.theme = t;
   if (t === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = t;
-  try { localStorage.setItem("sagebrush-theme", t); } catch {}
   consoleUi?.setTheme();
 }
-themeEl.onchange = () => setTheme(themeEl.value);
+// Only a choice made here writes the setting. An event from another tab may already be out of date.
+themeEl.onchange = () => {
+  const t = themeEl.value;
+  try { localStorage.setItem("sagebrush-theme", t); } catch {}
+  showTheme(t);
+};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { consoleUi?.setTheme(); });
+// (the site's one setting: chosen in another tab, or in the page around this frame, it's followed at once; not in the Agents
+//  page's classic form, which is light)
+addEventListener("storage", (e) => {
+  if (e.key !== null && e.key !== "sagebrush-theme") return;
+  let t;
+  try {
+    if (parent !== window && !parent.document.documentElement.classList.contains("themed")) return;
+    t = localStorage.getItem("sagebrush-theme");
+  } catch { return; }
+  showTheme(t === "light" || t === "dark" ? t : "system");
+});
 themeEl.value = $("#sbcorner").dataset.theme = document.documentElement.dataset.theme || "system";
 // (full screen, beside it: where the browser has it (not an iPhone's); its button says which way it goes)
 {
@@ -3170,11 +3198,16 @@ function fbCurrent(req) {
 for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
   const b = $("#" + id);
   // (a press: this button, this request, this revision; let go of on cancel, leaving the button, losing focus)
-  const press = () => { if (fbReq?.open) fbReq.pressed = { id, req: fbReq.id, rev: revOf(fbReq.doc) }; };
+  let lifted = false;
+  const press = () => { lifted = false; if (fbReq?.open) fbReq.pressed = { id, req: fbReq.id, rev: revOf(fbReq.doc) }; };
   const release = () => { if (fbReq?.pressed?.id === id) fbReq.pressed = null; };
   b.addEventListener("pointerdown", (e) => { if (fbReq && e.isTrusted && performance.now() >= fbReq.armedAt) press(); });
   b.addEventListener("keydown", (e) => { if (fbReq && e.isTrusted && !e.repeat && (e.key === "Enter" || e.key === " ") && performance.now() >= fbReq.armedAt) press(); });
-  for (const ev of ["pointercancel", "pointerleave", "blur"]) b.addEventListener(ev, release);
+  // (a finger leaves the button as it's lifted, before the click comes, and one that moved off it is lifted there still)
+  // (where it was lifted is asked of the browser, as it decides the click: at the edges and round corners the box says another thing)
+  b.addEventListener("pointerup", (e) => { if (b.contains(document.elementFromPoint(e.clientX, e.clientY))) lifted = true; else release(); });
+  b.addEventListener("pointerleave", () => { if (!lifted) release(); });
+  for (const ev of ["pointercancel", "blur"]) b.addEventListener(ev, release);
   b.addEventListener("click", (e) => {
     const req = fbReq, p = req?.pressed;
     if (!req || !e.isTrusted || !p || p.id !== id || p.req !== req.id || p.rev !== revOf(req.doc)) return;
@@ -3272,7 +3305,20 @@ async function inTrash(id) {
   try { return ((await (await wsNow())?.pathOf("notebook", id)) ?? "").startsWith("/Trash/"); } catch { return false; }
 }
 /** `intent`: an automatic open's (awaitArrival), given to open() through either branch. */
+let askedFor = 0;
 async function openId(id, guard = null, intent = null) {
+  const is = await openIdHere(id, guard, intent);
+  if (!is?.fetch) return is;
+  // (in Cloud, listed here without its contents: they are fetched, and then it is opened as if asked for just then. Nothing
+  // waits for that, and another notebook opened or asked for meanwhile is the one)
+  const n = ++askedFor, me = navIntent(), still = () => n === askedFor && me.attach === attachSeq && me.current();
+  try { await is.fetch(); } catch (err) { if (still()) sayNotLeft(err); return false; }
+  if (!still()) return true;
+  try { return await openId(id, guard, intent ?? me); }
+  catch (e) { if (e?.navWon && !intent) return true; throw e; }
+}
+/** …or, if its contents have to be fetched first, `{ fetch }`. */
+async function openIdHere(id, guard, intent) {
   const end = await navLease();
   try {
     // (it waited while what it asks for went to Trash: not opened, said, with Restore and open)
@@ -3286,6 +3332,10 @@ async function openId(id, guard = null, intent = null) {
     // (the LaTeX editor has this page, web/latex/page.ts: a notebook opened from it (its files, their menus, an
     // upload) opens by its URL, never loaded unseen under the editor; a build without the editor drops this line)
     if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && globalThis.__sbTexOpen?.(id)) return true;
+    // (until its entry says that its contents are here, no record of it is opened: one could be of a fetch cut short)
+    const w = ws ?? (await wsNow().catch(() => null)), at = w && !w.closed ? await w.pathOf("notebook", id).catch(() => undefined) : undefined;
+    const e = at ? await w.stat(at).catch(() => undefined) : undefined;
+    if (e?.remote && e.cloud) return { fetch: () => w.fetched(e) };
     const doc = await idb(db, "notebooks", "readonly", (st) => st.get(id));
     // (tests: the read done, the store not made yet)
     await shareTest.afterRead?.(id);
@@ -6033,7 +6083,15 @@ async function selftest(path) {
 // which serves its own files
 let installPrompt = null;
 if ("serviceWorker" in navigator && !LOCAL && !TAURI && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
+{
+  // (on the site, where this page isn't the first one, it is kept once it was opened: web/build.ts SITE_MOVED)
+  if (location.pathname === "/notebook") {
+    noteOffline("/notebook");
+    // (its landing view is here too)
+    for (const id of ["homelink", "aboutlink", "tipslink"]) { const a = document.getElementById(id); if (a) a.href = "/notebook" + a.getAttribute("href").slice(1); }
+  }
   navigator.serviceWorker.register("sw.js").then(() => tellWaiting(navigator.serviceWorker), (e) => console.warn("service worker:", e));
+}
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   installPrompt = e;
@@ -6965,7 +7023,15 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   try { mode = localStorage.getItem("sagebrush-mode") || mode; } catch {}
   // a shared link opens as a new notebook; else this tab's; else the last one opened in any tab; else the welcome
   let shared = null, last = null, own = tabNotebook();
-  try { shared = await fromLink(location.hash); } catch {}
+  // (over the notebook, until it's closed: the status line has its own words soon after)
+  const cantOpen = (text) => {
+    const p = Object.assign(document.createElement("p"), { className: "sb-opening", textContent: text + " " });
+    p.setAttribute("role", "alert");
+    p.append(Object.assign(document.createElement("button"), { textContent: "OK", onclick: () => p.remove() }));
+    document.body.prepend(p);
+  };
+  let unread = "";
+  try { shared = await fromLink(location.hash); } catch { unread = "The link you followed carries a notebook, but it is damaged or cut short. This is another one."; }
   try { last = localStorage.getItem("sagebrush-current"); } catch {}
   // (?nb=ID: that notebook of this browser's, from the file browser in another tab or page)
   const nbParam = new URLSearchParams(location.search).get("nb");
@@ -6992,7 +7058,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     try {
       resumed = await resumeFrom(qs.get("resume"), qs.get("at"));
       opened = true;
-    } catch (err) { statusEl.textContent = `could not resume: ${err.message ?? err}`; }
+    } catch (err) { unread = `The version this link names can't be resumed: ${err.message ?? err}. This is another notebook.`; }
     history.replaceState(null, "", location.pathname + flagQuery);
   }
   if (!ENTRY && remote && !opened) {
@@ -7044,7 +7110,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
       if (!r.ok) throw new Error(`${name}: ${r.status}`);
       await openDocument(fromFile(name, await r.text(), fileMode(name, mode)));
       opened = true;
-    } catch (err) { statusEl.textContent = `could not open ${remote}: ${err.message ?? err}`; }
+    } catch (err) { unread = `The notebook this link names couldn't be opened: ${err.message ?? err}. This is another one.`; }
   }
   if (ENTRY) {
     // (the CoCalc entry: the session's file, opened from the project through its store, and the trust bar above the
@@ -7146,6 +7212,9 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     }
   }
   booted();
+  // (a link that couldn't be opened, said: what is shown is another notebook)
+  if (!LOCAL && !ENTRY && nbParam !== null && current.id !== nbParam) unread = "The notebook this link names isn't in this browser: it was deleted, or it's in another browser. This is another one.";
+  if (unread) cantOpen(unread);
   // (what a page that couldn't open the files kept over its reload: now that they are, however late.  One whose notebook
   // is here already was made by another page of this browser: listed, if that one didn't come to it)
   if (!LOCAL) void wsReady.then((w) => w && typedKept(async (doc, id) => {
@@ -7181,7 +7250,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     history.replaceState(null, "", location.pathname + flagQuery + location.hash);
     const e = ws && at ? await ws.stat(at).catch(() => null) : null;
     if (e && e.kind === "file" && e.fid === fid) await openAs(e, "notebook");
-    else statusEl.textContent = `could not open ${at ? nameOf(at) : "it"} as a notebook: it isn't there any more`;
+    else cantOpen(`Couldn't open ${at ? nameOf(at) : "it"} as a notebook: it isn't there any more.`);
   }
   // back from signing in to share (?share): the dialog again
   if (qs.has("share")) {

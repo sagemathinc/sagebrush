@@ -1,0 +1,17 @@
+{
+ "engine/algo-transforms-oscillatory-weighted/src/rules.rs :: apply :: Ok(Local { value, abserr, resabs: size * half.abs(), resasc: f64::MAX, points: 25, floor: false }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/rules.rs :: apply :: Ok(Local { value, abserr: error, resabs: 0.0, resasc: f64::MAX, points: 25, floor }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/rules.rs :: cauchy :: Ok(Local { value: r24, abserr: (r24 - r12).abs(), resabs: 0.0, resasc: f64::MAX, points: 25, floor: false }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -31,42 +31,6 @@ def _curve_ff_refusals(cls, what):
     return cls
 
 
-class _MEllFF:
-    """An elliptic curve over GF(q) with a-invariants in the prime field
-    (CrvEll[FldFin]), printed and counted as Magma's."""
-
-    _lazy_magma_type = "CrvEll"
-
-    def __init__(self, F, a):
-        self.F, self.a = F, tuple(a)
-
-    def __repr__(self):
-        a1, a2, a3, a4, a6 = self.a
-        lhs = "y^2" + "".join(" + " + _term(c, m) for c, m in ((a1, "x*y"), (a3, "y")) if c)
-        rhs = "x^3" + "".join(" + " + _term(c, m) for c, m in ((a2, "x^2"), (a4, "x"), (a6, "")) if c)
-        # (wrapped at 80 columns where it is printed, as any value)
-        return "Elliptic Curve defined by %s = %s over %s" % (lhs, rhs, _gf_name(self.F))
-
-    def __eq__(self, other):
-        return isinstance(other, _MEllFF) and other.F is self.F and other.a == self.a
-
-    def __hash__(self):
-        return hash(("CrvEll", self.F.q, self.a))
-
-    def _magma_card(self):
-        # (over GF(p), counted by Sage mode's point counting; over GF(p^k)
-        # from it: q + 1 - (alpha^k + beta^k), with alpha + beta = t and
-        # alpha*beta = p, t = p + 1 - #E(GF(p)))
-        import _sage_ec_ff as _ecff
-        p, k = self.F.p, self.F.n
-        N = _ecff._count(_ecff._Curve(self.a, p))
-        t = p + 1 - N
-        s0, s1 = 2, t
-        for _ in range(k - 1):
-            s0, s1 = s1, t * s1 - p * s0
-        return self.F.q + 1 - s1
-
-
 class _MPlaneCubic:
     """What ChangeRing makes of an elliptic curve over GF(q) whose
     reduction is singular (the model's discriminant is 0 there): as
@@ -101,33 +65,18 @@ class _MPlaneCubic:
         raise _bad_types("#", (self,))
 
 
-_curve_ff_refusals(_MEllFF, "an elliptic curve over a finite field")
 _curve_ff_refusals(_MPlaneCubic, "a plane curve")
-
-
-def finite_curve(F, coeffs):
-    """Only prime-field coefficients admit the trace recurrence above."""
-    import _sage_ec_ff as _ecff
-    a = [_m._ffsub.prime_value(F._magma_coerce(c)) for c in coeffs]
-    if None in a:
-        raise MagmaError("EllipticCurve with coefficients outside the prime field is not supported yet", "'EllipticCurve'")
-    if len(a) == 2:
-        a = [0, 0, 0] + a
-    if not _ecff._Curve(a, F.p).discriminant():
-        raise MagmaError("EllipticCurve of a singular model is not supported yet", "'EllipticCurve'")
-    return _MEllFF(F, a)
 
 
 def change_ring_curve(E, F):
     """Extend from a subfield, or reduce an integral model over the
     rationals (a plane cubic when the discriminant vanishes)."""
-    if isinstance(E, _MEllFF):
-        if E.F.p == F.p and F.n % E.F.n == 0:
-            return _MEllFF(F, E.a)
-        raise MagmaError("ChangeRing of an elliptic curve over a finite field is not supported yet", "'ChangeRing'")
+    import _magma_curves
+    if isinstance(E, _magma_curves.MCurveFF):
+        return _magma_curves.change_ring(E, F)
     p = F.p
     a = [int(c) % p for c in E.a_invariants()]
-    return _MPlaneCubic(F, a) if int(E.discriminant()) % p == 0 else _MEllFF(F, a)
+    return _MPlaneCubic(F, a) if int(E.discriminant()) % p == 0 else _magma_curves.MCurveFF(F, a)
 
 
 # a class's share of the heap while ConjugacyClasses makes Sym(n)'s classes,

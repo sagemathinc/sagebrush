@@ -272,7 +272,7 @@ export function pagerOf(line: string): Paged | null {
 }
 
 // (the extra keys' bytes, as the editor's keys)
-const EXTRA: Record<string, Key> = { Escape: { key: "Escape" }, Tab: { key: "Tab" }, "Control+C": { key: "c", ctrl: true }, Backtick: { key: "`" }, "Left arrow": { key: "ArrowLeft" }, "Up arrow": { key: "ArrowUp" }, "Down arrow": { key: "ArrowDown" }, "Right arrow": { key: "ArrowRight" } };
+const EXTRA: Record<string, Key> = { Enter: { key: "Enter" }, Escape: { key: "Escape" }, Tab: { key: "Tab" }, "Control+C": { key: "c", ctrl: true }, Backtick: { key: "`" }, "Left arrow": { key: "ArrowLeft" }, "Up arrow": { key: "ArrowUp" }, "Down arrow": { key: "ArrowDown" }, "Right arrow": { key: "ArrowRight" } };
 const DIM = (s: string) => `\x1b[2;3m${s}\x1b[0m`;
 
 export class TerminalPanel {
@@ -382,9 +382,22 @@ export class TerminalPanel {
     const row = extraKeysRow("sb-term-keys", (data) => {
       const k = KEYS.find((x) => x.data === data);
       left = k && EXTRA[k.title] && this.onKey(EXTRA[k.title], null);
-    }, () => (left ? this.term?.blur() : this.term?.focus()));
-    if (row) root.appendChild(row);
-    this.body = root.appendChild(el("div", "sb-term-body"));
+    }, () => (left ? this.term?.blur() : this.term?.focus()), {
+      above: this.body = el("div", "sb-term-body"),
+      // (as a paste into the screen itself, below: several lines are one line being edited, till Enter)
+      lines: true,
+      paste: (text) => {
+        if (this.ended) return false;
+        // (as the keys of a paste: an Esc before it is over, and a completion too)
+        left = this.esc = false;
+        this.opts.tab?.reset();
+        const a = this.editor.insert(text, "pasted");
+        this.act(a);
+        return a.t !== "refused";
+      },
+    });
+    if (row) { root.appendChild(row); this.closePaste = () => void row.closePaste?.(); }
+    root.appendChild(this.body);
     // (the note under the screen: polite; the screen's input names it: TP-6)
     this.note = root.appendChild(el("div", "sb-term-note"));
     this.note.hidden = true;
@@ -410,6 +423,12 @@ export class TerminalPanel {
     this.prompt();
   }
   private zw: (cp: number) => boolean = () => false;
+  /** the field for pasting (term/xterm-view.ts), emptied and closed */
+  private closePaste = () => {};
+  /** The keyboard back to the screen by itself (a command's end, a new screen): not while the person writes in that field. */
+  private takeFocus() {
+    if (this.shown && !document.activeElement?.closest(".term-paste")) this.term.focus();
+  }
   private themeWatch: MutationObserver;
   private dark = matchMedia("(prefers-color-scheme: dark)");
 
@@ -493,7 +512,7 @@ export class TerminalPanel {
     old.dispose();
     this.body.replaceChildren();
     this.makeTerm();
-    if (this.shown) this.term.focus();
+    this.takeFocus();
     return DIM("Earlier output was cleared to save memory in this tab.") + "\r\n";
   }
 
@@ -537,6 +556,7 @@ export class TerminalPanel {
   /** Hiding keeps the session, its history and its scrollback (E5.1). */
   hide() {
     const back = this.root.contains(document.activeElement);
+    this.closePaste();
     this.root.hidden = true;
     document.body.classList.remove("sb-term-open");
     dispatchEvent(new Event("sb-term-place"));
@@ -1118,7 +1138,7 @@ export class TerminalPanel {
     this.status.textContent = status;
     this.prompt();
     await this.writer.idle();
-    if (this.shown) this.term.focus();
+    this.takeFocus();
   }
 
   /**

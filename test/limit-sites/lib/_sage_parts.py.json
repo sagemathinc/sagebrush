@@ -19,10 +19,20 @@
   "owner": "Sage kernel",
   "reason": "a power whose expansion is longer than _MAX_WORK: the part is given as a double, refuses nothing"
  },
+ "lib/_sage_parts.py :: _turns_often :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "A parameter that is passed on, the width of a machine word, or a search budget of the relations as before; nothing is refused for its size here."
+ },
  "lib/_sage_parts.py :: constant_part :: _work[0] = _MAX_WORK #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "starts the count for _MAX_WORK; refuses nothing"
+ },
+ "lib/_sage_parts.py :: constant_part :: _work[0] = _MAX_WORK #1": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "A parameter that is passed on, the width of a machine word, or a search budget of the relations as before; nothing is refused for its size here."
  },
  "lib/_sage_parts.py :: constant_part :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
@@ -37,6 +47,11 @@
  "lib/_sage_parts.py :: constant_part :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel"
+ },
+ "lib/_sage_parts.py :: constant_part :: raise NotImplementedError(\"a part of a constant with so large an angle is not available in sagebrush yet\") from None #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "A map, field or comparison that isn't available; no limit on the size of a computation."
  },
  "lib/_sage_parts.py :: constant_part :: raise NotImplementedError(\"the real and imaginary parts of a constant nested this deeply are not available \" #0": {
   "class": "coverage",

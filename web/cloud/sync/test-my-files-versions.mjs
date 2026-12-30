@@ -121,7 +121,8 @@ try {
     await b.ev(`ws.rename("/same", "/alike").then(() => mf.flush())`);
     const texts = (p) => b.ev(`look(${J(p)}).then((l) => l.map((v) => v.text).join())`), apart = [await texts("alike/a.txt"), await texts("alike/b.txt")];
     ok(J(apart) === J(["the same,a one", "the same,b one"]), "two files with the same bytes, in a folder renamed: each has its own versions", apart);
-    await b.ev(`(async () => { await ws.rename("/alike/a.txt", "/alike/c.txt"); await ws.rename("/alike/b.txt", "/alike/d.txt"); await mf.flush(); })()`);
+    // (in one change: no sync of its own begins between the two, and one under way is waited for)
+    await b.ev(`(async () => { const s = mf.sync, go = s.sync; s.sync = async () => {}; try { await go.call(s); await ws.rename("/alike/a.txt", "/alike/c.txt"); await ws.rename("/alike/b.txt", "/alike/d.txt"); } finally { delete s.sync; } await mf.flush(); })()`);
     const two = { of: [], gone: await b.ev(`(async () => { const h = await mf.history(), out = []; for await (const d of h.deleted()) if (d) out.push(d.path); return out.filter((p) => /^(same|alike)/.test(p)).sort(); })()`) };
     for (const n of ["c", "d", "a", "b"]) two.of.push(await texts(`alike/${n}.txt`));
     ok(J(two) === J({ of: ["the same", "the same", "the same,a one", "the same,b one"], gone: ["alike/a.txt", "alike/b.txt"] }), "two such files renamed: neither is taken for the other, and the earlier versions of both are there, under the names they had", two);

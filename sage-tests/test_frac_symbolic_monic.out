@@ -1,0 +1,203 @@
+written | [1/(2*t), (t + 1)/(3*t - 1), t/(a*t + 1), (2*t^2 - 2)/(4*t + 4), t/2, 1/(2*t), 1/(2*t), 1/(2*t), 1/(2*t), 1/(2*t), (2*t^2 - 2)/(4*t + 4)] | <class 'list'>
+f*1 | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1*f | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f/1 | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f + 1 | (t + 1/2)/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f - 1 | (-t + 1/2)/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1/f | 2*t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+~f | 2*t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f^-2 | 4*t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f + f | t/t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f - f | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f/f | t/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f*t | 1/2*t/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+t/f | 2*t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f*g | (1/6*t + 1/6)/(t^2 - 1/3*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f/f | t/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/f | (2/3*t^2 + 2/3*t)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+numerator, denominator of 1*f | (1/2, t) | Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Symbolic Ring
+f == f*1 | True | <class 'bool'>
+g*1 | (1/3*t + 1/3)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1*g | (1/3*t + 1/3)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/1 | (1/3*t + 1/3)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g + 1 | 4/3*t/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g - 1 | (-2/3*t + 2/3)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1/g | (3*t - 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+~g | (3*t - 1)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g^-2 | (9*t^2 - 6*t + 1)/(t^2 + 2*t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g + g | (2/3*t^2 + 4/9*t - 2/9)/(t^2 - 2/3*t + 1/9) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g - g | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/g | (t^2 + 2/3*t - 1/3)/(t^2 + 2/3*t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g*t | (1/3*t^2 + 1/3*t)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+t/g | (3*t^2 - t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g*g | (1/9*t^2 + 2/9*t + 1/9)/(t^2 - 2/3*t + 1/9) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/f | (2/3*t^2 + 2/3*t)/(t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/g | (t^2 + 2/3*t - 1/3)/(t^2 + 2/3*t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+numerator, denominator of 1*g | (1/3*t + 1/3, t - 1/3) | Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Symbolic Ring
+g == g*1 | True | <class 'bool'>
+h*1 | 1/a*t/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1*h | 1/a*t/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h/1 | 1/a*t/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h + 1 | (((a + 1)/a)*t + 1/a)/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h - 1 | ((-(a - 1)/a)*t - 1/a)/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1/h | (a*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+~h | (a*t + 1)/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h^-2 | (a^2*t^2 + 2*a*t + 1)/t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h + h | (2/a*t^2 + 2/a^2*t)/(t^2 + 2/a*t + a^(-2)) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h - h | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h/h | (t^2 + 1/a*t)/(t^2 + 1/a*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h*t | 1/a*t^2/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+t/h | (a*t^2 + t)/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h*g | (1/3/a*t^2 + 1/3/a*t)/(t^2 + (-1/3*(a - 3)/a)*t - 1/3/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+h/f | 2/a*t^2/(t + 1/a) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/h | (1/3*a*t^2 + (1/3*a + 1/3)*t + 1/3)/(t^2 - 1/3*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+numerator, denominator of 1*h | (1/a*t, t + 1/a) | Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Symbolic Ring
+h == h*1 | True | <class 'bool'>
+k*1 | (1/2*t^2 - 1/2)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1*k | (1/2*t^2 - 1/2)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k/1 | (1/2*t^2 - 1/2)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k + 1 | (1/2*t^2 + t + 1/2)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k - 1 | (1/2*t^2 - t - 3/2)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+1/k | (2*t + 2)/(t^2 - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+~k | (2*t + 2)/(t^2 - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k^-2 | (4*t^2 + 8*t + 4)/(t^4 - 2*t^2 + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k + k | (t^3 + t^2 - t - 1)/(t^2 + 2*t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k - k | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k/k | (t^3 + t^2 - t - 1)/(t^3 + t^2 - t - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k*t | (1/2*t^3 - 1/2*t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+t/k | (2*t^2 + 2*t)/(t^2 - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k*g | (1/6*t^3 + 1/6*t^2 - 1/6*t - 1/6)/(t^2 + 2/3*t - 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+k/f | (t^3 - t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g/k | (2/3*t^2 + 4/3*t + 2/3)/(t^3 - 1/3*t^2 - t + 1/3) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+numerator, denominator of 1*k | (1/2*t^2 - 1/2, t + 1) | Ambient free module of rank 2 over the principal ideal domain Univariate Polynomial Ring in t over Symbolic Ring
+k == k*1 | True | <class 'bool'>
+f(t) | 1/(2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t) | (t + 1)/(3*t - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t=t) | (t + 1)/(3*t - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+[f, 1](t) | (1/(2*t), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f(2*t) | 1/(4*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(2*t) | (2*t + 1)/(6*t - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t=2*t) | (2*t + 1)/(6*t - 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+[f, 1](2*t) | (1/(4*t), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f(t + 1) | 1/(2*t + 2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t + 1) | (t + 2)/(3*t + 2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t=t + 1) | (t + 2)/(3*t + 2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+[f, 1](t + 1) | (1/(2*t + 2), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f(3) | 1/6 | Symbolic Ring
+g(3) | 1/2 | Symbolic Ring
+g(t=3) | 1/2 | Symbolic Ring
+[f, 1](3) | (1/6, 1) | Vector space of dimension 2 over Symbolic Ring
+f(a) | 1/2/a | Symbolic Ring
+g(a) | (a + 1)/(3*a - 1) | Symbolic Ring
+g(t=a) | (a + 1)/(3*a - 1) | Symbolic Ring
+[f, 1](a) | (1/2/a, 1) | Vector space of dimension 2 over Symbolic Ring
+f(1/t) | 1/2*t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(1/t) | (-t^2 - t)/(t^2 - 3*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t=1/t) | (-t^2 - t)/(t^2 - 3*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+[f, 1](1/t) | (1/2*t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+f(1/(2*t)) | t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(1/(2*t)) | (-t^2 - 1/2*t)/(t^2 - 3/2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+g(t=1/(2*t)) | (-t^2 - 1/2*t)/(t^2 - 3/2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+[f, 1](1/(2*t)) | (t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t, 2 | t/2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t, 2 | t/2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t, 2 | t/2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t, 2 | (t + 1)/3 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t, 2 | (t/2, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t, 2 | (t/2, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t, 2 | [t/2   t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t, a | t/a | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t, a | t/a | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t, a | t/a | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t, a | (t + 1)/(a + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t, a | (t/a, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t, a | (t/a, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t, a | [t/a   t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at 2*t, 4 | 2*t/4 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at 2*t, 4 | 2*t/4 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at 2*t, 4 | 2*t/4 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at 2*t, 4 | (2*t + 1)/5 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at 2*t, 4 | (2*t/4, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at 2*t, 4 | (2*t/4, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at 2*t, 4 | [2*t/4   2*t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t, 1/2 | t/(1/2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t, 1/2 | t/(1/2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t, 1/2 | t/(1/2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t, 1/2 | (t + 1)/(3/2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t, 1/2 | (t/(1/2), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t, 1/2 | (t/(1/2), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t, 1/2 | [t/(1/2)       t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at 3, t | 3/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at 3, t | 3/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at 3, t | 3/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at 3, t | 4/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at 3, t | (3/t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at 3, t | (3/t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at 3, t | [3/t   3] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t, sqrt(2) | t/sqrt(2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t, sqrt(2) | t/sqrt(2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t, sqrt(2) | t/sqrt(2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t, sqrt(2) | (t + 1)/(sqrt(2) + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t, sqrt(2) | (t/sqrt(2), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t, sqrt(2) | (t/sqrt(2), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t, sqrt(2) | [t/sqrt(2)         t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t + 1, a + 1 | (t + 1)/(a + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t + 1, a + 1 | (t + 1)/(a + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t + 1, a + 1 | (t + 1)/(a + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t + 1, a + 1 | (t + 2)/(a + 2) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t + 1, a + 1 | ((t + 1)/(a + 1), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t + 1, a + 1 | ((t + 1)/(a + 1), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t + 1, a + 1 | [(t + 1)/(a + 1)           t + 1] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t^2, 2*t | t^2/(2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t^2, 2*t | t^2/(2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t^2, 2*t | t^2/(2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t^2, 2*t | (t^2 + 1)/(2*t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t^2, 2*t | (t^2/(2*t), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t^2, 2*t | (t^2/(2*t), 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t^2, 2*t | [t^2/(2*t)       t^2] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at 0, 2 | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at 0, 2 | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at 0, 2 | 0 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at 0, 2 | 1/3 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at 0, 2 | (0, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at 0, 2 | (0, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at 0, 2 | [0 0] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t, 0 | ZeroDivisionError
+T/U by name at t, 0 | ZeroDivisionError
+T/U, subs at t, 0 | ZeroDivisionError
+(T + 1)/(U + 1) at t, 0 | t + 1 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t, 0 | ZeroDivisionError
+vector by name at t, 0 | ZeroDivisionError
+matrix at t, 0 | ZeroDivisionError
+T/U at 3, 2 | 3/2 | Symbolic Ring
+T/U by name at 3, 2 | 3/2 | Symbolic Ring
+T/U, subs at 3, 2 | 3/2 | Symbolic Ring
+(T + 1)/(U + 1) at 3, 2 | 4/3 | Symbolic Ring
+vector at 3, 2 | (3/2, 1) | Vector space of dimension 2 over Symbolic Ring
+vector by name at 3, 2 | (3/2, 1) | Vector space of dimension 2 over Symbolic Ring
+matrix at 3, 2 | [3/2   3] | Full MatrixSpace of 1 by 2 dense matrices over Symbolic Ring
+T/U at 1/t, 2 | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at 1/t, 2 | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at 1/t, 2 | 1/2/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at 1/t, 2 | (1/3*t + 1/3)/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at 1/t, 2 | (1/2/t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at 1/t, 2 | (1/2/t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at 1/t, 2 | [1/2/t   1/t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at t, 1/t | t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at t, 1/t | t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at t, 1/t | t^2 | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at t, 1/t | (t^2 + t)/(t + 1) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at t, 1/t | (t^2, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at t, 1/t | (t^2, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at t, 1/t | [t^2   t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U at 1/(2*t), 1/(2*t) | t/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U by name at 1/(2*t), 1/(2*t) | t/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+T/U, subs at 1/(2*t), 1/(2*t) | t/t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+(T + 1)/(U + 1) at 1/(2*t), 1/(2*t) | (t^2 + 1/2*t)/(t^2 + 1/2*t) | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector at 1/(2*t), 1/(2*t) | (t/t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector by name at 1/(2*t), 1/(2*t) | (t/t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+matrix at 1/(2*t), 1/(2*t) | [  t/t 1/2/t] | Full MatrixSpace of 1 by 2 dense matrices over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+value*1 | 1/2*t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+value + value | t | Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector*1 | (1/2*t, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
+vector + 0 | (t/2, 1) | Vector space of dimension 2 over Fraction Field of Univariate Polynomial Ring in t over Symbolic Ring
