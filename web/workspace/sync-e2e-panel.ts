@@ -27,6 +27,7 @@ import { learnMore } from "../docs-link";
 import { failedTests } from "./e2e/floor-words";
 import { e2eAccountOf } from "./e2e-here";
 import type { HeldAdd } from "./e2e/device-keys";
+import { copyWaitWords } from "./hostlink/copy-waits";
 import { MY_FILES_REASON } from "./my-files-bind";
 import { FORKED, NO_DEVICE, SETUP_PENDING, UPDATE_NEEDED, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
@@ -34,7 +35,7 @@ export type E2EPanelDeps = {
   /** the account's key chain as the server answers it (its status, and its entries when 200) */
   chain(): Promise<{ status: number; entries?: unknown }>;
   /** the E2E chunk (sagebrush-e2e.js) */
-  chunk(): Promise<Pick<E2EChunk, "DeviceKeys" | "openAll" | "resetDevice" | "startOverEnrollment" | "sealAgain" | "unfinished">>;
+  chunk(): Promise<Pick<E2EChunk, "DeviceKeys" | "openAll" | "removeBrowser" | "resetDevice" | "startOverEnrollment" | "sealAgain" | "unfinished">>;
   /** the signed-in account's hash (its sync namespace's first part), or null when unknown */
   hash(): Promise<string | null>;
   /** this browser's sync for the account: whether on, and whether it was used here or for the account before */
@@ -731,12 +732,12 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       at.replaceChildren(line(UNFINISHED_UNREAD, "note warn"), h("p", {}, check));
       return;
     }
-    const { left, why } = await m.sealAgain(k), ofCode = k.ofCode;
+    const { left, why, copies } = await m.sealAgain(k), ofCode = k.ofCode, waits = await copyWaitWords(copies), more = waits ? [line(waits, "note warn")] : [];
     if (disposed) return;
-    if (!left) { at.replaceChildren(...(again ? [line(ofCode ? CODE_UNFINISHED.done : "Removing the device is finished.")] : [])); return; }
+    if (!left) { at.replaceChildren(...(again && !waits ? [line(ofCode ? CODE_UNFINISHED.done : "Removing the device is finished.")] : []), ...more); return; }
     const now = btn("Finish now", () => { now.disabled = true; void finishRemoval(k, at, true).catch(() => { now.disabled = false; }); });
     at.replaceChildren(line(ofCode ? CODE_UNFINISHED[why ?? "failed"] : why === "sign_in" ? UNFINISHED_SIGN_IN : why === "unseen" ? UNFINISHED_UNSEEN : UNFINISHED_LINE, "note warn"),
-      ...(why === "unseen" ? [] : [h("p", {}, ...(why === "sign_in" ? [reauth(), " "] : []), now)]));
+      ...(why === "unseen" ? [] : [h("p", {}, ...(why === "sign_in" ? [reauth(), " "] : []), now)]), ...more);
   }
 
   /** Remove another device from the account: its access ends, and what is written after is sealed without it. */
@@ -749,7 +750,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (!hash) throw new Error("the signed-in account isn't known yet");
       const k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       if (!k) throw Object.assign(new Error("no device here"), { code: "no_device" });
-      await k.removeDevice(id);
+      await (await deps.chunk()).removeBrowser(k, id);
     } catch (e) {
       // (gone already, by another of the person's devices: what was asked for)
       signIn = wantsSignIn(e);

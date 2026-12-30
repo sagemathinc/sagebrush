@@ -13,6 +13,8 @@
 //   - a new recovery code begins the next epoch, once, also where it was replaced by a page that begins none: by whichever of
 //     the account's browsers sees it, and only when that one can seal the drive's key for it;
 //   - a removal whose drive key couldn't be sealed for the next epoch is unfinished, for every browser, until it is;
+//   - a removal opens the hosts' saved copies it never met first, and goes ahead without one that doesn't open; such a copy is
+//     said by itself, My files are whole without it, and a browser paired with its host puts it right;
 //   - an account whose key chain this browser has seen isn't begun anew because the server has none;
 //   - My files' drive: with no keys here nothing is made; it's claimed as the account's only once its key is stored, however
 //     often that fails before, and it is the same one then; one from before the key chain isn't the account's any more;
@@ -32,14 +34,17 @@ const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
-const ACCOUNTS = Array.from({ length: 29 }, (_, i) => acct(i + 1));
+const ACCOUNTS = Array.from({ length: 30 }, (_, i) => acct(i + 1));
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
-const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
+const C = await startCloud({ accounts: ACCOUNTS, cloud: true, drives: true, bindings: { SYNC_E2E: "1", ...R2 } });
 
 const dir = mkdtempSync(join(tmpdir(), "sb-recovery-")), entry = join(dir, "entry.ts"), ws = join(here, "../../workspace");
 writeFileSync(entry, [
   `export * as K from ${J(join(ws, "e2e", "device-keys.ts"))};`,
-  `export { VolumeKeys, openAll, sealAgain, unfinished } from ${J(join(ws, "e2e", "volume-keys.ts"))};`,
+  `export { VolumeKeys, openAll, removeBrowser, sealAgain, unfinished } from ${J(join(ws, "e2e", "volume-keys.ts"))};`,
+  `export { HOST_VOLUME_ID } from ${J(join(ws, "e2e", "volume-key.mjs"))};`,
+  `export { hostSecret, openHostSecret } from ${J(join(ws, "e2e", "host-secret.ts"))};`,
+  `export { copyKeys } from ${J(join(ws, "hostlink", "copy-keys.ts"))};`,
   `export { DriveKeys } from ${J(join(ws, "my-files-keys.ts"))};`,
   `export { CloudClient } from ${J(join(ws, "cloud-client.ts"))};`,
   `export { mockCore } from ${J(join(ws, "cloud-core-mock.ts"))};`,
@@ -709,6 +714,58 @@ try {
     }
     r = await one.run(`const k = await load(), out = []; for (const seq of [1000, 0]) { const real = k.t; k.t = async (m, p, ...a) => { const r = await real(m, p, ...a); return { ...r, json: { ...r.json, seq } }; }; await k.waitingEnrollments(); out.push(k.behind); k.t = real; } await k.waitingEnrollments(); return [...out, k.behind];`);
     ok(J(r.ok) === J([true, false, false]), "asking also tells whether the account's devices changed since this one read them", r);
+  }
+  // ---- the hosts' saved copies, as a browser is removed that sealed them
+  {
+    const A = acct(30), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid);
+    const db = await C.mf.getD1Database("SHARE_DB", "sync"), HOST = (c) => c.repeat(26), COPY = (c) => "v_" + c.repeat(22), pw = (c) => c.repeat(42) + "A";
+    const has = (c) => db.prepare("INSERT INTO host_drives (volume, account_id, host, created) VALUES (?1, ?2, ?3, 1)").bind(COPY(c), A, HOST(c)).run();
+    const code = (await begin(one)).ok, id = await enroll(one, two, "two");
+    await two.run(`return opened()`);
+    /** what a page does for a copy: `c` its letter */
+    const copy = (f, c) => `await copyKeys({ account: id, chunk: async () => window, undecided: async () => false }).${f}(${J(HOST(c))}, ${J(COPY(c))}${f === "seal" ? ", " + J(pw(c)) : ""})`;
+    const by = async (b, f, c) => { const r = await b.run(`window.DeviceKeys = K.DeviceKeys; const id = await (await fetch("/account")).text(); return ${copy(f, c)}`); return r.ok ?? r.code; };
+    const sealed = async () => Object.fromEntries((await one.run(`return (await (await fetch("/api/sync/v1/e2e/volume-key")).json()).volumes`)).ok.map((v) => [v.vid[2], v.epoch]));
+    const S = `sealAgain(k, t).then(({ left, why, copies }) => ({ left, why, copies }))`;
+    for (const c of ["m", "n", "q"]) await has(c);
+    r = [await by(two, "seal", "m"), await by(two, "seal", "n"), await sealed()];
+    ok(r[0] === "sealed" && r[1] === "sealed" && r[2].m === 0, "(two copies of hosts, sealed by the second browser and never met by the first)", r);
+    // (one of them doesn't open just now, and a third is sealed as the entry is on its way)
+    await two.run(`window.go = async () => { const id = await (await fetch("/account")).text(); window.DeviceKeys = K.DeviceKeys; return ${copy("seal", "q")}; }; return 1`);
+    one.run(`window.asks = 0; window.t = via(async (m, p) => { if (m === "GET" && p.endsWith(${J("/volume-key/" + COPY("n"))})) return { status: 503, json: {} }; if (m === "POST" && p.endsWith("/e2e/chain")) { window.wait = true; while (window.wait) await new Promise((r) => setTimeout(r, 20)); } }); const k = window.k = await load(t); await removeBrowser(k, ${J(id)}, t); return 1`).then((x) => { r = x; });
+    r = null;
+    for (let n = 0; n < 300 && !(await one.run(`return !!window.wait`)).ok; n++) await new Promise((x) => setTimeout(x, 50));
+    const between = (await two.run(`return go()`)).ok;
+    await one.run(`window.wait = false; return 1`);
+    for (let n = 0; n < 300 && !r; n++) await new Promise((x) => setTimeout(x, 50));
+    ok(between === "sealed" && r?.ok === 1 && J((await one.run(`return names()`)).ok) === J(["one"]), "a copy that doesn't open before a removal: the browser is removed all the same", r);
+    r = await one.run(`return ${S}`);
+    ok(r.ok?.left === 0 && J(r.ok.copies?.map((x) => [x.vid[2], x.why]).sort()) === J([["n", "failed"], ["q", "unseen"]]) && (await sealed()).m === 1, "one that this browser had never met is sealed again; the one that didn't open and the one sealed meanwhile are each said by itself, and My files is finished", [r, await sealed()]);
+    ok(J((await one.run(`return opened()`)).ok) === J({ mk: true, current: true }) && (await by(one, "open", "m")) === pw("m") && (await by(one, "open", "n")) === "older_epoch_unseen", "…My files opens, and so does the one; a copy that waits is still refused");
+    // (the recovery code, with those two waiting)
+    const three = await open(await site(A), vid);
+    r = await three.run(`const x = await K.DeviceKeys.recover(${J(code)}, "three", acct, (y) => openAll(y)), k = x.keys, t = K.sameOrigin; return { s: await ${S}, o: await opened() }`);
+    ok(r.ok?.s.left === 0 && r.ok.s.copies?.length === 2 && J(r.ok.o) === J({ mk: true, current: true }) && (await by(three, "open", "m")) === pw("m"), "the recovery code while a copy waits: My files is whole, and the other copy opens", r);
+    ok((await by(three, "open", "n")) === "older_epoch_unseen" && (await by(three, "seal", "n")) === "sealed" && (await by(one, "seal", "q")) === "sealed" && (await by(three, "open", "q")) === pw("q"), "…each put right by a browser that its host gave the password", await sealed());
+    // (a site that doesn't answer about the volumes)
+    const four = await open(await site(A), vid), id4 = await enroll(one, four, "four");
+    r = await one.run(`const t = via((m, p) => m === "GET" && p.endsWith("/e2e/volume-key") ? new Promise(() => {}) : undefined), at = Date.now(); await removeBrowser(await load(t), ${J(id4)}, t); return Date.now() - at`);
+    ok(r.ok >= 4500 && r.ok < 15000 && !(await one.run(`return names()`)).ok.includes("four"), "a site that doesn't say which there are: the browser is removed, some seconds later", r);
+    // (a site that fails once, for the list and for a copy: each is asked once more, in the same look)
+    await has("s"); const put5 = await by(three, "seal", "s"), five = await open(await site(A), vid), id5 = await enroll(one, five, "five");
+    r = await one.run(`const n = {}, t = via((m, p) => { const k = p.endsWith("/e2e/volume-key") ? "list" : p.endsWith(${J("/volume-key/" + COPY("s"))}) ? "copy" : null; if (m !== "GET" || !k) return; n[k] = (n[k] ?? 0) + 1; return n[k] === 1 ? { status: 503, json: {} } : undefined; }); await removeBrowser(await load(t), ${J(id5)}, t); return n`);
+    const met5 = (await one.run(`const k = await load(), t = K.sameOrigin; return ${S}`)).ok?.copies?.map((x) => x.vid[2]) ?? null;
+    ok(put5 === "sealed" && r.ok?.list === 2 && r.ok.copy === 2 && !met5?.includes("s") && (await sealed()).s === (await sealed()).m, "a site that fails once before a removal: asked once more, and the copy is sealed again after it", [put5, r, met5, await sealed()]);
+    // (a new recovery code: its epoch begins with a copy that this browser never met, and in spite of one that doesn't open just now)
+    // (what the last removal left is put right first, by one that has met them all)
+    await three.run(`const k = await load(), t = K.sameOrigin; return ${S}`);
+    await has("r");
+    const put = await by(three, "seal", "r"), was = (await one.run(`return (await chain()).length`)).ok, last = (await sealed()).m;
+    r = await one.run(`const c = (await load()).recoveryCode(); await c.finish(await c.begin()); const t = via((m, p) => m === "GET" && p.endsWith(${J("/volume-key/" + COPY("m"))}) ? { status: 503, json: {} } : undefined), k = await load(); return { s: await ${S}, chain: (await chain()).slice(${was}), o: await opened() }`);
+    const then = await sealed(), n = then[vid[2]];
+    ok(put === "sealed" && r.ok?.s.left === 0 && J(r.ok.s.copies?.map((x) => [x.vid[2], x.why])) === J([["m", "failed"]]) && J(r.ok.chain) === J(["replace-recovery", "epoch"]) && J(r.ok.o) === J({ mk: true, current: true }) && n > last && then.r === n && then.q === n && then.m === last, "a new recovery code: My files and the hosts' copies are sealed for its epoch, also one never met here; one that doesn't open just now is said by itself", [put, r, last, then]);
+    r = await one.run(`const k = await load(), t = K.sameOrigin; return ${S}`);
+    ok(J(r.ok) === J({ left: 0 }) && (await sealed()).m === n && (await by(three, "open", "m")) === pw("m"), "…and that one the next time", [r, await sealed()]);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

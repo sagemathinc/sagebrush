@@ -4,6 +4,8 @@
 // (saved, waiting to sync, offline, a conflict); where it doesn't (no /api/cloud/v1, signed out), nothing changes.
 // Also here: what the account control flushes before a sign-in or a sign-out (workspace/account.ts): the open files'
 // edits, then My files' changes; and what it counts as not in Cloud yet.
+// (first, as the modules that add to these may start before this one is through: told.ts)
+import { myFilesSubs as subs } from "./told";
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { Chats } from "../../workspace/my-files-first";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
@@ -19,8 +21,9 @@ import { foldersOf, folderMoved } from "../om/folder";
 import { save, state } from "./session";
 import { knowOwner } from "../../workspace/account";
 import type { AccountHosts } from "../../workspace/hostlink/account-hosts";
+import { accountChanged, setAccountHere } from "./account-here";
 import { ownerNow } from "../../workspace/hostlink/sign-out";
-import { follow } from "./host-follow";
+import { follow, noAccountHosts } from "./host-follow";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -43,7 +46,6 @@ let view: MyFilesView | null = null, told: MyFilesView | null = null; // (as My 
 let starting: Promise<void> | null = null;
 /** its code couldn't be loaded */
 let failed = false;
-const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
 export const myFilesView = (): MyFilesView | null => view;
@@ -131,6 +133,7 @@ export function setAccount(id: string | null, mail = "") {
   account = id;
   email = mail;
   maybeStart();
+  setAccountHere(id);
 }
 /** The workspace opened (page.ts). */
 export function workspaceOpened() {
@@ -168,10 +171,12 @@ function maybeStart() {
     chunk = m;
     const r = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), chats, leave: letFilesGo, open: openFiles, ours: async () => (await knowOwner()) === "in" && ownerNow() === who });
     ({ mf, ui } = r);
-    if (r.hosts) follow(r.hosts);
+    if (r.hosts) follow(r.hosts); else noAccountHosts();
     mf.onCopied = copied;
+    let keyed = "";
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
-    mf.onChange((v) => { told = v.state === "unavailable" ? null : v; seen(); tell(); });
+    // (whether this browser has the account's keys by now)
+    mf.onChange((v) => { told = v.state === "unavailable" ? null : v; if (!told) noAccountHosts(); seen(); tell(); if (keyed !== (keyed = JSON.stringify([v.state, v.need]))) accountChanged(); });
     ui.onChange(() => { seen(); tell(); });
-  }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
+  }).catch((e) => { failed = !mf; if (failed) noAccountHosts(); console.warn("my files:", e); }).finally(() => { starting = null; });
 }

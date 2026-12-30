@@ -448,7 +448,7 @@ export function startHost(o: HostOptions) {
     terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });
     registerTermVerbs(verbs, terms);
     // (this host's folder in the person's cloud, off until they turn it on: for their clients only, no agent's tool)
-    drive = new Drive({ dir: o.dir, host: hostKeys.id, home, log, changed: (s) => transport?.notify("drive.changed", s), ...o.drive });
+    drive = new Drive({ dir: o.dir, host: hostKeys.id, name: o.name, home, log, changed: (s) => transport?.notify("drive.changed", s), ...o.drive });
     registerDriveVerbs(verbs, drive);
     const ch = chats;
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });

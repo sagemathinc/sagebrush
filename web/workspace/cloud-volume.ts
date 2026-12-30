@@ -363,6 +363,10 @@ function fullWords({ what, max, again_ms }: Full, deletions: boolean): string {
 
 /** HEAD, or another tab's base, moved on past this attempt: start it again. */
 export class Moved extends Error { constructor() { super("another tab changed this browser's record of the files meanwhile"); } }
+/** An index file that Cloud has no more, and this browser hasn't got. */
+class Damaged extends Error {
+  constructor(vid: string) { super(`the list of your files in Cloud is damaged (folder ${vid}). Every file in this browser is kept. Another of your browsers may still have the list: a file saved there repairs it`); }
+}
 /** A removal that failed: what it said. */
 class Failed extends Error { constructor(readonly error: unknown) { super(); } }
 
@@ -1335,6 +1339,18 @@ export class VolumeSync {
     const b = this.loadBase();
     return b && { generation: b.generation, snapshot: b.snapshot, files: b.files };
   }
+  /** What the person has removed or renamed here and the volume hasn't yet is kept as theirs, whoever is signed in here before
+   *  the next sync (no sync may run, in any tab). */
+  async keepRemoved(): Promise<void> {
+    const { base, by, local, missing } = await this.look(), was = base?.removed ?? [];
+    // (one whose file is here again isn't removed any more: if it goes later, that may be somebody else's doing)
+    const had = new Set(was.filter((p) => !local.has(p))), more: string[] = [];
+    for (const p of missing) if (!had.has(p) && !(await this.files.foreign?.(p, whoseIn(base, by, p)))) more.push(p);
+    if (!base || (!more.length && had.size === was.length)) return;
+    const { removed: _, ...rest } = base, all = [...had, ...more];
+    this.record.keep({ ...rest, ...(all.length ? { removed: all } : {}) });
+    await this.record.kept();
+  }
   /** The copies here of the files `wiped`, at these SHA-256s, are about to be deleted (no sync may run, in any tab): none of
    *  them missing from here on was deleted by the person. What the person did and the volume hasn't yet stays known, with the
    *  version it was done to: a file they removed or renamed is still to be removed there, unless it is changed there first;
@@ -1633,7 +1649,12 @@ export class VolumeSync {
     // (any error from here on removes nothing and leaves the base where it was: it propagates to once())
     const head = await client.head(this.vid);
     if (head.generation > 0 && !head.snapshot) throw new CoreError("CorruptBlob", "the volume HEAD has no snapshot");
-    await repo.loadIndex(head.index, this.fetch);
+    try { await repo.loadIndex(head.index, this.fetch); } catch (e) {
+      if (!(e instanceof CoreError && e.kind === "MissingBlob")) throw e;
+      // (another browser may have written the list anew meanwhile, and its old files are no more)
+      if ((await client.head(this.vid)).generation !== head.generation) return "moved";
+      throw new Damaged(this.vid);
+    }
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
     this.parts.clear();
@@ -3390,7 +3411,8 @@ export class VolumeSync {
   }
 
   /** Upload `staged` under a push's lease and commit it at `base` (`sending` called just before): the new generation, or "moved" on a 409. A 410
-   *  (a staged object gone, or the lease ended) uploads it all again once, under a new push. */
+   *  (a staged object gone, or the lease ended) uploads it all again once, under a new push. An index file that Cloud had and
+   *  has no more goes with it, if it is kept here. */
   private async push(base: number, staged: Staged, deletes: boolean, sending: () => Promise<void>): Promise<number | "moved"> {
     const { client } = this.o;
     for (let round = 0; ; round++) {
@@ -3423,7 +3445,15 @@ export class VolumeSync {
         return r.generation;
       } catch (e) {
         if (e instanceof CloudError && e.status === 409) return "moved";
-        if (e instanceof CloudError && e.status === 410 && e.code === "gone" && round === 0) continue;
+        if (e instanceof CloudError && e.status === 410 && e.code === "gone") {
+          const ours = new Set(staged.objects.map((o) => o.sha256)), lost = (e.absent ?? []).filter((id) => !ours.has(id));
+          for (const id of lost) {
+            const key = `index/${id}`, bytes = this.kept.get(key) ?? (await this.o.index?.get(id));
+            if (!bytes || (await sha256(bytes)) !== id) throw new Damaged(this.vid);
+            staged = { ...staged, objects: [...staged.objects, { key, sha256: id, role: "index", bytes }] };
+          }
+          if (lost.length || round === 0) continue;
+        }
         throw e;
       }
     }

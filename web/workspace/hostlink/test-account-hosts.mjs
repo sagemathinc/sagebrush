@@ -730,6 +730,19 @@ for (const own of [false, true]) {
   ok((await dropAt(at({ list: { result: { devices: [{ key: "k-me", kind: "browser", current: true }], left: [{ key: "k-gone", kind: "browser" }] } } }), ID, true)) === "done", "…this browser itself, and one that has left, don't count");
   ok(/still accepts a browser that never said whose it is/.test(forgotSaid("Lab", "unsure").text) && /browsers remove CODE/.test(forgotSaid("Lab", "unsure").run), "…in words, with what to type there");
 }
+// ---- whether there may be hosts that this browser hasn't been told of
+{
+  const A = account(), a = A.browser("a"), b = A.browser("b", { by: a }), told = (x) => x.on(() => x.hosts.untold);
+  await b.sync();
+  ok(told(b) === true, "no host here, and a browser that hasn't been opened since they tell each other: said");
+  await a.sync(); await b.sync();
+  ok(told(b) === false && told(a) === false, "…it was, and has none: known to be none", [told(a), told(b)]);
+  const h = machine({ name: "h" }), c = A.browser("c", { by: a }); await b.sync(); ok(told(b) === true, "…a new one of theirs may have some");
+  pair(b, h); await b.sync();
+  ok(told(b) === false, "a host here: nothing to wait for"); await c.sync();
+  A.remove(a); const d = account(), e = d.browser("e"); await e.sync();
+  ok(told(e) === false, "the person's only browser: nothing is said");
+}
 // ---- at random
 {
   let seed = Number(process.env.SEED ?? 1);
@@ -853,14 +866,15 @@ for (const own of [false, true]) {
   const ui = open(); void ui.look(); for (let i = 0; i < 40 && !shown(); i++) await pause();
   const said = shown()?.text ?? "", first = buttons().map((b) => [b.textContent, b.className]), on = document.activeElement?.tag;
   // (each window's highlighted button, or where none is, the one that doesn't remove it)
-  const pressed = [];
+  const pressed = [], signs = [], approved = a.hosts.approved; a.hosts.approved = (id) => { signs.push(id); return approved.call(a.hosts, id); };
   for (let i = 0; i < 6 && shown(); i++) { const l = buttons(), b = l.find((k) => k.className === "primary") ?? l.find((k) => !/^Remove/.test(k.textContent)); if (!b) break; pressed.push(b.textContent); b.onclick(); await pause(); }
   for (let i = 0; i < 40 && shown(); i++) await pause();
-  a.hosts.stop(); await met(a); await x.sync();
+  a.hosts.approved = approved; a.hosts.stop(); await met(a); await x.sync();
   ok(/“x” came in with the recovery code/.test(said) && said.includes("lab") && said.includes("theirs"), "a browser in by the recovery code: the window says so, with the hosts it can't use and the one it added", said);
   ok(first.length === 2 && first.some(([l]) => l === "Remove it") && first.every(([, c]) => !c) && on === "h3", "…no button of it is highlighted, and none has the keyboard", [first, on]);
   const tried = await enter(x);
   ok(pressed.length > 0 && !tried.ok && !A.list().vouchers.some((v) => v.to === x.id) && !a.on(() => accountSigners()).includes(x.signs) && names(a) === "lab", "…pressed through: the host doesn't let it in, nothing is signed for it, and its host isn't kept here", [pressed, tried, A.list().vouchers, names(a)]);
+  ok(pressed.at(-1) === "Leave it so" && signs.length === 0, "…\"Leave it so\" asks for no signing at all", [pressed, signs]);
   ui.stop?.();
   // (the person's word is kept: the page opened again)
   globalThis.localStorage = a.store; const again = open(); void again.look(); for (let i = 0; i < 10; i++) await pause();

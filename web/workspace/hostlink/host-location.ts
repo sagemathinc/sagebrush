@@ -21,7 +21,7 @@
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
 import { HOME_MOVED } from "../address";
 import type { FileCache } from "../file-cache";
-import type { HostCopy } from "./host-copy";
+import type { HostCopy, NotShown } from "./host-copy";
 import type { Reply } from "./host-client";
 import { listing, readInParts, unlessStopped, walk } from "./host-download";
 
@@ -98,7 +98,7 @@ export type HostLocationOptions = {
   copyAfterMs?: number;
 };
 
-export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
+export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; /** its saved copies changed: looked at again, when one was looked for here */ copyChanged(): void; close(): void } {
   // (`told`: as last said, kept while the host is away)
   let home: string | null = null, told: readonly string[] = [];
   /** the home folder as first said. Every path the page has of this location is from it, so another one (said on a later
@@ -131,7 +131,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   };
 
   // ---- the saved copy, while the host is out of reach
-  let saved: { time: number } | null = null, lookedAt = 0, looking: Promise<void> | null = null, waiting: ReturnType<typeof setTimeout> | null = null;
+  let saved: { time: number } | null = null, older: NotShown = false, lookedAt = 0, looking: Promise<void> | null = null, waiting: ReturnType<typeof setTimeout> | null = null;
   /** the paths last read from the copy, with the version given */
   const fromCopy = new Map<string, string>();
   /** …and those last shown as this browser keeps them, with when they were read from the host */
@@ -145,9 +145,10 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     // (the site can't be asked: as it was)
     try { now = await o.copy.look(); } catch {}
     if (closed || conn.online()) return;
-    const was = saved?.time;
+    const was = saved?.time, late = older;
     saved = now;
-    if (saved?.time !== was) tell();
+    older = now ? false : o.copy.older();
+    if (saved?.time !== was || older !== late) tell();
   })().finally(() => { looking = null; }));
   const lookSoon = () => { if (o.copy && !waiting && !closed) waiting = setTimeout(() => { waiting = null; if (!conn.online()) void look(); }, o.copyAfterMs ?? COPY_AFTER_MS); };
   /** `live`, or `copy` while the host is out of reach and its copy is there */
@@ -411,6 +412,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     writable: () => conn.online(),
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
     ...(conn.reach ? { reach: async () => !closed && conn.reach!() } : {}),
+    notShown: () => (closed || conn.online() ? false : older),
     copied: (p) => { const s = standIn(); return s && (p === undefined || fromCopy.has(pathOf(p) ?? p)) ? { time: s.time } : null; },
     onChange(cb, path) {
       // (told once for each time it asked: the same function may follow several files)
@@ -574,8 +576,12 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     async unlink() {
       throw new HostFileError("emptying a host's Trash isn't possible from here yet", "refused");
     },
+    // (one on its way may have asked before the change)
+    copyChanged() { if (lookedAt) void (looking ?? Promise.resolve()).then(look); },
     close() {
       closed = true;
+      saved = null;
+      o.copy?.forget();
       if (retry) clearTimeout(retry);
       retry = null;
       if (waiting) clearTimeout(waiting);

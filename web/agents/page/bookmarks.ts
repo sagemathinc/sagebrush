@@ -54,6 +54,7 @@ function now(m: Mark): Now {
   const l = ourHosts(), on = l?.find((r) => r.id === m.host), name = m.where ?? "its host";
   if (l === null || (on && hostAgents?.unheard()?.asked.includes(on.name))) return {};
   if (!on) return { gone: `${name} isn't connected here`, why: `That chat is on ${name}, which this browser isn't connected to.` };
+  if (hostAgents?.unheard()?.old.includes(on.name)) return { gone: `${on.name} needs an update`, why: `${on.name} needs an update before this browser can use it. These are the words from when you bookmarked it.` };
   if (hostAgents?.unheard()?.away.includes(on.name)) return { gone: `${on.name} is offline`, why: `${on.name} is offline. These are the words from when you bookmarked it.` };
   return { gone: "the chat was deleted", why: "That chat was deleted. Its words stay here until you remove the bookmark." };
 }

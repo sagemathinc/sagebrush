@@ -5,6 +5,7 @@
 // registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
 // parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
 // the classic UI nothing here runs.
+import { placeNeeds } from "./host-live";
 import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HOME_MOVED, HomeUnknown, isHomePath, names, ofSameHome, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
 import { locations, onLocations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
@@ -56,7 +57,7 @@ export async function openAddress(text: string): Promise<void> {
   const into = openInto();
   let r: ReturnType<typeof resolve>;
   const refused = (e: unknown) => {
-    if (e instanceof HomeUnknown && e.loc.status() !== "online") { void e.loc.reach?.(); toast(`${e.loc.label} is offline: its files open when it's back`, 4000); return; }
+    if (e instanceof HomeUnknown && e.loc.status() !== "online") { void e.loc.reach?.(); toast(placeNeeds(e.loc.id) || `${e.loc.label} is offline: its files open when it's back`, 4000); return; }
     toast(e instanceof OutsideHome ? `Can't open it: ${e.message}` : `Can't open ${text}: ${(e as Error).message}`, 5000);
   };
   try { r = await resolveSoon(a); } catch (e) { return refused(e); }
@@ -66,7 +67,7 @@ export async function openAddress(text: string): Promise<void> {
   const away = loc.status() !== "online";
   if (away) void loc.reach?.();
   // (offline: from its saved copy, or a file this browser keeps from that)
-  if (away && !loc.copied?.() && !(await loc.recent?.(path).catch(() => null))) { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  if (away && !loc.copied?.() && !(await loc.recent?.(path).catch(() => null))) { toast(placeNeeds(loc.id) || `${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {

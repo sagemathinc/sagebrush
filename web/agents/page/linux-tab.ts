@@ -15,6 +15,9 @@
 // only the second fails, they were stopped all the same, and that is said too.)
 //
 // Whose Linux it is is part of the lock's name and of every message: a tab of another account is never asked, or answers.
+// (first, as the modules that add to these may start before this one is through: told.ts)
+export { onFree } from "./told";
+import { given } from "./told";
 import { ownerNow } from "../../workspace/hostlink/sign-out";
 import { renderConn } from "./connection";
 import { toast } from "./dom";
@@ -83,9 +86,7 @@ export function dropLinux() {
 }
 
 function drawn() { renderComposer(); renderHeader(); renderConn(); }
-let goesOn: () => void = () => {};
-/** What waits in this tab's chats goes on (page/linux-may.ts). */
-export const onFree = (f: () => void) => { goesOn = f; };
+// (`given.goesOn`: what waits in this tab's chats goes on (page/linux-may.ts))
 let watching: ReturnType<typeof setInterval> | undefined;
 function set(on: boolean) {
   if (!uiNext()) return;
@@ -94,7 +95,7 @@ function set(on: boolean) {
   setLinuxElsewhere(on);
   if (ran) drawn();
   // (that tab may only be loading again: a moment later)
-  if (!on && !letGo) setTimeout(() => { if (!linuxElsewhere) goesOn(); }, 3000);
+  if (!on && !letGo) setTimeout(() => { if (!linuxElsewhere) given.goesOn(); }, 3000);
 }
 /** While another tab has it: looked at every 2 seconds, for that tab may go without a word (it was closed, it crashed). */
 function watch() {
@@ -185,7 +186,7 @@ export async function useLinuxHere(): Promise<boolean> {
     drawn();
   }
   if (no) { toast(no, 10_000); return false; }
-  goesOn();
+  given.goesOn();
   return true;
 }
 /** Linux's terminal asked for while another tab has it: true if that is so, and the person is asked. */

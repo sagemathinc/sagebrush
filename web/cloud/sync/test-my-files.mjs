@@ -1540,10 +1540,11 @@ try {
     const again = await p.ev(`asked()`);
     // (without the other tab of this browser: what that one has asked Cloud for first is kept here for this one too)
     await offline(b, true); await b.until(`navigator.onLine === false`);
-    await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
+    // (contents that Cloud never had: of those it has, no index is new)
+    await a.ev(`put("/index-65.txt", "new in 65")`); await trySend(a); await trySend(p);
     const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
     await offline(b, false); await b.until(`navigator.onLine === true`);
-    ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
+    ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "new in 65", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
     // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
     const q = await newTab("mf-65", count);
     await q.ev(boot); await q.ev(`sleep(500)`);
@@ -2706,6 +2707,48 @@ try {
     ok(r.kept <= 50 && r.oldest && r.still, "45: …after 80 more turns the list isn't longer than 50, and the oldest still count", r);
   }
 
+  // ---- 91. a sign-out offline that deletes nothing, then another account signed in here: what the person had removed and renamed
+  // before is still done in Cloud once they're back, also where nothing here says when (Trash emptied, a new name)
+  {
+    const p = await newTab("mf-91"), start = `open_("mf-91").then(() => (giveKey(${J(PASS)}), boot({ device: "dev-91" })))`;
+    await p.ev(start); await p.ev(`Promise.all(["gone", "emptied", "named", "edited", "kept"].map((n) => put("/d91/" + n + ".txt", n + " one")))`); await trySend(p); await trySend(a);
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`(async () => { const t = await ws.remove("/d91/emptied.txt"); await ws.emptyTrash([t.path]); await ws.remove("/d91/gone.txt"); await ws.rename("/d91/named.txt", "/d91/renamed.txt"); await put("/d91/edited.txt", "edited two"); })()`);
+    const r91 = await p.ev(`mf.clear({ read: true, hold: true })`), all = `(async () => { const o = {}; for (const e of await ws.list("/d91")) o[e.path.slice(5)] = await get(e.path); return o; })()`, sorted = (x) => J(Object.fromEntries(Object.entries(x).sort()));
+    await p.ev(`signAs(${J(B)}).then(() => sleep(50))`); await offline(p, false); await reload(p, 1); await p.ev(`sleep(50)`);
+    await p.ev(`signAs(${J(A)})`); await p.ev(start); await trySend(p); await trySend(a);
+    const now = [await a.ev(all), await p.ev(all)], want = sorted({ "edited.txt": "edited two", "kept.txt": "kept one", "renamed.txt": "named one" });
+    ok(askedOnly(r91) && now.every((x) => sorted(x) === want), "91: signed out offline, another account signed in here, then the first again: its removals (one whose Trash was emptied too), new name and edit are in Cloud, each once", { r91, now });
+    await closeTab(p);
+  }
+
+  // ---- 92. what Trash has no room for, and a deletion of this browser's copies that stops half way
+  {
+    const long = "n".repeat(252), p = await newTab("mf-92"), start = `(giveKey(${J(PASS)}), boot({ device: "dev-92" }))`, trash = `ws.list("/Trash").then((l) => l.length)`;
+    await a.ev(`Promise.all([put("/l92/${long}/a.txt", "a"), put("/l92/${long}/${long}/b.txt", "b"), put("/m92/${long}/c.txt", "c"), put("/l92/${long.slice(4)}.txt", "d"), put("/m92/${long.slice(4)}.txt", "e")])`); await trySend(a);
+    await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const had = (await p.ev(`ls()`)).filter((x) => /^\/[lm]92\//.test(x)).length, r92 = await p.ev(`mf.clear({ read: true, hold: true }).catch((e) => String(e.message).slice(0, 60))`), left = await p.ev(`ws.list("/", { recursive: true }).then((l) => l.map((e) => e.path).filter((x) => /[lm]92/.test(x)).map((x) => x.slice(0, 20)))`), t0 = await p.ev(trash);
+    ok(had === 5 && r92.done && left.length === 0 && t0 === 0, "92: folders and files of one long name, so long that Trash has no room for a second: a sign-out deletes them all the same, and none is left in Trash", { had, r92, left, t0 });
+    await reload(p, 1); await p.ev(`open_("mf-92")`); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const before = await p.ev(`ls()`), there = await a.ev(`ls()`);
+    const halfway = await p.ev(`(async () => { const f = ws.remove; let n = 0; ws.remove = function (...x) { return ++n === 4 ? Promise.reject(new Error("the disk is gone")) : f.apply(this, x); }; try { return await mf.clear({ read: true }).then((r) => r, (e) => e.message); } finally { ws.remove = f; } })()`), t1 = await p.ev(trash);
+    await trySend(p); await trySend(a);
+    ok(halfway === "the disk is gone" && t1 === 0 && J(await p.ev(`ls()`)) === J(before) && J(await a.ev(`ls()`)) === J(there), "92: a sign-out that stops half way: no copy is left in Trash, none is removed in Cloud, and all come back here", { halfway, t1, n: before.length });
+    // (one that the person put in Trash has the name, and stays there: so does the file, and it's said)
+    const f92 = "/" + "q".repeat(248) + ".txt";
+    await p.ev(`put(${J(f92)}, "old").then(() => ws.remove(${J(f92)})).then(() => put(${J(f92)}, "new"))`); await trySend(p); await p.ev(`mf.read.check()`);
+    const said = await p.ev(`mf.clear({ read: true, hold: true })`), rest = (await p.ev(`ls()`)).filter((x) => !x.startsWith("/Cloud/")), t2 = await p.ev(trash);
+    ok(said.done && J(said.long) === J([f92]) && J(said.trash) === J([f92]) && said.kept === 2 && J(rest) === J([f92 + ":file"]) && (await p.ev(`get(${J(f92)})`)) === "new" && t2 === 1, "92: …and one whose name something in the person's own Trash has: it stays, that is said, and all the others go", { said, rest, t2 });
+    // (the same, and Trash can't be read just then)
+    await reload(p, 1); await p.ev(`open_("mf-92")`); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const all92 = (await p.ev(`ls()`)).filter((x) => !x.startsWith("/Cloud/")).length;
+    // (that look alone, after the file was refused twice: putting a file in Trash reads it too)
+    const blind = await p.ev(`(async () => { const l = ws.list, r = ws.remove; let no = 0, n = 0; ws.remove = function (x, ...y) { return r.call(this, x, ...y).catch((e) => { if (x === ${J(f92)}) no++; throw e; }); }; ws.list = function (d, ...x) { return d === "/Trash" && no === 2 && !n ? (n++, Promise.reject(new Error("the disk is busy"))) : l.call(this, d, ...x); }; try { return { r: await mf.clear({ read: true, hold: true }).catch((e) => e.message), n }; } finally { ws.list = l; ws.remove = r; } })()`), last = (await p.ev(`ls()`)).filter((x) => !x.startsWith("/Cloud/"));
+    ok(all92 > 1 && blind.n === 1 && blind.r.done && J(blind.r.long) === J([f92]) && J(blind.r.trash) === "[]" && J(last) === J([f92 + ":file"]), "92: …and with Trash not to be read just then: nothing is said of Trash, and all the others go", { all92, blind, last });
+    await a.ev(`Promise.all(["/l92", "/m92"].map(async (d, i) => { await ws.rename(d, "/x92" + i); await ws.remove("/x92" + i); }))`); await trySend(a);
+    await closeTab(p);
+  }
+
   // ---- 90. a sign-out while Cloud hasn't got all that opens these files, or doesn't say so, and a browser that was removed: every
   // copy here stays, with the record and what is kept of Cloud's index, and can be read by the next page too.  (Last: what the
   // store has is changed)
@@ -2748,10 +2791,11 @@ try {
       "Cloud answers with a web page": { page: says(ANY, html), why: "asked" },
       "Cloud gives a whole pack for a part of it": { page: says(OBJ, `f(u, { ...o, headers: Object.fromEntries([...new Headers(o.headers)].filter(([k]) => k !== "range")) })last`), why: "asked" },
       "a pack's length is right, but its end doesn't come": { page: says(OBJ, `f(u, o).then((r) => new Response(new ReadableStream({}), { status: r.status, headers: r.headers }))last`), why: "asked" },
+      "Cloud's answer about a pack names other bytes": { page: says(OBJ, `f(u, o).then(async (r) => { const [, a, b, all] = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/.exec(r.headers.get("content-range")); return new Response(await r.arrayBuffer(), { status: 206, headers: { "content-range": "bytes " + a + "-" + (Number(b) + 1) + "/" + all } }); })last`), why: "missing" },
       "Cloud says nothing about a pack": { page: says(OBJ, `new Promise(() => {})last`), why: "asked" },
       "Cloud isn't reached": { page: says(ANY, `Promise.reject(new TypeError("Failed to fetch"))`), why: "asked" },
       "this browser is offline": { offline: true, why: "asked" },
-      "the core is one of before": { page: `(() => { const open = mf.read.o.open; mf.read.o.open = async () => { const r = await open(); return new Proxy(r, { get: (t, k) => k === "packs" ? async () => { throw Object.assign(new Error("Unsupported"), { kind: "Unsupported" }); } : typeof t[k] === "function" ? t[k].bind(t) : t[k] }); }; })()`, why: "asked" },
+      "the core is one of before": { page: `(() => { const open = mf.read.o.open; mf.read.o.open = async () => { const r = await open(); return new Proxy(r, { get: (t, k) => k === "packs" ? async () => { throw Object.assign(new Error("Unsupported"), { kind: "Unsupported" }); } : typeof t[k] === "function" ? t[k].bind(t) : t[k] }); }; })()`, why: "page" },
     };
     let n = 0;
     const start = async (i) => { const p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(`(m.READ_BACK && (m.READ_BACK.waitMs = 1500), m.MY_FILES.aloneMs = 3000, m.MY_FILES.readMs = 1e9, open_("mf-90-${i}"))`); return p; };

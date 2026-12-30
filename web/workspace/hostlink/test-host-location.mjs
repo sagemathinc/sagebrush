@@ -444,9 +444,9 @@ try {
     const wake = async () => { canReconnect = true; await conn.ensure(); };
     if (!conn.online()) await wake();
     const files = { "/cc/a.txt": "a, saved\n", "/cc/b.txt": "b, saved\n" };
-    let time = Date.now() - 60_000, there = true, looks = 0, v = "saved:1";
+    let time = Date.now() - 60_000, there = true, late = false, looks = 0, forgot = 0, v = "saved:1";
     const copy = {
-      look: async () => { looks++; return there ? { time } : null; }, home: () => home,
+      look: async () => { looks++; return there ? { time } : null; }, older: () => late, about: () => null, home: () => home, forget() { forgot++; },
       list: async (d) => (d === home ? [{ name: "cc", dir: true, size: 0, mtime: 5, version: "saved:0" }] : d === home + "/cc" ? Object.keys(files).map((p) => ({ name: p.slice(4), dir: false, size: files[p].length, mtime: 5, version: v })) : null),
       read: async (a) => { const t = files[a.slice(home.length)]; return t === undefined ? null : { bytes: enc(t), version: v }; },
       version: async (a) => (files[a.slice(home.length)] === undefined ? null : v),
@@ -515,8 +515,15 @@ try {
     await drop();
     await new Promise((r) => setTimeout(r, 400));
     ok(C.copied() === null && (await reason(C.list("/cc"))) === "offline", "no copy: offline, as before");
+    there = true; toldC = 0; C.copyChanged();
+    ok(await until(() => C.copied() !== null && toldC > 0, 3000), "a copy there is one of now, with the host still off: told at once", C.copied());
+    there = false; toldC = 0; C.copyChanged();
+    ok(await until(() => C.copied() === null && toldC > 0, 3000) && C.status() === "offline", "…and deleted: told at once too, and none stands in any more", C.copied());
+    late = "older"; toldC = 0; C.copyChanged();
+    ok(await until(() => C.notShown() && toldC > 0, 3000) && (await reason(C.list("/cc"))) === "offline" && C.copied() === null, "the copy that's offered is older than one seen before: told, and nothing is read from it");
     await wake();
     dA.close(); dB.close(); C.close();
+    ok(forgot > 0 && C.copied() === null, "closed: what it held of the copy is let go", forgot);
   }
 
   // ---- for a download: a file of any size in parts, and a folder as a .zip

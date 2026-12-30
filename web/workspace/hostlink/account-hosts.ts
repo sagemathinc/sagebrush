@@ -40,6 +40,8 @@ export const ACCOUNT_HOSTS = {
   settleMs: 400,
   /** another try after one that failed */
   againMs: 20_000,
+  /** a first list that hasn't come after this long is spoken of */
+  sayMs: 5_000,
   /** a voucher as old as this is made anew for a browser that hasn't come yet (a host takes one for 14 days) */
   renewMs: 7 * DAY, voucherMs: 14 * DAY,
   /** how long a dialog waits for the hosts that are connected, and for the record */
@@ -133,6 +135,13 @@ export class AccountHosts {
   private get here(): boolean { return ownerNow() === this.o.account && !copyHidden(); }
   /** This browser is one of the account's, and what it signs with is here. */
   get ready(): boolean { return this.here && !!this.device && !!this.of; }
+  /** No host is here, and one of the person's other browsers hasn't said yet whether it has any: it wasn't opened since
+   *  they tell each other. (Each one that was has the key it signs with in the list.) */
+  get untold(): boolean {
+    if (!this.here || this.listed.length || hostRecords().length) return false;
+    if (this.waiting) return this.now() - this.waitedSince > ACCOUNT_HOSTS.sayMs;
+    return !!this.list && this.others().some((x) => !this.list!.signers.some((s) => s.by === x.id));
+  }
   /** Whether this browser follows the account's list by now. */
   get follows(): boolean { return this.here && this.list !== null; }
   /** The account's hosts, also those that wait for the person's word; none while it isn't certain that it's signed in. */

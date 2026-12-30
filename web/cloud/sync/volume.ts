@@ -140,7 +140,7 @@ export interface VolumeEnv extends MyFilesEnv, LimitsEnv {
 type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; packs: string[]; locator: unknown; declared_bytes: number; on_conflict?: string; leave?: unknown };
 /** HEAD's JSON (§3); generation 0 has no snapshot yet */
 export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: Locator | null; sealed_meta: string };
-export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 413 | 429 | 503 | 507; code: string; message: string; head?: { snapshot: string | null; generation: number }; full?: Full } };
+export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410 | 413 | 429 | 503 | 507; code: string; message: string; head?: { snapshot: string | null; generation: number }; full?: Full; absent?: string[] } };
 export type VolResult<T> = { ok: T } | VolErr;
 /** a delete's progress: every object listed gone, or call again (stuck: a batch left an object; status: R2's answer to it) */
 export type Deleted = { state: "deleted" } | { state: "deleting"; stuck: boolean; status?: number };
@@ -904,8 +904,15 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     // (what the commit names: staged now, or already canonical)
     // (every pack the snapshot's index files name: the commit lists them, since the server can't read the sealed index)
     const named = [{ what: "the snapshot", id: a.snapshot, key: keys.snapshot(vid, a.snapshot) }, ...a.index.map((id) => ({ what: "an index file", id, key: keys.index(vid, id) })), ...a.packs.map((id) => ({ what: "a pack", id, key: keys.data(vid, id) }))];
-    const absent = await firstRefused(named.filter((x) => !staged.has(x.id)), async (x) => ((await b.head(x.key)) ? null : err(410, "gone", `${x.what} isn't staged or stored: its staging may have expired; nothing was committed`)));
+    // (index files, all of them that aren't here: one the store has lost is sent again by a browser that kept it)
+    const lost: string[] = [];
+    const absent = await firstRefused(named.filter((x) => !staged.has(x.id)), async (x) => {
+      if (await b.head(x.key)) return null;
+      if (x.what === "an index file") { lost.push(x.id); return null; }
+      return err(410, "gone", `${x.what} isn't staged or stored: its staging may have expired; nothing was committed`);
+    });
     if (absent) return absent;
+    if (lost.length) return { error: { status: 410, code: "gone", message: "an index file isn't staged or stored: its staging may have expired; nothing was committed", absent: lost } };
     // (a pack the client forgot to name would be lost with staging, and HEAD would name an index file whose pack is gone.
     // What is left can't be told from a shard here, so it is refused, unless the client says it means to: the push goes on)
     const left = staged.size - names.length;

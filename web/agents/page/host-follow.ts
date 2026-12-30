@@ -3,19 +3,25 @@
 // - As a host lets this browser in, it's told who this browser is in the account, if it hasn't been, then which browsers the
 //   account has removed; and it says which ones it knows.
 // - A host that refused this browser is tried again once there is something new to show it: this browser's keys, or a voucher.
+//   One that is too old for that is asked again now and then, while the page is looked at: it may have been updated.
+// (first, as the modules that add to these may start before this one is through: told.ts)
+export { onAccountHosts } from "./told";
+import { followSubs as subs } from "./told";
 import type { AccountHosts, Told } from "../../workspace/hostlink/account-hosts";
 import type { ListedHost } from "../../workspace/account-list";
-import { allLinks, linkOf, onRefused, openings, openLink, sayRefused, tryAgain, type HostLink } from "./host-live";
+import { allLinks, linkOf, nowSure, onRefused, openings, openLink, sayRefused, tryAgain, type HostLink } from "./host-live";
 import { dropAt, type Dropped } from "../../workspace/hostlink/drop-at";
 import { hostKey } from "../../workspace/hostlink/device-key";
 import { hostRecords, metAs, saysWho } from "../../workspace/hostlink/hosts";
+import { ownerNow } from "../../workspace/hostlink/sign-out";
 
 let F: AccountHosts | null = null;
 /** The account's hosts; null while this browser follows none. */
 export const accountHosts = (): AccountHosts | null => (F?.follows ? F : null);
-const subs = new Set<() => void>();
-/** `f` whenever they change. */
-export const onAccountHosts = (f: () => void) => { subs.add(f); return () => void subs.delete(f); };
+/** This browser has no host, and it isn't known whether another of the person's has any (AccountHosts.untold), also before
+ *  it follows a list. */
+export const hostsUntold = (): boolean => !!F?.untold;
+// (`onAccountHosts(f)`: `f` whenever they change)
 
 type Listed = { key?: unknown; kind?: unknown; identity?: unknown; current?: unknown; idle?: unknown };
 type Open = { client: object; takes: boolean; said: boolean; /** the browsers it was told are removed */ told: string };
@@ -24,6 +30,19 @@ const opens = new Map<string, Open>();
 const shown = new Map<string, string>();
 /** Refusals that something new to show may end: this browser isn't known there (yet), or its voucher isn't good. */
 const MAY_CHANGE = new Set(["unknown", "voucher", "voucher-old", "removed"]);
+
+/** The list comes with the Cloud chunk, a while after the page's first try of its hosts: a host's no isn't spoken of till
+ *  then, or till it's known that none comes (`noAccountHosts`), or for so long after the first no. */
+const LIST_MS = 20_000;
+let none = false, firstNo = 0;
+const listSoon = () => {
+  if (F?.follows || none || ownerNow() === null) return false;
+  if (!firstNo) { firstNo = Date.now(); setTimeout(allSure, LIST_MS); }
+  return Date.now() - firstNo < LIST_MS;
+};
+const allSure = () => { for (const L of allLinks()) nowSure(L); };
+/** This account has no such list here. */
+export function noAccountHosts() { none = true; allSure(); }
 
 const openOf = (L: HostLink) => { const o = opens.get(L.record.id); return o && o.client === L.client ? o : null; };
 /** the most browsers a host takes in one device.refuse (host/src/defaults.ts maxRefused) */
@@ -70,34 +89,38 @@ const again = () => {
     if (L.client) { const o = openOf(L); if (o && F.ready && o.takes && (!o.said || o.told !== F.removedKeys().join())) void say(L).catch((e) => console.warn("hosts:", e)); continue; }
     // (what it would be shown now: another than what it refused)
     const now = `${F.ready} ${F.follows} ${F.voucherFor(L.record.id)}`;
-    if (L.refused && F.ready && MAY_CHANGE.has(L.why ?? "") && shown.get(L.record.id) !== now) { shown.set(L.record.id, now); tryAgain(L); }
+    const anew = L.refused && F.ready && MAY_CHANGE.has(L.why ?? "") && shown.get(L.record.id) !== now;
+    // (one that may let this browser in now is still being connected)
+    if (F.follows && !(anew && L.takes)) nowSure(L);
+    if (anew) { shown.set(L.record.id, now); tryAgain(L); }
   }
-  for (const f of [...subs]) try { f(); } catch {}
+  tellHosts();
 };
+/** …told now: what's said of them changed here. */
+export const tellHosts = () => { for (const f of [...subs]) try { f(); } catch {} };
 
-// (once every module is here: host-live.ts and this one need each other)
-queueMicrotask(() => {
-  openings.add((L) => {
-    const takes = !!L.identities;
-    opens.set(L.record.id, { client: L.client!, takes, said: takes && !!metAs.get(L.client!)?.said, told: "" });
-    shown.delete(L.record.id);
-    if (F) { if (takes) F.older.delete(L.record.id); else F.older.add(L.record.id); }
-    L.notify.delete(heard); L.notify.add(heard);
-    L.state.delete(ended); L.state.add(ended);
-    void say(L).catch((e) => console.warn("hosts:", e));
-  });
-  onRefused.add((L, takes) => {
-    if (F) { if (takes) F.older.delete(L.record.id); else F.older.add(L.record.id); }
-    F?.accepted(L.record.id, false); again();
-  });
-  sayRefused.of = (L) => {
-    const f = accountHosts();
-    if (!f || !MAY_CHANGE.has(L.why ?? "") || !f.list?.hosts.some((h) => h.id === L.record.id && h.key === L.record.key) || f.alone().includes(L.record.id)) return undefined;
-    const by = f.adder(L.record.id), where = by ? `“${by}”` : "a browser that uses it";
-    return f.older.has(L.record.id) ? { text: `${L.record.name} needs an update before this browser can use it. You can update it in ${where}.`, short: "Needs an update first" }
-      : { text: `${L.record.name} doesn't know this browser yet. Open Sagebrush in ${where}: that lets this one in.`, short: "Doesn't know this browser yet" };
-  };
+// (these are in told.ts, so they're here whichever module starts first)
+openings.add((L) => {
+  const takes = !!L.identities;
+  opens.set(L.record.id, { client: L.client!, takes, said: takes && !!metAs.get(L.client!)?.said, told: "" });
+  shown.delete(L.record.id);
+  if (F) { if (takes) F.older.delete(L.record.id); else F.older.add(L.record.id); }
+  L.notify.delete(heard); L.notify.add(heard);
+  L.state.delete(ended); L.state.add(ended);
+  void say(L).catch((e) => console.warn("hosts:", e));
 });
+onRefused.add((L, takes) => {
+  if (F) { if (takes) F.older.delete(L.record.id); else F.older.add(L.record.id); }
+  F?.accepted(L.record.id, false); again();
+});
+sayRefused.soon = (L) => MAY_CHANGE.has(L.why ?? "") && listSoon();
+sayRefused.of = (L) => {
+  const f = accountHosts();
+  if (!f || !MAY_CHANGE.has(L.why ?? "") || !f.list?.hosts.some((h) => h.id === L.record.id && h.key === L.record.key) || f.alone().includes(L.record.id)) return undefined;
+  const by = f.adder(L.record.id), where = by ? `“${by}”` : "a browser that uses it";
+  return f.older.has(L.record.id) ? { text: `${L.record.name} needs an update before this browser can use it. You can update it in ${where}.`, short: "Needs an update", update: true, ...(by ? { by } : {}) }
+    : { text: `${L.record.name} doesn't know this browser yet. Open Sagebrush in ${where}: that lets this one in.`, short: "Doesn't know this browser yet" };
+};
 // (a browser came in at a host: which one, by its list)
 const heard = (method: string) => { if (method === "device.added") for (const L of allLinks()) if (L.client) void say(L).catch(() => {}); };
 
@@ -110,8 +133,11 @@ async function drop(h: ListedHost, identities: string[], forget: boolean, remove
   return dropAt((m, p) => c.call(m, p), identities, forget, removed);
 }
 
+/** how often a host that is too old is asked again */
+const OLDER_MS = 30_000;
 /** The account's hosts are here (page/my-files.ts). */
 export function follow(f: AccountHosts) {
+  if (!F) setInterval(() => { if (document.visibilityState === "visible") for (const L of allLinks()) if (L.no?.update) tryAgain(L); }, OLDER_MS);
   F = f;
   saysWho.of = (h, channel) => f.identity(h, channel);
   f.connect({
@@ -123,6 +149,7 @@ export function follow(f: AccountHosts) {
     },
   });
   for (const [id, o] of opens) if (!o.takes) f.older.add(id);
+  for (const L of allLinks()) if (L.refused && L.takes === false) f.older.add(L.record.id);
   f.onChange(again);
   again();
 }

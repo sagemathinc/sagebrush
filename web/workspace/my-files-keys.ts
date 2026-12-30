@@ -14,6 +14,7 @@ import { b64, keepParts, sha256, volumeFetch } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
 import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
+import type { CopyWaits } from "./e2e/volume-keys";
 import { othersUnsaid, setOthersUnsaid } from "./e2e/others-stay";
 import { NeedsKeys, NoKeys, type MyFilesKeys, type Need } from "./my-files";
 
@@ -51,6 +52,8 @@ export class DriveKeys implements MyFilesKeys {
   unfinished: Unfinished | null = null;
   /** …and that it is a new recovery code's, not a removal's or a recovery's */
   ofCode = false;
+  /** …for hosts' saved copies, each by itself: My files are whole without them (hostlink/copy-waits.ts) */
+  copies: CopyWaits[] = [];
 
   /** `account`: the account's id; `hash`: its hash, for a page that knows only that. `reads`: only to read by: a change of
    *  keys that isn't finished is left to My files. */
@@ -212,11 +215,12 @@ export class DriveKeys implements MyFilesKeys {
       if (!d) return;
       const m = await this.chunk();
       const r = await m.sealAgain(d), was = this.unfinished;
+      this.copies = r.copies ?? [];
       if (r.error) console.warn("my files: keys", r.error);
       this.unfinished = r.left ? r.why ?? "failed" : null;
       // (as sealAgain read the chain: another browser may have replaced the code since)
       this.ofCode = !!r.left && d.ofCode;
-      if (this.unfinished && this.unfinished !== "sign_in") this.timer = setTimeout(() => void this.finish(), DRIVE_KEYS.finishMs);
+      if ((this.unfinished && this.unfinished !== "sign_in") || this.copies.some((c) => c.why === "failed")) this.timer = setTimeout(() => void this.finish(), DRIVE_KEYS.finishMs);
       if (was !== this.unfinished) this.tell();
     })().finally(() => { this.finishing = null; }));
   }
@@ -229,6 +233,7 @@ export class DriveKeys implements MyFilesKeys {
     this.timer = null;
     this.device_ = null;
     this.unfinished = null;
+    this.copies = [];
     this.made?.key.fill(0);
     this.made = null;
     this.tell();

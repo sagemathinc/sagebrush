@@ -10,7 +10,7 @@
 // enrollAtStart signs nothing and approve() throws (r12.2), which is the safe side.
 import type { DeviceInfo, PageKeys, PendingEnrollment, RefusedWhy, RemovalLeft, StartIntent, TokenUsedWarning } from "./page-keys-interface.ts";
 import { sameOrigin, type ChainDevice, type DeviceKeys, type Transport } from "./device-keys.ts";
-import { sealAgain } from "./volume-keys.ts";
+import { removeBrowser, sealAgain } from "./volume-keys.ts";
 import { fleetCore } from "../fleet/install.ts";
 import { LABELS } from "./labels.ts";
 
@@ -176,7 +176,7 @@ export class PageKeysImpl implements PageKeys {
   async removeDevice(id: string, opts: { rotate: boolean; reason: "person" | "reservation-retired" | "token-used" }): Promise<RemovalLeft | null> {
     // (a removal always starts a new epoch, so the removed key gets nothing new: rotate false is refused, r3)
     if (opts?.rotate !== true) throw Object.assign(new Error("a removal always rotates the epoch"), { code: "bad_form" });
-    await this.#keys.removeDevice(id);
+    await removeBrowser(this.#keys, id, this.#t);
     return this.finishRemoval();
   }
 
@@ -199,7 +199,7 @@ export class PageKeysImpl implements PageKeys {
     // (every current match is removed: N signs one key, so there is at most one, but more must not survive either)
     let left: RemovalLeft | null = null, there = false;
     try {
-      for (const { device: d } of atStart) if (d.removed === null) await this.#keys.removeDevice(d.id);
+      for (const { device: d } of atStart) if (d.removed === null) await removeBrowser(this.#keys, d.id, this.#t);
     } catch (e) {
       // (the person is warned all the same, and told that it is still there)
       const code = (e as { code?: string })?.code;
