@@ -213,6 +213,10 @@ export class HostChats {
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
+  /** how often the host has sent its list by itself */
+  private pushed = 0;
+  /** the chats made from here, each with the number of the last list asked for before it was: such a list says nothing of it */
+  private made = new Map<string, { asked: number; chat: ChatSummary }>();
   /** the host's Claude models by exact ID, for the menu ([] from a host that doesn't list them: its chat.models then) */
   claudeModels: ClaudeModel[] = [];
   /** what may be chosen for each agent there (none from a host that has no modes, or for an agent without) */
@@ -252,7 +256,7 @@ export class HostChats {
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(p.chats as ChatSummary[]); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.pushed++; this.chats = this.named(p.chats as ChatSummary[]); for (const k of this.made.keys()) if (!this.chats.some((c) => c.id === k)) this.made.delete(k); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -265,6 +269,8 @@ export class HostChats {
   /** The agents' names and what they're in, where the host's list doesn't say (one from before it did): asked for beside it. */
   private agents = new Map<string, In>();
   private saysNames = false;
+  /** what a host said of one chat by itself (nowIn), with the number of the last list asked for before: names asked for by then are older */
+  private told = new Map<string, { asked: number; now: In }>();
   /** What the host says it can do for its agents, that not every host can: "rename" (one that has a name for messages gets
    *  another), "lead" (a project's agents are told who coordinates it). */
   can: ReadonlySet<string> = new Set();
@@ -276,6 +282,7 @@ export class HostChats {
     const its = (r?.result as { agents?: unknown } | undefined)?.agents;
     if (Array.isArray(its)) this.agents = new Map(its.filter((x) => typeof x?.conversation === "string").map((x): [string, In] => [x.conversation, inOf(x)]));
   }
+  private renamed = () => this.chats.map(({ handle: _h, tags: _t, ...c }) => ({ ...c, ...this.agents.get(c.id) }));
   /** (Such a host doesn't say when another browser changed them: asked again as its list changes, once in a while.) */
   private askingNames = false;
   private askNames() {
@@ -288,27 +295,36 @@ export class HostChats {
       if (n !== this.listAsked || was !== JSON.stringify([...this.agents])) return;
       this.heardNames(r);
       if (was === JSON.stringify([...this.agents])) return;
-      this.chats = this.chats.map(({ handle: _h, tags: _t, ...c }) => ({ ...c, ...this.agents.get(c.id) }));
+      this.chats = this.renamed();
       this.on.list?.();
     }, 1000);
   }
   /** A chat's agent has this name now, and is in this: its host has just said so. */
   nowIn(conversation: string, a: { handle?: unknown; tags?: unknown }) {
     const now = inOf(a);
-    this.agents.set(conversation, now);
+    this.agents.set(conversation, now); this.told.set(conversation, { asked: this.listAsked, now });
     this.chats = this.chats.map((c) => (c.id === conversation ? { ...c, ...now } : c));
   }
 
   /** The host's list, asked again. */
   async refresh(): Promise<string | null> {
-    const n = ++this.listAsked, [r, a] = await Promise.all([this.client.call("chat.list", {}), this.saysNames ? null : this.client.call("messages.list", {})]);
+    let pushed = 0;
+    const n = ++this.listAsked, [r, a] = await Promise.all([this.client.call("chat.list", {}).then((x) => { pushed = this.pushed; return x; }), this.saysNames ? null : this.client.call("messages.list", {})]);
     this.unlisted = !r.result;
     if (!r.result) return why(r);
     // (one asked for after this has answered already: this is older, and would take a chat made since out of the list)
     if (n < this.listGot) return null;
     this.listGot = n;
     this.heardNames(a);
-    this.chats = this.named((r.result as { chats?: ChatSummary[] }).chats ?? []);
+    for (const [k, t] of this.told) if (n <= t.asked) this.agents.set(k, t.now); else this.told.delete(k);
+    // (the host has sent its list since this one came: that is newer, and has the names that came now)
+    if (pushed !== this.pushed) { if (!this.saysNames) this.chats = this.renamed(); }
+    else {
+      const l = (r.result as { chats?: ChatSummary[] }).chats ?? [];
+      const since = [...this.made].filter(([k, m]) => n <= m.asked && !l.some((c) => c.id === k)).map(([k, m]) => this.chats.find((c) => c.id === k) ?? m.chat);
+      this.chats = this.named([...since, ...l]);
+    }
+    for (const [k, m] of this.made) if (n > m.asked) this.made.delete(k);
     const can = (r.result as { can?: unknown }).can;
     this.can = new Set(Array.isArray(can) ? can.filter((x) => typeof x === "string") : []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
@@ -387,7 +403,7 @@ export class HostChats {
     return c?.sending?.size ? c.thread.entries.filter((x): x is UserEntry => x.kind === "user" && c.sending!.has(x.id)) : [];
   }
   /** One is let go: it was removed on the host. */
-  close(conversation: string) { this.convs.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
+  close(conversation: string) { this.made.delete(conversation); this.told.delete(conversation); this.convs.delete(conversation); this.looks.delete(conversation); for (const p of this.of(conversation)) this.forget(p); }
   /** The conversations opened here. */
   opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
@@ -769,8 +785,11 @@ export class HostChats {
    *  person chose that agent with the size of its installation before them (only to a host that says one). */
   async create(agent: AgentKind, title = "", key?: string, install = false): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {
     const r = await this.client.call("chat.create", { agent, title, ...(key ? { key } : {}), ...(install ? { install } : {}) });
-    const c = (r.result as { conversation?: { id?: string; agent?: AgentKind; title?: string } } | undefined)?.conversation;
+    const c = (r.result as { conversation?: ChatSummary } | undefined)?.conversation;
     if (!c?.id) return { failed: why(r) };
+    // (it's there, though the list asked for now doesn't come, or one asked for before it was made comes after)
+    this.made.set(c.id, { asked: this.listAsked, chat: c });
+    if (!this.chats.some((x) => x.id === c.id)) this.chats = [c, ...this.chats];
     await this.refresh();
     return { id: c.id, agent: c.agent ?? agent, title: c.title ?? title };
   }
