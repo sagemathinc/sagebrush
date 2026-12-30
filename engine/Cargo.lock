@@ -2580,6 +2580,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-nf"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-classgroup",
+ "sagebrush-fq",
+ "sagebrush-interrupt",
+]
+
+[[package]]
 name = "sagebrush-node"
 version = "0.1.0"
 dependencies = [
