@@ -72,13 +72,13 @@ export const DURATIONS = (() => {
 //  whose median was 16 minutes by then: both by their suites' times that day)
 // (long: the seconds of the long tier's parts where they aren't the short tier's: a part it adds after the others, or one it
 //  gives more to do; timeout_minutes_long: its timeout, where it is another.  From the nightly runs of Dec 26 to 30 2026:
-//  share-dialog-2 grew from 531 to 729 s, its last; of web-artifacts, split since Dec 28, part 2 took 1899 s, and
-//  part 1 has no green run yet: it was cut off at its 40 minutes, so it counts all of them)
+//  share-dialog-2 grew from 531 to 729 s, its last; of web-artifacts, split since Dec 28, part 1 took
+//  1673 s on Dec 30, a whole run with one red row, and part 2 1899 s)
 // (web-runner: master's run of Dec 30 2026, 06:40, three suites at a time and 108 s of setup in each part)
 export const SPLITS = {
   "engine-modes": { since: "2026-12-28T06:30", timeout_minutes: 35, runs: 3, whole: 3998, parts: { "sage-1": 1081, "sage-2": 1081, "sage-3": 1081, "magma, matlab": 802 } },
   "language-node": { since: "2026-12-28T06:30", timeout_minutes: 30, runs: 3, whole: 3924, parts: { 1: 996, 2: 996, 3: 996, 4: 996 } },
-  "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 }, timeout_minutes_long: 40, long: { 1: 2400, 2: 1899 } },
+  "web-artifacts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1060, parts: { 1: 633, 2: 594 }, timeout_minutes_long: 40, long: { 1: 1673, 2: 1899 } },
   "web-hosts": { since: "2026-12-28T06:30", timeout_minutes: 20, whole: 1163, parts: { 1: 643, 2: 621 } },
   "web-runner": { since: "2026-12-30T06:40", timeout_minutes: 40, whole: 2040, parts: { "1/2": 1102, "2/2": 1113 } },
   "web-sync": { since: "2026-12-29T19:00", timeout_minutes: 40, runs: 11, whole: 11161, parts: { core: 730, "core-b": 498, client: 396, pwa: 951, lti: 933, "lti-b": 500, "my-files": 700, "hosted-sync": 990, "hosted-site": 1054, "hosted-ui": 1470, "hosted-tiered": 1384, "hosted-long": 1410, "hosted-portable": 734 }, long: { "share-dialog-2": 729 } },
