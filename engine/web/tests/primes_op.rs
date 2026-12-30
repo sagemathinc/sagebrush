@@ -42,4 +42,13 @@ fn prime_pi_and_primes_refuse_bad_requests() {
         let r = call(req.clone());
         assert!(r.get("error").is_some(), "{req}: {r}");
     }
+    // (the option every op takes)
+    for bad in [json!(-1), json!("bad"), json!(false), json!(1.2), json!({})] {
+        let r = call(json!({"fn": "primes", "start": 0, "stop": 10, "prime_work": bad}));
+        assert_eq!(r, json!({"error": "'prime_work' must be a nonnegative integer"}));
+    }
+    for good in [json!(null), json!(0), json!(7)] {
+        let r = call(json!({"fn": "primes", "start": 0, "stop": 10, "prime_work": good}));
+        assert_eq!(r, json!({"ok": [2, 3, 5, 7]}));
+    }
 }

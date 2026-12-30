@@ -15,6 +15,9 @@
 //! smaller one, and its calls stop sooner: once malloc has no room for four times
 //! the largest block asked for.
 //!
+//! A large text reply is handed over only when JavaScript has room for its own copy; for that the small block is
+//! given back too.
+//!
 //! What it does not cover: an allocation larger than what is left with the
 //! spare given back (the spare grows with the largest block asked for, so that
 //! a table that doubles fits), a call that takes the whole spare before its
@@ -40,6 +43,9 @@ const SMALL: usize = 4 << 20;
 const SMALLER: [usize; 4] = [2 << 20, 1 << 20, 512 << 10, 256 << 10];
 /// What a call has to be left beside its own spare.
 const WORK: usize = 1 << 20;
+/// What JavaScript has to be left beside its copy of a reply: V8 may enlarge its heap as it makes the string, by up
+/// to about this much, and ends the process when it can't.
+const JS: usize = 2 << 20;
 /// The first allocation of a call at least this large makes the spare: small
 /// calls, the most frequent, never pay for one.
 pub const LARGE: usize = 64 << 10;
@@ -262,6 +268,17 @@ fn free_for(bytes: usize) -> bool {
         put(p, bytes);
     }
     !p.is_null()
+}
+
+/// Whether the system has room for JavaScript's copy of a reply of `bytes`, beside the reply itself, with the
+/// session's spare given back for it when it has to be (the next call makes a new one).
+pub fn room_for_js(bytes: usize) -> bool {
+    let need = bytes.saturating_add(JS);
+    if free_for(need) {
+        return true;
+    }
+    KEPT.store(0, SeqCst);
+    free(SESSION.swap(null_mut(), SeqCst)) && free_for(need)
 }
 
 /// After a failed allocation of `size`: the call's spare given back and the allocation
