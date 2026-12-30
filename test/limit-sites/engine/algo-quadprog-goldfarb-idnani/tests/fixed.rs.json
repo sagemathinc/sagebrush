@@ -1,0 +1,112 @@
+{
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs ::  :: const NONE: Options = Options { max_changes: None, cancel: None }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: a_factor_at_the_limit :: fn a_factor_at_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: a_feasible_point_at_the_limit :: assert_eq!((s.status, &s.x[..], &s.active[..], s.violation, s.objective, s.gap), (Status::Limit, &[1., 1.][..], &[][..], 0., -1., 0.)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: a_feasible_point_at_the_limit :: fn a_feasible_point_at_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: a_feasible_point_at_the_limit :: let run = |k| solve(2, Hessian::Matrix(&[1., 0., 0., 1.]), &p, &Options { max_changes: Some(k), ..NONE }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: (Factored::new(MAX_N + 1, Hessian::Factor(&[]), None).unwrap_err(), Error::TooLarge, \"problem too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: assert!(MAX_N as f64 * f64::EPSILON < 1e-11 && MAX_N as f64 * f64::EPSILON > 0.99e-11); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: assert_eq!((MIN_ABS, MAX_ABS, MAX_SPREAD), (1e-100, 1e100, 1e140)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: assert_eq!(solve(MAX_N + 1, Hessian::Matrix(&[]), &Problem { a: &vec![0.; MAX_N + 1], b: &[], ..big }, &NONE).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: assert_eq!(solve(MAX_N, Hessian::Matrix(&[]), &Problem { b: &[], ..big }, &NONE).unwrap_err(), Error::Dimension); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: assert_eq!(solve(MAX_N, Hessian::Matrix(&[]), &big, &NONE).unwrap_err(), Error::Dimension); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: fn errors_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: errors_and_limits :: let big = Problem { a: &vec![0.; MAX_N], c: Columns::Dense(&[]), b: &b, me: 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: every_field_at_the_limit :: fn every_field_at_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: every_field_at_the_limit :: let s = solve(3, Hessian::Matrix(&G), &Problem { a: &A.map(|v| 8. * v), c: Columns::Dense(&c), b: &b, me: 1 }, &Options { max_changes: Some(3), ..NONE }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: every_field_at_the_limit :: let zero = |s: &Solution| assert!(s.status == Status::Limit && s.stationarity < 1e-15 && s.dependent.is_empty() && s.certificate.is_none()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: mixed :: fn mixed(max_changes: Option<usize>, test: impl Fn(&Solution)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: mixed :: let o = Options { max_changes, ..NONE }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: the_default_limit :: assert_eq!(s.status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: the_default_limit :: fn the_default_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: the_default_limit :: let counts = |max_changes| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-goldfarb-idnani/tests/fixed.rs :: the_default_limit :: let s = solve(3, Hessian::Matrix(&g), &p, &Options { max_changes, ..NONE }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,167 @@
+{
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: assert!((s.status == Status::IterationLimit || g1 < 0.0) && s.reference < most, \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: assert!(max_products < 5000 || off < 1e-2, \"{off} {:?}\", s.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: assert!(off < 1e-2 || s.status == Status::IterationLimit || s.status == Status::Stalled, \"{max_products}: off by {off} {:?} {} {}\", s.status, s.pg_norm, s.reference); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: assert!(s.x[1] == 1.0 || s.status == Status::IterationLimit, \"{max_products}: {s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: for max_products in 1..=6 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: for max_products in [20, 100, 5000] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: let off = (1..n).map(|i| (s.x[i] - 0.5 * (i * (n - i)) as f64).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: let s = solve(&p, &Options { max_products, ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: let s = solve(&p, &Options { max_products, curvature: Some(1.0), ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_held_variable_does_not_hide_an_unfinished_run :: let s = solve(&p, &Options { max_products: 1, ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_large_load_at_random :: let off = |s: &Solution| (1..n).map(|j| (s.x[j] - want.x[j - 1]).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_limit_after_the_test_was_passed :: fn a_limit_after_the_test_was_passed() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_limit_after_the_test_was_passed :: let first = status.iter().position(|s| *s != Status::IterationLimit).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_limit_after_the_test_was_passed :: let status: Vec<Status> = (1..all.products).map(|k| solved(&d, None, &Options { max_products: k, ..std_opt() }).status).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: a_load_is_subtracted_in_twice_the_precision :: let s = solved(&d, Some(&[0.0, 1.0 + rng.unit()]), &Options { tol: 0.1, max_products: 1, ..std_opt() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: cancel_and_limit :: assert!(s.status == Status::IterationLimit && s.products <= k + 10 && s.objective <= last, \"{k} {s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: cancel_and_limit :: fn cancel_and_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: cancel_and_limit :: let s = solved(&d, None, &Options { max_products: k, ..std_opt() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: every_call_is_counted :: let o = Options { max_products: k, curvature: (t % 2 == 0).then_some(0.0), cancel: Some(&cancel), ..std_opt() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: functions_as_in_the_specification :: assert!(s.status == Status::IterationLimit && (s.pg_norm - 1.0).abs() < 1e-12, \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: functions_as_in_the_specification :: assert!(s.status == Status::IterationLimit && (s.reference - 48f64.sqrt()).abs() < 1e-12, \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: functions_as_in_the_specification :: let s = run(&h, None, error, &[-4.0, -4.0, -4.0, 1e9], &[0.0; 4], None, &Options { max_products: 1, ..std_opt() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: functions_as_in_the_specification :: let s = solve(&p, &Options { max_products: 1, ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: more_finer_points :: let s = solve(&p, &Options { max_products: 500, ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: more_finer_points :: let s = solved(&d, None, &Options { curvature: Some(0.4), max_products: 1, ..std_opt() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: more_finer_points :: let s = solved(&d, None, &Options { curvature: Some(0.5000001), max_products: 1, ..std_opt() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: no_optimal_without_a_gap :: for o in [Options { gap_abs: f64::MAX, gap_rel: f64::MAX, ..std_opt() }, Options { gap_rel: f64::MAX, ..std_opt() }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: no_optimal_without_a_gap :: let s = solve(&Problem { h: Hessian::Dense(&[2.0, 0.0, 0.0, 1.0]), g: &d.g, l: &d.l, u: &d.u, x0: None }, &Options { curvature: Some(1e300), max_products: 1, ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: refused_input :: Options { gap_rel: f64::NAN, ..std_opt() }, Options { gap_abs: -1.0, ..std_opt() }, Options { curvature: Some(-1.0), ..std_opt() }, Options { max_products: 0, ..std_opt() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: single_precision_and_a_given_diagonal :: let s = solve(&p, &Options { curvature: Some(100.0), max_products: 1, ..std_opt() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: sizes_that_overflow :: assert!(s.status == Status::IterationLimit && s.pg_norm > 1e294 && s.reference < 2e301, \"{s:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: sizes_that_overflow :: let s = solve(&Problem { h, g: &g, l: &l, u: &u, x0: Some(&x0) }, &Options { max_products: 1, ..o }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-bound-constrained/tests/known.rs :: sizes_that_overflow :: let s = solved(&d, None, &Options { max_products: 1, ..std_opt() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

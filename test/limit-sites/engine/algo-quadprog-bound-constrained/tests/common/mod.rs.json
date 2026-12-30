@@ -1,0 +1,7 @@
+{
+ "engine/algo-quadprog-bound-constrained/tests/common/mod.rs :: solved :: assert!(s.products <= o.max_products + 20, \"{} products, {} allowed\", s.products, o.max_products); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

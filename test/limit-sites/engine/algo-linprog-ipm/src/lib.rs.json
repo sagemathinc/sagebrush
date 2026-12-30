@@ -1,0 +1,17 @@
+{
+ "engine/algo-linprog-ipm/src/lib.rs ::  :: pub max_iter: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/lib.rs :: check :: let mut seen = vec![usize::MAX; lp.m]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/src/lib.rs :: default :: Options { eps: 1e-8, max_iter: 200, memory: 2 << 30 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

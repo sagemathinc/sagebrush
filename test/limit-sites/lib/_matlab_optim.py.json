@@ -74,6 +74,11 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the message at the limit that MATLAB's own options MaxIterations and MaxFunctionEvaluations set (exit flag 0), or for a lower bound above its upper bound; not a limit Sagebrush adds"
  },
+ "lib/_matlab_optim.py ::  :: _LP_FALLS = \"\\nProblem is unbounded.\\n\\nThe objective falls without limit along a direction that keeps to the constraints up to rounding errors.\\n\\n\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_optim.py ::  :: _LP_MAX = \"\\nlinprog exceeded the iteration limit.\\n\\n\" #0": {
   "class": "none",
   "owner": "matlab",
@@ -83,6 +88,11 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the message at the limit that MATLAB's own options MaxIterations and MaxFunctionEvaluations set (exit flag 0), or for a lower bound above its upper bound; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _Columns :: \"\"\"a sparse matrix by columns, for linear programs too large for full ones\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: _allowed :: return np.minimum(1e-9 * np.maximum(1.0, size), np.maximum(1e-7, 1e-12 * size)) #0": {
   "class": "none",
@@ -174,15 +184,15 @@
   "owner": "matlab",
   "reason": "refuses nothing: the user's documented MaxFunctionEvaluations, or a least or largest of numbers, not a limit on a computation"
  },
- "lib/_matlab_optim.py :: _large_lp :: def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final): #0": {
+ "lib/_matlab_optim.py :: _large_lp :: def _large_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final, interior=False): #0": {
   "class": "none",
   "owner": "the packs' kernels",
-  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "lib/_matlab_optim.py :: _large_lp :: res = matlab(c, Ai, bi, Ae, be, lo, hi, maxit, final) #0": {
+ "lib/_matlab_optim.py :: _large_lp :: res = matlab(c, *given, maxit, final, first) #0": {
   "class": "none",
   "owner": "the packs' kernels",
-  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: _optimal :: lower, upper = np.where(low, np.maximum(more, 0.0), 0.0), np.where(high, np.maximum(-more, 0.0), 0.0) #0": {
   "class": "none",
@@ -294,6 +304,26 @@
   "owner": "matlab",
   "reason": "linprog's exact step: MaxIterations is the user's option, and Bland's rule after steps without progress ends every run"
  },
+ "lib/_matlab_optim.py :: _sparse_lp :: def _sparse_lp(c, Ai, bi, Ae, be, lo, hi, maxit, final, interior): #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _sparse_lp :: res = matlab(c, None, bi, None, be, lo, hi, maxit, final, first, (A.start, A.row, A.val)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _sparse_lp :: x = np.minimum(np.maximum(x, lo), hi) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: _sparse_lp :: y, v = np.maximum(y, 0.0), np.abs(x) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_optim.py :: _within :: for v in (x, np.minimum(np.maximum(flat, lo), hi)): #0": {
   "class": "none",
   "owner": "matlab",
@@ -369,10 +399,15 @@
   "owner": "matlab",
   "reason": "refuses nothing: the user's documented MaxFunctionEvaluations, or a least or largest of numbers, not a limit on a computation"
  },
- "lib/_matlab_optim.py :: linprog_ :: large = _large_lp(c, A1, b1, Ae, be, lo, hi, maxit if user else None, final) #0": {
+ "lib/_matlab_optim.py :: linprog_ :: limit = maxit if user else None #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: limit, final, interior) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: linprog_ :: maxit = _num(d, \"MaxIterations\", Ai.shape[0] + Ae.shape[0] + n) #0": {
   "class": "none",
@@ -384,10 +419,15 @@
   "owner": "matlab",
   "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
  },
- "lib/_matlab_optim.py :: linprog_ :: status, x, y_rows, y_eq, red, it = large or _solved(c, A1, b1, Ae, be, lo, hi, maxit, user, final) #0": {
+ "lib/_matlab_optim.py :: linprog_ :: res = None if large else _large_lp(c, A1, b1, Ae, be, lo, hi, limit, final, interior) #0": {
   "class": "none",
-  "owner": "matlab",
-  "reason": "names and MATLAB's MaxIterations option; nothing refused"
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: res = res or _solved(c, A1, b1, Ae, be, lo, hi, maxit, user, final) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_optim.py :: linprog_ :: user, final = _user_set(options, \"MaxIterations\"), [] #0": {
   "class": "none",

@@ -1,0 +1,62 @@
+{
+ "engine/algo-linprog-crossover/src/simplex.rs :: dual :: fn dual(&mut self, limit: usize, turn: usize) -> Step<End> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: dual :: if self.cleanup >= limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: dual :: return Ok(End::Fail(Reason::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: finish :: let limit = self.opts.max_cleanup.unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: finish :: self.dual(limit, turn) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: finish :: self.primal(limit, turn) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: primal :: fn primal(&mut self, limit: usize, turn: usize) -> Step<End> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: primal :: if self.cleanup >= limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: primal :: let limit_of = |i: usize, a: f64, slack: f64| self.reach(i, -a * dir, slack); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: primal :: let longest = entries().fold(f64::INFINITY, |t, (_, i, a)| t.min(limit_of(i, a, slack))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: primal :: let t = limit_of(i, a, 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/src/simplex.rs :: primal :: return Ok(End::Fail(Reason::PivotLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

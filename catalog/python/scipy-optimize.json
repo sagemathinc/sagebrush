@@ -402,16 +402,20 @@
     "kind": "function",
     "signature": "(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(0, None), method='highs', callback=None, options=None, x0=None, integrality=None)",
     "summary": "Solve a linear program: the least c @ x under linear inequalities, equations and bounds on x.",
-    "doc": "Minimizes $c^T x$ subject to $A_{ub} x \\le b_{ub}$, $A_{eq} x = b_{eq}$ and `bounds`, one (min, max) pair for all variables or one for each; None is no bound, and without `bounds` every variable is nonnegative. The matrices may be dense or `scipy.sparse`. `status` is 0 for an optimum, 1 for a limit reached, 2 infeasible, 3 unbounded, 4 numerical difficulties; `ineqlin`, `eqlin`, `lower` and `upper` hold the residuals and the sensitivities (`marginals`).",
+    "doc": "Minimizes $c^T x$ subject to $A_{ub} x \\le b_{ub}$, $A_{eq} x = b_{eq}$ and `bounds`, one (min, max) pair for all variables or one for each; None is no bound, and without `bounds` every variable is nonnegative. The matrices may be dense or `scipy.sparse`. `status` is 0 for an optimum, 1 for a limit reached, 2 infeasible, 3 unbounded, 4 numerical difficulties; `ineqlin`, `eqlin`, `lower` and `upper` hold the residuals and the sensitivities (`marginals`). With `method='highs-ds'` the dual simplex method runs, with 'highs-ipm' an interior point method that goes on to a vertex, and 'highs' takes the one that is likely to be quicker. `integrality` (with 'highs') asks for integers: 1 for each variable that must be one, or 2 and 3 as in `milp`.",
     "examples": [
       {
         "code": "from scipy.optimize import linprog\nr = linprog([-1, 4], A_ub=[[-3, 1], [1, 2]], b_ub=[6, 4], bounds=[(None, None), (-3, None)])\nprint(r.status, r.fun, r.x)\nprint(r.ineqlin.marginals.round(6) + 0)",
         "expected": "0 -22.0 [10. -3.]\n[ 0. -1.]\n"
+      },
+      {
+        "code": "from scipy.optimize import linprog\nr = linprog([-4, -3], A_ub=[[5, 3], [1, 2]], b_ub=[22, 7.5], integrality=[1, 0])\nprint(r.status, round(r.fun, 9), r.x.round(9))",
+        "expected": "0 -18.75 [3.   2.25]\n"
       }
     ],
     "differs": [
-      "All of 'highs', 'highs-ds' and 'highs-ipm' run Sagebrush's own dual simplex method: iteration counts differ, and where several points are optimal x may be another of them.",
-      "integrality with method='highs' (integer variables) raises NotImplementedError, as do the methods 'simplex', 'revised simplex' and 'interior-point', which SciPy deprecates.",
+      "The methods are Sagebrush's own, not HiGHS: iteration counts differ, and where several points are optimal x may be another of them.",
+      "The methods 'simplex', 'revised simplex' and 'interior-point', which SciPy deprecates, raise NotImplementedError. With integrality nit is 0.",
       "Problems whose coefficients span many orders of magnitude end with status 4 more often than SciPy's.",
       "Tolerances above 1e-3 are taken as 1e-3."
     ],

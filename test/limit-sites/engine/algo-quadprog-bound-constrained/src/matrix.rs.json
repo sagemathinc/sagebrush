@@ -1,0 +1,7 @@
+{
+ "engine/algo-quadprog-bound-constrained/src/matrix.rs :: new :: if ptr[n + 1].checked_mul(16).is_none_or(|b| b > isize::MAX as usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

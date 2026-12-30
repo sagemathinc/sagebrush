@@ -450,3 +450,69 @@ test("lsqnonneg: a large problem, by the kernel: its conditions and outputs; wit
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, "     1     1     1     1     1     1     1     1\nactive-set lsqnonneg: the optimality conditions hold. 1\n     0     3     1\n");
 });
+
+test("linprog: Algorithm, two-sided inequalities, a problem structure, and large sparse and full problems by both methods", () => {
+  // (the forms are those of https://www.mathworks.com/help/optim/ug/linprog.html; every answer is judged by the conditions of the
+  // optimum, primal and dual, not by numbers of another program)
+  const r = run([
+    "o = optimoptions('linprog', 'Display', 'none', 'Algorithm', 'interior-point'); E = [];",
+    "f = [-3; -4; -2]; A = [2 1 1; 1 3 2; 1 0 2]; b = [14; 22; 10];  % x = (4, 6, 0), and (35, 51, 5)/9 with a lower limit on the third row",
+    "[x, fv, g, out, l] = linprog(f, A, b, E, E, zeros(3, 1), E, o); fprintf('%.4f ', x, fv, g, l.ineqlin, l.lower); disp(out.algorithm)",
+    "[x, fv, g, out, l] = linprog(f, A, {[-10; -Inf; 5], b}, E, E, zeros(3, 1), E, optimoptions(o, 'Algorithm', 'dual-simplex-highs')); fprintf('%.4f ', x, fv, l.ineqlin, l.ineqlinLower); disp(out.algorithm)",
+    "[x, fv, g, out, l] = linprog([1; 1], [1 1], {2, 5}, E, E, [0; 0], E, o); fprintf('%.4f ', sum(x), fv, l.ineqlin, l.ineqlinLower); disp(g)",
+    "p = struct('f', f, 'Aineq', A, 'bineq', b, 'lb', zeros(3, 1), 'solver', 'linprog', 'options', o); [x, fv] = linprog(p); disp(fv)",
+    "try, linprog(f, A, b, E, E, E, E, optimoptions('linprog', 'Algorithm', 'best')), catch e, disp('no such algorithm'), end",
+    "rng(1); n = 1200; m = 500; S = sprand(m, n, 0.006) + [speye(m) sparse(m, n - m)]; x0 = rand(n, 1) .* (rand(n, 1) < .4); c = rand(n, 1); b = S * x0; z = zeros(n, 1); v = [];",
+    "for alg = {'dual-simplex-highs', 'interior-point'}",
+    "  o.Algorithm = alg{1};",
+    "  for M = {S, full(S)}",
+    "    [x, fv, g, out, l] = linprog(c, E, E, M{1}, b, z, E, o); v(end + 1) = fv;",
+    "    fprintf('%d ', g, norm(S*x - b, inf) < 1e-8, min(x) >= 0, norm(c + S'*l.eqlin - l.lower + l.upper, inf) < 1e-8, min(l.lower) > -1e-8, abs(b'*l.eqlin + fv) < 1e-7, nnz(x) <= m); disp(out.algorithm)",
+    "  end",
+    "  [x, fv, g, out, l] = linprog(c, -S, {-b - 1, -b}, E, E, z, E, o);",
+    "  fprintf('%d ', g, norm(c - S'*(l.ineqlin - l.ineqlinLower) - l.lower, inf) < 1e-8, min([l.ineqlin; l.ineqlinLower; l.lower]) > -1e-8, max(b - S*x) < 1e-7, max(S*x - b) < 1 + 1e-7, abs(b'*l.ineqlin - (b + 1)'*l.ineqlinLower - fv) < 1e-7);",
+    "  [x, ~, g] = linprog(c, E, E, S, -b - 1, z, E, o); fprintf('%d %d ', isempty(x), g); [x, ~, g] = linprog(-c, -S, b, E, E, z, E, o); fprintf('%d %d\\n', isempty(x), g);",
+    "end",
+    "disp(max(v) - min(v) < 1e-8)",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  const large = (a: string) => [`1 1 1 1 1 1 1 ${a}`, `1 1 1 1 1 1 1 ${a}`, "1 1 1 1 1 1 1 -2 1 -3"];
+  assert.equal(r.out.replaceAll("-0.0000", "0.0000"), [
+    "4.0000 6.0000 0.0000 -36.0000 1.0000 1.0000 1.0000 0.0000 0.0000 0.0000 1.0000 interior-point",
+    "3.8889 5.6667 0.5556 -35.4444 1.3333 0.8889 0.0000 0.0000 0.0000 0.5556 dual-simplex-highs",
+    "2.0000 2.0000 0.0000 1.0000      1", "   -36", "no such algorithm",
+    ...large("dual-simplex-highs"), ...large("interior-point"), "   1", "",
+  ].join("\n"));
+});
+
+test("quadprog: larger problems by the quicker methods, the conditions of the optimum; H as a function", () => {
+  // (https://www.mathworks.com/help/optim/ug/quadprog.html for the options; judged by the conditions of the optimum)
+  const r = run([
+    "o = optimoptions('quadprog', 'Display', 'none'); E = []; rng(2);",
+    "for n = [150 300]",
+    "  M = randn(n); H = M'*M/n + .05*eye(n); f = 2*randn(n, 1); A = randn(2*n, n); b = ones(2*n, 1); u = ones(n, 1);",
+    "  [x, fv, g, out, l] = quadprog(H, f, A, b, E, E, E, E, E, o);",
+    "  fprintf('%d ', g, norm(H*x + f + A'*l.ineqlin, inf) < 1e-7, min(l.ineqlin) >= 0, max(A*x - b) < 1e-7, norm(l.ineqlin .* (b - A*x), inf) < 1e-7, abs(fv - x'*(H*x)/2 - f'*x) < 1e-8);",
+    "  [x, fv, g, out, l] = quadprog(H, f, E, E, E, E, -u, u, E, o);",
+    "  fprintf('%d ', g, norm(H*x + f - l.lower + l.upper, inf) < 1e-6, min([l.lower; l.upper]) >= 0, max(abs(x)) <= 1, max(l.lower .* (x + 1) + l.upper .* (1 - x)) < 1e-6);",
+    "  [x, fv, g, out, l] = quadprog(H, f, E, E, u', 1, 0*u, E, E, o);",
+    "  fprintf('%d ', g, norm(H*x + f + l.eqlin - l.lower, inf) < 1e-6, abs(sum(x) - 1) < 1e-9, min(x) >= 0);",
+    "  [~, ~, g] = quadprog(H - .2*eye(n), f, E, E, E, E, -u, u, E, o); fprintf('%d ', g); [~, ~, g] = quadprog(H, f, [eye(n); -eye(n)], [u; -2*u], E, E, E, E, E, o); fprintf('%d\\n', g);",
+    "end",
+    "k = 40; T = spdiags(ones(k, 1)*[-1 2 -1], -1:1, k, k); H = kron(T, speye(k)) + kron(speye(k), T); n = k^2; f = -ones(n, 1)/50; w = .5*ones(n, 1); t = optimoptions(o, 'Algorithm', 'trust-region-reflective');",
+    "x = quadprog(H, f, E, E, E, E, 0*w, w, E, o); y = quadprog(H, f, E, E, E, E, 0*w, w, E, t); t.HessianMultiplyFcn = @(H, Y) H*Y; [q, ~, g, out] = quadprog(H, f, E, E, E, E, 0*w, w, E, t);",
+    "r = H*x + f; disp([norm(x - min(max(x - r, 0), w), inf) < 1e-6, norm(x - y, inf) < 1e-5, norm(x - q, inf) < 1e-5, g > 0, any(x == .5)]), disp(out.algorithm)",
+    "V = ones(n, 2)/n; t = struct('Algorithm', 'trust-region-reflective', 'Display', 'off', 'HessMult', @(H, Y) H*Y + V*(V'*Y)); [x, ~, g] = quadprog(H, f, E, E, E, E, E, E, 0*w, t); disp([g > 0, norm(H*x + V*(V'*x) + f, inf) < 1e-6])",
+    "t = optimoptions(o, 'Algorithm', 'trust-region-reflective', 'HessianMultiplyFcn', @(H, Y) H*Y); [x, ~, g] = quadprog([1 0; 0 -1], [0; 0], E, E, E, E, [-1; -1], [1; 1], [0; 0], t); disp([abs(x') g])  % from a saddle point",
+    // (x1 = x2 = R by their bounds, so x3 >= 1; with R = 1e8 the row's terms are 1e16 and hide a miss of 1: no x then, not a wrong one)
+    "for R = [1e6 1e8], [x, ~, g] = quadprog(eye(3), [-R/2; -R/2; 0], repmat([-R R -1], 997, 1), -ones(997, 1), E, E, [R; R; -Inf], [R; R; Inf], E, o); disp([g x']), end",
+    // (the same with 256 x1 added to the row, where the tolerance is 1e-12; and with 0 x3 >= 1, which no x satisfies)
+    "R = 2^26; t = optimoptions(o, 'ConstraintTolerance', 1e-12, 'OptimalityTolerance', 1e-12); for k = [1 0], [x, ~, g] = quadprog(eye(3), [-R/2; -R/2; 0], repmat([-R-256 R -k], 997, 1), -(256*R + 1)*ones(997, 1), E, E, [R; R; -Inf], [R; R; Inf], E, t); disp([g x']), end",
+    "try, quadprog(H, f, E, E, E, E, E, E, E, struct('Display', 'off', 'HessMult', @(H, Y) H*Y)), catch e, disp(e.message), end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  const row = "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 -6 -2";
+  const [last, ...head] = r.out.trimEnd().split("\n").reverse();
+  assert.deepEqual(head.reverse(), [row, row, "   1   1   1   1   1", "trust-region-reflective", "   1   1", "     0     1     3", "           1     1000000     1000000           1", "    -8", "    -8", "    -8"]);
+  assert.match(last, /HessianMultiplyFcn/);
+});

@@ -1437,12 +1437,22 @@ version = "0.1.0"
 dependencies = [
  "algohost",
  "sagebrush-algos-linprog-basis-lu",
+ "sagebrush-algos-linprog-crossover",
  "sagebrush-algos-linprog-dual-simplex",
+ "sagebrush-algos-linprog-ipm",
 ]
 
 [[package]]
 name = "sagebrush-algos-linprog-basis-lu"
 version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linprog-crossover"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linprog-basis-lu",
+ "sagebrush-bigint",
+]
 
 [[package]]
 name = "sagebrush-algos-linprog-dual-simplex"
@@ -1454,6 +1464,13 @@ dependencies = [
 [[package]]
 name = "sagebrush-algos-linprog-dual-simplex-check"
 version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linprog-ipm"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
 
 [[package]]
 name = "sagebrush-algos-logits"
@@ -1869,6 +1886,8 @@ version = "0.1.0"
 dependencies = [
  "algohost",
  "sagebrush-algos-quadprog-active-set",
+ "sagebrush-algos-quadprog-bound-constrained",
+ "sagebrush-algos-quadprog-goldfarb-idnani",
  "sagebrush-algos-quadprog-ipm",
 ]
 
@@ -1878,6 +1897,28 @@ version = "0.1.0"
 dependencies = [
  "sagebrush-nd",
 ]
+
+[[package]]
+name = "sagebrush-algos-quadprog-bound-constrained"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadprog-bound-constrained-check",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-bound-constrained-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-quadprog-goldfarb-idnani"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadprog-goldfarb-idnani-check",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-goldfarb-idnani-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-quadprog-ipm"

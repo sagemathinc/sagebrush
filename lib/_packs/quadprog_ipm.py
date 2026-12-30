@@ -5,11 +5,14 @@ quadratic programs, dense or sparse.
 documentation page; lib/_matlab_optim.py has its options).  What the kernel calls optimal meets its conditions within a
 tolerance.  Two kinds of answers can do that and still be far off (engine/algo-quadprog-ipm/SPEC.md, "Not claimed"): a slow
 fall of the objective toward a bound that is very far away, and variables so small that a violated row is within the
-tolerance.  `quadprog` looks for both, tries again, and says so where it can't settle them.
+tolerance.  `quadprog` looks for both, tries again, and says so where it can't settle them.  Programs that quadprog_quick.py has a faster
+method for go there first; those with H as a function, and those whose local minimum is asked for, only there.
 """
 
 import numpy as np
 import _algos
+
+from _packs import quadprog_quick as _quick
 
 _AREA = "quadprog"
 OPTIMAL, INFEASIBLE, INFEASIBLE_WITHIN, UNBOUNDED, NEARLY_UNBOUNDED, NOT_CONVEX, ITERATIONS, NUMERICAL = range(8)
@@ -276,6 +279,12 @@ _WITHIN = "\nNo feasible solution found.\n\nNo point within 1e8 of the bounds sa
 _UNBOUNDED = ("\nThe problem is unbounded.\n\nquadprog stopped because the objective function falls without limit along a feasible "
               "direction.\n\n")
 _NONCONVEX = "\nThe problem is non-convex.\n\nquadprog stopped because H is not positive semidefinite.\n\n"
+_LOCAL = ("\nLocal minimum possible. Constraints satisfied.\n\nThe problem is not convex: x satisfies the first-order conditions, and no "
+          "direction of\nnegative curvature that the bounds leave open was found, but x was not shown to be a local minimum.\n\n")
+_STALLED = ("\nSolver stopped at a feasible point.\n\nquadprog stopped because rounding errors allow no further progress, but the first-order"
+            "\noptimality measure is not less than the optimality tolerance.\n\n")
+_FALLS = ("\nThe problem is unbounded.\n\nquadprog stopped because the objective function falls without limit, or as far as rounding errors "
+          "let\nthat be seen, along a feasible direction.\n\n")
 _NO_ANSWER = "\nNo solution found.\n\nquadprog stopped because it could not compute a step to a point it can vouch for.\n\n"
 
 _ALGORITHMS = ("interior-point-convex", "trust-region-reflective", "active-set")
@@ -303,9 +312,21 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
     elif f is None:
         raise err("quadprog: the input must be a problem structure or at least H and f.")
 
+    d = o._options(options, "quadprog")
+    display = o._display(d)
+    algorithm = m._text(d["Algorithm"]) if m._istext(d["Algorithm"]) else ""
+    if algorithm not in _ALGORITHMS:
+        raise err("quadprog: Algorithm must be 'interior-point-convex', 'trust-region-reflective' or 'active-set'.")
+    contol, opttol, maxiter = o._num(d, "ConstraintTolerance"), o._num(d, "OptimalityTolerance"), o._num(d, "MaxIterations")
+    if not (contol >= 0 and opttol >= 0 and maxiter >= 0):
+        raise err("quadprog: the tolerances and MaxIterations must be nonnegative.")
+    product = None if absent(d["HessianMultiplyFcn"]) else d["HessianMultiplyFcn"]
+    if product is not None and algorithm != "trust-region-reflective":
+        raise err("quadprog: HessianMultiplyFcn is an option of the Algorithm 'trust-region-reflective'.")
+
     names = ("H", "f", "A", "b", "Aeq", "beq", "lb", "ub", "x0")
     values = (H, f, A, b, Aeq, beq, lb, ub, x0)
-    wrong = [k for k, v in zip(names, values) if v is not None and (m._istext(v) or not m._isnumlike(v) or (m.class_(v) != "double" and not absent(v)))]
+    wrong = [k for k, v in zip(names, values) if v is not None and not (k == "H" and product is not None) and (m._istext(v) or not m._isnumlike(v) or (m.class_(v) != "double" and not absent(v)))]
     if wrong:
         raise err("quadprog: %s must be numeric, of class double." % " and ".join(wrong))
 
@@ -348,7 +369,12 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
 
     # the objective
     q = None if absent(f) else vector(f, "f")
-    if absent(H):
+    if product is not None:
+        if q is None and absent(x0):
+            raise err("quadprog: with HessianMultiplyFcn f or x0 must say how many variables there are.")
+        n = m._numel(x0) if q is None else q.size
+        q, P = np.zeros(n) if q is None else q, None
+    elif absent(H):
         if q is None:
             raise err("quadprog: H and f must not both be empty.")
         n, P = q.size, (np.zeros(0), np.zeros(q.size + 1, dtype=np.int64), np.zeros(0, dtype=np.int64))
@@ -394,36 +420,55 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
     if not absent(x0) and m._numel(x0) != n:
         raise err("quadprog: x0 must have as many elements as there are variables (%d)." % n)
 
-    d = o._options(options, "quadprog")
-    display = o._display(d)
-    algorithm = m._text(d["Algorithm"]) if m._istext(d["Algorithm"]) else ""
-    if algorithm not in _ALGORITHMS:
-        raise err("quadprog: Algorithm must be 'interior-point-convex', 'trust-region-reflective' or 'active-set'.")
-    contol, opttol, maxiter = o._num(d, "ConstraintTolerance"), o._num(d, "OptimalityTolerance"), o._num(d, "MaxIterations")
-    if not (contol >= 0 and opttol >= 0 and maxiter >= 0):
-        raise err("quadprog: the tolerances and MaxIterations must be nonnegative.")
     tol = min(max(min(contol, opttol), 1e-12), 1e-2)
 
     x = fval = None
     iterations, r, crossed = 0, None, bool(np.any(lo > hi))
+    local, steps = algorithm == "trust-region-reflective", None
+    if product is not None and bi.size + be.size:
+        raise err("quadprog: with HessianMultiplyFcn only bounds are supported in Sagebrush, no A*x <= b and no Aeq*x = beq.")
     if crossed or np.any(bi == -np.inf) or np.any(lo == np.inf) or np.any(hi == -np.inf):
         flag, message = -2, _INFEASIBLE
         if crossed and not absent(x0):
             # (as the page says: inconsistent bounds give x0 back, and no fval)
             x = vector(x0, "x0")
     else:
-        program = _Program(P, q, rows, rl, ru, lo, hi, tol, contol, min(maxiter, 2.0**31))
+        start = vector(x0, "x0") if local and not absent(x0) else None
+        program, answer = _Program(P, q, rows, rl, ru, lo, hi, tol, contol, min(maxiter, 2.0**31)), None
         try:
-            r, sure, left = program.solve()
+            if local and not rl.size:
+                # (an iteration of MATLAB's has up to n/2 products with H; this method counts the products alone)
+                answer, convex = _quick.bounded(_quick._both(P) if product is None else _function(product, H, n), q, lo, hi, start, tol,
+                                                max(1.0, min(maxiter * max(500, n), 1e15))) or (None, True)
+            elif n + rl.size >= 1000 and (maxiter >= 200 or not o._user_set(options, "MaxIterations")):
+                answer = _quick.quick(P, q, rows, rl, ru, lo, hi, start, tol, True)
+            if answer is None:
+                try:
+                    r, sure, left = program.solve()
+                except MemoryError:
+                    # (no room for a factor of H: with bounds only products are enough)
+                    answer, convex = (None if rl.size else _quick.bounded(_quick._both(P), q, lo, hi, None, tol)) or (None, False)
+                    if not convex or answer.status > _quick.CONVERGED:
+                        raise
         except ValueError as e:
             raise err("quadprog: %s." % e)
-        iterations = program.iterations
-        if r.status == OPTIMAL:
-            flag, message = (1, _FOUND) if sure else (2, _POSSIBLE % left)
+        if answer is None:
+            iterations = program.iterations
+            if r.status == OPTIMAL:
+                flag, message = (1, _FOUND) if sure else (2, _POSSIBLE % left)
+            else:
+                flag, message = {INFEASIBLE: (-2, _INFEASIBLE), INFEASIBLE_WITHIN: (-2, _WITHIN), UNBOUNDED: (-3, _UNBOUNDED),
+                                 NEARLY_UNBOUNDED: (-3, _UNBOUNDED), NOT_CONVEX: (-6, _NONCONVEX), ITERATIONS: (0, _LIMIT),
+                                 NUMERICAL: (-8, _NO_ANSWER)}[r.status]
         else:
-            flag, message = {INFEASIBLE: (-2, _INFEASIBLE), INFEASIBLE_WITHIN: (-2, _WITHIN), UNBOUNDED: (-3, _UNBOUNDED),
-                             NEARLY_UNBOUNDED: (-3, _UNBOUNDED), NOT_CONVEX: (-6, _NONCONVEX), ITERATIONS: (0, _LIMIT),
-                             NUMERICAL: (-8, _NO_ANSWER)}[r.status]
+            r, iterations, steps, flag, message = answer, answer.iterations, answer.steps, 1, _FOUND
+            if local and not rl.size:
+                # (the statuses of quadprog_bound_constrained.py: optimal, converged, a point that meets the conditions, unbounded, nearly
+                # so, the limit, stalled, a number that isn't finite)
+                flag, message = ((1, _FOUND), (1, _FOUND), (3, _LOCAL), (-3, _UNBOUNDED), (-3, _FALLS), (0, _LIMIT), (3, _STALLED),
+                                 (-8, _NO_ANSWER))[r.status]
+                if flag == 1 and not convex:
+                    flag, message = 3, _LOCAL
         if flag >= 0:
             x, fval = r.x, r.fun
         else:
@@ -447,12 +492,30 @@ def quadprog(nargout, H, f, A, b, Aeq, beq, lb, ub, x0, options):
             if np.any(on):
                 first = max(first, float(np.max(np.abs(w[on] * slack[on]))))
         multipliers = [column(v + 0.0) for v in multipliers]
-    output = o._struct([("message", Char(message.strip("\n"))), ("algorithm", Char("interior-point-convex")), ("firstorderopt", first),
+    output = o._struct([("message", Char(message.strip("\n"))), ("algorithm", Char(algorithm)), ("firstorderopt", first),
                         ("constrviolation", violation), ("iterations", float(iterations)),
-                        ("linearsolver", Char("sparse" if type(H) is m.Sparse else "dense")), ("cgiterations", o._empty())])
+                        ("linearsolver", o._empty() if local else Char("sparse" if type(H) is m.Sparse else "dense")),
+                        ("cgiterations", o._empty() if steps is None or not local else float(steps))])
     out = [xo, o._empty() if fval is None else fval, float(flag), output,
            o._struct(list(zip(("ineqlin", "eqlin", "lower", "upper"), multipliers)))]
     return out[:nargout]
+
+
+def _function(product, info, n):
+    """HessianMultiplyFcn as a function of a vector: W = product(Hinfo, Y), where Hinfo is quadprog's first argument"""
+    import _matlab as m
+    from _matlab_data import _md, _out
+
+    def h(v):
+        w = m._call(product, [info, _out(v.reshape(-1, 1))], 1)
+        if m._istext(w) or not m._isnumlike(w) or tuple(m._dims(w)) != (n, 1):
+            raise m._err("quadprog: HessianMultiplyFcn must return a matrix of the size of its second argument.")
+        w = _md(w)
+        if w.dtype.kind == "c":
+            raise m._err("quadprog: HessianMultiplyFcn returned a complex value.")
+        return np.array(w, dtype=np.float64).reshape(-1)
+    h.diagonal = None
+    return h
 
 
 def _upper(row, col, val, n, starts, forced=False):

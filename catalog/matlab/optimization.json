@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "options = optimoptions(solver)\noptions = optimoptions(solver, Name, Value, ...)\noptions = optimoptions(oldoptions, Name, Value, ...)",
     "summary": "Options for the solvers of the Optimization Toolbox: an object holding the solver's defaults and the options set.",
-    "doc": "The object's class is `optim.options.<Solver>` (`optim.options.Fsolve` for fsolve), and it is a value: an assignment copies it. Its properties are the solver's options, read and set with dot syntax (`options.Display = 'off'`). The older optimset names `TolFun`, `TolX`, `MaxIter`, `MaxFunEvals`, `GradObj` and `Jacobian` set `FunctionTolerance`, `StepTolerance`, `MaxIterations`, `MaxFunctionEvaluations` and `SpecifyObjectiveGradient`, `TolCon` and `GradConstr` fmincon's `ConstraintTolerance` and `SpecifyConstraintGradient`. An unknown name is the error `optimlib:optimoptions:UnmatchedParameter`, as MATLAB's. The solvers also take an optimset structure.",
+    "doc": "The object's class is `optim.options.<Solver>` (`optim.options.Fsolve` for fsolve), and it is a value: an assignment copies it. Its properties are the solver's options, read and set with dot syntax (`options.Display = 'off'`). The older optimset names `TolFun`, `TolX`, `MaxIter`, `MaxFunEvals`, `GradObj` and `Jacobian` set `FunctionTolerance`, `StepTolerance`, `MaxIterations`, `MaxFunctionEvaluations` and `SpecifyObjectiveGradient`, `TolCon` and `GradConstr` fmincon's `ConstraintTolerance` and `SpecifyConstraintGradient`, `HessMult` quadprog's `HessianMultiplyFcn`. An unknown name is the error `optimlib:optimoptions:UnmatchedParameter`, as MATLAB's. The solvers also take an optimset structure.",
     "examples": [
       {
         "code": "o = optimoptions('fsolve', 'TolFun', 1e-10);\nclass(o), o.FunctionTolerance",
@@ -121,9 +121,9 @@
   {
     "name": "linprog",
     "kind": "function",
-    "signature": "x = linprog(f, A, b)\nx = linprog(f, A, b, Aeq, beq)\nx = linprog(f, A, b, Aeq, beq, lb, ub)\nx = linprog(f, A, b, Aeq, beq, lb, ub, options)\n[x, fval, exitflag, output, lambda, sensitivity] = linprog(___)",
+    "signature": "x = linprog(f, A, b)\nx = linprog(f, A, b, Aeq, beq)\nx = linprog(f, A, b, Aeq, beq, lb, ub)\nx = linprog(f, A, b, Aeq, beq, lb, ub, options)\nx = linprog(problem)\n[x, fval, exitflag, output, lambda, sensitivity] = linprog(___)",
     "summary": "Solves a linear program: minimizes f'*x subject to linear inequalities, equalities and bounds.",
-    "doc": "Minimizes $f^T x$ subject to $Ax \\le b$, $A_{eq}x = b_{eq}$ and $lb \\le x \\le ub$ (no bounds when lb and ub are empty), by the simplex method. x is a column. lambda holds the Lagrange multipliers, fields lower, upper, eqlin, ineqlinLower and ineqlin as MATLAB orders them, with $f + A^T\\lambda_{ineqlin} + A_{eq}^T\\lambda_{eqlin} - \\lambda_{lower} + \\lambda_{upper} = 0$. exitflag 1 means optimal, -2 no feasible point, -3 unbounded (x and fval are then empty). sensitivity says, for each number of f, lb, ub, b and beq by itself, between which limits it may move while the same basis stays optimal, the optimal value at both limits, and its rate of change: properties ObjectiveCoefficient, LowerBound, UpperBound, InequalityLHS, InequalityRHS and EqualityRHS, each with the columns LowerLimit, UpperLimit, ObjectiveValueAtLowerLimit, ObjectiveValueAtUpperLimit and ObjectiveValueChangeRate.",
+    "doc": "Minimizes $f^T x$ subject to $Ax \\le b$, $A_{eq}x = b_{eq}$ and $lb \\le x \\le ub$ (no bounds when lb and ub are empty), by the simplex method, or by an interior point method that goes on to a vertex: that one with the option Algorithm 'interior-point' or 'interior-point-legacy', and by itself for large problems where it is likely to be much quicker. x is a column. b can be {bl, b} for two-sided inequalities $bl \\le Ax \\le b$. A and Aeq may be sparse, and stay so in large problems. lambda holds the Lagrange multipliers, fields lower, upper, eqlin, ineqlinLower and ineqlin as MATLAB orders them, with $f + A^T\\lambda_{ineqlin} - A^T\\lambda_{ineqlinLower} + A_{eq}^T\\lambda_{eqlin} - \\lambda_{lower} + \\lambda_{upper} = 0$. exitflag 1 means optimal, -2 no feasible point, -3 unbounded (x and fval are then empty), 0 that MaxIterations was reached, -9 that rounding errors keep x from the constraints or the optimum. sensitivity says, for each number of f, lb, ub, b and beq by itself, between which limits it may move while the same basis stays optimal, the optimal value at both limits, and its rate of change: properties ObjectiveCoefficient, LowerBound, UpperBound, InequalityLHS, InequalityRHS and EqualityRHS, each with the columns LowerLimit, UpperLimit, ObjectiveValueAtLowerLimit, ObjectiveValueAtUpperLimit and ObjectiveValueChangeRate.",
     "examples": [
       {
         "code": "[x, fval] = linprog([-1; -2], [1 1; 1 -1; -1 2], [4; 2; 4])",
@@ -132,12 +132,16 @@
       {
         "code": "[x, fval, exitflag, output, lambda, s] = linprog([-1; -2], [1 1; 1 -1; -1 2], [4; 2; 4]);\nb = s.InequalityRHS;\n[b.LowerLimit b.UpperLimit b.ObjectiveValueChangeRate]",
         "expected": "\nOptimal solution found.\n\n\nans =\n\n      -Inf   14.0000   -1.3333\n   -1.3333       Inf         0\n   -1.0000       Inf   -0.3333\n\n"
+      },
+      {
+        "code": "o = optimoptions('linprog', 'Algorithm', 'interior-point', 'Display', 'none');\n[x, fval, exitflag, output, lambda] = linprog([1; 1], [1 2; 3 1], {[2; 3], [8; 9]}, [], [], [0; 0], [], o);\nfval, output.algorithm, lambda.ineqlinLower'",
+        "expected": "\nfval =\n\n    1.4000\n\n\nans =\n\n    'interior-point'\n\n\nans =\n\n    0.4000    0.2000\n\n"
       }
     ],
     "differs": [
-      "The problem-structure form, the 'interior-point' algorithms and Display 'iter' are not supported.",
-      "Where the optimum is not unique, the vertex found may differ from MATLAB's; lambda.ineqlinLower is all zeros.",
-      "sensitivity's properties are structures of columns, not tables: s.InequalityRHS.LowerLimit reads the same, s.InequalityRHS(1,:) doesn't. Without a solution sensitivity is []."
+      "Display 'iter' is shown as 'final'; Presolve and MaxTime are not options here.",
+      "Where the optimum is not unique, the vertex found may differ from MATLAB's. Iterations are counted by Sagebrush's own methods; the interior point methods are one here, and end at a vertex with multipliers that prove it.",
+      "sensitivity's properties are structures of columns, not tables: s.InequalityRHS.LowerLimit reads the same, s.InequalityRHS(1,:) doesn't. Without a solution sensitivity is []. It isn't given for b = {bl, b}."
     ],
     "status": "partial",
     "see_also": [
@@ -334,7 +338,7 @@
     "kind": "function",
     "signature": "x = quadprog(H, f)\nx = quadprog(H, f, A, b)\nx = quadprog(H, f, A, b, Aeq, beq)\nx = quadprog(H, f, A, b, Aeq, beq, lb, ub)\nx = quadprog(H, f, A, b, Aeq, beq, lb, ub, x0)\nx = quadprog(H, f, A, b, Aeq, beq, lb, ub, x0, options)\nx = quadprog(problem)\n[x, fval, exitflag, output, lambda] = quadprog(___)",
     "summary": "Solves a quadratic program: minimizes 1/2*x'*H*x + f'*x subject to linear inequalities, equalities and bounds.",
-    "doc": "Minimizes $\\tfrac12 x^T H x + f^T x$ subject to $Ax \\le b$, $A_{eq}x = b_{eq}$ and $lb \\le x \\le ub$, by an active-set method, or with the default algorithm from 1000 variables on (100 where H, A or Aeq is sparse) by an interior point method. lambda holds the Lagrange multipliers, fields ineqlin, eqlin, lower and upper, with $Hx + f + A^T\\lambda_{ineqlin} + A_{eq}^T\\lambda_{eqlin} - \\lambda_{lower} + \\lambda_{upper} = 0$. exitflag 1 means solved, 0 that MaxIterations was reached, 2 that the constraints hold but the objective may still fall slowly toward a bound far away, -2 no feasible point, -3 unbounded, -6 not convex, -8 that rounding errors hide the answer. With the algorithm 'trust-region-reflective' a problem that is not convex gets a local minimum (exitflag 1), or a point where only the first-order conditions are known to hold (exitflag 3). An empty H is a linear program.",
+    "doc": "Minimizes $\\tfrac12 x^T H x + f^T x$ subject to $Ax \\le b$, $A_{eq}x = b_{eq}$ and $lb \\le x \\le ub$, by an active-set method, or with the default algorithm from 1000 variables on (100 where H, A or Aeq is sparse) by an interior point method. Problems with 200 or more variables and constraints go to faster methods where these prove their answer: gradient projection with conjugate gradients for bounds only, the dual method of Goldfarb and Idnani for a positive definite H. With the algorithm 'trust-region-reflective' and bounds only, the option HessianMultiplyFcn takes a function W = hmfun(Hinfo, Y) that returns H*Y, where Hinfo is quadprog's first argument, so that H needs no matrix. lambda holds the Lagrange multipliers, fields ineqlin, eqlin, lower and upper, with $Hx + f + A^T\\lambda_{ineqlin} + A_{eq}^T\\lambda_{eqlin} - \\lambda_{lower} + \\lambda_{upper} = 0$. exitflag 1 means solved, 0 that MaxIterations was reached, 2 that the constraints hold but the objective may still fall slowly toward a bound far away, -2 no feasible point, -3 unbounded, -6 not convex, -8 that rounding errors hide the answer. With the algorithm 'trust-region-reflective' a problem that is not convex gets a local minimum (exitflag 1), or a point where only the first-order conditions are known to hold (exitflag 3). An empty H is a linear program.",
     "examples": [
       {
         "code": "H = [1 -1; -1 2]; f = [-2; -6];\nA = [1 1; -1 2; 2 1]; b = [2; 2; 3];\n[x, fval] = quadprog(H, f, A, b)",
@@ -343,15 +347,20 @@
       {
         "code": "o = optimoptions('quadprog', 'Display', 'off');\nH = [1 -1 1; -1 2 -2; 1 -2 4]; f = [-7; -12; -15];\n[x, fval, exitflag, output, lambda] = quadprog(H, f, [1 1 1], 3, [], [], zeros(3, 1), [], [], o);\nx, lambda.ineqlin, lambda.lower",
         "expected": "\nx =\n\n         0\n    1.5000\n    1.5000\n\n\nans =\n\n    12\n\n\nans =\n\n     5\n     0\n     0\n\n"
+      },
+      {
+        "code": "o = optimoptions('quadprog', 'Algorithm', 'trust-region-reflective', 'Display', 'off');\nv = (1:4)'; o.HessianMultiplyFcn = @(d, Y) d .* Y + v * (v' * Y);  % H = diag(d) + v*v'\n[x, fval, exitflag] = quadprog([1; 2; 3; 4], [-1; -9; 3; -7], [], [], [], [], zeros(4, 1), ones(4, 1), [], o);\nx', exitflag",
+        "expected": "\nans =\n\n     0     1     0     0\n\n\nexitflag =\n\n     1\n\n"
       }
     ],
     "differs": [
       "Which method runs depends on the size, and on Algorithm only for large problems: iterations and output.iterations are not MATLAB's, and 'trust-region-reflective' takes any constraints.",
       "x and fval are empty where exitflag is negative (x is x0 where a lower bound exceeds its upper bound).",
-      "The active-set method's answer is right up to rounding errors, so the tolerances in options change nothing there. Without MaxIterations set, its limit is larger than MATLAB's 200, which counts other iterations.",
+      "The active-set method's answer is right up to rounding errors, so the tolerances in options change nothing there. Without MaxIterations set, its limit is larger than MATLAB's 200, which counts other iterations. The faster methods for large problems take OptimalityTolerance; they aren't used when MaxIterations is set below 200.",
       "Where H is singular up to rounding errors, as C'*C often is, output.message says so; x is then one of many minimizers and may differ from MATLAB's.",
       "Fewer bounds than variables leave the last variables without a bound, with a warning, as MathWorks' page on bound constraints says. More are an error, since no page says what they mean; the wording of both is Sagebrush's.",
-      "Warm start objects, Display 'iter' and output.wallclocktime are not supported; the texts displayed for exit flags other than 1 are Sagebrush's own."
+      "Warm start objects, Display 'iter' and output.wallclocktime are not supported; the texts displayed for exit flags other than 1 are Sagebrush's own.",
+      "HessianMultiplyFcn is for problems with bounds only; FunctionTolerance, SubproblemAlgorithm and TypicalX are not options here."
     ],
     "status": "partial",
     "see_also": [

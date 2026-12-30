@@ -22,8 +22,8 @@ linear program 8 no solution
 linear program 9 unbounded
 largest singular value 8.957947 confirmed
 Lovasz theta of the 7-gon 3.317667 confirmed
-the manual's first example 1.000000 warned
-without its third constraint 3.000000 warned
+no interior, the fixed variable 2.000000 warned
+no interior, both variables 7.000000 warned
 x = 1e+10, y = 1 and y = 2 the constraints have no solution: the equations contradict each other
 x = 1e+10, y = 2 2.000000 confirmed
 x = 1e+17, y = 1 and y = 2 the constraints have no solution: the equations contradict each other

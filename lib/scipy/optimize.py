@@ -6209,9 +6209,11 @@ def linprog(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=(0, None), met
     4 numerical difficulties), success, message, nit, and the sensitivities
     ineqlin, eqlin, lower and upper, each with residual and marginals.
 
-    All of method='highs', 'highs-ds' and 'highs-ipm' run Sagebrush's own dual
-    simplex method: where several points are optimal x may be another one than
-    SciPy's.  integrality and the older methods are not supported."""
+    method='highs-ds' is Sagebrush's own dual simplex method, 'highs-ipm' its
+    interior point method, which goes on to a vertex, and 'highs' the one of
+    the two that is likely to be quicker: where several points are optimal x
+    may be another one than SciPy's.  With integrality (as in milp, for method
+    'highs') it is a branch and bound.  The older methods are not supported."""
     from _packs import linprog_dual_simplex as _lp
     return _lp.linprog(c, A_ub, b_ub, A_eq, b_eq, bounds, method, callback, options, x0, integrality)
 

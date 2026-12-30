@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-linprog-crossover"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Crossover from an approximate optimal pair of a linear program to an optimal basis"
+
+[lib]
+name = "lp_crossover"
+
+[dependencies]
+lp_basis_lu = { path = "../algo-linprog-basis-lu", package = "sagebrush-algos-linprog-basis-lu" }
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

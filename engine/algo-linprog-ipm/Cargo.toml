@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-linprog-ipm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Primal-dual interior point method (Mehrotra predictor-corrector) for sparse linear programs"
+
+[lib]
+name = "sagebrush_lp_ipm"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[lints]
+workspace = true

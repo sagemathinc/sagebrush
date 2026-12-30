@@ -1,0 +1,106 @@
+SciPy's example ('ndarray', 'float64', (2,), '10 -3') -22 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['ndarray', 'int', 'OptimizeResult', 'float', 'OptimizeResult', 'OptimizeResult', 'str', 'float', 'float', 'int', 'int', 'ndarray', 'int', 'bool', 'OptimizeResult', 'ndarray']
+   slack ('ndarray', 'float64', (2,), '39 0')
+   con ('ndarray', 'float64', (0,), '')
+   ineqlin ('ndarray', 'float64', (2,), '0 -1') ('ndarray', 'float64', (2,), '39 0')
+   eqlin ('ndarray', 'float64', (0,), '') ('ndarray', 'float64', (0,), '')
+   lower ('ndarray', 'float64', (2,), '0 6') ('ndarray', 'float64', (2,), 'inf 0')
+   upper ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), 'inf inf')
+highs ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['ndarray', 'int', 'OptimizeResult', 'float', 'OptimizeResult', 'OptimizeResult', 'str', 'float', 'float', 'int', 'int', 'ndarray', 'int', 'bool', 'OptimizeResult', 'ndarray']
+   slack ('ndarray', 'float64', (3,), '2 0 0')
+   con ('ndarray', 'float64', (0,), '')
+   ineqlin ('ndarray', 'float64', (3,), '0 -1.4 -0.2') ('ndarray', 'float64', (3,), '2 0 0')
+   eqlin ('ndarray', 'float64', (0,), '') ('ndarray', 'float64', (0,), '')
+   lower ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), '4 3')
+   upper ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), 'inf inf')
+highs-ds ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['ndarray', 'int', 'OptimizeResult', 'float', 'OptimizeResult', 'OptimizeResult', 'str', 'float', 'float', 'int', 'int', 'ndarray', 'int', 'bool', 'OptimizeResult', 'ndarray']
+   slack ('ndarray', 'float64', (3,), '2 0 0')
+   con ('ndarray', 'float64', (0,), '')
+   ineqlin ('ndarray', 'float64', (3,), '0 -1.4 -0.2') ('ndarray', 'float64', (3,), '2 0 0')
+   eqlin ('ndarray', 'float64', (0,), '') ('ndarray', 'float64', (0,), '')
+   lower ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), '4 3')
+   upper ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), 'inf inf')
+highs-ipm ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['ndarray', 'int', 'OptimizeResult', 'float', 'OptimizeResult', 'OptimizeResult', 'str', 'float', 'float', 'int', 'int', 'ndarray', 'int', 'bool', 'OptimizeResult', 'ndarray']
+   slack ('ndarray', 'float64', (3,), '2 0 0')
+   con ('ndarray', 'float64', (0,), '')
+   ineqlin ('ndarray', 'float64', (3,), '0 -1.4 -0.2') ('ndarray', 'float64', (3,), '2 0 0')
+   eqlin ('ndarray', 'float64', (0,), '') ('ndarray', 'float64', (0,), '')
+   lower ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), '4 3')
+   upper ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), 'inf inf')
+list ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+int ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+float32 ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+locked ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+strided ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+csr ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+csc ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+twice in one place ('ndarray', 'float64', (2,), '1.66667 5') -18.3333 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+equations, one of them twice ('ndarray', 'float64', (3,), '3.66667 1.66667 0.666667') 8.66667 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+fixed, free and both bounds ('ndarray', 'float64', (4,), '2 3 -1 -3') -10 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['ndarray', 'int', 'OptimizeResult', 'float', 'OptimizeResult', 'OptimizeResult', 'str', 'float', 'float', 'int', 'int', 'ndarray', 'int', 'bool', 'OptimizeResult', 'ndarray']
+   slack ('ndarray', 'float64', (1,), '6')
+   con ('ndarray', 'float64', (1,), '0')
+   ineqlin ('ndarray', 'float64', (1,), '0') ('ndarray', 'float64', (1,), '6')
+   eqlin ('ndarray', 'float64', (1,), '1') ('ndarray', 'float64', (1,), '0')
+   lower ('ndarray', 'float64', (4,), '1 0 2 0') ('ndarray', 'float64', (4,), '0 3 0 inf')
+   upper ('ndarray', 'float64', (4,), '0 -2 0 0') ('ndarray', 'float64', (4,), '0 0 inf inf')
+no rows ('ndarray', 'float64', (2,), '0 3') -3 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'mip_dual_bound', 'mip_gap', 'mip_node_count', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['ndarray', 'int', 'OptimizeResult', 'float', 'OptimizeResult', 'OptimizeResult', 'str', 'float', 'float', 'int', 'int', 'ndarray', 'int', 'bool', 'OptimizeResult', 'ndarray']
+   slack ('ndarray', 'float64', (0,), '')
+   con ('ndarray', 'float64', (0,), '')
+   ineqlin ('ndarray', 'float64', (0,), '') ('ndarray', 'float64', (0,), '')
+   eqlin ('ndarray', 'float64', (0,), '') ('ndarray', 'float64', (0,), '')
+   lower ('ndarray', 'float64', (2,), '1 0') ('ndarray', 'float64', (2,), '0 3')
+   upper ('ndarray', 'float64', (2,), '0 -1') ('ndarray', 'float64', (2,), '3 0')
+infeasible None None 2 False The problem is infeasible. (HiGHS Status 8: model_status is Infeasible
+   ['con', 'crossover_nit', 'eqlin', 'fun', 'ineqlin', 'lower', 'message', 'nit', 'slack', 'status', 'success', 'upper', 'x'] ['NoneType', 'int', 'OptimizeResult', 'NoneType', 'OptimizeResult', 'OptimizeResult', 'str', 'int', 'NoneType', 'int', 'bool', 'OptimizeResult', 'NoneType']
+   slack None
+   con None
+   ineqlin None None
+   eqlin None None
+   lower None None
+   upper None None
+unbounded None None 3 False The problem is unbounded. (HiGHS Status 10: model_status is Unbounded
+unbounded, but infeasible None None 2 False The problem is infeasible. (HiGHS Status 8: model_status is Infeasible
+the same, the direction found first None None 2 False The problem is infeasible. (HiGHS Status 8: model_status is Infeasible
+reversed bounds None None 2 False The problem is infeasible. (HiGHS Status 8: model_status is Infeasible
+a bound of infinity None None 2 False (HiGHS Status 2: Model error)
+beside a large number None None 2 False The problem is infeasible. (HiGHS Status 8: model_status is Infeasible
+multipliers in different units 1825.25 True True
+empty ValueError Invalid input for linprog: c must be a 1-D array and must not have more than one non-singleton dimension
+nan ValueError Invalid input for linprog: c must not contain values inf, nan, or None
+nan in A ValueError Invalid input for linprog: A_ub must not contain values inf, nan, or None
+shape of A ValueError Invalid input for linprog: A_ub must have exactly two dimensions, and the number of columns in A_ub must be equal to the size of c
+shape of b ValueError Invalid input for linprog: b_ub must be a 1-D array; b_ub must not have more than one non-singleton dimension and the number of rows in A_ub must equa
+infinite b ValueError Invalid input for linprog: b_ub must not contain values inf, nan, or None
+text TypeError Invalid input for linprog: c must be a 1-D array of numerical coefficients
+A alone ValueError Invalid input for linprog: b_ub must be a 1-D array; b_ub must not have more than one non-singleton dimension and the number of rows in A_ub must equa
+bounds: three bounds ValueError Invalid input for linprog: unable to interpret bounds with this dimension tuple: (3, 2).
+bounds: 2 x n ValueError Invalid input for linprog: provide a 3 x 2 array for bounds, not a 2 x 3 array.
+bounds: text ValueError Invalid input for linprog: unable to interpret bounds, check values and dimensions: could not convert string to float: 'a'
+bounds: None ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+bounds: a list ('ndarray', 'float64', (2,), '3 3') -15 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+method ValueError Unknown solver 'best'
+callback NotImplementedError HiGHS solvers do not support the callback interface.
+x0 ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal) OptimizeWarning
+integrality left out ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal) OptimizeWarning
+options {'foo': 1} ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal) OptimizeWarning
+options {'presolve': False} ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+options {'time_limit': 1000} ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal)
+options {'presolve': 'x'} ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal) OptimizeWarning
+options {'ipm_optimality_tolerance': 1e-14} ('ndarray', 'float64', (2,), '4 3') -17 0 True Optimization terminated successfully. (HiGHS Status 7: Optimal) OptimizeWarning
+assignment 1 [0.0, 1.0] 12
+[(0, 0.0, 0.0), (0, -18.0, -18.0), (0, 2.666667, 2.666667), (0, 3.0, 3.0), (0, -25.5, -25.5), (2, None, None), (0, 0.0, 0.0), (0, 3.333333, 3.333333), (0, 0.0, 0.0), (0, -14.0, -14.0), (0, -9.0, -9.0), (0, -2.0, -2.0), (0, 2.5, 2.5), (0, -6.0, -6.0), (0, -11.0, -11.0), (2, None, None), (0, 9.5, 9.5), (0, 6.666667, 6.666667), (0, 1.0, 1.0), (0, -27.0, -27.0), (2, None, None), (0, 1.75, 1.75), (0, -4.230769, -4.230769), (0, -4.666667, -4.666667), (0, 18.0, 18.0), (2, None, None), (0, -9.0, -9.0), (0, 2.666667, 2.666667), (0, -4.0, -4.0), (0, 0.333333, 0.333333), (2, None, None), (0, -3.0, -3.0), (0, 4.090909, 4.090909), (0, 1.666667, 1.666667), (0, 12.0, 12.0), (0, -18.0, -18.0), (0, 0.0, 0.0), (0, 0.0, 0.0), (0, -0.333333, -0.333333), (3, None, None), (2, None, None), (0, 2.6875, 2.6875), (0, 1.0, 1.0), (0, 6.0, 6.0), (0, 3.333333, 3.333333), (3, None, None), (0, -1.666667, -1.666667), (0, 0.0, 0.0), (0, 10.733333, 10.733333), (0, 6.0, 6.0), (0, 3.0, 3.0), (0, 0.0, 0.0), (0, 11.0, 11.0), (0, 5.0, 5.0), (0, 0.0, 0.0), (0, -9.0, -9.0), (0, 4.0, 4.0), (0, -1.5, -1.5), (0, -9.0, -9.0), (0, 2.0, 2.0)]
+integers: whole ('ndarray', 'float64', (2,), '3 2') -18 0 Optimization terminated successfully. (HiGHS Status 7: Optimal) ('ndarray', 'float64', (2,), '1 0.5') ('ndarray', 'float64', (2,), '0 0') 0.0
+integers: one of them ('ndarray', 'float64', (2,), '3 2.25') -18.75 0 Optimization terminated successfully. (HiGHS Status 7: Optimal) ('ndarray', 'float64', (2,), '0.25 0') ('ndarray', 'float64', (2,), '0 0') 0.0
+integers: semi-continuous ('ndarray', 'float64', (2,), '3 2.25') -18.75 0 Optimization terminated successfully. (HiGHS Status 7: Optimal) ('ndarray', 'float64', (2,), '0.25 0') ('ndarray', 'float64', (2,), '0 0') 0.0
+integers: not needed ('ndarray', 'float64', (2,), '3.07143 2.21429') -18.9286 0 Optimization terminated successfully. (HiGHS Status 7: Optimal) ('ndarray', 'float64', (2,), '0 0') ('ndarray', 'float64', (2,), '0 0') 0.0
+integers: infeasible None None 2 The problem is infeasible. (HiGHS Status 8: model_status is Infeasible None None None
+integers: two ValueError
+against the dual simplex method: 0 [0, 2, 3]
+refused after the start: 0
+[False, True, False, False]
+a proof up to a distance, the method that ran, more room for the factors: True True True 3

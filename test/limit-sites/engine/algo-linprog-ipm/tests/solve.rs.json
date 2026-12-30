@@ -1,0 +1,37 @@
+{
+ "engine/algo-linprog-ipm/tests/solve.rs :: a_huge_value_is_still_a_value :: let p = lp(&[], 1, &[f64::MAX], &[], &[FREE]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/solve.rs :: certificates_that_rounding_would_let_pass :: for y in [5e-324, 1e-200, 1.0, 1e300, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/solve.rs :: errors :: assert!(solve(&good, &Options { max_iter: usize::MAX, ..Options::default() }, &|| false).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/solve.rs :: errors :: let s = solve(&good, &Options { max_iter: 0, ..Options::default() }, &|| false).expect(\"an answer\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/solve.rs :: errors :: shape(bad(&|p| p.n = usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/solve.rs :: infinite_and_nan_entries_never_pass :: let p = lp(&[&[f64::MAX], &[f64::MAX], &[-f64::MAX], &[-f64::MAX], &[1.0]], 1, &[0.0], &[(0.0, INF), (0.0, INF), (0.0, INF), (0.0, INF), (1.0, INF)], &[(0.0, INF)]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-ipm/tests/solve.rs :: wild_numbers :: 1 => f64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

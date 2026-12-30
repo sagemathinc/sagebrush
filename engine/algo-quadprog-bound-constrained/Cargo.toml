@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-quadprog-bound-constrained"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Large quadratic programs with bounds: gradient projection and conjugate gradients, with checked answers"
+
+[lib]
+name = "qp_box"
+
+[dev-dependencies]
+box_check = { path = "../algo-quadprog-bound-constrained-check", package = "sagebrush-algos-quadprog-bound-constrained-check" }
+
+[lints]
+workspace = true

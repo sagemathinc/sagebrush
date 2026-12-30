@@ -1,0 +1,102 @@
+{
+ "engine/algo-linprog-crossover/tests/fixed.rs :: errors_of_the_call :: assert!(matches!(with(Options { max_entries: 0, ..d }), Err(Error::BadOption(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: errors_of_the_call :: assert!(matches!(with(Options { max_entries: 2, ..d }), Err(Error::TooLarge { limit: 2, .. }))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: errors_of_the_call :: assert_eq!((d.tol, d.max_cleanup, d.far_share, d.max_entries), (1e-7, None, 0.1, lp_basis_lu::Options::default().max_entries)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: errors_of_the_problem :: assert_eq!(new(&[0, 1], &[2], &[1.0], &[1.0], &z, &i, &[0.0], &[1.0]), Err(Error::IndexOutOfRange { index: 2, limit: 2 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: exact_errors :: assert!(matches!(crossover_exact(&p, &x, &y, 431, &|| false), Err(TooLarge { limit: 431, bytes }) if bytes >= 432)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: exact_errors :: assert_eq!(exact_vertex(&p, &[L, B, U, U, B], &[U, L, B], 431, &|| false).map(|_| ()), Err(TooLarge { bytes: p_bytes(&p), limit: 431 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: exact_errors :: assert_eq!(new(&[0, 1, 1], &[5], &[o.clone()], &l, &u).map(|_| ()), Err(IndexOutOfRange { index: 5, limit: 2 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: main_program_from_zero_and_the_limits :: Err(Error::NotOptimal { reason: Reason::PivotLimit, best }) => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: main_program_from_zero_and_the_limits :: fn main_program_from_zero_and_the_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: main_program_from_zero_and_the_limits :: let with = |max_cleanup, far_share| crossover(&p, &[0.0; 5], &[0.0; 3], &Options { max_cleanup, far_share, ..Default::default() }, &|| false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: assert!(matches!(ExactProblem::from_float(&doubles, 95, &|| false), Err(ExactError::TooLarge { bytes: 96, limit: 95 }))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: assert_eq!(at(412), Err(ExactError::TooLarge { bytes: 413, limit: 412 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: assert_eq!(at(439), Err(ExactError::TooLarge { bytes: 440, limit: 439 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: assert_eq!(at(597), Err(ExactError::TooLarge { bytes: 598, limit: 597 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: assert_eq!(new(148, &|| false), Err(ExactError::TooLarge { bytes: 149, limit: 148 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: assert_eq!(new(218, &|| false), Err(ExactError::TooLarge { bytes: 219, limit: 218 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: let at = |limit| crossover_exact(&p, &[big(20).unwrap()], &[-big(40).unwrap()], limit, &|| false).map(|v| v.objective); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: let at = |limit| exact_vertex(&p, &[B, B], &[L, L], limit, &|| false).map(|v| v.x); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: let at = |limit| exact_vertex(&p, &[B], &[U], limit, &|| false).map(|v| v.objective); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-linprog-crossover/tests/fixed.rs :: memory_is_estimated_before_it_is_used :: let new = |limit, cancel: &dyn Fn() -> bool| ExactProblem::new(1, 3, &[0, 1, 2, 3], &[0; 3], &val, &c, &none[..1], &none[..1], &none, &none, limit, cancel).map(|_| ()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

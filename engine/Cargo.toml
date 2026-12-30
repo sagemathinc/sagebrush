@@ -160,8 +160,10 @@ members = [
     # linprog
     "algos-linprog",
     "algo-linprog-basis-lu",
+    "algo-linprog-crossover",
     "algo-linprog-dual-simplex",
     "algo-linprog-dual-simplex-check",
+    "algo-linprog-ipm",
     # logits
     "algos-logits",
     # loops
@@ -257,6 +259,10 @@ members = [
     # quadprog
     "algos-quadprog",
     "algo-quadprog-active-set",
+    "algo-quadprog-bound-constrained",
+    "algo-quadprog-bound-constrained-check",
+    "algo-quadprog-goldfarb-idnani",
+    "algo-quadprog-goldfarb-idnani-check",
     "algo-quadprog-ipm",
     "algo-quadprog-ipm-check",
     # quadrature

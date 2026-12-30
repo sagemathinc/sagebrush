@@ -1,6 +1,6 @@
 # quadprog (lib/_packs/quadprog_ipm.py, over engine/algo-quadprog-ipm).  The optima of the random problems in
 # quadprog_ipm.expected are exact ones, from every choice of active constraints in rational arithmetic; the other rows are
-# worked out by hand or stand in the function's documentation.
+# worked out by hand.
 import random, sys
 
 sys.modules["_packs"] = None
@@ -54,14 +54,17 @@ def problems():
 for k, p in enumerate(problems()):
     show("random %d" % k, quadprog(*p, wrap=(lambda a: _matlab_sparse.from_full(a) if m._numel(a) else a) if k % 3 == 0 else lambda a: a))
 
-# ---- the multipliers and their signs (the documentation's examples)
-H, f, A, b = [[1, -1], [-1, 2]], [-2, -6], [[1, 1], [-1, 2], [2, 1]], [2, 2, 3]
+# ---- the multipliers and their signs: f is made from the solution and the multipliers.  x = (1, 2), 2 and 1 on the first two rows
+H, f, A, b = [[4, 1], [1, 3]], [-10, -8], [[1, 1], [2, -1], [1, 3]], [3, 0, 9]
 *got, out, lam = quadprog(H, f, A, b)
 show("inequalities", got)
 print({k: np.round(np.ravel(_md(v)), 5).tolist() for k, v in lam.items()}, list(out.a[0]))
-*got, out, lam = quadprog([[1, -1, 1], [-1, 2, -2], [1, -2, 4]], [2, -3, 1], Aeq=[[1, 1, 1]], beq=[0.5], lb=[0, 0, 0], ub=[1, 1, 1])
-g = np.array([[1, -1, 1], [-1, 2, -2], [1, -2, 4]]) @ got[0] + [2, -3, 1] + np.ravel(_md(lam["eqlin"])) - np.ravel(_md(lam["lower"])) + np.ravel(_md(lam["upper"]))
+# x = (0, 1, 0.5), -1 on the equation, 2 on the first lower bound, 1 on the second upper one
+K, e = [[2, 0, 1], [0, 3, 1], [1, 1, 2]], [2.5, -2.5, 0]
+*got, out, lam = quadprog(K, e, Aeq=[[1, 2, 2]], beq=[3], lb=[0, 0, 0], ub=[1, 1, 1])
+g = np.array(K) @ got[0] + e + np.ravel(_md(lam["eqlin"]))[0] * np.array([1, 2, 2]) - np.ravel(_md(lam["lower"])) + np.ravel(_md(lam["upper"]))
 show("bounds", got)
+print({k: np.round(np.ravel(_md(v)), 5).tolist() for k, v in lam.items()})
 print("H*x + f + ... = 0", bool(np.max(np.abs(g)) < 1e-6))
 
 # ---- what the flags say
@@ -105,8 +108,9 @@ got = q.solve(P, c, A, ax - np.where(y > 0, 0, 1), np.full(k, np.inf), lower, np
 print("large", got.status, bool(np.max(np.abs(got.x - x)) < 1e-5), bool(np.max(np.abs(got.y - y)) < 1e-4), bool(np.max(np.abs(got.z - z)) < 1e-4))
 
 # ---- arrays of every kind give the same bits; the wrong ones a message
-small = (([2.0, 2.0], [0, 1, 2], [0, 1]), [-2.0, -5.0], ([1.0, -1.0, -1.0, 2.0, 2.0, -2.0], [0, 3, 6], [0, 1, 2, 0, 1, 2]),
-         [-np.inf] * 3, [6.0, 2.0, 2.0], [0.0, 0.0], [np.inf, np.inf])
+# (x = (1.25, 0.75), on the first row with the multiplier 1)
+small = (([2.0, 4.0], [0, 1, 2], [0, 1]), [-3.5, -4.0], ([1.0, 2.0, -1.0, 1.0, -1.0, 3.0], [0, 3, 6], [0, 1, 2, 0, 1, 2]),
+         [-np.inf] * 3, [2.0, 3.0, 2.0], [0.0, 0.0], [np.inf, np.inf])
 def frozen(v):
     v = np.repeat(np.array(v, dtype=np.float32), 3)[::3]
     v.flags.writeable = False

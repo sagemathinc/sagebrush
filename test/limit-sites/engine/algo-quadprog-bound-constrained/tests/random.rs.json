@@ -1,0 +1,7 @@
+{
+ "engine/algo-quadprog-bound-constrained/tests/random.rs :: convex_in_a_finite_box :: let s = solved(&d, x0, &Options { max_products: 1 + rng.below(4) as usize, ..o }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options, budgets after which another method takes over, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
