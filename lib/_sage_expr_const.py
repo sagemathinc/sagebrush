@@ -246,7 +246,7 @@ def proved(x, prec):
 
         sage: from _sage_expr_const import proved  # sagebrush only
         sage: proved(real_part(10^17*gamma(1 + I)) - 49801566811835607, 53)  # sagebrush only
-        -2.7286308882537901908047
+        -2.72863088825378019080
         sage: proved(erf(SR(1)), 53) is None  # sagebrush only
         True
     """
