@@ -114,14 +114,14 @@ try {
       recent: async (p) => had.get(p) ?? null,
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => entry(p, f)) : []; },
       // (a file that's gone: in the words of a host's own answer)
-      async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "not_found" }); const r = { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; if (/\.space\.json$/.test(p)) had.set(p, r); return r; },
-      async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
+      async read(p) { const f = files.get(p); if (window.__testLoc.noRead) throw Object.assign(new Error("not now"), { code: "failed" }); if (!f) throw Object.assign(new Error("no such file"), { code: "not_found" }); const r = { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; if (/\.space\.json$/.test(p)) had.set(p, r); return r; },
+      async versions(ps) { await window.__testLoc.asked; return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
       async writeIfUnchanged(p, bytes, base) { const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.b); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.b = bytes.slice(); f.v = ++gen; window.__testLoc.writes++; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.b) }; },
       async create(p, bytes) { if (window.__slow) await new Promise((r) => setTimeout(r, window.__slow)); if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p, files.get(p)); },
       async rename(a, b) { if (files.has(b)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(b, files.get(a)); files.delete(a); had.delete(a); tell(); return entry(b, files.get(b)); },
       async trash() { throw new Error("no"); }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     };
-    window.__testLoc = { files, writes: 0, text: (p) => new TextDecoder().decode(files.get(p).b), theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); } };
+    window.__testLoc = { files, had, writes: 0, text: (p) => new TextDecoder().decode(files.get(p).b), theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); } };
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")];
     R.registered.set(loc.id, loc); for (const f of [...R.watchers]) f();
     return true;
@@ -574,7 +574,7 @@ try {
   // ---- a Markdown file: read, and edited where it's read
   await fresh(1440, "&ui=next");
   await register();
-  await ev(`(window.__testLoc.files.set("/words.md", { b: new TextEncoder().encode("# Words\\n\\nSome of them.\\n"), v: 1 }), true)`);
+  await ev(`(window.__testLoc.files.set("/words.md", { b: new TextEncoder().encode("# Words\\n\\nSome of them.\\n"), v: 1 }), window.__testLoc.files.set("/empty.md", { b: new Uint8Array(), v: 1 }), true)`);
   await until(`!!${row("words.md")}`, 10000);
 
   // (✎ Edit on a Markdown file: typed at once, and the line being written all there to read)
@@ -714,6 +714,40 @@ try {
   await until(`(${file}).then((t) => /My/.test(t))`, 5000).catch(() => {});
   ok("FV-md-browser", own.read && /Edit/.test(own.edit ?? "") && (await ev(file)) === "# My Own\n\nWords.\n", "This browser's Markdown file: read, ✎ Edit, and written in, as any other place's", { own, file: await ev(file) });
 
+  // (an empty one, here and in another place: in its editor at once, with the keyboard only where nothing else has it)
+  const inEditor = `${toggle}?.textContent === "View" && !!${shown}.querySelector('.me')`;
+  await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"); for (const p of ["/Empty.md", "/Listed.md"]) await l.createByPerson(p, new Uint8Array()); return true; })()`);
+  for (const [name, place, read] of [["Empty.md", "browser", file.replace("/Own.md", "/Empty.md")], ["empty.md", "machine:test", `Promise.resolve(window.__testLoc.text("/empty.md"))`]]) {
+    await until(`!!${row(name, place)}`, 10000);
+    await ev(`(${row(name, place)}.click(), document.activeElement?.blur(), true)`); await until(onTab(name), 10000);
+    const at = await until(`${inEditor} && ${shown}.contains(document.activeElement)`, 5000).then(() => true, () => false);
+    if (at) await send("Input.insertText", { text: "First words" });
+    ok(`FV-md-empty-${place === "browser" ? "browser" : "place"}`, at && await until(`(${read}).then((t) => t.trim() === "First words")`, 5000).then(() => true, () => false), "an empty Markdown file opens in its editor, and takes what's typed next", { at, on: await ev(`document.activeElement?.className`), toggle: await ev(`${toggle}?.textContent`) });
+  }
+  await ev(`(${row("Listed.md", "browser")}.focus(), ${row("Listed.md", "browser")}.click(), true)`); await until(onTab("Listed.md"), 10000);
+  const listed = await until(inEditor, 5000).then(() => true, () => false); await sleep(300);
+  ok("FV-md-empty-list", listed && await ev(`document.activeElement === ${row("Listed.md", "browser")}`), "…opened from the list with the keyboard there: the list keeps it", { listed, on: await ev(`document.activeElement?.className`) });
+
+  // (one this browser keeps a copy of, still being asked about: ✎ Edit, then View by the person stays View; and a copy that's
+  //  empty while its file has text by now, which can't be read: not opened to be written)
+  await ev(`(async () => { const T = window.__testLoc, e = new Uint8Array(), sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", e)), (x) => x.toString(16).padStart(2, "0")).join("");
+    for (const p of ["/same.md", "/kept.md", "/old.md"]) T.had.set(p, { bytes: e, version: "1", sha256 });
+    for (const p of ["/same.md", "/kept.md"]) T.files.set(p, { b: e, v: 1 }); T.files.set("/old.md", { b: e, v: 1 }); T.theirs("/old.md", "# Newer\\n"); return true; })()`);
+  await until(`!!${row("same.md")} && !!${row("kept.md")} && !!${row("old.md")}`, 10000);
+  await press(row("same.md")); await until(onTab("same.md"), 10000);
+  ok("FV-md-empty-kept", await until(inEditor, 5000).then(() => true, () => false), "an empty one this browser keeps a copy of, unchanged in its place: in its editor");
+  await ev(`(window.__testLoc.asked = new Promise((done) => { window.__testLoc.answer = done; }), true)`);
+  await press(row("kept.md")); await until(onTab("kept.md"), 10000); await until(`${toggle}?.textContent === "✎ Edit"`, 5000).catch(() => {});
+  await press(toggle); const chose = await until(inEditor, 5000).then(() => true, () => false);
+  await press(toggle); await until(`${toggle}?.textContent === "✎ Edit"`, 5000).catch(() => {});
+  await ev(`(window.__testLoc.answer(), window.__testLoc.asked = undefined, true)`); await sleep(500);
+  ok("FV-md-empty-chosen", chose && (await ev(`${toggle}?.textContent === "✎ Edit" && !${shown}.querySelector('.me')`)), "an empty one put back to View before its place has answered: it stays that", { chose, toggle: await ev(`${toggle}?.textContent`) });
+  await ev(`window.__testLoc.noRead = true`);
+  await press(row("old.md")); await until(onTab("old.md"), 10000); const cant = await until(`/not now/.test(${shown}?.textContent ?? "")`, 5000).then(() => true, () => false); await sleep(300);
+  const stale = await ev(`!${shown}.querySelector('.me')`);
+  await ev(`(window.__testLoc.noRead = false, window.__testLoc.theirs("/old.md", "# Newer\\n"), true)`);
+  ok("FV-md-empty-old", cant && stale && await until(`/Newer/.test(${shown}?.querySelector('.place-view h1')?.textContent ?? "")`, 5000).then(() => true, () => false), "an old empty copy whose file can't be read now: read, never written in; then the file as it is", { cant, stale });
+
   // (its links: one to a file beside it opens that file, one to a heading goes there; the page itself stays)
   await ev(`(async () => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"), t = (s) => new TextEncoder().encode(s); await l.createByPerson("/Links.md", t("# Links\\n\\n[mine](Own.md) and [down](#far-down) and [gone](Gone.md) and [up](../other.md)\\n\\n" + "Words.\\n\\n".repeat(80) + "## Far, down\\n\\nEnd.\\n")); return true; })()`);
   await until(`!!${row("Links.md", "browser")}`, 10000); await press(row("Links.md", "browser"));
@@ -802,6 +836,21 @@ try {
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);
   const line = await ev(`(() => { const e = ${shown}.querySelector('.mb-edit'), p = e?.querySelector('pre'), c = p && getComputedStyle(p); return e && { box: e.clientHeight, text: p.scrollHeight, bg: c.backgroundColor }; })()`);
   ok("FV-md-line", !!line && line.text <= line.box + 1 && /, 0\)$/.test(line.bg), "…the block being written isn't cut off, nor on grey", line);
+
+  // ---- an empty file opened while the person writes in the message box, its editor still on its way: the box keeps the keyboard
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+  for (const there of ["machine:test", "browser"]) {
+    const n = there === "browser" ? "Late.md" : "late-one.md", field = `document.querySelector("#editor").contains(document.activeElement)`;
+    // (held from the page's load on: the message box asks for the same editor)
+    await send("Fetch.enable", { patterns: [{ urlPattern: "*/md-editor.js*" }] });
+    await fresh(1440, "&ui=next"); await register(); await make(n, "", there);
+    await ev(`(document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), true)`);
+    const box = await until(field, 3000).then(() => true, () => false);
+    const back = await ev(`(${row(n, there)}.click(), document.querySelector("#editor .mb-block")?.click(), document.querySelector("#editor textarea")?.focus(), ${field})`); const waits = await until(`${toggle}?.textContent === "View" && !${shown}.querySelector('.me')`, 4000).then(() => true, () => false);
+    await send("Fetch.disable"); // (what was held goes on)
+    const came = await until(`!!${shown}.querySelector('.me')`, 5000).then(() => true, () => false); await sleep(300);
+    ok("FV-md-empty-late", box && back && waits && came && await ev(field), `an empty file whose editor comes late, opened while the message box is written in: the box keeps the keyboard (${there})`, { box, back, waits, came, on: await ev(`document.activeElement?.className`) });
+  }
 
   // ---- the new editor can't be fetched: the plain one opens, at once, and the next Edit tries again; turned off: the plain one
   await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBlockedURLs", { urls: ["*/md-editor.js*"] });

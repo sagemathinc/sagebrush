@@ -307,7 +307,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         fileLinks(box, () => locations().find((l) => l.id === "browser"), () => path);
         named = () => pictures.again();
         // (`tried`: its editor was waited for: as it is now, whichever is here)
-        const show = (focus = false, tried = false) => {
+        const show = (focus: boolean | "blank" = false, tried = false) => {
           const wait = mode === "edit" && !tried ? mdComing() : null;
           const was = ed;
           ed = null;
@@ -323,7 +323,7 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
           format.show();
           // (its editor still on its way: read until then)
           const stays = keysStay(box);
-          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(focus && stays(), true); });
+          void wait?.then(() => { if (alive && guard === "open" && mode === "edit" && !ed) show(stays() ? focus : false, true); });
         };
         toggle.hidden = false;
         toggle.onclick = () => turned(() => ed, () => {
@@ -336,7 +336,10 @@ export function mountFile(threadId: string, a: Artifact, box: HTMLElement, saved
         latest = () => ed?.value ?? text;
         draw = (t) => { if (ed) ed.follow(t); else show(); };
         destroyEditor = () => { ed?.destroy(); pictures.end(); };
-        show();
+        // (an empty one has nothing to read: it's there to be written)
+        const blank = !text.trim();
+        if (blank) mode = "edit";
+        show(blank ? "blank" : false);
       } else if (a.kind === "markdown") {
         let shown = text;
         const ed = new BlockEditor(text, { render: md, typeset: (el) => typeset(el), onChange: changed });

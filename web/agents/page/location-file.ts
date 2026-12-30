@@ -877,7 +877,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); lines.off(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
-  function show(focus = true, tried = false) {
+  function show(focus: boolean | "blank" = true, tried = false) {
     // (too large, or shown as it is: that stays; and never a field whose text the doc wouldn't keep)
     if (large || shownAsIs) return;
     if (bd) { if (bd.el.parentNode !== box) box.replaceChildren(bd.el); if (doc.holds() && !bd.show(doc.text()) && !doc.unsaved()) doc.cantShow(); return; }
@@ -890,7 +890,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (mode === "edit" && isMd) {
       // (its editor still on its way: read until then)
       const wait = was || tried ? null : mdComing();
-      if (wait) { const stays = keysStay(box); drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(focus && stays(), true); }); return; }
+      if (wait) { const stays = keysStay(box); drawView(doc.text()); inPlace(box, view, was); void wait.then(() => { if (!gone && !closing && mode === "edit" && !ed) show(stays() ? focus : false, true); }); return; }
       const f = mdFile(doc.text(), { label: path, scroller: box, pictures, changed: (t) => { edited(t); const c = threadOfKey(h.key); if (c) pinTab(c, a.id); }, turned: () => format.show() });
       ed = f;
       inPlace(box, f.el, was, f, focus);
@@ -900,13 +900,16 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   }
   // (a file of this browser's opens as the person last left it: web/doc-mode.ts)
   let left: string | null = null;
-  toggle.onclick = () => { if (!closing) turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; if (left) rememberMode(left, mode); show(); }); };
+  // (never by itself once the person has chosen, nor over an old copy that couldn't be read again)
+  let chosen = false;
+  const byItself = () => !gone && !closing && !shownAsIs && !chosen && mode === "view" && doc.writable() && doc.state().kind === "clean";
+  toggle.onclick = () => { if (closing) return; chosen = true; turned(() => ed, () => { if (closing) return; mode = mode === "edit" ? "view" : "edit"; if (left) rememberMode(left, mode); show(); }); };
   if (loc.kind === "browser") void workspace?.stat(path).then(async (e) => {
     if (e?.kind !== "file" || !e.fid) return;
     left = modeKey("file", e.fid);
     if (carry || before || modeOf(left) !== "edit") return;
     await doc.ready();
-    if (!gone && !closing && mode === "view" && doc.writable()) { mode = "edit"; show(false); }
+    if (byItself()) { mode = "edit"; show(isMd && !doc.text().trim() ? "blank" : false); }
   }, () => {});
   // (Reload: read again from where it is, its pictures too; the person's unsaved text dropped only if they say so)
   head.reloadB.hidden = false;
@@ -962,6 +965,8 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     guardLeave(); // (at once: leaving while the file is still being read asks too)
     void doc.ready().then(() => back(carry?.focus ?? false));
   } else if (carry?.edit) void doc.ready().then(() => back(carry.focus));
+  // (an empty one has nothing to read: it's there to be written)
+  else if (isMd && !carry) void doc.ready().then(() => { if (byItself() && !doc.text().trim()) { mode = "edit"; show("blank"); } }, () => {});
   show(false);
   paintState();
   h.copy = () => doc.text();
