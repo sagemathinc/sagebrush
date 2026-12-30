@@ -134,10 +134,14 @@ quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 # (a path as given here, from the folder this was run in)
 whole() { case $1 in "~") echo "$HOME" ;; "~/"*) echo "$HOME/${1#??}" ;; /*) echo "$1" ;; *) echo "$here/$1" ;; esac; }
 
+# (does the host in $dir answer, within half a minute or so?)
+up() { n=0; until "$dir/bin/current" upgrade --status --dir "$dir" >/dev/null 2>&1; do n=$((n + 1)); [ "$n" -lt 60 ] || return 1; sleep 0.5; done; }
 # --start-from FILE: the host in place, started, and started again with FILE. Nothing before the checks changes anything.
 kept() {
   [ "$os" = Linux ] || die "--start-from is for Linux: on a Mac, leave it out"
   for t in flock setsid; do command -v "$t" >/dev/null 2>&1 || die "--start-from needs $t (util-linux), which isn't here"; done
+  # (its own word from here on: in the environment it would go to every host started below, and win over the file)
+  given=${SB_RELAY_TOKEN:-}; unset SB_RELAY_TOKEN
   FROM='' now='' dir=$HOME/.sagebrush-host words="--update-url $(quoted "$B") --channel $channel"
   while [ $# -gt 0 ]; do
     case $1 in
@@ -161,13 +165,17 @@ kept() {
     [ -L "$dir/bin/current" ] || [ -z "$(ls -A "$dir")" ] || die "$dir has other things in it: give the host a folder of its own (--dir)"
   fi
   case "$(cd "$HOME" && pwd -P)/" in "${dir%/}"/*) die "$dir can't be the host's folder" ;; esac
-  ! grep -q '^ *"service":' "$dir/config.json" 2>/dev/null || die "the host in $dir is installed as a service: leave out --start-from, or uninstall it first ($dir/bin/current uninstall)"
+  ! grep -q '"service" *:' "$dir/config.json" 2>/dev/null || die "the host in $dir is installed as a service: leave out --start-from, or uninstall it first ($dir/bin/current uninstall)"
   if [ -e "$FROM" ]; then
     [ -f "$FROM" ] && [ -r "$FROM" ] && [ -w "$FROM" ] || die "$FROM isn't a file that can be changed"
     case $(head -n 1 "$FROM" | tr -d '\000') in "#!"*sh|"#!"*sh\ *) ;; "#!"*) die "$FROM isn't a shell script: start $dir-start/keep start from it yourself" ;; esac
   fi
   umask 077
   S=$dir-start
+  # (a folder of that name that isn't keep's: never used, nor anything in it touched)
+  if [ -L "$S" ] || { [ -e "$S" ] && [ ! -d "$S" ]; }; then die "$S isn't a folder of the host's: move it away first"; fi
+  if [ -d "$S" ] && ! sed -n 2p "$S/keep" 2>/dev/null | grep -q '^# sagebrush-host keep:' &&
+    [ -n "$(ls -A "$S" | grep -vxE 'install\.lock|lock|pid|keep\.tmp|host\.log(\.1)?')" ]; then die "$S has other things in it: move it away first"; fi
   mkdir -p "$S" || die "can't make $S"
   exec 8>>"$S/install.lock"
   flock -w 120 8 || die "another install is at work on $dir"
@@ -180,28 +188,32 @@ kept() {
   sh -n keep.new || die "couldn't write the start script"
   token=$dir/state/relay-token
   same=1; cmp -s keep.new "$S/keep" || same=
-  [ -z "${SB_RELAY_TOKEN:-}" ] || [ "$SB_RELAY_TOKEN" = "$(cat "$token" 2>/dev/null)" ] || same=
+  [ -z "$given" ] || [ "$given" = "$(cat "$token" 2>/dev/null)" ] || same=
   runs=; "./$E" upgrade --status --dir "$dir" >/dev/null 2>&1 && runs=1
   if [ -n "$runs" ] && [ -z "$same" ] && [ -z "$now" ]; then die "a host runs on $dir, with other options or another relay token. Nothing was changed. To change it, stopping its running turns, run the same line with --now at its end"; fi
   if [ -z "$runs" ] || [ -z "$same" ]; then
     [ ! -f "$S/keep" ] || { cp "$S/keep" keep.old; "$S/keep" stop; }
     [ ! -f "$token" ] || cp "$token" token.old
-    # (back to what was there)
+    # (back to what was there, and what wasn't there gone; said only once it's so)
     undo() {
-      [ ! -f keep.old ] || { cp keep.old "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep"; }
-      [ ! -f token.old ] || cp token.old "$token"
-      [ -z "$runs" ] || { "$S/keep" start; echo "The host was started again as it was." >&2; }
+      if [ -f keep.old ]; then cp keep.old "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep"; else rm -f "$S/keep"; fi &&
+        if [ -f token.old ]; then cp token.old "$token.tmp" && mv -f "$token.tmp" "$token"; else rm -f "$token"; fi ||
+        { echo "What was there before couldn't all be put back." >&2; return 0; }
+      [ -n "$runs" ] || return 0
+      "$S/keep" start
+      if up; then echo "The host runs again as it was." >&2; else echo "The host as it was before didn't come up again either: $S/host.log" >&2; fi
     }
-    { "./$E" adopt --if-newer --dir "$dir" && cp keep.new "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep" &&
-      { [ -z "${SB_RELAY_TOKEN:-}" ] || { mkdir -p "$dir/state" && printf '%s\n' "$SB_RELAY_TOKEN" >"$token.tmp" && mv -f "$token.tmp" "$token"; }; }
+    # (one that's there keeps its version: a newer one comes by its own update, which can go back from it)
+    { { [ -x "$dir/bin/current" ] || "./$E" adopt --dir "$dir"; } && cp keep.new "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep" &&
+      { [ -z "$given" ] || { mkdir -p "$dir/state" && printf '%s\n' "$given" >"$token.tmp" && mv -f "$token.tmp" "$token"; }; }
     } || { rm -f "$S/keep.tmp" "$token.tmp"; undo; die "couldn't put the host in place (is the disk full?)"; }
     "$S/keep" start
-    i=0
-    until "$dir/bin/current" upgrade --status --dir "$dir" >/dev/null 2>&1; do
-      i=$((i + 1))
-      [ "$i" -lt 60 ] || { "$S/keep" stop; echo "The end of its log ($S/host.log):" >&2; tail -n 15 "$S/host.log" >&2; undo; die "NOT STARTED: the host didn't come up"; }
-      sleep 0.5
-    done
+    if ! up; then
+      "$S/keep" stop || die "NOT STARTED: the host didn't come up, and couldn't be stopped"
+      if [ -f "$S/host.log" ]; then echo "The end of its log ($S/host.log):"; tail -n 15 "$S/host.log"; fi >&2 || :
+      undo
+      die "NOT STARTED: the host didn't come up with these options"
+    fi
     echo "Started: sagebrush-host, in $dir"
   else echo "Already running, with these options: sagebrush-host, in $dir"; fi
   "$S/keep" add || die "the host runs, but nothing starts it again: put this line in $FROM yourself:
@@ -289,18 +301,21 @@ case ${1-} in
       printf '\033[?1049h\033[2J\033[H%s\n\nOnce the browser is paired, press Enter: the link ends, and this screen is cleared.' "$said"
       read -r said </dev/tty
       back
-      "$dir/bin/current" pair --dir "$dir" >/dev/null 2>&1
+      "$dir/bin/current" pair --dir "$dir" >/dev/null 2>&1 || { echo "Couldn't end the link: if nobody used it, it works for 5 minutes from when it was shown." >&2; bad=1; }
       # (whoever sees this terminal could have used the link first: so which browsers are in is said)
-      "$dir/bin/current" browsers --dir "$dir"
+      "$dir/bin/current" browsers --dir "$dir" || bad=1
       echo "If one of these isn't yours, remove it."
       echo "For another link: $(quoted "$S/keep") pair"
+      [ -z "${bad-}" ] || exit 1
     else printf '%s\n' "$said"; fi ;;
   remove)
     "$0" stop || exit 1
     if [ -f "$from" ] && grep -qxF "$(line)" "$from"; then
       change '$0 != ENVIRON["L"]' || { echo "Couldn't change $from: take this line out of it yourself, then run this again:" >&2; line >&2; exit 1; }
     fi
-    rm -rf "$S"
+    # (only keep's own: anything else in there is the person's)
+    rm -f "$S/keep" "$S/keep.tmp" "$S/lock" "$S/pid" "$S/install.lock" "$S/host.log" "$S/host.log.1"
+    rmdir "$S" 2>/dev/null || echo "Left as it is, with what else is in it: $S"
     echo "The host is stopped, and nothing starts it any more. Your chats and this host's keys are still in $dir. To delete them for good:"
     echo "  rm -r $(quoted "$dir")" ;;
   *) echo "usage: keep start | stop | pair | remove" >&2; exit 2 ;;

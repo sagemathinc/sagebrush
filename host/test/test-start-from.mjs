@@ -5,7 +5,7 @@
 //   bun host/test/test-start-from.mjs
 // ci: checks.1 order=69 runner=bun
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installScript } from "../release/install-sh.ts";
 import { FORMAT, signManifest } from "../src/release/upgrade.ts";
@@ -23,12 +23,13 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rena
 const a = process.argv.slice(2), d = a[a.indexOf("--dir") + 1], H = process.env.HOME, up = d + "/up";
 const alive = () => { try { process.kill(Number(readFileSync(up, "utf8")), 0); return true; } catch { return false; } };
 if (a[0] === "adopt") {
+  appendFileSync(H + "/adopts", "x");
   if (!existsSync(d + "/bin/current")) { mkdirSync(d + "/versions/0.1.4", { recursive: true }); mkdirSync(d + "/bin"); copyFileSync(process.execPath, d + "/versions/0.1.4/sagebrush-host"); symlinkSync("../versions/0.1.4/sagebrush-host", d + "/bin/current"); }
 } else if (a[0] === "upgrade") process.exit(alive() ? 0 : 1);
-else if (a[0] === "pair") { appendFileSync(H + "/pairs", "x"); console.log("LINK-" + readFileSync(H + "/pairs", "utf8").length); }
+else if (a[0] === "pair") { if (existsSync(H + "/pair-once") && existsSync(H + "/pairs-one")) process.exit(1); if (existsSync(H + "/pair-once")) writeFileSync(H + "/pairs-one", ""); appendFileSync(H + "/pairs", "x"); console.log("LINK-" + readFileSync(H + "/pairs", "utf8").length); }
 else if (a[0] === "browsers") console.log("BROWSER-LIST");
 else if (a[0] === "run") {
-  appendFileSync(H + "/runs", JSON.stringify({ args: a, service: process.env.SB_HOST_SERVICE, path: process.env.PATH }) + "\\n");
+  appendFileSync(H + "/runs", JSON.stringify({ args: a, service: process.env.SB_HOST_SERVICE, token: process.env.SB_RELAY_TOKEN, path: process.env.PATH }) + "\\n");
   if (a.includes("--port=99999")) { console.log("a bad port"); process.exit(2); }
   writeFileSync(up, String(process.pid));
   process.on("SIGTERM", () => { rmSync(up); process.exit(0); });
@@ -80,10 +81,24 @@ try {
   ok(r.code !== 0 && /isn't a shell script/.test(r.out) && !existsSync(S) && text(F) === "#!/usr/bin/env python3\n", "a FILE for another program: refused, and as it was", r);
 
   writeFileSync(F, MINE); chmodSync(F, 0o755);
+  // (config.json as a host installed as a service has it: state-file.ts, compact)
+  mkdirSync(join(dir, "bin"), { recursive: true }); symlinkSync("../versions/0.1.3/sagebrush-host", join(dir, "bin", "current"));
+  writeFileSync(join(dir, "config.json"), '{"v":1,"data":{"channel":"dev","service":{"name":"sagebrush-host","args":[]}}}');
+  r = await install();
+  ok(r.code !== 0 && /installed as a service/.test(r.out) && !existsSync(S) && !existsSync(join(h, "adopts")) && text(F) === MINE, "a host that's installed as a service: refused, nothing touched", r);
+  rmSync(dir, { recursive: true });
+  mkdirSync(S); writeFileSync(join(S, "notes.txt"), "mine");
+  r = await install();
+  ok(r.code !== 0 && /other things in it/.test(r.out) && readdirSync(S).join() === "notes.txt" && !existsSync(dir), "a folder of the person's where keep's would be: refused, as it was", r);
+  rmSync(S, { recursive: true });
+  r = await install(["--port", "99999"], { SB_RELAY_TOKEN: "stand-in-token-first" });
+  ok(r.code !== 0 && /NOT STARTED/.test(r.out) && !/runs again/.test(r.out) && !existsSync(keep) && !existsSync(join(dir, "state", "relay-token")) && text(F) === MINE && !procs().keepers.length, "a first install that doesn't come up: nothing runs, no token is left, FILE as it was", r);
+  rmSync(join(h, "runs"));
   r = await install(["--relay", "wss://relay.example/a'b", "--name-host", "my host"], { SB_RELAY_TOKEN: "stand-in-token-0123" });
   let p = await one();
   const first = runs()[0];
   ok(r.code === 0 && p && first.service === "1" && JSON.stringify(first.args) === JSON.stringify(["run", "--dir", dir, "--update-url", B, "--channel", "dev", "--relay=wss://relay.example/a'b", "--name=my host"]), "installed: one host runs, with its options as given, and knows that it's started again", { r, first });
+  ok(first.token === undefined, "the host has the relay token from its file, not from the installer's environment", first);
   ok(!/LINK/.test(r.out) && /in a terminal of their own/.test(r.out) && !existsSync(join(h, "pairs")), "run without a terminal: no pairing link is made", r.out);
   const token = join(dir, "state", "relay-token");
   ok(text(token) === "stand-in-token-0123\n" && (statSync(token).mode & 0o777) === 0o600 && !text(keep).includes("stand-in-token") && !r.out.includes("stand-in-token"), "the relay token is in its own file, private, and nowhere else");
@@ -115,22 +130,34 @@ try {
 
   const was = text(keep);
   await sh([keep, "start"]); await one();
+  const adopts = text(join(h, "adopts")), link = readlinkSync(join(dir, "bin", "current"));
   r = await install(["--port", "99999", "--now"], { SB_RELAY_TOKEN: "another-stand-in-456" });
   p = await one();
-  ok(r.code !== 0 && /NOT STARTED/.test(r.out) && /a bad port/.test(r.out) && p && text(keep) === was && text(token) === "stand-in-token-0123\n" && runs().at(-1).args.includes("--direct=off"), "a host that doesn't come up: its log is shown, and the options and token from before run again", r);
+  ok(r.code !== 0 && /NOT STARTED/.test(r.out) && /a bad port/.test(r.out) && p && text(keep) === was && text(token) === "stand-in-token-0123\n" && runs().at(-1).args.includes("--direct=off") && runs().at(-1).token === undefined && /runs again as it was/.test(r.out), "a host that doesn't come up: its log is shown, and the options and token from before run again", r);
+  ok(text(join(h, "adopts")) === adopts && readlinkSync(join(dir, "bin", "current")) === link, "…and a host that's there keeps its version, whatever the installer brings");
+  await sh([keep, "stop"]); rmSync(token); await sh([keep, "start"]); await one();
+  r = await install(["--port", "99999", "--now"], { SB_RELAY_TOKEN: "another-stand-in-456" });
+  ok(r.code !== 0 && !existsSync(token) && (await one()) && runs().at(-1).token === undefined, "…a host that had no token has none again", r);
 
   if (Bun.which("script")) {
     const before = text(join(h, "pairs")).length;
+    const atTerminal = async () => {
     const t = Bun.spawn(["script", "-qec", `sh -c '"$KEEP" pair'`, "/dev/null"], { cwd: h, env: { HOME: h, PATH: process.env.PATH, TERM: "xterm", KEEP: keep }, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
     let seen = "";
     const reading = (async () => { for await (const c of t.stdout) seen += new TextDecoder().decode(c); })();
     const shown = await until(() => seen.includes("press Enter"), 60_000);
     t.stdin.write("\n"); t.stdin.flush();
     await t.exited; await reading;
+    return { seen, shown, code: t.exitCode };
+    };
+    const { seen, shown, code } = await atTerminal();
     const at = (s) => seen.indexOf(s);
-    ok(shown && at("\x1b[?1049h") >= 0 && at("\x1b[?1049h") < at("LINK-") && at("LINK-") < at("\x1b[?1049l") && at("LINK-") === seen.lastIndexOf("LINK-"), "at a terminal the link is on a screen of its own, cleared on Enter", seen);
+    ok(code === 0 && shown && at("\x1b[?1049h") >= 0 && at("\x1b[?1049h") < at("LINK-") && at("LINK-") < at("\x1b[?1049l") && at("LINK-") === seen.lastIndexOf("LINK-"), "at a terminal the link is on a screen of its own, cleared on Enter", seen);
     ok(at("BROWSER-LIST") > at("\x1b[?1049l"), "…then the browsers paired with the host are listed", seen);
     ok(text(join(h, "pairs")).length === before + 2, "…and a new link, shown to nobody, ends the one that was shown");
+    writeFileSync(join(h, "pair-once"), "");
+    const x = await atTerminal();
+    ok(x.shown && x.code !== 0 && /Couldn't end the link/.test(x.seen), "a link that couldn't be ended: said, and not a success", x);
   }
 
   // (a folder nothing can be written to stands for a full disk; root can write anywhere)
@@ -143,8 +170,11 @@ try {
     chmodSync(ro, 0o700);
     writeFileSync(keep, text(keep).replace(/^from=.*$/m, () => `from='${F.replaceAll("'", `'\\''`)}'`));
   }
+  writeFileSync(join(S, "notes.txt"), "mine");
   r = await sh([keep, "remove"]);
-  ok(r.code === 0 && !procs().host.length && !procs().keepers.length && !existsSync(S) && existsSync(join(dir, "bin", "current")) && r.out.includes("rm -r "), "keep remove: stopped, its own folder gone, the host's folder left", r);
+  ok(r.code === 0 && readdirSync(S).join() === "notes.txt" && r.out.includes("Left as it is"), "keep remove: a file of the person's in keep's folder stays, and is named", r);
+  rmSync(S, { recursive: true });
+  ok(!procs().host.length && !procs().keepers.length && existsSync(join(dir, "bin", "current")) && r.out.includes("rm -r "), "…stopped, and the host's folder left", r);
   ok(text(F).trimEnd() === MINE && (statSync(F).mode & 0o777) === 0o755, "…and FILE is as it was before", text(F));
 
   // (a FILE that isn't there, and one that's a link)

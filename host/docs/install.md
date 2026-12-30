@@ -142,7 +142,8 @@ over 5 MB is put aside (`host.log.1`) when the host next starts.
   how to delete that.
 - **Installing again** needs all the options on the line each time: none is kept from before. The same line again changes
   nothing. Another option or relay token is refused while the host runs, unless `--now` is given, which stops its running
-  turns. If the host doesn't come up, what was there before runs again.
+  turns. If the host doesn't come up, what was there before runs again. A host that's there keeps
+  its version: new ones come by its own updates, below.
 - The options are `--dir`, `--work`, `--name-host`, `--relay`, `--site`, `--origin` (one or several), `--port` and `--direct`. Updates and
   rollbacks work as below; `install` and `uninstall` of `sagebrush-host` itself are for services.
 
