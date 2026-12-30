@@ -317,7 +317,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goBack = turn.outcome && !turn.retried ? end?.back : undefined;
   // (what its agent can do about its context stands in the row with the other buttons, what it does under them; where it can
   //  go back, clearing is in a fold)
-  const back = goBack?.soon ? `<span class="back-soon" role="status">Goes back when the running turn ends</span> ` : goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
+  const back = goBack?.soon ? `<span class="back-soon" role="status">Goes back when the running turn ends, unless it's answered</span> ` : goBack ? `<button type="button" class="retry" data-go-back>${goBack.further ? "Go back one turn further" : "Go back to before this"}</button> ` : "";
   const clear = afresh ? `<button type="button" class="retry" data-afresh>Clear context and go on</button> ` : "";
   const first = back || clear, row = first || ways ? `<div class="retry-row">${first}${ways}</div>` : "";
   const cleared = afresh ? `<label><input type="checkbox"${giveChoice.get(turn) ?? afresh.why === "full" ? " checked" : ""}> Give it the last message again</label><small>The chat stays here for you. Its agent forgets it, and starts again from its instructions, its notes and its files.</small>` : "";

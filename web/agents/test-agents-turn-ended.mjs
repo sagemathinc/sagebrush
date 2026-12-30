@@ -146,7 +146,7 @@ await rig("agents-turn-ended", async (K) => {
     const its = `document.querySelector('#log .turn-afresh')`, at = `[...document.querySelectorAll("#log .turn")].indexOf(${its}?.closest(".turn"))`;
     ok(await seen(`document.querySelectorAll("#log .turn").length === 3 && document.querySelectorAll("#log .turn-afresh").length === 1 && ${at} === 1 && ${its}.querySelector("[data-go-back]")?.textContent === "Go back to before this" && ${its}.querySelectorAll("button").length === 1`), "TE-behind: a turn runs behind the refused one: that one still has the way back, and no other button", await P.ev(`document.querySelector("#log").innerText`));
     await K.shot("te-behind"); await click(`#log [data-go-back]`);
-    ok(await seen(`!${its}?.querySelector("button") && ${its}?.querySelector(".back-soon")?.textContent === "Goes back when the running turn ends"`) && ofBarn().running && !wentBack(), "TE-behind-soon: pressed: words in the button's place, and what runs isn't cut off", await P.ev(`${its}?.innerText`));
+    ok(await seen(`!${its}?.querySelector("button") && ${its}?.querySelector(".back-soon")?.textContent === "Goes back when the running turn ends, unless it's answered"`) && ofBarn().running && !wentBack(), "TE-behind-soon: pressed: words in the button's place, and what runs isn't cut off", await P.ev(`${its}?.innerText`));
     await K.shot("te-behind-soon");
     for (const w of [390, 223]) { await K.size(w, 844, true); await sleep(300); ok(await P.ev(`(() => { const b = ${its}, r = b?.getBoundingClientRect(); return !!r && r.width > 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth; })()`), `…and it fits ${w} px`); await K.shot(`te-behind-soon-${w}`); }
     await K.size(1280, 900); writeFileSync(gate, "");
