@@ -13,8 +13,9 @@ import { EditServer, EditWatch, startEdit } from "../src/board-edit-serve";
 import { Gate } from "../src/board-edit-gate";
 import { defaultLimits, resolveLimits } from "../src/board-edit-limits";
 import * as W from "../src/board-edit-write";
-import { editRecords } from "../web/board/lossless";
-import { ABSENT } from "../web/board/merge";
+import { versionRecords, keptRecord } from "../web/board/history";
+import { editRecords, fromEditRecords } from "../web/board/lossless";
+import { ABSENT, boardMerge3 } from "../web/board/merge";
 
 // #153's first review (the correctness review's CORR-153-1..8; the hardening review's SLOW-DROP-1 and SSE-LEDGER-2), one test each, every one
 // failing on 0eaa9672: a directory fsync that failed is not Saved; FILE back at P ends the hold FILE caused;
@@ -507,6 +508,99 @@ test("CORR-153-7: over HTTP to a server in its own process: refused, the server 
     assert.ok(ok.accepted, JSON.stringify(ok));
     ev.close();
   } finally { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// A null is packed for history. It still competes with other values of its
+// own field, and only those values, in a merge and in a restore.
+for (const reverse of [false, true]) {
+  const board = (fields: object) => B([{ id: "n", ...fields }]);
+  const merge = (base: object, left: object, right: object, history = false) => {
+    const encode = (d: any) => history ? versionRecords(d).map(keptRecord) : editRecords(d);
+    const rs = (fields: object) => encode(board(fields));
+    const m = boardMerge3(rs(base), rs(reverse ? right : left), rs(reverse ? left : right), { work: 1000 });
+    assert.ok("records" in m);
+    const doc = fromEditRecords(m.records);
+    assert.deepEqual(m.records, encode(doc));
+    return { ...m, item: doc.nodes[0] };
+  };
+  const order = reverse ? "right first" : "left first";
+  for (const other of [undefined, 3]) {
+    test(`null against ${other === undefined ? "absent" : other}, ${order}`, () => {
+      const m = merge({ y: 0 }, { y: null }, other === undefined ? {} : { y: other });
+      const kept = other === undefined ? ABSENT : null, value = other === undefined ? null : other;
+      assert.deepEqual(m.item, other === undefined ? { id: "n" } : { id: "n", y: null });
+      const key = JSON.stringify(["item", "", "n"]);
+      assert.deepEqual(m.reports, [{ kind: "conflict", key, field: "y", kept, other: value }]);
+      assert.deepEqual(m.alternatives, [{ key, field: "y", value }]);
+    });
+  }
+  test(`two additions to history, null and a number, ${order}`, () => {
+    const m = merge({}, { y: null }, { y: 5 }, true);
+    assert.deepEqual(m.item, { id: "n", y: null });
+    const key = JSON.stringify(["item", "", "n"]);
+    assert.deepEqual(m.reports, [{ kind: "conflict", key, field: "y", kept: null, other: 5 }]);
+    assert.deepEqual(m.alternatives, [{ key, field: "y", value: 5 }]);
+  });
+  test(`independent replacements of nulls in history, ${order}`, () => {
+    const m = merge({ y: null, w: null }, { y: 5, w: null }, { y: null, w: 7 }, true);
+    assert.deepEqual(m.item, { id: "n", y: 5, w: 7 });
+    assert.deepEqual(m.reports, []);
+  });
+  test(`independent nulls in history, ${order}`, () => {
+    const m = merge({ y: 0, w: 1 }, { y: null, w: 1 }, { y: 0, w: null }, true);
+    assert.deepEqual(m.item, { id: "n", y: null, w: null });
+    assert.deepEqual(m.reports, []);
+  });
+  test(`reserved names and arrays stay separate from the tree, ${order}`, () => {
+    const m = merge({}, { type: "note", parent: "custom", title: ["a"] }, { pos: -1, __boardFields: null });
+    assert.deepEqual(m.item, { id: "n", type: "note", parent: "custom", title: ["a"], pos: -1, __boardFields: null });
+    assert.deepEqual(m.reports, []);
+  });
+  test(`a file's own parent conflicts without moving the item, ${order}`, () => {
+    const m = merge({ parent: 0 }, { parent: null }, { parent: 1 });
+    assert.deepEqual(m.item, { id: "n", parent: null });
+    const at = { key: JSON.stringify(["item", "", "n"]), field: "parent", file: true };
+    assert.deepEqual(m.reports, [{ kind: "conflict", ...at, kept: null, other: 1 }]);
+    assert.deepEqual(m.alternatives, [{ ...at, value: 1 }]);
+  });
+  test(`outside change to a file's parent, ${order}`, async () => {
+    const was = reverse ? "custom" : ABSENT, now = reverse ? ABSENT : "custom";
+    const t = await setup(board(reverse ? { parent: was } : {}));
+    try {
+      t.hub.events.length = 0;
+      await t.hub.observe(Buffer.from(text(board(reverse ? {} : { parent: now }))));
+      const at = { key: JSON.stringify(["item", "", "n"]), field: "parent", file: true };
+      assert.deepEqual(reportsOf(t.hub).filter(r => r.kind === "outside"), [{ kind: "outside", ...at, was, now }]);
+      assert.deepEqual(altsOf(t.hub), [{ ...at, value: was }]);
+    } finally { t.cleanup(); }
+  });
+  test(`outside null change and restore, ${order}`, async () => {
+    const was = reverse ? null : 3, now = reverse ? 3 : null;
+    const t = await setup(board({ y: was }));
+    try {
+      t.hub.events.length = 0;
+      await t.hub.observe(Buffer.from(text(board({ y: now }))));
+      const key = JSON.stringify(["item", "", "n"]);
+      assert.deepEqual(reportsOf(t.hub).filter(r => r.kind === "outside"), [{ kind: "outside", key, field: "y", was, now }]);
+      assert.deepEqual(altsOf(t.hub), [{ key, field: "y", value: was }]);
+    } finally { t.cleanup(); }
+  });
+}
+
+test("a retained copy with a null names the field that came back", async () => {
+  const before = B([{ id: "n", y: null }]);
+  const t = await setup(before);
+  try {
+    t.hub.connect(TAB);
+    submit(t.hub, TAB, 1, B([{ id: "n", y: 3 }]));
+    t.clock.advance(t.L.SAVE_MAX_DELAY_MS);
+    assert.ok((await t.hub.save()).saved);
+    t.hub.events.length = 0;
+    await t.hub.observe(Buffer.from(text(before)));
+    assert.deepEqual(reportsOf(t.hub).filter(r => r.kind === "older-copy"), [
+      { kind: "older-copy", key: JSON.stringify(["item", "", "n"]), field: "y", value: null, board: 3 },
+    ]);
+  } finally { t.cleanup(); }
 });
 
 test("CORR-153-8: an ordinary outside change is reported field by field, its restore the board's value; records too", async () => {

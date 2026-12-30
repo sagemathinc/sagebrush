@@ -17,6 +17,7 @@
 // elsewhere reaches the board through subscribe().
 
 import { canonical, cleanDoc, PAGE_KEYS, paged as promoteCanvas, getOwn, setOwn, type BoardDoc } from "./doc";
+import { mergeRecord } from "./record-fields";
 import { canon, fromRecords, toRecords } from "./history";
 import type { BoardStore } from "./mount";
 import { openDb } from "./idb-open";
@@ -202,10 +203,10 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
     else if (same(t, b) || same(o, t)) r = o;
     // (removed on one side, changed on the other: kept, changed)
     else if (!o || !t) { r = o ?? t; const x = o ?? t; conflicts.push({ type: x.type, page: x.page, id: x.id, field: "" }); }
-    else {
-      r = {};
-      for (const f of new Set([...Object.keys(b ?? {}), ...Object.keys(o), ...Object.keys(t)])) {
-        const fb = getOwn(b, f), fo = getOwn(o, f), ft = getOwn(t, f);
+    else r = mergeRecord(b, o, t, (before, ours, theirs) => {
+      const result = {};
+      for (const f of new Set([...Object.keys(before), ...Object.keys(ours), ...Object.keys(theirs)])) {
+        const fb = getOwn(before, f), fo = getOwn(ours, f), ft = getOwn(theirs, f);
         let v: unknown;
         if (f === "images" && o.type === "doc") {
           // (by name: added on either side, removed on one, changed on both differently: ours, CORR-3D2-4)
@@ -224,9 +225,10 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
         else if (same(fo, fb)) v = ft;
         else if (same(ft, fb) || same(fo, ft)) v = fo;
         else { v = fo; conflicts.push({ type: o.type, page: o.page, id: o.id, field: f }); }
-        if (v !== undefined) setOwn(r, f, v);
+        if (v !== undefined) setOwn(result, f, v);
       }
-    }
+      return result;
+    });
     if (r) out.push(r);
   }
   // (a page removed on one side: its items, kept by the other, go to the first page; a group removed: its members to the top level)

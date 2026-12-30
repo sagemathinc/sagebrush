@@ -29,6 +29,15 @@ const BASE = {
   edges: [{ from: "a", to: "b" }],
 };
 
+for (const reverse of [false, true]) {
+  const doc = (a, b) => ({ nodes: [{ id: "n", x: a, y: b }] });
+  const merge = (base, x, y) => merge3(base, reverse ? y : x, reverse ? x : y);
+  const both = merge(doc(0, 0), doc(null, 0), doc(0, null));
+  check(!both.conflicts.length, "two independent nulls do not conflict");
+  const one = merge(doc(undefined, 0), doc(null, 0), doc(3, 0));
+  check(one.conflicts.length === 1 && one.conflicts[0].field === "x" && node(one.doc, "n").x === (reverse ? 3 : undefined), "null conflicts with a number, ours wins");
+}
+
 // Insertions stay in the gap selected by each tab, however many precede the next old page.
 {
   const pages = s => ({ pages: s.split(",").map(id => ({ id, nodes: [] })) });

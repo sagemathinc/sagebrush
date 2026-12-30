@@ -26,6 +26,7 @@
 // patchflow (170 kB) comes in the sagebrush-history.js bundle, loaded the
 // first time it is needed: the module is passed in.
 
+import { EXTRA, SCHEMA, fileFields, recordFields } from "./record-fields";
 import { cycleCuts } from "./parent-cycles";
 import { FORMAT, VERSION, isBoard, repeatedIdError, type BoardDoc, type BoardPage, type DocNode } from "./doc";
 
@@ -57,46 +58,22 @@ export interface HistoryModule {
 }
 export interface Version { time: string; ms: number; index: number; meta?: unknown }
 
-export const SCHEMA = { primaryKeys: ["type", "page", "id"], stringCols: ["title", "text", "code", "detail", "label", "intro"] };
+export { SCHEMA };
 const TYPES = ["doc", "page", "item", "edge"];
 
 const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // (equal records: the same JSON, whatever the order of their keys)
 export const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 
-// A file may use the same field names as TimeTravel. Keep those fields
-// beside the record, never in its key or its place in the tree. Older records
-// without the extra fields need no translation.
-const EXTRA = "__boardFields";
-function recordFields(data: any, reserved: string[]) {
-  const extra: [string, unknown][] = [];
-  for (const key of Object.keys(data)) {
-    if (key === EXTRA || reserved.includes(key) || data[key] === null || (SCHEMA.stringCols.includes(key) && Array.isArray(data[key]))) {
-      extra.push([key, data[key]]);
-    }
-  }
-  if (!extra.length) return data;
-  const copy = { ...data };
-  for (const [key] of extra) delete copy[key];
-  copy[EXTRA] = { version: 1, fields: extra };
-  return copy;
-}
-function fileFields(data: any) {
-  const extra = data[EXTRA]?.version === 1 && data[EXTRA].fields;
-  if (!Array.isArray(extra) || !extra.length || !extra.every((e: any) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string")) return data;
-  const { [EXTRA]: _, ...rest } = data;
-  return { ...rest, ...Object.fromEntries(extra) };
-}
-
 /** A board as records. */
 export function toRecords(d: BoardDoc): any[] {
   const { format: _f, version: _v, tools: _t, pages, nodes, edges, ...meta } = d;
-  const out: any[] = [{ type: "doc", page: "", id: "", ...recordFields(meta, ["type", "page", "id", "paged"]), ...(pages?.length ? { paged: true } : {}) }];
+  const out: any[] = [{ type: "doc", page: "", id: "", ...recordFields(meta, "doc"), ...(pages?.length ? { paged: true } : {}) }];
   const page = (p: BoardPage, pid: string) => {
     const walk = (list: DocNode[], parent: string) => list.forEach((n, pos) => {
       const { id, ...rest } = n as any;
       if (n.kind === "group") delete rest.children;
-      out.push({ type: "item", page: pid, ...recordFields(rest, ["type", "page", "parent", "pos"]), id, parent, pos });
+      out.push({ type: "item", page: pid, ...recordFields(rest, "item"), id, parent, pos });
       if (n.kind === "group") walk(n.children, n.id);
     });
     walk(p.nodes ?? [], "");
@@ -105,7 +82,7 @@ export function toRecords(d: BoardDoc): any[] {
       // (its ends, and which of those between them: unambiguous whatever the ids hold, CORR-3D2-3)
       const k = JSON.stringify([e.from, e.to]), c = (seen.get(k) ?? 0) + 1;
       seen.set(k, c);
-      out.push({ type: "edge", page: pid, ...recordFields(e, ["type", "page", "id", "pos"]), id: JSON.stringify([e.from, e.to, c]), pos });
+      out.push({ type: "edge", page: pid, ...recordFields(e, "edge"), id: JSON.stringify([e.from, e.to, c]), pos });
     });
   };
   if (pages?.length) {
@@ -115,7 +92,7 @@ export function toRecords(d: BoardDoc): any[] {
       const { nodes: _n, edges: _e, id, ...rest } = p as any;
       let pid = id ?? `#${i}`;
       if (id == null) while (taken.has(pid)) pid += "#";
-      out.push({ type: "page", page: pid, ...recordFields(rest, ["type", "page", "anon", "pos"]), ...(id == null ? { anon: true } : /^#\d+#*$/.test(id) ? { anon: false } : {}), id: "", pos: i });
+      out.push({ type: "page", page: pid, ...recordFields(rest, "page"), ...(id == null ? { anon: true } : /^#\d+#*$/.test(id) ? { anon: false } : {}), id: "", pos: i });
       page(p, pid);
     });
   } else page({ nodes, edges } as BoardPage, "");
