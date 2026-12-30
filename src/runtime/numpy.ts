@@ -294,7 +294,7 @@ function refuseCompound(x: any, align = false): never {
 }
 
 export function toDtype(x: any, dflt: DType | null = null): DType {
-  x = dtypeSpelling(x);
+  x = settled(dtypeSpelling(x));
   if (x === null || x === undefined) {
     if (dflt) return dflt;
     return D.float64;
@@ -11633,6 +11633,9 @@ export class ObjDType {
   };
 }
 export const OBJ_DT = new ObjDType();
+// (what a pickle's dtype call gives, and the dtype it stands for)
+const STANDS_FOR = new WeakMap<object, DType | StrDType | ObjDType>();
+const settled = (d: any): any => (typeof d === "object" && d !== null && STANDS_FOR.get(d)) || d;
 export class ObjArray {
   ro = false;
   fixedRO = false;
@@ -11680,7 +11683,7 @@ function objSpec(x: any): boolean {
 // What np.dtype(x) gives: a number dtype, a string or the object dtype (toDtype refuses the last two); a class
 // (classSpec) or another object with a dtype attribute as NumPy's
 function anySpec(x: any): DType | StrDType | ObjDType {
-  x = dtypeSpelling(x);
+  x = settled(dtypeSpelling(x));
   if (anyArray(x)) raise(T.TypeError, "Cannot construct a dtype from an array");
   if (x instanceof DType || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || typeof x === "string" || x === null || x === undefined) return objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x);
   if (x instanceof StrDType || x instanceof ObjDType) return x;
@@ -13363,6 +13366,15 @@ newBuiltinModule("_numpy", (m) => {
   // dtype
   fn("_scalar_layout", scalarLayout);
   fn("_dtype_spelling", dtypeSpelling);
+  // A pickle names a dtype by dtype('f8', False, True) and then tells it its byte order, which would change the one
+  // object every array of that type has. What the call gives is an object of its own that reads as that dtype, and
+  // stands for it wherever a dtype is asked for (settled).
+  type AnyDType = DType | StrDType | ObjDType;
+  const unsettled = (dt: AnyDType): AnyDType => {
+    const d = Object.create(dt);
+    STANDS_FOR.set(d, dt);
+    return d;
+  };
   const makeDtype = (pos: any[], names: string[] = [], values: any[] = []) => dtypeScope(() => {
     const [spec, align = false, copy = false, metadata] = pos.length === 1 && !names.length ? pos :
       constructorArgs("dtype", ["dtype", "align", "copy", "metadata"], pos, names, values);
@@ -13378,6 +13390,8 @@ newBuiltinModule("_numpy", (m) => {
     if (metadata !== undefined && !(metadata instanceof Obj.PyDict)) raise(T.TypeError, `dtype() argument 4 must be dict, not ${metadata === null ? "None" : typeName(metadata)}`);
     if (aligned && compoundSpec(x)) refuseCompound(x, true);
     const dt = anySpec(x);
+    // (as a pickle calls it, dtype('f8', False, True): __setstate__ then gives the byte order)
+    if (pos.length === 3 && copy === true) return unsettled(dt);
     if (O.truth(copy) || metadata !== undefined) raise(T.NotImplementedError, "dtype with copy=True or metadata is not supported yet");
     return dt;
   });
@@ -13406,6 +13420,39 @@ newBuiltinModule("_numpy", (m) => {
   DM("__str__", (d: DType) => d instanceof StrDType ? d.str : d.order === ">" ? dtypeCode(d) : d.name);
   // (as NumPy's arraydescr_richcompare: the other converted once, any error from that (a class's dtype attribute
   // that is no dtype, a refusal) unequal)
+  // (NumPy 2.5.1's arraydescr_reduce: the kind and size, then the version and byte order; the rest is a structured
+  // dtype's, and for a string its size again)
+  DM("__reduce__", (d0: AnyDType) => {
+    const d = settled(d0), text = d instanceof StrDType;
+    const order = d instanceof ObjDType || (!text && d.itemsize === 1) ? "|" : (d as any).order === ">" ? ">" : "<";
+    const spec = text ? `U${d.n}` : d instanceof ObjDType ? "O8" : `${d.kind}${d.itemsize}`;
+    return tuple([DT, tuple([spec, false, true]), tuple([3, order, null, null, null, text ? d.itemsize : -1, text ? 4 : -1, text ? 8 : d instanceof ObjDType ? 63 : 0])]);
+  });
+  DM("__reduce_ex__", (d: any, _protocol: any) => Obj.callObj(Obj.getattr(d, "__reduce__"), []));
+  DM("__setstate__", (d: any, state: any) => {
+    const parts = Array.isArray(state) && (state as any).$t === true ? state : [];
+    if (parts.length < 5 || parts.length > 9) raise(T.ValueError, "Invalid state while unpickling. Is the pickle corrupted or created with a newer NumPy version?");
+    // (version 0 had the byte order first; 4 is 3 with the metadata after it)
+    const version = parts.length === 5 ? 0 : O.index(parts[0]);
+    if (version < 0 || version > 4) raise(T.ValueError, `can't handle version ${version} of numpy.dtype pickle`);
+    const order = parts.length === 5 ? parts[0] : parts[1], metadata = parts[8];
+    if (metadata instanceof Obj.PyDict ? metadata.$m.size : metadata !== undefined && metadata !== null) raise(T.NotImplementedError, `this pickle's dtype has metadata, ${F.repr(metadata)}, which is not in Sagebrush yet: in NumPy, pickle the array without it, as a.astype(a.dtype.str)`);
+    if (order !== "<" && order !== ">" && order !== "|" && order !== "=") raise(T.ValueError, `dtype.__setstate__(): ${F.repr(order)} is no byte order`);
+    const was = settled(d);
+    if (was instanceof StrDType) {
+      // (strings are held in the machine's order: the array read with it turns its bytes)
+      if (order === ">") STANDS_FOR.has(d) ? Object.defineProperty(d, "order", { value: ">" }) : raise(T.NotImplementedError, "dtype.__setstate__(): a dtype here can't be changed");
+      return null;
+    }
+    const now = order === "|" || was instanceof ObjDType ? was : withOrder(was as DType, order === ">" ? ">" : "=");
+    if (now === was || dtypeCode(now) === dtypeCode(was as DType)) return null;
+    if (!STANDS_FOR.has(d)) raise(T.NotImplementedError, "dtype.__setstate__(): a dtype here can't be changed; newbyteorder gives another");
+    Object.setPrototypeOf(d, now);
+    STANDS_FOR.set(d, now);
+    return null;
+  });
+  DM("__copy__", (d: any) => settled(d));
+  DM("__deepcopy__", (d: any, _memo: any) => settled(d));
   const dtypeEq = (d: any, o: any): boolean =>
     dtypeScope(() => {
       let s: DType | StrDType | ObjDType;
@@ -14350,8 +14397,32 @@ newBuiltinModule("_numpy", (m) => {
   M("__pos__", (a: NDArray) => isO(a) ? objValue(objUnary("positive", a)) : ret0(unary("positive", a)));
   M("__abs__", (a: NDArray) => isO(a) ? objValue(objUnary("absolute", a)) : ret0(unary("absolute", a)));
   M("__invert__", (a: NDArray) => isO(a) ? objValue(objUnary("invert", a)) : ret0(unary("invert", a)));
-  M("__copy__", cp);
-  M("__deepcopy__", (a: any, memo: any) => cp(a));
+  // (each laid out as the array is, NumPy's order="K"; ndarray.copy alone has C order by default)
+  const keptOrder = (a: any): any => orderedCopy(a, a.dt, "K");
+  M("__copy__", keptOrder);
+  // (an object array's elements are copied too, as NumPy's array_deepcopy does)
+  M("__deepcopy__", (a: any, memo: any) => {
+    const r = keptOrder(a);
+    if (r instanceof ObjArray) {
+      const deep = Obj.getattr(Obj.hooks.importModule("copy"), "deepcopy");
+      for (let i = 0; i < r.data.length; i++) r.data[i] = Obj.callObj(deep, [r.data[i], memo]);
+    }
+    return r;
+  });
+  // A pickle in NumPy 2.5.1's format (lib/numpy/_core/multiarray.py), the bytes always inside it: there is no
+  // pickle.PickleBuffer here to give them beside it
+  const pickled = (name: string): any => Obj.getattr(Obj.hooks.importModule("numpy._core.multiarray"), name);
+  M("__reduce__", (a: any) => tuple([pickled("_reconstruct"), tuple([A, tuple([0]), new Obj.PyBytes(new Uint8Array([98]))]), Obj.callObj(pickled("_array_state"), [a])]));
+  M("__reduce_ex__", (a: any, protocol: any) => {
+    return Obj.callObj(pickled("_reduce_ex"), [a, O.index(protocol)]);
+  });
+  // (the array itself becomes the one its state describes, whatever its elements: a list in it may already hold it)
+  M("__setstate__", (a: any, state: any) => {
+    const r = Obj.callObj(pickled("_state_array"), [state]);
+    Object.setPrototypeOf(a, Object.getPrototypeOf(r));
+    for (const k of ["dt", "data", "shape", "strides", "offset", "base", "ro", "fixedRO", "bufBase", "unaligned"]) Object.defineProperty(a, k, { value: r[k], writable: true, enumerable: true, configurable: true });
+    return null;
+  });
   // (ndarray.__array__(dtype=None, *, copy=None), array_getarray: the array itself unless its dtype is another or copy is
   // true, then a C-ordered copy, which copy=False refuses. Its arguments are read here, in CPython's order for NumPy's
   // messages: how many, dtype converted (once), how many by position, copy converted, then the names)

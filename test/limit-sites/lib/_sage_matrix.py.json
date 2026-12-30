@@ -137,6 +137,11 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
+ "lib/_sage_matrix.py :: Matrix.row_space :: raise NotImplementedError(\"the row space of a matrix over %r is not available in sagebrush yet\" % (self._held(),)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a case Sagebrush does not compute yet, or that the entries' precision doesn't decide, refused in words; not a cap"
+ },
  "lib/_sage_matrix.py :: MatrixSpace_.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -335,6 +340,11 @@
   "class": "none",
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _decimal_in_qq :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (entries and their ring)",
+  "reason": "a caught refusal of another conversion: refuses nothing itself"
  },
  "lib/_sage_matrix.py :: _dimensions :: if max(m, n) > _sys.maxsize: #0": {
   "class": "none",

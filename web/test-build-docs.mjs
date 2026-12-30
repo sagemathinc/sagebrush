@@ -40,7 +40,7 @@ try {
   const encryption = readFileSync(join(out, "docs", "encryption.html"), "utf8").replace(/<[^>]+>/g, "").replace(/&#39;/g, "'").replace(/\s+/g, " ");
   check(![storage, encryption].some((s) => /conversation logs/.test(s)) && /signed out, it asks you to sign in/.test(encryption) && /signed out, it asks you to sign in/.test(storage), "docs/storage, docs/encryption: no copy of a chat that the server can read; what the Storage panel says signed out");
   const sharing = readFileSync(join(out, "docs", "sharing.html"), "utf8").replace(/<[^>]+>/g, "").replace(/&#39;/g, "'").replace(/\s+/g, " ");
-  check(/A published link isn't private/.test(sharing) && /ask search engines not to list them/.test(sharing) && /Search engines may ignore that request/.test(sharing) && /check everything that goes with it/.test(sharing) && !/found only through their links/.test(sharing), "docs/sharing: anyone with a published link can open it; asking search engines not to list a page isn't access control; check what goes with it before publishing");
+  check(/A public link isn't private/.test(sharing) && /Public link: anyone with the link can read this, and so can Sagebrush/.test(sharing) && /ask search engines not to list them/.test(sharing) && /Search engines may ignore that request/.test(sharing) && /check everything that goes with it/.test(sharing) && !/found only through their links/.test(sharing), "docs/sharing: anyone with a public link can open it, and Sagebrush can read it; asking search engines not to list a page isn't access control; check what goes with it before publishing");
   // (the old-sync advice, a data-loss warning, now one click from the panel: the docs' #sync-off keeps both its step and
   // its warning, sync-client's N1 on d0f1a3e6)
   const syncOff = /When sync is off in this browser#? ([\s\S]*?)$/.exec(storage)?.[1] ?? "";
@@ -49,6 +49,7 @@ try {
   const listed = [...index.matchAll(/<li><a href="\/docs\/([a-z0-9-]+)#([a-z0-9-]+)">/g)].map((m) => `${m[1]}#${m[2]}`);
   const all = Object.entries(ids).flatMap(([t, l]) => l.map((i) => `${t}#${i}`));
   check(JSON.stringify(listed.sort()) === JSON.stringify([...all].sort()), "/docs/ links every section of every topic: " + listed.length);
+  check([index, ...topics.map((t) => readFileSync(join(out, "docs", t + ".html"), "utf8"))].every((h) => /<header class="site">.*Help: <a href="mailto:help@sagemath\.com">help@sagemath\.com<\/a><\/header>/.test(h)), "every docs page names the address for help");
   const data = JSON.parse(/<script type="application\/json" id="docs-index">([\s\S]*?)<\/script>/.exec(index)[1]);
   check(data.length === all.length && data.every((s) => s.title && s.text && !/[<>]|&#?\w+;/.test(s.title + s.text)), "…and its search index: each section's words, as plain text");
   check(/<input type="search" id="q"/.test(index) && /addEventListener\("input"/.test(index), "…with the search box and its script");
@@ -63,9 +64,9 @@ try {
       if (e.isDirectory()) walk(p);
       else if (/\.(ts|mts|js|html)$/.test(e.name) && !e.name.startsWith("test-")) {
         const text = readFileSync(p, "utf8"), file = p.slice(here.length + 1);
-        // (learnMore("topic"), and every "topic#id" string, however it reaches learnMore: a panel's helper passes it on)
+        // (learnMore("topic"), and every "topic#id" or "/docs/topic#id" string, however it reaches learnMore: a panel's helper passes it on)
         for (const m of text.matchAll(/learnMore\("([a-z0-9-]+)"/g)) links.push({ file, topic: m[1] });
-        for (const m of text.matchAll(/"([a-z0-9-]+)#([a-z0-9-]+)"/g)) if (topics.includes(m[1])) links.push({ file, topic: m[1], id: m[2] });
+        for (const m of text.matchAll(/"(?:\/docs\/)?([a-z0-9-]+)#([a-z0-9-]+)"/g)) if (topics.includes(m[1])) links.push({ file, topic: m[1], id: m[2] });
       }
     }
   })(here);

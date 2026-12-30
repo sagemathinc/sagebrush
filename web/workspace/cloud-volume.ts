@@ -103,11 +103,12 @@ export interface Files {
   // expected: nothing changed, and they say so. Without `expect`, write and remove change whatever is there.)
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
    *  nothing was written, and they stay the volume's only; "full": as little, for want of room (`fits`). A new file is made
-   *  as `ident`, where that is given. `is`: false too if what's there isn't that very file (`version`) */
-  write(path: string, bytes: Bytes, expect?: string | null, ident?: string, is?: string): Promise<boolean | "unread" | "full">;
+   *  as `ident`, where that is given. `is`: false too if what's there isn't that very file (`version`).
+   *  `copy`: My files checks that this other file still has the bytes about to be replaced, just before writing. */
+  write(path: string, bytes: Bytes, expect?: string | null, ident?: string, is?: string, copy?: string): Promise<boolean | "unread" | "full">;
   /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together, or this side's of it kept
-   *  beside that. Without it: `write` */
-  put?(path: string, bytes: Bytes, expect: string | null, ident?: string): Promise<boolean | "unread" | "full">;
+   *  beside that; no folder makes way for it. Without it: `write` */
+  put?(path: string, bytes: Bytes, expect: string | null, ident?: string, is?: string, copy?: string): Promise<boolean | "unread" | "full">;
   /** which file is at `path`, as it is: another one, or the same one put back from Trash, moved there or written again, is
    *  another version, whatever is in it. Null: none is there. (Without it a removal cut short can't tell a file put back) */
   version?(path: string): Promise<string | null>;
@@ -1330,9 +1331,9 @@ export class VolumeSync {
     if (!this.running) await this.record.fresh();
   }
   /** What this device and the volume last agreed on: the volume's generation, and each file's SHA-256. */
-  agreed(): { generation: number; files: Record<string, string> } | null {
+  agreed(): { generation: number; snapshot: string | null; files: Record<string, string> } | null {
     const b = this.loadBase();
-    return b && { generation: b.generation, files: b.files };
+    return b && { generation: b.generation, snapshot: b.snapshot, files: b.files };
   }
   /** The copies here of the files `wiped`, at these SHA-256s, are about to be deleted (no sync may run, in any tab): none of
    *  them missing from here on was deleted by the person. What the person did and the volume hasn't yet stays known, with the
@@ -1636,14 +1637,15 @@ export class VolumeSync {
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
     this.parts.clear();
-    for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
-    this.o.index?.only(head.index);
     const journal = this.journal;
     await this.record.fresh();
     let base = this.loadBase();
     // (this HEAD is older than the base: another tab synced on past it while it was on its way, or the server says less than
     // it has said before. Compared with it, everything since would be undone here)
     if (base && base.generation > head.generation) throw new Moved();
+    // (what an older HEAD doesn't name is kept, and all when it names none)
+    if (head.index.length) for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
+    if (head.index.length) this.o.index?.only(head.index);
     journal.open(base);
     this.from = base?.generation ?? 0;
     this.knew = new Set(Object.keys(base?.unread ?? {}));
@@ -2064,18 +2066,38 @@ export class VolumeSync {
       this.conflicts.push(copy);
       return true;
     };
-    // (ours as it is now, kept as `copy` too, to be pushed under that name: before what is put together is written over it.
-    //  `was`: as the try before this one left that copy)
-    const copied = async (p: string, copy: string, bytes: Bytes, sha: string, was: string | null) => {
+    type Kept = { copy: string; sha: string; ident?: string };
+    // (another file with the same bytes is not ours to edit or remove. Ask for its version first, so a replacement
+    //  after the identity check is caught by the change itself)
+    const copyVersion = async ({ copy, ident }: Kept) => {
+      const is = await this.files.version?.(copy);
+      if (this.files.which && (!ident || (await this.files.which(copy)) !== ident)) return null;
+      return is;
+    };
+    // (ours as it is now, kept as a copy too, to be pushed under that name. Only update one we made in this pull)
+    const copied = async (p: string, copy: string, bytes: Bytes, sha: string, prev: Kept | null): Promise<Kept | null> => {
+      const is = prev ? await copyVersion(prev) : undefined;
+      if (is === null) return null;
       this.noted([copy]);
-      const ident = was === null ? this.files.ident?.(copy) : undefined;
-      if ((await (this.files.put ? this.files.put(copy, bytes, was, ident) : this.files.write(copy, bytes, was, ident)).catch((e) => { throw this.of(e, p); })) !== true) return false;
+      const was = prev?.sha ?? null, ident = prev ? undefined : this.files.ident?.(copy);
+      if ((await (this.files.put ? this.files.put(copy, bytes, was, ident, is) : this.files.write(copy, bytes, was, ident, is)).catch((e) => { throw this.of(e, p); })) !== true) return null;
       isHome(copy, sha, ident === undefined ? [] : [ident], was);
       listed(copy, sha);
       ours.set(copy, sha);
       this.noted([copy]); // (as for `aside`)
       if (was === null) this.conflicts.push(copy);
-      return true;
+      return { copy, sha, ident: prev?.ident ?? ident };
+    };
+    // (…and one that isn't wanted after all: to Trash, if nobody changed it. Only where one tab at a time syncs, as My files'
+    //  do: "put back as it was" may be another tab's doing otherwise)
+    const uncopied = async (kept: Kept) => {
+      const { copy, sha } = kept, is = await copyVersion(kept);
+      if (is === null || !(await this.files.remove(copy, sha, is).catch(() => false))) return; // (no room in Trash, say: it stays, one more)
+      noMore(copy, sha);
+      local.delete(copy);
+      ours.delete(copy);
+      this.conflicts = this.conflicts.filter((c) => c !== copy);
+      this.noted([], [copy]);
     };
     // (a file that isn't the volume's moved to `copy`, still not the volume's: never pushed. With `sha`, the volume's own
     //  file as someone else left it, no longer the volume's from now on: said as a conflict. Disowned within the change, so
@@ -2544,7 +2566,9 @@ export class VolumeSync {
         if (unchanged(p, sha)) continue;
         twins.delete(p);
         // (each step only if the file is still what was just read here: an edit landing in between starts the file again)
-        let kept: { copy: string; sha: string } | null = null; // (what `copied` made of it)
+        // (only reuse a copy made in this pull. After an interruption, an editor may be saving to the old copy
+        //  even if its bytes still match. Let bothChanged move the local file to a fresh name before writing theirs)
+        let kept: Kept | null = null;
         for (let tries = 0; ; tries++) {
           if (tries === FILE_TRIES) throw this.of(new Error(inTheWay(p).some((q) => q.startsWith(as(p) + "/")) ? `in Cloud there is a file ${p}, and here a folder ${p}: rename the folder here` : `${p} couldn't be written: it kept changing here, or something that isn't synced has its name`), p);
           const now = await this.files.sha(p), ids = now === null ? [] : await which(p, now);
@@ -2594,12 +2618,20 @@ export class VolumeSync {
             if (one === "later") { leave(p); seeking.add(p); this.again = true; break; }
             if (notSaid.delete(p)) { journal.expect([{ p, from: known(p), next: sha }]); await this.noteKept(); }
             const both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
-            const by = one?.mine ? kept?.copy ?? copyName(as(p)) : null, safe = !one?.mine || (by !== null && (await copied(p, by, one.mine, now, kept?.sha ?? null)));
-            if (by !== null && safe) kept = { copy: by, sha: now };
+            // (a copy somebody changed since doesn't keep ours any more: another is made)
+            if (kept && (await this.files.sha(kept.copy)) !== kept.sha) kept = null;
+            let safe = !one?.mine;
+            if (one?.mine) {
+              const by = kept?.copy ?? copyName(as(p));
+              if (by !== null && kept?.sha !== now) kept = await copied(p, by, one.mine, now, kept);
+              safe = kept !== null;
+            }
             // (one nothing was known of before has no version both started from, so nothing to note: cut short, the journal says what was
             //  taken, or the two meet anew)
             if (both && is && safe && (baseFiles[p] === undefined || (this.join(base, p, { ...note, is }) && (await this.noteKept())))) {
-              const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
+              const copy = one?.mine ? kept?.copy : undefined;
+              if (copy && (await this.files.sha(copy)) !== now) continue;
+              const put = await (is !== sha && this.files.put ? this.files.put(p, both, now, undefined, undefined, copy) : this.files.write(p, both, now, undefined, undefined, copy));
               if (!put) continue;
               // (what the volume has, if nothing of ours is left to send)
               if (put === true) {
@@ -2608,10 +2640,14 @@ export class VolumeSync {
                 if (is !== sha) merged.set(p, is);
                 isHome(p, is, ids, now);
                 await stays(p, sha, id);
+                // (what the copy was for is undone meanwhile: nothing of ours is missing from this)
+                if (kept && !one?.mine) await uncopied(kept);
                 break;
               }
             }
-            // (or both kept, ours under a new name)
+            // (the two couldn't be put together. Another tab may save to the copy even after a last check.
+            //  Leave it alone and move the local file to a fresh name before writing the volume's version)
+            kept = null;
             if (await bothChanged(p, now)) continue;
             leave(p);
             break;
@@ -2638,6 +2674,8 @@ export class VolumeSync {
             by.set(p, { id: "", path: p, trashed: false, mark: { vid: this.vid, ...mark } });
             break;
           }
+          // (put back meanwhile as it was before: the copy of what was undone goes)
+          if (kept && now !== null) { await uncopied(kept); kept = null; }
           // (on a drive the file may have gone since the listing. In that case discard the earlier
           //  expectation so change writes the new one before it creates the file)
           const absentOnDrive = now === null && !this.files.ident;

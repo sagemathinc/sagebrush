@@ -85,8 +85,8 @@ export class Endings {
       if (this.last?.turn === turn && this.last.cut) this.last.cut = { by: "person" };
       // (what the person wrote for the turn after it, they wrote before the Stop)
       for (const m of this.given.values()) for (const x of [...m]) if (WROTE(this.kinds.get(x))) m.delete(x);
-    } else if (e.method === "chat.cleared") {
-      // (its agent starts afresh: it had no turn before)
+    } else if (e.method === "chat.cleared" || e.method === "chat.back") {
+      // (its agent starts afresh, or from a turn that ended well: it had none that was cut off)
       this.cuts.clear(); this.broke.clear(); this.last = null;
     } else if (e.method === "chat.given") {
       const l = this.last;

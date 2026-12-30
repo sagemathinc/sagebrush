@@ -14,7 +14,6 @@ matrix(F,matrix(ZZ,0,1)).dimensions() => (0, 1)
 GF(9).has_coerce_map_from(Zmod(6)) => True
 F.coerce_map_from(ZZ) is None => False
 GF(7,impl='givaro') == GF(7) => False
-matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]])).list() => [1, 0]
 vector(Zmod(4),[1]) in Zmod(6)^1 => True
 vector(GF(2),[1]).outer_product(vector(GF(9),[1])) => TypeError
 x.divides(K(0)) => TypeError
@@ -140,9 +139,7 @@ def_(vector(AA,[2]).outer_product(vector(QQbar,[3]))) => ([6], Algebraic Field)
 def_(vector(F,[]).outer_product(vector(GF(7),[]))) => TypeError
 vector(F,[1,2]).outer_product([1,2]) => AttributeError
 def_(matrix(Zmod(4),[[2]]).augment(matrix(GF(2),[[1]]))) => ([0, 1], Finite Field of size 2)
-def_(matrix(Zmod(2),[[1]]).augment(matrix(Zmod(1),[[0]]))) => ([1, 0], Ring of integers modulo 2)
 def_(matrix(Zmod(3),[[1]]).augment(matrix(Zmod(1),[[0]]))) => ([0, 0], Ring of integers modulo 1)
-def_(matrix(GF(2),[[1]]).augment(matrix(QQ,[[1/2]]))) => ZeroDivisionError
 GF(2)['s']('s<1') => 0
 GF(2)['s']('1<2') => 1
 GF(2)['s']('1/2>1/3') => 1

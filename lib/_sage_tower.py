@@ -540,7 +540,7 @@ class _TowerPolynomial:
                 s = s if m is None else m[1] + s[m.end():]
             if i:
                 v = self.variable_name() + ("^%d" % i if i > 1 else "")
-                if "O(" in s or "^-" in s:  # (a series, or a p-adic number)
+                if "O(" in s or "^-" in s or "|-->" in s:  # (a series, a p-adic number, or a function)
                     s = "(" + s + ")*" + v
                 elif c == 1 or (s.startswith("-") and c == -1):
                     s = ("-" if s.startswith("-") else "") + v

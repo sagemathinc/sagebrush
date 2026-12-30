@@ -86,6 +86,18 @@ fn pattern(n: usize, seed: u32) -> Vec<u8> {
         .collect()
 }
 
+// Every pack that `path` needs is there, and as long as the index says.
+fn packs(core: &Repo, root: &Path, snapshot: &str, path: &str) {
+    let mut fetch = async |key: String| disk(root, &key);
+    let packs = run(core.packs(snapshot, path, &mut fetch)).unwrap();
+    assert!(!packs.is_empty());
+    for p in packs {
+        let id = p["id"].as_str().unwrap();
+        let file = fs::metadata(root.join(format!("data/{}/{id}", &id[..2]))).unwrap();
+        assert_eq!(p["bytes"], file.len(), "{path}");
+    }
+}
+
 fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
     Change {
         path: path.into(),
@@ -159,6 +171,12 @@ fn review_browser_boundaries_and_multiple_packs() {
         }
         save(root, &staged);
         run(core.load_index(staged.index, &mut fetch));
+        for path in expected.keys() {
+            packs(&core, root, &staged.snapshot, path);
+        }
+        for path in ["nowhere", "nested", "one/more"] {
+            assert_eq!(run(core.packs(&staged.snapshot, path, &mut fetch)), None);
+        }
         base = Some(staged.snapshot.clone());
         rounds.push((staged.snapshot, expected.clone()));
     }
@@ -286,6 +304,8 @@ fn review_uncompressed_rustic_volume() {
     assert_eq!(names("d"), ["b"]);
     assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
     assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    packs(&core, root, &a, "a");
+    packs(&core, root, &a, "d/b");
     let diff = run(core.diff(Some(&a), &b, &mut fetch));
     assert_eq!(diff.len(), 2);
     assert_eq!(
@@ -464,6 +484,8 @@ fn interop_export_rustic_repository_compression_on() {
     assert_eq!(names("d"), ["b"]);
     assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
     assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    packs(&core, root, &a, "a");
+    packs(&core, root, &a, "d/b");
     let diff = run(core.diff(Some(&a), &b, &mut fetch));
     assert_eq!(diff.len(), 2);
     assert_eq!(
@@ -590,6 +612,8 @@ fn interop_export_rustic_repository_compression_off() {
     assert_eq!(names("d"), ["b"]);
     assert_eq!(run(core.read(&a, "a", &mut fetch)), b"first");
     assert!(run(core.read(&a, "d/b", &mut fetch)) == large);
+    packs(&core, root, &a, "a");
+    packs(&core, root, &a, "d/b");
     let diff = run(core.diff(Some(&a), &b, &mut fetch));
     assert_eq!(diff.len(), 2);
     assert_eq!(

@@ -3,7 +3,7 @@ the ring where their entries meet, arithmetic beside another ring, values and
 substitution. Loaded on first use by _sage_matrix, _sage_matrix_sr and
 _sage_ffmat."""
 import functools as _ft
-from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _loose_matrix,
+from _sage_matrix import (Matrix, SeriesVector, Vector, _F, _POLYNOMIALS, _bounded_list, _decimal_in_qq, _ffmat, _inexact_parent, _is_ffvector, _is_sr_scalar, _kind_of, _loose_matrix,
                           _poly_base, _poly_scalar, _polynomials_ring, _sa, _scalar_field, _series_entry, _shape, _vector_dim)
 
 
@@ -157,9 +157,19 @@ def _converted(P, x):
     if type(P).__name__ == "SeriesRing_":
         # (a number among Laurent series: as vector(P, [x]) converts it, 1/2 over GF(5) too)
         return P(x) if P._laurent and isinstance(x, (int, _F)) else _series_entry(P, x, True)
+    if x is None:
+        return P(0)
+    if _kind_of(x) == 2:
+        import _sage_entries
+        return _sage_entries.assigned(P, x)
+    if type(x).__name__ == "_ContinuedFraction":
+        return x._element_of(P)
     f = _ffmat()
     if f._symbolic_several(P) and f._meet_ring(P, f._scalar_parent(x) or P) == P:
         return _into(P, x)
+    if type(x).__name__ not in _POLYNOMIALS and type(x) is not int and _inexact_parent(x) is not None and type(f._numerators(P)).__name__ == "MPolynomialRing_" \
+            and _exact_ring(P) and not f._characteristic(P):
+        x = _decimal_in_qq(x)  # (the simplest fraction, 1/3 for RR(1/3), as in one variable)
     return P(x)
 
 
@@ -860,15 +870,6 @@ def _at(x, B, a):
     return v
 
 
-def _loose_matrix(rows, ncols):
-    """The matrix that holds rows as they are, or over the ring of its
-    polynomials (_one_ring), whose _base is SR."""
-    M = Matrix(_sa().SR, [], ncols)
-    M._poly, rows = _one_ring(rows)
-    M._rows = [list(r) for r in rows]
-    return M
-
-
 def _vector_subs(P, v, args, kw):
     """Vector.subs of a vector v over P, in P; a decimal is read as QQ reads
     it (0.1 is 1/10)."""
@@ -1061,7 +1062,7 @@ def _charpoly(A, var="x", algorithm=None):
     if not A.is_square():
         raise ValueError("matrix must be square")
     from _sage_poly import PolynomialRing
-    P, M = A._poly, A._rows
+    P, M = A.base_ring(), A._rows
     zero, v = P(0), [P(1)]
     for r in range(len(M)):
         # (the first column of the Toeplitz matrix: 1, -a, -R C, -R M C, ...)

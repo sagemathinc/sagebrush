@@ -423,7 +423,7 @@ try {
   await say("slow stopped");
   const ran = await until(`!document.querySelector("#stop").hidden && /Working/.test(${ending})`);
   H.stop();
-  ok("HC-stopped-said", ran && await seen(`/lab box stopped while this ran\\./.test(${ending}) && !/Working/.test(${ending}) && document.querySelector("#stop").hidden`, 5000), "the host stopped in the middle of a reply: said there, and nothing left to stop", await ev(said));
+  ok("HC-stopped-said", ran && await seen(`/lab box stopped while this ran\\./.test(${ending}) && !/Working/.test(${ending}) && document.querySelector("#stop").hidden`, 5000), "the host stopped in the middle of a reply: said there, and nothing left to stop", [ran, await ev(ending), await ev(`document.querySelector("#stop").hidden`), await ev(log)]);
   H = startHost({ ...hostOpts, port: hostPort });
   await click("#threads .thost .thost-name"); // (reached at once, not when it's next tried)
   ok("HC-stopped-back", await seen(`!!document.querySelector("#threads .thost .conn.on") && !/lab box stopped while this ran/.test(${ending})`, 25000), "…started again: that's no longer said", await ev(ending));
