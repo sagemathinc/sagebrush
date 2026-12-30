@@ -56,7 +56,13 @@ export class PortableR2Object {
     readonly httpMetadata: R2HttpMetadata,
     readonly customMetadata: Record<string, string>,
     readonly range?: { offset: number; length: number },
+    /** the SHA-256 the put was given and its bytes were checked against, hex; none: it was given none */
+    readonly sha256?: string,
   ) {}
+  /** As R2's: the SHA-256 only where the put was given one. (Not of a listed object on an S3 store: r2-s3.ts) */
+  get checksums(): { sha256?: ArrayBuffer } {
+    return this.sha256 === undefined ? {} : { sha256: new Uint8Array(this.sha256.match(/../g)!.map((x) => parseInt(x, 16))).buffer };
+  }
   get httpEtag(): string {
     return `"${this.etag}"`;
   }
@@ -76,7 +82,7 @@ export class PortableR2ObjectBody extends PortableR2Object {
     base: PortableR2Object,
     private readonly stream: ReadableStream<Uint8Array>,
   ) {
-    super(base.key, base.size, base.etag, base.uploaded, base.httpMetadata, base.customMetadata, base.range);
+    super(base.key, base.size, base.etag, base.uploaded, base.httpMetadata, base.customMetadata, base.range, base.sha256);
   }
   get body(): ReadableStream<Uint8Array> {
     return this.stream;
