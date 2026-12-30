@@ -170,3 +170,11 @@ T('[assume(abs(a)<1), bool(a<3), forget(abs(a)<1), assume(abs(a)<5), bool(a<3), 
 
 # zeta far to the left
 T('RealField(100)(zeta(-20000/3).n(300)), RealField(100)(zeta(-6001/3).n(200)), ComplexField(80)(zeta(-1001/3+I).n(200))', lambda: (RealField(100)(zeta(-20000/3).n(300)), RealField(100)(zeta(-6001/3).n(200)), ComplexField(80)(zeta(-1001/3+I).n(200))))
+
+# numbers as keys beside a formal derivative, which keeps its indices, and an integral, which keeps its variable
+f = function('f')
+g = function('g')
+T('f(x).diff(x).subs({x:2,3:4}), f(x,2).diff(x).subs({2:3}), f(x).diff(x).subs({3:4})', lambda: (f(x).diff(x).subs({x:2,3:4}), f(x,2).diff(x).subs({2:3}), f(x).diff(x).subs({3:4})))
+T('f(x,y).diff(x,y,y).subs({x:3,y:5,7:8}), f(x,y,7).diff(x,y).subs({7:8}), f(g(x)).diff(x).subs({x:2,3:4})', lambda: (f(x,y).diff(x,y,y).subs({x:3,y:5,7:8}), f(x,y,7).diff(x,y).subs({7:8}), f(g(x)).diff(x).subs({x:2,3:4})))
+T('integrate(sin(sin(x)),x,0,2).subs({x:5,2:3}), abs(integrate(sin(sin(x)),x,0,2).subs({2:3}).n()-1.77649660350838) < 1e-10', lambda: (integrate(sin(sin(x)),x,0,2).subs({x:5,2:3}), abs(integrate(sin(sin(x)),x,0,2).subs({2:3}).n()-1.77649660350838) < 1e-10))
+T('integrate(sin(y*sin(x)),x,0,2).subs({y:4,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,2:3})', lambda: (integrate(sin(y*sin(x)),x,0,2).subs({y:4,2:3}), integrate(sin(y*sin(x)),x,0,2).subs({y:x,2:3})))

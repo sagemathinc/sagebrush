@@ -6,8 +6,8 @@ call as it is."""
 
 import re as _re
 
-from _sage_expr import (Expression, _AlgebraicWire, _call, _const_sign, _expr, _features, _functions, _has_float, _one,
-                        _py_number, _relop)
+from _sage_expr import (Expression, _AlgebraicWire, _call, _const_sign, _expr, _features, _functions, _has_float,
+                        _integral_again, _one, _py_number, _relop, _sym_s)
 
 _INVERSE = _re.compile(r"(?:M2\{n-1/1;\}\{)?F\d+:arc(sin|cos|tan|cot|sec|csc|sinh|cosh|tanh)1\{")
 _CIRCULAR = ("sin", "cos", "tan", "cot", "sec", "csc")
@@ -409,7 +409,18 @@ def with_numbers(e, rules):
     """e with the replacements of rules, {wire: wire}, some of whose keys are numbers.  As in Sage, a number that is an
     argument or an exponent is replaced, and so is the coefficient of a term of a sum; the coefficient of a product
     (and of a term, if a key is a product) and the number in a sum only where something beside it changes; the integers
-    0, 1 and -1 never; and 0.1 is the same key as 1/10.  A sum or product that changes isn't a key any more."""
+    0, 1 and -1 never; and 0.1 is the same key as 1/10.  A sum or product that changes isn't a key any more.
+
+    EXAMPLES::
+
+        sage: f = function('f'); y = var('y')
+        sage: f(x).diff(x).subs({x: 2, 3: 4})
+        D[0](f)(2)
+        sage: f(x, y).diff(x, y, y).subs({x: 3, y: 5, 7: 8})
+        D[0, 1, 1](f)(3, 5)
+        sage: integrate(sin(y*sin(x)), x, 0, 2).subs({y: x, 2: 3})
+        integrate(sin(x*sin(x1)), x1, 0, 3)
+    """
     def double(s):
         try:
             return float(_py_number(s)) if s[:1] in "nfd" else None
@@ -427,6 +438,20 @@ def with_numbers(e, rules):
         return Expression(rules.get(s, s))
 
     products = any(k[:1] == "M" for k in rules)
+
+    def definite(e, f, v, a, b):
+        # (its variable is bound: it is no key, and one of that name in a new value is another)
+        used = {n for t in rules.values() for n in Expression(t)._names()}
+        w = v
+        if v._s in rules or str(v) in used:
+            used |= set(f._names())
+            w = Expression(_sym_s(next(n for n in (str(v) + str(i) for i in range(1, len(used) + 2)) if n not in used)))
+            f = f.subs({v: w})
+        f, a, b = go(f), go(a), go(b)
+        if w is not v and str(v) not in f._names():
+            f, w = f.subs({w: v}), v
+        r = _integral_again([f, w, a, b])
+        return new_of(e._s if r._s == e._s else r._s)
 
     def go(e):
         op = e._op()
@@ -456,9 +481,17 @@ def with_numbers(e, rules):
             if number is not None:
                 out = out + new_of(number._s) if kind == "add" else out * new_of(number._s)
             return out
+        if kind == "fun:integrate" and len(op) == 5:
+            return definite(e, *(Expression(t) for t in op[1:]))
         new = [go(Expression(t))._s for t in op[1:]]
         if new == list(op[1:]):
             return new_of(e._s)
+        if e._s[:1] == "D":
+            # (a formal derivative keeps its indices: they stand before the arguments)
+            head = e._s[:len(e._s) - sum(len(t) + 2 for t in op[1:])]
+            return new_of(head + "".join("{%s}" % t for t in new))
+        if kind == "fun:integrate":
+            return new_of(_integral_again([Expression(t) for t in new])._s)
         r = (_one("pow", *new) if kind == "pow" else _one("rel", _relop(kind[4:]), *new) if kind[:4] == "rel:"
              else _one("fun", kind[4:], *new))
         return r if r.is_numeric() else new_of(r._s)
