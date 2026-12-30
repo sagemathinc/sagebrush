@@ -39,7 +39,7 @@ Two browsers of the person's have each other's records through a host both are p
 The person's hosts reach each other through the relay they're on, with no page open, and keep their copies in step. Their agents see the same global notes and board, and write to each other ([memory.md](memory.md), Messages between agents). The relay passes on what it can't read, and keeps nothing.
 
 **Which hosts.** A record of kind `host` says whether a host works with the person's others. It names the key of the host's channel, and a browser signs it.
-- The page signs one by itself for each host it's paired with, from the key it pinned as it paired: once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
+- The page signs one by itself for each host it uses, one paired there or one that another of the person's browsers added, from the key it pinned (not for a host added by a browser that still waits for the person's word): once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
 - The person turns it off, or on again, in the host's window under Details ("Other hosts"), which also says which hosts it's connected to. Forgetting a host turns it off. Pairing with it again turns it on. A sign-out changes nothing.
 - A yes counts while its browser is the person's. It still does after that browser signed out, and until it's removed: a signed-out browser stays in the host's list of browsers, with no way in, and Remove is there for it too.
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.

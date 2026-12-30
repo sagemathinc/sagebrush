@@ -1,0 +1,10 @@
+{
+ "engine/nf/src/lib.rs ::  :: use sagebrush_classgroup::nf::order::{maximal_order_assuming, Order}; #0": {
+  "class": "none",
+  "owner": "number fields"
+ },
+ "engine/nf/src/lib.rs :: new :: let (order, _, assumed) = maximal_order_assuming(f)?; #0": {
+  "class": "none",
+  "owner": "number fields"
+ }
+}

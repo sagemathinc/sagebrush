@@ -2096,8 +2096,8 @@ nb.on("left", (n) => (n > 0 ? addEventListener : removeEventListener)("beforeunl
 const nbKept = new WeakMap();
 const keepAsCopy = async (doc, theirs, key, why) => {
   if (!db) throw new Error("this browser has no storage to keep it in");
-  // (a copy is its own notebook: not the share, nor the share's pending attempt, of the one it copies)
-  const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...rest } = doc;
+  // (a copy is its own notebook: none of the links of the one it copies)
+  const { id: _i, rev: _r, updated: _u, baseRev: _b, ...rest } = noLinks(doc);
   // (`why`: a save refused or failed, not a change made elsewhere: the copy's name and the line say so)
   const was = String(doc.name || "Untitled"), name = was + (why ? " (your changes, not saved there)" : " (your changes, made while it changed elsewhere)");
   const said = () => (statusEl.textContent = why
@@ -3072,7 +3072,7 @@ async function notOpened(e, left, asked) {
     act("Try again", async () => (await gone, await nb.storeSettled(to.store), !to.store.released ? open(to.store, to.id, to.kind) : to.store.initial ? openStore(await storeFor(to.id, to.store.initial), to.id) : openId(to.id)))];
   // (its cells and settings, not the share of the one it was)
   if (shown) notOpenedBar.push(" ", act("Keep it as a new notebook", () => {
-    const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...doc } = nb.snapshot();
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, ...doc } = noLinks(nb.snapshot());
     return openDocument({ ...doc, name: docName() });
   }));
   sayWriterBar(null);
@@ -3676,6 +3676,8 @@ function afterRendered(fn) {
 // (the page's first document, opened: until then Share waits, as that open closes the dialog of no document)
 let booted, isBooted = false;
 const bootDone = new Promise((r) => (booted = () => { isBooted = true; r(); }));
+const PRIVATE_THERE = "This notebook has a private link, or was about to get one: share it on the Agents page (/agents/). Nothing was sent.";
+const hasPrivateLink = () => { const d = nb?.snapshot?.(); return d?.share_kind === "private" || d?.share_attempt_kind === "private"; };
 async function openShare() {
   // (not in the app: APP_SHARE_WHY; its menu item is disabled, and this keeps any other way in, such as ?share, closed)
   if (TAURI) return;
@@ -3695,6 +3697,7 @@ async function openShare() {
   }
   while (switched) await switched;
   if (t !== shareOpens) return;
+  if (hasPrivateLink()) return void (statusEl.textContent = PRIVATE_THERE);
   if (!LOCAL) {
     // (the dialog at once, its link usable, while the check runs: up to 10 s)
     $("#shareup").hidden = false;
@@ -4183,6 +4186,8 @@ const shareDialog = createShareDialog({
         if (d && typeof d === "object" && d.share_id === id) await shareSent.drop(account, origin, g.attempt);
       } catch {}
     };
+    // (a private link, or a try of one, is the Agents page's: nothing goes readable from here)
+    if (hasPrivateLink()) throw Object.assign(new Error(PRIVATE_THERE), { plain: true });
     const prev = nb.snapshot().share_id ?? null;
     // (a new share's attempt (plan-upload-leak r3 §3c): kept with the notebook, and saved, before
     // anything is read or sent, so a retry, even after a lost answer and a reload, gets that same
@@ -4259,7 +4264,7 @@ const shareDialog = createShareDialog({
       if (e.kind === "gone") {
         const kept = await storedShare().catch(() => undefined);
         if (prev && current.id === origin && nb.snapshot().share_id === prev && (kept === null || kept?.share_id === prev)) {
-          nb.setMeta({ share_id: null });
+          nb.setMeta({ share_id: null, share_kind: null });
           await nb.saved().catch(() => {});
         }
         throw Object.assign(new Error(NOTEBOOK_GONE), { plain: true });
@@ -4267,7 +4272,7 @@ const shareDialog = createShareDialog({
       if (e.kind === "used") {
         // (that share, adopted as the notebook's: the record stays until it is durably so)
         if (current.id === origin) {
-          nb.setMeta({ share_id: e.share.id, share_attempt: null });
+          nb.setMeta({ share_id: e.share.id, share_kind: e.share.kind === "private" ? "private" : null, share_attempt: null });
           void settle(e.share.id);
         }
       } else {
@@ -4281,7 +4286,7 @@ const shareDialog = createShareDialog({
     }
     // (its collection is its notebook's: never written onto another one attached meanwhile)
     if (current.id === origin) {
-      nb.setMeta({ share_id: r.id, share_attempt: null });
+      nb.setMeta({ share_id: r.id, share_kind: null, share_attempt: null });
       // (the record goes once this is durably saved; if the save fails, a retry sends the recorded attempt and gets
       // this share back through its receipt)
       void settle(r.id);
@@ -5160,7 +5165,7 @@ async function makeBundle() {
     const hdb = await historyDbReady;
     got = { history: (hdb ? ((await idb(hdb, "history", "readonly", (st) => st.getAll(IDBKeyRange.bound([current.id, ""], [current.id, "\uffff"])))) ?? []) : []).map((r) => r.env), blobs: {} };
   }
-  const doc = { ...nb.snapshot(), name: docName() };
+  const doc = { ...noLinks(nb.snapshot()), name: docName() };
   const json = JSON.stringify({ format: BUNDLE, version: 1, notebook: doc, history: got.history, blobs: got.blobs });
   return pipe(new TextEncoder().encode(json), new CompressionStream("gzip"));
 }
@@ -6415,7 +6420,9 @@ let journalKit = null;
 //  empty. One at most: none once it is shown, or the page goes to another. `madeNow`: the texts of those never shown)
 let unshown = null;
 const madeNow = new WeakSet();
-const storeForNew = (id, doc) => { madeNow.add(doc); return storeFor(id, doc); };
+// (another notebook has none of the links of the one it was made from: share_id, its kind, a try, those it had before)
+const noLinks = (doc) => Object.fromEntries(Object.entries(doc).filter(([k]) => !k.startsWith("share_")));
+const storeForNew = (id, given) => { const doc = noLinks(given); madeNow.add(doc); return storeFor(id, doc); };
 async function storeFor(id, initial = unshown?.id === id ? unshown.initial : undefined) {
   const fence = db ? await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined) : undefined;
   if (fence?.phase !== "journal") return new IdbStore(db, id, initial);

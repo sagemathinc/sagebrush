@@ -8,7 +8,7 @@ import { JSON_LIMITS, jsonValues } from "./json-scan.ts";
 import { OUTPUT_LIMITS, filterOutputs, pictureSize, base64Head } from "./outputs.ts";
 import { runFact } from "./run-line.ts";
 import { boardCounts, itemSignatures } from "./board-summary.ts";
-import { RUNS_LIMITS, mergeRun, jsonBytes } from "../branch-rules.ts";
+import { RUNS_LIMITS, branchCopy, mergeRun, jsonBytes } from "../branch-rules.ts";
 import { docCanonBytes, blobOid } from "../canon-doc.ts";
 import { canonBytes } from "../branch-canon.ts";
 import { objectId } from "../branch-store.ts";
@@ -251,6 +251,10 @@ const lines = (xs) => xs.map((x) => x + "\n").join("");
     if (x.length !== y.length || x.some((b, i) => b !== y[i])) same = false;
   }
   check(same, "canon: canon-doc's bytes are branch-canon's, for notebooks and files, canon 1 and canon 2");
+  // (a branch made before canon 2 has hashes of the bytes git_branch copied: a board's must stay those)
+  const board = { version: 1, format: "sagebrush-board", title: "Été", share_url: "x", nodes: [{ id: "n", kind: "text", text: "a \ud800", x: undefined, y: 1e21 }], pages: [] };
+  const was = branchCopy("board", board).canonical, now = canonBytes("board", board, 1);
+  check(was.length > 100 && was.length === now.length && was.every((b, i) => b === now[i]), "canon: a board's canon 1 is what git_branch copied, byte for byte");
   check((await blobOid(file)) === (await objectId("blob", file)), "canon: blobOid is the store's blob id");
 }
 
