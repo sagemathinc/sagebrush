@@ -58,7 +58,9 @@ function style() {
   .sb-cs-group { flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
   .sb-cs-status div { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sb-cs-ghead { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; font-weight: 600; padding: 5px 8px; background: light-dark(rgba(0,0,0,.03), rgba(255,255,255,.0405)); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .sb-cs-ghead > b { flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; } .sb-cs-ghead:has(> b) { flex-wrap: wrap; gap: 0 6px; }
   .sb-cs-ghead > span { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+  .sb-cs-ghead > b ~ span { flex: 1 1 0; font-weight: 400; } .sb-cs-ghead > b ~ small { max-width: 50%; }
   .sb-cs-ghead small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); }
   .sb-cs-ghead button { all: unset; flex: none; margin-left: auto; font-size: 12px; font-weight: 400; color: var(--accent2); cursor: pointer; padding: 0 3px; border-radius: 4px; }
   .sb-cs-ghead button:hover { text-decoration: underline; } .sb-cs-ghead button:focus-visible { outline: 2px solid var(--accent2); }
@@ -579,7 +581,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 // ======== search chats
 
 /** A title belongs to the chat itself, outside the messages searched by Find in this chat. */
-type ChatField = SearchField | { kind: "title"; field: "title"; text: string; entry: ""; time: 0; part?: never; key?: never };
+type ChatField = SearchField | { kind: "title"; field: "title" | "name"; text: string; entry: ""; time: 0; part?: never; key?: never };
 
 /** A result: a field of a chat with a match (its first match's snippet, how many: `more`, at least that many). `part`:
  *  where this browser has the chat; `piece`: which part of a message a steer split (0: the first); `seq`: its event's
@@ -595,10 +597,13 @@ export interface SearchPlace {
   name: string;
   /** what this browser has of its chats, searched now */
   here(query: string, o: SearchOptions): Found;
-  /** its chats found by name, as they're named now: a name that only repeats a message isn't one, once that's known */
-  names(query: string, o: SearchOptions): Found;
+  /** its chats found by name, as they're named now: a name that only repeats a message isn't one, once that's known.
+   *  `only`: of these chats, and then all there is */
+  names(query: string, o: SearchOptions, only?: Set<string>): Found;
   /** what its chats are called now, by id: of those that are known to be there */
   titles(): Map<string, string>;
+  /** the names of their agents for messages, with the @, by the chat's id */
+  called?(): Map<string, string>;
   /** what's kept of them read for that, from now on: null once it is */
   ready(): Promise<void> | null;
   /** it couldn't be reached when last tried */
@@ -652,6 +657,11 @@ export function searchFields(chats: Iterable<{ id: string; title: string; fields
   return { hits, cut, more: cut.size > 0 };
 }
 export const titleField = (text: string): ChatField => ({ kind: "title", field: "title", text, entry: "", time: 0 });
+/** …and its agent's name for messages, as it's written: @relay-tests */
+export const nameField = (handle: string): ChatField => ({ kind: "title", field: "name", text: `@${handle}`, entry: "", time: 0 });
+/** How near a name is to what was typed, with an @ or without: 3 just that, 2 begins so, 1 has it. */
+export const nameRank = (name: string, query: string) => { const q = query.trim().replace(/^@/, "").toLowerCase(), n = name.toLowerCase(); return n === q ? 3 : n.startsWith(q) ? 2 : 1; };
+export const byRank = (query: string) => (a: string, b: string) => nameRank(b, query) - nameRank(a, query) || a.localeCompare(b, "en", { numeric: true });
 function* localFields(t: Thread): Generator<ChatField> {
   yield* fieldsOf(t);
   // A title the page made would repeat a message. Include the person's own, even before the first message.
@@ -665,7 +675,7 @@ export const searchLocal = (threads: Thread[], query: string, o: SearchOptions =
 /** Where a search looked (this browser, or a host) and what it found there. */
 type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; away?: boolean; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
 /** A chat's results as listed; `later`: those that came after it was. */
-type Group = { src: Source; chat: string; title: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
+type Group = { src: Source; chat: string; title: string; /** its agent's @name */ called?: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
 
 export interface ChatsSearch {
   /** scope: "all", "browser" or a host's id */
@@ -679,7 +689,7 @@ export interface ChatsSearch {
 
 const ago = (t: number) => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
 const NONE = { off: "offline", old: "older version without search", slow: "didn't answer", long: "too many words", failed: "couldn't search" } as const;
-const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", text: "", summary: "tool", body: "tool output" };
+const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", name: "name", text: "", summary: "tool", body: "tool output" };
 
 export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
@@ -726,7 +736,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     const s = h.snippet;
     const b = el("button", { type: "button", cls: "sb-cs-hit" },
       s.text.slice(0, s.start), el("mark", { textContent: s.text.slice(s.start, s.end) }), s.text.slice(s.end),
-      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", h.field === "title" ? "" : ago(h.t)].filter(Boolean).join(" · ") }));
+      el("span", { cls: "sb-cs-meta", textContent: [h.kind === "user" ? "message" : FIELD_WORD[h.field] || "agent", h.n > 1 ? `${h.n}${h.more ? "+" : ""} matches` : "", h.kind === "title" ? "" : ago(h.t)].filter(Boolean).join(" · ") }));
     b.dataset.entry = h.entry;
     b.onclick = async () => {
       // (its place may have to be read from its host first)
@@ -740,7 +750,8 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   /** A group's results and its heading: the chat, its host, and how many came later (a press shows them). */
   const drawGroup = (g: Group) => {
     const { src } = g, title = g.title || "Chat";
-    const head = el("div", { cls: "sb-cs-ghead", title: src.id === "browser" ? title : `${title} · ${src.name}` }, el("span", { textContent: title }));
+    const name = g.called && g.called !== `@${title}` ? g.called : "";
+    const head = el("div", { cls: "sb-cs-ghead", title: [name, title, ...(src.id === "browser" ? [] : [src.name])].filter(Boolean).join(" · ") }, ...(name ? [el("b", { textContent: name })] : []), el("span", { textContent: title }));
     if (src.id !== "browser") head.append(el("small", { textContent: `· ${src.name}` }));
     if (src.cut.has(g.chat)) head.append(el("small", { textContent: src.id === "browser" ? `· the first ${g.hits.length}` : `· ${g.hits.length + g.later.length}+` }));
     if (g.later.length) {
@@ -760,7 +771,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   /** What was found in a place joins the list: nothing that's in it moves. A chat's later results are counted on its own
    *  line; chats not listed yet go below, the one with the newest result first. */
   const join = (found: { src: Source; r: Found }[]) => {
-    const fresh = new Map<string, Group>(), changed = new Set<Group>();
+    const fresh = new Map<string, Group>(), changed = new Set<Group>(), called = new Map(places().map((p) => [p.id, p.called?.()]));
     for (const { src, r } of found) {
       for (const c of r.cut) src.cut.add(c);
       src.more ||= r.more;
@@ -776,7 +787,7 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
           else {
             const box = el("div", { cls: "sb-cs-group" });
             box.dataset.chat = h.chat; box.dataset.source = src.id;
-            fresh.set(k, { src, chat: h.chat, title: h.title, box, hits: [h], later: [] });
+            fresh.set(k, { src, chat: h.chat, title: h.title, called: called.get(src.id)?.get(h.chat), box, hits: [h], later: [] });
           }
         }
         src.hits.push(h);
@@ -784,7 +795,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     }
     for (const g of changed) drawGroup(g);
     const newest = (g: Group) => g.hits.reduce((t, h) => Math.max(t, h.t), 0);
-    for (const [k, g] of [...fresh].sort((a, b) => newest(b[1]) - newest(a[1]))) { groups.set(k, g); drawGroup(g); results.append(g.box); }
+    // (an agent found by its name is what was looked for: first, the one called just that, then those whose name begins so)
+    const nameOf = (g: Group) => g.hits.find((h) => h.field === "name")?.snippet.text.slice(1) ?? "", nearer = byRank(query);
+    for (const [k, g] of [...fresh].sort(([, a], [, b]) => { const x = nameOf(a), y = nameOf(b); return (x && y ? nearer(x, y) : +!!y - +!!x) || newest(b) - newest(a); })) { groups.set(k, g); drawGroup(g); results.append(g.box); }
   };
 
   /** A host's results joined by its chats' names as they are now, which may have come, changed or gone since the search
@@ -794,17 +807,19 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     for (const id of titles.keys()) src.known.add(id);
     for (const [k, g] of groups) if (g.src === src && gone(g.chat)) { g.box.remove(); groups.delete(k); src.cut.delete(g.chat); }
     src.hits = src.hits.filter((h) => !gone(h.chat));
-    const named = p.names(query, opts), now = new Set(named.hits.map((h) => `${h.chat}\n${h.title}`)), stale = (h: ChatHit) => h.field === "title" && !now.has(`${h.chat}\n${h.title}`);
-    // (more names than are listed: which of them went isn't known)
-    const less = named.more ? [] : [...groups.values()].filter((g) => g.src === src && [...g.hits, ...g.later].some(stale));
+    // (the names of the chats listed, each looked at itself: what's found of all of them ends somewhere)
+    const listed = new Set([...[...groups.values()].filter((g) => g.src === src).map((g) => g.chat), ...(r?.hits ?? []).map((h) => h.chat)]);
+    const named = p.names(query, opts), its = p.names(query, opts, listed), as = (h: ChatHit) => `${h.chat}\n${h.field}\n${h.field === "name" ? h.snippet.text : h.title}`, now = new Set(its.hits.map(as)), stale = (h: ChatHit) => h.kind === "title" && !now.has(as(h));
+    const less = [...groups.values()].filter((g) => g.src === src && [...g.hits, ...g.later].some(stale));
     if (less.length) src.hits = src.hits.filter((h) => !stale(h));
     for (const g of less) { g.hits = g.hits.filter((h) => !stale(h)); g.later = g.later.filter((h) => !stale(h)); if (!g.hits.length) g.hits = g.later.splice(0); g.box.replaceChildren(); }
     // (the names first, as each was before)
-    join([{ src, r: named }, ...(r ? [{ src, r: { ...r, hits: r.hits.filter((h) => !gone(h.chat) && (named.more || !stale(h))) } }] : [])]);
+    join([{ src, r: named }, { src, r: its }, ...(r ? [{ src, r: { ...r, hits: r.hits.filter((h) => !gone(h.chat) && !stale(h)) } }] : [])]);
     for (const g of less) if (g.hits.length) drawGroup(g); else { g.box.remove(); groups.delete(`${src.id}\n${g.chat}`); }
+    const called = p.called?.();
     for (const g of groups.values()) {
       const title = g.src === src ? titles.get(g.chat) : undefined;
-      if (title !== undefined && title !== g.title) { g.title = title; drawGroup(g); }
+      if (title !== undefined && (title !== g.title || called?.get(g.chat) !== g.called)) { g.title = title; g.called = called?.get(g.chat); drawGroup(g); }
     }
   };
 
