@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { CODE_SITES, signInLink } from "./page/sign-in-card.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,13 +34,19 @@ mkdirSync(own);
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 Object.assign(process.env, { SHELL: "/bin/sh", PS1: "$ ", STUB_LOG: join(home, "stub.log"), CLAUDE_CONFIG_DIR: own });
 // (a stand-in for Claude Code: signed in where its folder has a file "secret"; its sign-in asks for a code, and takes "good")
-const SECRET = "sk-canary-0123456789abcdef";
+const SECRET = "sk-canary-0123456789abcdef", GOOD = "made-up-code-0123456789#made-up-state-0123456789";
 writeFileSync(join(bin, "claude"), `#!/bin/sh
 D="$CLAUDE_CONFIG_DIR"
 if [ "$1 $2" = "auth status" ]; then
   if [ -e "$D/secret" ] && [ -e "$D/unnamed" ]; then echo '{"loggedIn":true}'; exit 0; fi
   if [ -e "$D/secret" ]; then echo '{"loggedIn":true,"email":"person@example.com","subscriptionType":"max"}'; exit 0; fi
   echo '{"loggedIn":false}'; exit 1
+fi
+if [ "$1 $2 $3" = "auth login --claudeai" ] && [ -e "${home}/linked" ]; then
+  U="https://claude.ai/oauth/authorize?code=true&state=made-up-state-0123456789"
+  printf 'If the browser did not open, visit:\\n\\033]8;;%s\\007%s\\033]8;;\\007\\n\\nPaste code here if prompted > ' "$U" "$U"; read code
+  [ "$code" = "${GOOD}" ] || { echo "That code wasn't accepted."; exit 1; }
+  echo ${SECRET} > "$D/secret"; echo "Done"; exit 0
 fi
 if [ "$1 $2 $3" = "auth login --claudeai" ]; then
   echo "Open https://example.com/sign-in-here"; printf "Paste the code: "; read code
@@ -179,6 +186,48 @@ try {
   ok("HS-second-done", await seen(`/^Signed in\\./.test(${said})`), "…the code pasted there: it says so", { said: await ev(said), shown: (await ev(text)).trim().slice(-160), keyboard: await ev(`document.activeElement?.className`), running: H.terms.list({ key: "" }).map((t) => t.kind) });
   await page();
   ok("HS-second", await seen(`/person@example\\.com, max/.test(${row("claude/work")})`), "…and it signs that one in", await ev(row("claude/work")));
+
+  // ---- a sign-in that prints a link of the program's own site: a button for it, and one field for the code
+  {
+    const U = "https://claude.ai/oauth/authorize?code=true&state=made-up", C = CODE_SITES.claude, ask = "Paste code here if prompted > ", osc = (u) => `\x1b]8;;${u}\x07${u.slice(0, 20)}\r\n${u.slice(20)}\x1b]8;;\x07`;
+    const is = (id, out, want, msg) => ok(id, signInLink(out, C) === want, msg, signInLink(out, C));
+    is("HS-link-marked", `visit:\n${osc(U)}\n${ask}`, U, "the link as the program marks it is whole, though it's drawn on two lines");
+    is("HS-link-plain", `visit:\r\n\x1b[2m${U}\x1b[0m\r\n${ask}`, U, "…and one that isn't marked, on a line of its own");
+    is("HS-link-early", `visit:\r\n${U}\r\n`, undefined, "none before it asks for the code");
+    is("HS-link-broken", `visit:\r\n${U.slice(0, 40)}\r\n${U.slice(40)}\r\n${ask}`, undefined, "none where the program broke it over two lines");
+    for (const [i, u] of ["https://example.com/oauth?state=1", "https://claude.ai.example.com/?state=1", "https://claude.ai@example.com/", "http://claude.ai/oauth"].entries()) is(`HS-link-else-${i}`, `visit:\n${osc(u)}\r\n${u}\r\n${ask}`, undefined, `none for ${u}`);
+
+    writeFileSync(join(home, "linked"), "");
+    const had = readdirSync(home, { recursive: true }).map(String).filter((p) => /(^|\/)secret$/.test(p));
+    const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint")?.textContent`;
+    const begun = () => H.terms.list({ key: "" }).length;
+    await press(btn("Add a sign-in", P));
+    await until(`!!${P}.querySelector('[data-key="add-name"]')`);
+    await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
+    await line("linked");
+    ok("HS-card", await seen(`${card}?.querySelector("a")?.textContent === "1. Open claude.ai"`, 15000) && await ev(`(() => { const a = ${card}.querySelector("a"); return a.href === "https://claude.ai/oauth/authorize?code=true&state=made-up-state-0123456789" && a.target === "_blank" && /noopener/.test(a.rel) && ${field}.autocomplete === "off"; })()`), "a button that opens the link, and a field for the code", await ev(`${card}?.outerHTML`));
+    ok("HS-card-seen", await ev(`[...${card}.querySelectorAll("a, input, button")].every((e) => { const r = e.getBoundingClientRect(); return r.height >= 40 && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`) && await has(/Paste code here/), "both in sight, with the terminal below them");
+    const give = async (words) => { await ev(`(${field}.focus(), true)`); await line(words); };
+    await give("not a code");
+    ok("HS-card-not-it", await seen(`/doesn't look like the code/.test(${hint})`, 3000) && begun() === 1, "words that are no code aren't sent", await ev(hint));
+    await ev(`(Object.assign(${field}, { value: "" }), true)`);
+    await give("made-up-wrong-0123456789#made-up");
+    ok("HS-card-wrong", await seen(`/ended without signing in/.test(${said})`) && await ev(`!${card}`) && await seen(`!!${btn("Try again", D)}`, 3000), "a code that doesn't fit: it ends, with Try again", await ev(said));
+    await press(btn("Try again", D));
+    ok("HS-card-again", await seen(`!!${field} && ${field}.value === "" && !${field}.disabled`, 15000) && begun() === 1, "…which begins another, its field empty");
+    // (a phone's width)
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
+    ok("HS-card-phone", await seen(`(() => { const w = ${D}.getBoundingClientRect(); return [...${card}.querySelectorAll("a, input, button")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= w.left && r.right <= w.right && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }); })()`, 5000), "on a phone's width all of it is in sight", await ev(`[...${card}.querySelectorAll("a, input, button")].map((e) => JSON.stringify(e.getBoundingClientRect()))`));
+    if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await give(GOOD);
+    ok("HS-card-done", await seen(`/^Signed in\\./.test(${said})`) && await ev(`!${card}`), "the code that fits: signed in, and the card is gone", await ev(said));
+    ok("HS-card-kept-nowhere", !(await ev(`JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + [...document.querySelectorAll("input, textarea")].map((e) => e.value).join()`)).includes("made-up-code") && !logs.join().includes("made-up-code"), "the code is in no field, storage or log");
+    rmSync(join(home, "linked"));
+    await page();
+    // (signed in no more: the rows below count who is)
+    for (const p of readdirSync(home, { recursive: true }).map(String)) if (/(^|\/)secret$/.test(p) && !had.includes(p)) rmSync(join(home, p));
+  }
 
   // ---- stopped
   await press(btn("Add a sign-in", P));
