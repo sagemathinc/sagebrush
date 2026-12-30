@@ -163,6 +163,9 @@ await rig("agents-files-places", async (K) => {
   const LOC = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(L.replace("host:", "machine:"))})`;
   // (a real click at the middle of the row, so that Shift is held as a person holds it)
   const clickRow = async (name, shift) => {
+    // (in view first: a row is drawn a little before and after what the list shows)
+    await P.ev(`(${row(name)}.scrollIntoView({ block: "nearest" }), true)`); await sleep(200);
+    await seen(`!!${row(name)}`, 5000);
     const p = await P.ev(`(() => { const r = ${row(name)}.getBoundingClientRect(); return { x: r.left + 60, y: r.top + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1, modifiers: shift ? 8 : 0 });
     await sleep(150);

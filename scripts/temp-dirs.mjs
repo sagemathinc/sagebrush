@@ -69,6 +69,7 @@ export const UNPLACED = {
   "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(dirname(join(root, name)))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
   "web/workspace/test-cloud-core-interop.mjs :: mkdirSync(join(dir, \"wasm-expected\"))": "DIR from the command line (write DIR / read DIR): the dir the person running it names, or the mktemp -d dir ci.yml's cloud-core job passes to both the .wasm side and cargo test --test review",
   'web/agents/test-agents-files-places.mjs :: mkdirSync(join(home, "sub"))': "a folder beside the test host's own, in two-hosts-kit.mjs's temporary home under tmpdir()",
+  'web/agents/test-agents-files-places.mjs :: mkdirSync(join(home, "dots"))': "a folder beside the test host's own, in two-hosts-kit.mjs's temporary home under tmpdir()",
 };
 
 // (the web/ tests: test-*.mjs/js/ts and *.test.*, helpers named test-* included)
