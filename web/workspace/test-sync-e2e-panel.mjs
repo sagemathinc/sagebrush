@@ -156,7 +156,7 @@ try {
       T.sync = { on: false, used: true }; await sec.refresh(); const used = { text: text(), buttons: buttons() };
       return { off, on, used }; })()`);
     ok(J(r.off.buttons) === J(["Turn on encrypted sync…"]), "no chain, sync never used here: the switch is offered", r.off);
-    ok(r.on.buttons.length === 0 && r.on.text.includes(C.USED) && r.used.buttons.length === 0 && r.used.text.includes(C.USED), "no chain, sync on or used before: no switch, the line to delete the synced data first", { on: r.on, used: r.used });
+    ok(r.on.buttons.length === 0 && r.on.text.includes(C.USED) && r.used.buttons.length === 0 && r.used.text.includes(C.USED), "no chain, sync on or used before: no switch, and its files said to be still there", { on: r.on, used: r.used });
   }
 
   // ---- turning on: the confirm, genesis, the code shown once, the device confirmed only after the tick, then enable
@@ -265,7 +265,7 @@ try {
     ok(p.text.includes(C.UPDATE) && J(p.buttons) === J(["Start over…"]) && p.more === 0, "and with a setup waiting here: Start over is still offered, and it isn't asked about again until a reload", p);
   }
 
-  // ---- a genesis the server refuses over plaintext: the line to delete the synced data first; nothing turned on
+  // ---- a genesis the server refuses over plaintext: its files are said to be still there, and nobody is told to delete anything; nothing turned on
   {
     const r = await P.ev(`(async () => {
       T.reason = undefined; T.sync = { on: false, used: false }; const n0 = T.enabled;
@@ -276,7 +276,7 @@ try {
       await new Promise((r) => setTimeout(r, 300));
       return { text: text(), enabled: T.enabled - n0, dialog: !!document.querySelector(".e2e-code-dialog") };
     })()`);
-    ok(r.text.includes(C.USED) && r.enabled === 0 && !r.dialog, "genesis refused over changes in the clear: the section says to delete the synced data first; no code shown, nothing turned on", r);
+    ok(r.text.includes(C.USED) && /still there, and nothing changes/.test(r.text) && !/delete/i.test(r.text) && r.enabled === 0 && !r.dialog, "genesis refused over changes in the clear: the section says that they are still there, and not to delete anything; no code shown, nothing turned on", r);
   }
 
   // ---- a browser below the floor (a primitive that gives a wrong answer; real keys module): the section says what to do

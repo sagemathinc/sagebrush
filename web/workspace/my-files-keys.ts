@@ -89,7 +89,7 @@ export class DriveKeys implements MyFilesKeys {
       device = await m.DeviceKeys.load(id);
       if (!device) {
         const s = await m.DeviceKeys.standing(id);
-        need = s === "none" ? "setup" : s === "gone" ? "gone" : s === "plaintext" ? "earlier" : "approve";
+        need = s === "none" ? "setup" : s === "gone" ? "gone" : "approve";
       }
     } catch (e) {
       const c = codeOf(e), status = (e as { status?: number }).status;
@@ -100,6 +100,7 @@ export class DriveKeys implements MyFilesKeys {
       }
       else if (c === "enroll_pending") need = "finishing";
       else if (c === "no_chain") need = "gone";
+      else if (c === "plaintext_log") need = "earlier";
       else if (c && REFUSED.has(c)) need = "refused";
       else if (status === 404 || status === 403) throw new NoKeys("this site has no keys for My files");
       else throw e;

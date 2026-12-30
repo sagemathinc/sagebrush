@@ -183,18 +183,20 @@ async function markForked(account: string, code: string): Promise<void> {
 
 /** The server's chain for the signed-in account: its E2E account id, audience and entries. The server gives a long one a page
  * at a time: all of them are read, up to the head it names. */
-async function fetchChain(t: Transport, expect: string | null): Promise<{ account: string; aud: string; entries: string[]; times: (number | null)[]; plaintext?: boolean }> {
+async function fetchChain(t: Transport, expect: string | null): Promise<{ account: string; aud: string; entries: string[]; times: (number | null)[] }> {
   const E = e2eCore(), isEntries = (x: unknown): x is string[] => Array.isArray(x) && x.every((e) => typeof e === "string");
   const notOne = () => new DeviceKeysError("server", "the key chain's answer isn't one");
-  let out: { account: string; aud: string; entries: string[]; times: (number | null)[]; plaintext?: boolean } | null = null, from = 0;
+  let out: { account: string; aud: string; entries: string[]; times: (number | null)[] } | null = null, from = 0;
   for (;;) {
     const r = await t("GET", `${API}/chain?from=${from}`);
+    // (the server's own reason: none begins while the account has files in the notebook page's sync)
+    if (r.status === 404 && (r.json as { reason?: unknown } | null)?.reason === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet", 404);
     if (r.status !== 200) throw new DeviceKeysError("server", `the key chain couldn't be read (${r.status})`, r.status);
-    const { account, aud, entries, times, head, plaintext } = r.json as { plaintext?: unknown; account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
+    const { account, aud, entries, times, head } = r.json as { account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
     if (typeof account !== "string" || typeof aud !== "string" || !E.AUDIENCES.includes(aud) || !isEntries(entries)) throw notOne();
     if (expect !== null && account !== expect) throw new DeviceKeysError("wrong_account", "the key chain's answer is for another account");
     if (out && (account !== out.account || aud !== out.aud)) throw notOne();
-    out ??= { account, aud, entries: [], times: [], ...(plaintext === true ? { plaintext } : {}) };
+    out ??= { account, aud, entries: [], times: [] };
     entries.forEach((e, i) => { const at = Array.isArray(times) ? times[i] : null; out!.entries.push(e); out!.times.push(Number.isSafeInteger(at) ? (at as number) : null); });
     const base = firstSeq(out.entries), last = head?.seq;
     // (entries whose positions don't join up don't verify)
@@ -347,14 +349,12 @@ export class DeviceKeys implements OpKeys {
   }
 
   /** Whether the account has a key chain, for a browser that has no device of it: `gone`, there is none, though this browser
-   * has seen one (or a key kept under it); `plaintext`, there is none, and the server begins none while the account has files
-   * in the notebook page's sync. */
-  static async standing(expect: string, t: Transport = sameOrigin): Promise<"none" | "exists" | "gone" | "plaintext"> {
+   * has seen one (or a key kept under it). */
+  static async standing(expect: string, t: Transport = sameOrigin): Promise<"none" | "exists" | "gone"> {
     // (what was seen first, then the chain: another tab may begin it meanwhile)
     const seen = !!(await get<PinRecord>("pins", expect)) || (await seenAny(expect));
-    const c = await fetchChain(t, expect);
-    if (c.entries.length > 0) return "exists";
-    return seen ? "gone" : c.plaintext ? "plaintext" : "none";
+    if ((await fetchChain(t, expect)).entries.length > 0) return "exists";
+    return seen ? "gone" : "none";
   }
 
   /** Set this browser up as a new device of the signed-in account from another of its devices (second-device
@@ -450,8 +450,8 @@ export class DeviceKeys implements OpKeys {
       if (mine !== rec.id) {
         if (mine !== undefined) throw exists();
         if (status === 401) throw signIn();
-        // (the server's own reason, when it refused genesis because the account already syncs in the clear)
-        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account's sync already holds files in the clear: delete your synced data first");
+        // (the server's own reason, when it refused genesis because the account has files synced in the clear)
+        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet");
         throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       }
       await advance(c.account, E.pinOf(state), state.hashes, state.base);

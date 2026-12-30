@@ -141,7 +141,7 @@ const all404 = (got) => got.every(([, , status, error]) => status === 404 && err
     await (await db()).prepare("UPDATE sessions SET reauth_ms = 1 WHERE account_id = ?1").bind(F).run();
     for (const [what, cookie, who] of [["a folder, a notebook and a file", sE, E5], ["a notebook alone", sF, F], ["a file alone", sG, G]]) {
       const x = as(cookie), chain = await x("GET", CHAIN), no = await x("POST", CHAIN, (await genesis(who, "https://sagebrush.space")).append), after = await x("GET", CHAIN);
-      ok(chain.status === 200 && chain.plaintext === true && no.status === 409 && no.reason === "plaintext_log" && after.entries.length === 0 && (await stored(who)).length === 0, `it has ${what}: no key chain begins, and it is told why`, [chain, no, after]);
+      ok([chain, no, after].every((r) => r.status === 404 && r.reason === "plaintext_log") && (await stored(who)).length === 0, `it has ${what}: no key chain begins; its routes answer as for an account that isn't listed, with the reason`, [chain, no, after]);
     }
     const still = await readAll(sE, "device-list-e002", nb), fStill = await readAll(sF, "device-list-f002", ndoc), gStill = await getBlob(sG, bytes);
     ok(J(still) === J(were) && fStill.patches === 1 && gStill < 400, "all of it is served as before, to a new device too", [still, fStill, gStill]);
@@ -155,13 +155,13 @@ const all404 = (got) => got.every(([, , status, error]) => status === 404 && err
     // (something stored between the append's checks and its transaction: the transaction looks again)
     {
       const ns = await h.mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync"), obj = ns.get(ns.idFromName("acct:" + hashOf(H))), x = as(sH);
-      ok((await x("GET", CHAIN)).plaintext === undefined, "one that turned that sync on and has nothing there may begin one");
+      ok(J((await x("GET", CHAIN)).entries) === "[]", "one that turned that sync on and has nothing there may begin one");
       await obj.testE2E({ hold: 1500 });
       const going = x("POST", CHAIN, (await genesis(H, "https://sagebrush.space")).append);
       await new Promise((go) => setTimeout(go, 500));
       await obj.testE2E({ plant: "reservation" });
       const no = await going;
-      ok(no.status === 409 && no.reason === "plaintext_log" && (await x("GET", CHAIN)).entries.length === 0, "something stored while its key chain was being checked: none begins", no);
+      ok(no.status === 409 && no.reason === "plaintext_log" && (await x("GET", CHAIN)).status === 404 && (await stored(H)).length === 0, "something stored while its key chain was being checked: none begins", no);
     }
 
     // ---- a listed one: the key chain first, then the volume

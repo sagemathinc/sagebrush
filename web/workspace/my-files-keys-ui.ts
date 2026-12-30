@@ -146,7 +146,7 @@ class Box {
   }
 }
 
-const EARLIER = "My files can't be set up for this account yet: it has files synced by the notebook page. They are still there, and go on as before.";
+const EARLIER = "My files can't be set up for this account yet: it has files synced by the notebook page. They are still there, and nothing changes for them.";
 /** Words for what went wrong, by its code. */
 function wrong(e: unknown): string {
   switch (codeOf(e) ?? (e as { why?: string } | null)?.why) {

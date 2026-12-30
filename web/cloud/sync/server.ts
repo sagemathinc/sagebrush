@@ -40,7 +40,7 @@ import { freshCovers, freshRefusal } from "../auth/fresh.ts";
 import { FRESH_AUTH } from "../../sync/e2e-chain.ts";
 import { joinOn, type CliEnv } from "./cli-on.ts";
 import type { SyncAccount as CloudAccount } from "./account.ts";
-import { allowed, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
+import { allowed, e2eOn, gate, gateOn, testMode, tieredOn, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, noPlanSource } from "./interim-plan.ts";
 import { TIERED } from "./manifest.ts";
 import { chainFor, chainsOn, driveFor, type MyFilesEnv } from "./my-files-on.ts";
@@ -358,7 +358,11 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
   // (the key chain's routes: for an account that has one or may begin one, whether or not it may sync; else, as before, a
   // 403 for one that may not sync, which the pages know from a site with no key chains, a 404)
   const chain = p.startsWith("/api/sync/v1/e2e/"), mf = env as MyFilesEnv;
-  if (!chain || !(chainFor(mf, who.id) || (chainsOn(mf) && (await (stub as unknown as Pick<CloudAccount, "e2eMay">).e2eMay({ account: who.id }))))) {
+  const may = chain && ((e2eOn(mf) && chainFor(mf, who.id)) || (chainsOn(mf) && (await (stub as unknown as Pick<CloudAccount, "e2eMay">).e2eMay({ account: who.id }))));
+  // (an account that has something in the notebook page's sync where that isn't encrypted: to that page there are no key
+  // chains here, as before the account was listed; My files reads the reason, and says it)
+  if (may === "held") return err(404, "not found", { reason: "plaintext_log" });
+  if (!may) {
     if (!allowed(env, who.id)) return err(403, noPlanSource(env) ? NOT_YET : "sync isn't enabled for this account");
     if (chain) return err(404, "not found");
   }

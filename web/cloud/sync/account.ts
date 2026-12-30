@@ -4290,9 +4290,14 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** Whether `account` has a key chain here, or may begin one (my-files-on.ts). One begun stays the account's: it is read
-   * and changed as before when the account is let begin none any more. Writes nothing; server.ts asks it for the routes. */
-  async e2eMay(a: { account: string }): Promise<boolean> {
-    return this.mayChain(a.account);
+   * and changed as before when the account is let begin none any more. "held": it may, but not yet (noChainYet). Writes nothing;
+   * server.ts asks it for the routes. */
+  async e2eMay(a: { account: string }): Promise<boolean | "held"> {
+    return this.mayChain(a.account) && (this.noChainYet() ? "held" : true);
+  }
+  /** "held" (noChainYet), as a refusal. */
+  private chainOrHeld() {
+    if (this.noChainYet()) throw new SyncError("conflict", "this account has files in the notebook page's sync, which stay as they are: no key chain begins", { reason: "plaintext_log" });
   }
   private mayChain(account: string): boolean {
     const env = this.env as MyFilesEnv;
@@ -4302,6 +4307,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   /** The checks every E2E call makes: who may, admission, and the client's binding. Then the account's store, made once. */
   private e2e(account: string, bind?: { account?: string; generation?: number }): E2EStore {
     if (!this.mayChain(account)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
+    this.chainOrHeld();
     this.e2eAdmit(account);
     this.bound(bind?.account, bind?.generation);
     // (every write's transaction checks admission again: a deletion that began during the append's checks wins)
@@ -4331,15 +4337,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         const wait = this.e2eAppends.take(1, this.e2eNow());
         if (wait) throw new SyncError("rate", "too many key-chain changes; wait", { retry_after: wait });
       }
-      const held = () => { if (this.noChainYet()) throw new SyncError("conflict", "this account has files in the notebook page's sync, which stay as they are: My files can't be set up for it yet", { reason: "plaintext_log" }); };
-      // (said before a recent sign-in is asked for; what decides is the same look in the append's transaction, below)
-      if (claimed === "genesis") held();
       const out = await store.append(a, {
         // (an account's log is served either plaintext or sealed, never both: what it synced in the clear before its first
         // key stays stored, and from here on nothing serves it (plainSeq, notPlain, plainFile) and nothing is added to
         // it. Marked in the append's own transaction, so a plaintext op can't land between the mark and the chain)
         genesis: () => {
-          held();
+          // (looked at again in the append's own transaction: something may have been stored since e2e() looked)
+          this.chainOrHeld();
           // (sync was never on here, or its data was deleted: there are no such tables, so nothing in the clear)
           if (!this.exists()) return;
           this.set("plain_seq", Number(this.one("SELECT COALESCE(MAX(seq), 0) AS n FROM ops")!.n));
@@ -4374,9 +4378,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
 
   /** A page of the chain. */
-  async e2eChain(a: { account: string; bind?: { account?: string; generation?: number }; from: number }): Promise<Result<ReturnType<E2EStore["chain"]> & { plaintext?: true }>> {
-    // (plaintext: there is none, and none can begin yet, noChainYet: the page doesn't offer it)
-    return attemptAsync(async () => ({ ...(await this.e2eFor(a.account, a.bind)).chain(a.from), ...(this.noChainYet() ? { plaintext: true as const } : {}) }));
+  async e2eChain(a: { account: string; bind?: { account?: string; generation?: number }; from: number }): Promise<Result<ReturnType<E2EStore["chain"]>>> {
+    return attemptAsync(async () => (await this.e2eFor(a.account, a.bind)).chain(a.from));
   }
 
   /** The latest current-epoch wrapper to a current device, or to the recovery key (by account alone). */

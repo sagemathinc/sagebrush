@@ -262,14 +262,14 @@ try {
       out.pinOnly = [await start(fake(404, {})), await start(fake(200, { account: e2eAccountOf(hash), entries: [] }))];
       await K.resetDevice(${acct});
       out.reset = [await start(fake(404, {})), await start(fake(200, { account: e2eAccountOf(hash), entries: [] }))];
-      out.standing = [];
-      for (const more of [{}, { plaintext: true }]) out.standing.push(await K.DeviceKeys.standing(e2eAccountOf(hash), async () => ({ status: 200, json: { account: e2eAccountOf(hash), aud: "https://sagebrush.space", entries: [], head: null, ...more } })));
+      out.held = [];
+      for (const json of [{ error: "not found", reason: "plaintext_log" }, { error: "not found" }]) for (const f of ["load", "standing", "create"]) out.held.push(await K.DeviceKeys[f](...(f === "create" ? ["x"] : []), e2eAccountOf(hash), async () => ({ status: 404, json })).then(() => "ok", (e) => e.code + " " + e.status));
       return out;
     })()`);
     ok(r.same && J(r.after) === J(["blocked:downgraded", "blocked:downgraded"]), "after genesis in this browser, the server answering 404 or an empty chain: no sync (blocked, never plain)", r);
     ok(J(r.pinOnly) === J(["blocked:downgraded", "blocked:downgraded"]), "with only the pin left (no device record), the same: blocked, never plain", r);
     ok(J(r.reset) === J(["blocked", "setup"]), "after Reset this device (no device, no pin): a 404, no sync on this site; an empty chain, an account to set up; never plain sync", r);
-    ok(J(r.standing) === J(["none", "plaintext"]), "an empty chain, and the server saying that none can begin yet: told apart", r.standing);
+    ok(J(r.held) === J([...Array(3).fill("plaintext_log 404"), ...Array(3).fill("server 404")]), "a 404 that says that the account has files in the notebook page's sync: told apart from a site without key chains, however it is asked", r.held);
     await putBack();
   }
 

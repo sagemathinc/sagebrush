@@ -119,17 +119,17 @@ try {
   // ---- an account with files in the notebook page's sync, which can't set My files up yet
   {
     const r = await P.ev(`(async () => {
-      const mk = (standing) => new DriveKeys({ account: "a", core: {}, client: {}, chunk: async () => ({ DeviceKeys: { load: async () => null, standing: async () => standing, create: async () => { throw Object.assign(new Error("no"), { code: "plaintext_log" }); } } }) });
-      const need = [await mk("plaintext").need(), await mk("none").need()], was = ui.mf.view, tell = [];
-      window.earlier = new KeysUI({ view: { state: "locked", need: "earlier", pending: 0 }, onChange: (f) => tell.push(f), unlock: async () => true, lookOther: async () => { window.looked = true; return null; } }, mk("plaintext"));
+      const no = async () => { throw Object.assign(new Error("no"), { code: "plaintext_log", status: 404 }); }, mk = (held) => new DriveKeys({ account: "a", core: {}, client: {}, chunk: async () => ({ DeviceKeys: { load: held ? no : async () => null, standing: async () => "none", create: no } }) });
+      const need = [await mk(true).need(), await mk(false).need()], was = ui.mf.view, tell = [];
+      window.earlier = new KeysUI({ view: { state: "locked", need: "earlier", pending: 0 }, onChange: (f) => tell.push(f), unlock: async () => true, lookOther: async () => { window.looked = true; return null; } }, mk(true));
       for (const f of tell) f({ state: "locked", need: "earlier", pending: 0 });
       await new Promise((r) => setTimeout(r, 300));
       return { need, notice: earlier.notice(), asked: !!dlg() };
     })()`);
-    ok(J(r.need) === '["earlier","setup"]' && /still there, and go on as before/.test(r.notice.text) && r.notice.acts.length === 0 && !r.asked, "an account with files in the notebook page's sync: said at the top of Files, with nothing to press, and nothing asked", r);
+    ok(J(r.need) === '["earlier","setup"]' && /still there, and nothing changes for them/.test(r.notice.text) && r.notice.acts.length === 0 && !r.asked, "an account with files in the notebook page's sync: said at the top of Files, with nothing to press, and nothing asked", r);
     for (const [what, how] of [["Set up, in a page that didn't know yet", "setUp"], ["Use My files here", "useHere"]]) {
       await P.ev(`(window.looked = false, void earlier.${how}(), true)`);
-      await has("still there, and go on as before");
+      await has("still there, and nothing changes for them");
       const said = await P.ev(`({ text: dlg().innerText, looked })`);
       ok(/can't be set up for this account yet/.test(said.text) && !said.looked, what + ": the same words, and nothing else", said);
       await press("Close");
