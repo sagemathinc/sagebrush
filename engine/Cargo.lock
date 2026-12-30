@@ -1407,6 +1407,15 @@ name = "sagebrush-algos-linmod"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-linmod-constrained-ls",
+]
+
+[[package]]
+name = "sagebrush-algos-linmod-constrained-ls"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+ "sagebrush-nd",
 ]
 
 [[package]]

@@ -153,6 +153,7 @@ members = [
     "algos-linear",
     # linmod
     "algos-linmod",
+    "algo-linmod-constrained-ls",
     # linprog
     "algos-linprog",
     "algo-linprog-basis-lu",
