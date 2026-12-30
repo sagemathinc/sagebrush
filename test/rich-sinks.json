@@ -1015,7 +1015,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
+  "web/workspace/agent-chat/reader.ts :: mountReader :: list.innerHTML = `<div class=\"rl-head\"><span class=\"rl-count\"></span><button type=\"button\" class=\"rl-unread\" title=\"Go to the first unread turn (u)\"></button><span class=\"grow\"></span><button type=\"button\" class=\"rl-allread\">Mark all read</button><label class=\"rl-high\" title=\"Only the turns the agent marked high, and those that need you\"><input type=\"checkbox\" class=\"rl-hi\"> High only</label><label title=\"In this browser, open every chat you haven't set either way in the Turns view\"><input type=\"checkbox\" class=\"rl-dflt\"> Open chats in Turns</label></div><div class=\"rl-before\" hidden><span role=\"status\"></span> <button type=\"button\" class=\"rl-more\">Load more</button> <button type=\"button\" class=\"rl-all\">Load all</button></div><div class=\"rl-body\"></div><div class=\"rl-none\" hidden>No high-priority turns. <button type=\"button\" class=\"rl-showall\">Show all</button></div>`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1078,7 +1078,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${turn.above ? `<div class=\"status above\">Earlier steps of this turn load as you scroll up.</div>` : \"\"}${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
