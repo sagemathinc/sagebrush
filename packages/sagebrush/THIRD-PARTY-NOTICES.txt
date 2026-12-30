@@ -3,6 +3,8 @@ Third-party notices for the npm package `sagebrush`, its native addon packages (
 
 Sagebrush itself (Copyright (c) 2026 SageMath, Inc.) is licensed under the MIT license or the Apache License 2.0, at your option. This package also contains the following, under their own terms.
 
+The Linux system that Claude and Codex use in a browser tab isn't in this package: the site serves it. Its programs, their licenses and their sources: https://sagebrush.space/docs/linux-in-a-tab-licenses
+
 == Derived code and data ==
 
 ### CPython (PSF License Agreement)

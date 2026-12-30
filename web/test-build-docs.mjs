@@ -24,6 +24,8 @@ try {
   const urls = buildDocs(out);
   const topics = readdirSync(join(here, "docs")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
   check(topics.includes("storage") && urls.length === topics.length + 1 && urls.some((u) => u.url === "/docs/"), "a page per topic, and /docs/: " + urls.map((u) => u.url).join(" "));
+  const wide = renderTopic("t", "# T\n\n## A {#a}\n\n| x | y |\n| --- | --- |\n| 1 | 2 |\n\nafter").html, njit = readFileSync(join(out, "docs", "njit.html"), "utf8");
+  check(/<div class="table"><table>[\s\S]*<\/table><\/div>\s*<p>after/.test(wide) && /\.table \{ overflow-x: auto; \}/.test(njit), "a table wider than the page scrolls in a box of its own");
   const ids = {};
   for (const t of topics) {
     const html = readFileSync(join(out, "docs", t + ".html"), "utf8");
