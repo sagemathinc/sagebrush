@@ -28,7 +28,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
-import { asksAgain, CODE_SITES, signInCard, signInLink } from "./sign-in-card";
+import { asksAgain, cardFor, type SignInCard } from "./sign-in-card";
 import { retryAfter } from "./term-retry";
 import { uiNext } from "./ui-flag";
 
@@ -226,8 +226,8 @@ class Session {
   get shell() { return this.id === "main"; }
   get key() { return this.id; }
   get signIn() { return !!this.what.signIn; }
-  /** the button and the field above a sign-in that asks for a code; what it has printed, until it asks */
-  private card: ReturnType<typeof signInCard> | null = null;
+  /** what stands above a sign-in: its link, and a field for the code it asks for, or the code it shows; what it has printed, until it asks */
+  private card: SignInCard | null = null;
   private printed: { text: string; dec: TextDecoder } | null = null;
   /** …and after a code was given, whether it asks for another (asksAgain: none of the text is kept) */
   private asks: ReturnType<typeof asksAgain> | null = null;
@@ -237,11 +237,9 @@ class Session {
     if (how) { this.asks = null; this.card!.again(how); }
     if (!p) return;
     p.text = (p.text + p.dec.decode(b, { stream: true })).slice(-20_000);
-    const url = signInLink(p.text, CODE_SITES[this.what.signIn!.agent]);
-    // (it has asked for the code: what it printed is let go of, with a link or without, and what it prints from here on, where the
+    // (it has asked for the code, or shown its own: what it printed is let go of, with a link or without, and what it prints from here on, where the
     //  code may be, is kept no more. Until then it was in this page's memory only, at most 20,000 characters)
-    if (url !== undefined) this.printed = null;
-    if (url) this.card!.ready(url);
+    if (this.card!.read(p.text)) this.printed = null;
   }
   /** The card's code, to the sign-in that asked for it and to nothing after it: it never waits for a connection. */
   private giveCode(code: string): string {
@@ -260,7 +258,7 @@ class Session {
       onResize: () => this.sized(false),
     });
     this.term = this.view.term;
-    if (this.what.signIn && CODE_SITES[this.what.signIn.agent]) { this.card = signInCard("Claude Code", (code) => this.giveCode(code)); this.box.before(this.card.box); }
+    if (this.what.signIn && (this.card = cardFor(this.what.signIn.agent, (code) => this.giveCode(code)))) this.box.before(this.card.box);
     this.ahead = k.predictor(this.term, { rtt: () => this.client?.trip?.ms });
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
     const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus(), {
@@ -630,7 +628,8 @@ const CSS = `
 #host-term .ht-go { background: var(--t-ink); color: var(--t-bg); }
 #host-term .ht-code { flex: 1 1 240px; display: flex; gap: 8px; min-width: 0; }
 #host-term .ht-code input { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--t-muted); border-radius: 8px; }
-#host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); }
+#host-term .ht-show { flex: 1; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; padding: 0 10px; font-size: 20px; letter-spacing: 1px; border: 1px solid var(--t-line); border-radius: 8px; user-select: all; }
+#host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); } #host-term .ht-care { color: var(--t-ink); }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }
