@@ -629,7 +629,7 @@ const CSS = `
 #host-term .ht-code { flex: 1 1 240px; display: flex; gap: 8px; min-width: 0; }
 #host-term .ht-code input { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--t-muted); border-radius: 8px; }
 #host-term .ht-show { flex: 1; min-height: 40px; box-sizing: border-box; display: flex; align-items: center; padding: 0 10px; font-size: 20px; letter-spacing: 1px; border: 1px solid var(--t-line); border-radius: 8px; user-select: all; }
-#host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); }
+#host-term .ht-hint { flex: 1 0 100%; margin: 0; color: var(--t-muted); } #host-term .ht-care { color: var(--t-ink); }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
 #host-term .ht-menu button { text-align: left; }

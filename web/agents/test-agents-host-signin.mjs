@@ -228,7 +228,7 @@ try {
 
     writeFileSync(join(home, "linked"), "");
     const had = readdirSync(home, { recursive: true }).map(String).filter((p) => /(^|\/)secret$/.test(p));
-    const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint")?.textContent`;
+    const card = `${D}.querySelector(".ht-signin:not([hidden])")`, field = `${card}?.querySelector("input")`, hint = `${card}?.querySelector(".ht-hint:not(.ht-care)")?.textContent`;
     const begun = () => H.terms.list({ key: "" }).length;
     await press(btn("Add a sign-in", P));
     await until(`!!${P}.querySelector('[data-key="add-name"]')`);
@@ -284,11 +284,15 @@ try {
     await send("Browser.grantPermissions", { origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await real(`${card}.querySelector("button")`);
     ok("HS-dev-copy", await seen(`${card}.querySelector("button").textContent === "Copied"`, 3000) && await ev(`navigator.clipboard.readText()`) === "MADE-UP123", "…which copies it", await ev(`${card}.innerText`));
-    if (process.env.SHOT) { await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true }); await sleep(400); writeFileSync(process.env.SHOT.replace(".png", "-codex.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64")); await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); }
+    const care = `${card}?.querySelector(".ht-care")?.textContent === "Enter it only if you started this sign-in yourself just now, and give it to nobody."`;
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
+    ok("HS-dev-phone", await seen(`${care} && ${card}.scrollHeight <= ${card}.clientHeight && ${D}.querySelector(".ht-body:not([hidden])").clientHeight > 80 && [...${card}.querySelectorAll("a, code, button, p")].every((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`, 5000), "on a phone's width all of it is in sight, with whom the code is for, and the terminal below", await ev(`[${card}.scrollHeight, ${card}.clientHeight, ${D}.querySelector(".ht-body:not([hidden])").clientHeight, ${card}.innerText]`));
+    if (process.env.SHOT) { await sleep(300); writeFileSync(process.env.SHOT.replace(".png", "-codex.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     // (a browser that refuses, then a page that has no clipboard)
     const copies = async (its) => { await ev(`(Object.defineProperty(navigator, "clipboard", { configurable: true, value: ${its} }), getSelection().removeAllRanges(), true)`); await real(`${card}.querySelector("button")`); await sleep(100); return ev(`[${card}.querySelector("button").textContent, ${hint}.slice(0, 34), getSelection().toString().trim()].join("|")`); };
     const no = [await copies(`{ writeText: () => Promise.reject(new Error("no")) }`), await copies("undefined")], yes = await copies(`{ writeText: async () => {} }`);
-    ok("HS-dev-no-copy", no.every((x) => x === "1. Copy the code|This browser didn't allow copying:|MADE-UP123") && yes.startsWith("Copied|Sign in there"), "it can't be copied: said, the code selected, and no \"Copied\" left from before; copied after all, the first words are back", [no, yes]);
+    ok("HS-dev-no-copy", no.every((x) => x === "1. Copy the code|This browser didn't allow copying:|MADE-UP123") && yes.startsWith("Copied|Sign in there") && await ev(care), "it can't be copied: said, the code selected, and no \"Copied\" left from before; copied after all, the first words are back", [no, yes]);
     await ev(`(delete navigator.clipboard, true)`);
     writeFileSync(join(home, "entered"), "no");
     ok("HS-dev-late", await seen(`/ended without signing in/.test(${said}) && !${card} && !!${btn("Try again", D)}`, 5000), "the code grown old: it ends, with Try again", await ev(said));

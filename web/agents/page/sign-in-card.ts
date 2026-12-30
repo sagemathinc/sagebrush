@@ -69,7 +69,9 @@ const COPY = "1. Copy the code";
 function deviceCard(agent: string): SignInCard {
   const code = el("code", { className: "ht-show" }), copy = el("button", { type: "button", className: "ht-give" }), link = goLink(), words = el("p", { className: "ht-hint" });
   words.setAttribute("role", "status");
-  const box = el("div", { className: "ht-signin", hidden: true }, el("div", { className: "ht-code" }, code, copy), link, words);
+  const box = el("div", { className: "ht-signin", hidden: true }, el("div", { className: "ht-code" }, code, copy), link,
+    // (always there, whatever the words below it say)
+    el("p", { className: "ht-hint ht-care", textContent: "Enter it only if you started this sign-in yourself just now, and give it to nobody." }), words);
   let hint = "";
   copy.onclick = async () => {
     copy.textContent = COPY; words.textContent = hint;
