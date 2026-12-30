@@ -19,7 +19,7 @@ import { reportedVersion } from "../deploy/dev-state.mjs";
 
 // (`ci`, run at a commit by master's push or the merge queue, and the jobs the hosted service needs in it)
 export const CI_WORKFLOW = "ci";
-export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)", "web-sync (hosted-ui)", "web-sync (hosted-tiered)", "web-sync (hosted-long)", "web-sync (hosted-portable)", "web-sync (lti)", "web-sync (lti-b)"];
+export const REQUIRED_JOBS = ["web-sync (hosted-sync)", "web-sync (hosted-site)", "web-sync (hosted-ui)", "web-sync (hosted-tiered)", "web-sync (hosted-long)", "web-sync (hosted-portable)", "web-sync (lti)", "web-sync (lti-b)", "web-sync (my-files)"];
 
 // every `ci` run at a commit, read from the API: master's push runs and the merge queue's runs at that same commit
 // (a merge group's commit is the one the queue then puts on master, so its run tested exactly that tree; at the queue's
