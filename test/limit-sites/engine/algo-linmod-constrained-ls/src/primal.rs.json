@@ -1,0 +1,82 @@
+{
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: attempt :: End::Cap => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: attempt :: best = Some((f64::INFINITY, Found::Nothing(Reason::Cap))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: attempt :: let d = dual::run(q, &gk, &kt, &rows, &|w| if coarse { norm(&place(w)) } else { 0.0 }, cap.saturating_sub(out.changes), cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: attempt :: let mut found = pr.run(place(&d.w), stand, wr, cap, &mut out.changes)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: attempt :: pub fn attempt(s: &Scaled, given: &Scaled, from: Option<&[f64]>, cap: usize, cancel: Cancel) -> Result<Outcome, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: mend :: let least = 1e-13 * (0..b.c).map(|c| norm(b.col(c))).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: fn run(&self, mut z: Vec<f64>, at: Vec<At>, rows: Vec<usize>, cap: usize, changes: &mut usize) -> Result<Found, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: if *changes >= cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: if *changes >= cap || circling { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: if *changes >= cap || circling { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: let mut low = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: let mut next = attempt(&near, s, Some(z), cap.saturating_sub(out.changes), cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: let mut out = attempt(s, s, None, cap, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: pub fn run(s: &Scaled, cap: usize, cancel: Cancel) -> Result<Outcome, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: run :: return Ok(Found::Nothing(Reason::Cap)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/src/primal.rs :: size :: (0..s.p).map(|j| norm(s.r.col(j))).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ }
+}

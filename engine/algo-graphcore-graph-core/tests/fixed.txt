@@ -1,0 +1,390 @@
+undirected.g.size: (5, 7, 0)
+undirected.g.edges: [(1, 2), (0, 1), (1, 1), (0, 3), (0, 1), (1, 1), (1, 2)]
+undirected.g.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+undirected.g.colors: [7, 0, 4294967295, 9, 7]
+undirected.g.neighbors: [[1, 1, 3], [0, 0, 1, 1, 2, 2], [1, 1], [0], []]
+undirected.g.neighbor_edges: [[1, 4, 3], [1, 4, 2, 5, 0, 6], [0, 6], [3], []]
+undirected.g.in_neighbors: [[1, 1, 3], [0, 0, 1, 1, 2, 2], [1, 1], [0], []]
+undirected.g.in_neighbor_edges: [[1, 4, 3], [1, 4, 2, 5, 0, 6], [0, 6], [3], []]
+undirected.g.degrees: [(3, 3, 3), (8, 8, 8), (2, 2, 2), (1, 1, 1), (0, 0, 0)]
+undirected.g.counts: (2, 3, 3, 0)
+undirected.g.edges_between: [[[], [1, 4], [], [3], []], [[1, 4], [2, 5], [0, 6], [], []], [[], [0, 6], [], [], []], [[3], [], [], [], []], [[], [], [], [], []]]
+undirected.g.has_edge: [[0, 1, 0, 1, 0], [1, 1, 1, 0, 0], [0, 1, 0, 0, 0], [1, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+undirected.g.weight: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+undirected.g.color: [7, 0, 4294967295, 9, 7]
+undirected.g.bytes: 5342475201000600050000000700000001000000020000000000000001000000010000000100000000000000030000000000000001000000010000000100000001000000020000000000000000000440000000000000f0bf00000000000000000000000000001040000000000000d03f00000000000020400000000000000cc00700000000000000ffffffff0900000007000000
+undirected.g.need: 368
+undirected.h.size: (3, 4, 0)
+undirected.h.edges: [(0, 1), (2, 2), (1, 2), (0, 1)]
+undirected.h.weights: None
+undirected.h.colors: None
+undirected.h.neighbors: [[1, 1], [0, 0, 2], [1, 2]]
+undirected.h.neighbor_edges: [[0, 3], [0, 3, 2], [2, 1]]
+undirected.h.in_neighbors: [[1, 1], [0, 0, 2], [1, 2]]
+undirected.h.in_neighbor_edges: [[0, 3], [0, 3, 2], [2, 1]]
+undirected.h.degrees: [(2, 2, 2), (3, 3, 3), (3, 3, 3)]
+undirected.h.counts: (1, 2, 1, 0)
+undirected.h.edges_between: [[[], [0, 3], []], [[0, 3], [], [2]], [[], [2], [1]]]
+undirected.h.has_edge: [[0, 1, 0], [1, 0, 1], [0, 1, 1]]
+undirected.h.weight: [1.0, 1.0, 1.0, 1.0]
+undirected.h.color: [0, 0, 0]
+undirected.h.bytes: 534247520100000003000000040000000000000001000000020000000200000001000000020000000000000001000000
+undirected.h.need: 172
+undirected.adjacency.size: (4, 5, 0)
+undirected.adjacency.edges: [(0, 1), (0, 3), (0, 1), (1, 2), (1, 1)]
+undirected.adjacency.weights: None
+undirected.adjacency.colors: None
+undirected.adjacency.neighbors: [[1, 1, 3], [0, 0, 1, 2], [1], [0]]
+undirected.adjacency.neighbor_edges: [[0, 2, 1], [0, 2, 4, 3], [3], [1]]
+undirected.adjacency.in_neighbors: [[1, 1, 3], [0, 0, 1, 2], [1], [0]]
+undirected.adjacency.in_neighbor_edges: [[0, 2, 1], [0, 2, 4, 3], [3], [1]]
+undirected.adjacency.degrees: [(3, 3, 3), (5, 5, 5), (1, 1, 1), (1, 1, 1)]
+undirected.adjacency.counts: (1, 3, 1, 0)
+undirected.adjacency.need: 328
+undirected.only_loops.size: (1, 5, 0)
+undirected.only_loops.edges: [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)]
+undirected.only_loops.weights: None
+undirected.only_loops.colors: None
+undirected.only_loops.neighbors: [[0, 0, 0, 0, 0]]
+undirected.only_loops.neighbor_edges: [[0, 1, 2, 3, 4]]
+undirected.only_loops.in_neighbors: [[0, 0, 0, 0, 0]]
+undirected.only_loops.in_neighbor_edges: [[0, 1, 2, 3, 4]]
+undirected.only_loops.degrees: [(10, 10, 10)]
+undirected.only_loops.counts: (5, 0, 4, 0)
+undirected.only_loops.need: 180
+undirected.permute.size: (5, 7, 0)
+undirected.permute.edges: [(0, 4), (0, 3), (0, 0), (2, 3), (0, 3), (0, 0), (0, 4)]
+undirected.permute.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+undirected.permute.colors: [0, 7, 9, 7, 4294967295]
+undirected.permute.neighbors: [[0, 0, 3, 3, 4, 4], [], [3], [0, 0, 2], [0, 0]]
+undirected.permute.neighbor_edges: [[2, 5, 1, 4, 0, 6], [], [3], [1, 4, 3], [0, 6]]
+undirected.permute.in_neighbors: [[0, 0, 3, 3, 4, 4], [], [3], [0, 0, 2], [0, 0]]
+undirected.permute.in_neighbor_edges: [[2, 5, 1, 4, 0, 6], [], [3], [1, 4, 3], [0, 6]]
+undirected.permute.degrees: [(8, 8, 8), (0, 0, 0), (1, 1, 1), (3, 3, 3), (2, 2, 2)]
+undirected.permute.counts: (2, 3, 3, 0)
+undirected.permute.need: 373
+undirected.induced_subgraph.size: (3, 4, 0)
+undirected.induced_subgraph.edges: [(0, 1), (1, 1), (1, 1), (0, 1)]
+undirected.induced_subgraph.weights: [2.5, 0.0, 8.0, -3.5]
+undirected.induced_subgraph.colors: [4294967295, 0, 9]
+undirected.induced_subgraph.neighbors: [[1, 1], [0, 0, 1, 1], []]
+undirected.induced_subgraph.neighbor_edges: [[0, 3], [0, 3, 1, 2], []]
+undirected.induced_subgraph.in_neighbors: [[1, 1], [0, 0, 1, 1], []]
+undirected.induced_subgraph.in_neighbor_edges: [[0, 3], [0, 3, 1, 2], []]
+undirected.induced_subgraph.degrees: [(2, 2, 2), (6, 6, 6), (0, 0, 0)]
+undirected.induced_subgraph.counts: (2, 1, 2, 0)
+undirected.induced_subgraph.old_edges: [0, 2, 5, 6]
+undirected.induced_subgraph.need: (20, 252)
+undirected.complement.size: (5, 7, 0)
+undirected.complement.edges: [(0, 2), (0, 4), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]
+undirected.complement.weights: None
+undirected.complement.colors: [7, 0, 4294967295, 9, 7]
+undirected.complement.neighbors: [[2, 4], [3, 4], [0, 3, 4], [1, 2, 4], [0, 1, 2, 3]]
+undirected.complement.neighbor_edges: [[0, 1], [2, 3], [0, 4, 5], [2, 4, 6], [1, 3, 5, 6]]
+undirected.complement.in_neighbors: [[2, 4], [3, 4], [0, 3, 4], [1, 2, 4], [0, 1, 2, 3]]
+undirected.complement.in_neighbor_edges: [[0, 1], [2, 3], [0, 4, 5], [2, 4, 6], [1, 3, 5, 6]]
+undirected.complement.degrees: [(2, 2, 2), (2, 2, 2), (3, 3, 3), (3, 3, 3), (4, 4, 4)]
+undirected.complement.counts: (0, 7, 0, 1)
+undirected.complement.need: 312
+undirected.line_graph.size: (7, 17, 0)
+undirected.line_graph.edges: [(0, 1), (0, 2), (0, 4), (0, 5), (0, 6), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (2, 4), (2, 5), (2, 6), (3, 4), (4, 5), (4, 6), (5, 6)]
+undirected.line_graph.weights: None
+undirected.line_graph.colors: None
+undirected.line_graph.neighbors: [[1, 2, 4, 5, 6], [0, 2, 3, 4, 5, 6], [0, 1, 4, 5, 6], [1, 4], [0, 1, 2, 3, 5, 6], [0, 1, 2, 4, 6], [0, 1, 2, 4, 5]]
+undirected.line_graph.neighbor_edges: [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8, 9], [1, 5, 10, 11, 12], [6, 13], [2, 7, 10, 13, 14, 15], [3, 8, 11, 14, 16], [4, 9, 12, 15, 16]]
+undirected.line_graph.in_neighbors: [[1, 2, 4, 5, 6], [0, 2, 3, 4, 5, 6], [0, 1, 4, 5, 6], [1, 4], [0, 1, 2, 3, 5, 6], [0, 1, 2, 4, 6], [0, 1, 2, 4, 5]]
+undirected.line_graph.in_neighbor_edges: [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8, 9], [1, 5, 10, 11, 12], [6, 13], [2, 7, 10, 13, 14, 15], [3, 8, 11, 14, 16], [4, 9, 12, 15, 16]]
+undirected.line_graph.degrees: [(5, 5, 5), (6, 6, 6), (5, 5, 5), (2, 2, 2), (6, 6, 6), (5, 5, 5), (5, 5, 5)]
+undirected.line_graph.counts: (0, 17, 0, 1)
+undirected.line_graph.need: 728
+undirected.disjoint_union.gh.size: (8, 11, 0)
+undirected.disjoint_union.gh.edges: [(1, 2), (0, 1), (1, 1), (0, 3), (0, 1), (1, 1), (1, 2), (5, 6), (7, 7), (6, 7), (5, 6)]
+undirected.disjoint_union.gh.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5, 1.0, 1.0, 1.0, 1.0]
+undirected.disjoint_union.gh.colors: [7, 0, 4294967295, 9, 7, 0, 0, 0]
+undirected.disjoint_union.gh.neighbors: [[1, 1, 3], [0, 0, 1, 1, 2, 2], [1, 1], [0], [], [6, 6], [5, 5, 7], [6, 7]]
+undirected.disjoint_union.gh.neighbor_edges: [[1, 4, 3], [1, 4, 2, 5, 0, 6], [0, 6], [3], [], [7, 10], [7, 10, 9], [9, 8]]
+undirected.disjoint_union.gh.in_neighbors: [[1, 1, 3], [0, 0, 1, 1, 2, 2], [1, 1], [0], [], [6, 6], [5, 5, 7], [6, 7]]
+undirected.disjoint_union.gh.in_neighbor_edges: [[1, 4, 3], [1, 4, 2, 5, 0, 6], [0, 6], [3], [], [7, 10], [7, 10, 9], [9, 8]]
+undirected.disjoint_union.gh.degrees: [(3, 3, 3), (8, 8, 8), (2, 2, 2), (1, 1, 1), (0, 0, 0), (2, 2, 2), (3, 3, 3), (3, 3, 3)]
+undirected.disjoint_union.gh.counts: (3, 5, 4, 0)
+undirected.disjoint_union.gh.need: 576
+undirected.disjoint_union.hg.size: (8, 11, 0)
+undirected.disjoint_union.hg.edges: [(0, 1), (2, 2), (1, 2), (0, 1), (4, 5), (3, 4), (4, 4), (3, 6), (3, 4), (4, 4), (4, 5)]
+undirected.disjoint_union.hg.weights: [1.0, 1.0, 1.0, 1.0, 2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+undirected.disjoint_union.hg.colors: [0, 0, 0, 7, 0, 4294967295, 9, 7]
+undirected.disjoint_union.hg.neighbors: [[1, 1], [0, 0, 2], [1, 2], [4, 4, 6], [3, 3, 4, 4, 5, 5], [4, 4], [3], []]
+undirected.disjoint_union.hg.neighbor_edges: [[0, 3], [0, 3, 2], [2, 1], [5, 8, 7], [5, 8, 6, 9, 4, 10], [4, 10], [7], []]
+undirected.disjoint_union.hg.in_neighbors: [[1, 1], [0, 0, 2], [1, 2], [4, 4, 6], [3, 3, 4, 4, 5, 5], [4, 4], [3], []]
+undirected.disjoint_union.hg.in_neighbor_edges: [[0, 3], [0, 3, 2], [2, 1], [5, 8, 7], [5, 8, 6, 9, 4, 10], [4, 10], [7], []]
+undirected.disjoint_union.hg.degrees: [(2, 2, 2), (3, 3, 3), (3, 3, 3), (3, 3, 3), (8, 8, 8), (2, 2, 2), (1, 1, 1), (0, 0, 0)]
+undirected.disjoint_union.hg.counts: (3, 5, 4, 0)
+undirected.disjoint_union.hg.need: 576
+undirected.join.gh.size: (8, 26, 0)
+undirected.join.gh.edges: [(1, 2), (0, 1), (1, 1), (0, 3), (0, 1), (1, 1), (1, 2), (5, 6), (7, 7), (6, 7), (5, 6), (0, 5), (0, 6), (0, 7), (1, 5), (1, 6), (1, 7), (2, 5), (2, 6), (2, 7), (3, 5), (3, 6), (3, 7), (4, 5), (4, 6), (4, 7)]
+undirected.join.gh.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+undirected.join.gh.colors: [7, 0, 4294967295, 9, 7, 0, 0, 0]
+undirected.join.gh.neighbors: [[1, 1, 3, 5, 6, 7], [0, 0, 1, 1, 2, 2, 5, 6, 7], [1, 1, 5, 6, 7], [0, 5, 6, 7], [5, 6, 7], [0, 1, 2, 3, 4, 6, 6], [0, 1, 2, 3, 4, 5, 5, 7], [0, 1, 2, 3, 4, 6, 7]]
+undirected.join.gh.neighbor_edges: [[1, 4, 3, 11, 12, 13], [1, 4, 2, 5, 0, 6, 14, 15, 16], [0, 6, 17, 18, 19], [3, 20, 21, 22], [23, 24, 25], [11, 14, 17, 20, 23, 7, 10], [12, 15, 18, 21, 24, 7, 10, 9], [13, 16, 19, 22, 25, 9, 8]]
+undirected.join.gh.in_neighbors: [[1, 1, 3, 5, 6, 7], [0, 0, 1, 1, 2, 2, 5, 6, 7], [1, 1, 5, 6, 7], [0, 5, 6, 7], [5, 6, 7], [0, 1, 2, 3, 4, 6, 6], [0, 1, 2, 3, 4, 5, 5, 7], [0, 1, 2, 3, 4, 6, 7]]
+undirected.join.gh.in_neighbor_edges: [[1, 4, 3, 11, 12, 13], [1, 4, 2, 5, 0, 6, 14, 15, 16], [0, 6, 17, 18, 19], [3, 20, 21, 22], [23, 24, 25], [11, 14, 17, 20, 23, 7, 10], [12, 15, 18, 21, 24, 7, 10, 9], [13, 16, 19, 22, 25, 9, 8]]
+undirected.join.gh.degrees: [(6, 6, 6), (11, 11, 11), (5, 5, 5), (4, 4, 4), (3, 3, 3), (7, 7, 7), (8, 8, 8), (8, 8, 8)]
+undirected.join.gh.counts: (3, 20, 4, 0)
+undirected.join.gh.need: 1176
+undirected.join.hg.size: (8, 26, 0)
+undirected.join.hg.edges: [(0, 1), (2, 2), (1, 2), (0, 1), (4, 5), (3, 4), (4, 4), (3, 6), (3, 4), (4, 4), (4, 5), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7)]
+undirected.join.hg.weights: [1.0, 1.0, 1.0, 1.0, 2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+undirected.join.hg.colors: [0, 0, 0, 7, 0, 4294967295, 9, 7]
+undirected.join.hg.neighbors: [[1, 1, 3, 4, 5, 6, 7], [0, 0, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 4, 4, 6], [0, 1, 2, 3, 3, 4, 4, 5, 5], [0, 1, 2, 4, 4], [0, 1, 2, 3], [0, 1, 2]]
+undirected.join.hg.neighbor_edges: [[0, 3, 11, 12, 13, 14, 15], [0, 3, 2, 16, 17, 18, 19, 20], [2, 1, 21, 22, 23, 24, 25], [11, 16, 21, 5, 8, 7], [12, 17, 22, 5, 8, 6, 9, 4, 10], [13, 18, 23, 4, 10], [14, 19, 24, 7], [15, 20, 25]]
+undirected.join.hg.in_neighbors: [[1, 1, 3, 4, 5, 6, 7], [0, 0, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 4, 4, 6], [0, 1, 2, 3, 3, 4, 4, 5, 5], [0, 1, 2, 4, 4], [0, 1, 2, 3], [0, 1, 2]]
+undirected.join.hg.in_neighbor_edges: [[0, 3, 11, 12, 13, 14, 15], [0, 3, 2, 16, 17, 18, 19, 20], [2, 1, 21, 22, 23, 24, 25], [11, 16, 21, 5, 8, 7], [12, 17, 22, 5, 8, 6, 9, 4, 10], [13, 18, 23, 4, 10], [14, 19, 24, 7], [15, 20, 25]]
+undirected.join.hg.degrees: [(7, 7, 7), (8, 8, 8), (8, 8, 8), (6, 6, 6), (11, 11, 11), (5, 5, 5), (4, 4, 4), (3, 3, 3)]
+undirected.join.hg.counts: (3, 20, 4, 0)
+undirected.join.hg.need: 1176
+undirected.cartesian.size: (6, 23, 0)
+undirected.cartesian.edges: [(0, 0), (1, 1), (2, 2), (0, 3), (1, 4), (2, 5), (0, 3), (1, 4), (2, 5), (3, 3), (4, 4), (5, 5), (0, 0), (1, 1), (2, 2), (0, 1), (2, 2), (1, 2), (0, 1), (3, 4), (5, 5), (4, 5), (3, 4)]
+undirected.cartesian.weights: None
+undirected.cartesian.colors: None
+undirected.cartesian.neighbors: [[0, 0, 1, 1, 3, 3], [0, 0, 1, 1, 2, 4, 4], [1, 2, 2, 2, 5, 5], [0, 0, 3, 4, 4], [1, 1, 3, 3, 4, 5], [2, 2, 4, 5, 5]]
+undirected.cartesian.neighbor_edges: [[0, 12, 15, 18, 3, 6], [15, 18, 1, 13, 17, 4, 7], [17, 2, 14, 16, 5, 8], [3, 6, 9, 19, 22], [4, 7, 19, 22, 10, 21], [5, 8, 21, 11, 20]]
+undirected.cartesian.in_neighbors: [[0, 0, 1, 1, 3, 3], [0, 0, 1, 1, 2, 4, 4], [1, 2, 2, 2, 5, 5], [0, 0, 3, 4, 4], [1, 1, 3, 3, 4, 5], [2, 2, 4, 5, 5]]
+undirected.cartesian.in_neighbor_edges: [[0, 12, 15, 18, 3, 6], [15, 18, 1, 13, 17, 4, 7], [17, 2, 14, 16, 5, 8], [3, 6, 9, 19, 22], [4, 7, 19, 22, 10, 21], [5, 8, 21, 11, 20]]
+undirected.cartesian.degrees: [(8, 8, 8), (9, 9, 9), (9, 9, 9), (6, 6, 6), (7, 7, 7), (7, 7, 7)]
+undirected.cartesian.counts: (11, 7, 10, 0)
+undirected.cartesian.need: 816
+undirected.tensor.size: (6, 26, 0)
+undirected.tensor.edges: [(0, 1), (2, 2), (1, 2), (0, 1), (0, 4), (1, 3), (2, 5), (1, 5), (2, 4), (0, 4), (1, 3), (0, 4), (1, 3), (2, 5), (1, 5), (2, 4), (0, 4), (1, 3), (3, 4), (5, 5), (4, 5), (3, 4), (0, 1), (2, 2), (1, 2), (0, 1)]
+undirected.tensor.weights: None
+undirected.tensor.colors: None
+undirected.tensor.neighbors: [[1, 1, 1, 1, 4, 4, 4, 4], [0, 0, 0, 0, 2, 2, 3, 3, 3, 3, 5, 5], [1, 1, 2, 2, 4, 4, 5, 5], [1, 1, 1, 1, 4, 4], [0, 0, 0, 0, 2, 2, 3, 3, 5], [1, 1, 2, 2, 4, 5]]
+undirected.tensor.neighbor_edges: [[0, 3, 22, 25, 4, 9, 11, 16], [0, 3, 22, 25, 2, 24, 5, 10, 12, 17, 7, 14], [2, 24, 1, 23, 8, 15, 6, 13], [5, 10, 12, 17, 18, 21], [4, 9, 11, 16, 8, 15, 18, 21, 20], [7, 14, 6, 13, 20, 19]]
+undirected.tensor.in_neighbors: [[1, 1, 1, 1, 4, 4, 4, 4], [0, 0, 0, 0, 2, 2, 3, 3, 3, 3, 5, 5], [1, 1, 2, 2, 4, 4, 5, 5], [1, 1, 1, 1, 4, 4], [0, 0, 0, 0, 2, 2, 3, 3, 5], [1, 1, 2, 2, 4, 5]]
+undirected.tensor.in_neighbor_edges: [[0, 3, 22, 25, 4, 9, 11, 16], [0, 3, 22, 25, 2, 24, 5, 10, 12, 17, 7, 14], [2, 24, 1, 23, 8, 15, 6, 13], [5, 10, 12, 17, 18, 21], [4, 9, 11, 16, 8, 15, 18, 21, 20], [7, 14, 6, 13, 20, 19]]
+undirected.tensor.degrees: [(8, 8, 8), (12, 12, 12), (10, 10, 10), (6, 6, 6), (9, 9, 9), (7, 7, 7)]
+undirected.tensor.counts: (3, 9, 15, 0)
+undirected.tensor.need: 912
+undirected.strong.size: (6, 49, 0)
+undirected.strong.edges: [(0, 0), (1, 1), (2, 2), (0, 3), (1, 4), (2, 5), (0, 3), (1, 4), (2, 5), (3, 3), (4, 4), (5, 5), (0, 0), (1, 1), (2, 2), (0, 1), (2, 2), (1, 2), (0, 1), (3, 4), (5, 5), (4, 5), (3, 4), (0, 1), (2, 2), (1, 2), (0, 1), (0, 4), (1, 3), (2, 5), (1, 5), (2, 4), (0, 4), (1, 3), (0, 4), (1, 3), (2, 5), (1, 5), (2, 4), (0, 4), (1, 3), (3, 4), (5, 5), (4, 5), (3, 4), (0, 1), (2, 2), (1, 2), (0, 1)]
+undirected.strong.weights: None
+undirected.strong.colors: None
+undirected.strong.neighbors: [[0, 0, 1, 1, 1, 1, 1, 1, 3, 3, 4, 4, 4, 4], [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5], [1, 1, 1, 2, 2, 2, 2, 2, 4, 4, 5, 5, 5, 5], [0, 0, 1, 1, 1, 1, 3, 4, 4, 4, 4], [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 4, 5, 5], [1, 1, 2, 2, 2, 2, 4, 4, 5, 5, 5]]
+undirected.strong.neighbor_edges: [[0, 12, 15, 18, 23, 26, 45, 48, 3, 6, 27, 32, 34, 39], [15, 18, 23, 26, 45, 48, 1, 13, 17, 25, 47, 28, 33, 35, 40, 4, 7, 30, 37], [17, 25, 47, 2, 14, 16, 24, 46, 31, 38, 5, 8, 29, 36], [3, 6, 28, 33, 35, 40, 9, 19, 22, 41, 44], [27, 32, 34, 39, 4, 7, 31, 38, 19, 22, 41, 44, 10, 21, 43], [30, 37, 5, 8, 29, 36, 21, 43, 11, 20, 42]]
+undirected.strong.in_neighbors: [[0, 0, 1, 1, 1, 1, 1, 1, 3, 3, 4, 4, 4, 4], [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 5, 5], [1, 1, 1, 2, 2, 2, 2, 2, 4, 4, 5, 5, 5, 5], [0, 0, 1, 1, 1, 1, 3, 4, 4, 4, 4], [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 4, 5, 5], [1, 1, 2, 2, 2, 2, 4, 4, 5, 5, 5]]
+undirected.strong.in_neighbor_edges: [[0, 12, 15, 18, 23, 26, 45, 48, 3, 6, 27, 32, 34, 39], [15, 18, 23, 26, 45, 48, 1, 13, 17, 25, 47, 28, 33, 35, 40, 4, 7, 30, 37], [17, 25, 47, 2, 14, 16, 24, 46, 31, 38, 5, 8, 29, 36], [3, 6, 28, 33, 35, 40, 9, 19, 22, 41, 44], [27, 32, 34, 39, 4, 7, 31, 38, 19, 22, 41, 44, 10, 21, 43], [30, 37, 5, 8, 29, 36, 21, 43, 11, 20, 42]]
+undirected.strong.degrees: [(16, 16, 16), (21, 21, 21), (19, 19, 19), (12, 12, 12), (16, 16, 16), (14, 14, 14)]
+undirected.strong.counts: (14, 11, 32, 0)
+undirected.strong.need: 1648
+undirected.lexicographic.size: (6, 44, 0)
+undirected.lexicographic.edges: [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2), (0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5), (0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5), (3, 3), (3, 4), (3, 5), (4, 4), (4, 5), (5, 5), (0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2), (0, 1), (2, 2), (1, 2), (0, 1), (3, 4), (5, 5), (4, 5), (3, 4)]
+undirected.lexicographic.weights: None
+undirected.lexicographic.colors: None
+undirected.lexicographic.neighbors: [[0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5], [0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5], [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5], [0, 0, 1, 1, 2, 2, 3, 4, 4, 4, 5], [0, 0, 1, 1, 2, 2, 3, 3, 3, 4, 5, 5], [0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 5]]
+undirected.lexicographic.neighbor_edges: [[0, 30, 1, 31, 36, 39, 2, 32, 6, 15, 7, 16, 8, 17], [1, 31, 36, 39, 3, 33, 4, 34, 38, 9, 18, 10, 19, 11, 20], [2, 32, 4, 34, 38, 5, 35, 37, 12, 21, 13, 22, 14, 23], [6, 15, 9, 18, 12, 21, 24, 25, 40, 43, 26], [7, 16, 10, 19, 13, 22, 25, 40, 43, 27, 28, 42], [8, 17, 11, 20, 14, 23, 26, 28, 42, 29, 41]]
+undirected.lexicographic.in_neighbors: [[0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5], [0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5], [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5], [0, 0, 1, 1, 2, 2, 3, 4, 4, 4, 5], [0, 0, 1, 1, 2, 2, 3, 3, 3, 4, 5, 5], [0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 5]]
+undirected.lexicographic.in_neighbor_edges: [[0, 30, 1, 31, 36, 39, 2, 32, 6, 15, 7, 16, 8, 17], [1, 31, 36, 39, 3, 33, 4, 34, 38, 9, 18, 10, 19, 11, 20], [2, 32, 4, 34, 38, 5, 35, 37, 12, 21, 13, 22, 14, 23], [6, 15, 9, 18, 12, 21, 24, 25, 40, 43, 26], [7, 16, 10, 19, 13, 22, 25, 40, 43, 27, 28, 42], [8, 17, 11, 20, 14, 23, 26, 28, 42, 29, 41]]
+undirected.lexicographic.degrees: [(16, 16, 16), (17, 17, 17), (17, 17, 17), (12, 12, 12), (13, 13, 13), (13, 13, 13)]
+undirected.lexicographic.counts: (11, 15, 23, 0)
+undirected.lexicographic.need: 1488
+directed.g.size: (5, 7, 1)
+directed.g.edges: [(2, 1), (0, 1), (1, 1), (3, 0), (0, 1), (1, 1), (1, 2)]
+directed.g.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+directed.g.colors: [7, 0, 4294967295, 9, 7]
+directed.g.neighbors: [[1, 1], [1, 1, 2], [1], [0], []]
+directed.g.neighbor_edges: [[1, 4], [2, 5, 6], [0], [3], []]
+directed.g.in_neighbors: [[3], [0, 0, 1, 1, 2], [1], [], []]
+directed.g.in_neighbor_edges: [[3], [1, 4, 2, 5, 0], [6], [], []]
+directed.g.degrees: [(3, 1, 2), (8, 5, 3), (2, 1, 1), (1, 0, 1), (0, 0, 0)]
+directed.g.counts: (2, 4, 2, 0)
+directed.g.edges_between: [[[], [1, 4], [], [], []], [[], [2, 5], [6], [], []], [[], [0], [], [], []], [[3], [], [], [], []], [[], [], [], [], []]]
+directed.g.has_edge: [[0, 1, 0, 0, 0], [0, 1, 1, 0, 0], [0, 1, 0, 0, 0], [1, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+directed.g.weight: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+directed.g.color: [7, 0, 4294967295, 9, 7]
+directed.g.bytes: 5342475201000700050000000700000002000000010000000000000001000000010000000100000003000000000000000000000001000000010000000100000001000000020000000000000000000440000000000000f0bf00000000000000000000000000001040000000000000d03f00000000000020400000000000000cc00700000000000000ffffffff0900000007000000
+directed.g.need: 364
+directed.h.size: (3, 4, 1)
+directed.h.edges: [(1, 0), (2, 2), (1, 2), (0, 1)]
+directed.h.weights: None
+directed.h.colors: None
+directed.h.neighbors: [[1], [0, 2], [2]]
+directed.h.neighbor_edges: [[3], [0, 2], [1]]
+directed.h.in_neighbors: [[1], [0], [1, 2]]
+directed.h.in_neighbor_edges: [[0], [3], [2, 1]]
+directed.h.degrees: [(2, 1, 1), (3, 1, 2), (3, 2, 1)]
+directed.h.counts: (1, 3, 0, 0)
+directed.h.edges_between: [[[], [3], []], [[0], [], [2]], [[], [], [1]]]
+directed.h.has_edge: [[0, 1, 0], [1, 0, 1], [0, 0, 1]]
+directed.h.weight: [1.0, 1.0, 1.0, 1.0]
+directed.h.color: [0, 0, 0]
+directed.h.bytes: 534247520100010003000000040000000100000000000000020000000200000001000000020000000000000001000000
+directed.h.need: 172
+directed.adjacency.size: (4, 6, 1)
+directed.adjacency.edges: [(0, 1), (0, 3), (0, 1), (1, 1), (1, 0), (3, 0)]
+directed.adjacency.weights: None
+directed.adjacency.colors: None
+directed.adjacency.neighbors: [[1, 1, 3], [0, 1], [], [0]]
+directed.adjacency.neighbor_edges: [[0, 2, 1], [4, 3], [], [5]]
+directed.adjacency.in_neighbors: [[1, 3], [0, 0, 1], [], [0]]
+directed.adjacency.in_neighbor_edges: [[4, 5], [0, 2, 3], [], [1]]
+directed.adjacency.degrees: [(5, 2, 3), (5, 3, 2), (0, 0, 0), (2, 1, 1)]
+directed.adjacency.counts: (1, 4, 1, 0)
+directed.adjacency.need: 244
+directed.only_loops.size: (1, 5, 1)
+directed.only_loops.edges: [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)]
+directed.only_loops.weights: None
+directed.only_loops.colors: None
+directed.only_loops.neighbors: [[0, 0, 0, 0, 0]]
+directed.only_loops.neighbor_edges: [[0, 1, 2, 3, 4]]
+directed.only_loops.in_neighbors: [[0, 0, 0, 0, 0]]
+directed.only_loops.in_neighbor_edges: [[0, 1, 2, 3, 4]]
+directed.only_loops.degrees: [(10, 5, 5)]
+directed.only_loops.counts: (5, 0, 4, 0)
+directed.only_loops.need: 168
+directed.permute.size: (5, 7, 1)
+directed.permute.edges: [(4, 0), (3, 0), (0, 0), (2, 3), (3, 0), (0, 0), (0, 4)]
+directed.permute.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+directed.permute.colors: [0, 7, 9, 7, 4294967295]
+directed.permute.neighbors: [[0, 0, 4], [], [3], [0, 0], [0]]
+directed.permute.neighbor_edges: [[2, 5, 6], [], [3], [1, 4], [0]]
+directed.permute.in_neighbors: [[0, 0, 3, 3, 4], [], [], [2], [0]]
+directed.permute.in_neighbor_edges: [[2, 5, 1, 4, 0], [], [], [3], [6]]
+directed.permute.degrees: [(8, 5, 3), (0, 0, 0), (1, 0, 1), (3, 1, 2), (2, 1, 1)]
+directed.permute.counts: (2, 4, 2, 0)
+directed.permute.need: 369
+directed.induced_subgraph.size: (3, 4, 1)
+directed.induced_subgraph.edges: [(0, 1), (1, 1), (1, 1), (1, 0)]
+directed.induced_subgraph.weights: [2.5, 0.0, 8.0, -3.5]
+directed.induced_subgraph.colors: [4294967295, 0, 9]
+directed.induced_subgraph.neighbors: [[1], [0, 1, 1], []]
+directed.induced_subgraph.neighbor_edges: [[0], [3, 1, 2], []]
+directed.induced_subgraph.in_neighbors: [[1], [0, 1, 1], []]
+directed.induced_subgraph.in_neighbor_edges: [[3], [0, 1, 2], []]
+directed.induced_subgraph.degrees: [(2, 1, 1), (6, 3, 3), (0, 0, 0)]
+directed.induced_subgraph.counts: (2, 2, 1, 0)
+directed.induced_subgraph.old_edges: [0, 2, 5, 6]
+directed.induced_subgraph.need: (20, 252)
+directed.complement.size: (5, 16, 1)
+directed.complement.edges: [(0, 2), (0, 3), (0, 4), (1, 0), (1, 3), (1, 4), (2, 0), (2, 3), (2, 4), (3, 1), (3, 2), (3, 4), (4, 0), (4, 1), (4, 2), (4, 3)]
+directed.complement.weights: None
+directed.complement.colors: [7, 0, 4294967295, 9, 7]
+directed.complement.neighbors: [[2, 3, 4], [0, 3, 4], [0, 3, 4], [1, 2, 4], [0, 1, 2, 3]]
+directed.complement.neighbor_edges: [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11], [12, 13, 14, 15]]
+directed.complement.in_neighbors: [[1, 2, 4], [3, 4], [0, 3, 4], [0, 1, 2, 4], [0, 1, 2, 3]]
+directed.complement.in_neighbor_edges: [[3, 6, 12], [9, 13], [0, 10, 14], [1, 4, 7, 15], [2, 5, 8, 11]]
+directed.complement.degrees: [(6, 3, 3), (5, 2, 3), (6, 3, 3), (7, 4, 3), (8, 4, 4)]
+directed.complement.counts: (0, 16, 0, 1)
+directed.complement.need: 560
+directed.line_graph.size: (7, 18, 1)
+directed.line_graph.edges: [(0, 2), (0, 5), (0, 6), (1, 2), (1, 5), (1, 6), (2, 2), (2, 5), (2, 6), (3, 1), (3, 4), (4, 2), (4, 5), (4, 6), (5, 2), (5, 5), (5, 6), (6, 0)]
+directed.line_graph.weights: None
+directed.line_graph.colors: None
+directed.line_graph.neighbors: [[2, 5, 6], [2, 5, 6], [2, 5, 6], [1, 4], [2, 5, 6], [2, 5, 6], [0]]
+directed.line_graph.neighbor_edges: [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10], [11, 12, 13], [14, 15, 16], [17]]
+directed.line_graph.in_neighbors: [[6], [3], [0, 1, 2, 4, 5], [], [3], [0, 1, 2, 4, 5], [0, 1, 2, 4, 5]]
+directed.line_graph.in_neighbor_edges: [[17], [9], [0, 3, 6, 11, 14], [], [10], [1, 4, 7, 12, 15], [2, 5, 8, 13, 16]]
+directed.line_graph.degrees: [(4, 1, 3), (4, 1, 3), (8, 5, 3), (2, 0, 2), (4, 1, 3), (8, 5, 3), (6, 5, 1)]
+directed.line_graph.counts: (2, 16, 0, 0)
+directed.line_graph.need: 700
+directed.disjoint_union.gh.size: (8, 11, 1)
+directed.disjoint_union.gh.edges: [(2, 1), (0, 1), (1, 1), (3, 0), (0, 1), (1, 1), (1, 2), (6, 5), (7, 7), (6, 7), (5, 6)]
+directed.disjoint_union.gh.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5, 1.0, 1.0, 1.0, 1.0]
+directed.disjoint_union.gh.colors: [7, 0, 4294967295, 9, 7, 0, 0, 0]
+directed.disjoint_union.gh.neighbors: [[1, 1], [1, 1, 2], [1], [0], [], [6], [5, 7], [7]]
+directed.disjoint_union.gh.neighbor_edges: [[1, 4], [2, 5, 6], [0], [3], [], [10], [7, 9], [8]]
+directed.disjoint_union.gh.in_neighbors: [[3], [0, 0, 1, 1, 2], [1], [], [], [6], [5], [6, 7]]
+directed.disjoint_union.gh.in_neighbor_edges: [[3], [1, 4, 2, 5, 0], [6], [], [], [7], [10], [9, 8]]
+directed.disjoint_union.gh.degrees: [(3, 1, 2), (8, 5, 3), (2, 1, 1), (1, 0, 1), (0, 0, 0), (2, 1, 1), (3, 1, 2), (3, 2, 1)]
+directed.disjoint_union.gh.counts: (3, 7, 2, 0)
+directed.disjoint_union.gh.need: 568
+directed.disjoint_union.hg.size: (8, 11, 1)
+directed.disjoint_union.hg.edges: [(1, 0), (2, 2), (1, 2), (0, 1), (5, 4), (3, 4), (4, 4), (6, 3), (3, 4), (4, 4), (4, 5)]
+directed.disjoint_union.hg.weights: [1.0, 1.0, 1.0, 1.0, 2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5]
+directed.disjoint_union.hg.colors: [0, 0, 0, 7, 0, 4294967295, 9, 7]
+directed.disjoint_union.hg.neighbors: [[1], [0, 2], [2], [4, 4], [4, 4, 5], [4], [3], []]
+directed.disjoint_union.hg.neighbor_edges: [[3], [0, 2], [1], [5, 8], [6, 9, 10], [4], [7], []]
+directed.disjoint_union.hg.in_neighbors: [[1], [0], [1, 2], [6], [3, 3, 4, 4, 5], [4], [], []]
+directed.disjoint_union.hg.in_neighbor_edges: [[0], [3], [2, 1], [7], [5, 8, 6, 9, 4], [10], [], []]
+directed.disjoint_union.hg.degrees: [(2, 1, 1), (3, 1, 2), (3, 2, 1), (3, 1, 2), (8, 5, 3), (2, 1, 1), (1, 0, 1), (0, 0, 0)]
+directed.disjoint_union.hg.counts: (3, 7, 2, 0)
+directed.disjoint_union.hg.need: 568
+directed.join.gh.size: (8, 41, 1)
+directed.join.gh.edges: [(2, 1), (0, 1), (1, 1), (3, 0), (0, 1), (1, 1), (1, 2), (6, 5), (7, 7), (6, 7), (5, 6), (0, 5), (0, 6), (0, 7), (1, 5), (1, 6), (1, 7), (2, 5), (2, 6), (2, 7), (3, 5), (3, 6), (3, 7), (4, 5), (4, 6), (4, 7), (5, 0), (6, 0), (7, 0), (5, 1), (6, 1), (7, 1), (5, 2), (6, 2), (7, 2), (5, 3), (6, 3), (7, 3), (5, 4), (6, 4), (7, 4)]
+directed.join.gh.weights: [2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+directed.join.gh.colors: [7, 0, 4294967295, 9, 7, 0, 0, 0]
+directed.join.gh.neighbors: [[1, 1, 5, 6, 7], [1, 1, 2, 5, 6, 7], [1, 5, 6, 7], [0, 5, 6, 7], [5, 6, 7], [0, 1, 2, 3, 4, 6], [0, 1, 2, 3, 4, 5, 7], [0, 1, 2, 3, 4, 7]]
+directed.join.gh.neighbor_edges: [[1, 4, 11, 12, 13], [2, 5, 6, 14, 15, 16], [0, 17, 18, 19], [3, 20, 21, 22], [23, 24, 25], [26, 29, 32, 35, 38, 10], [27, 30, 33, 36, 39, 7, 9], [28, 31, 34, 37, 40, 8]]
+directed.join.gh.in_neighbors: [[3, 5, 6, 7], [0, 0, 1, 1, 2, 5, 6, 7], [1, 5, 6, 7], [5, 6, 7], [5, 6, 7], [0, 1, 2, 3, 4, 6], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 6, 7]]
+directed.join.gh.in_neighbor_edges: [[3, 26, 27, 28], [1, 4, 2, 5, 0, 29, 30, 31], [6, 32, 33, 34], [35, 36, 37], [38, 39, 40], [11, 14, 17, 20, 23, 7], [12, 15, 18, 21, 24, 10], [13, 16, 19, 22, 25, 9, 8]]
+directed.join.gh.degrees: [(9, 4, 5), (14, 8, 6), (8, 4, 4), (7, 3, 4), (6, 3, 3), (12, 6, 6), (13, 6, 7), (13, 7, 6)]
+directed.join.gh.counts: (3, 37, 2, 0)
+directed.join.gh.need: 1648
+directed.join.hg.size: (8, 41, 1)
+directed.join.hg.edges: [(1, 0), (2, 2), (1, 2), (0, 1), (5, 4), (3, 4), (4, 4), (6, 3), (3, 4), (4, 4), (4, 5), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (3, 2), (4, 2), (5, 2), (6, 2), (7, 2)]
+directed.join.hg.weights: [1.0, 1.0, 1.0, 1.0, 2.5, -1.0, 0.0, 4.0, 0.25, 8.0, -3.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+directed.join.hg.colors: [0, 0, 0, 7, 0, 4294967295, 9, 7]
+directed.join.hg.neighbors: [[1, 3, 4, 5, 6, 7], [0, 2, 3, 4, 5, 6, 7], [2, 3, 4, 5, 6, 7], [0, 1, 2, 4, 4], [0, 1, 2, 4, 4, 5], [0, 1, 2, 4], [0, 1, 2, 3], [0, 1, 2]]
+directed.join.hg.neighbor_edges: [[3, 11, 12, 13, 14, 15], [0, 2, 16, 17, 18, 19, 20], [1, 21, 22, 23, 24, 25], [26, 31, 36, 5, 8], [27, 32, 37, 6, 9, 10], [28, 33, 38, 4], [29, 34, 39, 7], [30, 35, 40]]
+directed.join.hg.in_neighbors: [[1, 3, 4, 5, 6, 7], [0, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 6], [0, 1, 2, 3, 3, 4, 4, 5], [0, 1, 2, 4], [0, 1, 2], [0, 1, 2]]
+directed.join.hg.in_neighbor_edges: [[0, 26, 27, 28, 29, 30], [3, 31, 32, 33, 34, 35], [2, 1, 36, 37, 38, 39, 40], [11, 16, 21, 7], [12, 17, 22, 5, 8, 6, 9, 4], [13, 18, 23, 10], [14, 19, 24], [15, 20, 25]]
+directed.join.hg.degrees: [(12, 6, 6), (13, 6, 7), (13, 7, 6), (9, 4, 5), (14, 8, 6), (8, 4, 4), (7, 3, 4), (6, 3, 3)]
+directed.join.hg.counts: (3, 37, 2, 0)
+directed.join.hg.need: 1648
+directed.cartesian.size: (6, 23, 1)
+directed.cartesian.edges: [(0, 0), (1, 1), (2, 2), (3, 0), (4, 1), (5, 2), (0, 3), (1, 4), (2, 5), (3, 3), (4, 4), (5, 5), (0, 0), (1, 1), (2, 2), (1, 0), (2, 2), (1, 2), (0, 1), (4, 3), (5, 5), (4, 5), (3, 4)]
+directed.cartesian.weights: None
+directed.cartesian.colors: None
+directed.cartesian.neighbors: [[0, 0, 1, 3], [0, 1, 1, 2, 4], [2, 2, 2, 5], [0, 3, 4], [1, 3, 4, 5], [2, 5, 5]]
+directed.cartesian.neighbor_edges: [[0, 12, 18, 6], [15, 1, 13, 17, 7], [2, 14, 16, 8], [3, 9, 22], [4, 19, 10, 21], [5, 11, 20]]
+directed.cartesian.in_neighbors: [[0, 0, 1, 3], [0, 1, 1, 4], [1, 2, 2, 2, 5], [0, 3, 4], [1, 3, 4], [2, 4, 5, 5]]
+directed.cartesian.in_neighbor_edges: [[0, 12, 15, 3], [18, 1, 13, 4], [17, 2, 14, 16, 5], [6, 9, 19], [7, 22, 10], [8, 21, 11, 20]]
+directed.cartesian.degrees: [(8, 4, 4), (9, 4, 5), (9, 5, 4), (6, 3, 3), (7, 3, 4), (7, 4, 3)]
+directed.cartesian.counts: (11, 12, 5, 0)
+directed.cartesian.need: 752
+directed.tensor.size: (6, 20, 1)
+directed.tensor.edges: [(1, 0), (2, 2), (1, 2), (0, 1), (4, 0), (5, 2), (4, 2), (3, 1), (1, 3), (2, 5), (1, 5), (0, 4), (4, 3), (5, 5), (4, 5), (3, 4), (1, 0), (2, 2), (1, 2), (0, 1)]
+directed.tensor.weights: None
+directed.tensor.colors: None
+directed.tensor.neighbors: [[1, 1, 4], [0, 0, 2, 2, 3, 5], [2, 2, 5], [1, 4], [0, 2, 3, 5], [2, 5]]
+directed.tensor.neighbor_edges: [[3, 19, 11], [0, 16, 2, 18, 8, 10], [1, 17, 9], [7, 15], [4, 6, 12, 14], [5, 13]]
+directed.tensor.in_neighbors: [[1, 1, 4], [0, 0, 3], [1, 1, 2, 2, 4, 5], [1, 4], [0, 3], [1, 2, 4, 5]]
+directed.tensor.in_neighbor_edges: [[0, 16, 4], [3, 19, 7], [2, 18, 1, 17, 6, 5], [8, 12], [11, 15], [10, 9, 14, 13]]
+directed.tensor.degrees: [(6, 3, 3), (9, 3, 6), (9, 6, 3), (4, 2, 2), (6, 2, 4), (6, 4, 2)]
+directed.tensor.counts: (3, 14, 4, 0)
+directed.tensor.need: 668
+directed.strong.size: (6, 43, 1)
+directed.strong.edges: [(0, 0), (1, 1), (2, 2), (3, 0), (4, 1), (5, 2), (0, 3), (1, 4), (2, 5), (3, 3), (4, 4), (5, 5), (0, 0), (1, 1), (2, 2), (1, 0), (2, 2), (1, 2), (0, 1), (4, 3), (5, 5), (4, 5), (3, 4), (1, 0), (2, 2), (1, 2), (0, 1), (4, 0), (5, 2), (4, 2), (3, 1), (1, 3), (2, 5), (1, 5), (0, 4), (4, 3), (5, 5), (4, 5), (3, 4), (1, 0), (2, 2), (1, 2), (0, 1)]
+directed.strong.weights: None
+directed.strong.colors: None
+directed.strong.neighbors: [[0, 0, 1, 1, 1, 3, 4], [0, 0, 0, 1, 1, 2, 2, 2, 3, 4, 5], [2, 2, 2, 2, 2, 5, 5], [0, 1, 3, 4, 4], [0, 1, 2, 3, 3, 4, 5, 5], [2, 2, 5, 5, 5]]
+directed.strong.neighbor_edges: [[0, 12, 18, 26, 42, 6, 34], [15, 23, 39, 1, 13, 17, 25, 41, 31, 7, 33], [2, 14, 16, 24, 40, 8, 32], [3, 30, 9, 22, 38], [27, 4, 29, 19, 35, 10, 21, 37], [5, 28, 11, 20, 36]]
+directed.strong.in_neighbors: [[0, 0, 1, 1, 1, 3, 4], [0, 0, 0, 1, 1, 3, 4], [1, 1, 1, 2, 2, 2, 2, 2, 4, 5, 5], [0, 1, 3, 4, 4], [0, 1, 3, 3, 4], [1, 2, 2, 4, 4, 5, 5, 5]]
+directed.strong.in_neighbor_edges: [[0, 12, 15, 23, 39, 3, 27], [18, 26, 42, 1, 13, 30, 4], [17, 25, 41, 2, 14, 16, 24, 40, 29, 5, 28], [6, 31, 9, 19, 35], [34, 7, 22, 38, 10], [33, 8, 32, 21, 37, 11, 20, 36]]
+directed.strong.degrees: [(14, 7, 7), (18, 7, 11), (18, 11, 7), (10, 5, 5), (13, 5, 8), (13, 8, 5)]
+directed.strong.counts: (14, 18, 19, 0)
+directed.strong.need: 1312
+directed.lexicographic.size: (6, 53, 1)
+directed.lexicographic.edges: [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2), (4, 0), (4, 1), (4, 2), (5, 0), (5, 1), (5, 2), (0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5), (3, 3), (3, 4), (3, 5), (4, 3), (4, 4), (4, 5), (5, 3), (5, 4), (5, 5), (0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (2, 2), (1, 0), (2, 2), (1, 2), (0, 1), (4, 3), (5, 5), (4, 5), (3, 4)]
+directed.lexicographic.weights: None
+directed.lexicographic.colors: None
+directed.lexicographic.neighbors: [[0, 0, 1, 1, 1, 2, 2, 3, 4, 5], [0, 0, 0, 1, 1, 2, 2, 2, 3, 4, 5], [0, 0, 1, 1, 2, 2, 2, 3, 4, 5], [0, 1, 2, 3, 4, 4, 5], [0, 1, 2, 3, 3, 4, 5, 5], [0, 1, 2, 3, 4, 5, 5]]
+directed.lexicographic.neighbor_edges: [[0, 36, 1, 37, 48, 2, 38, 18, 19, 20], [3, 39, 45, 4, 40, 5, 41, 47, 21, 22, 23], [6, 42, 7, 43, 8, 44, 46, 24, 25, 26], [9, 10, 11, 27, 28, 52, 29], [12, 13, 14, 30, 49, 31, 32, 51], [15, 16, 17, 33, 34, 35, 50]]
+directed.lexicographic.in_neighbors: [[0, 0, 1, 1, 1, 2, 2, 3, 4, 5], [0, 0, 0, 1, 1, 2, 2, 3, 4, 5], [0, 0, 1, 1, 1, 2, 2, 2, 3, 4, 5], [0, 1, 2, 3, 4, 4, 5], [0, 1, 2, 3, 3, 4, 5], [0, 1, 2, 3, 4, 4, 5, 5]]
+directed.lexicographic.in_neighbor_edges: [[0, 36, 3, 39, 45, 6, 42, 9, 12, 15], [1, 37, 48, 4, 40, 7, 43, 10, 13, 16], [2, 38, 5, 41, 47, 8, 44, 46, 11, 14, 17], [18, 21, 24, 27, 30, 49, 33], [19, 22, 25, 28, 52, 31, 34], [20, 23, 26, 29, 32, 51, 35, 50]]
+directed.lexicographic.degrees: [(20, 10, 10), (21, 10, 11), (21, 11, 10), (14, 7, 7), (15, 7, 8), (15, 8, 7)]
+directed.lexicographic.counts: (11, 30, 17, 0)
+directed.lexicographic.need: 1592
+named.petersen: (10, 15, [(0, 7), (0, 8), (0, 9), (1, 5), (1, 6), (1, 9), (2, 4), (2, 6), (2, 8), (3, 4), (3, 5), (3, 7), (4, 9), (5, 8), (6, 7)])
+named.octahedron: (6, 12, [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5), (4, 5)])
+named.cube: (8, 12, [(0, 4), (1, 5), (2, 6), (3, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 1), (2, 3), (4, 5), (6, 7)])
+named.wheel: (6, 10, [(1, 2), (2, 3), (3, 4), (4, 5), (1, 5), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5)])
+named.bipartite: (6, 9, [(0, 3), (0, 4), (0, 5), (1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)])
+named.hexagon: (6, 6, [(0, 4), (1, 3), (0, 5), (2, 3), (1, 5), (2, 4)])
+named.complete_six: (6, 15, [(0, 3), (1, 4), (2, 5), (0, 1), (0, 2), (1, 2), (3, 4), (3, 5), (4, 5), (0, 4), (1, 3), (0, 5), (2, 3), (1, 5), (2, 4)])
+named.cocktail: (6, 12, [(0, 2), (0, 3), (1, 2), (1, 3), (0, 4), (0, 5), (1, 4), (1, 5), (2, 4), (2, 5), (3, 4), (3, 5)])
+build_bytes.000: [8, 20, 12040, 32092, 94489280476]
+build_bytes.001: [8, 24, 16040, 32120, 103079215064]
+build_bytes.010: [8, 20, 12048, 40092, 111669149652]
+build_bytes.011: [8, 24, 16048, 40120, 120259084240]
+build_bytes.100: [12, 28, 16040, 28124, 94489280480]
+build_bytes.101: [12, 32, 20040, 28152, 103079215068]
+build_bytes.110: [12, 28, 16048, 36124, 111669149656]
+build_bytes.111: [12, 32, 20048, 36152, 120259084244]

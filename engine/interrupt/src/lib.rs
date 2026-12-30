@@ -459,6 +459,8 @@ pub mod hooks {
 #[cold]
 #[inline(never)]
 fn interrupt() -> ! {
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-host")))]
+    module_host::stopping();
     std::panic::panic_any(Interrupted)
 }
 
@@ -683,8 +685,72 @@ pub fn clock_slot() -> *const u32 {
     }
 }
 
+/// How a WebAssembly module without the import `sagebrush.interrupted` asks its own host: the packs' modules, by
+/// engine/algo-host.  An interruption unwinds, which there is a trap; the host is told just before, so that it can tell a
+/// Stop from a failure, and gives the instance up.  (A crate below a pack can't turn `wasm-host` on: Cargo would turn it on
+/// for all the packs' modules built with it, and `begin_in_module` would be missing.)
+#[cfg(all(target_arch = "wasm32", not(feature = "wasm-host")))]
+mod module_host {
+    use super::*;
+    /// What the host answers: None, stop; else its clock in microseconds, modulo 2^30.
+    type Ask = fn(stopping: bool) -> Option<u32>;
+    static ASK: std::sync::OnceLock<Ask> = std::sync::OnceLock::new();
+    static LEFT: AtomicU32 = AtomicU32::new(1);
+    static PERIOD: AtomicU32 = AtomicU32::new(1);
+    static LAST: AtomicU32 = AtomicU32::new(NO_CLOCK);
+
+    /// A call begins, and nobody has asked it to stop.  `ask(false)`: whether to stop; `ask(true)` says that the call stops
+    /// now.  A module has one such function; the first one given stays.
+    pub fn begin(ask: Ask) {
+        let _ = ASK.set(ask);
+        LEFT.store(1, Relaxed);
+        PERIOD.store(1, Relaxed);
+        LAST.store(NO_CLOCK, Relaxed);
+        clear();
+    }
+
+    /// Ask about once in `TICK_US`, the call's first check included.
+    #[inline]
+    pub(super) fn poll() {
+        if LEFT.fetch_sub(1, Relaxed) <= 1 {
+            now();
+        }
+    }
+
+    /// Ask at once.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn now() {
+        // (the checks since the last question, of which there are fewer than PERIOD if a coarse one asks)
+        let gone = PERIOD.load(Relaxed).saturating_sub(LEFT.load(Relaxed)).max(1);
+        let period = match ASK.get().map(|ask| ask(false)) {
+            None => FIXED_PERIOD,
+            Some(None) => {
+                REQUESTED.store(true, Relaxed);
+                1
+            }
+            Some(Some(t)) => match LAST.swap(t, Relaxed) {
+                NO_CLOCK => 1,
+                last => next_period(gone, t.wrapping_sub(last) & CLOCK_MASK),
+            },
+        };
+        PERIOD.store(period, Relaxed);
+        LEFT.store(period, Relaxed);
+    }
+
+    pub(super) fn stopping() {
+        if let Some(ask) = ASK.get() {
+            ask(true);
+        }
+    }
+}
+#[cfg(all(target_arch = "wasm32", not(feature = "wasm-host")))]
+pub use module_host::begin as begin_in_module;
+
 #[inline]
 fn poll_host() {
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-host")))]
+    module_host::poll();
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
     {
         if tick::LEFT.fetch_sub(1, Relaxed) <= 1 {
@@ -729,6 +795,8 @@ fn poll_tick() {
 // the next tick resets the slot first).
 #[allow(unsafe_code)]
 fn poll_host_now() {
+    #[cfg(all(target_arch = "wasm32", not(feature = "wasm-host")))]
+    module_host::now();
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
     {
         if unsafe { interrupted() } != 0 {
