@@ -291,6 +291,7 @@ agent so, asks it to look at its notes and its folder, and says how many steps t
 that turn is given the messages the last one had, and the steps it had begun. The `chat.cleared` event names the turn it goes on
 with (`goes`), so a host stopped just then still begins it. `turn` is the last one as the person saw it: `cleared` is false once
 another has begun.
+Clearing empties the agent's context, not the files it can read: one that may run commands can find this chat's log on the disk.
 
 `chat.back` is for a chat whose provider's filter refused the last turn: what was refused stays in what its agent sends, so
 each message after it can be refused too. `stopped` then has `back: {turn, at, further?}` if there is an earlier turn that
