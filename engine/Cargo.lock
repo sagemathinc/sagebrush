@@ -1273,6 +1273,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-graphcore"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-graphcore-graph-core",
+]
+
+[[package]]
+name = "sagebrush-algos-graphcore-graph-core"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-hazards"
 version = "0.1.0"
 dependencies = [

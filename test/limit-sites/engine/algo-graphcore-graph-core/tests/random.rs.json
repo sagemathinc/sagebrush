@@ -1,0 +1,77 @@
+{
+ "engine/algo-graphcore-graph-core/tests/random.rs :: damaged_bytes :: Err(Error::Wire { .. } | Error::Limit { .. }) => refused += 1, #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: declared_memory_matches_the_result :: Err(Error::Limit { needed, .. }) => needed, #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: assert!(l == limit && needed > limit); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: assert_eq!(call(&Ctx::new(limit - 1, &|| false)), Err(Error::Limit { needed: limit, limit: limit - 1 }), \"{name}\"); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: assert_eq!(limit, build_bytes(directed, 40, 100, true, true)); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: fn memory_limit_is_exact() { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: let (mut limit, mut raises) = (0, 0); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: let Error::Limit { needed, limit: l } = e else { panic!(\"{name}: {e}\") }; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: limit = needed; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: memory_limit_is_exact :: while let Err(e) = call(&Ctx::new(limit, &|| false)) { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: random :: fn random(r: &mut Rng, directed: bool, max_n: u32, max_m: u32) -> Graph { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: random :: let n = r.below(max_n + 1); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: random :: random_on(r, directed, n, max_m) #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: random_on :: fn random_on(r: &mut Rng, directed: bool, n: u32, max_m: u32) -> Graph { #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/tests/random.rs :: random_on :: let m = if n == 0 { 0 } else { r.below(max_m + 1) }; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ }
+}

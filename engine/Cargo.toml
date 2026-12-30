@@ -119,6 +119,9 @@ members = [
     "algo-frames-groupby",
     # glm
     "algos-glm",
+    # graphcore
+    "algos-graphcore",
+    "algo-graphcore-graph-core",
     # hazards
     "algos-hazards",
     # hulls
