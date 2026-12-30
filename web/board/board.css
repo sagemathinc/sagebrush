@@ -374,7 +374,9 @@
 .sbb-waits { max-height: min(24vh, 180px); overflow: auto; box-sizing: border-box; border: 1px solid var(--board-popover-border); border-radius: 6px; padding: 4px 8px; }
 .sbb-waits > div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sbb-waits > pre { margin: 0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; tab-size: 4; }
+.sbb-waits > b { display: block; font-size: 12px; }
 .sbb-waits > * + * { margin-top: 8px; }
+.sbb-waits > b + pre { margin-top: 2px; }
 [data-sbb=say] p { margin: 0 0 4px; }
 [data-sbb=say] p:last-child { margin: 0; }
 [data-sbb=say] code { font-size: 12px; background: var(--board-code-inline-bg); padding: 0 3px; border-radius: 3px; }

@@ -66,9 +66,12 @@ export function pageOfTyped(d: BoardDoc, t: TypedNote): number | null {
   const has = d.pages.findIndex((p) => find(p, t.id));
   return has >= 0 ? has : null;
 }
+/** The page it goes into: the one it is on, or, that gone, the one at its place. */
+const placeOf = (d: BoardDoc, t: TypedNote): number => pageOfTyped(d, t) ?? Math.min(t.page.at, d.pages!.length - 1);
+const pageAt = (d: BoardDoc, at: number): any => (d.pages?.length ? d.pages[at] : d);
 /** Put back into the board: into its item, or, that gone, as the item it was, at its place. */
 export function putBack(d: BoardDoc, t: TypedNote): void {
-  const at = pageOfTyped(d, t), pg = d.pages?.length ? d.pages[at ?? Math.min(t.page.at, d.pages.length - 1)] : d, n = find(pg, t.id)?.node;
+  const pg = pageAt(d, placeOf(d, t)), n = find(pg, t.id)?.node;
   if (n) return typedInto(n, t);
   // (its words cleared, and then the item deleted: nothing to keep)
   if (!Object.values(t.now).some((v) => typeof v === "string" && v)) return;
@@ -78,17 +81,55 @@ export function putBack(d: BoardDoc, t: TypedNote): void {
   delete back.image; // (its picture went with it)
   (pg.nodes ??= []).push(back as DocNode);
 }
-/** The board's code, an item each: its page, its id and its code. */
+/** The board's code: that of each item, and a question's check and hints; where it is, and what it says. */
 const codes = (d: BoardDoc) => (d.pages?.length ? d.pages : [d]).flatMap((p, i) => {
-  const l: { at: string; code: string }[] = [], walk = (ns: any) => { for (const n of ns ?? []) { if (n.code) l.push({ at: JSON.stringify([i, n.id]), code: n.code }); walk(n.children); } };
+  const l: { at: string; code: string }[] = [];
+  const add = (id: string, k: string, v: unknown) => { if (v && v !== "") l.push({ at: JSON.stringify([i, id, k]), code: typeof v === "string" ? v : JSON.stringify(v, null, 1) }); };
+  const walk = (ns: any) => { for (const n of ns ?? []) { for (const k of ["code", "check", "hints"]) add(n.id, k, n[k]); walk(n.children); } };
   walk(p.nodes);
   return l;
 });
-/** The code that would come into the board with it put back, as it would stand there: what was typed, or that of an item there no more. */
-export function codeBrought(d: BoardDoc, t: TypedNote): string[] {
-  const c = JSON.parse(JSON.stringify(d)), had = new Map(codes(d).map((x) => [x.at, x.code]));
+/** The board's code that would change with it put back: `code`, as it would stand there (what was typed, or that of an item there
+ * no more), or, `out`, what would be taken out. */
+export function codeChanged(d: BoardDoc, t: TypedNote): { code: string; out?: true }[] {
+  const c = JSON.parse(JSON.stringify(d)), had = codes(d), was = new Map(had.map((x) => [x.at, x.code]));
   putBack(c, t);
-  return codes(c).filter((x) => had.get(x.at) !== x.code).map((x) => x.code);
+  const now = codes(c), is = new Set(now.map((x) => x.at));
+  return [...now.filter((x) => was.get(x.at) !== x.code).map(({ code }) => ({ code })), ...had.filter((x) => !is.has(x.at)).map(({ code }) => ({ code, out: true as const }))];
+}
+/** What was typed in one item (wherever it was then: the one it goes into), one time after another: with code, one note that says the last of it (`keys`: which they were), and the
+ * code typed before that, `earlier`, but for what the board has. The others stay each by itself. In their order. */
+export interface Folded<K> { keys: K[]; t: TypedNote; earlier: string[] }
+export function folded<K>(d: BoardDoc, l: Iterable<readonly [K, TypedNote]>): Folded<K>[] {
+  const all = [...l], item = (t: TypedNote) => JSON.stringify([placeOf(d, t), t.id]), coded = new Set(all.filter(([, t]) => Object.hasOwn(t.now, "code")).map(([, t]) => item(t)));
+  const by = new Map<unknown, [K, TypedNote][]>();
+  for (const x of all) { const at = coded.has(item(x[1])) ? item(x[1]) : x, had = by.get(at); if (had) had.push(x); else by.set(at, [x]); }
+  return [...by.values()].map((l) => {
+    const ts = l.map(([, t]) => t), n = find(pageAt(d, placeOf(d, ts[0])), ts[0].id)?.node as any;
+    const typed = ts.filter((t) => Object.hasOwn(t.now, "code")).map((t) => t.now.code), last = typed.at(-1);
+    const earlier = [...new Set(typed.filter((c): c is string => typeof c === "string" && !!c && !same(c, last) && !same(c, n?.code)))];
+    return { keys: l.map(([k]) => k), t: ts.length > 1 ? asOne(ts, n) : ts[0], earlier };
+  });
+}
+/** Typed in one item one after another, as one note, on what the item was before them. `n`: the item as it is now: where it has
+ * some of them already (saved before the page went), on that. */
+function asOne(ts: TypedNote[], n: any): TypedNote {
+  const last = ts.at(-1)!, node = { ...last.node }, was: any = {}, now: any = {};
+  for (const k of new Set(ts.flatMap((t) => Object.keys(t.now)))) {
+    let l = ts.filter((t) => Object.hasOwn(t.now, k));
+    // (from the first typed on what it has; else from what follows the last it has)
+    const on = n ? l.findIndex((t) => same(n[k], t.node[k])) : -1, has = n && on < 0 ? l.findLastIndex((t) => same(n[k], t.now[k])) : -1, known = on >= 0 || has >= 0;
+    if (known) l = l.slice(on >= 0 ? on : Math.min(has + 1, l.length - 1));
+    const [a, ...more] = l, base = known && k === "code" ? n[k] : a.node[k];
+    // (code: the last; words: with those typed before, if they weren't typed over them)
+    let v: any = a.now[k];
+    for (const b of more) v = k === "code" ? b.now[k] : joined(k, v, b.node[k], b.was[k], b.now[k]);
+    if (base === undefined) delete node[k]; else node[k] = base;
+    // (as it was, in the end: nothing of it changes)
+    now[k] = (on >= 0 && same(v, a.was[k]) ? base : v) ?? null;
+    was[k] = a.was[k];
+  }
+  return { ...last, node, was, now };
 }
 /** Whether the board has all of it. */
 export function hasTyped(d: BoardDoc, t: TypedNote): boolean {

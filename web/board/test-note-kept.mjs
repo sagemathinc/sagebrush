@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "../agents/a14-cases.mjs";
-import { allKnown, codeBrought, givenUp, fieldsOf, hasTyped, pageOfTyped, putBack, readKept, readTyped, typedNote } from "./note-kept.ts";
+import { allKnown, codeChanged, folded, givenUp, fieldsOf, hasTyped, pageOfTyped, putBack, readKept, readTyped, typedNote } from "./note-kept.ts";
 
 const { ok, done } = check("note-kept", { limitMs: 900_000 }), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), J = JSON.stringify, ONLY = process.env.ONLY ?? "";
 const part = async (name, f) => { if (name.includes(ONLY)) try { await f(); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(-300)}`); } };
@@ -44,9 +44,40 @@ await part("rule", () => {
   const code = { id: "c", code: "" };
   ok(back({ nodes: [code] }, typedNote("c", { at: 0 }, code, fieldsOf(code), { code: "1+1" })).nodes[0].code === "1+1", "code, in an empty code item");
   const cell = { id: "c", title: "T", code: "print(1)" }, of = (now) => typed(now, cell), at2 = { ...of({ title: "T2" }), page: { at: 0, id: "p1" } };
-  const brought = (d, x) => J(codeBrought(d, x)), P1 = J(["print(1)"]), P2 = J(["print(2)"]);
+  const brought = (d, x) => J(codeChanged(d, x).map((c) => (c.out ? "-" : "") + c.code)), P1 = J(["print(1)"]), P2 = J(["print(2)"]);
   ok(brought({ nodes: [cell] }, of({ code: "print(2)" })) === P2 && brought({ nodes: [] }, of({ code: "print(2)" })) === P2 && brought({ nodes: [] }, of({ title: "T2" })) === P1 && brought({ pages: [{ id: "p1", nodes: [] }, { id: "p2", nodes: [cell] }] }, at2) === P1, "the code it brings: what was typed, and that of an item that isn't on its page");
-  ok([[[cell], of({ title: "T2" })], [[{ ...cell, code: "print(2)" }], of({ code: "print(2)" })], [[cell], of({ code: undefined })], [[], t]].every(([nodes, x]) => brought({ nodes }, x) === "[]"), "…none with a title of one that's there, code the board has, code taken out, or an item without code");
+  ok([[[cell], of({ title: "T2" })], [[{ ...cell, code: "print(2)" }], of({ code: "print(2)" })], [[], t]].every(([nodes, x]) => brought({ nodes }, x) === "[]"), "…none with a title of one that's there, code the board has, or an item without code");
+  ok(brought({ nodes: [cell] }, of({ code: undefined })) === J(["-print(1)"]), "…and the code that would be taken out");
+  { const d = { nodes: [{ ...cell, code: "print(9)" }] }, x = of({ code: undefined }); ok(brought(d, x) === "[]" && back(d, x).nodes[0].code === "print(9)", "…changed elsewhere since: it stays"); }
+  { const ask = { id: "q", kind: "ask", check: "x == 1", hints: ["h", { code: "y" }] }; ok(codeChanged({ nodes: [] }, { id: "q", page: { at: 0 }, node: ask, was: { title: null }, now: { title: "Q" } }).length === 2, "…a question's check and hints too"); }
+  {
+    const n = (now, node) => { const f = fieldsOf(node); return typedNote("c", { at: 0 }, node, f, { ...f, ...now }); }, c2 = { ...cell, code: "print(2)" }, d = { nodes: [cell] }, one = (l, on = d) => folded(on, l.map((x, i) => [i, x]));
+    const [back1] = one([n({ code: "print(2)" }, cell), n({ code: "print(1)" }, c2)]), [on3] = one([n({ code: "print(2)" }, cell), n({ code: "print(3)", title: "New" }, c2)]), [two3] = one([n({ code: "print(2)", text: "A" }, cell), n({ code: "print(3)", text: "B" }, cell)]);
+    ok(brought(d, back1.t) === "[]" && J(back1.earlier) === P2 && J(back1.keys) === "[0,1]", "code typed twice in an item, the second time as it was: the board's stays, and the first is known", back1);
+    ok(brought(d, on3.t) === J(["print(3)"]) && J(on3.earlier) === P2 && back(d, on3.t).nodes[0].title === "New", "…another the second time: that one", on3);
+    ok(brought(d, two3.t) === J(["print(3)"]) && J(two3.earlier) === P2 && /A/.test(two3.t.now.text) && /B/.test(two3.t.now.text), "…both over the board's: the last code, and the words of both", two3);
+    {
+      const has2 = { nodes: [c2] }, a = n({ code: "print(2)", text: "A" }, cell), [b1] = one([a, n({ code: "print(1)" }, c2)], has2), [b3] = one([a, n({ code: "print(3)" }, c2)], has2), [b0] = one([a, n({ code: undefined }, c2)], has2), [f0] = one([a, n({ code: undefined }, c2)]);
+      ok(brought(has2, b1.t) === P1 && brought(has2, b3.t) === J(["print(3)"]) && brought(has2, b0.t) === J(["-print(2)"]) && [b1, b3, b0].every((x) => !x.earlier.length && back(has2, x.t).nodes[0].text === "A"), "…the board has the first already: the last goes over it", [b1, b3, b0]);
+      ok(brought(d, f0.t) === J(["-print(1)"]) && J(f0.earlier) === P2, "…taken out the second time: it's taken out, and the first is known", f0);
+      const c3 = { ...cell, code: "print(3)" }, all3 = [a, n({ code: "print(3)" }, c2), n({ code: "print(1)" }, c3)];
+      ok([d, has2, { nodes: [c3] }].every((x) => back(x, one(all3, x)[0].t).nodes[0].code === "print(1)"), "…three times, whichever of them the board has: the last");
+      const nl = { ...cell, code: "print(1)\n" }, [e] = one([n({ code: "print(2)" }, nl), n({ code: "print(1)" }, c2)], { nodes: [nl] });
+      ok(brought({ nodes: [nl] }, e.t) === "[]", "…as it was but for the end of its last line: nothing changes", e);
+      const nine = { nodes: [{ ...cell, code: "print(9)" }] }, [x9] = one([a, n({ code: "print(1)" }, c2)], nine), [y9] = one([a, n({ code: "print(3)" }, c2)], nine), at9 = back(nine, y9.t).nodes[0].code;
+      ok(brought(nine, x9.t) === "[]" && /3/.test(at9) && /9/.test(at9) && !/2/.test(at9), "…and changed elsewhere: that stays, with the last if it says something new", [x9, at9]);
+      const say = (text, node) => n({ text }, node), w = { ...cell, text: "one" }, w2 = { ...w, text: "one two" }, words = [say("one two", w), say("one two three", w2), n({ code: "print(2)" }, w)];
+      ok([w, w2].every((x) => back({ nodes: [x] }, one(words, { nodes: [x] })[0].t).nodes[0].text === "one two three"), "…its words too, whichever the board has");
+      const apart = [say("one A", w), say("one B", w), n({ code: "print(2)" }, w)], got = ["one", "one A"].map((text) => back({ nodes: [{ ...w, text }] }, one(apart, { nodes: [{ ...w, text }] })[0].t).nodes[0].text);
+      ok(got.every((x) => /A/.test(x) && /B/.test(x)), "…and the words of both, each typed on what was there first", got);
+    }
+    {
+      const two = { pages: [{ id: "page-1", nodes: [cell] }, { id: "page-2", nodes: [] }] }, moved = { pages: [two.pages[1], two.pages[0]] }, none = { pages: [{ id: "page-1", nodes: [] }, two.pages[1]] }, l = [n({ code: "print(2)" }, cell), { ...n({ code: undefined }, cell), page: { at: 0, id: "page-1" } }], l3 = [l[0], { ...n({ code: "print(3)" }, cell), page: l[1].page }];
+      ok([two, moved].every((x) => { const f = one(l, x), g = one(l3, x); return f.length === 1 && brought(x, f[0].t) === J(["-print(1)"]) && J(f[0].earlier) === P2 && g.length === 1 && brought(x, g[0].t) === J(["print(3)"]); }) && one(l3, none).length === 1, "…once before the board had pages, and once after: one item");
+      ok(one([l[0], { ...l3[1], page: { at: 1, id: "page-2" } }], { pages: [two.pages[0], { id: "page-2", nodes: [cell] }] }).length === 2, "…items of one name on two pages: two");
+    }
+    ok(one([typed({ text: "x" }), typed({ text: "y" }), n({ code: "print(2)" }, cell)]).length === 3, "…words alone, and other items, stay each by itself");
+  }
   { const x = of({ code: "print(1)\nmine" }), d = { nodes: [{ ...cell, code: "print(1)\ntheirs" }] }; ok(brought(d, x) === J([back(d, x).nodes[0].code]) && /theirs/.test(brought(d, x)), "…changed elsewhere too: as it would stand in the board", brought(d, x)); }
   ok(readTyped(J([t])).length === 1 && [`{`, `{}`, `[1]`, J([{ ...t, id: "b" }]), J([{ ...t, now: { text: 5, onload: "x" } }]), J([{ ...t, page: { at: -1 } }])].every((x) => !readTyped(x).length), "what is no such text is no note");
   const newer = { ...t, caret: 7, now: { ...t.now, caption: "C" }, was: { ...t.was, caption: null } }, own = { ...newer, now: { caption: "C" }, was: { caption: null } }, odd = { kind: "ink", strokes: [1] }, r = readKept(J([newer, odd, t]));
@@ -271,6 +302,8 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
   const SAVE = `[...document.querySelectorAll('[data-sbb="say"] button')].find((x) => x.textContent === "Save")`, RUN = `document.querySelector("[data-sbb=runpaused]")`;
   const outs = (P) => P.ev(`window.sagebrush.board.outputs()`), out = async (P, id) => (await outs(P)).find((o) => o.id === id)?.output.trim();
   const shows = async (P, id, text) => { for (let i = 0; i < 240; i++) { if (await out(P, id) === text) return true; await sleep(250); } return false; };
+  /** print(9), which somebody else put there: run in the runner; without it, held till the person lets it run */
+  const theirs = async (P) => (q ? await seen(P, `!${RUN}.hidden`, 15_000) && (await sleep(1500), !(await out(P, "c"))) : shows(P, "c", "9"));
   const crash = async (P) => { void P.send("Page.crash").catch(() => {}); await sleep(300); await B.send("Target.closeTarget", { targetId: P.targetId }).catch(() => {}); };
   /** `text` typed over the field of item `id`, half a second in the note */
   const over = async (P, id, field, text) => { await write(P, id); await P.ev(`(document.querySelector(".board-editing ${field}").focus(), document.querySelector(".board-editing ${field}").select(), 1)`); await type(P, text); await sleep(500); };
@@ -288,11 +321,12 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
   for (const [what, more, nodes, act, before, after] of [
     ["on another page", TWO, [], (P) => over(P, "c", ".be-code", "print(2)"), "1", "2"],
     ["on the page shown", {}, [...CODE, C], (P) => over(P, "c", ".be-code", "print(2)"), "1", "2"],
+    ["taken out on another page", TWO, [], async (P) => { await over(P, "c", ".be-code", "x"); await P.ev(`(document.querySelector(".board-editing .be-code").select(), 1)`); await key(P, "Delete"); await sleep(500); }, "1", undefined],
     ["two at once", {}, [...CODE, C, E], (P) => over(P, "c", ".be-code", "print(2)"), "1", "2"],
     ["its item deleted", {}, [...CODE, C], (P) => over(P, "c", ".be-code", "print(2)"), undefined, "2"],
     ["its item deleted, only the title typed", {}, [...CODE, C], (P) => over(P, "c", ".be-title", "Mine"), undefined, "1"],
   ]) await part(`code waits ${where}, ${what}`, async () => {
-    const name = `code typed, ${what}, ${where}`;
+    const name = `code typed, ${what}, ${where}`, typedIn = /taken out/.test(what) ? /code[\\"]+:null/ : /print\(2\)|Mine/;
     await forget();
     const [b, P0] = await start(more, nodes);
     let P = P0;
@@ -307,8 +341,8 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
     await sleep(2500);
     const now = await outs(P), d = J(await P.ev(`${S}.doc`)), clean = (o, t) => !o.some((x) => ["2", "6"].includes(x.output.trim())) && (o.find((x) => x.id === "c")?.output.trim() === before) && !/print\((2|6)\)|Mine|beside it/.test(t);
     ok(clean(now, d) && await P.ev(`${RUN}.hidden`), `${name}: not in the board, and nothing ran but the board's own`, [now, d.slice(0, 300)]);
-    ok(offered && /print\(2\)|Mine/.test(J(await rows())) && (what !== "two at once" || /beside it/.test(J(await rows()))), `${name}: …it is kept whole, and Save offered`, [await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`), (await rows()).map((r) => r[1].slice(0, 300))]);
-    const SHOWN = what === "two at once" ? ["print(2)", "beside it", "print(6)"] : /title/.test(what) ? ["Mine", "print(1)"] : ["print(2)"];
+    ok(offered && typedIn.test(J(await rows())) && (what !== "two at once" || /beside it/.test(J(await rows()))), `${name}: …it is kept whole, and Save offered`, [await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`), (await rows()).map((r) => r[1].slice(0, 300))]);
+    const SHOWN = what === "two at once" ? ["print(2)", "beside it", "print(6)"] : /taken out/.test(what) ? ["Taken out:", "print(1)"] : /title/.test(what) ? ["Mine", "print(1)"] : ["print(2)"];
     ok(J(await P.ev(`[...document.querySelectorAll(".sbb-waits > *")].map((x) => x.textContent)`)) === J(SHOWN), `${name}: …and shown, all that would go in`, await P.ev(`document.querySelector(".sbb-waits")?.innerText`));
     if (what === "on another page") {
       const Q = await B.tab(); await open(Q, { at: b.at + "#p1" }, false); await sleep(4000);
@@ -334,7 +368,94 @@ for (const [where, q] of [["in the runner", ""], ["unconfined, allowed", "&runne
     } else await P.ev(`(${SAVE}?.click(), 1)`);
     const all = await shows(P, "c", after) && (what !== "two at once" || await shows(P, "e", "6") && (await node(P, "e")).text === "beside it");
     await saved(P); await sleep(700);
-    ok(all && /print\(2\)|Mine/.test(J(await b.file())) && !(await rows()).length && !(await P.ev(`!!${SAVE}`)), `${name}: …saved, it's in the board and its file, and runs`, [await outs(P), await rows(), await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`)]);
+    ok(all && (/taken out/.test(what) ? !/print/.test(J(await b.file())) : typedIn.test(J(await b.file()))) && !(await rows()).length && !(await P.ev(`!!${SAVE}`)), `${name}: …saved, it's in the board and its file, and runs`, [await outs(P), await rows(), await P.ev(`document.querySelector('[data-sbb="say"]')?.innerText`)]);
+    await close(P);
+  });
+  // (typed twice in one item before it was saved: the last goes in, by itself, and the first is shown beside it. What is shown
+  //  is what goes in, word for word)
+  const LABEL = "Typed before that, not saved with it:", shownNow = (P) => P.ev(`[...document.querySelectorAll(".sbb-waits > *")].map((x) => x.textContent)`);
+  const empty = async (P) => { await write(P, "c"); await P.ev(`(document.querySelector(".board-editing .be-code").focus(), document.querySelector(".board-editing .be-code").select(), 1)`); await key(P, "Delete"); await sleep(500); };
+  // (`own`: what the board has by then: its first save hadn't come, had come, or somebody else's is there)
+  for (const [what, last, own, lost] of [
+    ["a save that didn't come, and typed back", "print(1)", "print(1)"], ["a save that didn't come, and typed on", "print(3)", "print(1)"], ["a save that didn't come, and cleared", undefined, "print(1)"],
+    ["a save that came late, and typed back", "print(1)", "print(2)"], ["a save that came late, and typed on", "print(3)", "print(2)"], ["a save that came late, and cleared", undefined, "print(2)"],
+    ["the page gone twice", "print(3)", "print(1)", true], ["the page gone twice, and changed elsewhere", "print(3)", "print(9)", true],
+  ]) await part(`code twice ${where}, ${what}`, async () => {
+    const name = `code typed twice, ${what}, ${where}`, elsewhere = own === "print(9)", late = own === "print(2)", again2 = (P) => (last ? over(P, "c", ".be-code", last) : empty(P));
+    await forget();
+    let [b, P] = await start({}, [...CODE, C]);
+    if (lost) {
+      await over(P, "c", ".be-code", "print(2)"); await crash(P);
+      P = await B.tab(); await open(P, b); await seen(P, `!!${SAVE}`, 15_000);
+      await again2(P); await crash(P);
+    } else {
+      await A.ev(`(window.letGo = null, void navigator.locks.request("sagebrush-workspace", () => new Promise((r) => (window.letGo = r))), 1)`); await A.until(`!!window.letGo`);
+      await over(P, "c", ".be-code", "print(2)"); await key(P, "Escape"); await P.until(`!document.querySelector(".board-editing") && /print\\(2\\)/.test(JSON.stringify(${S}.doc.nodes))`, 8000);
+      await again2(P); await crash(P);
+      await A.ev(`(window.letGo(), 1)`);
+    }
+    if (!lost || elsewhere) await b.agent(`(d) => { d.nodes.find((n) => n.id === "c").code = ${J(own)}; }`);
+    P = await B.tab(); await open(P, b, false);
+    const offered = await seen(P, `!!${SAVE}`, 15_000), box = await shownNow(P);
+    const right = elsewhere ? box.length === 3 && /print\(3\)/.test(box[0]) && /print\(9\)/.test(box[0]) && !/2/.test(box[0]) && box[1] === LABEL && box[2] === "print(2)"
+      : J(box) === J([...(last === undefined ? ["Taken out:", own] : last === own ? [] : [last]), ...(late ? [] : [LABEL, "print(2)"])]);
+    ok(offered && await (elsewhere ? theirs(P) : shows(P, "c", /\d/.exec(own)[0])) && right && (await node(P, "c")).code === own, `${name}: shown, the last and what was before it, and nothing ran but the board's own`, [box, await outs(P), await rows()]);
+    const goes = elsewhere ? box[0] : last;
+    await P.ev(`(window.CODES = new Set(), setInterval(() => CODES.add(${S}.doc.nodes.find((n) => n.id === "c").code ?? ""), 5), ${SAVE}.click(), 1)`);
+    const all = await seen(P, `!${SAVE}`) && (elsewhere ? await seen(P, `/print\\(3\\)/.test(${S}.doc.nodes.find((n) => n.id === "c").code)`) && (q ? theirs(P) : shows(P, "c", box[0].replace(/print\((\d)\)/g, "$1").replace(/\n+/g, "\n"))) : await shows(P, "c", last && /\d/.exec(last)[0]));
+    await saved(P); await sleep(1000);
+    const codes = await P.ev(`[...CODES]`);
+    ok(all && find(await b.file(), "c").code === goes && !(await rows()).length && codes.every((x) => x === own || x === (goes ?? "")), `${name}: …saved with one press, just that is in the board and its file, and runs`, [codes, await b.file(), await rows()]);
+    await close(P);
+  });
+  for (const [what, last] of [["cleared", undefined], ["typed on", "print(3)"]]) await part(`code twice ${where}, the page gone twice, pages added between, and ${what}`, async () => {
+    const name = `code typed, the board given pages by another browser, then ${what}, ${where}`, codeOf = async () => (await P.ev(`JSON.stringify(${S}.doc)`)).match(/print\(\d\)/g);
+    await forget();
+    let [b, P] = await start({}, [...CODE, C]);
+    await over(P, "c", ".be-code", "print(2)"); await crash(P);
+    await b.agent(`(d) => { d.pages = [{ id: "page-1", title: "1", nodes: d.nodes, edges: d.edges ?? [] }, { id: "page-2", title: "2", nodes: [], edges: [] }]; delete d.nodes; delete d.edges; }`);
+    P = await B.tab(); await open(P, b); await seen(P, `!!${SAVE}`, 15_000);
+    await (last ? over(P, "c", ".be-code", last) : empty(P)); await crash(P);
+    P = await B.tab(); await open(P, b, false);
+    const offered = await seen(P, `!!${SAVE}`, 15_000), box = await shownNow(P);
+    ok(offered && J(box) === J([...(last ? [last] : ["Taken out:", "print(1)"]), LABEL, "print(2)"]), `${name}: shown as one, the last of it`, [box, await rows()]);
+    await P.ev(`(${SAVE}.click(), 1)`);
+    const all = await seen(P, `!${SAVE}`); await saved(P); await sleep(1500);
+    ok(all && J(await codeOf()) === J(last ? [last] : null) && find(await b.file(), "c").code === last && (!last || await shows(P, "c", "3")) && !(await outs(P)).some((o) => o.output.trim() === "2") && !(await rows()).length, `${name}: …and Save puts just that in, with one press`, [await codeOf(), await b.file(), await outs(P), await rows()]);
+    await close(P);
+  });
+  await part(`code cleared, changed elsewhere, ${where}`, async () => {
+    const name = `code cleared, and changed by another browser once the page was gone, ${where}`;
+    await forget();
+    let [b, P] = await start({}, [...CODE, C]);
+    await empty(P); const kept = await rows(); await crash(P);
+    await b.agent(`(d) => { d.nodes.find((n) => n.id === "c").code = "print(9)"; }`);
+    P = await B.tab(); await open(P, b, false);
+    const ran = await theirs(P); await sleep(3000); await saved(P);
+    ok(/"code":null/.test(J(kept).replaceAll("\\", "")) && ran && (await node(P, "c")).code === "print(9)" && find(await b.file(), "c").code === "print(9)" && !(await P.ev(`!!${SAVE}`)), `${name}: the changed code is there, and in the file`, [kept, await outs(P), await b.file(), await shownNow(P)]);
+    await close(P);
+  });
+  // (changed after it was shown, before Save, and while the first of two is being saved: what would go in is shown first)
+  await part(`code changed ${where}`, async () => {
+    const name = `code that waits, ${where}`;
+    await forget();
+    let [b, P] = await start({}, [...CODE, C, E]);
+    await over(P, "c", ".be-code", "print(2)"); await crash(P);
+    await A.ev(`(() => { const k = Object.keys(localStorage).find((k) => k.startsWith(${J(KEPT)}) && /"board:/.test(k)), r = JSON.parse(localStorage.getItem(k)), l = JSON.parse(r.text); l.push({ id: "e", page: { at: 0 }, node: ${J(E)}, was: { code: "print(5)" }, now: { code: "print(6)" } }); localStorage.setItem(k, JSON.stringify({ ...r, text: JSON.stringify(l) })); })()`);
+    P = await B.tab(); await open(P, b, false); await seen(P, `!!${SAVE}`, 15_000); await shows(P, "c", "1");
+    await b.agent(`(d) => { d.nodes.find((n) => n.id === "c").code = "print(9)"; }`);
+    await seen(P, `${S}.doc.nodes.find((n) => n.id === "c").code === "print(9)"`, 15_000);
+    await P.ev(`(${SAVE}.click(), 1)`); await sleep(1500);
+    const box = await shownNow(P), d = J(await P.ev(`${S}.doc.nodes`));
+    ok(box.length === 2 && /print\(2\)/.test(box[0]) && /print\(9\)/.test(box[0]) && box[1] === "print(6)" && !/print\((2|6)\)/.test(d), `${name}: the item changed elsewhere since it was shown: Save shows what would go in now, first`, [box, d]);
+    await P.ev(`(${SAVE}.click(), void window.sagebrush.board.edit((d) => { d.nodes.find((n) => n.id === "e").code = "print(7)"; }), 1)`);
+    await sleep(2500);
+    // (the first is in as it was shown, or waits on: with the other's change, or after it)
+    const box2 = await shownNow(P), c = (await node(P, "c")).code, e = (await node(P, "e")).code, cIn = c === box[0], eNext = box2.at(-1);
+    ok((cIn ? box2.length === 1 : c === "print(9)" && box2.length === 2 && box2[0] === box[0]) && e === "print(7)" && /print\(6\)/.test(eNext) && /print\(7\)/.test(eNext), `${name}: …the second changed while the first goes in: that one is shown anew, not put in`, [box2, c, e]);
+    await P.ev(`(${SAVE}?.click(), 1)`);
+    await seen(P, `!${SAVE}`); await saved(P); await sleep(700);
+    ok(find(await b.file(), "e").code === eNext && find(await b.file(), "c").code === box[0] && !(await rows()).length, `${name}: …and goes in as shown with the next press`, [await b.file(), await rows()]);
     await close(P);
   });
 }

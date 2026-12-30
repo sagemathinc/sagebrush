@@ -67,7 +67,7 @@ import type { Version } from "./history";
 import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
-import { allKnown, codeBrought, givenUp, hasTyped, pageOfTyped, putBack, readKept, type TypedNote } from "./note-kept";
+import { allKnown, codeChanged, folded, givenUp, hasTyped, pageOfTyped, putBack, readKept, type TypedNote } from "./note-kept";
 import css from "./board.css" with { type: "text" };
 
 // (a board's text: \(...\) is math in it, as in CoCalc's)
@@ -537,10 +537,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     tellTyped();
   }
   /** What a page gone before left, `text`: the note open again with it, as it was, or, where it can't be (it's gone, or on
-   * another page), put into the board as an edit. One that brings code is shown beside the board, and goes in only as the
-   * person saves it. Where the board can't be
-   * edited now, once it can. It's kept as it was all the while, typed when it was: only what is typed from here on is newer
-   * than another tab's. */
+   * another page), put into the board as an edit. One that changes code is shown beside the board, and goes in only as the
+   * person saves it. Where the board can't be edited now, once it can. It's kept as it was all the while, typed when it was:
+   * only what is typed from here on is newer than another tab's. */
   let onAllowed: (() => void) | null = null;
   function typedLeft(text: string) {
     const { notes, rest } = readKept(text), l = notes.map((t) => [{}, t] as const);
@@ -550,35 +549,51 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     typedNow = typedText() ?? text;
     typedOn();
     const put = async () => {
-      for (const [k, t] of l) {
-        if (!doc || destroyed || !typing.has(k)) return;
-        if (codeBrought(doc, t).length) { toSave.set(k, t); sayWaiting(); continue; }
+      for (const { keys, t, earlier } of folded(doc!, l)) {
+        const [k] = keys;
+        if (!doc || destroyed || !keys.every((k) => typing.has(k))) return;
+        if (codeChanged(doc, t).length || earlier.length) { for (const [k, t] of l) if (keys.includes(k)) toSave.set(k, t); sayWaiting(); continue; }
         if (l.length === 1 && !hasTyped(doc, t) && pageOfTyped(doc, t) === pageIx && allKnown(t) && editor.reopen(t)) { typing.delete(k); typedNow = typedText() ?? text; continue; }
-        await putIn(k, t);
+        await putIn(keys, t);
       }
       await typedSaved();
     };
     const go = () => { put().catch((e) => console.warn("board: what was typed in a note:", e)); };
     if (editor.allowed) go(); else onAllowed = go;
   }
-  async function putIn(k: object, t: TypedNote) {
+  async function putIn(keys: object[], t: TypedNote) {
     await editor.commit((d) => putBack(d, t), false, true, "inplace");
-    if (doc && hasTyped(doc, t)) given.add(k);
+    if (doc && hasTyped(doc, t)) for (const k of keys) given.add(k);
   }
-  // (what would bring code into the board: kept, and said, till the person saves it)
+  // (what would change the board's code: kept, and said, till the person saves it. What was typed in one item is one)
   const toSave = new Map<object, TypedNote>();
-  const waitingText = () => JSON.stringify([...toSave.values()].map((t) => [codeBrought(doc!, t), t.now]));
+  // (each as Save puts it in: after those before it)
+  const waitingNow = () => {
+    const d: BoardDoc = JSON.parse(JSON.stringify(doc));
+    return folded(d, toSave).map((f) => { const code = codeChanged(d, f.t); putBack(d, f.t); return { ...f, code }; });
+  };
+  const textOf = (l: ReturnType<typeof waitingNow>) => JSON.stringify(l.map(({ code, earlier, t }) => [code, earlier, t.now]));
   let saidText = "";
   async function saveWaiting() {
     // (another change has come since it was shown: what would go in now is shown first)
-    if (waitingText() !== saidText) return sayWaiting();
-    for (const [k, t] of [...toSave]) {
+    const all = waitingNow();
+    if (textOf(all) !== saidText) return sayWaiting();
+    for (const { keys, t, code } of all) {
       // (another board is shown by now: these aren't its)
-      if (!doc || destroyed || !typing.has(k)) return;
-      toSave.delete(k);
-      try { await putIn(k, t); } finally { if (!given.has(k) && typing.has(k)) toSave.set(k, t); }
+      if (!doc || destroyed || !keys.every((k) => typing.has(k))) return;
+      // (nor what this one would do now, if that isn't what was shown: the rest is shown anew)
+      if (JSON.stringify(codeChanged(doc, t)) !== JSON.stringify(code)) return sayWaiting();
+      const raw = keys.map((k) => [k, toSave.get(k)!] as const);
+      for (const k of keys) toSave.delete(k);
+      try { await putIn(keys, t); } finally {
+        // (what didn't go in waits on, in its place)
+        const rest = [...toSave];
+        toSave.clear();
+        for (const [k, t] of raw) if (!given.has(k) && typing.has(k)) toSave.set(k, t);
+        for (const [k, t] of rest) toSave.set(k, t);
+      }
     }
-    if (!toSave.size) words();
+    if (toSave.size) sayWaiting(); else words();
     await typedSaved();
   }
   function sayWaiting() {
@@ -590,11 +605,14 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (all that would go in, as plain text: the words typed, and the code of each)
     const all = document.createElement("div"), box = document.createElement("div");
     box.className = "sbb-waits"; box.tabIndex = 0; box.setAttribute("role", "region"); box.setAttribute("aria-label", "Code that isn't saved yet");
-    for (const t of toSave.values()) {
-      for (const f of ["title", "text", "detail", "ref"]) if (typeof t.now[f] === "string") { const w = document.createElement("div"); w.textContent = t.now[f]; box.append(w); }
-      for (const c of codeBrought(doc!, t)) { const pre = document.createElement("pre"); pre.textContent = c; box.append(pre); }
+    const now = waitingNow(), put = (tag: "div" | "pre" | "b", text: string) => { const e = document.createElement(tag); e.textContent = text; box.append(e); };
+    for (const { t, code, earlier } of now) {
+      for (const f of ["title", "text", "detail", "ref"]) if (typeof t.now[f] === "string") put("div", t.now[f] as string);
+      for (const c of code) { if (c.out) put("b", "Taken out:"); put("pre", c.code); }
+      // (what was typed before it, and doesn't go in)
+      for (const c of earlier) { put("b", "Typed before that, not saved with it:"); put("pre", c); }
     }
-    saidText = waitingText();
+    saidText = textOf(now);
     all.append(p, box);
     say(all);
   }
