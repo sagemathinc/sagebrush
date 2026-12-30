@@ -205,6 +205,7 @@ async function arrive(address: string) {
 }
 const isSpot = (s: any): s is Spot => !!s && typeof s === "object" && typeof s.chat === "string" && typeof s.entry === "string" && Number.isFinite(s.dy);
 function onPop() {
+  if (document.querySelector(".sb3d-view[popover]")) return; // (as home.ts onPopState)
   hidePeek();
   going++;
   const q = new URLSearchParams(location.search), s = history.state?.sbSpot, to = history.state?.sbTo;

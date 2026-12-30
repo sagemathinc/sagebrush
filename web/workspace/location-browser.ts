@@ -7,17 +7,15 @@ import { bytesOut } from "./file-out";
 import { kindOf, TRASH, within } from "./paths";
 import type { ChangeBy, Expect, FileLocation, LocationEntry, WriteResult } from "./locations";
 import { keepHere } from "../board/images";
+import { sha256Bytes as sha256Hex } from "./sha256-bytes";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
-  return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 /** A workspace entry's version as a location's: its identity (a data file's fid, a document's ref: one made again at
  * the same path is a new one) and its revision, else its time. Opaque; compared for equality only. */
 const versionOf = (e: Entry) => `${e.fid ?? e.ref ?? e.path}:${e.rev ?? e.updated}`;
+/** Which file a version is of: its identity; undefined: it has none. */
+const fileOf = (version: string) => { const id = version.slice(0, version.lastIndexOf(":")); return id.startsWith("/") ? undefined : id; };
 /** Which entry it is (LocationEntry.id): its kind, when it was made, its file id and its document, and, in the Trash,
  *  where it was, when it went, and that time's own id (one from another device, or from before those ids, has none). */
 const idOf = (e: Entry) => JSON.stringify([e.kind, e.created, e.fid ?? "", e.ref ?? "", e.trashed ? { from: e.trashed.from, at: e.trashed.at, id: e.trashed.id } : ""]);
@@ -131,10 +129,12 @@ export function browserLocation(ws: Workspace, label = "This browser", recent: (
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };
     },
     readOut: (path) => bytesOut(ws, norm(path)),
+    fileOf,
+    async where(file) { const p = await ws.pathOfFile(file); return p.ok ? p.path : null; },
     async versions(paths) {
       return Promise.all(paths.map(async (path) => { const e = await ws.stat(path); return e ? { path, version: versionOf(e) } : { path, missing: true as const }; }));
     },
-    async writeIfUnchanged(path, bytes, baseSha, by?: ChangeBy): Promise<WriteResult> {
+    async writeIfUnchanged(path, bytes, baseSha, by?: ChangeBy, file?: string): Promise<WriteResult> {
       path = norm(path);
       // (an agent's change: made as that agent, its versions kept with its author)
       const w = by ? ws.asAgent(by.author) : ws;
@@ -144,7 +144,7 @@ export function browserLocation(ws: Workspace, label = "This browser", recent: (
       //  write from another tab or the sync owner in between refuses it (conflict), nothing written)
       const now = await readNow(path);
       if (!now) return { missing: true };
-      if (now.sha256 !== baseSha) return { conflict: true, current: { version: now.version, sha256: now.sha256 } };
+      if (now.sha256 !== baseSha || (file !== undefined && fileOf(now.version) !== file)) return { conflict: true, current: { version: now.version, sha256: now.sha256 } };
       try {
         // (only that entry, at that revision: a document has no fid, so its identity (kind, ref, creation) is checked
         //  too; one trashed and made again at the path meanwhile is refused, never written over)
