@@ -63,6 +63,10 @@ class _Limit(Exception):
     """a step beyond the most steps"""
 
 
+class _Noise(Exception):
+    """steps that change no more than the rounding of the values"""
+
+
 class Search:
     """The way from x (finite, n >= 1, within its bounds) to a minimum: `x`, `fun` and `grad` are those of the last point the method went
     to, `steps` how many there were, `status` the kernel's, `y` and `z` its multipliers; `success`: the first-order conditions hold as well as
@@ -74,7 +78,7 @@ class Search:
     def __init__(self, f, gradient, values, normals, x, finer=None):
         self.f, self.gradient, self.values, self.normals, self.finer = f, gradient, values, normals, finer
         self.x, self.fun, self.grad, self.steps = x.copy(), f(x), gradient(x), 0
-        self.success, self.status, self.answer = False, _STALLED, None
+        self.success, self.status, self.answer, self.single = False, _STALLED, None, False
 
     def _arrived(self, x):
         if np.array_equal(x, self.x):
@@ -84,6 +88,17 @@ class Search:
         x, fx = x.copy(), self.f(x)
         self.x, self.fun, self.grad, self.steps = x, fx, self.gradient(x), self.steps + 1
         self.seen(self)
+        if self.single:
+            cl, cu, _, _ = self.limits
+            c = self.values(x)
+            v = float(np.max(np.concatenate([cl - c, c - cu]), initial=0.0))
+            f0, v0 = self.lowest
+            if v < 0.5 * v0 and v0 > 1e-6 or v <= max(v0, 1e-6) and fx < f0 - 2.0 ** -21 * abs(f0):
+                self.lowest, self.idle = (fx, v), 0
+            else:
+                self.idle += 1
+                if self.idle >= 20:
+                    raise _Noise
 
     def _g(self, x):
         self._arrived(x)
@@ -98,25 +113,46 @@ class Search:
         self.y, self.z = self.answer.y, self.answer.z
         return self.answer
 
-    def run(self, cl, cu, xl, xu, opt, con, most, seen, exact):
+    def run(self, cl, cu, xl, xu, opt, con, most, seen, exact, single=False):
         # The kernel is asked for more than opt and con, as its steps get short fast near a solution.  But differences are inexact, and
         # so is any f: a search that ends for want of accuracy is a success if the conditions hold as well as they ask.
-        self.limits, self.most, self.seen = (cl, cu, xl, xu), most, seen
+        # `single`: the functions have only the digits of single precision.  A central difference with the step
+        # 2^(-23/3) max(1, |x_j|) is then off by about 2^(-46/3) |f| / max(1, |x_j|), and no more is asked for than that allows
+        # at the present point: when f got smaller on the way, the search goes on.  It ends after 20 steps without progress
+        # beyond the rounding.
+        self.limits, self.most, self.seen, self.single = (cl, cu, xl, xu), most, seen, single
+        self.lowest, self.idle = (np.inf, np.inf), 0
         self.y, self.z = np.zeros(len(cl)), np.zeros(len(xl))
 
         def close(tol):
             return min(max(0.01 * tol, 1e-12), 1.0)
-        loose = tuple(min(max(tol, least), 1.0) for tol, least in ((opt, 1e-6), (con, 1e-10), (opt, 1e-10)))
+
+        def error():
+            """of the gradient, at most, by the rounding of f; over 1 + its size, by which the kernel multiplies its tolerance"""
+            if not single:
+                return 0.0
+            return 8 * 2.0 ** (-46 / 3) * abs(self.fun) / max(1.0, float(np.min(np.abs(self.x)))) / (1 + float(np.max(np.abs(self.grad))))
+
+        def loose():
+            return tuple(min(max(tol, least), 1.0) for tol, least in
+                         ((opt, max(1e-6, error())), (con, 1e-6 if single else 1e-10), (opt, 1e-6 if single else 1e-10)))
+
+        def least(again):
+            return min(max(0.01 * opt, 0.1 * error(), 1e-10 if exact else 1e-9 if again else 1e-7), 1.0)
         try:
             for again in (False, True):
-                stat = min(max(0.01 * opt, 1e-10 if exact else 1e-9 if again else 1e-7), 1.0)
-                # (the kernel counts steps it takes back too; each is half of the last, from one that is taken to the next)
-                r = self._kernel((stat, close(con), close(opt)), min(100 * most, 2 ** 53))
+                while True:
+                    stat = least(again)
+                    # (the kernel counts steps it takes back too; each is half of the last, from one that is taken to the next)
+                    r = self._kernel((stat, close(con), close(opt)), min(100 * most, 2 ** 53))
+                    if not (r.status == _CONVERGED and least(again) < 0.5 * stat):
+                        break
                 self.status, self.success = r.status, r.status == _CONVERGED
                 if r.status != _STALLED:
                     break
                 size = 1 + float(np.max(np.abs(self.grad)))
-                if r.holds(loose[0] * size, loose[1], loose[2] + 1e-13 * abs(r.fun)):
+                asked = loose()
+                if r.holds(asked[0] * size, asked[1], asked[2] + (1e-6 if single else 1e-13) * abs(r.fun)):
                     self.success = True
                     break
                 # once more from there, without what the method has learnt on the way
@@ -126,11 +162,12 @@ class Search:
                     self.grad = self.gradient(self.x)
                 elif self.steps == 0:
                     break
-        except _Limit:
+        except (_Limit, _Noise) as e:
             # (steps can go on where only the differences' errors are left: does the last point pass as it is?)
-            self.status = _ITERATIONS
+            self.status = _ITERATIONS if type(e) is _Limit else _STALLED
+            self.most, self.single = self.steps, False
             try:
-                self.success = self._kernel(loose, 1).status == _CONVERGED
+                self.success = self._kernel(loose(), 1).status == _CONVERGED
             except _Limit:
                 pass
 
@@ -413,10 +450,10 @@ def _last(fun):
     return call
 
 
-def _differences(F, x, size, lo, hi, central):
-    """the derivatives of F (which gives `size` numbers) at x, a column for each variable, never asking outside the bounds"""
+def _differences(F, x, size, lo, hi, central, bits=52):
+    """the derivatives of F (which gives `size` numbers, right to 2^-bits) at x, a column for each variable, never asking outside the bounds"""
     D = np.zeros((size, x.size))
-    least = 2.0 ** (-52 / 3 if central else -26)
+    least = 2.0 ** (-bits / 3 if central else -bits / 2)
     for j in range(x.size):
         if lo[j] == hi[j]:
             continue  # (a fixed variable: nothing depends on it)
@@ -444,10 +481,10 @@ def _differences(F, x, size, lo, hi, central):
     return D
 
 
-def _second(L, dL, x, lo, hi):
-    """the matrix of the second derivatives of L near x, by differences of its gradient dL (or None) or of its values"""
+def _second(L, dL, x, lo, hi, bits=52):
+    """the matrix of the second derivatives of L near x, by differences of its gradient dL (or None) or of its values, right to 2^-bits"""
     n = x.size
-    H, h = np.zeros((n, n)), np.minimum(2.0 ** (-52 / 3 if dL else -13) * np.maximum(1.0, np.abs(x)), (hi - lo) / 2)
+    H, h = np.zeros((n, n)), np.minimum(2.0 ** (-bits / 3 if dL else -bits / 4) * np.maximum(1.0, np.abs(x)), (hi - lo) / 2)
     # (at a point so far inside the bounds that all the steps are too)
     x = np.clip(x, lo + h, hi - h)
     free = np.flatnonzero(h > 0).tolist()
@@ -572,7 +609,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
     @_last
     def value(x):
         count.n += 1
-        return O._scalar_obj(M._call(f, [O._shaped(x, shape)], 1), "fmincon")
+        return O._scalar_obj(count.seen(M._call(f, [O._shaped(x, shape)], 1)), "fmincon")
 
     @_last
     def nonlinear(x):
@@ -580,7 +617,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         if con is None:
             sizes = (0, 0)
             return np.zeros(0)
-        c = [np.zeros(0) if none(v) else O._flat(v, "The constraint function")[0] for v in outputs(con, x, 2)]
+        c = [np.zeros(0) if none(v) else O._flat(count.seen(v), "The constraint function")[0] for v in outputs(con, x, 2)]
         now = c[0].size, c[1].size
         if sizes is not None and now != sizes:
             raise M._err("fmincon: the constraint function must return as many values at every x.")
@@ -605,7 +642,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
             if g.size != n:
                 raise M._err("fmincon: the gradient of the objective function must have %d element(s)." % n)
             return g
-        return _differences(lambda y: np.array([value(y)]), x, 1, lo, hi, central)[0]
+        return _differences(lambda y: np.array([value(y)]), x, 1, lo, hi, central, bits)[0]
 
     def jacobian(x):
         """of the nonlinear constraints"""
@@ -616,7 +653,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
             return np.concatenate([matrix(G, n, sizes[0], "the gradient of the inequalities").T,
                                    matrix(Geq, n, sizes[1], "the gradient of the equations").T])
         nonlinear(x)
-        return _differences(nonlinear, x, sum(sizes), lo, hi, central)
+        return _differences(nonlinear, x, sum(sizes), lo, hi, central, bits)
 
     def values(x):
         return np.concatenate([Ai @ x, Ae @ x, nonlinear(x)])
@@ -632,6 +669,9 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
         raise M._err("fmincon: the constraints are not all finite at x0 (moved into its bounds).")
     if not np.isfinite(value(x)):
         raise M._err("fmincon: the objective function is not finite at x0 (moved into its bounds).")
+
+    # (values in single precision: the steps for doubles vanish in its rounding, and forward differences would keep three digits)
+    bits, central = (23, True) if count.eps > O._EPS else (52, central)
 
     def violation(c):
         # (NaN if one of them is: max of Python's numbers can pass over it)
@@ -661,7 +701,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
     way = Search(value, gradient, values, normals, x, None if exact or central else finer)
     note(way)
     try:
-        way.run(cl, cu, lo, hi, opt, tol, int(min(maxit, 2 ** 53)), seen, exact)
+        way.run(cl, cu, lo, hi, opt, tol, int(min(maxit, 2 ** 53)), seen, exact, bits == 23)
     except _Halt:
         pass
     x, status = way.x, way.status
@@ -695,7 +735,7 @@ def fmincon(nargout, fun, x0, A, b, Aeq, beq, lb, ub, nonlcon, options):
     def hessian():
         def L(v):
             return value(v) - float(y @ values(v))
-        return _second(L, (lambda v: gradient(v) - normals(v).T @ y) if exact else None, x, lo, hi)
+        return _second(L, (lambda v: gradient(v) - normals(v).T @ y) if exact else None, x, lo, hi, bits)
     return answer(x, float(way.fun), flag, message, output,
                   {"ineqlin": ineqlin, "eqlin": eqlin, "ineqnonlin": ineqnonlin, "eqnonlin": eqnonlin,
                    "lower": np.maximum(z, 0.0), "upper": np.maximum(-z, 0.0)}, way.grad, hessian)

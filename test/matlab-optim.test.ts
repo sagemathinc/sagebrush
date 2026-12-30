@@ -332,6 +332,23 @@ test("lsqcurvefit, fsolve and fminunc with a function whose values are single", 
   assert.equal(r.out, "1 1\n".repeat(6));
 });
 
+test("fmincon with functions whose values are single", () => {
+  // (minima by hand: [3 -1]; on x + y = 1 the point nearest to [3 -1] is [2.5 -1.5]; in the unit disc it is [3 -1]/sqrt(10))
+  const r = run([
+    "o = optimoptions('fmincon', 'Display', 'off'); E = []; g = @(x) (x(1) - 3)^2 + (x(2) + 1)^2; s = @(x) single(g(x));",
+    "check = @(x, y, fl) fprintf('%d %d\\n', max(abs(x - y)) < 2e-3, fl);",
+    "[x, ~, fl] = fmincon(@(x) single((x(1) - 3)^2 + 2*(x(2) + 1)^2), [10 10], E, E, E, E, [0 -5], [20 20], E, o); check(x, [3 -1], fl)",
+    "[x, ~, fl] = fmincon(s, [10 10], E, E, [1 1], 1, E, E, E, o); check(x, [2.5 -1.5], fl)",
+    "[x, ~, fl] = fmincon(s, [0 0], E, E, E, E, E, E, @(x) deal(single(x(1)^2 + x(2)^2 - 1), []), o); check(x, [3 -1]/sqrt(10), fl)",
+    "[x, ~, fl] = fmincon(g, [0 0], E, E, E, E, E, E, @(x) deal(single(x(1)^2 + x(2)^2 - 1), []), o); check(x, [3 -1]/sqrt(10), fl)",
+    // (small and large values, from far and near: a tolerance that doesn't follow their size gives a start back, or a point beside)
+    "for v = {1e-5, 1e-4, 1e4; [5 2], [9 8], [9 8]}, k = v{1}; [x, ~, fl, out] = fmincon(@(x) single(k*((x(1) - 4)^2 + (x(2) - 1)^2)), v{2}, E, E, E, E, E, E, E, o);",
+    "fprintf('%d %d\\n', max(abs(x - [4 1])) < 1e-2, fl); end",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out, "1 1\n".repeat(7));
+});
+
 test("the default Display 'final' texts, as MATLAB prints them", () => {
   const r = run([
     "x = fsolve(@(x) [x(1)^2 + x(2)^2 - 4; x(1) - x(2)], [1; 1]); disp('==')",
