@@ -123,5 +123,13 @@
   },
   "owner": "the LaTeX editor's Run",
   "reason": "the editor's Run: the .tex's folder given to Sage (FOLDER_LIMITS: 500 files, 64 MiB; past either, Run runs nothing), and what a Run's results hold (the results file's size, a result's LaTeX, a plot's SVG, a message: RUN_LIMITS, as the CLI's): bounds protecting the page and its session"
+ },
+ "web/latex/run-core.mjs :: warmUp :: await runIn(k, driver(samples(items)), MAX_RESULT); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the LaTeX editor's Run",
+  "reason": "Present's start: a Run of small items of our own that loads what the document's need; its output is held to a Run's bound (MAX_RESULT), protecting the page, and is thrown away"
  }
 }
