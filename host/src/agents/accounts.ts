@@ -35,7 +35,9 @@ import type { ChatMeta } from "../chats/log.ts";
 import { limitedUntil, nearlyFull, Pool, type Used, usedOf } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { AGENT_KINDS, agentName, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
+import { askLimits } from "./ask-limits.ts";
 import type { Account } from "./turn.ts";
+import { WeekBook } from "./week-book.ts";
 
 export type AccountSpec = { id: string; agent: AgentKind; configDir?: string };
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -118,7 +120,13 @@ export type AccountsOptions = {
   changed?: () => void;
   /** only how much of these is used did */
   used?: (l: UsedNow[]) => void;
+  /** how a sign-in's program is asked for its limits, after how long, and how often it's looked whether one is to be (tests) */
+  limits?: { ask?: typeof askLimits; firstMs?: number; everyMs?: number; oldMs?: number };
 };
+/** A sign-in's week, for a client (verbs/usage.ts): `of`: the same on every host for the same subscription. */
+export type WeekOf = { agent: AgentKind; id: string; who?: string; of?: string; limited?: number; /** …which is the host's guess */ unsaid?: true; gone?: true; samples: [number, number, number][] };
+/** A sign-in's week heard longer ago than this is asked for; one that doesn't answer, less and less often. */
+const OLD_MS: Record<AgentKind, number> = { codex: 10 * 60_000, claude: 30 * 60_000 };
 /** How much of a sign-in is used now, and which one that is (AccountView's id and key). */
 export type UsedNow = { agent: AgentKind; id: string; key: string; usage: Used };
 
@@ -139,6 +147,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
    *  lose it */
   const alone: Record<AgentKind, Pool> = { claude: new Pool(null, [DEFAULT_ACCOUNT.id]), codex: new Pool(null, [DEFAULT_ACCOUNT.id]) };
   const poolOf = (k: AgentKind) => pools.get(k) ?? alone[k];
+  const weeks = new WeekBook(join(stateDir, "week-usage.json"), log);
+  const noteWeek = (k: AgentKind, id: string, heard: boolean) => weeks.note(`${k}/${id}`, poolOf(k).members.find((m) => m.id === id), heard);
   // (a conversation's subscription, per program: a conversation switched to the other program never carries one over)
   const current = new Map<string, string>();
   const key = (meta: ChatMeta) => `${meta.agent}/${meta.id}`;
@@ -151,6 +161,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const same = (s: AccountSpec) => { const p = placeOf(s); return listed(s.agent).filter((x) => x === s || placeOf(x) === p); };
   /** The ids of one sign-in: its limits are said of each. */
   const together = (k: AgentKind, id: string) => { const s = spec(k, id); return s ? same(s).map((x) => x.id) : [id]; };
+  // (one sign-in listed twice is noted once, under its first name)
+  for (const k of pools.keys()) for (const s of listed(k)) if (same(s)[0] === s) noteWeek(k, s.id, false);
   /** what each conversation's last turn ran on (a place) */
   const turnOn = new Map<string, string>();
   const toAccount = (s: AccountSpec): Account => ({ id: s.id, ...(s.configDir ? { configDir: s.configDir } : {}) });
@@ -164,6 +176,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   type Known = { signedIn?: boolean; who?: string; at: number };
   const known = new Map<string, Known>(), asking = new Map<string, Promise<SignInStatus>>();
   const kid = (s: AccountSpec) => `${s.agent}/${s.id}`;
+  /** the programs being asked how much is used (by place), and when each sign-in's last was, with how many in a row said nothing */
+  const asksNow = new Map<string, { off: AbortController; done: Promise<unknown> }>(), tried = new Map<string, { at: number; fails: number }>();
   /** Being signed out or removed (places): no new turn starts on it. */
   const leaving = new Set<string>();
   /** Ask the program (one question at a time per sign-in). An answer about one changed meanwhile isn't kept. */
@@ -198,7 +212,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
     if (!other && (now === undefined || now === m.whose)) return;
     const was = shown(s.agent, s.id);
-    saving(kid(s), () => { if (other) pool.reset(s.id); const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
+    if (other) { asksNow.get(placeOf(s))?.off.abort(); for (const x of same(s)) tried.delete(kid(x)); }
+    saving(kid(s), () => { if (other) { pool.reset(s.id); weeks.left(kid(s)); } const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
     if (shown(s.agent, s.id) !== was) tellUsed([[s.agent, s.id]]);
   }
   /** What was heard, or is on its way, is no longer so. */
@@ -245,6 +260,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   function reported(agent: AgentKind, id: string, info: unknown) {
     const was = shown(agent, id), all = together(agent, id);
     for (const x of all) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
+    noteWeek(agent, all[0], (info as { rateLimitType?: unknown } | null)?.rateLimitType === "seven_day");
     if (shown(agent, id) !== was) tellUsed(all.map((x) => [agent, x]));
   }
   const usageOf = (s: AccountSpec) => usedOf(poolOf(s.agent).members.find((m) => m.id === s.id));
@@ -274,6 +290,47 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (await lookFor(k)) await Promise.all(listed(k).filter((s) => old(known.get(kid(s))?.at)).map(ask));
       if (said(k) !== was) o.changed?.();
     })).then(() => {}, (e) => log(`[accounts] the programs couldn't be asked: ${(e as NodeJS.ErrnoException)?.code ?? "no code"}`)).finally(() => { behind = null; });
+  }
+
+  // ---- how much is used of those no agent here has worked on lately: their programs are asked, one after the other
+  let looks = false, stopped = false, look: ReturnType<typeof setTimeout> | undefined;
+  async function askWeek(s: AccountSpec, bin: string) {
+    const id = kid(s), p = placeOf(s), t = tried.get(id), old = o.limits?.oldMs ?? OLD_MS[s.agent], now = Date.now(), w = weeks.of(id);
+    // (Codex says whose they are only when it's asked: once at least)
+    if (now - (w?.at ?? 0) < old && (s.agent !== "codex" || w?.of) || (t && now - t.at < old * 2 ** Math.min(t.fails, 5))) return;
+    if (known.get(id)?.signedIn === undefined) await ask(s);
+    const c = known.get(id);
+    const may = () => !stopped && !leaving.has(p) && listed(s.agent).includes(s) && !["gone", "replaced"].includes(folderOf(s)) && known.get(id)?.signedIn === true;
+    if (!may() || c?.who === "an API key") return;
+    const off = new AbortController(), done = (o.limits?.ask ?? askLimits)(s.agent, bin, envOf(s), stateDir, off.signal).catch(() => null);
+    asksNow.set(p, { off, done });
+    const r = await done;
+    asksNow.delete(p);
+    // (stopped for another sign-in, say: that one is asked anew)
+    if (off.signal.aborted) return;
+    const said = !!r?.infos.length;
+    for (const x of same(s)) tried.set(kid(x), { at: Date.now(), fails: said ? 0 : (t?.fails ?? 0) + 1 });
+    if (!said || !may()) return;
+    // (another account's than before: nothing that was said of that one is this one's)
+    if (r!.mark && weeks.marked(id, r!.mark)) for (const x of same(s)) saving(kid(x), () => poolOf(s.agent).reset(x.id));
+    for (const x of r!.infos) reported(s.agent, s.id, x);
+    if (r!.mark) weeks.marked(id, r!.mark);
+  }
+  async function askWeeks() {
+    if (looks || stopped) return;
+    looks = true;
+    try {
+      for (const k of AGENT_KINDS) {
+        const f = await o.programs?.findAsync(k);
+        // (one given to the host as it started isn't asked: its sign-in isn't the host's)
+        if (f && f.how !== "given") for (const s of [...listed(k)]) if (same(s)[0] === s) await askWeek(s, f.bin);
+      }
+    } catch (e) { log(`[accounts] how much is used couldn't be asked: ${(e as NodeJS.ErrnoException)?.code ?? "no code"}`); }
+    finally { looks = false; }
+  }
+  if (o.programs) {
+    const again = (ms: number) => { look = setTimeout(() => void askWeeks().then(() => { if (!stopped) again(o.limits?.everyMs ?? 5 * 60_000); }), ms); look.unref?.(); };
+    again(o.limits?.firstMs ?? 60_000);
   }
 
   // ---- the person's changes, one at a time
@@ -330,6 +387,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const p = placeOf(s);
     leaving.add(p);
     try {
+      const its = asksNow.get(p);
+      if (its) { its.off.abort(); await its.done; }
       if ((await o.endSignIns?.(s.agent, same(s).map((x) => x.id))) === false) refuse(`a terminal still signing in to "${s.id}" couldn't be ended: nothing was changed`);
       return await f();
     } finally { leaving.delete(p); }
@@ -345,7 +404,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     if (!done) refuse(`${agentName(s.agent)} couldn't sign "${s.id}" out: nothing was changed`);
     const pool = poolOf(s.agent);
     // (whoever signs in here next has limits of their own)
-    for (const x of all) { known.set(kid(x), { signedIn: false, at: Date.now() }); saving(kid(x), () => pool.reset(x.id)); }
+    for (const x of all) { known.set(kid(x), { signedIn: false, at: Date.now() }); saving(kid(x), () => pool.reset(x.id)); weeks.left(kid(x)); }
     o.changed?.();
   }
   /** (its folder's name is random; a hash of it says nothing of where it is) */
@@ -432,6 +491,23 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (!limitedUntil(m)) reported(meta.agent as AgentKind, id, { status: "rejected" });
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
     },
+    /** The week of every subscription signed in to here, and of those that were in the last day, with when each number was
+     *  heard. Without samples: its program has said nothing of it. */
+    weeks(now = Date.now()): { now: number; since: number; subs: WeekOf[] } {
+      const seen = new Set<string>(), subs: WeekOf[] = [];
+      for (const k of AGENT_KINDS) for (const s of listed(k)) {
+        const c = known.get(kid(s)), w = weeks.of(kid(s), now), p = placeOf(s);
+        // (two entries of one folder are one; a key has no weekly limit)
+        if (seen.has(p) || c?.who === "an API key" || (!w && c?.signedIn !== true)) continue;
+        seen.add(p);
+        const u = usageOf(s);
+        subs.push({ agent: k, id: s.id, ...(c?.signedIn && c.who ? { who: c.who } : {}), ...(w?.of ? { of: w.of } : {}), ...(c?.signedIn === false ? { gone: true as const } : u.limited && !u.model ? { limited: u.limited, ...(u.unsaid ? { unsaid: true as const } : {}) } : {}), samples: w?.samples ?? [] });
+      }
+      for (const g of weeks.gone(now)) { const [k, id] = g.sub.split("/"); subs.push({ agent: k as AgentKind, id, ...(g.of ? { of: g.of } : {}), gone: true, samples: g.samples }); }
+      return { now, since: weeks.since, subs };
+    },
+    /** The host stops: nothing is asked any more. */
+    stop() { stopped = true; clearTimeout(look); for (const x of asksNow.values()) x.off.abort(); },
     who: (id: string) => Object.hasOwn(names.identities, id) ? names.identities[id] : undefined,
     /** …when a turn of its can run again (ms): now, if another subscription has room. null: its program didn't say until when
      *  this one is limited, and there's no other. One that's only nearly full has room. Asked before `limited` marks it so for a while of our own guessing. */
@@ -529,6 +605,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         for (const [c, x] of [...current]) if (x === id && c.startsWith(`${agent}/`)) current.delete(c);
         keepCurrent();
         const pool = pools.get(agent);
+        weeks.left(kid(s));
         if (specs.some((x) => x.agent === agent)) saving(kid(s), () => pool!.remove(id)); else pools.delete(agent);
         try { if (only && folderOf(s) === "ours") rmSync(s.configDir!, { recursive: true, force: true }); } catch { folderLeft = true; }
       });
@@ -557,6 +634,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
      *  True: it's signed in. */
     async refresh(agent: AgentKind, id: string): Promise<boolean> {
       const s = spec(agent, id);
+      // (what's being asked now may be of the account before)
+      if (s) { asksNow.get(placeOf(s))?.off.abort(); for (const x of same(s)) tried.delete(kid(x)); }
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
       if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } }
       const now = s ? await ask(s) : null;

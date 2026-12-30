@@ -16,6 +16,13 @@
 //                                     log couldn't be read, so not all they used is in this)
 //   usage.rows {from, to, tz, at?} -> {rows: [{day, chat, agent, model, src, paid, ...}], next}   (the same whole, 2,000
 //                                     at a time from `at`; next: where the next begin, or null)
+//   usage.weeks {}                 -> {now, since, subs: [{agent, id, who?, of?, limited?, unsaid?, gone?, samples: [[t, used, resets], ...]}]}
+//                                     (how the weekly limits of the subscriptions signed in to here were used in the last
+//                                     day: used 0..1, times in ms by this host's clock, `now` too. of: the same on every
+//                                     host for the same subscription; not there: its program didn't say. No samples: its
+//                                     program has said no number. since: from when on this host has noted them. gone:
+//                                     signed out, or removed, since. What they come to: web/workspace/agent-chat/week-rate.ts)
+import type { WeekOf } from "../agents/accounts.ts";
 import type { UsageBook } from "../chats/usage-book.ts";
 import { ERR } from "../protocol.ts";
 import { int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
@@ -28,7 +35,8 @@ const askOf = (raw: unknown) => {
   try { new Intl.DateTimeFormat("en-US", { timeZone: a.tz }); } catch { throw new VerbError(ERR.BAD_PARAMS, "tz: a time zone, like Europe/Berlin"); }
   return { o, a };
 };
-export function registerUsageVerbs(t: VerbTable, book: UsageBook) {
+export function registerUsageVerbs(t: VerbTable, book: UsageBook, weeks: () => { now: number; since: number; subs: WeekOf[] }) {
+  t.register({ name: "usage.weeks", params: (raw) => (obj(raw), {}), handler: weeks });
   t.register({ name: "usage.get", params: (raw) => askOf(raw).a, handler: (a) => book.get(a) });
   t.register({ name: "usage.rows", params: (raw) => { const { o, a } = askOf(raw); return { a, at: int(o, "at", { def: 0, max: 1e9 }) }; }, handler: ({ a, at }) => book.rows(a, at) });
 }

@@ -47,7 +47,7 @@ function priceOld(threads: Pick<Thread, "entries">[]) {
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./usage.js", import.meta.url).href) as Promise<Mod>).then((m) => { usage = m.openUsage({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), mine, changed: () => { view?.changed(); priceOld([]); } }); return (view = m.mountUsage({
-    usage,
+    usage, computers: { hosts: ourHosts, link: linkOf, open: (r) => openLink(r) },
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
     subs: () => (ourHosts() ?? []).flatMap((r) => factsOf(linkOf(r)).programs.flatMap((p) => (p.installed ? p.accounts : []).flatMap((s) => (s.usage && s.signedIn ? [{ place: r.id, where: r.name, program: p.name, name: s.id === "default" ? `${r.name}'s own` : text(s.id, 64), own: s.id === "default", who: s.who, usage: s.usage }] : [])))),

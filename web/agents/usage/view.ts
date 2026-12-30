@@ -1,16 +1,21 @@
 // What the person's agents used, as they see it (page/usage.ts opens it): one window over all their computers and this
-// browser. What was paid for it, and beside that, never added to it, what a subscription's part would have cost through
+// browser. First how fast their subscriptions are used, and whether they last (rate.ts). Then what was paid for it, and beside that, never added to it, what a subscription's part would have cost through
 // the providers' APIs: both in total, per day, by model and by chat, for the days and the place chosen. A place that can't be asked is named, never left out of a sum without a word; so are tokens no price is
 // known of. A chat's title is text.
 import { PRICE_PAGES } from "../../workspace/agent-chat/prices";
 import { modelWords, usdWords } from "../../workspace/agent-chat/use-box";
+import type { Computers } from "../window/computers";
 import { el, type Kid, makeWindow, plural } from "../window/window";
 import { add, apiNone, apiOf, bars, csv, dayAt, dayOf, type Range, stretch, summed, type Sums, ticks, tokens, type Usage, zero } from "./data";
 import { limits, type Used, wordsOf } from "./limits";
+import { pace } from "./rate";
+import rateCss from "./rate.css" with { type: "text" };
 import css from "./usage.css" with { type: "text" };
+import { openWeeks } from "./weeks";
 
 export type ViewOptions = {
   usage: Usage;
+  computers: Computers;
   /** a chat's title, where it's known; its place's id with it */
   title: (place: string, chat: string) => string | null;
   openChat: (id: string) => void;
@@ -50,15 +55,26 @@ const total2 = (usd: number, none: number, sure: boolean) => (none ? (usd ? `At 
 
 export function mountUsage(o: ViewOptions): View {
   const { usage } = o;
-  if (!document.getElementById("usage-css")) document.head.append(el("style", "", { id: "usage-css" }, css));
+  if (!document.getElementById("usage-css")) document.head.append(el("style", "", { id: "usage-css" }, css + rateCss));
   /** the place shown ("*": all of them); whether every chat is listed; the bar looked at */
-  let only = "*", all = false, at = -1, busy = false, said = "", timer: ReturnType<typeof setTimeout> | undefined;
+  let only = "*", all = false, at = -1, busy = false, said = "", timer: ReturnType<typeof setTimeout> | undefined, asked = 0;
+  const weeks = openWeeks({ ...o.computers, changed: () => { if (win.shown) win.draw(); } });
+  /** what the person opened of each program's rate */
+  let opened: Record<string, { how?: boolean; all?: boolean }> = {};
 
   // Refresh every minute, or at the start of the next local day if that's sooner.
   function refresh(dial = false) {
     const now = Date.now();
     timer = setTimeout(() => { refresh(); win.draw(); }, Math.min(EVERY_MS, stretch("today", now).to - now));
     usage.refresh(dial);
+    asked = now; weeks.refresh(dial);
+  }
+  /** How fast the subscriptions are used: of all the computers, whatever place is chosen for what's below. */
+  function rates(): Kid[] {
+    const now = Date.now(), l = weeks.weeks(now, (p) => o.subs().some((s) => s.program.startsWith(p))), not = l.length ? weeks.not() : [];
+    return [...l.map(({ program, rate }) => rate ? pace(program, rate, now, (opened[program] ??= {}), () => win.draw())
+      : el("section", "pace waits", { "aria-label": `${program} subscriptions`, "aria-busy": "true" }, el("header", "pace-head", {}, el("h4", "", {}, program), el("p", "pace-state", {}, "…")))),
+      ...(not.length ? [el("div", "pace-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.first ? `Still asking ${p.name}: its subscriptions aren't counted yet.` : p.before ? `No answer from ${p.name}: its subscriptions are as it last said.` : `Subscriptions on ${p.name} aren't counted.`)))] : [])];
   }
   const subs = () => { const l = places(); return o.subs().filter((s) => l.some((p) => p.id === s.place)); };
   const places = () => { const l = usage.places(); return l.some((p) => p.id === only) ? l.filter((p) => p.id === only) : l; };
@@ -163,10 +179,10 @@ export function mountUsage(o: ViewOptions): View {
     const link = (k: keyof typeof PRICE_PAGES, label: string) => el("a", "", { href: PRICE_PAGES[k].url, target: "_blank", rel: "noopener noreferrer", "data-key": `prices ${k}` }, label);
     const many = shown.length > 1;
 
-    return [row, head,
+    return [...rates(), row, head,
       ...(not.length || reading.length || torn.length ? [el("div", "use-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.answer ? `${p.no}: what it last said is counted.` : `Not counted: ${p.no}.`)), ...reading.map((p) => el("div", "", {}, `${p.name} is still adding up its older chats (${p.answer!.reading!.done} of ${p.answer!.reading!.total}).`)), ...torn.map((p) => el("div", "", {}, unreadWords(p.name, p.answer!.unread!.map((c) => o.title(p.id, c))))))] : []),
       subs().length > 0 && el("section", "use-subs", {}, el("h4", "", {}, "Subscriptions"), ...subs().map((s) => el("div", "use-subscription", {},
-        el("div", "", {}, el("b", "", {}, s.program), ` ${s.who || s.name}`, el("small", "", {}, [s.who ? s.name : "", s.own || new Set(subs().map((x) => x.place)).size < 2 ? "" : `on ${s.where}`].filter(Boolean).join(" · "))), limits(s.usage).el))),
+        el("div", "", {}, el("b", "", {}, s.program), ` ${s.who || s.name}`, el("small", "", {}, [s.who ? s.name : "", s.own || new Set(subs().map((x) => x.place)).size < 2 ? "" : `on ${s.where}`].filter(Boolean).join(" · "))), limits(s.usage, weeks.in(s.place)).el))),
       (total > 0 || sum.usd > 0) && chart(bars(days, from, to), sum.usd > 0 ? "usd" : "tokens"),
       any && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Paid", "API price"], byModel.map((m) => [
         withPayment(el("span", "", { title: m.model }, m.model ? modelWords(m.model) : "Not recorded", m.src && el("small", "", {}, ` ${SRC[m.src] ?? m.src}`)), m.sums),
@@ -178,16 +194,17 @@ export function mountUsage(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Usage",
-    sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
+    sig: () => JSON.stringify([weeks.sig(), opened, Math.floor(Date.now() / EVERY_MS), usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
     title: () => [el("span", "", {}, "Usage")],
     body, said: () => said,
-    closed: () => { o.closed?.(); clearTimeout(timer); usage.stop(); said = ""; at = -1; all = false; },
+    closed: () => { o.closed?.(); clearTimeout(timer); opened = {}; usage.stop(); said = ""; at = -1; all = false; },
   });
   return {
     open() { if (!win.shown) refresh(true); win.open(); },
     pricesChanged: () => { if (win.shown) usage.refresh(); },
-    changed: () => { if (win.shown) win.draw(); },
-    gone() { usage.forget(); only = "*"; win.close(); },
+    // (a sign-in's use changed, say: asked again, not more than every few seconds)
+    changed: () => { if (!win.shown) return; if (Date.now() - asked > 5000) { asked = Date.now(); weeks.refresh(); } win.draw(); },
+    gone() { usage.forget(); weeks.forget(); only = "*"; win.close(); },
   };
 }
 

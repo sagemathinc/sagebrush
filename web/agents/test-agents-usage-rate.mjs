@@ -1,0 +1,207 @@
+// ci: web-hosts.1 order=61 runner=bun chrome
+// How fast the subscriptions are used, at the top of the Usage window (web/agents/usage/rate.ts, weeks.ts), in headless
+// Chromium against three assembled hosts (host/src/main.ts): two whose answers are made up here, one with its clock two
+// hours ahead, and one too old to be asked. What's left, used and renewed, whether it lasts, each subscription by its next
+// reset, one that is signed in on two hosts once; what isn't known said to be so; on a phone too. PICS=<folder>: pictures.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-usage-rate.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { weekRate } from "../workspace/agent-chat/week-rate.ts";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url)), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), J = JSON.stringify;
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + J(detail).slice(0, 900) : ""}`); };
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port, origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-rate-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+// ---- the hosts. Tuesday, 8 PM where the page is; each answers with `weeks[name]`, by its own clock
+const HOUR = 3_600_000, NOW = Date.UTC(2026, 11, 30, 4), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname, homes = [], weeks = {}, tables = new Map(), { register, call } = VerbTable.prototype;
+let making = "", asks = 0;
+VerbTable.prototype.register = function (v) { tables.set(this, making); if (making !== "old mac" || !v.name.startsWith("usage.")) register.call(this, v); };
+VerbTable.prototype.call = async function (name, ...a) { const w = name === "usage.weeks" && weeks[tables.get(this)]; if (!w) return call.call(this, name, ...a); asks++; const r = await w(); return r.error ? r : { result: r }; };
+const host = (name) => {
+  const home = mkdtempSync(join(tmpdir(), "sb-agents-hrate-")); homes.push(home); making = name;
+  return startHost({ dir: join(home, ".sagebrush-host"), name, home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port: 0 });
+};
+const AHEAD = 2 * HOUR;
+/** left now, hours to its reset, and what of it was used since yesterday */
+const sub = (agent, id, of, left, hours, day, more = {}) => ({ agent, id, of, samples: [[NOW - 24 * HOUR, 1 - left - day, NOW + hours * HOUR], [NOW - 60_000, 1 - left, NOW + hours * HOUR]], ...more });
+const by = (ms, l) => l.map((s) => ({ ...s, ...(s.limited ? { limited: s.limited + ms } : {}), samples: s.samples.map(([t, used, resets]) => [t + ms, used, resets + ms]) }));
+let since = NOW - 120 * HOUR;
+const lab = [sub("claude", "default", "c1", 0.41, 25, 0.14), sub("claude", "work", "c2", 0.75, 9, 0.05), sub("codex", "default", "x1", 0.22, 92, 0.5)];
+let labNow = lab;
+weeks["lab box"] = () => ({ now: NOW, since, subs: labNow });
+weeks["far box"] = () => ({ now: NOW + AHEAD, since: since + AHEAD, subs: by(AHEAD, [sub("claude", "default", "c1", 0.41, 25, 0.14), { agent: "claude", id: "spare", samples: [] }, sub("codex", "default", "x2", 0.34, 138, 0.3)]) });
+const hosts = ["lab box", "far box", "old mac"].map(host);
+VerbTable.prototype.register = register;
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const exceptions = [], waiting = new Map();
+  cdp.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id)); else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(J({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const seen = async (expr, ms = 10_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).catch(() => false)) return true; return false; };
+  const until = async (expr, ms = 20_000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr); };
+  await send("Runtime.enable"); await send("Page.enable"); await plainBox(send);
+  const size = (width, height, mobile = false) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  await size(1280, 900); await send("Emulation.setTimezoneOverride", { timezoneId: "America/Los_Angeles" });
+  const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb, #editor textarea")`); await sleep(300); };
+  const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+  const D = "dialog.win", clock = (at) => ev(`(Date.now = () => ${at}, true)`), press = (k) => ev(`(document.querySelector(${J(`${D} [data-key="${k}"]`)})?.focus(), document.querySelector(${J(`${D} [data-key="${k}"]`)})?.click(), true)`);
+  const block = (p) => `document.querySelector('${D} .pace[aria-label="${p} subscriptions"]')`, words = (p, q) => ev(`(${block(p)}?.querySelector("${q}")?.innerText ?? "").replace(/\\s+/g, " ").trim()`);
+  const tiles = (p) => ev(`[...(${block(p)}?.querySelectorAll(".pace-tiles > div") ?? [])].map((x) => [...x.children].map((y) => y.innerText.replace(/\\s+/g, " ").trim()).join(": "))`);
+  const rows = (p) => ev(`[...(${block(p)}?.querySelectorAll(".pace-sub") ?? [])].map((x) => [...x.children].filter((y) => !y.matches(".pace-bar")).map((y) => y.innerText.trim()).filter(Boolean).join(", "))`);
+  const open = async () => { await ev(`(document.querySelector("#usage-btn").click(), true)`); await until(`!!document.querySelector("${D}[open]")`); }, shut = async () => { await press("close"); await until(`!document.querySelector("${D}")`); };
+
+  await go(`${origin}/agents/connect/`).catch(() => {});
+  await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  for (const [i, h] of hosts.entries()) {
+    await go(`${origin}/agents/?speed=20&p=${i + 1}#${h.transport.pairing().query}`);
+    await until(`!!document.querySelector('dialog[open] .sb-yes')`); await ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+    await until(`[...document.querySelectorAll("#threads .thost")].some((x) => x.innerText.toLowerCase().includes("${["lab box", "far box", "old mac"][i]}") && x.querySelector(".conn.on"))`);
+  }
+  await clock(NOW); await open();
+  ok("UR-both", await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 3 && ${block("Codex")}?.querySelectorAll(".pace-sub").length === 2`), "Claude and Codex, each on its own; a subscription signed in on two hosts is there once", [await rows("Claude"), await rows("Codex")]);
+  await seen(`!!document.querySelector("${D} .pace-not")`);
+  ok("UR-first", await ev(`document.querySelector("${D} .win-body").firstElementChild === ${block("Claude")}`), "first in the window");
+
+  // (1.16 of two known; 0.19 used since yesterday; two renew in a week)
+  const claude = await tiles("Claude"), codex = await tiles("Codex");
+  ok("UR-more", (await words("Claude", ".pace-state")) === "Room to use more" && claude.length === 4 && claude[0] === "weekly limits left: 1.2 of 2" && claude[1] === "used, last 24 h: 0.19 a day" && claude[2] === "renewed: 0.29 a day" && /^would last the week: 0\.\d\d a day$/.test(claude[3]), "in a few words, then what's left, used, renewed, and what would last", [await words("Claude", ".pace-state"), claude]);
+  // (0.56 left at 0.8 a day: 17 hours)
+  ok("UR-out", (await words("Codex", ".pace-state")) === "Runs out Wed 1 PM" && codex[0] === "weekly limits left: 0.6 of 2" && codex[1] === "used, last 24 h: 0.8 a day", "…when it runs out, where the person is", [await words("Codex", ".pace-state"), codex]);
+  ok("UR-icon", await ev(`[...document.querySelectorAll("${D} .pace-state")].every((x) => !!x.querySelector("svg path")) && ${block("Claude")}.querySelector(".pace-state path").getAttribute("d") !== ${block("Codex")}.querySelector(".pace-state path").getAttribute("d")`), "the state has a shape of its own, not only a colour");
+  const g = await ev(`["Claude", "Codex"].map((p) => { const b = document.querySelector('${D} .pace[aria-label="' + p + ' subscriptions"]'), r = (q) => b.querySelector(q).getBoundingClientRect(), t = r(".pace-track"); return { used: r(".pace-used").width / t.width, lasts: (r(".pace-tick").left + 1 - t.left) / t.width, over: b.querySelector(".pace-over") ? r(".pace-over").width / t.width : 0, inside: r(".pace-lasts").left >= t.left && r(".pace-lasts").right <= t.right, label: b.querySelector(".pace-gauge").getAttribute("aria-label") }; })`);
+  ok("UR-gauge", g[0].used < g[0].lasts && g[1].used > g[1].lasts && !g[0].over && Math.abs(g[1].over - (g[1].used - g[1].lasts)) < 0.01 && g.every((x) => x.inside && x.lasts > 0 && x.lasts < 1) && /^Used a day: 0\.8\. What would last the week: 0\.\d\d a day\.$/.test(g[1].label), "the pace against the mark at what lasts, what goes beyond it drawn as such, and in words for who can't see it", g);
+  const its = await rows("Claude");
+  ok("UR-rows", J(its) === J(["work, 75% left, resets Wed 5 AM, 68% unused then", "lab box's own, 41% left, resets Wed 9 PM, 28% unused then", "spare, not reported yet"]), "each by its next reset, what will be unused then; one with no number yet last, never 0%", its);
+  ok("UR-clock", J(await rows("Codex")) === J(["lab box's own, 22% left, resets Sat 4 PM", "far box's own, 34% left, resets Mon 2 PM"]), "a host whose clock is ahead: its times are moved to this one's", await rows("Codex"));
+  ok("UR-empty", await ev(`(() => { const l = [...${block("Claude")}.querySelectorAll(".pace-sub")], b = l[2].querySelector(".pace-bar"); return b.matches(".unknown") && !b.children.length && Math.abs(l[0].querySelector(".pace-bar i").getBoundingClientRect().width / l[0].querySelector(".pace-bar").getBoundingClientRect().width - 0.75) < 0.02; })()`), "its bar is an empty outline; the others are filled by what's left");
+  ok("UR-old", await seen(`/Subscriptions on old mac aren't counted\\./.test(document.querySelector("${D} .pace-not")?.innerText ?? "")`), "a host too old to say is named", await ev(`document.querySelector("${D} .pace-not")?.innerText`));
+  const S = `[...document.querySelectorAll("${D} .use-subscription")].map((x) => x.innerText.replace(/\\s+/g, " ").trim())`;
+  ok("UR-five", await seen(`${S}.some((x) => x.includes("lab box's own")) && ${S}.filter((x) => x.includes("lab box's own") || x.includes("far box's own")).every((x) => x.includes("5-hour") && !x.includes("Week")) && ${S}.filter((x) => x.includes("old mac's own")).every((x) => x.includes("Week"))`), "below, only the 5 hours of those; the week too of the host that isn't counted", await ev(S));
+  await shot("rate-1280-light");
+
+  // ---- how it's counted: only when asked
+  ok("UR-quiet", await ev(`!document.querySelector("${D} .pace-note")`), "nothing explains itself unasked");
+  await press("pace how claude");
+  ok("UR-how", await seen(`/Used is counted since Mon 8 PM/.test(${block("Claude")}.querySelector(".pace-note")?.innerText ?? "") && !${block("Codex")}.querySelector(".pace-note") && document.activeElement?.dataset.key === "pace how claude" && document.activeElement.getAttribute("aria-expanded") === "true"`), "the question mark says how it's counted and since when", await words("Claude", ".pace-note"));
+  await press("pace how claude");
+
+  // ---- more is heard with the window open
+  const asked = asks; labNow = lab.map((s) => (s.id === "work" ? sub("claude", "work", "c2", 0.55, 9, 0.25) : s)); await clock(NOW + 10_000);
+  hosts[0].accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: Math.floor(NOW / 1000) + 900 });
+  ok("UR-told", (await seen(`${block("Claude")}?.innerText.includes("55% left")`)) && asks > asked, "a subscription's use changes: the window has it without being opened again", await rows("Claude"));
+
+  // ---- many of them; one that takes no turn for now
+  await shut(); await clock(NOW);
+  labNow = [...lab, ...[1, 2, 3, 4, 5].map((i) => sub("claude", `team-${i}`, `t${i}`, 0.5, 30 + i, 0.1, i === 1 ? { limited: NOW + 2 * HOUR } : {}))];
+  await open(); await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 6`);
+  const few = await rows("Claude");
+  ok("UR-few", few.length === 6 && few[2] === "team-1, 50% left, resets Thu 3 AM, limited until 10 PM", "the first six, and until when one of them is limited", few);
+  await press("pace all claude");
+  ok("UR-all", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 8`)) && await ev(`document.activeElement?.dataset.key === "pace all claude" && document.activeElement.innerText === "Show fewer"`), "Show all: all of them, with the focus where it was", await rows("Claude"));
+
+  // ---- one of them has no number yet: the others run out
+  await shut(); labNow = [...lab, { agent: "codex", id: "new", samples: [] }]; await open();
+  ok("UR-known", await seen(`${block("Codex")}?.querySelector(".pace-state")?.innerText.trim() === "2 of 3 run out Wed 1 PM"`), "one has no number yet: how many of them run out is said, not all", await words("Codex", ".pace-state"));
+  // (0.15 and a little: what's shown lasts)
+  const most = Number(/([\d.]+) a day$/.exec((await tiles("Codex"))[3])?.[1]), real = weekRate([[0.22, 92], [0.34, 138]].map(([left, h], i) => ({ name: `${i}`, since: NOW - 120 * HOUR, samples: [{ t: NOW - 60_000, used: 1 - left, resets: NOW + h * HOUR }] })), NOW).lasts;
+  ok("UR-down", most <= real && real - most < 0.01, "what would last is rounded down", [most, real]);
+  labNow = [...lab, ...[1, 2, 3, 4, 5].map((i) => sub("claude", `team-${i}`, `t${i}`, 0.5, 30 + i, 0.1, i === 1 ? { limited: NOW + 2 * HOUR } : {}))]; await shut(); await open(); await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 6`);
+
+  // ---- a phone, dark
+  await size(360, 740, true); await ev(`(document.documentElement.dataset.theme = "dark", true)`); await sleep(300);
+  ok("UR-phone", await ev(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("${D} .pace, ${D} .pace *")].every((x) => { const r = x.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth); }) && [...document.querySelectorAll("${D} .pace-sub > span")].every((x) => x.scrollWidth <= x.clientWidth + 1)`), "on a phone all of it fits, and nothing is cut");
+  await shot("rate-360-dark");
+  await size(1280, 900); await ev(`(delete document.documentElement.dataset.theme, true)`);
+
+  // ---- the end of a limit, where its program said it; tomorrow's with its day
+  for (const [id, unsaid, says] of [["UR-until", {}, "limited until Wed 1 AM"], ["UR-unsaid", { unsaid: true }, "limited"]]) {
+    await shut(); labNow = lab.map((s) => (s.of === "c1" ? { ...s, limited: NOW + 5 * HOUR, ...unsaid } : s)); await open();
+    const want = `lab box's own, 41% left, resets Wed 9 PM, ${says}`;
+    ok(id, await seen(`[...(${block("Claude")}?.querySelectorAll(".pace-sub") ?? [])].some((x) => [...x.children].filter((y) => !y.matches(".pace-bar")).map((y) => y.innerText.trim()).join(", ") === ${J(want)})`), unsaid.unsaid ? "…a guess of its host's isn't told as one" : "limited until when, with the day", await rows("Claude"));
+  }
+
+  // ---- times: near the end to the minute; a moment before midnight is the next day's; one of last week with its date
+  const far = weeks["far box"]; weeks["far box"] = () => ({ now: NOW, since, subs: [] });
+  await shut(); labNow = [sub("claude", "default", "c1", 0.01, 148 - 1 / 3600, 0.6), { agent: "codex", id: "default", of: "x1", samples: [[NOW - 216 * HOUR, 0.5, NOW - 72 * HOUR]] }]; await open();
+  ok("UR-minutes", await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Runs out 8:24 PM"`), "24 minutes left: to the minute, never a time that's past", await words("Claude", ".pace-state"));
+  ok("UR-midnight", (await rows("Claude"))[0] === "lab box's own, 1% left, resets Jan 5, 12 AM", "a second before midnight: the date and the hour are of the same moment", await rows("Claude"));
+  await press("pace how codex");
+  ok("UR-date", await seen(`(${block("Codex")}?.querySelector(".pace-note")?.innerText ?? "").includes("the oldest number here is from Dec 20, 8 PM")`), "a number from more than a week ago: its date", await words("Codex", ".pace-note"));
+
+  // ---- some of the use isn't known: a reset with no number for hours before it
+  const gap = (agent, of, used) => ({ agent, id: "default", of, samples: [[NOW - 24 * HOUR, 0.6, NOW - 10 * HOUR], [NOW - 60_000, used, NOW + 158 * HOUR]] });
+  await shut(); labNow = [gap("claude", "c1", 0.05), gap("codex", "x1", 0.22)]; await open();
+  ok("UR-least", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Probably room to use more"`)) && (await tiles("Claude"))[1] === "used, last 24 h: at least 0.05 a day" && /^Used a day: at least 0\.05\./.test(await ev(`${block("Claude")}.querySelector(".pace-gauge").getAttribute("aria-label")`)) && /, up to 6\d% unused then$/.test((await rows("Claude"))[0]), "the rate is said as at least that, and what follows from it as less sure", [await words("Claude", ".pace-state"), await tiles("Claude"), await rows("Claude")]);
+  ok("UR-by", (await words("Codex", ".pace-state")) === "Runs out by Sat 10 AM", "…and when it runs out as the latest it can be", await words("Codex", ".pace-state"));
+  await press("pace how claude");
+  ok("UR-why", await seen(`/some of the use isn't known/.test(${block("Claude")}?.querySelector(".pace-note")?.innerText ?? "")`), "…why, where it says how it's counted");
+  await press("pace how claude"); await shot("rate-least");
+  const fits = `[...document.querySelectorAll("${D} .pace-tiles dd, ${D} .pace-sub > span")].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.offsetHeight < 45)`, wide = await ev(fits);
+  await size(360, 740, true); await sleep(200);
+  ok("UR-least-fits", wide && await ev(fits), "nothing of it is cut or takes a second line, on a phone either", [wide]);
+  await shot("rate-least-phone"); await size(1280, 900);
+
+  // ---- no number at all: nothing to say how it's counted
+  await shut(); labNow = [{ agent: "claude", id: "default", samples: [] }]; await open();
+  ok("UR-none", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Not reported yet"`)) && await ev(`!${block("Claude")}.querySelector(".pace-how")`), "nothing reported: no question mark that opens nothing");
+
+  // ---- a host that doesn't answer any more: said till it answers, also while it's asked again
+  const note = `(document.querySelector("${D} .pace-not")?.innerText ?? "")`, stale = `${note}.includes("No answer from far box: its subscriptions are as it last said.")`;
+  let answer; const hangs = () => new Promise((r) => (answer = r)), busy = { error: { code: -32000, message: "busy" } };
+  labNow = lab; weeks["far box"] = far; await shut(); await open(); await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 3`);
+  await shut(); weeks["far box"] = () => busy; await open(); const first = await seen(stale);
+  await shut(); weeks["far box"] = hangs; await open(); await sleep(500); const asking = !!answer && await ev(stale);
+  answer?.(busy); await sleep(300); const after = await ev(stale);
+  ok("UR-stale", first && asking && after, "its last numbers are said to be old, while it's asked again too", [first, asking, after, await ev(note)]);
+  await shut(); weeks["far box"] = far; await open();
+  ok("UR-again", await seen(`!${note}.includes("far box") && ${block("Claude")}?.querySelectorAll(".pace-sub").length === 3`), "…and no more once it answers", await ev(note));
+
+  // ---- the first answer of two: not yet the whole
+  answer = undefined; weeks["far box"] = hangs; await go(`${origin}/agents/?speed=20&p=9`); await clock(NOW);
+  await until(`document.querySelectorAll("#threads .thost .conn.on").length === 3`); await open();
+  ok("UR-part", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 2 && ${note}.includes("Still asking far box: its subscriptions aren't counted yet.")`)), "one host hasn't answered yet: it's said not to be counted yet", [await rows("Claude"), await ev(note)]);
+  weeks["far box"] = far; answer?.(far());
+  ok("UR-whole", await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 3 && !${note}.includes("far box")`), "…till it has", [await rows("Claude"), await ev(note)]);
+
+  // ---- too little is noted for a rate
+  since = NOW - 43 * 60_000; await shut(); labNow = lab.map((s) => ({ ...s, samples: [[since, ...s.samples[1].slice(1)], s.samples[1]] })); weeks["far box"] = () => ({ now: NOW, since, subs: [] }); await open();
+  ok("UR-measuring", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Measuring since 7:17 PM"`)) && (await tiles("Claude")).length === 1 && await ev(`!document.querySelector("${D} .pace-gauge, ${D} .pace-lost")`), "under three hours noted: since when, what's left, and no rate", [await words("Claude", ".pace-state"), await tiles("Claude")]);
+  await shot("rate-measuring");
+
+  // ---- a host's own answer, nothing of it made up here: what its programs reported
+  weeks["lab box"] = undefined;
+  for (const [agent, utilization] of [["claude", 0.3], ["codex", 1]]) hosts[0].accounts.report(agent, "default", { rateLimitType: "seven_day", status: "allowed", utilization, resetsAt: Math.floor(Date.now() / 1000) + 50 * 3600 });
+  await shut(); await open();
+  ok("UR-real", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 1 && ${block("Claude")}.innerText.includes("70% left")`)) && /^lab box's own, 70% left, resets Thu 10 PM$/.test((await rows("Claude"))[0]) && /^Measuring since /.test(await words("Claude", ".pace-state")) && (await words("Codex", ".pace-state")) === "Used up" && /^lab box's own, used up, /.test((await rows("Codex"))[0]), "a host's real answer: what its programs reported, and since when it's measuring", [await rows("Claude"), await words("Claude", ".pace-state"), await rows("Codex"), await words("Codex", ".pace-state")]);
+  ok("UR-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  for (const h of hosts) try { h.stop(); } catch {}
+  chrome.kill("SIGKILL"); server?.kill("SIGKILL"); await sleep(200);
+  for (const d of [profile, ...homes]) rmSync(d, { recursive: true, force: true });
+}
+process.exit(code);

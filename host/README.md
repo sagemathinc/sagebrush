@@ -218,6 +218,7 @@ A self-hosted Sagebrush site can be the relay itself, with no token file
 | `src/protocol.ts` | version negotiation at `hello`; the method families each slice owns; bound contexts for wrapped keys (`wrapAad`, `wrapKey`, `unwrapKey`) |
 | `src/verbs.ts` | the verb table: each method registered by its own module, in its family, once |
 | `src/state-file.ts` | versioned state files: `{v, data}`, migrations, newer versions refused, atomic writes at mode 0600 |
+| `src/agents/week-book.ts`, `src/agents/ask-limits.ts` | how the weekly limits of the sign-ins are used: each number with its time; and the programs asked for it, without a turn |
 | `src/pool.ts` | several Claude subscriptions used in turn (CoCalc's Auto pool, re-implemented), its file versioned |
 | `src/address.ts` | addresses (`place:~/path:line`), one name per file everywhere |
 | `src/safe-regex.ts` | the linear-time matcher for patterns agents give watches |
