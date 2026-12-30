@@ -309,6 +309,39 @@ try {
   await until(`window.__testLoc.text("/calc (copy).ipynb") !== null`, 10000);
   ok("FT-notebook-moved", JSON.stringify(await there4("/calc (copy).ipynb")) === want4 && (await settled([null], "/calc.ipynb")), "…and moved there: whole, before the original goes to the Trash", await there4("/calc (copy).ipynb"));
 
+  // (moved to where the tab of another of its name still is, whose file has gone since: one tab, and said to be moved)
+  await make("/same.ipynb", JSON.stringify(NB));
+  await until(`!!${row("/same.ipynb")}`, 10000);
+  await focusRow(row("/same.ipynb"));
+  await key("c", { code: "KeyC", vk: 67, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`!!${row("/same.ipynb", "machine:test")}`, 10000);
+  const sameTabs = () => ev(`[...document.querySelectorAll("#artifacts .tabs button.tab")].map((t) => t.dataset.tab).filter((t) => /same\\.ipynb/.test(t))`);
+  const pinned = async (sel) => { await click(sel); await until(`!!document.querySelector("#artifacts .pane-host:not([hidden]) .cell")`, 15000); await ev(`[...document.querySelectorAll("#artifacts .tab")].filter((t) => /same\\.ipynb/.test(t.dataset.tab ?? "")).forEach((t) => t.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))), true`); };
+  await pinned(row("/same.ipynb", "machine:test"));
+  await pinned(row("/same.ipynb"));
+  const open2 = (await sameTabs()).length;
+  await ev(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test").trash("/same.ipynb").then(() => true)`);
+  await sleep(700);
+  await focusRow(row("/same.ipynb"));
+  await key("x", { code: "KeyX", vk: 88, modifiers: 2 });
+  await focusRow(placeRow("machine:test"));
+  await key("v", { code: "KeyV", vk: 86, modifiers: 2 });
+  await until(`/Moved same|Not moved/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 10000).catch(() => {});
+  ok("FT-notebook-moved-over", open2 === 2 && /^.?Moved same/.test(await toastText()) && (await sameTabs()).length === 1 && JSON.stringify(await there4("/same.ipynb")) === want4, "a notebook moved to where another's tab still is, its file gone since: moved, said so, in one tab", [open2, await toastText(), await sameTabs()]);
+  // (open there, deleted there, and that undone)
+  await ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"), was = window.__testLoc.text("/same.ipynb"); l.caps.restore = true; l.restore = (p) => l.create("/same.ipynb", new TextEncoder().encode(was)); return true; })()`);
+  const errors0 = exceptions.length;
+  await focusRow(row("/same.ipynb", "machine:test"));
+  await key("Delete", { vk: 46 });
+  await until(`window.__testLoc.text("/same.ipynb") === null && !!document.querySelector('#toast:not([hidden]) .toast-act')`, 8000).catch(() => {});
+  await undo();
+  const putBack = await until(`/Put back/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 8000).catch(() => false);
+  await sleep(1800);
+  ok("FT-notebook-put-back", putBack && JSON.stringify(await there4("/same.ipynb")) === want4 && exceptions.length === errors0, "a notebook of the machine's, open, deleted, and that undone: back, with no error in the page", [putBack, exceptions.slice(errors0)]);
+  await ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); l.caps.restore = false; delete l.restore; return true; })()`);
+
   // (with a picture that can't be read here: copied without it, and said; not moved, for the original would go)
   await make("/pic.ipynb", JSON.stringify({ ...NB, cells: [{ id: "c1", cell_type: "markdown", source: "![p](attachment:p.png)", metadata: {}, attachments: { "p.png": { "sagebrush/file": "/Attachments/gone/p.png" } } }] }));
   await until(`!!${row("/pic.ipynb")}`, 10000);
