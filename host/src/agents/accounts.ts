@@ -124,7 +124,7 @@ export type AccountsOptions = {
   limits?: { ask?: typeof askLimits; firstMs?: number; everyMs?: number; oldMs?: number };
 };
 /** A sign-in's week, for a client (verbs/usage.ts): `of`: the same on every host for the same subscription. */
-export type WeekOf = { agent: AgentKind; id: string; who?: string; of?: string; limited?: number; /** …which is the host's guess */ unsaid?: true; gone?: true; samples: [number, number, number][] };
+export type WeekOf = { agent: AgentKind; id: string; who?: string; of?: string; limited?: number; /** …which is the host's guess */ unsaid?: true; gone?: true; /** since when its program was asked for its number in vain */ failing?: number; /** when its 5-hour number last rose */ rose?: number; samples: [number, number, number][] };
 /** A sign-in's week heard longer ago than this is asked for; one that doesn't answer, less and less often. */
 const OLD_MS: Record<AgentKind, number> = { codex: 10 * 60_000, claude: 30 * 60_000 };
 /** How much of a sign-in is used now, and which one that is (AccountView's id and key). */
@@ -177,7 +177,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   const known = new Map<string, Known>(), asking = new Map<string, Promise<SignInStatus>>();
   const kid = (s: AccountSpec) => `${s.agent}/${s.id}`;
   /** the programs being asked how much is used (by place), and when each sign-in's last was, with how many in a row said nothing */
-  const asksNow = new Map<string, { off: AbortController; done: Promise<unknown> }>(), tried = new Map<string, { at: number; fails: number }>();
+  const asksNow = new Map<string, { off: AbortController; done: Promise<unknown> }>(), tried = new Map<string, { at: number; fails: number; /** of the first of those in a row that failed */ since?: number }>();
+  /** the most each said of its 5 hours, and when that last rose */
+  const fives = new Map<string, { used: number; resets: number; rose?: number }>();
   /** Being signed out or removed (places): no new turn starts on it. */
   const leaving = new Set<string>();
   /** Ask the program (one question at a time per sign-in). An answer about one changed meanwhile isn't kept. */
@@ -212,7 +214,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
     if (!other && (now === undefined || now === m.whose)) return;
     const was = shown(s.agent, s.id);
-    if (other) { asksNow.get(placeOf(s))?.off.abort(); for (const x of same(s)) tried.delete(kid(x)); }
+    if (other) { asksNow.get(placeOf(s))?.off.abort(); for (const x of same(s)) { tried.delete(kid(x)); fives.delete(kid(x)); } }
     saving(kid(s), () => { if (other) { pool.reset(s.id); weeks.left(kid(s)); } const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
     if (shown(s.agent, s.id) !== was) tellUsed([[s.agent, s.id]]);
   }
@@ -261,6 +263,9 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const was = shown(agent, id), all = together(agent, id);
     for (const x of all) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
     noteWeek(agent, all[0], (info as { rateLimitType?: unknown } | null)?.rateLimitType === "seven_day");
+    const five = poolOf(agent).members.find((m) => m.id === all[0])?.five_hour, k = `${agent}/${all[0]}`, had = fives.get(k);
+    // (it goes back by a percent now and then: up again from there is no use)
+    if (five) { const next = !had || Math.abs(five.resets_at - had.resets) > 3600; if (next || five.utilization > had.used) fives.set(k, { used: five.utilization, resets: five.resets_at, ...(had && five.utilization > 0 ? { rose: Date.now() } : {}) }); }
     if (shown(agent, id) !== was) tellUsed(all.map((x) => [agent, x]));
   }
   const usageOf = (s: AccountSpec) => usedOf(poolOf(s.agent).members.find((m) => m.id === s.id));
@@ -309,7 +314,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     // (stopped for another sign-in, say: that one is asked anew)
     if (off.signal.aborted) return;
     const said = !!r?.infos.length;
-    for (const x of same(s)) tried.set(kid(x), { at: Date.now(), fails: said ? 0 : (t?.fails ?? 0) + 1 });
+    for (const x of same(s)) tried.set(kid(x), { at: Date.now(), fails: said ? 0 : (t?.fails ?? 0) + 1, ...(said ? {} : { since: t?.since ?? now }) });
     if (!said || !may()) return;
     // (another account's than before: nothing that was said of that one is this one's)
     if (r!.mark && weeks.marked(id, r!.mark)) for (const x of same(s)) saving(kid(x), () => poolOf(s.agent).reset(x.id));
@@ -500,8 +505,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
         // (two entries of one folder are one; a key has no weekly limit)
         if (seen.has(p) || c?.who === "an API key" || (!w && c?.signedIn !== true)) continue;
         seen.add(p);
-        const u = usageOf(s);
-        subs.push({ agent: k, id: s.id, ...(c?.signedIn && c.who ? { who: c.who } : {}), ...(w?.of ? { of: w.of } : {}), ...(c?.signedIn === false ? { gone: true as const } : u.limited && !u.model ? { limited: u.limited, ...(u.unsaid ? { unsaid: true as const } : {}) } : {}), samples: w?.samples ?? [] });
+        const u = usageOf(s), t = tried.get(kid(s)), rose = fives.get(kid(s))?.rose;
+        subs.push({ agent: k, id: s.id, ...(c?.signedIn && c.who ? { who: c.who } : {}), ...(w?.of ? { of: w.of } : {}), ...(c?.signedIn === false ? { gone: true as const } : u.limited && !u.model ? { limited: u.limited, ...(u.unsaid ? { unsaid: true as const } : {}) } : {}), ...(t?.since !== undefined && t.since > (w?.at ?? 0) ? { failing: t.since } : {}), ...(rose ? { rose } : {}), samples: w?.samples ?? [] });
       }
       for (const g of weeks.gone(now)) { const [k, id] = g.sub.split("/"); subs.push({ agent: k as AgentKind, id, ...(g.of ? { of: g.of } : {}), gone: true, samples: g.samples }); }
       return { now, since: weeks.since, subs };

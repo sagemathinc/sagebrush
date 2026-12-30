@@ -194,6 +194,18 @@ try {
   weeks["far box"] = far; answer?.(far());
   ok("UR-whole", await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 3 && !${note}.includes("far box")`), "…till it has", [await rows("Claude"), await ev(note)]);
 
+  // ---- whole percents, and numbers that are old
+  const at = (id, samples, hours, more = {}) => ({ agent: "claude", id, of: id, samples: samples.map(([h, used]) => [NOW - h * HOUR, used, NOW + hours * HOUR]), ...more }), wasSince = since;
+  weeks["far box"] = () => ({ now: NOW, since, subs: [] });
+  await shut(); since = NOW - 3.1 * HOUR; labNow = [at("one", [[3.1, 0.81], [0, 0.81]], 70, { rose: NOW - 60_000 }), at("two", [[3.1, 0.76], [0, 0.76]], 80)]; await open();
+  ok("UR-step", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Measuring since 4:54 PM"`)) && (await tiles("Claude"))[1] === "used, last 3 h: under 0.16 a day" && J(await rows("Claude")) === J(["one, 19% left, resets Fri 6 PM, in use now", "two, 24% left, resets Sat 4 AM"]), "no step of a percent in three hours: no verdict, under so much and not 0; its 5 hours say that one is in use", [await words("Claude", ".pace-state"), await tiles("Claude"), await rows("Claude")]);
+  await shot("rate-step");
+  await shut(); since = NOW - 24 * HOUR; labNow = [at("asked", [[24, 0.5], [5, 0.6]], 70, { failing: NOW - 4 * HOUR }), at("quiet", [[24, 0.3], [3, 0.4]], 80), at("used", [[24, 0.4], [0, 0.6]], 90), { agent: "claude", id: "silent", samples: [], failing: NOW - 6 * HOUR }]; await open();
+  ok("UR-old-number", (await seen(`${block("Claude")}?.querySelectorAll(".pace-sub").length === 4`)) && J(await rows("Claude")) === J(["asked, 40% left, resets Fri 6 PM, no answer for 4 h", "quiet, 60% left, resets Sat 4 AM, from 3 h ago", "used, 40% left, resets Sat 2 PM", "silent, not reported yet, no answer for 6 h"]) && (await tiles("Claude"))[1] === "used, over 19 h: about 0.44 a day", "a number over an hour old says so on its row, or since when it was asked for in vain; the rate is \"about\"", [await rows("Claude"), await tiles("Claude")]);
+  const fit = fits.replace(".pace-sub > span", ".pace-sub > span:not(.unknown + span)"), oldFits = await ev(fit); // ("not reported yet" goes on over the empty place of the reset)
+  await shot("rate-old"); await size(360, 740, true); await sleep(200);
+  ok("UR-old-fits", oldFits && await ev(fit), "…and nothing of it is cut, on a phone either", oldFits); await shot("rate-old-phone"); await size(1280, 900); since = wasSince;
+
   // ---- too little is noted for a rate
   since = NOW - 43 * 60_000; await shut(); labNow = lab.map((s) => ({ ...s, samples: [[since, ...s.samples[1].slice(1)], s.samples[1]] })); weeks["far box"] = () => ({ now: NOW, since, subs: [] }); await open();
   ok("UR-measuring", (await seen(`${block("Claude")}?.querySelector(".pace-state")?.innerText.trim() === "Measuring since 7:17 PM"`)) && (await tiles("Claude")).length === 1 && await ev(`!document.querySelector("${D} .pace-gauge, ${D} .pace-lost")`), "under three hours noted: since when, what's left, and no rate", [await words("Claude", ".pace-state"), await tiles("Claude")]);

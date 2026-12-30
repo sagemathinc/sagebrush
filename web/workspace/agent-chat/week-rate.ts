@@ -6,11 +6,18 @@
 //   - Use is what the number rose by within one week of the subscription's; a number a little lower than one before it
 //     was heard late. What isn't known isn't guessed: a subscription's rate is over the time from its first number of the last
 //     day, or from the first after a gap in them that began earlier; and where some use can't be known (between the last
-//     number and a reset; since the last number, if that's over an hour old; one that's just begun to be noted) the rate is told as "at least" (`least`).
+//     number and a reset; one that's just begun to be noted) the rate is told as "at least" (`least`).
+//   - The time since a number was heard, if that's over an hour, counts neither as used nor as unused: that subscription's rate
+//     is over the time up to when it was heard, and what's said is "about" (`old`).
+//   - The programs say whole percents: a rate is known to one percent of each subscription over its time, no closer. While that
+//     leaves open whether it lasts, nothing is said of it (`state` measuring), unless that's little beside what lasts: then the
+//     two are about the same (right, `near`); and no rise at all is "under" so much, not 0.
 //   - The forecast uses first what resets soonest, as the hosts choose (host/src/pool.ts); what's left at a reset is lost.
 export const HOUR = 3_600_000, DAY = 24 * HOUR, WEEK = 7 * DAY;
 /** no rate is told of less than this; a number this much lower is one given back, not one heard late */
-const LEAST = 3 * HOUR, BACK = 0.1;
+const LEAST = 3 * HOUR, BACK = 0.1, STEP = 0.01;
+/** its 5 hours rose within this: it's in use now */
+const BUSY = 15 * 60_000;
 /** two numbers no further apart than this: use between them is taken as even */
 const GAP = HOUR;
 
@@ -18,12 +25,17 @@ const GAP = HOUR;
 export type Sample = { t: number; used: number; resets: number };
 /** A sign-in on a host. who: the same for the same subscription, on whatever host; since: when its host began to note;
  *  limited: it takes no turn until then (unsaid: which its host only guesses); gone: signed out since, so only what it used counts; samples: the oldest first. */
-export type Sub = { name: string; who?: string; since: number; limited?: number; unsaid?: true; gone?: true; samples: Sample[] };
+export type Sub = { name: string; who?: string; since: number; limited?: number; unsaid?: true; gone?: true; samples: Sample[];
+  /** since when its program was asked for its number in vain; when its 5-hour number last rose, which says that it's in use and nothing of how much of the week is */
+  failing?: number; rose?: number };
 /** One subscription now. i: where its first sign-in is in the list given; left, resets, at (when that was heard): not there
  *  while its program has said nothing; lost: what will be left at its reset at this rate; limited: no turn until then (unsaid: a guess). */
-export type SubNow = { i: number; name: string; left?: number; resets?: number; at?: number; lost?: number; limited?: number; unsaid?: true };
+export type SubNow = { i: number; name: string; left?: number; resets?: number; at?: number; lost?: number; limited?: number; unsaid?: true;
+  /** its number is over an hour old, or there's none; since when it was asked for in vain; in use now */
+  old?: true; failing?: number; busy?: true };
 /** none: no number is known. measuring: too little is noted for a rate. out: all are used up within a week, or are now.
- *  more: at least a quarter more a day would last too. right: neither. */
+ *  more: at least a quarter more a day would last too. right: neither. While it's measuring, `out`, `times` and each `lost` are
+ *  only what they'd be if the numbers weren't in whole percents: not to be told. */
 export type State = "none" | "measuring" | "more" | "right" | "out";
 /** Shares of a week's limit are in weekly limits: 0.5 is half of one subscription's week. */
 export type Rate = {
@@ -35,6 +47,11 @@ export type Rate = {
   /** the time the rate is taken over (24 hours at most), and the limits used a day; null: under three hours is noted.
    *  least: it's at least that, some of the use isn't known */
   recorded: number; perDay: number | null; least?: true;
+  /** old: some of the numbers are over an hour old, and the rate is over the time before; since: when the time it's over began;
+   *  under: it's less than this a day, where no number rose */
+  old?: true; since: number; under?: number;
+  /** one percent more or less decides whether it lasts */
+  near?: true;
   /** how many renew a day, and how many subscriptions that rate needs */
   renew: number; needs: number | null;
   /** when all of the known are used up at that rate, within a week from now (now, if they are) */
@@ -53,10 +70,13 @@ function together(subs: readonly Sub[]): (Sub & { i: number })[] {
   for (const [i, x] of subs.entries()) { const s = { ...x, i }; const k = s.who === undefined ? `#${i}` : `=${s.who}`; by.set(k, [...(by.get(k) ?? []), s]); }
   return [...by.values()].map((l) => {
     const here = l.filter((s) => !s.gone), limited = Math.max(0, ...here.map((s) => s.limited ?? 0)), unsaid = here.every((s) => s.limited !== limited || s.unsaid);
-    return { i: (here[0] ?? l[0]).i, name: (here[0] ?? l[0]).name, since: Math.min(...l.map((s) => s.since)), samples: l.flatMap((s) => s.samples).sort((a, b) => a.t - b.t), ...(limited ? { limited, ...(unsaid ? { unsaid: true as const } : {}) } : {}), ...(here.length ? {} : { gone: true as const }) };
+    return { i: (here[0] ?? l[0]).i, name: (here[0] ?? l[0]).name, since: Math.min(...l.map((s) => s.since)), samples: l.flatMap((s) => s.samples).sort((a, b) => a.t - b.t), ...(limited ? { limited, ...(unsaid ? { unsaid: true as const } : {}) } : {}), ...(here.length ? {} : { gone: true as const }),
+      ...(here.length && here.every((s) => s.failing !== undefined) ? { failing: Math.max(...here.map((s) => s.failing!)) } : {}), ...(l.some((s) => s.rose !== undefined) ? { rose: Math.max(...l.map((s) => s.rose ?? 0)) } : {}) };
   });
 }
 
+/** The number that holds now, of these (the oldest first): not one that was heard late. */
+export const latest = (samples: readonly Sample[]): Sample | undefined => followed(samples, 0).now;
 /** The number that holds now, and what was used after `start`: `from` is given, or later if it's only known from then on.
  *  missed: some was used, perhaps, that no number tells. */
 function followed(samples: readonly Sample[], from: number): { now?: Sample; used: number; start: number; missed: boolean } {
@@ -70,6 +90,8 @@ function followed(samples: readonly Sample[], from: number): { now?: Sample; use
       if (now.used < 1 && end > from && end - now.t > GAP) missed = true;
       if (now.resets <= s.t) since = Math.max(since, now.resets);
     }
+    // (one percent less is the same number, told by another rounding: it still holds)
+    else if (now && s.used < now.used && s.used > now.used - STEP - 1e-9 && s.resets >= now.resets - HOUR) { now = { ...now, t: s.t }; continue; }
     // (heard late: of a week that's over, or from before the last one)
     else if (now && (s.resets < now.resets - HOUR || (s.used < now.used && s.used > now.used - BACK + 1e-9))) continue;
     else if (now) more = Math.max(0, s.used - now.used);
@@ -101,35 +123,45 @@ function runsOut(start: readonly Bucket[], rate: number, now: number, end: numbe
 export function weekRate(subs: readonly Sub[], now: number): Rate {
   const l = together(subs).map((s) => { const from = Math.max(now - DAY, s.since); return { ...s, from, ...followed(s.samples.filter((x) => x.t <= now), from) }; }), here = l.filter((s) => !s.gone);
   const full: Bucket[] = [], shown: SubNow[] = [];
+  // (not heard of since, or since its week was over if all of that was used)
+  const heard = (s: Sample) => (s.used < 1 ? s.t : Math.max(s.t, Math.min(now, s.resets))), silent = (s: Sample) => now - heard(s) > GAP;
   for (const s of here) {
-    const limited = (s.limited ?? 0) > now ? { limited: s.limited!, ...(s.unsaid ? { unsaid: true as const } : {}) } : {};
+    const limited = { ...((s.limited ?? 0) > now ? { limited: s.limited!, ...(s.unsaid ? { unsaid: true as const } : {}) } : {}), ...(!s.now || silent(s.now) ? { old: true as const, ...(s.failing !== undefined ? { failing: s.failing } : {}) } : {}), ...(s.rose !== undefined && now - s.rose < BUSY ? { busy: true as const } : {}) };
     if (!s.now) { shown.push({ i: s.i, name: s.name, ...limited }); continue; }
     // (its reset has passed: all of it is there again, till a week later)
     const { t, used, resets } = s.now, over = resets <= now;
     const b = { i: s.i, left: over ? 1 : Math.min(1, Math.max(0, 1 - used)), until: over ? resets + WEEK * (Math.floor((now - resets) / WEEK) + 1) : resets };
     full.push(b); shown.push({ i: s.i, name: s.name, left: b.left, resets: b.until, at: t, ...limited });
   }
-  // (not heard of since, or since its week was over if all of that was used)
-  const silent = (s: Sample) => now - (s.used < 1 ? s.t : Math.max(s.t, Math.min(now, s.resets))) > GAP;
   // (one that's gone goes on no longer: what it used is only a part of the day's)
-  const noted = l.filter((s) => s.now).map((s) => ({ used: s.used, ms: Math.max(0, now - (s.gone ? s.from : s.start)), missed: s.missed || (s.gone ? s.start > s.from : silent(s.now!)) }));
+  const noted = l.filter((s) => s.now).map((s) => {
+    const start = s.gone ? s.from : s.start, old = !s.gone && silent(s.now!);
+    return { used: s.used, start, ms: Math.max(0, (old ? heard(s.now!) : now) - start), old, missed: s.missed || (!!s.gone && s.start > s.from) };
+  });
   const enough = noted.filter((s) => s.ms >= LEAST), recorded = enough.length ? Math.min(...enough.map((s) => s.ms)) : Math.max(0, ...noted.map((s) => s.ms));
-  const perDay = full.length && enough.length ? noted.reduce((n, s) => n + (s.ms >= LEAST ? (s.used * DAY) / s.ms : s.used), 0) : null;
-  const least = perDay !== null && (enough.length < noted.length || noted.some((s) => s.missed));
+  /** a day, had each used so much more or less */
+  const rate = (by: number) => noted.reduce((n, s) => { const x = Math.max(0, s.used + by); return n + (s.ms >= LEAST ? (x * DAY) / s.ms : x); }, 0), some = noted.some((s) => s.missed);
+  // (none that's known, and some that isn't: that's no rate)
+  const perDay = full.length && enough.length && (rate(0) > 0 || !some) ? rate(0) : null, low = rate(-STEP), high = rate(STEP);
+  const least = perDay !== null && (enough.length < noted.length || some), old = noted.some((s) => s.old), under = perDay === 0 ? high : undefined;
   const left = full.reduce((n, b) => n + b.left, 0), end = now + WEEK, lost = new Map<number, number>();
-  let low = 0, high = (left + full.length) / 7;
-  if (runsOut(full, high, now, end) === null) low = high;
-  else for (let i = 0; i < 50; i++) { const mid = (low + high) / 2; if (runsOut(full, mid, now, end) === null) low = mid; else high = mid; }
-  const at = perDay === null ? null : runsOut(full, perDay, now, end, lost), out = full.length && left <= 0 ? now : at, times = perDay ? low / perDay : null;
+  let lasts = 0, most = (left + full.length) / 7;
+  if (runsOut(full, most, now, end) === null) lasts = most;
+  else for (let i = 0; i < 50; i++) { const mid = (lasts + most) / 2; if (runsOut(full, mid, now, end) === null) lasts = mid; else most = mid; }
+  const says = (use: number): State => (runsOut(full, use, now, end) !== null ? "out" : !use || lasts / use >= 1.25 ? "more" : "right");
+  // (what the percents hide leaves the answer the same; or it's little beside what lasts, and then a rate that may last and may
+  //  not is as near as can be told to the one that does: about right, whichever side the number itself is on)
+  const near = perDay !== null && (says(low) === "out") !== (says(high) === "out"), sure = perDay !== null && (high - low <= lasts / 4 || (says(low) === says(perDay) && says(high) === says(perDay)));
+  const at = perDay === null ? null : runsOut(full, perDay, now, end, lost), out = full.length && left <= 0 ? now : at, times = perDay ? lasts / perDay : null;
   if (perDay !== null) for (const s of shown) if (s.left !== undefined) s.lost = lost.get(s.i) ?? 0;
   const known = shown.filter((s) => s.left !== undefined), next = known.reduce<SubNow | undefined>((a, b) => (a && a.resets! <= b.resets! ? a : b), undefined);
   return {
-    state: !full.length ? "none" : out !== null ? "out" : perDay === null ? "measuring" : times === null || times >= 1.25 ? "more" : "right",
+    state: !full.length ? "none" : left <= 0 ? "out" : !sure ? "measuring" : near ? "right" : says(perDay!),
     subs: shown, all: here.length, known: full.length, unknown: shown.filter((s) => s.left === undefined).map((s) => s.name),
     room: known.filter((s) => s.left! > 0 && !s.limited).length, left,
     ...(known.length ? { at: Math.min(...known.map((s) => s.at!)) } : {}),
-    recorded, perDay, ...(least ? { least } : {}), renew: full.length / 7, needs: perDay === null ? null : perDay * 7,
-    out, lasts: low, times,
+    recorded, since: Math.min(now, ...(enough.length ? enough : noted).map((s) => s.start)), perDay, ...(least ? { least } : {}), ...(old ? { old: true as const } : {}), ...(under !== undefined ? { under } : {}), ...(near ? { near: true as const } : {}), renew: full.length / 7, needs: perDay === null ? null : perDay * 7,
+    out, lasts, times,
     ...(next ? { next: { name: next.name, left: next.left!, at: next.resets! } } : {}),
   };
 }
@@ -143,9 +175,11 @@ const rate = (x: number) => String(x < 1 ? Math.round(x * 100) / 100 : Math.roun
 const atMost = (x: number) => { const n = x < 1 ? 100 : 10; return x > 0 && x < 0.01 ? "under 0.01" : String(Math.floor(x * n + 1e-6) / n); };
 /** The two rates as they're shown, in as many places as it takes to say which is the higher: the one that lasts is never said
  *  to be more than it is, nor the present one to be on the other side of it; and one that's "at least" that isn't said to be more. */
-export function ratesShown(r: Pick<Rate, "perDay" | "lasts" | "least">): { perDay: string | null; lasts: string } {
+export function ratesShown(r: Pick<Rate, "perDay" | "lasts" | "least" | "under">): { perDay: string | null; lasts: string } {
   const down = (x: number, n: number) => Math.floor(x * n + 1e-6) / n, use = r.perDay;
   if (use === null) return { perDay: null, lasts: atMost(r.lasts) };
+  // (rounded up: it's less than that)
+  if (r.under !== undefined) return { perDay: `under ${Math.ceil(r.under * 100 - 1e-6) / 100}`, lasts: atMost(r.lasts) };
   for (let n = use < 1 || r.lasts < 1 ? 100 : 10; ; n *= 10) {
     const a = r.least ? down(use, n) : Math.round(use * n) / n, b = down(r.lasts, n);
     if ((use <= r.lasts ? a <= b : a > b) && (a > 0 || !use) || n >= 1e5) return { perDay: String(a), lasts: String(b) };
@@ -160,16 +194,19 @@ export function rateLines(r: Rate, now: number, clock: (at: number) => string): 
   const names = r.unknown.length ? `No weekly number yet: ${r.unknown.join(", ")}.` : "";
   if (!r.known) return [names || "No subscription is signed in."];
   const when = (at: number) => `${clock(at)} (in ${long(at - now)})`, over = r.recorded >= DAY ? "over the last 24 hours" : `over the ${long(r.recorded)} noted so far`;
-  const shown = ratesShown(r), lines = [`${r.room} of ${many(r.known, "subscription")} with room now. About ${num(r.left)} of ${many(r.known, "weekly limit")} left.${names && ` ${names}`}`];
+  const told = r.state !== "measuring", shown = ratesShown(r), lines = [`${r.room} of ${many(r.known, "subscription")} with room now. About ${num(r.left)} of ${many(r.known, "weekly limit")} left.${names && ` ${names}`}`];
   if (r.perDay === null) lines.push(`How fast they're used isn't known yet: ${r.recorded < 60_000 ? "it's only begun to be noted" : `noted for ${long(r.recorded)}`}. ${rate(r.renew)} a day renew.`);
   else {
-    lines.push(`${r.least ? "At least " : ""}${shown.perDay} weekly limits used a day ${over}; ${rate(r.renew)} a day renew.${r.perDay > 0 ? ` That rate needs ${r.least ? "at least " : ""}${many(Math.ceil(r.needs! - 1e-6), "subscription")}.` : ""}`);
-    if (r.perDay > 0 && r.out === null) lines.push(`At that rate ${r.unknown.length ? "those with a known number" : "they"} last the coming week.`);
+    const by = r.under !== undefined ? "" : r.old ? "about " : r.least ? "at least " : "", s = `${by}${shown.perDay}`;
+    lines.push(`${s[0].toUpperCase()}${s.slice(1)} weekly limits used a day ${over}; ${rate(r.renew)} a day renew.${r.perDay > 0 && told ? ` That rate needs ${by}${many(Math.ceil(r.needs! - 1e-6), "subscription")}.` : ""}`);
+    if (!told) lines.push("Whether that lasts can't be said yet: the numbers come in whole percents, and too little is noted.");
+    else if (r.near) lines.push("That's about the most that lasts the coming week: one percent more or less decides it.");
+    else if (r.perDay > 0 && r.out === null) lines.push(`At that rate ${r.unknown.length ? "those with a known number" : "they"} last the coming week.`);
   }
   // (one without a number may have room)
   const all = r.unknown.length ? "all with a known number" : "all";
-  if (r.out !== null) lines.push(r.out <= now ? `${all[0].toUpperCase()}${all.slice(1)} are used up now.` : `At that rate ${all} are used up ${when(r.out)}.`);
-  lines.push(`The most that lasts the coming week: ${shown.lasts} a day${r.times === null ? "" : `, ${r.times >= 100 ? "over 100" : atMost(r.times)} times the rate now`}.`);
+  if (r.out !== null && (told && !r.near || r.out <= now)) lines.push(r.out <= now ? `${all[0].toUpperCase()}${all.slice(1)} are used up now.` : `At that rate ${all} are used up ${when(r.out)}.`);
+  lines.push(`The most that lasts the coming week: ${shown.lasts} a day${r.times === null || !told ? "" : `, ${r.times >= 100 ? "over 100" : atMost(r.times)} times the rate now`}.`);
   if (r.next) lines.push(`Next to reset: ${r.next.name}, ${percent(r.next.left)} left, ${when(r.next.at)}${r.next.left > 0 ? "; what's left then is lost" : ""}.`);
   if (now - r.at! >= 60_000) lines.push(`The oldest of these numbers is from ${long(now - r.at!)} ago.`);
   return lines;

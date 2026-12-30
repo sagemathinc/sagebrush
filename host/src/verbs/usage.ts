@@ -16,12 +16,13 @@
 //                                     log couldn't be read, so not all they used is in this)
 //   usage.rows {from, to, tz, at?} -> {rows: [{day, chat, agent, model, src, paid, ...}], next}   (the same whole, 2,000
 //                                     at a time from `at`; next: where the next begin, or null)
-//   usage.weeks {}                 -> {now, since, subs: [{agent, id, who?, of?, limited?, unsaid?, gone?, samples: [[t, used, resets], ...]}]}
+//   usage.weeks {}                 -> {now, since, subs: [{agent, id, who?, of?, limited?, unsaid?, gone?, failing?, rose?, samples: [[t, used, resets], ...]}]}
 //                                     (how the weekly limits of the subscriptions signed in to here were used in the last
 //                                     day: used 0..1, times in ms by this host's clock, `now` too. of: the same on every
 //                                     host for the same subscription; not there: its program didn't say. No samples: its
 //                                     program has said no number. since: from when on this host has noted them. gone:
-//                                     signed out, or removed, since. What they come to: web/workspace/agent-chat/week-rate.ts)
+//                                     signed out, or removed, since. failing: since when its program was asked in vain; rose:
+//                                     when its 5-hour number last rose. What they come to: web/workspace/agent-chat/week-rate.ts)
 import type { WeekOf } from "../agents/accounts.ts";
 import type { UsageBook } from "../chats/usage-book.ts";
 import { ERR } from "../protocol.ts";

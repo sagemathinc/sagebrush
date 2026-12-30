@@ -153,6 +153,13 @@ await part("whose number it is", async () => {
   ok(no.limited > now && no.unsaid === true && until1.limited === secs(now + HOUR) * 1000 && !until1.unsaid, "limited, and it didn't say until when: the host's guess is told as one", [no, until1]);
   const sum = (...l) => weekRate(l.map((x) => ({ name: "a", who: "a", since: now, samples: [], ...x })), now).subs[0];
   ok(sum({ limited: now + 5, unsaid: true }).unsaid === true && sum({ limited: now + 5, unsaid: true }, { limited: now + 5 }).unsaid === undefined && sum({ limited: now + 9, unsaid: true }, { limited: now + 5 }).unsaid === true, "…in the sums too");
+  // (its answers are given here one by one: two without a number, then one with)
+  const v = await setUp("vain", ["a"], 20); await until(() => v.asks.length === 1); const before = at(v)[0]; v.asks[0](null); await until(() => v.asks.length === 2, 5000);
+  const first = at(v)[0].failing; await sleep(30); v.asks[1](null); await until(() => v.asks.length === 3, 5000); const still = at(v)[0].failing; v.asks[2]({ infos: [say(0.3)], mark: "V" }); await until(() => last(v) === 0.3);
+  ok(before.failing === undefined && first >= now && still === first && at(v)[0].failing === undefined, "asked in vain: since when is told, the first time of them, until it says a number", [before, first, still, at(v)[0]]);
+  const five = (used, r = R) => { v.A.report("codex", "a", { rateLimitType: "five_hour", status: "allowed", utilization: used, resetsAt: r }); return at(v)[0].rose; };
+  const none = [five(0.15), five(0.14), five(0.15)], rose = five(0.16); await sleep(5); const later = [five(0.15), five(0.16)], anew = five(0.01, R + 5 * 3600); v.A.stop();
+  ok(none.every((x) => x === undefined) && rose >= now && later.every((x) => x === rose) && anew > rose, "its 5 hours: when they last rose, and one percent back and up again is no rise", [none, rose, later, anew]);
   const q = await setUp("soon", ["a"], 600_000); await until(() => q.asks.length === 1);
   await q.A.refresh("codex", "a"); q.asks[0](null); await sleep(1000);
   ok(q.asks.length === 2, "…and the new one is asked at once, not when the one before would be again", q.asks.length); q.A.stop();
@@ -168,9 +175,16 @@ await part("whose number it is", async () => {
 await part("in words", async () => {
   const say = (used, more = []) => usageText({ now, since: now - 2 * DAY, subs: [{ agent: "claude", id: "a", samples: [[now - DAY, used[0], now + DAY], [now, used[1], now + DAY]] }, ...more] }), b = { agent: "claude", id: "b", samples: [] };
   const t = say([0.09, 0.25]);
-  ok(/^Claude: 1 of 1 .* 0\.16 weekly limits used a day over the last 24 hours; 0\.14 a day renew\..* they last the coming week\. The most that lasts the coming week: 0\.16 a day/.test(t), "a rate just under the most that lasts isn't shown as more than that", t);
+  ok(/^Claude: 1 of 1 .* 0\.16 weekly limits used a day over the last 24 hours; 0\.14 a day renew\..* about the most that lasts the coming week: .* The most that lasts the coming week: 0\.16 a day/.test(t), "a rate just under the most that lasts isn't shown as more than that", t);
   const part = say([0.09, 0.25], [{ agent: "claude", id: "new", samples: [[now - 2 * HOUR, 0.1, now + DAY], [now, 0.2, now + DAY]] }]);
   ok(/At least 0\.26 weekly limits used a day over the last 24 hours/.test(part) && /That rate needs at least 2 subscriptions/.test(part), "where some of the use isn't known: at least", part);
+  const idle = say([0.3, 0.3]), short = usageText({ now, since: now - DAY, subs: [0.81, 0.76].map((u, i) => ({ agent: "claude", id: `${i}`, samples: [[now - 3.1 * HOUR, u, now + (70 + i) * HOUR], [now, u, now + (70 + i) * HOUR]] })) });
+  ok(/ Under 0\.01 weekly limits used a day over the last 24 hours/.test(idle) && !/\b0 weekly/.test(idle), "no step of a percent in a day: under so much, never 0", idle);
+  ok(/ Under 0\.16 weekly limits used a day over the 3 hours/.test(short) && /Whether that lasts can't be said yet/.test(short) && !/they last|times the rate/.test(short), "…and in three hours that leaves open whether it lasts", short);
+  const near = say([0.715, 0.86]);
+  ok(/That's about the most that lasts the coming week/.test(near) && !/used up|they last/.test(near), "a percent decides whether it lasts: neither is said", near);
+  const quiet = usageText({ now, since: now - DAY, subs: [{ agent: "claude", id: "a", samples: [[now - 9 * HOUR, 0.2, now + DAY], [now - 5 * HOUR, 0.4, now + DAY]] }] });
+  ok(/ About 1\.2 weekly limits used a day over the 4 hours/.test(quiet) && /The oldest of these numbers is from 5 hours ago/.test(quiet), "not heard for five hours: the rate is over the time before", quiet);
   const all = say([0.5, 1]), some = say([0.5, 1], [b]);
   ok(/All are used up now\./.test(all) && /No weekly number yet: b\./.test(some) && /All with a known number are used up now\./.test(some), "one that's unknown isn't said to be used up", [all, some]);
   const low = [0.016, 0.0159, 0.26, 0.004, 1.99].map((perDay) => [perDay, ratesShown({ perDay, lasts: 3, least: true }).perDay]);

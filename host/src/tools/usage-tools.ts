@@ -9,7 +9,7 @@ import type { ToolTable } from "./table.ts";
 const clock = (at: number) => `${new Date(at).toLocaleString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} UTC`;
 export function usageText(w: { now: number; since: number; subs: WeekOf[] }): string {
   return (["claude", "codex"] as const).map((k) => {
-    const l = w.subs.filter((s) => s.agent === k).map((s) => ({ name: s.id === "default" ? "this host's own sign-in" : s.id, ...(s.of ? { who: s.of } : {}), since: w.since, ...(s.limited ? { limited: s.limited } : {}), ...(s.gone ? { gone: true as const } : {}), samples: s.samples.map(sampleOf) }));
+    const l = w.subs.filter((s) => s.agent === k).map((s) => ({ name: s.id === "default" ? "this host's own sign-in" : s.id, ...(s.of ? { who: s.of } : {}), since: w.since, ...(s.limited ? { limited: s.limited } : {}), ...(s.gone ? { gone: true as const } : {}), ...(s.failing ? { failing: s.failing } : {}), ...(s.rose ? { rose: s.rose } : {}), samples: s.samples.map(sampleOf) }));
     return `${k === "claude" ? "Claude" : "Codex"}: ${rateLines(weekRate(l, w.now), w.now, clock).join(" ")}`;
   }).join("\n");
 }

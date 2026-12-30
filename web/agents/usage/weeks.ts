@@ -19,7 +19,7 @@ export function weeksFrom(a: any, name: string, now = Date.now()): Its[] {
   return a.subs.flatMap((s: any): Its[] => {
     if (!s || typeof s.agent !== "string" || typeof s.id !== "string") return [];
     const samples = (Array.isArray(s.samples) ? s.samples : []).filter((x: any) => Array.isArray(x) && time(x[0]) && typeof x[1] === "number" && x[1] >= 0 && x[1] <= 1 && time(x[2])).map(([t, used, resets]: number[]) => ({ t: Math.min(now, t + by), used, resets: resets + by }));
-    return [{ agent: s.agent, id: s.id, sub: { name: s.id === "default" ? `${name}'s own` : s.id.slice(0, 64), since, samples, ...(typeof s.of === "string" && s.of ? { who: s.of } : {}), ...(time(s.limited) ? { limited: s.limited + by, ...(s.unsaid === true ? { unsaid: true as const } : {}) } : {}), ...(s.gone === true ? { gone: true as const } : {}) } }];
+    return [{ agent: s.agent, id: s.id, sub: { name: s.id === "default" ? `${name}'s own` : s.id.slice(0, 64), since, samples, ...(typeof s.of === "string" && s.of ? { who: s.of } : {}), ...(time(s.limited) ? { limited: s.limited + by, ...(s.unsaid === true ? { unsaid: true as const } : {}) } : {}), ...(s.gone === true ? { gone: true as const } : {}), ...(time(s.failing) ? { failing: s.failing + by } : {}), ...(time(s.rose) ? { rose: s.rose + by } : {}) } }];
   });
 }
 

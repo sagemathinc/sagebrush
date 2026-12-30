@@ -29,8 +29,8 @@ test("just under three hours", [{ ...sub("A", read(2, .2, 3), read(0, .3, 3)), s
 test("three hours, and the first reading is already half used",
   [{ ...sub("A", read(3, .5, 2), read(0, .625, 2)), since: ago(3) }],
   { recorded: 3 * hour, perDay: 1, needs: 7, left: .375, out: after(.375), state: "out" });
-test("a first reading alone says nothing was spent since it", [sub("A", read(3, .8, 2))],
-  { at: ago(3), state: "more", perDay: 0, subs: [{ lost: .2 }], left: .2, out: null, times: null });
+test("a first reading alone, three hours ago: nothing is known of the time since", [sub("A", read(3, .8, 2))],
+  { at: ago(3), state: "measuring", old: true, perDay: null, recorded: 0, since: ago(3), left: .2, subs: [{ old: true, lost: undefined }], out: null, times: null });
 // How much of the rise from .4 to .5 falls inside the six hours isn't known.
 // From the .5 on it is: .1 in five hours.
 test("the host began recording more recently than yesterday", [
@@ -39,7 +39,7 @@ test("the host began recording more recently than yesterday", [
 // Not the seven-hour rise from .2 to .4, only the next .2, in the eighteen hours from the .4 on.
 test("a rise straddles the start of the last day", [
   { ...sub("A", read(40, .05, 2), read(25, .2, 2), read(18, .4, 2), read(2, .6, 2)), since: ago(48) },
-], { recorded: 18 * hour, perDay: .8 / 3, least: true, left: .4, at: ago(2) });
+], { recorded: 16 * hour, since: ago(18), perDay: .3, old: true, least: undefined, left: .4, at: ago(2) });
 test("how much of a three-day rise falls in the last day isn't known", [
   sub("A", read(72, .1, 2), read(0, .7, 2)),
 ], { state: "measuring", recorded: 0, perDay: null, least: undefined, needs: null, left: .3, out: null });
@@ -57,8 +57,8 @@ test("the host began recording after the new week began", [
 test("different recording times, same display name, no shared identity", [
   sub("A", read(24, .1, 3), read(2, .3, 3)),
   { ...sub("A", read(12, .2, 4), read(1, .4, 4)), since: ago(12) }, sub("B"),
-], { all: 3, known: 2, room: 2, unknown: ["B"], recorded: day / 2, perDay: .2 + .2 * 2,
-  needs: 4.2, renew: 2 / 7, left: 1.3, at: ago(2) });
+], { all: 3, known: 2, room: 2, unknown: ["B"], recorded: day / 2, perDay: .2 * 24 / 22 + .2 * 2, old: true,
+  needs: 7 * (.2 * 24 / 22 + .4), renew: 2 / 7, left: 1.3, at: ago(2) });
 
 // Half of the forty minutes' .1 falls in the last day, then .2.
 test("two readings close together, one on each side of a day ago", [
@@ -82,14 +82,36 @@ test("signed out, and some of its day isn't known", [
   { ...sub("G", read(60, .2, 2), read(10, .6, 2), read(9, .7, 2)), gone: true }, sub("A", read(24, .1, 3), read(0, .2, 3)),
 ], { recorded: day, perDay: .2, least: true, known: 1 });
 
-for (const [what, l, least] of [
-  ["not heard before a reset, nor since", [read(24, .2, -.5), read(18, .4, -.5)], true],
-  ["used up, then not heard since the reset", [read(24, .2, -.5), read(18, .4, -.5), read(14, 1, -.5)], true],
-  ["used up, and its reset was half an hour ago", [read(24, .2, -1 / 48), read(14, .4, -1 / 48), read(2, 1, -1 / 48)], undefined],
-  ["used up till a reset to come", [read(24, .2, 1), read(14, 1, 1)], undefined],
-  ["last heard two hours ago", [read(24, .2, 1), read(2, .4, 1)], true],
-  ["last heard an hour ago", [read(24, .2, 1), read(1, .4, 1)], undefined],
-]) test(what, [sub("A", ...l)], { recorded: day, perDay: l.at(-1).used - .2, least });
+// The last column: the hours its rate is over. The time after the last number isn't counted, if that's over an hour old.
+for (const [what, l, over] of [
+  ["not heard before a reset, nor since", [read(24, .2, -.5), read(18, .4, -.5)], 6],
+  ["used up, then not heard since the reset", [read(24, .2, -.5), read(18, .4, -.5), read(14, 1, -.5)], 12],
+  ["used up, and its reset was half an hour ago", [read(24, .2, -1 / 48), read(14, .4, -1 / 48), read(2, 1, -1 / 48)], 24],
+  ["used up till a reset to come", [read(24, .2, 1), read(14, 1, 1)], 24],
+  ["last heard two hours ago", [read(24, .2, 1), read(2, .4, 1)], 22],
+  ["last heard an hour ago", [read(24, .2, 1), read(1, .4, 1)], 24],
+]) test(what, [sub("A", ...l)], { recorded: over * hour, since: ago(24), perDay: (l.at(-1).used - .2) * 24 / over, old: over < 24 ? true : undefined, least: undefined });
+
+// ---- whole percents: .81 may be .805 or .815
+const two = (h, more = 0, heard = 0) => [["A", .81, 3], ["B", .76, 3.5]].map(([n, u, d]) => ({ ...sub(n, read(h, u, d), read(heard, u + more, d)), since: ago(h) }));
+test("no step in three hours leaves open whether it lasts", two(3), { state: "measuring", perDay: 0, under: .16 });
+test("nor does one step each", two(3, .01), { state: "measuring", perDay: .16, under: undefined });
+test("no step in a day is little enough", two(24), { state: "more", perDay: 0, under: .02 });
+// .14 a day, and .14 lasts: .13 would last and .15 wouldn't. (A day's .02 is little beside .14.)
+test("as near as whole percents tell to what lasts", [sub("A", read(24, .72, 1), read(0, .86, 1))], { state: "right", near: true, perDay: .14, lasts: .14 });
+test("a little over what lasts, by less than a percent", [sub("A", read(24, .715, 1), read(0, .86, 1))], { state: "right", near: true, perDay: .145 });
+test("over it by more than a percent", [sub("A", read(24, .7, 1), read(0, .86, 1))], { state: "out", near: undefined, perDay: .16 });
+test("under it by more than a percent", [sub("A", read(24, .74, 1), read(0, .86, 1))], { state: "right", near: undefined, perDay: .12, out: null });
+test("a high rate is told early", two(3, .06), { state: "out", perDay: .96 });
+test("silent for five hours, with no step before", two(8, 0, 5), { state: "measuring", old: true, recorded: 3 * hour, under: .16 });
+test("silent for five hours, much used before", two(8, .06, 5), { state: "out", old: true, recorded: 3 * hour, perDay: .96, least: undefined });
+// It goes back by one percent now and then: the same number still, and heard just now.
+test("one percent less in the same week is no change", [sub("A", read(24, .5, 3), read(6, .52, 3), read(4, .51, 3), read(2, .52, 3), read(0, .51, 3))],
+  { perDay: .02, left: .48, at: now, old: undefined, least: undefined, next: { at: after(3) } });
+test("five percent less is an old number", [sub("A", read(24, .5, 3), read(6, .6, 3), read(0, .55, 3))], { left: .4, at: ago(6), old: true });
+test("asked in vain, and in use", [{ ...sub("A", read(24, .5, 3), read(5, .6, 3)), failing: ago(4), rose: ago(.1) }, { ...sub("B", read(24, .5, 3), read(0, .6, 3)), failing: ago(4), rose: ago(1) }, { ...sub("C"), failing: ago(3) }],
+  { subs: [{ old: true, failing: ago(4), busy: true }, { old: undefined, failing: undefined, busy: undefined }, { old: true, failing: ago(3) }] });
+test("one host of two still hears of it", [{ ...sub("A", read(24, .5, 3), read(5, .6, 3)), who: "x", failing: ago(4) }, { ...sub("A", read(24, .5, 3), read(5, .6, 3)), who: "x" }], { all: 1, subs: [{ old: true, failing: undefined }] });
 
 // Two hosts between them see .2, .5, .45 (late), .6, .8. The .45 cannot cause a second rise.
 const west = { ...sub("W", read(24, .2, 2), read(8, .45, 2), read(6, .6, 2)), who: "same", limited: ago(1) };
@@ -104,7 +126,7 @@ test("signed out on both, only past use remains", [{ ...west, gone: true }, { ..
 // (from here on the first number is from less than a day ago: a rate over the time since)
 test("reset time moves half an hour, then a lower reading arrives", [
   sub("A", read(20, .2, 2), read(5, .7, 2 + 1 / 48), read(1, .65, 2)),
-], { perDay: .6, left: .3, at: ago(5), subs: [{ at: ago(5), resets: after(2 + 1 / 48) }] });
+], { perDay: .8, old: true, left: .3, at: ago(5), subs: [{ at: ago(5), resets: after(2 + 1 / 48) }] });
 // Ten percentage points exactly. Using .7 - .6 < .1 would misclassify this as late.
 test("ten points given back, use counted from there", [
   sub("A", read(20, .2, 2), read(5, .7, 2), read(3, .6, 2), read(1, .65, 2)),
@@ -126,13 +148,13 @@ test("exactly an hour later is still the same week", [
 ], { perDay: 0, left: .6, at: now });
 test("a new week, then an old week reported late", [
   sub("A", read(24, .6, -.5), read(15, .9, -.5), read(4, .2, 6.5), read(1, .95, -.5)),
-], { perDay: .3 + .2, least: true, left: .8, next: { name: "A", at: after(6.5), left: .8 } });
+], { perDay: .5 * 24 / 20, old: true, least: true, left: .8, next: { name: "A", at: after(6.5), left: .8 } });
 test("no room even during measurement", [{ ...sub("A", read(0, 1, 2)), since: ago(1) }],
   { state: "out", out: now, left: 0, perDay: null });
 test("no room, first heard two hours ago", [sub("A", read(2, 1, 2))],
   { state: "out", out: now, left: 0, perDay: null, times: null });
 test("a reset has passed in silence", [sub("A", read(24, .75, -.5), read(18, 1, -.5))],
-  { room: 1, left: 1, perDay: .25, subs: [{ left: 1, resets: after(6.5) }], next: { name: "A", at: after(6.5), left: 1 } });
+  { room: 1, left: 1, perDay: .5, old: true, recorded: 12 * hour, subs: [{ left: 1, resets: after(6.5) }], next: { name: "A", at: after(6.5), left: 1 } });
 
 // One quarter left over two days allows 1/8 per day. At 1/4 it runs out tomorrow.
 const one = sub("A", read(24, .5, 2), read(0, .75, 2));
