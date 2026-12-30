@@ -380,6 +380,22 @@ try {
       ok(await seen(T, `/check table\\s+from an open tab/.test(document.querySelector("#editor").innerText)`, 15_000) && (await kept("!k.length")) === "", "…and are taken once that tab has long said nothing", [await box(T), await early()]);
       await B.send("Target.closeTarget", { targetId: T.targetId });
     }
+    // (words marked as nobody's, though it's known here whose the hosts are: a chat of theirs has them; one that isn't in their
+    //  lists, or that wasn't made, says nothing of whose they are)
+    {
+      const OTHER = CHAT.split("").reverse().join(""), row = (chat, text) => ({ chat, page: "closed", of: "", at: Date.now() - 3600000, text });
+      const put = () => P.ev(`(localStorage.setItem("sb-host-early-v1", ${JSON.stringify(JSON.stringify([row(CHAT, "typed signed out"), row(OTHER, "for some other chat"), row("", "for a new one")]))}), true)`);
+      await seed(); await put(); await go(`&chat=${CHAT}`);
+      const has = await seen(P, `/words for the lab box\\s+typed signed out/.test(document.querySelector("#editor").innerText)`), left = JSON.parse(await kept("k.length === 2") || "[]");
+      ok(has && left.length === 2 && left.every((e) => e.of === "") && !left.some((e) => e.chat === CHAT), "words marked as nobody's, for a chat of the account's hosts: in that chat's box; others stay as they were, and aren't shown", { box: await box(P), left });
+      await seed(); await put(); who = "acct-2"; await go(`&chat=${CHAT}`); await new Promise((r) => setTimeout(r, 1500));
+      const shown = await P.ev(`document.body.innerText`), d = (await P.ev(`localStorage.getItem("sagebrush-agents-drafts-v1") ?? ""`));
+      const after = JSON.parse((await early()) || "[]");
+      ok(!/typed signed out|some other chat|for a new one/.test(shown + d) && ["typed signed out/acct-1", "for some other chat/", "for a new one/"].every((x) => after.filter((e) => `${e.text}/${e.of}` === x).length === 1), "…another account signed in by then: it's shown none of them, and each is kept as whose it was", { d, after });
+      who = "acct-1"; await seed(); await go(`&chat=${CHAT}`);
+      const back = await seen(P, `/typed signed out/.test(document.querySelector("#editor").innerText)`, 15_000), words = await box(P);
+      ok(back && words.split("typed signed out").length === 2 && !/some other chat|for a new one/.test(words), "…its own account back: in that chat's box again, once", { words, early: await early() });
+    }
     // (an account that never comes back)
     const old = (at) => P.ev(`(localStorage.setItem("sb-host-early-v1", JSON.stringify([{ chat: ${JSON.stringify(CHAT)}, page: "gone", of: "acct-9", at: Date.now() - ${at} * 86400000, text: "long ago" }])), true)`);
     await old(29); await go(); const young = await early();

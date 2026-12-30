@@ -740,6 +740,16 @@ try {
     again();
     link.down = false;
     ok("HT-anew-away", await seen(`${said}.includes("this is another shell than it was for")`, 25000) && await has(/^\$\s*$/), "started again while this page was away: a new shell by itself, and what was typed for the old one isn't typed into it", [await ev(said), await ev(text)]);
+    // (a narrow terminal in a wide window, and on a phone: the whole notice, and room for the shell)
+    for (const [where, width, panel] of [["wide window, narrow terminal", 1600, 420], ["phone", 390, 0], ["small phone", 320, 0]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: panel ? 900 : 568, deviceScaleFactor: 1, mobile: !panel });
+      const was = panel && await ev(`(() => { const s = ${D}.style, w = s.width; s.width = "${panel}px"; return w; })()`);
+      const fits = () => ev(`(() => { const d = ${D}, s = d.querySelector(".ht-say"), r = s.getBoundingClientRect(); return { words: s.textContent, wide: d.offsetWidth, cut: [s.scrollWidth - s.clientWidth, s.scrollHeight - s.clientHeight], inside: r.width > 0 && r.left >= 0 && r.right <= innerWidth, stage: d.querySelector(".ht-stage").clientHeight }; })()`);
+      let f; for (let i = 0; i < 30; i++) { f = await fits(); if (/another shell/.test(f.words) && f.wide <= Math.min(width, 640) && f.inside && f.cut.every((x) => x <= 0) && f.stage > 100) break; f.no = true; await sleep(100); }
+      ok(`HT-notice-${width}`, !f.no, `${where}: the whole notice is there to read, above the shell`, f);
+      if (panel) await ev(`(${D}.style.width = ${JSON.stringify(was)}, true)`);
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     await press(btn("Type again", D));
     await line("echo on''wards");
     ok("HT-anew-on", await has(/^onwards$/m) && !/important/.test(await ev(text)) && kinds() === "folder,shell", "…typing goes on", [await ev(text), kinds()]);
