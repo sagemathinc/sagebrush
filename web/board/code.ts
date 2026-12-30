@@ -313,7 +313,9 @@ export class BoardCode {
     const c = this.cell(id);
     if (!c) return "";
     const cls = c.el.classList, end = this.nb.reactive?.outcome?.get(id);
-    return cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error"
+    // The notebook also marks an R exception with the error class. Its failed flag distinguishes it from a cell that couldn't run.
+    return cls.contains("running") ? "running" : cls.contains("queued") ? "queued"
+      : cls.contains("error") ? (c.metadata?.sagebrush?.failed === true ? "failed" : "error")
       : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale"
       : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : "";
   }

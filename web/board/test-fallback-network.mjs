@@ -42,12 +42,12 @@ try {
   const changes = [
     ["delete", "gnur", "y <- 6", "d.nodes.shift()"],
     ["switch", "gnur", "y <- 6", 'd.nodes[0].mode = "cpython"; d.nodes[0].code = "y = 6"'],
-    ["rename", "gnur", "y <- 6", 'd.nodes[0].code = "z <- 1"'],
+    ["rename", "gnur", "y <- 6", 'd.nodes[0].code = "z <- 1"', "stale"],
     ["indirect R", "gnur", 'assign("y", 6)', "d.nodes.shift()"],
-    ["indirect Python", "cpython", 'globals()["y"] = 6', 'd.nodes[0].code = "z = 1"'],
+    ["indirect Python", "cpython", 'globals()["y"] = 6', 'd.nodes[0].code = "z = 1"', "stale"],
     ["mode only", "gnur", "y = 6\nprint(y)", 'd.nodes[0].mode = "cpython"'],
   ];
-  for (const [i, [name, mode, code, change]] of changes.entries()) {
+  for (const [i, [name, mode, code, change, heldState = ""]] of changes.entries()) {
     const { go, ev, until, close } = await br.tab(name);
     await go(base + "/board/?new=python&fallback-runtimes");
     await until("window.sagebrush?.board?.opened()");
@@ -64,7 +64,8 @@ try {
     const first = await run();
     assert.equal(first.output.trim(), mode === "gnur" ? "[1] 42" : "42");
     await ev(`B.edit(d => { ${change}; })`);
-    assert.deepEqual(await reader(), first, name + " keeps b while held");
+    // Editing a in the same runtime marks b's previous output stale. Removing a or moving it to another runtime leaves b alone.
+    assert.deepEqual(await reader(), { ...first, state: heldState }, name + " keeps b while held");
     if (name === "mode only") {
       const [held] = await ev("B.outputs()");
       assert.equal(held.output.trim(), "[1] 6");

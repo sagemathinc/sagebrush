@@ -39,6 +39,11 @@ async function open(query, missing = false) {
         if (op === "close") { calls.push("close"); return; }
         if (op === "run") {
           calls.push([runtime, code, seed]);
+          if (runtime === "webr" && code === "stop(42)") {
+            port2.postMessage({ t: "out", id, text: "Error: 42", err: true });
+            port2.postMessage({ t: "done", id, ms: 1, error: true });
+            return;
+          }
           if (window.holdNext) {
             window.holdNext = false;
             window.finish = () => port2.postMessage({ t: "done", id, ms: 1 });
@@ -143,6 +148,12 @@ try {
   check(await replay.ev('B.outputs().then(o => o.find(x => x.id === "slow").output.trim() === "saved" && openedFrames === 3)'),
     "a source edit restarts the runtime but keeps a manual preview held");
   assert.deepEqual(await replay.ev('calls.filter(Array.isArray).map(x => x[1])'), ["print(0)", "print(1)"], "replay follows board order exactly once");
+  await replay.ev('B.personEditForTests(d => { d.nodes = [{ id: "b", code: "stop(42)" }]; })');
+  check(await replay.ev('B.outputs().then(([b]) => b.output.trim() === "Error: 42" && b.state === "failed")'),
+    "GNU R ran the item and raised an exception");
+  await replay.ev('B.personEditForTests(d => { d.nodes[0].code = "print(42)"; })');
+  check(await replay.ev('B.outputs().then(([b]) => b.output.trim() === "webr print(42)" && b.state === "")'),
+    "a successful rerun clears the failure");
   await replay.close();
 
   // Same source in both languages. The second item keeps the old interpreter alive while held.
