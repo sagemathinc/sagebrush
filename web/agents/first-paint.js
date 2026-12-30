@@ -192,6 +192,8 @@
     F.list = true;
   }
   function head() {
+    // (a narrow header names the chat: index.html, #who[data-chat])
+    if (!home && titles.get(F.chat)) $("#who").dataset.chat = titles.get(F.chat);
     const h = S.head;
     if (!h || typeof h.name !== "string" || typeof h.where !== "string") return;
     // (whether it's connected isn't known: no green dot)
@@ -309,7 +311,7 @@
     at = to; F.send = null;
     ta.value = begin(); fit();
     if (home) { on(); setTimeout(on); }
-    else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
+    else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); delete $("#who").dataset.chat; F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

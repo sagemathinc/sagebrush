@@ -212,6 +212,7 @@ function drawForChat(t: { id: string }) {
     dot.className = "conn on";
     const small = document.createElement("small");
     small.textContent = "in your browser";
+    who.removeAttribute("data-choose");
     who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
     void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void changeOpenModel()); } }, () => {});
   // (a chat on a host draws its own: page/host-agents.ts)
