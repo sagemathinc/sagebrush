@@ -1271,6 +1271,12 @@ newBuiltinModule("re", (mod) => {
     for (const [n, v] of [["IGNORECASE", I], ["LOCALE", L], ["MULTILINE", M], ["DOTALL", S], ["VERBOSE", X], ["ASCII", A]] as const) if (p.flags & v) fl.push("re." + n);
     return `re.compile(${repr(p.pattern)}${fl.length ? ", " + fl.join("|") : ""})`;
   });
+  // (as CPython pickles one: compiled again where it is read, from the pattern and its flags; a copy is the pattern itself)
+  P("__reduce__", (p: PyPattern) => tuple([mod._compile, tuple([p.pattern, p.flags])]));
+  for (const M of [Pattern, Match]) {
+    Ty.method(M, "__copy__", (x: any) => x);
+    Ty.method(M, "__deepcopy__", (x: any, _memo: any) => x);
+  }
   P("__eq__", (p: PyPattern, o: any) => (o instanceof PyPattern ? p.flags === o.flags && O.eqBool(p.pattern, o.pattern) : false));
   P("__hash__", (p: PyPattern) => O.hashAny(p.pattern) ^ p.flags);
 
@@ -1315,6 +1321,7 @@ newBuiltinModule("re", (mod) => {
     mod[name] = f;
   };
   fn("compile", (p: any, flags: any = 0) => compile(p, flags), ["pattern", "flags"]);
+  fn("_compile", (p: any, flags: any) => compile(p, flags), ["pattern", "flags"]);
   fn("match", (p: any, s: any, flags: any = 0) => compile(p, flags).exec("match", s), ["pattern", "string", "flags"]);
   fn("search", (p: any, s: any, flags: any = 0) => compile(p, flags).exec("search", s), ["pattern", "string", "flags"]);
   fn("fullmatch", (p: any, s: any, flags: any = 0) => compile(p, flags).exec("full", s), ["pattern", "string", "flags"]);

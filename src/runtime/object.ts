@@ -901,6 +901,8 @@ function effectiveNew(nw: any): any {
   }
   return nw;
 }
+// (a builtin type whose instances no cls.__new__(cls) makes: a pickle or a copy by copyreg.__newobj__ would fail at the other end)
+export const neverMade = (cls: PyType): boolean => cls.$ctor === null && effectiveNew(cls.$dict.get("__new__") ?? lookupType(cls, "__new__")) === objectNew;
 
 // ------------------------------------------------------------------ attributes
 

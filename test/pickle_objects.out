@@ -1,0 +1,23 @@
+pattern | re.compile('(?P<w>a+)|\\d', re.IGNORECASE|re.MULTILINE)
+pattern of bytes | re.compile(b'(x)|y', re.DOTALL)
+pattern of flags inside | re.compile('(?i)a b # c', re.IGNORECASE)
+range | range(0, 3)
+range far | range(100000000000000000000, 5, -3)
+range empty | range(5, 2, 7)
+slice | slice(1, None, 2)
+slice of a list | slice([1], 'a', None)
+list iterator | list_iterator [1, [2], 3]
+list iterator, one taken | list_iterator [[2], 3]
+list iterator, all taken | list_iterator []
+tuple iterator, one taken | tuple_iterator ['b', 3]
+empty tuple's | tuple_iterator []
+list iterator at its end | list_iterator []
+tuple iterator at its end | tuple_iterator []
+True True True ['b', '', 'b']
+True True
+['d', 'f'] [2, 5, 8] slice(None, -1, None)
+['d', 'f'] [2, 5, 8] slice(None, -1, None)
+refused refused refused refused
+refused refused refused refused
+1 True (<class 'range'>, (1, 9, 2)) (<class 'slice'>, (1, 2, None)) (([7, 8],), 1) (([],),)
+[] [1, 2, 3] [] [2, 3] [2, 3] [] [] [] [] [b'\x80\x02cre\n_compile\nq\x00X\x01\x00\x00\x00aq\x01K"\x86q\x02Rq\x03.', b'\x80\x02c__builtin__\nxrange\nq\x00K\x01K\x05K\x01\x87q\x01Rq\x02.', b'\x80\x02c__builtin__\nslice\nq\x00K\x01K\x02N\x87q\x01Rq\x02.', b'\x80\x02c__builtin__\niter\nq\x00]q\x01(K\x01K\x02e\x85q\x02Rq\x03K\x01b.']
