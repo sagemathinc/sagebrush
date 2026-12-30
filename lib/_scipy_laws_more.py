@@ -2059,6 +2059,12 @@ class landau_gen(_Tails):
     def _tail_and_density(self, y, args, up):
         return self._log_tail(y, args, up), self._logpdf(y)
 
+    def _isf(self, q):
+        # (far out the tail is 2/(pi x), and what follows is less by log(x)/x)
+        far = q < 1e-20
+        with np.errstate(divide="ignore", over="ignore"):
+            return np.where(far, 2 / np.pi / q, super()._isf(np.where(far, 0.5, q)))
+
     def _entropy(self):
         return 2.3726364400044817
 
