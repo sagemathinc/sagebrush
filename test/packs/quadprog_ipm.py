@@ -1,6 +1,6 @@
 # quadprog (lib/_packs/quadprog_ipm.py, over engine/algo-quadprog-ipm).  The optima of the random problems in
 # quadprog_ipm.expected are exact ones, from every choice of active constraints in rational arithmetic; the other rows are
-# worked out by hand or stand in the function's documentation.
+# worked out by hand, or built from their answers (test/optim_examples.py).
 import random, sys
 
 sys.modules["_packs"] = None
@@ -54,13 +54,14 @@ def problems():
 for k, p in enumerate(problems()):
     show("random %d" % k, quadprog(*p, wrap=(lambda a: _matlab_sparse.from_full(a) if m._numel(a) else a) if k % 3 == 0 else lambda a: a))
 
-# ---- the multipliers and their signs (the documentation's examples)
-H, f, A, b = [[1, -1], [-1, 2]], [-2, -6], [[1, 1], [-1, 2], [2, 1]], [2, 2, 3]
+# ---- the multipliers and their signs (test/optim_examples.py builds the two problems from their answers)
+H, f, A, b = [[6, -4], [-4, 6]], [-27.5, 27.5], [[4, -1], [-3, -1], [2, 4]], [12, -5.5, 1]
 *got, out, lam = quadprog(H, f, A, b)
 show("inequalities", got)
 print({k: np.round(np.ravel(_md(v)), 5).tolist() for k, v in lam.items()}, list(out.a[0]))
-*got, out, lam = quadprog([[1, -1, 1], [-1, 2, -2], [1, -2, 4]], [2, -3, 1], Aeq=[[1, 1, 1]], beq=[0.5], lb=[0, 0, 0], ub=[1, 1, 1])
-g = np.array([[1, -1, 1], [-1, 2, -2], [1, -2, 4]]) @ got[0] + [2, -3, 1] + np.ravel(_md(lam["eqlin"])) - np.ravel(_md(lam["lower"])) + np.ravel(_md(lam["upper"]))
+H3, f3, bounds = [[5, 4, 4], [4, 6, 5], [4, 5, 7]], [-2, 2, 3.5], dict(Aeq=[[-3, -3, -2]], beq=[2], lb=[-1.5, 0.5, -4], ub=[-0.5, 3.5, 0])
+*got, out, lam = quadprog(H3, f3, **bounds)
+g = np.array(H3) @ got[0] + f3 + np.array(bounds["Aeq"][0]) * np.ravel(_md(lam["eqlin"])) - np.ravel(_md(lam["lower"])) + np.ravel(_md(lam["upper"]))
 show("bounds", got)
 print("H*x + f + ... = 0", bool(np.max(np.abs(g)) < 1e-6))
 
