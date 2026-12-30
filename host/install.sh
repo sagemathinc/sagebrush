@@ -29,7 +29,7 @@
 set -eu
 ACTIVE_KEY=""
 RECOVERY_KEY=""
-die() { echo "install.sh: $*" >&2; exit 1; }
+die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 b64d() { if base64 -d </dev/null >/dev/null 2>&1; then base64 -d; else base64 -D; fi; }
 get() { curl -fsSL --proto "$PROTO" --proto-redir "$PROTO" -o "$2" "$B/$1"; }
@@ -129,10 +129,12 @@ host() {
   SB_CALLER_CWD=$here "./$E" install --update-url "$B" --channel "$channel" "$@" </dev/null
 }
 
+# (a line as it is: some shells' echo reads backslashes in it)
+say() { printf '%s\n' "$1"; }
 # (a word for a shell, quoted)
 quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 # (a path as given here, from the folder this was run in)
-whole() { case $1 in "~") echo "$HOME" ;; "~/"*) echo "$HOME/${1#??}" ;; /*) echo "$1" ;; *) echo "$here/$1" ;; esac; }
+whole() { case $1 in "~") say "$HOME" ;; "~/"*) say "$HOME/${1#??}" ;; /*) say "$1" ;; *) say "$here/$1" ;; esac; }
 
 # (does the host in $dir answer, within half a minute or so?)
 up() { n=0; until "$dir/bin/current" upgrade --status --dir "$dir" >/dev/null 2>&1; do n=$((n + 1)); [ "$n" -lt 60 ] || return 1; sleep 0.5; done; }
@@ -181,12 +183,15 @@ kept() {
   flock -w 120 8 || die "another install is at work on $dir"
   # (the PATH stays the first install's, as a service's does: it's where claude and codex are looked for)
   path=$(sed -n 's/^PATH=//p' "$S/keep" 2>/dev/null | head -n 1)
-  { echo "#!/bin/sh"; echo "# sagebrush-host keep: written by install.sh, which writes it again."
-    echo "dir=$(quoted "$dir")"; echo "from=$(quoted "$FROM")"; echo "PATH=${path:-$(quoted "$PATH")}"; echo "HOME=$(quoted "$HOME")"
-    for k in LANG SB_CLAUDE SB_CODEX; do eval "v=\${$k-}"; [ -z "$v" ] || echo "$k=$(quoted "$v"); export $k"; done
-    echo "host() { exec \"\$1\" run --dir \"\$dir\" $words; }"; keep_text; } >keep.new
+  { say "#!/bin/sh"; say "# sagebrush-host keep: written by install.sh, which writes it again."
+    say "dir=$(quoted "$dir")"; say "from=$(quoted "$FROM")"; say "PATH=${path:-$(quoted "$PATH")}"; say "HOME=$(quoted "$HOME")"
+    for k in LANG SB_CLAUDE SB_CODEX; do eval "v=\${$k-}"; [ -z "$v" ] || say "$k=$(quoted "$v"); export $k"; done
+    say "host() { exec \"\$1\" run --dir \"\$dir\" $words; }"; keep_text; } >keep.new
   sh -n keep.new || die "couldn't write the start script"
   token=$dir/state/relay-token
+  # (FILE's line is only taken out by keep: another FILE would leave the first with one, for good)
+  old=$(sed -n 's/^from=//p' "$S/keep" 2>/dev/null | head -n 1)
+  [ -z "$old" ] || [ "$old" = "$(quoted "$FROM")" ] || die "this host is started from another file ($old). Nothing was changed. To change that, first run $(quoted "$S/keep") remove"
   same=1; cmp -s keep.new "$S/keep" || same=
   [ -z "$given" ] || [ "$given" = "$(cat "$token" 2>/dev/null)" ] || same=
   runs=; "./$E" upgrade --status --dir "$dir" >/dev/null 2>&1 && runs=1
@@ -198,10 +203,10 @@ kept() {
     undo() {
       if [ -f keep.old ]; then cp keep.old "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep"; else rm -f "$S/keep"; fi &&
         if [ -f token.old ]; then cp token.old "$token.tmp" && mv -f "$token.tmp" "$token"; else rm -f "$token"; fi ||
-        { echo "What was there before couldn't all be put back." >&2; return 0; }
+        { say "What was there before couldn't all be put back." >&2; return 0; }
       [ -n "$runs" ] || return 0
       "$S/keep" start
-      if up; then echo "The host runs again as it was." >&2; else echo "The host as it was before didn't come up again either: $S/host.log" >&2; fi
+      if up; then say "The host runs again as it was." >&2; else say "The host as it was before didn't come up again either: $S/host.log" >&2; fi
     }
     # (one that's there keeps its version: a newer one comes by its own update, which can go back from it)
     { { [ -x "$dir/bin/current" ] || "./$E" adopt --dir "$dir"; } && cp keep.new "$S/keep.tmp" && chmod 700 "$S/keep.tmp" && mv -f "$S/keep.tmp" "$S/keep" &&
@@ -210,29 +215,30 @@ kept() {
     "$S/keep" start
     if ! up; then
       "$S/keep" stop || die "NOT STARTED: the host didn't come up, and couldn't be stopped"
-      if [ -f "$S/host.log" ]; then echo "The end of its log ($S/host.log):"; tail -n 15 "$S/host.log"; fi >&2 || :
+      if [ -f "$S/host.log" ]; then say "The end of its log ($S/host.log):"; tail -n 15 "$S/host.log"; fi >&2 || :
       undo
       die "NOT STARTED: the host didn't come up with these options"
     fi
-    echo "Started: sagebrush-host, in $dir"
-  else echo "Already running, with these options: sagebrush-host, in $dir"; fi
+    say "Started: sagebrush-host, in $dir"
+  else say "Already running, with these options: sagebrush-host, in $dir"; fi
   "$S/keep" add || die "the host runs, but nothing starts it again: put this line in $FROM yourself:
 $("$S/keep" line)"
-  echo "It starts with $FROM. Its log: $S/host.log"
-  echo "To take it out again: $(quoted "$S/keep") remove"
+  say "It starts with $FROM. Its log: $S/host.log"
+  say "To take it out again: $(quoted "$S/keep") remove"
   exec 8>&-
   # (with nobody at a terminal, an agent runs this: the link isn't for its transcript, so none is made)
   if [ -t 1 ]; then "$S/keep" pair
-  else echo "To pair a browser, the person runs this in a terminal of their own:"; echo "  $(quoted "$S/keep") pair"; fi
+  else say "To pair a browser, the person runs this in a terminal of their own:"; say "  $(quoted "$S/keep") pair"; fi
 }
 keep_text() { cat <<'KEEP'
 export PATH HOME
 S=$dir-start log=$S/host.log
 umask 077
+say() { printf '%s\n' "$1"; }
 quoted() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
-line() { k=$(quoted "$S/keep"); echo "[ ! -x $k ] || $k start # sagebrush-host"; }
+line() { k=$(quoted "$S/keep"); say "[ ! -x $k ] || $k start # sagebrush-host"; }
 # (this host's own processes: those that run a program of its folder, the agents' it installed there too)
-mine() { for p in /proc/[0-9]*; do case $(readlink "$p/exe" 2>/dev/null) in "$dir"/*) echo "${p#/proc/}" ;; esac; done; }
+mine() { for p in /proc/[0-9]*; do case $(readlink "$p/exe" 2>/dev/null) in "$dir/versions/"*|"$dir/agents/"*) say "${p#/proc/}" ;; esac; done; }
 free() { ( flock -n 9 ) 9>>"$S/lock"; }
 # (FILE written whole under another name, then renamed: on a full disk what was there stays. $1: awk's program)
 change() {
@@ -269,7 +275,7 @@ case ${1-} in
       # (75: an update asks for a restart. After any other end a pause, longer each time it didn't last a minute)
       [ -z "$over" ] && [ "$code" != 75 ] || continue
       [ $(($(date +%s) - began)) -lt 60 ] || pause=1
-      echo "[keep] the host ended ($code): again in $pause s" >>"$out"
+      say "[keep] the host ended ($code): again in $pause s" >>"$out"
       sleep "$pause" 9>&- & child=$!
       wait "$child"; child=
       pause=$((pause * 2)); [ "$pause" -le 60 ] || pause=60
@@ -283,7 +289,7 @@ case ${1-} in
       i=$((i + 1))
       [ "$i" -ne 10 ] || kill $(mine) 2>/dev/null
       [ "$i" -ne 60 ] || kill -9 $(mine) 2>/dev/null
-      [ "$i" -lt 80 ] || { echo "The host in $dir didn't stop." >&2; exit 1; }
+      [ "$i" -lt 80 ] || { say "The host in $dir didn't stop." >&2; exit 1; }
       sleep 0.25
     done ;;
   line) line ;;
@@ -301,24 +307,24 @@ case ${1-} in
       printf '\033[?1049h\033[2J\033[H%s\n\nOnce the browser is paired, press Enter: the link ends, and this screen is cleared.' "$said"
       read -r said </dev/tty
       back
-      "$dir/bin/current" pair --dir "$dir" >/dev/null 2>&1 || { echo "Couldn't end the link: if nobody used it, it works for 5 minutes from when it was shown." >&2; bad=1; }
+      "$dir/bin/current" pair --dir "$dir" >/dev/null 2>&1 || { say "Couldn't end the link: if nobody used it, it works for 5 minutes from when it was shown." >&2; bad=1; }
       # (whoever sees this terminal could have used the link first: so which browsers are in is said)
       "$dir/bin/current" browsers --dir "$dir" || bad=1
-      echo "If one of these isn't yours, remove it."
-      echo "For another link: $(quoted "$S/keep") pair"
+      say "If one of these isn't yours, remove it."
+      say "For another link: $(quoted "$S/keep") pair"
       [ -z "${bad-}" ] || exit 1
     else printf '%s\n' "$said"; fi ;;
   remove)
     "$0" stop || exit 1
     if [ -f "$from" ] && grep -qxF "$(line)" "$from"; then
-      change '$0 != ENVIRON["L"]' || { echo "Couldn't change $from: take this line out of it yourself, then run this again:" >&2; line >&2; exit 1; }
+      change '$0 != ENVIRON["L"]' || { say "Couldn't change $from: take this line out of it yourself, then run this again:" >&2; line >&2; exit 1; }
     fi
     # (only keep's own: anything else in there is the person's)
     rm -f "$S/keep" "$S/keep.tmp" "$S/lock" "$S/pid" "$S/install.lock" "$S/host.log" "$S/host.log.1"
-    rmdir "$S" 2>/dev/null || echo "Left as it is, with what else is in it: $S"
-    echo "The host is stopped, and nothing starts it any more. Your chats and this host's keys are still in $dir. To delete them for good:"
-    echo "  rm -r $(quoted "$dir")" ;;
-  *) echo "usage: keep start | stop | pair | remove" >&2; exit 2 ;;
+    rmdir "$S" 2>/dev/null || say "Left as it is, with what else is in it: $S"
+    say "The host is stopped, and nothing starts it any more. Your chats and this host's keys are still in $dir. To delete them for good:"
+    say "  rm -r $(quoted "$dir")" ;;
+  *) say "usage: keep start | stop | pair | remove" >&2; exit 2 ;;
 esac
 KEEP
 }

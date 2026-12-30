@@ -5,7 +5,7 @@
 //   bun host/test/test-start-from.mjs
 // ci: checks.1 order=69 runner=bun
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installScript } from "../release/install-sh.ts";
 import { FORMAT, signManifest } from "../src/release/upgrade.ts";
@@ -14,7 +14,7 @@ import { check, tempHome, until } from "./kit.mjs";
 const { ok, done } = check("start-from");
 if (process.platform !== "linux") { ok(true, "(only Linux has it)"); done(); process.exit(); }
 // (a space and a quote: every path it writes is quoted)
-const h = join(tempHome("sbkeep-"), "ho me'"), dir = join(h, ".sagebrush-host"), S = `${dir}-start`, keep = join(S, "keep"), F = join(h, "init.sh");
+const h = join(tempHome("sbkeep-"), "ho\\t me'"), dir = join(h, ".sagebrush-host"), S = `${dir}-start`, keep = join(S, "keep"), F = join(h, "init.sh");
 mkdirSync(h);
 // ---- the stand-in host: a program of its own (keep knows the host's processes by the program they run)
 const src = join(h, "stub.ts"), exe = join(h, "stub");
@@ -94,10 +94,10 @@ try {
   r = await install(["--port", "99999"], { SB_RELAY_TOKEN: "stand-in-token-first" });
   ok(r.code !== 0 && /NOT STARTED/.test(r.out) && !/runs again/.test(r.out) && !existsSync(keep) && !existsSync(join(dir, "state", "relay-token")) && text(F) === MINE && !procs().keepers.length, "a first install that doesn't come up: nothing runs, no token is left, FILE as it was", r);
   rmSync(join(h, "runs"));
-  r = await install(["--relay", "wss://relay.example/a'b", "--name-host", "my host"], { SB_RELAY_TOKEN: "stand-in-token-0123" });
+  r = await install(["--relay", "wss://relay.example/a'b", "--name-host", "my\\thost"], { SB_RELAY_TOKEN: "stand-in-token-0123" });
   let p = await one();
   const first = runs()[0];
-  ok(r.code === 0 && p && first.service === "1" && JSON.stringify(first.args) === JSON.stringify(["run", "--dir", dir, "--update-url", B, "--channel", "dev", "--relay=wss://relay.example/a'b", "--name=my host"]), "installed: one host runs, with its options as given, and knows that it's started again", { r, first });
+  ok(r.code === 0 && p && first.service === "1" && JSON.stringify(first.args) === JSON.stringify(["run", "--dir", dir, "--update-url", B, "--channel", "dev", "--relay=wss://relay.example/a'b", "--name=my\\thost"]), "installed: one host runs, with its options as given, and knows that it's started again", { r, first });
   ok(first.token === undefined, "the host has the relay token from its file, not from the installer's environment", first);
   ok(!/LINK/.test(r.out) && /in a terminal of their own/.test(r.out) && !existsSync(join(h, "pairs")), "run without a terminal: no pairing link is made", r.out);
   const token = join(dir, "state", "relay-token");
@@ -105,10 +105,12 @@ try {
   const lines = text(F).split("\n");
   ok(lines[0] === "#!/bin/bash" && /# sagebrush-host$/.test(lines[1]) && [lines[0], ...lines.slice(2)].join("\n").trimEnd() === MINE && (statSync(F).mode & 0o777) === 0o755, "FILE has one line more, after its first; the rest and its mode stay", lines);
 
-  r = await install(["--relay", "wss://relay.example/a'b", "--name-host", "my host"], { PATH: `${process.env.PATH}:/nowhere` });
+  r = await install(["--relay", "wss://relay.example/a'b", "--name-host", "my\\thost"], { PATH: `${process.env.PATH}:/nowhere` });
   ok(r.code === 0 && /Already running/.test(r.out) && procs().host[0] === p.host[0] && text(F).split("\n").length === lines.length, "the same again, from a shell with another PATH: nothing restarted, no second line", r);
   r = await install(["--direct", "off"]);
   ok(r.code !== 0 && /--now/.test(r.out) && procs().host[0] === p.host[0], "other options while it runs: refused, the host goes on", r);
+  r = await sh(["sh", script, B, "--start-from", "second.sh", "--now"]);
+  ok(r.code !== 0 && /started from another file/.test(r.out) && !existsSync(join(h, "second.sh")) && procs().host[0] === p.host[0], "another FILE: refused, as the first would keep its line", r);
   r = await install(["--direct", "off", "--now"]);
   p = await one();
   ok(r.code === 0 && p && runs().at(-1).args.includes("--direct=off") && !runs().at(-1).args.some((x) => x.startsWith("--relay")) && runs().at(-1).path === first.path, "…with --now: it runs with the new ones, and the PATH of the first install", r);
@@ -117,8 +119,13 @@ try {
   ok(await until(() => runs().length === 3, 60_000) && (p = await one()), "an update's restart (75): started again");
   process.kill(p.host[0], "SIGKILL");
   ok(await until(() => runs().length === 4, 60_000) && (p = await one()), "a host that was killed: started again");
+  // (a program of the person's in a folder of theirs under the host's)
+  mkdirSync(join(dir, "work")); copyFileSync(Bun.which("sleep"), join(dir, "work", "mine")); chmodSync(join(dir, "work", "mine"), 0o755);
+  const theirs = Bun.spawn([join(dir, "work", "mine"), "600"]);
   r = await sh([keep, "stop"]);
   ok(r.code === 0 && !procs().host.length && !procs().keepers.length, "keep stop: nothing of it runs", { r, p: procs() });
+  ok(theirs.exitCode === null && theirs.signalCode === null, "…and a program of the person's in a folder under the host's goes on");
+  theirs.kill("SIGKILL");
   await Promise.all([1, 2, 3, 4].map(() => sh([F])));
   p = await one();
   // (each start has ended or keeps the host once the lock is taken; those that didn't get it are gone)
