@@ -1,0 +1,27 @@
+{
+ "engine/algo-numbers-bernoulli/tests/values.rs :: chudnovsky_split_matches_the_series :: assert_eq!(BigRational::new(t, q), s, \"K = {kmax}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-numbers-bernoulli/tests/values.rs :: chudnovsky_split_matches_the_series :: for k in 1..kmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-numbers-bernoulli/tests/values.rs :: chudnovsky_split_matches_the_series :: for kmax in [2u64, 3, 5, 9] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-numbers-bernoulli/tests/values.rs :: chudnovsky_split_matches_the_series :: let (_, q, t) = testing::chud_split(1, kmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-numbers-bernoulli/tests/values.rs :: refuses_beyond_memory :: assert_eq!(bernoulli(u64::MAX - 1, u64::MAX, &|| false), Err(ar_bernoulli::Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

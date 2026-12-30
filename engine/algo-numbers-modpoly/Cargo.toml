@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-numbers-modpoly"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "The classical modular polynomial of a prime level, from q-expansions modulo word-size primes"
+
+[lib]
+name = "ec_modpoly"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[lints]
+workspace = true

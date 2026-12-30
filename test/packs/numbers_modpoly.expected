@@ -1,0 +1,23 @@
+{(0, 0): -157464000000000, (1, 0): 8748000000, (1, 1): 40773375, (2, 0): -162000, (2, 1): 1488, (2, 2): -1, (3, 0): 1}
+[48, 71, 157, 220, 421, 496, 705, 796, 1025]
+2 [4, 7, 8]
+3 [3, 8, 11]
+5 [4, 11, 19]
+7 [3, 7, 19]
+11 [7, 8, 11, 19, 43]
+13 [3, 4, 43]
+17 [4, 8, 19, 43, 67]
+19 [3, 8, 19, 67]
+23 [7, 11, 19, 43, 67]
+0 0 0 0
+1 -1 3213 0 True
+ValueError the level must be a prime number
+ValueError the level must be a prime number
+ValueError the level must be a prime number
+ValueError the level must be a prime number
+ValueError the level must be a prime number
+TypeError 'float' object cannot be interpreted as an integer
+SagebrushMemoryError
+ValueError the level must be a prime number
+ValueError the level must be a prime number
+SagebrushMemoryError

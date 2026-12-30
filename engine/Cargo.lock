@@ -1644,6 +1644,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-numbers"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-numbers-bernoulli",
+ "sagebrush-algos-numbers-modpoly",
+]
+
+[[package]]
+name = "sagebrush-algos-numbers-bernoulli"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-primes",
+]
+
+[[package]]
+name = "sagebrush-algos-numbers-modpoly"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-ode"
 version = "0.1.0"
 dependencies = [

@@ -206,6 +206,10 @@ members = [
     "algo-nonlinear-sqp-filter",
     # normals
     "algos-normals",
+    # numbers
+    "algos-numbers",
+    "algo-numbers-bernoulli",
+    "algo-numbers-modpoly",
     # ode
     "algos-ode",
     # optimize
