@@ -221,7 +221,9 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 // saved after a refused write till the file has been read again: 189,235 / 69,252 on the shipped build of the merge with #26055, + 64 each
 // Dec 28 2026, the site's first page is the Agents page: the LaTeX page's About leads to the notebook page's own address:
 // 189,342 / 69,292 on the shipped build of the merge with master, + 64 each
-const AGG_RAW = 189406, AGG_GZIP = 69356;
+// Dec 30 2026, Run says at once that there's no network to start Sage with (#28016): its check and words, in Run's code:
+// 189,869 / 69,517 measured by CI on the shipped build of the merge with master, + 64 each
+const AGG_RAW = 189933, AGG_GZIP = 69581;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
