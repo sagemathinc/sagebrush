@@ -251,7 +251,7 @@ test("board run: an @interact's output: what its clear gives back, and what is (
 test("board run: an item that does not stop when interrupted: the interpreter is stopped, and what was left is not run", () => {
   const t0 = Date.now();
   // (a catastrophic regular expression: the engine's own matching, which never polls Stop)
-  const { status, report } = json(["-", "--timeout", "1"], board([{ id: "s", code: "import re\nre.match('(a+)+$', 'a' * 40 + 'b')" }, { id: "t", code: "print(1)" }]));
+  const { status, report } = json(["-", "--timeout", "1"], board([{ id: "s", code: "import re\nre.match('a*a*a*a*a*a*a*b', 'a' * 400)" }, { id: "t", code: "print(1)" }]));
   assert.equal(status, 1);
   assert.deepEqual(report.items.map((i: any) => i.status), ["timeout", "not run"]);
   assert.match(report.items[1].error, /the interpreter was stopped/);

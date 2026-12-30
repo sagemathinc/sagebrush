@@ -1026,6 +1026,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     if (!(await serverLimits(lim))) return;
     const { boardCommand } = await import("./board-cli");
     process.exitCode = await boardCommand(argv.slice(1));
+    (await import("./session-port")).commandDone();
     return;
   }
   // (`latex`: the LaTeX editor's engine, in a file of its own beside this one, src/latex-cli.ts; a script named latex
@@ -1035,6 +1036,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     if (typeof latex === "string") { process.stderr.write(`sagebrush: ${latex}\n`); process.exitCode = 2; return; }
     // (cli: the file this process runs from, the bundle or the npm launcher, for `latex run`'s Sage session)
     process.exitCode = await latex.latexCommand(argv.slice(1), { cli: cliEntry() ?? undefined });
+    (await import("./session-port")).commandDone();
     return;
   }
   if (argv[0] === "--install-jupyter-kernel" || argv[0] === "--uninstall-jupyter-kernel") {
@@ -1045,6 +1047,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   // folder named run is here and nothing names a notebook, when it is still the server's folder)
   if (argv[0] === "notebook" && argv[1] === "run" && argv.length > 2 && (argv.slice(2).some((a) => /\.ipynb$/i.test(a) || a === "-h" || a === "--help") || !existsSync("run"))) {
     process.exitCode = await (await import("./notebook-run")).notebookRun(argv.slice(2));
+    (await import("./session-port")).commandDone();
     return;
   }
   if (argv[0] === "notebook" || argv[0] === "--notebook") {

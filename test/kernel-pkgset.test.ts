@@ -91,7 +91,7 @@ test("--jupyter-kernel --pkgset with a relative FILE: still the same set after t
     assert.equal((await k.exec(CODE)).status, "ok", k.out.stderr);
     assert.equal((await k.exec(`import os\nos.chdir(${JSON.stringify(elsewhere)})`)).status, "ok", k.out.stderr);
     // (a call that never checks for an interrupt: the kernel restarts its interpreter, which reads the set again)
-    const stuck = k.exec("import re\nre.match('(a+)+$', 'a' * 40 + 'b')");
+    const stuck = k.exec("import re\nre.match('a*a*a*a*a*a*a*b', 'a' * 400)");
     await new Promise((r) => setTimeout(r, 500));
     k.interrupt();
     await stuck;
@@ -136,7 +136,7 @@ test("--jupyter-kernel: a restart whose package set is gone ends the kernel with
     // (the set's index gone since the kernel started; then a call that never checks for an interrupt, a
     // catastrophic regular expression, so the kernel restarts its interpreter, which reads the set again)
     rmSync(s.file);
-    void k.exec("import re\nre.match('(a+)+$', 'a' * 40 + 'b')");
+    void k.exec("import re\nre.match('a*a*a*a*a*a*a*b', 'a' * 400)");
     await new Promise((r) => setTimeout(r, 500));
     k.interrupt();
     const status = await Promise.race([k.exited, new Promise((r) => setTimeout(() => r("still running"), 30000))]);

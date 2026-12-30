@@ -38,6 +38,19 @@ export function workerPort(dir: string, entry?: string, observe?: (w: Worker) =>
   return threadPort({ sagebrushNotebook: { dir } }, { entry }, observe);
 }
 
+// Bun ends a Worker only between two steps of its program: one inside a match that has no end stays, and this process
+// would never end by itself. How many are still on their way out (one count for every bundle in this process).
+const LEAVING = "__SAGEBRUSH_WORKERS_LEAVING__", g = globalThis as any;
+function leaves(over: Promise<unknown>): void {
+  if (!process.versions.bun) return void over;
+  g[LEAVING] = (g[LEAVING] ?? 0) + 1;
+  void over.finally(() => g[LEAVING]--);
+}
+/** A command is done: this process ends, whatever a Worker it has given up does. */
+export function commandDone(): void {
+  if (g[LEAVING] > 0) process.stdout.write("", () => process.stderr.write("", () => process.exit()));
+}
+
 /** A Worker of this process, started with `data`. */
 export function threadPort(data: WorkerStart, o: PortOptions = {}, observe?: (w: Worker) => void): SessionPort {
   const { entry = require.main?.filename ?? process.argv[1] } = o;
@@ -67,7 +80,7 @@ export function threadPort(data: WorkerStart, o: PortOptions = {}, observe?: (w:
         // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC)
         interrupt: (upTo) => { if (intr) { if (upTo !== undefined) Atomics.store(intr, 1, upTo); requestCtrlC(intr); } },
         clearInterrupt: () => { if (intr) Atomics.and(intr, 0, ~INTR_CTRL_C); },
-        terminate: () => { gone = true; void worker.terminate(); },
+        terminate: () => { gone = true; leaves(worker.terminate()); },
       };
     },
   };

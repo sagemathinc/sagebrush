@@ -145,7 +145,7 @@ r, m = run(kc, "factor(2^512 + 1)", interrupt_after=1.5, km=km)
 e = of(m, "error")
 check("interrupt the engine (ECM)", r["status"] == "error" and e and e[0]["ename"] == "KeyboardInterrupt" and time.time() - t0 < 10, (r, e))
 t0 = time.time()
-r, m = run(kc, "import re\nre.match('(a+)+$', 'a' * 40 + 'b')", interrupt_after=1.5, km=km)
+r, m = run(kc, "import re\nre.match('a*a*a*a*a*a*a*b', 'a' * 400)", interrupt_after=1.5, km=km)
 e = of(m, "error")
 check("interrupt a call that never checks (a catastrophic re.match): the worker restarted",
       r["status"] == "error" and e and "did not stop when interrupted" in e[0]["evalue"] and time.time() - t0 < 6, (r, e, time.time() - t0))

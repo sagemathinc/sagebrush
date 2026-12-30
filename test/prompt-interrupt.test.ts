@@ -134,7 +134,7 @@ test("a second Ctrl-C 1 to 2 s after the first, while the first is unseen, ends 
   const r = await prompt([], [
     { until: />>> $/, ms: 30000 },
     // (a regular expression that backtracks for minutes and does not look at the flag)
-    { send: "import re; re.match(r'(a+)+$', 'a' * 40 + 'b')\r" },
+    { send: "import re; re.match(r'a*a*a*a*a*a*a*b', 'a' * 400)\r" },
     { wait: 1500 },
     { press: true },
     { wait: 1200 },

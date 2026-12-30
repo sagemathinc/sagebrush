@@ -105,7 +105,7 @@ ok(out.includes("42"), "...and the variables are kept: " + JSON.stringify(out));
 // a call that never checks the flag (a backtracking re match): the server's
 // worker is ended and a new one started; the next cell runs
 const t0 = Date.now();
-out = await runAndStop("import re\nre.match('(a+)+$', 'a' * 40 + 'b')", 1500);
+out = await runAndStop("import re\nre.match('a*a*a*a*a*a*a*b', 'a' * 400)", 1500);
 ok(/did not stop when interrupted/.test(out) && Date.now() - t0 - 1500 < 4000, `Stop ends a catastrophic re.match (${Date.now() - t0 - 1500} ms): ` + JSON.stringify(out.slice(-120)));
 await ready();
 out = await runCode("print(6 * 7)");
