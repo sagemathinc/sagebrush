@@ -3,7 +3,7 @@
 // the system qualifies, and says why not otherwise; it never loads anything itself, it only tells the runtime's
 // verified loader (src/runtime/native-load.ts) which file and which sha256:
 //
-//   - the platform's addon is an optional dependency, @sagebrush/native-<platform> (linux-x64-gnu, linux-arm64-gnu,
+//   - the platform's addon is an optional dependency, @sagemathinc/sagebrush-native-<platform> (linux-x64-gnu, linux-arm64-gnu,
 //     darwin-arm64, darwin-x64), holding sagebrush.node; npm installs only the one whose os, cpu and libc match;
 //   - its sha256 comes from native-pins.json, written into the sagebrush package when it is built for release, never
 //     from the platform package: the pin travels with the code that trusts it;
@@ -53,8 +53,8 @@ function nativeChoice(io) {
     const got = version(have);
     if (!got || !atLeast(got, need)) return why(`glibc ${have} is older than the native engine's ${need.join(".")}`);
   }
-  const dir = io.resolve(`@sagebrush/native-${plat}`);
-  if (!dir) return why(`@sagebrush/native-${plat} is not installed`);
+  const dir = io.resolve(`@sagemathinc/sagebrush-native-${plat}`);
+  if (!dir) return why(`@sagemathinc/sagebrush-native-${plat} is not installed`);
   const file = require("node:path").join(dir, "sagebrush.node");
   const bad = io.tighten(file);
   if (bad) return why(bad);

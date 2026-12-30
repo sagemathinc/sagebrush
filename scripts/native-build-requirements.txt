@@ -1,4 +1,4 @@
-# The native addons' cross-build tools (release.yml, native-addons): installed with --require-hashes --only-binary :all:,
+# The native addons' cross-build tools (native-addons.yml): installed with --require-hashes --only-binary :all:,
 # since they produce the bytes whose sha256 the sagebrush package pins. Linux x86_64 wheels (the release runner).
 cargo-zigbuild==0.24.1 \
     --hash=sha256:238a1ab54a95053a4eadc34775c81f795a8ad75f80bfed63f3f445f518102375
