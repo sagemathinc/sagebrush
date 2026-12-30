@@ -121,7 +121,7 @@ function start({ headerTools }: PageSlots) {
       return !document.querySelector("dialog[open]");
     },
     focusBack: () => editor.focus(),
-    going: letGo,
+    going: () => { letGo(); hostAgents?.past.elseNow(); },
   });
   reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({

@@ -141,6 +141,7 @@
   "test_object_arithmetic.py",
   "test_object_assign.py",
   "test_out_casting_followups.py",
+  "test_pickle.py",
   "test_poly.py",
   "test_print.py",
   "test_printoptions.py",

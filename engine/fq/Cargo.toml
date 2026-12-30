@@ -1,0 +1,13 @@
+[package]
+name = "sagebrush-fq"
+version = "0.1.0"
+edition = "2021"
+description = "Finite fields F_q with q = p^f < 2^64, an element in one machine word (clean-room, MIT/Apache-2.0)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+[lints]
+workspace = true

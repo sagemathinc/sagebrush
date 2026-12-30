@@ -1,8 +1,8 @@
 // Cloud volumes' direct R2 access (plans/cloud-drive-interfaces.md §2, A2): what a device gets to read its volume and
 // to upload a push's staged objects straight to R2, never through the Worker, all signed here from the parent token's
 // S3 key (Worker secrets R2_ACCOUNT_ID, R2_PARENT_ACCESS_KEY_ID, R2_PARENT_SECRET_ACCESS_KEY; bucket-scoped, Object
-// Read & Write on sagebrush-cloud-dev only).  The parent secret never leaves the Worker: no response carries it, and
-// nothing derived from it outlives minutes.
+// Read & Write on the site's own bucket only: DEV's sagebrush-cloud-dev, or the one CLOUD_BUCKET_NAME names).  The
+// parent secret never leaves the Worker: no response carries it, and nothing derived from it outlives minutes.
 //
 // - A read credential (readCredential): R2's temporary credential, signed locally (Cloudflare's local signing of R2
 //   temporary credentials: an HS256 JWT over the parent secret naming the bucket, the exact S3 actions and the exact
@@ -20,9 +20,9 @@
 //   Staging is the only place a device writes; the volume's object verifies and copies at commit (volume.ts).
 //
 // Rotation (the parent token expires; proposed Mar 13 2027): make a new bucket-scoped token, `wrangler secret put` the
-// two R2_PARENT_* values on sagebrush-site-dev, confirm by `wrangler secret list` names only (values never in a log or
-// chat), then give the DEV deploy owner the new live version id: the next DEV deploy must be dispatched with
-// ack_version=<that id>.  Credentials and URLs already handed out stop working when the old token is revoked.
+// two R2_PARENT_* values on the site's Worker (sagebrush-site-dev; production's is sagebrush-site), confirm by
+// `wrangler secret list` names only (values never in a log or chat), then on DEV give the DEV deploy owner the new live
+// version id: the next DEV deploy must be dispatched with ack_version=<that id>.  Credentials and URLs already handed out stop working when the old token is revoked.
 
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -51,15 +51,16 @@ export const R2_AUTH = {
 /**
  * The R2 signing configuration from the Worker's env: `{ ok }` when every value is well formed, else `{ missing }`
  * naming the first variable that is absent or malformed (its name only, never a value), so the routes fail closed.
+ * `bucket`: the one requests are signed for: DEV's own, and elsewhere the one the site's config names.
  */
-export function r2Config(env, bucket = "sagebrush-cloud-dev") {
+export function r2Config(env, bucket = env?.SHARE_DEV === "1" ? "sagebrush-cloud-dev" : env?.CLOUD_BUCKET_NAME) {
   const checks = [
     ["R2_ACCOUNT_ID", ACCOUNT],
     ["R2_PARENT_ACCESS_KEY_ID", KEY_ID],
     ["R2_PARENT_SECRET_ACCESS_KEY", SECRET],
   ];
   for (const [name, re] of checks) if (typeof env?.[name] !== "string" || !re.test(env[name])) return { missing: name };
-  if (typeof bucket !== "string" || !BUCKET.test(bucket)) return { missing: "the bucket's name" };
+  if (typeof bucket !== "string" || !BUCKET.test(bucket)) return { missing: "CLOUD_BUCKET_NAME" };
   return { ok: { accountId: env.R2_ACCOUNT_ID, bucket, keyId: env.R2_PARENT_ACCESS_KEY_ID, secret: env.R2_PARENT_SECRET_ACCESS_KEY } };
 }
 

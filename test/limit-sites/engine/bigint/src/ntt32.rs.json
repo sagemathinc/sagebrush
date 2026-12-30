@@ -9,7 +9,7 @@
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
- "engine/bigint/src/ntt32.rs :: mul_words_local :: assert!(log <= MAX_LOG, \"transform too long\"); #0": {
+ "engine/bigint/src/ntt32.rs :: mul_words_local_in :: assert!(log <= MAX_LOG, \"transform too long\"); #0": {
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"

@@ -12,6 +12,9 @@
 //      there first is kept if its sha256 is the manifest's, else refused;
 //   4. the engine's own files, then its manifest LAST, so an engine is served only once all of it is in;
 //   5. the manifest is read back and must be this one, byte for byte.
+// Before the manifest goes engine/<id>/built.json, what it takes to build this engine again: its commit, and the Node,
+// Bun and pnpm it was built with.  Written only where none is: the first commit that gave these bytes stays.  The Worker
+// serves only what the manifest lists, so not this.
 // Prints keys and counts, never a credential.
 //   publishEngine({ dir, s3, log, sleep }) -> { id, uploaded, kept }
 //   node scripts/engine-publish.mjs <engine-dir>   (env R2_ACCOUNT_ID, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY: the
@@ -38,7 +41,7 @@ export function validate(dir) {
   if (!files || typeof files !== "object" || Array.isArray(files) || !Object.keys(files).length) throw new Error("the manifest lists no files");
   const bytes = new Map();
   for (const [f, m] of Object.entries(files)) {
-    if (!FILE.test(f) || f.split("/").some((p) => p === "." || p === "..") || f === "manifest.json") throw new Error(`unsafe manifest entry ${JSON.stringify(f)}`);
+    if (!FILE.test(f) || f.split("/").some((p) => p === "." || p === "..") || f === "manifest.json" || f === "built.json") throw new Error(`unsafe manifest entry ${JSON.stringify(f)}`);
     if (!Number.isSafeInteger(m?.size) || !/^[0-9a-f]{64}$/.test(m?.sha256 ?? "") || typeof m?.headers?.["Content-Type"] !== "string") throw new Error(`manifest entry ${f} lacks size, sha256 or Content-Type`);
     const st = lstatSync(join(dir, f));
     if (!st.isFile()) throw new Error(`${f} isn't a regular file`);
@@ -49,8 +52,18 @@ export function validate(dir) {
   return { id: man.id, man, manBytes, bytes };
 }
 
+/** built.json's bytes, written again from what was checked: the engine's id, a commit, and three versions */
+export function builtFrom(dir, id) {
+  const path = join(dir, "built.json"), st = lstatSync(path, { throwIfNoEntry: false });
+  if (!st?.isFile()) throw new Error("built.json isn't there: the commit and the tools' versions this engine was built with");
+  let b;
+  try { b = JSON.parse(readFileSync(path, "utf8")); } catch { throw new Error("built.json isn't JSON"); }
+  if (b?.id !== id || typeof b.commit !== "string" || !/^[0-9a-f]{40}$/.test(b.commit) || !["node", "bun", "pnpm"].every((t) => typeof b[t] === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(b[t]))) throw new Error("built.json isn't this engine's id, a commit, and the versions of node, bun and pnpm");
+  return Buffer.from(JSON.stringify({ id, commit: b.commit, node: b.node, bun: b.bun, pnpm: b.pnpm }) + "\n");
+}
+
 export async function publishEngine({ dir, s3, log = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  const { id, man, manBytes, bytes } = validate(dir);
+  const { id, man, manBytes, bytes } = validate(dir), built = builtFrom(dir, id);
   const got = await s3.get(`engine/${id}/manifest.json`);
   let published = false;
   if (got.status === 200) {
@@ -101,11 +114,19 @@ export async function publishEngine({ dir, s3, log = console.log, sleep = (ms) =
   };
   for (const f of want) await putLib(f);
   const kept = lib.length - want.length + late;
+  const putBuilt = async () => {
+    const r = await s3.put(`engine/${id}/built.json`, built, "application/json", { onlyIfAbsent: true });
+    if (r.status === 200) uploaded++;
+    else if (r.status !== 412) throw new Error(`PUT engine/${id}/built.json: ${r.status}`);
+  };
   if (published) {
-    log(`engine ${id} is already published with this manifest (${uploaded} missing lib objects put)`);
+    const libs = uploaded;
+    await putBuilt();
+    log(`engine ${id} is already published with this manifest (${libs} missing lib objects put${uploaded > libs ? ", and what it was built with" : ""})`);
     return { id, uploaded, kept };
   }
   for (const f of Object.keys(man.files).filter((f) => !SHARED.test(f))) await put(`engine/${id}/${f}`, bytes.get(f), man.files[f].headers["Content-Type"]);
+  await putBuilt();
   await put(`engine/${id}/manifest.json`, manBytes, "application/json");
   // (read back: what is served now is this manifest, byte for byte)
   const back = await s3.get(`engine/${id}/manifest.json`);

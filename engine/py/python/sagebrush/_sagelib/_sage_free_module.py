@@ -3,7 +3,7 @@
 from fractions import Fraction as _F
 from _sage_matrix import (
     Matrix, Vector, _BasisVector, _EigenSpace, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
-    _allocation_allowance, _is_sr, _bounded_list, _bounded_rows, _dim, _ffmat,
+    _allocation_allowance, _is_sr, _bounded_list, _bounded_rows, _dim, _ffmat, _in_ring,
     _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim, _vector_ring,
 )
 
@@ -75,6 +75,43 @@ def _is_zero_scalar(v):
         return bool(v == 0)
     except (TypeError, ValueError, ArithmeticError, NotImplementedError):
         return False
+
+
+def _polynomials_over(R):
+    """(B, names of the variables) when R is a ring of polynomials over B, ZZ,
+    QQ, a number field, a finite field or integers mod n, or of their
+    fractions; None for any other ring."""
+    P = _ffmat()._numerators(R)
+    if type(P).__name__ not in ("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_", "MPolynomialRing_"):
+        return None
+    B = P.base_ring()
+    return (B, tuple(P.variable_names())) if B in (_sa().ZZ, _sa().QQ) or _ffmat()._nf_ring(B) or _ffmat()._characteristic(B) else None
+
+
+def _goes_into(S, R):
+    """Whether vectors over S come into a space over R, a ring of polynomials
+    or of their fractions, entry by entry, as Sage has it: ZZ, GF(p) and
+    polynomials over them go into every such ring of characteristic p, QQ
+    only into the fractions, polynomials over QQ into none, number fields
+    into none of characteristic p > 2; polynomials in quite other variables
+    into no ring.  None where that isn't known."""
+    ff, sa = _ffmat(), _sa()
+    (B, names), q = _polynomials_over(R), _polynomials_over(S)
+    C = q[0] if q else S
+    p, n = ff._characteristic(R), ff._characteristic(C)
+    if q and not set(q[1]) & set(names) or p and q and C is sa.QQ or p > 2 and ff._nf_ring(C):
+        return False
+    if not p and n:
+        return None if B is sa.ZZ else False
+    if p and (n % p or not n and not q and (S in (sa.SR, sa.AA, sa.QQbar) or ff._num_kind(S) is not None)):
+        return False
+    if q and q[1] != names:
+        return None
+    if not p:
+        return C in (sa.ZZ, sa.QQ, B) or None
+    if C is sa.QQ:
+        return R.is_field()
+    return C is sa.ZZ or C == B or type(C).__name__ == "IntegerModRing_" or None
 
 
 def _member(space, v):
@@ -299,6 +336,8 @@ class FreeModule_:
         sage: V.dimension(), V.basis()
         (2, [(1, 0, -1/3), (0, 1, -2/3)])
     """
+    # (the ring of the vectors of a kernel of polynomials, or of a space over their fractions, whose _base is SR: _over_ring)
+    _ring = None
 
     def __init__(self, base, degree, basis):
         global _symbolic_space_ready
@@ -311,7 +350,7 @@ class FreeModule_:
         if self._base is ZZ:
             head = "Free module of degree %d and rank %d over Integer Ring\nEchelon basis matrix:" % (self._degree, len(self._basis))
         else:
-            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), "Symbolic Ring" if _is_sr(self._base) else "Rational Field")
+            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), self.base_ring())
         return head + "\n" + repr(self.basis_matrix())
 
     def basis_matrix(self):
@@ -323,7 +362,8 @@ class FreeModule_:
             [   1    0 -1/3]
             [   0    1 -2/3]
         """
-        return Matrix(self._base, self._basis, self._degree)
+        M = Matrix(self._base, self._basis, self._degree)
+        return M if self.base_ring() is self._base else _in_ring(self._ring, M)
 
     def basis(self):
         """The echelonized basis.
@@ -337,9 +377,9 @@ class FreeModule_:
         """
         return _ffmat()._Basis(self.gens(), self)
 
-    def _over_base(self, entries):
+    def _over_base(self, entries, ring=None):
         v = Vector(entries)
-        v._ring = self._base
+        v._ring = self.base_ring() if ring is None else ring
         return v
 
     def __call__(self, x=0):
@@ -356,7 +396,7 @@ class FreeModule_:
             sage: V = matrix(SR, [[1, 2]]).right_kernel(); v = V([2, -1]); v, v.base_ring(), (v + v).parent() == V
             ((2, -1), Symbolic Ring, True)
         """
-        if _is_zero_scalar(x):
+        if _is_zero_scalar(x) or x is None and self._ring is not None:
             _admit_plain_vector(self._degree)
             x = [0] * self._degree
         x = _module_entries(x)
@@ -364,7 +404,9 @@ class FreeModule_:
             raise TypeError("entries must be a list of length %d" % self._degree)
         _admit_plain_vector(self._degree)
         symbolic = _is_sr(self._base)
-        x = [_sa().SR(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
+        own = None if self._ring is None else self._own(x)
+        into = self._ring or self._base
+        x = list(own) if own is not None else [into(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
         if len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         if not (self._contains_symbolic(x) if symbolic else self._contains_entries(x)):
@@ -378,7 +420,7 @@ class FreeModule_:
 
     def gens(self):
         """The generators as a tuple of immutable vectors."""
-        return tuple(_BasisVector(self._base, r, self) for r in self._basis)
+        return tuple(_BasisVector(self.base_ring(), r, self) for r in self._basis)
 
     def dimension(self):
         """The dimension (rank).
@@ -410,7 +452,7 @@ class FreeModule_:
             sage: matrix(QQ, [[1, 2, 3], [2, 4, 6]]).right_kernel().base_ring()
             Rational Field
         """
-        return self._base
+        return self._ring if self._ring is not None and self._ring.is_field() else self._base
 
     def coordinate_vector(self, v):
         """The coordinates of v in the echelon basis.
@@ -424,9 +466,29 @@ class FreeModule_:
             Traceback (most recent call last):
             ...
             ArithmeticError: vector is not in free module
+
+        TESTS::
+
+            sage: x = GF(5)['x'].fraction_field().gen(); V = matrix([[x, 2*x]]).row_space()
+            sage: V.coordinates(vector([5, 10])), V.coordinate_vector(vector([-1, -2])), V.coordinates(vector([3, 1])), V.coordinates([1/x, 2/x])
+            ([0], (4), [3], [1/x])
+            sage: V.coordinates(vector([1, 1]))
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: vector is not in free module
+            sage: V.coordinates(vector(GF(7), [1, 2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: a vector over Finite Field of size 7 has no coordinates in a space over Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 5
+            sage: W = matrix([[polygen(QQ), 1]]).right_kernel(); W.coordinates(W.basis()[0]), W.coordinates([0, 0])
+            ([1], [0])
         """
+        if self._ring is not None:
+            return self._ring_coordinates(v)
         if _wrong_length(self, v) or not self._basis and _is_ffvector(v) and v.base_ring().characteristic():
             raise ArithmeticError(_NOT_IN_MODULE)
+        if _is_ffvector(v) and v.base_ring().characteristic():
+            raise TypeError("a vector over %r has no coordinates in %r" % (v.base_ring(), self))
         v = [0] * self._degree if _is_zero_scalar(v) else _module_entries(v)
         if not self._basis:
             # (converted to QQ first: '0' and None are 0, and a symbol is a TypeError)
@@ -457,10 +519,86 @@ class FreeModule_:
         """
         return tuple(self.gens()[:n])
 
+    def _fractions(self):
+        """The field of a space of polynomials or of their fractions."""
+        return self._ring if self._ring.is_field() else self._ring.fraction_field()
+
+    def _ring_entries(self, v):
+        """The entries of v, a vector, a list or 0, converted into the field of _fractions."""
+        F = self._fractions()
+        zero = F(0)
+        if v is None or _is_zero_scalar(v):
+            _admit_plain_vector(self._degree)
+            return [zero] * self._degree
+        v = _bounded_list(_module_entries(v), self._degree)
+        if len(v) != self._degree:
+            raise TypeError("entries must be a list of length %d" % self._degree)
+        return [zero if x is None or type(x) is int and x == 0 else F(x) for x in v]
+
+    def _ring_coordinates(self, v):
+        """coordinate_vector of a space with a _ring: the entries come into
+        its field first, those of a vector only where its ring goes into it.
+        The basis of a kernel over polynomials isn't Sage's, so in one that
+        isn't the whole space only 0 and the basis vectors have coordinates.
+        """
+        own = self._own(v)
+        F = self._fractions()
+        if own is not None:
+            return self._over_base([F(int(b is own)) for b in self._basis], F)
+        if isinstance(v, Vector) or _is_ffvector(v):
+            if len(v) != self._degree or not self._basis and any(x != 0 for x in v):
+                raise ArithmeticError(_NOT_IN_MODULE)
+            S = getattr(getattr(v, "_space", None), "_ring", None) or v.base_ring()
+            goes = None if _polynomials_over(F) is None else _goes_into(S, F)
+            if not self._basis and (goes is not False or self._ring.is_field()):
+                return self._over_base([], F)
+            if goes is None:
+                raise NotImplementedError("the coordinates of a vector over %r in a space over %r are not available in sagebrush yet" % (S, self._ring))
+            if not goes:
+                raise TypeError("a vector over %r has no coordinates in a space over %r" % (S, self._ring))
+        v = self._ring_entries(v)
+        if all(x == 0 for x in v):
+            return self._over_base([F(0)] * len(self._basis), F)
+        if not self._contains_symbolic(v):
+            raise ArithmeticError("vector is not in free module")
+        pivots = self._pivots()
+        if pivots is None or not self._ring.is_field() and len(pivots) != self._degree:
+            raise NotImplementedError("coordinates in the basis of this space over %r are not available in sagebrush yet" % (self._ring,))
+        return self._over_base([v[p] for p in pivots], F)
+
+    def _ring_span(self, gens, within):
+        """The span of gens over the field of a space with a _ring; within:
+        they must be in this space."""
+        R = self._ring
+        if not R.is_field():
+            raise NotImplementedError("the span of vectors over %r is not available in sagebrush yet" % (R,))
+        from _sage_matrix_sr import _field_echelon
+        if isinstance(gens, (_BasedModule, FreeModule_)):
+            gens = gens.basis()
+        # (0 is the zero vector, which spans nothing)
+        rows = [self._ring_entries(r) for r in _bounded_rows(_module_entries(g) for g in gens if g is not None and not _is_zero_scalar(g))]
+        if within and not all(map(self._contains_symbolic, rows)):
+            raise ArithmeticError("argument gens (= %s) does not generate a submodule of self" % (gens,))
+        rows = _field_echelon(rows, self._degree, R)[0] if rows else []
+        V = FreeModule_(self._base, self._degree, [[R(x) for x in r] for r in rows if any(x != 0 for x in r)])
+        V._ring = R
+        return V
+
     def gen(self, i=0):
         """The i-th generator, also written V.i."""
         from operator import index
         return _generator(self, index(i))
+
+    def _pivots(self):
+        """For each basis vector a place where it has 1 and the others have
+        0, as in a reduced basis; None when one has none."""
+        B, pivots = self._basis, []
+        for i, b in enumerate(B):
+            p = next((j for j in range(self._degree) if b[j] == 1 and all(c[j] == 0 for k, c in enumerate(B) if k != i)), None)
+            if p is None:
+                return None
+            pivots.append(p)
+        return pivots
 
     def _contains_symbolic(self, v):
         """Whether the vector with the entries v is in this subspace over SR.
@@ -471,19 +609,81 @@ class FreeModule_:
             sage: v in V, vector(SR, [1, x]) in V, (v/x).parent() == V, vector(SR, [-2*x, 2]) in V
             (True, False, True, True)
         """
-        SR = _sa().SR
+        SR = _sa().SR if self._ring is None else self._fractions()
         try:
             v = [SR(x) for x in v]
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             return False
-        # (a basis vector with a 1 where the others have 0, as a reduced basis has: its coefficient is v's entry)
-        B, pivots = self._basis, []
-        for i, b in enumerate(B):
-            p = next((j for j in range(self._degree) if b[j] == 1 and all(c[j] == 0 for k, c in enumerate(B) if k != i)), None)
-            if p is None:
-                return Matrix(SR, [list(b) for b in B] + [v], self._degree).rank() == len(B)
-            pivots.append(p)
+        # (the coefficient of a basis vector is v's entry at its pivot)
+        B, pivots = self._basis, self._pivots()
+        if pivots is None:
+            return Matrix(SR, [list(b) for b in B] + [v], self._degree).rank() == len(B)
         return all(bool(v[j] - sum((v[p] * SR(b[j]) for p, b in zip(pivots, B)), SR(0)) == 0) for j in range(self._degree))
+
+    def _own(self, v):
+        """The basis vector that v is, one of basis() or a copy of it: these
+        are over SR when the space is one of polynomials, and may have
+        fractions; else None."""
+        SR = _sa().SR
+        if self.base_ring() is not SR or not isinstance(v, Vector) or v.base_ring() is not SR or len(v) != self._degree:
+            return None
+        return next((b for b in self._basis if all(bool(SR(x) == SR(y)) for x, y in zip(v, b))), None)
+
+    def _over_ring(self, v):
+        """Whether the vector v is in this space, for the ring R of its
+        vectors (_ring): fractions of polynomials, or polynomials, where a
+        kernel has the vectors with entries in R.  Known for the vectors over
+        the rings of _goes_into; refused for others, and for a combination of
+        the basis with fractions in a kernel over R, but for the basis
+        vectors themselves.
+
+        TESTS::
+
+            sage: R = QQ['x']; x = R.gen(); V = matrix([[1, 1/x]]).right_kernel(); W = matrix([[x, 1]]).right_kernel(); V.base_ring()
+            Fraction Field of Univariate Polynomial Ring in x over Rational Field
+            sage: vector([-1/x, 1]) in V, vector([x, -x^2]) in V, vector([1, x]) in V, vector(QQ, [0, 0]) in V, V([1, -x])
+            (True, True, False, True, (1, -x))
+            sage: vector([-1, x]) in W, vector([1, 2]) in W, vector([1/x, 1]) in W, vector(ZZ, [0, 0]) in W, vector(GF(5), [0, 0]) in W
+            (True, False, False, True, False)
+            sage: U = matrix([[1, x, 0]]).right_kernel(); b = U.basis()[0]; b in U, vector(b) in U, b[:] in U, U(b) in U, b in W
+            (True, True, True, True, False)
+            sage: F = GF(5)['x'].fraction_field(); x = F.gen(); V = matrix([[x, 2*x], [1, 2]]).row_space(); z = ZZ['x'].gen()
+            sage: vector([1, 2]) in V, vector([1, 1]) in V, vector([0, 5]) in V, vector(QQ, [1/2, 1]) in V, vector([z, 7*z]) in V, vector(GF(3), [0, 0]) in V
+            (True, False, True, True, True, False)
+            sage: vector(RR, [0, 0]) in W  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: whether a vector over Real Field with 53 bits of precision is in a space over Univariate Polynomial Ring in x over Rational Field isn't known in sagebrush yet
+        """
+        R = self._ring
+        if isinstance(v, int):
+            return v == 0
+        if not (isinstance(v, Vector) or _is_ffvector(v)) or len(v) != self._degree:
+            return False
+        if self._own(v) is not None:
+            return True
+        of = getattr(v, "_space", None)
+        S = getattr(of, "_ring", None) or v.base_ring()
+        goes = None if _polynomials_over(R) is None else _goes_into(S, R)
+        if goes and _ffmat()._characteristic(R):
+            F = R if R.is_field() else R.fraction_field()
+            try:
+                v = [F(x) for x in v]
+            except ZeroDivisionError:
+                return False  # (1/p)
+            except (TypeError, ValueError, ArithmeticError):
+                goes = None
+        if goes is None:
+            raise NotImplementedError("whether a vector over %r is in a space over %r isn't known in sagebrush yet" % (S, R))
+        if not goes:
+            return False
+        if not self._contains_symbolic(v):
+            return False
+        try:
+            return all(R(x) == x for x in v)
+        except (TypeError, ValueError, ArithmeticError):
+            # (a combination of this basis, which has fractions; Sage's has none)
+            raise NotImplementedError("the basis of polynomials of a kernel over %r is not available in sagebrush yet" % (R,)) from None
 
     def subspace(self, gens):
         """The subspace spanned by gens (over QQ).
@@ -495,7 +695,12 @@ class FreeModule_:
             Basis matrix:
             [1 2 0]
             [0 0 1]
+            sage: x = GF(5)['x'].fraction_field().gen(); V = matrix([[x, 2*x]]).row_space()
+            sage: V.subspace([vector([6, 7])]) == V, V.span([[5, 10]]).dimension(), V.span([[x, 1]]).basis()
+            (True, 0, [(1, 1/x)])
         """
+        if self._ring is not None:
+            return self._ring_span(gens, True)
         from _sagebrush_lib import linalg
         rows = [[_F(_rational(x)) for x in g] for g in _bounded_rows(_module_rows(gens, self._degree))]
         if not rows:
@@ -504,6 +709,8 @@ class FreeModule_:
         return FreeModule_(self._base, self._degree, [r for r in R if any(x != 0 for x in r)])
 
     def span(self, gens):
+        if self._ring is not None:
+            return self._ring_span(gens, False)
         if self._base is _sa().ZZ:
             return FreeModule(self._base, self._degree).span(gens)
         return self.subspace(gens)
@@ -511,8 +718,8 @@ class FreeModule_:
     def __eq__(self, other):
         if isinstance(other, (_BasedModule, _EigenSpace)):
             return other == self
-        return isinstance(other, FreeModule_) and (self is other or (self._base, self._degree, self.dimension()) == (
-            other._base, other._degree, other.dimension()) and self._echelon_basis() == other._echelon_basis())
+        return isinstance(other, FreeModule_) and (self is other or (self._base, self._ring, self._degree, self.dimension()) == (
+            other._base, other._ring, other._degree, other.dimension()) and self._echelon_basis() == other._echelon_basis())
 
     def _echelon_basis(self):
         return self._basis
@@ -530,6 +737,8 @@ class FreeModule_:
     def __contains__(self, v):
         if isinstance(v, dict):
             return False
+        if self._ring is not None:
+            return self._over_ring(v)
         if isinstance(v, _ModuleVector) and _is_sr(self._base):
             # A change of scalars into a symbolic kernel requires
             # containment of the source module, not just this vector.
@@ -1196,6 +1405,8 @@ class _AmbientOther:
             field = getattr(self._R.base_ring(), "is_field", None)
             kind = "integral domain" if several or self._R.base_ring() is _sa().ZZ or not (field is None or field()) else "principal ideal domain"
             return "Ambient free module of rank %d over the %s %r" % (self._n, kind, self._R)
+        if type(self._R).__name__ == "pAdicRingCappedRelative":
+            return "Ambient free module of rank %d over the principal ideal domain %r" % (self._n, self._R)
         if _vector_ring(self._R) and not hasattr(self._R, "is_field"):
             return "Ambient free module of rank %d over %r" % (self._n, self._R)
         return "Vector space of dimension %d over %r" % (self._n, self._R)

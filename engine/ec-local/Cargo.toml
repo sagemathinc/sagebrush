@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-ec-local"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Tate's algorithm for elliptic curves over any discrete valuation with a perfect residue field"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+num-integer = "0.1"
+
+[lints]
+workspace = true

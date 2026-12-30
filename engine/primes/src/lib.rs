@@ -12,4 +12,4 @@ pub mod sieve;
 
 pub use li::{li, li_offset};
 pub use prime_pi::{prime_pi, PRIME_PI_MAX};
-pub use sieve::{count_in, primes_in};
+pub use sieve::{count_in, primes_in, primes_text};

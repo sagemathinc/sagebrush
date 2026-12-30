@@ -406,6 +406,38 @@ impl Repo {
         Ok(rest.is_empty())
     }
 
+    // The packs that hold the file at `path`, each with its length by the index: those of its data, and of every folder down
+    // to it. No data pack is fetched. No file there: None.
+    pub async fn packs(
+        &self,
+        id: &str,
+        path: &str,
+        fetch: &mut impl Fetch,
+    ) -> Result<Option<Vec<Value>>> {
+        check(path)?;
+        let mut cache = Cache::default();
+        let s = self.load(id, fetch).await?;
+        let mut packs = BTreeMap::from([self.index.pack(Kind::Tree, &s.tree)?]);
+        let root = self.root(&s, fetch, &mut cache).await?;
+        let mut dir = root["volume"].dir_id()?.to_string();
+        let mut parts = path.split('/').peekable();
+        while let Some(part) = parts.next() {
+            packs.extend([self.index.pack(Kind::Tree, &dir)?]);
+            let tree = self.tree(&dir, fetch, &mut cache).await?;
+            match tree.get(part) {
+                Some(n) if n.kind == "dir" && parts.peek().is_some() => dir = n.dir_id()?.into(),
+                Some(n) if n.kind == "file" && parts.peek().is_none() => {
+                    for id in n.content.iter().flatten() {
+                        packs.extend([self.index.pack(Kind::Data, id)?]);
+                    }
+                }
+                _ => return Ok(None),
+            }
+        }
+        let row = |(id, bytes)| json!({"id": id, "bytes": bytes});
+        Ok(Some(packs.into_iter().map(row).collect()))
+    }
+
     // A file's bytes from its chunk list, each chunk checked, the total exactly its size.
     async fn bytes(
         &self,

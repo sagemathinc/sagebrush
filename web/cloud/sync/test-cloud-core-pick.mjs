@@ -43,6 +43,8 @@ row({}, { bytes: null, pin: PIN, pinsState: "current" }, "stand-in", "missing (n
 row({}, { bytes: OTHER, pin: PIN, pinsState: "pending" }, "stand-in", "not its pin", "outside CI, other bytes with pins pending: the stand-in (a fresh build counts only in CI)");
 row({ SAGEBRUSH_WASM_LOCAL: "1" }, { bytes: OTHER, pin: PIN, pinsState: "current", local: true }, "wasm", "a local build", "SAGEBRUSH_WASM_LOCAL=1 and a matching sidecar: the local build");
 row({}, { bytes: OTHER, pin: PIN, pinsState: "current", local: true }, "stand-in", "not its pin", "a local build without SAGEBRUSH_WASM_LOCAL=1: the stand-in");
+row({ SAGEBRUSH_WASM_LOCAL: "1" }, { bytes: OTHER, pin: PIN, pinsState: "pending" }, null, "--mark-local", "a local build asked for, the module's bytes without a sidecar: the run fails, no stand-in");
+row({ SAGEBRUSH_WASM_LOCAL: "1" }, { bytes: null, pin: PIN, pinsState: "current" }, null, "missing", "a local build asked for, the module missing: the run fails");
 row({ ...CI, SAGEBRUSH_WASM_LOCAL: "1" }, { bytes: OTHER, pin: PIN, pinsState: "current", local: true }, null, "not its pin", "under CI, a local build is never used (runMode refuses it)");
 
 console.log(`\n${count - failures}/${count} passed`);

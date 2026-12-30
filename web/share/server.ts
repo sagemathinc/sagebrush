@@ -203,9 +203,9 @@ export function returnPath(p: string | null, origin: string): string {
   try {
     const u = new URL(p, origin);
     // (and checked again as normalized: /%2e%2e//host is //host, another site, SEC-SHARE-1)
-    // (a quick link's cells, a z= or c= fragment, and an agent outside's or a host's pairing link are never kept, as signInUrl drops them in the page: not in the state
+    // (a quick link's cells, a z= or c= fragment, and an agent outside's, a host's pairing or a private link's key are never kept, as signInUrl drops them in the page: not in the state
     // cookie, nor in the redirect back)
-    const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair)=/.test(u.hash) ? "" : u.hash);
+    const out = u.pathname + u.search + (/[zc]=[\w-]|[#&](?:outside|code|pair|k)=/.test(u.hash) ? "" : u.hash);
     return u.origin === origin && out.startsWith("/") && !out.startsWith("//") ? out : "/";
   } catch {
     return "/";
@@ -600,7 +600,7 @@ async function replay(env: ShareEnv, owner: string, attemptHash: string, digest:
   return json({ version: r.version, collection: r.collection, ...shareUrls(r.collection, r.version) }, 200);
 }
 
-type CommitBody = { title?: unknown; license?: unknown; author?: unknown; files?: unknown };
+type CommitBody = { kind?: unknown; title?: unknown; license?: unknown; author?: unknown; files?: unknown };
 
 /** A version: of collection `cidIn`, or (cidIn null) of a new one, made by `attempt`. */
 async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, cidIn: string | null, attempt: string | null): Promise<Response> {
@@ -611,6 +611,8 @@ async function commitVersion(env: ShareEnv, who: Who, body: CommitBody | null, c
     col = await db.prepare("SELECT owner, latest, title FROM collections WHERE id = ?1").bind(cidIn).first<{ owner: string; latest: string | null; title: string }>();
     if (!col || col.owner !== id) return err(404, "no such collection");
   }
+  // (private links are the cloud server's: never made public in its place)
+  if (body?.kind !== undefined && body.kind !== "public") return err(400, "kind: only public here");
   const files = body?.files;
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES) return err(400, "files: 1 to 10000 entries");
   const seen = new Set<string>();

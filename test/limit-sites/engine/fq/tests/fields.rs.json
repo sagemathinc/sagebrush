@@ -1,0 +1,6 @@
+{
+ "engine/fq/tests/fields.rs :: fields :: let mut out: Vec<ResidueField> = [2, 3, 5, 17, 65521, (1 << 32) - 5, u64::MAX - 58].map(ResidueField::prime).to_vec(); #0": {
+  "class": "none",
+  "owner": "number fields"
+ }
+}

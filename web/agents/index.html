@@ -432,6 +432,8 @@
   /* (in line with the box under it, and where it was as its scrollbar comes) */
   body.ui-next #log { scrollbar-gutter: stable both-edges; }
   .msg, .doc { overflow-wrap: anywhere; }
+  /* (each piece of Markdown is drawn between its own top and bottom) */
+  :where(.msg, .user .bubble, .doc, .hc-doc, .host-md, .host-nb-md, .ask-q, .ask-q > .board-text) { display: flow-root; overflow-y: clip; }
   .msg table { display: block; overflow-x: auto; max-width: 100%; }
   #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
   #empty { max-width: 640px; margin: 10vh auto 0; text-align: center; color: var(--muted); }
@@ -467,6 +469,11 @@
   @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed light-dark(#c9c5b8, #4e514e); }
   .user.queued .bubble { opacity: .75; }
+  .user .tag:has(> .goes-to) { max-width: 100%; }
+  .goes-to { display: flex; white-space: pre; } .goes-to > .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* (where the name would have no room beside the words, the line wraps) */
+  .user.queued { container: sb-queued / inline-size; }
+  @container sb-queued (max-width: 330px) { .user .tag:has(> .goes-to) { max-width: 100cqw; justify-self: start; } .goes-to { display: block; white-space: normal; overflow-wrap: anywhere; } }
   .user .bubble > :first-child, .msg > :first-child { margin-top: 0; }
   .user .bubble > :last-child, .msg > :last-child { margin-bottom: 0; }
   .tag { font-size: 12px; color: var(--muted); margin-top: 3px; }
@@ -510,7 +517,8 @@
   .diff .del { background: light-dark(#fbe7e3, #372623); color: light-dark(#8a2a1a, #f79b89); }
   .diff .note { white-space: normal; color: light-dark(#6b6458, #a5a9a6); font-style: italic; padding: 4px 10px; }
 
-  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .attention { border: 1px solid light-dark(#e5b567, #714f0d); background: light-dark(#fff8ea, #222522); border-radius: 10px; padding: 10px 12px; margin: 8px 0; position: relative; z-index: 1; }
+  #log, #task-view, .hc-log { isolation: isolate; }
   .attention.approved { border-color: light-dark(#b9d7b5, #3c5039); background: light-dark(#f2f8f0, #222720); }
   .attention.denied { border-color: light-dark(#e2b9b0, #654a44); background: light-dark(#fbf1ee, #2d2422); }
   .att-title { font-weight: 600; }
@@ -570,11 +578,11 @@
   .composer-wrap { flex: none; padding: 8px 16px 14px; }
   /* (the end of the chat isn't in view: a round button back down, with a dot once something new came there) */
   .to-end-at { flex: none; height: 0; position: relative; }
-  #to-end { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: -17px; padding: 0; display: grid; place-items: center; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
-  #to-end[hidden], body.task-shown .to-end-at { display: none; }
-  #to-end:hover { background: light-dark(#e8e5db, #2c302d); } #to-end:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  :is(#to-start, #to-end) { position: absolute; left: 50%; bottom: 6px; width: 34px; height: 34px; margin-left: 4px; padding: 0; display: grid; place-items: center; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: 0 1px 6px #0002; cursor: pointer; z-index: 2; }
+  #to-start { margin-left: -38px; } #to-start[hidden] + #to-end { margin-left: -17px; } :is(#to-start, #to-end)[hidden], body.task-shown .to-end-at { display: none; } #to-start:disabled { color: var(--muted); cursor: progress; }
+  :is(#to-start, #to-end):hover { background: light-dark(#e8e5db, #2c302d); } :is(#to-start, #to-end):focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; }
   #to-end.new::after { content: ""; position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
-  @media (pointer: coarse) { #to-end { width: 44px; height: 44px; margin-left: -22px; } }
+  @media (pointer: coarse) { :is(#to-start, #to-end) { width: 44px; height: 44px; } #to-start { margin-left: -48px; } #to-start[hidden] + #to-end { margin-left: -22px; } }
   main.drop-files .composer { border-color: var(--accent2); box-shadow: 0 0 0 2px var(--accent2); }
   .composer { max-width: 760px; margin: 0 auto; border: 1px solid light-dark(#d5d1c4, #444744); background: var(--card); border-radius: 14px; box-shadow: 0 1px 6px #0000000d; padding: 8px 10px 8px 12px; }
   .composer:focus-within { border-color: light-dark(#b5b0a0, #606461); }
@@ -1228,9 +1236,10 @@
   .code-more:hover { background: var(--code); }
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .turn-afresh { margin-top: 6px; font-size: 14px; } .turn-afresh p { margin: 0 0 6px; } .turn-afresh label { display: block; margin: 6px 0 0; font-size: 13px; } .turn-afresh small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; } .turn-afresh details { margin-top: 6px; } .turn-afresh summary { color: var(--muted); font-size: 13px; cursor: pointer; width: fit-content; } .turn-afresh details[open] summary { margin-bottom: 6px; }
+  :is(.retry-row, .turn-afresh) button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
-  .retry-row button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
+  :is(.retry-row, .turn-afresh) button.retry:hover { border-color: light-dark(#b5b0a0, #606461); }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
   .pi-mark { vertical-align: -0.12em; }
@@ -1294,7 +1303,7 @@
   .host-file { padding: 12px 18px; } .host-file .host-md { padding: 0 12px; }
   .host-file .host-nb-cell { margin: 10px 0; } .host-file .host-nb-in { font-size: 11px; color: var(--muted); font-family: monospace; }
   .host-file .host-nb-out pre.out { margin: 4px 0; padding: 6px 8px; background: transparent; border-left: 2px solid var(--line); white-space: pre-wrap; } .host-file pre.out.err { color: var(--bad, #b42318); }
-  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 10px 0; }
+  .host-file .host-nb-img, .host-file .host-img { max-width: 100%; display: block; margin: 6px 0; } .host-file .host-nb-md { margin: 1em 0; } .host-file .host-nb-md > :first-child { margin-top: 0; } .host-file .host-nb-md > :last-child { margin-bottom: 0; }
   .place-body.too-large > :not(.place-over) { display: none !important; }
   .host-pdf { display: flex; gap: 10px; align-items: center; } .host-pdf p { margin: 0; }
   /* (tabs: a preview tab (a single click in Files) in italics, the next one replaces it; dragged into another order) */
@@ -1656,7 +1665,7 @@
         </div>
       </div>
     </div>
-    <div class="to-end-at"><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
+    <div class="to-end-at"><button id="to-start" type="button" hidden title="To the first message" aria-label="To the first message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button><button id="to-end" type="button" hidden title="To the latest message" aria-label="To the latest message"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></button></div>
     <div class="composer-wrap">
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->

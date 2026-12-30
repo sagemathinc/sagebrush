@@ -9,6 +9,7 @@ import { cloneDialog, clonePreamble, openFilesOf, type CloneOpts } from "../chat
 import { clearDialog } from "../chat-clear";
 import { mountCopyCode } from "../copy-code";
 import { leftWords, tabsOfClone } from "../om/folder";
+import { forgetTraining } from "../om/kept-for";
 import type { OMThread } from "../om/label";
 import { aboutChat } from "./chat-about";
 import { ranHere } from "./connection";
@@ -209,7 +210,14 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
   tabsOfClone(nt, t, files);
   const pre = o.summary ? clonePreamble(t, o.summary) : "";
   const m = (t as OMThread).openModel;
-  if (m) { const { preamble: _p, chatName: _n, ...rest } = m; nt.openModel = { ...rest, ...(pre ? { preamble: pre } : {}) }; }
+  if (m) {
+    const { preamble: _p, chatName: _n, ...rest } = m;
+    nt.openModel = { ...rest, ...(pre ? { preamble: pre } : {}) };
+    // An answer given for this chat stays here. A summary still includes the original writers' words.
+    forgetTraining(nt.openModel);
+    if (m.allowCollection) nt.openModel.allowCollection = true;
+    if (pre && t.omWriters) nt.omWriters = [...t.omWriters];
+  }
   else if (LINUX_PROTO && linuxOf(t.id)) {
     // (the agent in browser's settings for the chat (client.mjs's lp-chat-<id>): its agent, model and thinking; never
     //  its session, which is the old chat's)

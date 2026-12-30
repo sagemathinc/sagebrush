@@ -206,6 +206,10 @@ pass, and CI runs them.
   that order without advancing the iterator, so `a.flat[a.flat != 2] = 0`
   updates the matching elements. For a non-C-contiguous array, `np.asarray`
   of the iterator makes a read-only copy and `flat.copy()` a writable one.
+- `pickle`, `copy`, `np.save`, `np.load` and `np.savez` keep arrays, dtypes and
+  scalars in NumPy 2.5.1's own format, the same bytes, so each reads the
+  other's files, NumPy 1's names included (`numpy-tests/test_pickle.py`).
+  A pickle of a kind of array that isn't here yet is refused in words.
 
 **Not yet:**
 - object and structured arrays (string arrays, dtype `<Un`, support creation,
@@ -213,9 +217,6 @@ pass, and CI runs them.
   printing; other operations on them are refused);
 - datetime;
 - masked arrays;
-- `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
-  files of numbers and booleans, and `np.load` reads string arrays;
-  `savetxt`, `loadtxt` and `genfromtxt` exist);
 - complex `linalg` (other than `eigvals` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
