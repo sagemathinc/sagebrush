@@ -328,28 +328,47 @@ try {
   await click("#new");
   ok("HA-new-kept", await seen(`${offers} === "codex,claude"`, 3000), "a program pressed in New chat is the computer's own button the next time", await ev(offers));
   await click("#new");
-  // (what is ready there is said between the press and the release)
+  // (what is ready there is said between the press and the click: the program pressed is the one that's opened)
   const mouse = async (type, [x, y]) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
-  const heldPress = async (id, choice, before, pressed, late, what) => {
-    await ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
-    const models = at["models.list"]; let give; const held = new Promise((r) => { give = r; });
-    at["models.list"] = async (p) => { await held; return models(p); };
-    await go(`${origin}/agents/?speed=20`); await until(`!!document.querySelector("#threads .thost .conn.on")`);
+  const finger = (type, at) => send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
+  const keyed1 = (type, key, code, vk) => send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, ...(key === " " && type === "keyDown" ? { text: " " } : {}), ...(key === "Shift" && type === "keyDown" ? { modifiers: 8 } : {}) });
+  const choose1 = (choice) => ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+  const OPEN = { choice: { agent: "open", model: "local" }, before: "claude,codex", after: "open,claude,codex" }, SIGN = { choice: { agent: "codex" }, before: "claude,codex", after: "codex,claude" };
+  /** `by`: down and up, given where; `on`: the program pressed; `what`: who the chat is with then ("": the list stays) */
+  const pressing = async (id, words, { choice, before, after }, on, what, by) => {
+    const models = at["models.list"], signed = acc.codex; let give; const held = new Promise((r) => { give = r; });
+    if (choice.agent === "open") at["models.list"] = async (p) => { await held; return models(p); }; else acc.codex = [{ ...own("ChatGPT"), signedIn: false }];
+    await choose1(choice); await go(`${origin}/agents/?speed=20`); await until(`!!document.querySelector("#threads .thost .conn.on")`);
     await click("#new");
-    const first = await seen(`${offers} === "${before}"`, 5000), at1 = await ev(`(() => { const r = document.querySelector('.new-menu button[data-agent="${pressed}"]').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`);
-    await mouse("mousePressed", at1);
-    give(); at["models.list"] = models;
-    await sleep(700);
-    const during = await ev(offers);
-    await mouse("mouseReleased", at1);
-    ok(id, first && during === before && await seen(`${what}.test(${who}) && !document.querySelector(".new-menu")`, 3000), `an answer that comes while ${pressed} is held down changes nothing under the press`, [first, during, await ev(who)]);
-    // (the press over, the list says what has come)
-    await ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
-    if (!(await ev('!!document.querySelector(".new-menu")'))) await click("#new");
-    ok(`${id}-after`, await seen(`${offers} === "${late}"`, 3000), "opened again it offers what was said meanwhile", await ev(offers));
-    await click("#new");
+    const first = await seen(`${offers} === "${before}"`, 5000), at1 = await ev(`(() => { const b = document.querySelector('.new-menu button[data-agent="${on}"]'), r = b.getBoundingClientRect(); b.focus(); return [r.left + 20, r.top + r.height / 2]; })()`);
+    await by.down(at1);
+    give(); at["models.list"] = models; acc.codex = signed; H.transport.notify("accounts.changed", {});
+    const drawn = await seen(`${offers} === "${after}"`, 5000), during = await ev(offers);
+    await by.up(at1);
+    const done = what ? await seen(`${what}.test(${who}) && !document.querySelector(".new-menu")`, 3000) : (await sleep(700), await ev(`!!document.querySelector(".new-menu")`));
+    // (nor is it another one a moment later, by a click that comes after)
+    await sleep(600);
+    ok(id, first && drawn && done && (!what || await ev(`${what}.test(${who})`)), words, [first, during, await ev(who)]);
+    if (await ev('!!document.querySelector(".new-menu")')) await click("#new");
   };
-  await heldPress("HA-new-held", { agent: "open", model: "local" }, "claude,codex", "claude", "open,claude,codex", "/^Claude Code/");
+  const MOUSE = { down: (p) => mouse("mousePressed", p), up: (p) => mouse("mouseReleased", p) }, FINGER = { down: (p) => finger("touchStart", p), up: () => finger("touchEnd") }, SPACE = { down: () => keyed1("keyDown", " ", "Space", 32), up: () => keyed1("keyUp", " ", "Space", 32) };
+  const CLAUDE = "/^Claude Code/", CODEX = "/^Codex/";
+  await pressing("HA-new-mouse", "a model list that comes while the mouse is down: the program pressed", OPEN, "claude", CLAUDE, MOUSE);
+  await pressing("HA-new-shift", "…also with Shift let go during the press", OPEN, "claude", CLAUDE, { down: async (p) => { await keyed1("keyDown", "Shift", "ShiftLeft", 16); await mouse("mousePressed", p); await keyed1("keyUp", "Shift", "ShiftLeft", 16); }, up: MOUSE.up });
+  await pressing("HA-new-gone", "…its button taken from its place meanwhile", SIGN, "codex", CODEX, MOUSE);
+  await pressing("HA-new-away", "…let go elsewhere: nothing is chosen", OPEN, "claude", "", { down: MOUSE.down, up: async () => { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1200, y: 600, button: "left", buttons: 1 }); await mouse("mouseReleased", [1200, 600]); } });
+  await pressing("HA-new-space", "the space bar: the program that had the focus as it went down", OPEN, "claude", CLAUDE, SPACE);
+  await pressing("HA-new-space-gone", "…its button taken from its place meanwhile", SIGN, "codex", CODEX, SPACE);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await pressing("HA-new-touch-models", "a finger: a model list that comes between down and click", OPEN, "claude", CLAUDE, FINGER);
+  await pressing("HA-new-touch-sign-in", "…a sign-in that ends between down and click", SIGN, "claude", CLAUDE, FINGER);
+  await pressing("HA-new-touch-gone", "…on the button that the sign-in takes from its place", SIGN, "codex", CODEX, FINGER);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  // (the answer drawn after the release and before the click: the events by themselves, for no test can hold a browser between the two)
+  const event = (at, ...types) => ev(`(() => { for (const t of ${JSON.stringify(types)}) { const e = document.elementFromPoint(${at}), o = { bubbles: true, cancelable: true, clientX: ${at[0]}, clientY: ${at[1]}, button: 0 }; e.dispatchEvent(t === "click" ? new MouseEvent(t, { ...o, detail: 1 }) : new PointerEvent(t, { ...o, pointerId: 7, pointerType: "touch", isPrimary: true })); } return true; })()`);
+  const BETWEEN = (ms) => ({ down: (p) => event(p, "pointerdown", "pointerup"), up: async (p) => { await sleep(ms); await event(p, "click"); } });
+  await pressing("HA-new-between", "a sign-in that ends after the finger's release and before its click", SIGN, "claude", CLAUDE, BETWEEN(0));
+  await pressing("HA-new-between-late", "…its click over half a second later, the page having been busy", OPEN, "claude", CLAUDE, BETWEEN(700));
   // (a thinking level put back to the default since, in another tab: an empty chat used again has none of it)
   const saved = (choice) => ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
   const max = `/\\bmax\\b/i.test(${text("#agent-opts")})`, main = async () => { await click("#new"); await until(`${offers}.startsWith("claude,")`, 5000); await click(".new-menu .on-host"); };

@@ -2149,6 +2149,41 @@ function askBar(t: Thread) {
   b.replaceChildren(el("b", { textContent: text }), ...(asking ? [el("small", { className: "muted", textContent: "Your next message answers it." })] : []));
 }
 
+/** A menu that is drawn anew while it's open: a press does what the button did that the finger or the mouse went down on,
+ *  whatever is there by the release or the click after it, and a key what the button did that had the focus. `does`: what
+ *  a button does if it's pressed now. */
+function asPressed(menu: HTMLElement, does: (b: HTMLElement) => (() => void) | undefined) {
+  const button = (e: Event) => { const b = e.target instanceof Element ? e.target.closest<HTMLButtonElement>("button") : null; return b && menu.contains(b) ? b : null; };
+  let end = () => {}, key: (() => void) | undefined;
+  menu.addEventListener("pointerdown", (e) => {
+    if (e.button || !e.isPrimary) return;
+    end();
+    const b = button(e), act = b && !b.disabled ? does(b) : undefined, r = b?.getBoundingClientRect(), slop = e.pointerType === "mouse" ? 0 : 15;
+    let on = false, timer = 0, late: PointerEvent | null = null;
+    // (let go where it was pressed. A button taken away meanwhile may get no click: then it's done without one)
+    const up = (u: PointerEvent) => {
+      if (u.pointerId !== e.pointerId) return;
+      on = !!r && u.clientX >= r.left - slop && u.clientX <= r.right + slop && u.clientY >= r.top - slop && u.clientY <= r.bottom + slop;
+      clearTimeout(timer); timer = window.setTimeout(() => { if (on && b!.isConnected) { late = u; return; } end(); if (on) act?.(); }, 500);
+    };
+    const click = (c: MouseEvent) => {
+      if (!c.detail) return; // (a key's)
+      // (one that comes later still, the page having been busy, is this press's if it's where that ended)
+      if (late && Math.hypot(c.clientX - late.clientX, c.clientY - late.clientY) > slop + 1) { end(); return; }
+      const at = button(c), its = !!act && (on || at === b);
+      end();
+      if (its || (at && at !== b)) { c.preventDefault(); c.stopImmediatePropagation(); }
+      if (its) act!();
+    };
+    const off = (u: PointerEvent) => { if (u.pointerId === e.pointerId) end(); }, next = (n: PointerEvent) => { if (n !== e && n.isPrimary) end(); };
+    addEventListener("pointerdown", next, true); addEventListener("pointerup", up, true); addEventListener("pointercancel", off, true); addEventListener("click", click, true);
+    end = () => { end = () => {}; clearTimeout(timer); removeEventListener("pointerdown", next, true); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", off, true); removeEventListener("click", click, true); };
+  }, true);
+  // (Enter is done as it goes down; the space bar as it's let go)
+  menu.addEventListener("keydown", (e) => { if (e.key === " ") { if (!e.repeat) { const b = button(e); key = b ? does(b) : undefined; } } else if (/^(Tab|Escape|Enter|Arrow)/.test(e.key)) key = undefined; }, true);
+  menu.addEventListener("keyup", (e) => { if (e.key !== " " || !key) return; const act = key; key = undefined; e.preventDefault(); act(); }, true);
+  whenGone(menu, () => end());
+}
 /** ＋ New chat, once there are hosts: where it runs, this browser or one of them. False when it isn't asked. Asked too
  *  while it isn't known yet whose this browser's hosts are: each has its row, named once that is known. */
 const inTab = () => (LINUX_PROTO ? "Runs while this tab is open" : "An open model, while this tab is open");
@@ -2164,36 +2199,27 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   const d = seen ? null : dialog("new-where", project ? `New chat in ${calledTag(project)}` : "Where does the new chat run?");
   const menu = el("div", { className: "new-menu" });
   menu.setAttribute("role", "menu");
-  const item = (label: string, sub: string, f: () => void, chat = false) => { const b = el("button", { type: "button", onclick: () => { if (chat) menu.dataset.chosen = "1"; menu.remove(); if (d) d.close(); else anchor.focus(); f(); } }, el("b", { textContent: label }), ...(sub ? [el("span", { textContent: sub })] : [])); b.setAttribute("role", "menuitem"); menu.append(b); return b; };
+  // (`aim`: what it does if it's pressed now, which for a computer's own button changes as the computer answers)
+  const aims = new Map<Element, () => () => void>();
+  const item = (label: string, sub: string, f: () => void, chat = false, aim = () => f) => {
+    const does = () => { const act = aim(); return () => { if (!menu.isConnected) return; if (chat) menu.dataset.chosen = "1"; menu.remove(); if (d) d.close(); else anchor.focus(); act(); }; };
+    const b = el("button", { type: "button", onclick: () => does()() }, el("b", { textContent: label }), ...(sub ? [el("span", { textContent: sub })] : []));
+    aims.set(b, does); b.setAttribute("role", "menuitem"); menu.append(b); return b;
+  };
+  asPressed(menu, (b) => aims.get(b)?.());
   // (what other agents will write to: there from the start, and the person's to change here. Left as it is, it's taken from
   //  the chat's first message, by its host)
   const stands = suggested(), name = el("input", { type: "text", maxLength: 41, value: stands, title: "What your other agents write to. If you leave it, its first message names it.", spellcheck: false, autocapitalize: "off" }), named = () => { const n = name.value.trim().replace(/^@/, "").toLowerCase(); return n && n !== stands ? n : undefined; };
-  // (while a button here is pressed nothing changes what it does or moves it: that waits for the release, and its click)
-  let pressed = false;
-  const late = new Set<() => void>();
-  const press = () => {
-    if (pressed) return;
-    pressed = true;
-    // (blur: the window's alone. The box that had the focus loses it as the press begins)
-    const ends = ["pointerup", "pointercancel", "keyup", "blur"], up = () => {
-      for (const t of ends) removeEventListener(t, up, t !== "blur");
-      setTimeout(() => { pressed = false; const all = [...late]; late.clear(); if (menu.isConnected) for (const f of all) f(); }, 0);
-    };
-    for (const t of ends) addEventListener(t, up, t !== "blur");
-  };
-  menu.addEventListener("pointerdown", (e) => { if (e.button === 0) press(); });
-  menu.addEventListener("keydown", (e) => { if (e.key === " " && e.target instanceof HTMLButtonElement) press(); });
   // (those that can be used first; how each is changes in its place while the list is open, and none moves)
   const host = (l: Live) => {
     const facts = factsOf(l.link), start = (picked?: Choice) => void create(l.record.id, project, named(), picked);
     let first: Choice | undefined;
     const others = new Map<AgentKind, HTMLButtonElement>();
-    const b = item(`On ${l.record.name}`, "…", () => start(first), true), sub = b.lastElementChild!;
+    const b = item(`On ${l.record.name}`, "…", () => {}, true, () => { const picked = first; return () => start(picked); }), sub = b.lastElementChild!;
     b.classList.add("on-host");
     b.title = l.record.name;
     // Keep the computer's button and focus as the host answers. With no answer it still opens a draft there.
     const draw = () => {
-      if (pressed) { late.add(draw); return; }
       const off = hostState(l.link).dot === "off";
       const programs = off ? [] : facts.programs.filter((p) => p.installed);
       const ready = offer(l);
