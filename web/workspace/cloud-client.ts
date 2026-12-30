@@ -245,4 +245,14 @@ export class CloudClient {
     // (whoever answers may give the whole object all the same, as HTTP allows: 200. A 206 is what was asked for, or wrong)
     return range && r.status === 200 ? bytes.slice(range[0], range[1] + 1) : bytes;
   }
+  /** Whether an object is in the store and `bytes` long, by the answer to its last byte. An answer to anything else is an error. */
+  async isLong(vid: string, kind: ObjectKind, id: string, bytes: number): Promise<boolean> {
+    const last = bytes - 1, r = await this.call("GET", `volumes/${CloudClient.vid(vid)}/objects/${kind}/${id}`, { headers: { range: `bytes=${last}-${last}` } });
+    if (r.status === 404 || r.status === 410 || r.status === 416) { void r.body?.cancel().catch(() => {}); return false; }
+    if (!r.ok) await this.parse(r);
+    const said = r.status === 206 ? /^bytes (\d+)-(\d+)\/(\d+)$/.exec(r.headers.get("content-range") ?? "") : null;
+    if (!said) { void r.body?.cancel().catch(() => {}); throw new CloudError(0, "invalid", "an object's length wasn't said"); }
+    if ((await r.arrayBuffer()).byteLength !== 1) throw new CloudError(0, "invalid", "one byte was asked for");
+    return Number(said[1]) === last && Number(said[3]) === bytes;
+  }
 }
