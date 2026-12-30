@@ -101,6 +101,18 @@ ok(await until(() => accepts.length === 1) && accepts[0] === PIPE, "a well-forme
     L.stop(); no.stop(true);
   }
   ok(tries.join("|") === ["4403: refuses this host: it has no relay token true false", "4403 token: doesn't take this host's relay token true false", "4429: refuses this host: too many hosts false false", "4401: refuses this host's signature: it may have another address of its own false false", "4409: has this same host from another process, so it sends nobody to this one false false", "1011: can't be reached false true"].join("|"), "a relay that refuses this host, or doesn't answer: why, and whether a relay token is what's missing", tries);
+  {
+    // (its timers from a minute on are noted, and end at once)
+    const real = globalThis.setTimeout, waits = [];
+    let n = 0;
+    globalThis.setTimeout = (f, ms, ...a) => (ms >= 60_000 ? (waits.push(ms), real(f, 1, ...a)) : real(f, ms, ...a));
+    const no = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req, server) => (server.upgrade(req) ? undefined : new Response("no", { status: 400 })), websocket: { open(ws) { n++; ws.send(JSON.stringify({ t: "refused", why: "other-host" })); ws.close(4429, "this relay token belongs to another host: make a new one for this host"); }, message() {} } });
+    const L = relayLink({ relay: `ws://127.0.0.1:${no.port}`, keys, token: "t".repeat(32), log: () => {}, accept: () => ({ message() {}, closed() {} }) });
+    await until(() => waits.length >= 5);
+    globalThis.setTimeout = real;
+    ok(waits.slice(0, 5).map((ms) => ms / 60_000).join() === "1,5,15,60,60" && L.off?.why === "refuses this host: this relay token belongs to another host: make a new one for this host", "a token that belongs to another host: said in the relay's words, and asked again after 1, 5 and 15 minutes, then each hour", [waits, L.off]);
+    L.stop(); no.stop(true);
+  }
   control.close(1012); await until(() => !link.up);
   ok(await until(() => registered && control.readyState === 1) && link.off === null, "a relay that was up and is being reached again: nothing is said to be wrong yet");
 }

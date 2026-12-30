@@ -9,7 +9,7 @@
 import { TOKEN_ONCE } from "./host-install";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 
-type Token = { id: string; label: string; created: number; last_used: number | null; last_host: string | null; revoked: number | null };
+type Token = { id: string; label: string; created: number; last_used: number | null; last_host: string | null; revoked: number | null; /** 1: for one computer alone, the first that uses it; null: made before that was so */ one_host?: number | null; /** that computer's host id, once it has used it */ bound_host?: string | null };
 const PATH = "/api/relay/v1/tokens";
 const ask = (path: string, body?: object, anonymous = false) => fetch(path, { credentials: anonymous ? "omit" : "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
   ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
@@ -39,6 +39,7 @@ export const notInvited = async () => (await tokens()) === "invitation";
 
 const el = (name: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(name); e.className = cls; e.append(...kids); return e; };
 const button = (cls: string, text: string, press: () => unknown) => { const b = Object.assign(el("button", cls, text) as HTMLButtonElement, { type: "button" }); b.onclick = () => void press(); return b; };
+const hostOf = (t: Token) => t.bound_host ?? t.last_host;
 const day = (s: number) => new Date(s * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 /** a new token's name, made for the person: "Dec 24, 9:10 PM" (plain spaces, whatever the browser puts there) */
 const nameNow = () => new Date().toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
@@ -66,7 +67,8 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
     row.replaceChildren(el("span", "", line ? "It asks for a relay token:" : "On your computer, put the relay token in SB_RELAY_TOKEN:"), b);
     msg.textContent = TOKEN_ONCE;
   };
-  const makeOne = async (b: HTMLButtonElement) => {
+  // (`say`: under the token, once it's there)
+  const makeOne = async (b: HTMLButtonElement, say = TOKEN_ONCE) => {
     b.disabled = true;
     let id = "", token = "", why = "";
     // (two made in one minute: told apart)
@@ -86,7 +88,7 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
     });
     row.replaceChildren(code, copy);
     shown = id;
-    msg.textContent = TOKEN_ONCE;
+    msg.textContent = say;
     copy.focus();
     await again();
   };
@@ -109,12 +111,19 @@ export async function relayTokens(line: boolean): Promise<{ make: HTMLElement; l
   const one = (t: Token) => {
     let used = "", asking = false;
     const name = el("b", ""), about = el("small", "muted"), acts = el("span", "sb-relay-acts");
-    const calm = () => { asking = false; about.textContent = used; acts.replaceChildren(revoke); };
+    const calm = () => { asking = false; about.textContent = used; acts.replaceChildren(replace, revoke); };
     const now = (x: Token) => {
-      name.textContent = hostRecords().find((h) => h.id === x.last_host)?.name ?? x.label;
-      used = x.last_used ? `last used ${day(x.last_used)}` : "not used yet";
+      // (a host with two of them, as while one replaces the other: each with its own name too, to tell which to revoke)
+      const at = hostOf(x), host = hostRecords().find((h) => h.id === at)?.name;
+      name.textContent = !host ? x.label : all.some((o) => o.id !== x.id && hostOf(o) === at) ? `${host} (${x.label})` : host;
+      // (one no computer has used is the first one's that does, whoever has it: not to be left lying about)
+      used = (x.last_used ? `last used ${day(x.last_used)}` : at ? "used" : "not used yet") + (x.one_host === null ? ", works on any computer that has it" : "") + (x.last_used || at ? "" : ": use it or revoke it");
       if (!asking) about.textContent = used;
+      // (one nobody has used is only revoked)
+      replace.hidden = !x.last_used && !at;
     };
+    // (a new one beside it: the old one works until the person revokes it, as they may be wrong about which computer it is)
+    const replace: HTMLButtonElement = button("", "Replace", () => makeOne(replace, `Use it in place of the token “${name.textContent}”. That one works until you revoke it below.`));
     const revoke = button("", "Revoke", () => {
       asking = true;
       about.textContent = "Its connections end now.";

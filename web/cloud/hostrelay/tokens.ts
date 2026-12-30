@@ -1,6 +1,7 @@
 // The hosted relay's tokens and who may use it (relay.ts, the object, and server.ts, its routes): no Durable Object
 // here, so the share API (which purges an account's relay rows) can import server.ts without the object's runtime.
 import type { D1 } from "../share/server.ts";
+import { idOf, unb64u } from "../../../host/src/relay/wire.ts";
 
 /** What ends: the pipes one browser session admitted (its token hash), or several did, those any session of an account admitted, all of an
  *  account's pipes and registrations, or everything */
@@ -48,7 +49,7 @@ export const keyHash = (id: string) => `key:${id}`;
 export const MAX_REVOKED = 50;
 export const PRUNE_TOKENS = "DELETE FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL AND id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1 AND revoked IS NOT NULL ORDER BY revoked DESC LIMIT ?2)";
 export const PRUNE_HOSTS = "DELETE FROM relay_token_hosts WHERE account_id = ?1 AND token_id NOT IN (SELECT id FROM relay_tokens WHERE account_id = ?1)";
-/** Hosts one token may have registered at once (relay_token_hosts; rows of hosts long gone make room, relay.ts) */
+/** Hosts one token from before migration 0036 may have registered at once (relay_token_hosts; rows of hosts long gone make room, relay.ts) */
 export const MAX_TOKEN_HOSTS = 16;
 /** A new relay token and its id; only its hash (tokenHash) is stored */
 export function newToken(): { id: string; token: string } {
@@ -67,22 +68,46 @@ export async function sessionLive(env: HostRelayEnv, session: string, account: s
 }
 /** (a token's account isn't disabled) */
 const ENABLED = "NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = relay_tokens.account_id AND disabled IS NOT NULL)";
-/** A relay token's account by its id (a host's, kept in its attachment), or null: revoked, deleted, or an account
- *  disabled or no longer allowed. */
-export async function tokenById(env: HostRelayEnv, id: unknown): Promise<{ account: string } | null> {
+/** A token that admits: its account and id. one: it's for one host alone (every token made since migration 0036); host: that
+ *  host's relay id, once it has registered; signs: that host has said that it signs as a client too */
+export type Token = { account: string; id: string; one: boolean; host: string | null; signs: boolean };
+type Row = { id: string; account_id: string; one_host: number | null; bound_host: string | null; signs: number | null };
+const COLS = "id, account_id, one_host, bound_host, signs";
+const its = (env: HostRelayEnv, r: Row | null): Token | null =>
+  r && accountAllowed(env, r.account_id) ? { account: r.account_id, id: r.id, one: r.one_host === 1, host: r.bound_host, signs: r.signs !== null } : null;
+/** A relay token by its id (a host's, kept in its attachment), or null: revoked, deleted, or an account disabled or no
+ *  longer allowed. */
+export async function tokenById(env: HostRelayEnv, id: unknown): Promise<Token | null> {
   if (typeof id !== "string" || !env.SHARE_DB) return null;
-  const row = await env.SHARE_DB.prepare(`SELECT account_id FROM relay_tokens WHERE id = ?1 AND revoked IS NULL AND ${ENABLED}`).bind(id).first<{ account_id: string }>();
-  return row && accountAllowed(env, row.account_id) ? { account: row.account_id } : null;
+  return its(env, await env.SHARE_DB.prepare(`SELECT ${COLS} FROM relay_tokens WHERE id = ?1 AND revoked IS NULL AND ${ENABLED}`).bind(id).first<Row>());
 }
+/** A host that has just proved its key (`id`) registers with this token: is it that token's host?  The first one that does
+ *  becomes it, in one statement that changes the row only while it has no other, so of two at the same moment one does.
+ *  `signs`: it says that it signs as a client too; that's kept, whatever a later registration says or leaves out.
+ *  (One revoked meanwhile isn't told here: what follows in register() finds that) */
+export async function bindHost(env: HostRelayEnv, t: Token, id: string, signs: boolean): Promise<boolean> {
+  if (!t.one || (t.host === id && (t.signs || !signs))) return true;
+  if (t.host !== null && t.host !== id) return false;
+  const row = await env.SHARE_DB!.prepare(`UPDATE relay_tokens SET bound_host = ?2, signs = COALESCE(signs, ?3)
+    WHERE id = ?1 AND one_host = 1 AND revoked IS NULL AND (bound_host IS NULL OR bound_host = ?2) RETURNING id`).bind(t.id, id, signs ? Math.floor(Date.now() / 1000) : null).first<{ id: string }>();
+  return !!row || !(await tokenById(env, t.id));
+}
+/** Why a client with this token isn't let in, or null.  `key`: the key it named beside it and has signed with, if it did.
+ *  A token that has its host counts only from that host: a signature shows which it is, and once that host has said that it
+ *  signs, one is needed */
+export const notItsHost = (t: Token, key: string | undefined): string | null => {
+  if (!t.one || t.host === null) return null;
+  const pub = key === undefined ? null : unb64u(key, 32);
+  return pub ? (idOf(pub) === t.host ? null : "not admitted: this token belongs to another host") : t.signs ? "not admitted: this token is for its own host alone. That host needs an update to reach your other hosts" : null;
+};
 /** A relay token's account (and its id), or null: unknown, revoked, malformed, or an account disabled or no longer allowed. */
-export async function tokenAccount(env: HostRelayEnv, token: unknown): Promise<{ account: string; id: string } | null> {
+export async function tokenAccount(env: HostRelayEnv, token: unknown): Promise<Token | null> {
   if (typeof token !== "string" || token.length < 16 || token.length > 200) return null;
   return admitted(env, await tokenHash(token));
 }
 /** The same for a key, by its relay id: asked only once a signature showed that who comes has it. */
 export const keyAccount = (env: HostRelayEnv, id: string) => admitted(env, keyHash(id));
-async function admitted(env: HostRelayEnv, hash: string): Promise<{ account: string; id: string } | null> {
+async function admitted(env: HostRelayEnv, hash: string): Promise<Token | null> {
   if (!env.SHARE_DB) return null;
-  const row = await env.SHARE_DB.prepare(`SELECT id, account_id FROM relay_tokens WHERE hash = ?1 AND revoked IS NULL AND ${ENABLED}`).bind(hash).first<{ id: string; account_id: string }>();
-  return row && accountAllowed(env, row.account_id) ? { account: row.account_id, id: row.id } : null;
+  return its(env, await env.SHARE_DB.prepare(`SELECT ${COLS} FROM relay_tokens WHERE hash = ?1 AND revoked IS NULL AND ${ENABLED}`).bind(hash).first<Row>());
 }

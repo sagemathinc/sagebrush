@@ -80,6 +80,8 @@ async function session(account_id) {
   const r = await post("/auth/dev", { token: "dev-token", account_id });
   return (r.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
 }
+/** a token as those made before migration 0036 are: for any host of its person's */
+const fromBefore = async (t) => { await db.prepare("UPDATE relay_tokens SET one_host = NULL WHERE id = ?1").bind(t.id).run(); return t; };
 async function newToken(cookie, label = "lite") {
   const r = await post("/api/relay/v1/tokens", { label }, { cookie });
   return { status: r.status, body: await r.json() };
@@ -168,8 +170,9 @@ const ca = await session(A), cb = await session(B), cn = await session(N);
 }
 
 // ---- registration
-const tokA = (await newToken(ca, "host A")).body;
-const tokB = (await newToken(cb, "host B")).body;
+// (each is used for many hosts here, as only a token from before may be; one host's alone: test-hostrelay-keys.mjs)
+const tokA = await fromBefore((await newToken(ca, "host A")).body);
+const tokB = await fromBefore((await newToken(cb, "host B")).body);
 {
   const s = newSigner();
   const r = await register(s, tokA.token);
@@ -224,7 +227,7 @@ const tokB = (await newToken(cb, "host B")).body;
 
 // ---- a token used by two hosts, revoked: the host the revoke didn't reach ends at its next pipe
 {
-  const t = (await newToken(ca, "two hosts")).body;
+  const t = await fromBefore((await newToken(ca, "two hosts")).body);
   const s1 = newSigner(), s2 = newSigner();
   const h1 = await register(s1, t.token);
   const h2 = await register(s2, t.token);
@@ -588,7 +591,7 @@ const tokB = (await newToken(cb, "host B")).body;
 
 // ---- a token used by two hosts: a revoke reaches both at once (each wrote itself into the token's hosts first)
 {
-  const t = (await newToken(ca, "two at once")).body;
+  const t = await fromBefore((await newToken(ca, "two at once")).body);
   const h1 = await register(newSigner(), t.token), h2 = await register(newSigner(), t.token);
   await sleep(50);
   const hosts = await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first();
@@ -737,7 +740,7 @@ for (const when of ["first", "second"]) {
 
 // ---- a token's hosts: at most 16 at once, and those long gone make room
 {
-  const t = (await newToken(ca, "many hosts")).body;
+  const t = await fromBefore((await newToken(ca, "many hosts")).body);
   const rows = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
   const hs = [];
   for (let i = 0; i < 16; i++) { const s = newSigner(); hs.push({ s, r: await register(s, t.token) }); }
@@ -768,7 +771,7 @@ for (const when of ["first", "second"]) {
 
 // ---- a token with more hosts than that from before the limit: the first 16 register, the others wait for a place
 {
-  const t = (await newToken(ca, "from before the limit")).body;
+  const t = await fromBefore((await newToken(ca, "from before the limit")).body);
   const ss = Array.from({ length: 18 }, () => newSigner());
   for (const s of ss) await db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, idOf(s.pub), A).run();
   const first = await register(ss[17], t.token);
@@ -791,7 +794,7 @@ for (const when of ["first", "second"]) {
 
 // ---- many more than 50 rows from before the limit, all their hosts gone: the first to come back is let in at once
 {
-  const t = (await newToken(ca, "far past the limit")).body;
+  const t = await fromBefore((await newToken(ca, "far past the limit")).body);
   const old = Array.from({ length: 130 }, () => idOf(newSigner().pub)), count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM relay_token_hosts WHERE token_id = ?1").bind(t.id).first()).n;
   const fill = (hosts) => db.batch(hosts.map((h) => db.prepare("INSERT INTO relay_token_hosts (token_id, host, account_id) VALUES (?1, ?2, ?3)").bind(t.id, h, A)));
   // (each of the 130 is asked, and on a busy disk that takes longer than a host has to register)
@@ -1094,8 +1097,8 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       p.h.L.close(); s.h.L.close();
     })(),
   ]);
-  // (with a token of their own: it may have 16 hosts, and those above have most of them)
-  const tokC = (await newToken(ca, "windows that shrink")).body;
+  // (with a token of their own: one from before may have 16 hosts, and those above have most of them)
+  const tokC = await fromBefore((await newToken(ca, "windows that shrink")).body);
   await Promise.all([
     ...["down", "up"].map(async (dir) => {
       // (240,000 bytes: too few for a mark while the window is large, and more than half of what it is once a third pipe opens.

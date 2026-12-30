@@ -5,7 +5,7 @@
 //   GET  /relay/v1/connect?host=I           (WebSocket) a client's side: a browser on this site by its session (same
 //                                           origin, signed in), a terminal or app client by a relay token
 //   POST /api/relay/v1/tokens               {label} -> {id, token}: a new relay token (the token shown only here)
-//   GET  /api/relay/v1/tokens               -> {tokens: [{id, label, created, last_used, last_host, revoked}]}
+//   GET  /api/relay/v1/tokens               -> {tokens: [{id, label, created, last_used, last_host, revoked, one_host, bound_host}]}
 //   POST /api/relay/v1/tokens/revoke        {id} -> {ok}: it admits nothing from now on, and every host it admitted ends
 //   POST /api/relay/v1/keys                 {account, pub, until, sig, label} -> {id}: this key, of an agent outside (host/docs/
 //                                           outside.md), is let in as the account's, with no token. sig: the key's own, over
@@ -57,9 +57,9 @@ export async function handleHostRelay(req: Request, env: HostRelayServerEnv, ctx
   if (!bound(env)) return null;
   if (p.startsWith("/relay/v1/")) return socket(req, env, ctx, url);
   try { return await tokens(req, env, ctx, url); }
-  // (the relay is bound, but its tables aren't there yet: migration 0023 not applied to this site's database.  The
+  // (the relay is bound, but its tables aren't there yet: migration 0023 or 0036 not applied to this site's database.  The
   // sockets need no such line: relay.ts admits nobody when a token can't be looked up)
-  catch (e) { if (/no such table: relay_/i.test(String((e as Error)?.message))) return err(503, "the relay isn't ready on this site yet"); throw e; }
+  catch (e) { if (/no such table: relay_|(no such column|has no column named):? (one_host|bound_host|signs)/i.test(String((e as Error)?.message))) return err(503, "the relay isn't ready on this site yet"); throw e; }
 }
 
 async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {
@@ -101,7 +101,7 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   if (!accountAllowed(env, s.id)) return json({ error: "the relay isn't enabled for this account", ...(byInvitation(env) ? { invitation: true } : {}) }, 403);
   const now = Math.floor(Date.now() / 1000);
   if (url.pathname === "/api/relay/v1/tokens" && req.method === "GET") {
-    const rows = await db.prepare("SELECT id, label, created, last_used, last_host, revoked FROM relay_tokens WHERE account_id = ?1 AND id NOT LIKE 'rk%' ORDER BY created DESC").bind(s.id).all();
+    const rows = await db.prepare("SELECT id, label, created, last_used, last_host, revoked, one_host, bound_host FROM relay_tokens WHERE account_id = ?1 AND id NOT LIKE 'rk%' ORDER BY created DESC").bind(s.id).all();
     return json({ tokens: (rows as { results?: unknown[] }).results ?? [] });
   }
   if (url.pathname === "/api/relay/v1/keys" && req.method === "GET") {
@@ -157,8 +157,8 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     const { id, token } = newToken();
     // (one statement, so it's atomic: under the cap of active tokens, and only while the session is live and its account
     // isn't being deleted, so a creation that overlaps a purge can't leave a row after it)
-    const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created)
-      SELECT ?1, ?2, ?3, ?4, ?5
+    const ins = await db.prepare(`INSERT INTO relay_tokens (id, hash, account_id, label, created, one_host)
+      SELECT ?1, ?2, ?3, ?4, ?5, 1
       WHERE (SELECT COUNT(*) FROM relay_tokens WHERE account_id = ?3 AND revoked IS NULL AND id NOT LIKE 'rk%') < ?6
         AND EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?7 AND s.account_id = ?3 AND a.deleting IS NULL)`)
       .bind(id, await tokenHash(token), s.id, label, now, MAX_TOKENS, s.session).run();
