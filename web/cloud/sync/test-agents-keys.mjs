@@ -577,7 +577,10 @@ try {
   under.push(await waits(c1), await waits(c));
   ok(under.every((x) => x.cloud && x.first === null && /not syncing yet/.test(x.place?.text)), "c: until the other browsers were decided about, nothing of My files is opened or sent, in either of its tabs", under);
   const ticks = await c.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
-  ok(code2 !== code && ticks.length >= 2 && ticks.every(Boolean) && (await get(c, "/first.txt")) === null, "c: with the code, a new one; then the other browsers, all ticked, before anything opens", { ticks });
+  const lit = () => c.ev(`[...${DLG}.querySelectorAll("button.primary")].map((x) => x.textContent).join()`), lit0 = await lit();
+  ok(code2 !== code && ticks.length >= 2 && !ticks.some(Boolean) && lit0 === "Keep all" && (await get(c, "/first.txt")) === null, "c: with the code, a new one; then the other browsers, none ticked and Keep all highlighted, before anything opens", { ticks, lit0 });
+  await c.ev(`([...${DLG}.querySelectorAll("input[type=checkbox]")].forEach((x) => x.click()), true)`);
+  ok((await lit()) === "Remove the ticked ones", "c: …one ticked: the other button is the highlighted one", await lit());
   // (the removal fails, then wants a sign-in that is given up, in both ways, then the list can't be read: asked again each
   //  time, and nothing opened or sent meanwhile)
   await c.ev(`(() => { const real = window.fetch; window.fault = null; window.fetch = (u, o) => {
@@ -613,9 +616,9 @@ try {
   await c.until(`!!${DLG}?.querySelector("input[type=checkbox]")`, 30000);
   // (…and reloaded at the list, twice, the same)
   await load(c, 2);
-  await has(c, "Remove the ones you lost", 40000);
+  await has(c, "Is one of these lost or stolen?", 40000);
   await load(c, 2);
-  await has(c, "Remove the ones you lost", 40000);
+  await has(c, "Is one of these lost or stolen?", 40000);
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
   await empty(c);
@@ -781,7 +784,7 @@ try {
     const withIt = await listed();
     ok(/begun here, may still finish/.test(begun) && withIt.length === without.length + 1 && withIt.filter((r) => /Remove/.test(r)).length === withIt.length - 1, "b: a sign-out says that a setup begun here may still finish; stored later, that browser is in the others' list, with Remove", { begun, without, withIt });
     await act(b, "Approve this browser");
-    await has(b, "Remove the ones you lost", 40000);
+    await has(b, "Is one of these lost or stolen?", 40000);
     const shut = await get(b, "/first.txt");
     await press(b, "Keep all");
     await saved(b, 60000);

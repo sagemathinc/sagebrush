@@ -366,6 +366,11 @@ export class AccountHosts {
   }
   /** The hosts that the browser `id` added, in its own word. */
   addedBy(id: string): ListedHost[] { return this.listed.filter((h) => this.signerOf(h)?.id === id); }
+  /** `id` and whatever it let in, at any remove, the removed ones too. */
+  cameBy(id: string): string[] {
+    const from = (x: Browser | undefined): boolean => !!x && (x.id === id || (x.by !== null && from(this.browser(x.by))));
+    return this.devices.filter(from).map((x) => x.id);
+  }
   /** Which hosts know the browser `id` as the account's, by what they said: they refuse it for certain once told. */
   knownAt(id: string): string[] { const key = this.browser(id)?.key; return key ? this.hosts.filter((h) => this.knows.get(h.id)?.has(key)).map((h) => h.id) : []; }
   /** After the browsers `ids` were removed: the record without them, and the hosts told. In words, for the dialog. `sure`:

@@ -208,10 +208,11 @@ export async function openAll(keys: EpochReader, t: Transport = sameOrigin, leav
  * A browser, or another device, removed: the one way for the page to do it (DeviceKeys.removeDevice is only the chain's entry).
  * What it had sealed, and this browser never opened, couldn't be sealed again after it: once the epoch is over, a key never
  * seen here may be the removed one's own. So right before the entry each such volume is opened. The removal goes ahead
- * whatever comes of that, after five seconds at most; `sealAgain` says then what is left.
+ * whatever comes of that, after five seconds at most; `sealAgain` says then what is left. `looked`: of several removed
+ * in one go, one after the first: the look was made just before that one.
  */
-export async function removeBrowser(keys: EpochReader & Pick<DeviceKeys, "removeDevice">, id: string, t: Transport = sameOrigin): Promise<void> {
-  await meetAll(keys, t);
+export async function removeBrowser(keys: EpochReader & Pick<DeviceKeys, "removeDevice">, id: string, t: Transport = sameOrigin, looked = false): Promise<void> {
+  if (!looked) await meetAll(keys, t);
   await keys.removeDevice(id);
 }
 /** Every volume this browser never opened, opened once. Never throws. */

@@ -2467,8 +2467,11 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     // (relay "self": this site serves its own relay for hosts, and this account may use it: only ever a self-hosted site's
     // answer, web/cloud/portable/sync-server.ts; the Agents page asks, web/workspace/hostlink/pair-url.ts)
     const relay = env.AUTH_PROVIDER === "local" && relaySelf(env as HostRelayEnv, id) ? { relay: "self" } : {};
+    // (how this session signed in, where that was a sign-in asked for anew: My files says by it what to change once somebody
+    //  else has one of the person's browsers)
+    const how = await env.SHARE_DB.prepare("SELECT fresh_factor AS how FROM sessions WHERE token_hash = ?1").bind(r.session).first<{ how: string | null }>().catch(() => null);
     const may = await privateLinks(env.SHARE_DB, id);
-    return json({ account_id: id, ...a, ...(await breakdown(env, id)), limits: await limits(env, who), private_link: may === null ? "unknown" : may ? "yes" : "no", ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
+    return json({ account_id: id, ...(how?.how && how.how !== "other" ? { signed_in_with: how.how } : {}), ...a, ...(await breakdown(env, id)), limits: await limits(env, who), private_link: may === null ? "unknown" : may ? "yes" : "no", ...relay, ...(everywhere ? { sign_out_everywhere: true } : {}), ...(deletable(env) ? { delete_account: true } : {}) });
   }
   if (p === "/api/share/mine" && m === "GET") return mine(env, id);
   if (m !== "GET" && m !== "PUT" && m !== "DELETE" && !/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return err(415, "JSON only");

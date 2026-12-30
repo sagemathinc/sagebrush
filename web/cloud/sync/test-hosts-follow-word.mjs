@@ -37,7 +37,8 @@ await follow("hosts-follow-word", 3, async ({ pair, shot, tab, text, now, title,
   await c.send("Page.navigate", { url: "about:blank" });
   await menu(a, "Browsers and recovery…");
   await a.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
-  await press(a, "Remove"); await has(a, "It added these hosts");
+  // (it came in with the recovery code: first whether that was the person)
+  await press(a, "Remove"); await has(a, "It came in with your recovery code"); await press(a, "Only remove it"); await has(a, "It added these hosts");
   const asks = await text(a);
   ok(/The ticked ones are forgotten in all your browsers:\s*their box/.test(asks) && !/browsers:[^]*my lab/.test(asks), "a: its host is named before it's removed, and only that one", asks);
   await press(a, "Remove"); await has(a, "Removed “");
@@ -49,7 +50,7 @@ await follow("hosts-follow-word", 3, async ({ pair, shot, tab, text, now, title,
   await title(d, "Approve this browser"); await has(d, "Open Sagebrush in a browser you already use");
   await press(d, "Use my recovery code"); await title(d, "Use my recovery code"); await type(d, code2); await press(d, "Go on");
   await keepCode(d); await title(d, "Your other browsers"); await has(d, "Keep all"); await press(d, "Keep all"); await title(d, "Your hosts"); await press(d, "Go on"); await gone(d);
-  await sleep(1500); await look(a); await title(a, "Is this browser yours?", 90000); await press(a, "Remove it"); await has(a, "It can't open your files"); await press(a, "Remove"); await has(a, "Removed “");
+  await sleep(1500); await look(a); await title(a, "Is this browser yours?", 90000); await has(a, "Only remove it"); await press(a, "Only remove it"); await has(a, "It can't open your files"); await press(a, "Remove"); await has(a, "Removed “");
   const unsure = await text(a); await shot(a, "word-removed", [1280, 800]);
   ok(/my lab may still know it from before\. If it's listed under “Paired with” in that host's window, remove it there\./.test(unsure) && !/answered that/.test(unsure), "a: removed, and the host has a browser it can't tell apart: said so, and where to look", unsure);
   ok(!a.errors.length && !c.errors.length && await a.ev(ON), "no error in the pages", [a.errors, c.errors, said.slice(-5)]);

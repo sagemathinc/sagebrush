@@ -110,7 +110,7 @@ await follow("hosts-follow", 4, async ({ h, load, pair, tab, text, now, title, h
   ok((await c.ev(SECTIONS)).includes("On my lab") && !(await c.ev(ON)) && (await devices()).length === 2, "c: listed, and not let in", [await now(c), await devices()]);
   await look(a);
   // (c had asked to be approved first: a stops asking about that by itself)
-  await title(a, "Is this browser yours?", 90000);
+  await title(a, "Is this browser yours?", 90000); await has(a, "Leave it so");
   const q = await text(a);
   ok(/came in with the recovery code on /.test(q) && /It can't use your hosts: my lab\./.test(q) && /current pair/.test(q) && !(await a.ev(`!!${DLG}.querySelector("button.primary")`)), "a: says that it came, and how it's paired; no button is highlighted", q);
   await press(a, "Leave it so"); await gone(a); await look(a); await sleep(4000);
@@ -175,7 +175,7 @@ await follow("hosts-follow", 4, async ({ h, load, pair, tab, text, now, title, h
   await title(d, "Approve this browser"); await has(d, "Open Sagebrush in a browser you already use");
   await press(d, "Use my recovery code"); await title(d, "Use my recovery code"); await type(d, code2); await press(d, "Go on");
   await keepCode(d);
-  await title(d, "Your other browsers"); await has(d, "Keep all"); await press(d, "Remove the ticked ones");
+  await title(d, "Your other browsers"); await has(d, "Keep all"); await d.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`); await press(d, "Remove the ticked ones");
   await has(d, "until one of your browsers reaches");
   const undone = await text(d);
   await press(d, "Go on"); await title(d, "Your hosts"); const last = await text(d); await press(d, "Go on"); await gone(d);

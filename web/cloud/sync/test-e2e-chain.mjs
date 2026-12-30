@@ -51,6 +51,7 @@ const M = "e2e2e2e2-0004-4e2e-8e2e-e2e2e2e2e204"; // the mailbox
 const R = "e2e2e2e2-0005-4e2e-8e2e-e2e2e2e2e205"; // read-only
 const C = "e2e2e2e2-0006-4e2e-8e2e-e2e2e2e2e206"; // the length bound
 const C2 = "e2e2e2e2-0021-4e2e-8e2e-e2e2e2e2e221"; // …and a new recovery code
+const H = "e2e2e2e2-0022-4e2e-8e2e-e2e2e2e2e222"; // a recovery code replaced by a device from before
 const U = "e2e2e2e2-0007-4e2e-8e2e-e2e2e2e2e207"; // UTF-8 pages
 const X = "e2e2e2e2-0008-4e2e-8e2e-e2e2e2e2e208"; // a reset at the hard bound
 const Y = "e2e2e2e2-0009-4e2e-8e2e-e2e2e2e2e209"; // a corrupted checkpoint hash
@@ -73,7 +74,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2, C2].join(",");
+const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G, W1, W2, C2, H].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
@@ -423,6 +424,33 @@ await section("at the length bound, a new recovery code's epoch still goes in, o
   W.secrets.set(one.ep.n, one.ep.S);
   const r = await answer(await post(s, C2, chain, (await W.next(one.next, g.d)).body));
   ok(r.status === 413 && r.max === 2, "and another, which nothing asks for, doesn't: " + r.status);
+});
+
+await section("a browser in by a recovery code that was replaced since: for a week it removes none from before it", async () => {
+  const s = await enabled(H), W = account(H), chain = "/api/sync/v1/e2e/chain", put = async (x) => answer(await post(s, H, chain, x.body));
+  const g = await W.genesis();
+  let st = g.next;
+  const go = async (x) => { const r = await put(x); if (r.status === 201) { st = x.next; if (x.ep) W.secrets.set(x.ep.n, x.ep.S); if (x.left) W.devices = x.left; } return r.status; };
+  ok((await put(g)).status === 201, "(genesis: the laptop)");
+  const rc = await W.recover(st);
+  ok((await go(rc)) === 201, "(another comes in with the recovery code)");
+  W.devices.push(rc.nd);
+  const ad = await W.add(st, rc.nd);
+  ok((await go(ad)) === 201, "(and lets a phone in)");
+  W.devices.push(ad.nd);
+  ok((await go(await W.replace(st, rc.nd))) === 201, "it may replace the code: nobody from before has");
+  ok((await go(await W.replace(st, g.d))) === 201, "that holds the laptop back from nothing: it was here before, and replaces it too");
+  const no = [await put(await W.remove(st, rc.nd, g.d)), await put(await W.remove(st, ad.nd, g.d)), await put(await W.replace(st, rc.nd)), await put(await W.replace(st, ad.nd))];
+  ok(no.every((r) => r.status === 403 && r.reason === "code_replaced"), "from then on neither it nor the phone removes the laptop, or replaces the code: " + JSON.stringify(no.map((r) => [r.status, r.reason])));
+  ok((await go(await W.remove(st, rc.nd, ad.nd))) === 201, "the phone, which it let in, it may remove");
+  // (one that the laptop lets in afterwards came after it, and isn't its own)
+  const mine = await W.add(st, g.d);
+  ok((await go(mine)) === 201, "(the laptop lets a phone of its own in)");
+  W.devices.push(mine.nd);
+  const its = await put(await W.remove(st, rc.nd, mine.nd));
+  ok(its.status === 403 && its.reason === "code_replaced", "a phone that the laptop let in after the code was replaced, it may not: " + its.reason);
+  await seam(H, { bounds: { heldMs: 0 } });
+  ok((await go(await W.remove(st, rc.nd, g.d))) === 201, "a week later it may remove the laptop: the person may have lost it");
 });
 
 await section("pages are bounded in UTF-8 bytes", async () => {

@@ -12,6 +12,7 @@
 //   once it's saved, and all of it whenever the person checks it, from the list: there, what there is if this browser is lost.
 //   A dot on the account's button says when to look (needsLook); nothing opens by itself for it.
 import { failedTests } from "./e2e/floor-words";
+import type { LockedOut } from "./e2e/device-keys";
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
 import { ROOM, type Setting } from "./my-files-room";
@@ -46,6 +47,11 @@ export type Notice = { key: string; text: string; acts: { label: string; run(): 
 type Kids = (Node | string)[];
 const h = (tag: string, props: Record<string, unknown> = {}, ...kids: Kids): HTMLElement => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const p = (text: string, cls = "") => h("p", { textContent: text, className: cls });
+/** Hosts to forget: each with a box that is ticked already. */
+const ticks = (l: { id: string; name: string }[]) => {
+  const its = l.map((host) => ({ host, box: h("input", { type: "checkbox", checked: true }) as HTMLInputElement }));
+  return { n: its.length, list: h("div", { className: "mfk-list" }, ...its.map((t) => h("label", { className: "mfk-tick" }, t.box, h("span", { textContent: t.host.name })))), ticked: () => its.filter((t) => t.box.checked).map((t) => t.host.id) };
+};
 /** What the hosts answered: one that still lets a browser in, in red, with what to type there. */
 const answers = (l: HostSaid[]) => l.flatMap((x) => [p(x.text, x.bad ? "mfk-bad" : ""), ...(x.run ? [h("pre", { textContent: x.run })] : [])]);
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
@@ -121,15 +127,18 @@ class Box {
   over = false;
   end() { this.over = true; this.close(); }
   get closed() { return this.stop.signal.aborted; }
-  /** `kids` with the buttons under them; the label of the one chosen. The dialog closed: a "cancelled" error. */
-  async ask(kids: Kids, buttons: Button[], o: { escape?: boolean; focus?: HTMLElement; enter?: string } = {}): Promise<string> {
+  /** `kids` with the buttons under them; the label of the one chosen. The dialog closed: a "cancelled" error. `live`: given
+   *  what highlights another of the buttons. */
+  async ask(kids: Kids, buttons: Button[], o: { escape?: boolean; focus?: HTMLElement; enter?: string; live?: (light: (label: string) => void) => void } = {}): Promise<string> {
     if (this.closed) throw cancelled();
     this.escape = o.escape ?? true;
     return new Promise((done, no) => {
       this.stop.signal.addEventListener("abort", () => no(cancelled()), { once: true });
       const acts = h("div", { className: "mfk-acts" });
-      for (const b of buttons) acts.append(h("button", { type: "button", textContent: b.label, className: b.primary ? "primary" : "", ...(b.title ? { title: b.title } : {}), onclick: () => done(b.label) }));
+      const all = buttons.map((b) => h("button", { type: "button", textContent: b.label, className: b.primary ? "primary" : "", ...(b.title ? { title: b.title } : {}), onclick: () => done(b.label) }));
+      acts.append(...all);
       this.body.replaceChildren(...kids, acts);
+      o.live?.((label) => { for (const b of all) b.className = b.textContent === label ? "primary" : ""; });
       if (o.focus) {
         o.focus.focus();
         if (o.enter) o.focus.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); done(o.enter!); } });
@@ -171,6 +180,7 @@ function wrong(e: unknown): string {
     case "limit": return "Too many tries at once. Try again in a few minutes.";
     case "keys_gone": return "The keys of this account's files are gone from the server, so nothing was set up. Every file here is kept.";
     case "plaintext_log": return EARLIER;
+    case "code_replaced": return "This browser came in with a recovery code that has been replaced since. For a week after that, it can only remove itself and browsers it let in, and can't replace the code.";
     case "recovery_failed": return "That code doesn't open your files.";
     case "older_epoch_unseen": case "no_row_for_epoch": return "Removing a browser wasn't finished, so this can't go on yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed here, and your code stays good.";
     case "unconfirmed": return "It isn't known yet whether that worked. Reload this page to see.";
@@ -178,6 +188,14 @@ function wrong(e: unknown): string {
     case "forked": case "chain_fork": case "chain_reset": case "chain_unanchored": case "unsupported_op": return "This browser can't check your keys. Reload the page, and try again.";
     default: return navigator.onLine === false ? "This browser is offline. Try again once it isn't." : "That didn't work. Check your connection and try again.";
   }
+}
+
+/** What keeps somebody else from signing in again, by how this session signed in (/api/share/me); where that isn't known, in
+ *  words that fit any. */
+async function signsInWith(): Promise<{ change: string; link?: HTMLElement }> {
+  const how = await fetch("/api/share/me", { credentials: "same-origin", signal: AbortSignal.timeout(3000) }).then(async (r) => (r.ok ? ((await r.json()) as { signed_in_with?: unknown }).signed_in_with : null)).catch(() => null);
+  if (how === "google") return { change: "change your password at Google", link: h("p", {}, h("a", { href: "https://myaccount.google.com/signinoptions/password", target: "_blank", rel: "noopener noreferrer", textContent: "Change your password at Google" })) };
+  return { change: how === "password" ? "change your Sagebrush password" : how === "magic" ? "change the password of your email account, where your sign-in codes arrive" : how === "passkey" ? "remove any passkey that isn't yours" : how === "sso" ? "change the password of your organization's account" : "change the password you sign in with" };
 }
 
 /** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
@@ -216,6 +234,8 @@ export class KeysUI {
   /** the browsers that wait, answered or put off here */
   private readonly answered = new Set<string>();
   private code: { has: string[]; left: string[] } | null = null;
+  /** a browser being locked out, which stopped halfway */
+  private lock: LockedOut | null = null;
   private offered = false;
   /** the sheet with the code is shown */
   private sheet = false;
@@ -265,6 +285,7 @@ export class KeysUI {
     if (v.state === "other-sync") return say("other", !v.other?.on ? "This browser has files of an earlier sync." : v.other.otherAccount ? "This browser's files are synced with another account, and only while it is signed in." : "This browser's files are synced by the notebook page.", act("Use My files here instead…", () => void this.useHere()));
     const d = this.keys.current;
     if (!d) return null;
+    if (this.lock) { const { lock } = this; return say("lock", `Locking out “${lock.name}” isn't finished: ${halfOut(lock)}`, act("Finish", () => void this.finishLock(lock)), { label: "Leave it so", run: () => void this.leaveLock() }); }
     if (this.keys.unfinished && this.keys.ofCode) return say("unfinished", this.keys.unfinished === "sign_in" ? "Sign in again to finish replacing your recovery code." : "Replacing your recovery code isn't finished yet.", act(this.keys.unfinished === "sign_in" ? "Finish" : "Try again", () => void this.finish()));
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
@@ -291,7 +312,7 @@ export class KeysUI {
     if (!was || this.stopped) return;
     await this.keys.need().catch((e) => console.warn("my files: keys", e));
     const d = this.keys.current;
-    if (d && d !== was) { this.seen = d; this.code = await d.recoveryCode().status().catch(() => this.code); }
+    if (d && d !== was) { this.seen = d; this.code = await d.recoveryCode().status().catch(() => this.code); this.lock = await d.lockedOut().catch(() => this.lock); }
     if (!this.stopped) this.changed();
   }
   /** The person has `d`'s code, or keeps the old one: this browser's other tabs told. */
@@ -332,6 +353,7 @@ export class KeysUI {
     this.seen = d;
     try {
       this.code = await d.recoveryCode().status();
+      this.lock = await d.lockedOut();
       this.changed();
       // (an approval that was under way as a page closed)
       await d.resumeEnrollments();
@@ -361,7 +383,8 @@ export class KeysUI {
       try { await f(b); } catch (e) {
         if (codeOf(e) !== "cancelled") {
           console.warn("my files: keys", e);
-          await (this.box ?? b).ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
+          if (codeOf(e) === "code_replaced") await this.heldBack(this.box ?? b, e).catch(() => {});
+          else await (this.box ?? b).ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
         }
       } finally { b.close(); this.box?.close(); this.box = null; this.changed(); setTimeout(() => void this.askSafe()); }
     };
@@ -614,10 +637,12 @@ export class KeysUI {
     (this.box ?? b).say([p("Opening My files…")], [], true);
     await this.mf.unlock();
   }
-  /** After a recovery: which hosts were told of the browsers `removed`, and how this one gets in at its hosts. */
+  /** After a recovery: which hosts were told of the browsers `removed`, which saved copies still wait, and how this one gets in at its hosts. */
   private async hostsNow(b: Box, removed: string[]) {
     const words = removed.length ? (await this.hosts?.removed(removed)) ?? [] : [], n = this.hosts?.names() ?? [], on = [{ label: "Go on", primary: true }];
-    if (words.length) await b.ask(answers(words), on, { escape: false });
+    // (and the saved copies of hosts' folders that a new browser can't open yet)
+    const copies = await copyWaitWords(this.keys.copies);
+    if (words.length || copies) await b.ask([...answers(words), ...(copies ? [p(copies)] : [])], on, { escape: false });
     if (!n.length) return;
     b.name("Your hosts");
     await b.ask([p(`Your hosts are listed again: ${list(n)}. The list may be a little old.`), p("The recovery code doesn't open them. Run this on each, and open the link it shows in this browser:"), h("pre", { textContent: PAIR_RUN })], on, { escape: false });
@@ -626,10 +651,10 @@ export class KeysUI {
   /** Which of the account's other browsers stay: asked again until the ones to go are removed, or the person keeps all.
    *  Whether any was asked to go, and which are gone for certain. */
   private async others(b: Box, keys: Device): Promise<{ asked: boolean; removed: string[] }> {
-    const keep = new Set<string>(), tried = new Set<string>(), removed: string[] = [];
-    // (one of them may be the only one that can finish a removal: none is ticked for the person)
-    const waits = this.keys.unfinished === "unseen";
-    let asked = false, picked = !waits;
+    const go = new Set<string>(), tried = new Set<string>(), removed: string[] = [];
+    // (none is ticked for the person: they may all be theirs, and one may be the only one that can finish a removal)
+    const waits = this.keys.unfinished === "unseen", KEEP = "Keep all", REMOVE = "Remove the ticked ones";
+    let asked = false;
     for (let why = ""; ; ) {
       if (b.over) throw cancelled();
       // (closed with a sign-in given up: it comes back)
@@ -643,12 +668,12 @@ export class KeysUI {
         // (one whose removal was done, though its answer was lost)
         for (const id of tried) if (!removed.includes(id) && !others.some((d) => d.device.id === id)) removed.push(id);
         if (!others.length) return { asked, removed };
-        const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: picked && !keep.has(d.device.id) }) as HTMLInputElement }));
+        const ticks = others.map((d) => ({ d, box: h("input", { type: "checkbox", checked: go.has(d.device.id) }) as HTMLInputElement }));
         const list = h("div", { className: "mfk-list" }, ...ticks.map(({ d, box }) => h("label", { className: "mfk-tick" }, box, h("span", {}, h("b", { textContent: d.device.name }), " ", h("small", { textContent: about(d) })))));
-        const did = await b.ask([p("Remove the ones you lost. They can't open your files any more. This browser stays."), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: "Keep all" }, { label: "Remove the ticked ones", primary: true }], { escape: false });
-        if (did === "Keep all") return { asked, removed };
-        picked = true;
-        for (const t of ticks) if (t.box.checked) keep.delete(t.d.device.id); else keep.add(t.d.device.id);
+        const did = await b.ask([p("Is one of these lost or stolen? Remove it now. It can't open your files any more then. This browser stays."), list, ...(waits ? [p(FINISHER, "mfk-bad")] : []), ...(why ? [p(why, "mfk-bad")] : [])], [{ label: KEEP, primary: true }, { label: REMOVE }], { escape: false, live: (light) => { const now = () => light(ticks.some((t) => t.box.checked) ? REMOVE : KEEP); for (const t of ticks) t.box.onchange = now; now(); } });
+        if (did === KEEP) return { asked, removed };
+        for (const t of ticks) if (t.box.checked) go.add(t.d.device.id); else go.delete(t.d.device.id);
+        if (!ticks.some((t) => t.box.checked)) { why = "Tick the ones to remove first."; continue; }
         const gone = ticks.filter((t) => t.box.checked).map((t) => t.d.device);
         for (const d of gone) { asked = true; tried.add(d.id); await b.signedIn(`Removing ${d.name}…`, () => this.drop(keys, d.id)); removed.push(d.id); }
         return { asked, removed };
@@ -860,11 +885,16 @@ export class KeysUI {
     return this.flow("Is this browser yours?", async (b) => {
       const d = this.keys.current, on = x.at === null ? "" : ` on ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
       if (!d) return;
+      b.say([p("One moment…", "mfk-small")], [], true);
+      // (locked out with the one that came in with the code, where another let it in: but not where that one let in this browser)
+      const all = (await d.devices()).map((y) => y.device), up = (id: string): string => { const by = all.find((y) => y.id === id)?.by; return by && all.some((y) => y.id === by) && !d.letInBy(by).some((y) => y.id === d.device.id) ? up(by) : id; };
+      const id = up(x.id), root = { id, name: all.find((y) => y.id === id)?.name ?? x.name }, its = d.letInBy(id), gone = its.map((y) => y.name), mine = its.some((y) => y.id === d.device.id);
       const said = await b.ask([p(x.by ? `“${x.name}” was let in${on} by “${x.by}”, which came in with the recovery code.` : `“${x.name}” came in with the recovery code${on}.`),
         ...(x.hosts.length ? [p(`It opens your files. It can't use your hosts: ${list(x.hosts)}. If it's yours and should, run this on each, and open the link it shows in that browser:`), h("pre", { textContent: PAIR_RUN })] : []),
         ...(x.added.length ? [p(`It added ${and(x.added)}, which ${x.added.length === 1 ? "isn't" : "aren't"} used here. To use ${x.added.length === 1 ? "it" : "them"} here, open a link from ${x.added.length === 1 ? "it" : "each"} in this browser.`)] : []),
-        p("If it isn't yours, remove it: somebody has your recovery code.")], [{ label: "Remove it" }, { label: "Leave it so" }]);
-      if (said !== "Remove it") { this.hosts!.told(x); return; }
+        p(mine ? "If it isn't yours, remove it: somebody has your recovery code." : `If it isn't yours, somebody has your recovery code. Lock it out: ${gone.length > 1 ? `${and(gone.map((y) => `“${y}”`))} are` : "it's"} removed, and you get a new recovery code. The old one stops working at once.`)], [{ label: "Leave it so" }, { label: "Only remove it" }, ...(mine ? [] : [{ label: "Lock it out" }])]);
+      if (said === "Leave it so") { this.hosts!.told(x); return; }
+      if (said === "Lock it out") return await this.lockOut(b, d, root);
       b.name(`Remove “${x.name}”?`);
       const words = await this.remove(b, d, x);
       if (words) await b.ask([...answers(words), p("Get a new recovery code too, in Browsers and recovery: the old one may be in other hands.")], [{ label: "Done", primary: true }]);
@@ -884,13 +914,12 @@ export class KeysUI {
   }
   /** Remove `x`, if the person says so, with the hosts it added: what became of it, in words; null: kept. */
   private async remove(b: Box, d: Device, x: { id: string; name: string; about?: string }, waits = false): Promise<HostSaid[] | null> {
-    const its = (this.hosts?.addedBy(x.id) ?? []).map((host) => ({ host, box: h("input", { type: "checkbox", checked: true }) as HTMLInputElement }));
-    const ticks = its.length ? [p("It added these hosts. The ticked ones are forgotten in all your browsers:"), h("div", { className: "mfk-list" }, ...its.map((t) => h("label", { className: "mfk-tick" }, t.box, h("span", { textContent: t.host.name }))))] : [];
-    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It can't open your files${this.hosts?.names().length ? ", or use your hosts," : ""} any more. Files already on that device stay there.`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...ticks], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
+    const its = ticks(this.hosts?.addedBy(x.id) ?? []), added = its.n ? [p("It added these hosts. The ticked ones are forgotten in all your browsers:"), its.list] : [];
+    if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p(`It can't open your files${this.hosts?.names().length ? ", or use your hosts," : ""} any more. Files already on that device stay there.`), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : []), ...added], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") return null;
     const sure = this.hosts?.knownAt(x.id);
     await b.signedIn("Removing it…", () => this.drop(d, x.id));
     await this.lastStep(b);
-    const gone = its.filter((t) => t.box.checked).map((t) => t.host.id);
+    const gone = its.ticked();
     const forgot = gone.length ? await this.hosts!.forgetSaid(gone, [x.id]) : [], hosts = (await this.hosts?.removed([x.id], sure)) ?? [];
     const copies = await copyWaitWords(this.keys.copies);
     return [{ text: this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.` }, ...(copies ? [{ text: copies }] : []), ...forgot, ...hosts];
@@ -998,6 +1027,15 @@ export class KeysUI {
         if (next === "New recovery code") return await this.replaceCode(b, d);
         if (next === "Check it") { await this.checkCode(b, d); continue; }
         const x = pick! as { id: string; name: string; about: string };
+        const its = all.find((y) => y.device.id === x.id)!.device, letIn = d.letInBy(x.id).filter((y) => y.id !== x.id);
+        // (in with the recovery code: whether that was the person is what matters. Not where it let this browser in)
+        if (its.code && its.by === null && !letIn.some((y) => all.some((z) => z.current && z.device.id === y.id))) {
+          b.name(`Remove “${x.name}”?`);
+          const did = await b.ask([p(`It came in with your recovery code${x.about ? `, ${x.about}` : ""}.${letIn.length ? ` It let in ${and(letIn.map((y) => `“${y.name}”`))}.` : ""}`),
+            p(`If that wasn't you, somebody else has the code. Lock it out: it ${letIn.length ? "and what it let in are" : "is"} removed, and you get a new recovery code. The old one stops working at once.`)], [{ label: "Keep it" }, { label: "Only remove it" }, { label: "Lock it out", primary: true }]);
+          if (did === "Keep it") continue;
+          if (did === "Lock it out") return await this.lockOut(b, d, x);
+        }
         // (whether an earlier removal waits for it: known only once looked for)
         b.say([p("One moment…")], [{ label: "Close", run: () => b.close() }]);
         await this.keys.finish().catch((e) => console.warn("my files: keys", e));
@@ -1007,6 +1045,99 @@ export class KeysUI {
         if (words) said = words;
       }
     });
+  }
+  /** A browser that came in with the recovery code, and what it let in, removed, and a new code in use and shown, in one go. What
+   *  stops halfway is said, and goes on with another press, here or from the top of Files. */
+  private async lockOut(b: Box, d: Device, x: { id: string; name: string }) {
+    let made: { code: string; removed: string[]; confirm: () => Promise<void> };
+    // (what this browser never opened is looked at once, before the first of them goes: that's when it matters)
+    // (the hosts that know who they are, asked before they're removed)
+    const sure = [...new Set(d.letInBy(x.id).flatMap((y) => this.hosts?.knownAt(y.id) ?? []))];
+    // (what goes by this, and not what the person removed for another reason since it began)
+    const went = new Set([...(this.hosts?.cameBy(x.id) ?? []), ...d.letInBy(x.id).map((y) => y.id)]), asked = new Set<string>();
+    const forget = await this.theirHosts(b, [...went], asked);
+    for (;;) {
+      try { made = await b.signedIn(`Locking out “${x.name}”…`, async () => { const m = await this.keys.chunk(); let looked = false; return d.lockOut(x, (id) => { went.add(id); const again = looked; looked = true; return m.removeBrowser(d, id, undefined, again); }); }); break; } catch (e) {
+        await d.chain(true).catch(() => {});
+        this.lock = await d.lockedOut().catch(() => this.lock);
+        this.changed();
+        if (b.over || b.closed) throw e;
+        // (this browser may not do it, so nothing was begun)
+        if (codeOf(e) === "code_replaced" && !this.lock) { b.name(`“${x.name}” isn't locked out`); return await this.heldBack(b, e); }
+        const no = codeOf(e) === "cancelled";
+        if (!no) console.warn("my files: keys", e);
+        // (stopped before anything was begun)
+        const kept = !this.lock && d.letInBy(x.id).length > 0;
+        b.name(kept ? `“${x.name}” isn't locked out` : "Not finished yet");
+        const is = this.lock ? halfOut(this.lock).replace(/^i/, "I") : kept ? `Nothing was changed: “${x.name}” can still open your files, and the old recovery code still works.` : "Your new recovery code wasn't shown to you yet.";
+        if ((await b.ask([p(is, "mfk-bad"), ...(no ? [] : [p(wrong(e))])], [{ label: "Close" }, { label: kept ? "Try again" : "Finish", primary: true }])) === "Close") return;
+      }
+    }
+    this.lock = null;
+    this.code = null;
+    const locking = `Locking out “${x.name}”…`;
+    // (the hosts are forgotten and told while the code is shown)
+    const told = (async () => [...(forget.length ? await this.hosts!.forgetSaid(forget, [...went]) : []), ...((await this.hosts?.removed([...new Set([...made.removed, ...went])], sure)) ?? [])])().catch((e) => { console.warn("hosts: removed", e); return [] as HostSaid[]; });
+    await this.seal(b, locking);
+    if (await this.showCode(b, made.code)) await this.saved(d, made.confirm);
+    // (of one that came in while it ran)
+    const more = await this.theirHosts(b, [...went], asked), hosts = await told;
+    if (more.length) { b.say([p("One moment…", "mfk-small")]); hosts.unshift(...(await this.hosts!.forgetSaid(more, [...went]))); }
+    for (;; await this.seal(b, locking)) {
+      const now = this.keys.unfinished;
+      b.name(now ? "Not finished yet" : "Locked out");
+      if (!(await this.sealed(b, [p(now ? `“${x.name}” is removed, and your new code works. The old one isn't fully out of use yet: Files says when it is.` : `“${x.name}” can't open your files any more, and the old recovery code opens nothing. Files already on that device stay there.`),
+        ...(d.recoveryUnconfirmed ? [p("You haven't saved your new recovery code yet.", "mfk-bad")] : []), ...answers(hosts)]))) return;
+    }
+  }
+  /** This browser came in with a code that was replaced since, so for a week the site refuses what was asked: what the person can do. */
+  private async heldBack(b: Box, e: unknown) {
+    const everywhere = (globalThis as { __sbEverywhere?: () => void }).__sbEverywhere, out = "Sign out everywhere…";
+    const { change, link } = await signsInWith();
+    const did = await b.ask([p(wrong(e), "mfk-bad"), p("Nothing was changed."),
+      p("If you replaced the code yourself, do this in the browser where you did."),
+      p(`If you didn't, somebody has one of your browsers. ${everywhere ? `Sign out everywhere, and ${change}` : `${change[0].toUpperCase()}${change.slice(1)}`}, so that they can't sign in again.`),
+      ...(link ? [link] : [])],
+      [{ label: "Close", primary: !everywhere }, ...(everywhere ? [{ label: out, primary: true }] : [])]);
+    // (its own window, once this one is gone)
+    if (did === out) setTimeout(() => everywhere!());
+  }
+  /** The hosts that the browsers `ids`, being locked out, added: which of them the person wants forgotten in all of the
+   *  account's browsers. Each is asked about once: `asked`. */
+  private async theirHosts(b: Box, ids: string[], asked: Set<string>): Promise<string[]> {
+    const its = ids.flatMap((id) => this.hosts?.addedBy(id) ?? []).filter((h) => !asked.has(h.id));
+    if (!its.length) return [];
+    for (const h of its) asked.add(h.id);
+    const { list, ticked } = ticks(its);
+    b.name("Hosts they added");
+    await b.ask([p("What you lock out added these hosts. The ticked ones are forgotten in all your browsers:"), list], [{ label: "Go on", primary: true }]);
+    return ticked();
+  }
+  private finishLock(x: LockedOut): Promise<void> {
+    return this.flow(`Lock out “${x.name}”`, async (b) => { const d = this.keys.current; if (d) await this.lockOut(b, d, x); });
+  }
+  private async leaveLock() {
+    await this.keys.current?.leaveLockOut();
+    this.lock = null;
+    this.changed();
+  }
+  /** The next epoch begun and My files' key sealed for it, after a new recovery code, which is in use whatever comes of this:
+   *  Files goes on asking for it. */
+  private async seal(b: Box, what: string) {
+    try {
+      await b.signedIn(what, async () => {
+        await this.keys.finish(true);
+        if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
+      });
+    } catch (e) {
+      if (b.over || b.closed) throw e;
+      if (codeOf(e) !== "cancelled") console.warn("my files: keys", e);
+    }
+  }
+  /** The last window of that, which says `words`: whether to go on with what isn't finished (`unseen`: another browser has to). */
+  private async sealed(b: Box, words: Node[]): Promise<boolean> {
+    const now = this.keys.unfinished, done = { label: "Done" }, copies = await copyWaitWords(this.keys.copies);
+    return (await b.ask([...words, ...(copies ? [p(copies)] : [])], now && now !== "unseen" ? [done, { label: "Finish", primary: true }] : [{ ...done, primary: true }])) === "Finish";
   }
   /** Done here and now, if the sign-in is all it waits for. */
   private finish(): Promise<void> {
@@ -1078,21 +1209,11 @@ export class KeysUI {
     }
     this.code = left.length ? await rc.status() : null;
     await this.codeSaved(d);
-    // (the code is in use whatever comes of this, which Files goes on asking for)
     for (;;) {
-      try {
-        await b.signedIn("Putting it in use…", async () => {
-          await this.keys.finish(true);
-          if (this.keys.unfinished === "sign_in") throw Object.assign(new Error("sign in"), { code: "sign_in" });
-        });
-      } catch (e) {
-        if (b.over || b.closed) throw e;
-        if (codeOf(e) !== "cancelled") console.warn("my files: keys", e);
-      }
+      await this.seal(b, "Putting it in use…");
       b.name("New recovery code");
-      const now = this.keys.unfinished, says = this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : now ? "Your new code works. The old one isn't fully out of use yet: Files says when it is." : "Your new code works now. The old one opens nothing any more.";
-      // (`unseen`: another browser has to do it)
-      if ((await b.ask([p(says)], now && now !== "unseen" ? [{ label: "Done" }, { label: "Finish", primary: true }] : [{ label: "Done", primary: true }])) !== "Finish") return;
+      const now = this.keys.unfinished;
+      if (!(await this.sealed(b, [p(this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : now ? "Your new code works. The old one isn't fully out of use yet: Files says when it is." : "Your new code works now. The old one opens nothing any more.")]))) return;
     }
   }
 
@@ -1233,6 +1354,8 @@ const about = (x: { device: { kind: string }; current: boolean; at: number | nul
   x.current ? "this browser" : x.device.kind === "cli" ? "command line" : x.device.kind === "provisioned" ? "machine" : "",
   x.at === null ? "" : "added " + new Date(x.at).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
 ].filter(Boolean).join(" · ");
+/** Which half of a lock-out isn't done. */
+const halfOut = (x: LockedOut) => (x.left.length ? `${and(x.left.map((n) => `“${n}”`))} can still open your files${x.code ? ", and the old recovery code still works" : ""}.` : "it's removed, but the old recovery code still works. Whoever has it can come in again.");
 /** what this tab asked already by itself */
 const ASKED = "sagebrush-myfiles-asked:";
 const OFF = "sagebrush-myfiles-notme";

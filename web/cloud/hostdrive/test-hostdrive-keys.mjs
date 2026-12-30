@@ -227,7 +227,8 @@ try {
   await sleep(1500);
   ok((await line(c, H1.id)) === null, "in with the recovery code: nothing opens till it's said which other browsers stay", await line(c, H1.id));
   const code2 = await sheet(c);
-  await title(c, "Your other browsers").then(() => press(c, "Remove the ticked ones"));
+  await title(c, "Your other browsers"); await has(c, "Keep all", MFK);
+  await c.ev(`(${MFK}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`); await press(c, "Remove the ticked ones");
   await c.until(`!!${button(MFK, "Go on")}`, 60000);
   ok(/lab box isn't connected, and still lets it in until one of your browsers reaches it\./.test(await text(c)), "the others removed: the host that's off is named", await text(c));
   await press(c, "Go on");

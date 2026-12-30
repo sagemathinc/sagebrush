@@ -46,7 +46,7 @@ function account() {
     const s = signer(randomBytes(32)), id = id26(), dev = { id, name, kind: o.kind ?? "browser", sign: s.pub, added: ++A.seq, removed: null, by: o.by?.id ?? null, code: o.code ?? o.by?.dev.code ?? false };
     A.devices.push(dev);
     const B = { id, dev, key: b64u(s.pub), store: new Store(), kept: null, session: new Store() };
-    B.device = { device: { id, sign: async (b) => new Uint8Array(Buffer.from(s.sign(new TextDecoder().decode(b)), "base64url")) }, site: "https://sagebrush.space", account: A.e2e, devices: async () => A.devices.map((x) => ({ device: { ...x }, current: x.id === id, at: 1_700_000_000_000 })), chain: async () => ({ generation: A.generation }) };
+    B.device = { device: { id, sign: async (b) => new Uint8Array(Buffer.from(s.sign(new TextDecoder().decode(b)), "base64url")) }, site: "https://sagebrush.space", account: A.e2e, devices: async () => A.devices.map((x) => ({ device: { ...x }, current: x.id === id, at: 1_700_000_000_000 })), letInBy: (of) => { const from = (d) => !!d && (d.id === of || from(A.devices.find((y) => y.id === d.by))); return A.devices.filter((d) => d.removed === null && from(d)); }, chain: async () => ({ generation: A.generation }) };
     const read = async ({ orOlder } = {}) => {
       const r = A.row, base = B.kept?.data ?? null, seen = B.seen;
       if (!r) return { usable: false, why: "none", base };
@@ -834,7 +834,8 @@ for (const own of [false, true]) {
   // a removal whose answer was lost: the next look at the browsers shows that it was done
   let look = 0; const asks = [];
   const ui = Object.assign(Object.create(P), { keys: { unfinished: false }, drop: async () => { throw new Error("no answer"); } });
-  const r = await ui.others({ ...box(asks), closed: false }, { devices: async () => (look++ ? [] : [{ current: false, at: 1, device: { id: "o", name: "There", kind: "browser" } }]) });
+  const ticking = { ...box(asks), closed: false, ask: async (kids, acts) => { kids[1].kids[0].kids[0].checked = true; return acts.at(-1).label; } };
+  const r = await ui.others(ticking, { devices: async () => (look++ ? [] : [{ current: false, at: 1, device: { id: "o", name: "There", kind: "browser" } }]) });
   ok(J(r) === J({ asked: true, removed: ["o"] }), "a removal whose answer was lost, and done: its hosts are told of it, and that's said", r);
   if (had) Object.defineProperty(globalThis, "document", had); else delete globalThis.document;
 }
@@ -867,11 +868,11 @@ for (const own of [false, true]) {
   const said = shown()?.text ?? "", first = buttons().map((b) => [b.textContent, b.className]), on = document.activeElement?.tag;
   // (each window's highlighted button, or where none is, the one that doesn't remove it)
   const pressed = [], signs = [], approved = a.hosts.approved; a.hosts.approved = (id) => { signs.push(id); return approved.call(a.hosts, id); };
-  for (let i = 0; i < 6 && shown(); i++) { const l = buttons(), b = l.find((k) => k.className === "primary") ?? l.find((k) => !/^Remove/.test(k.textContent)); if (!b) break; pressed.push(b.textContent); b.onclick(); await pause(); }
+  for (let i = 0; i < 6 && shown(); i++) { const l = buttons(), b = l.find((k) => k.className === "primary") ?? l.find((k) => !/^(Only remove|Lock)/.test(k.textContent)); if (!b) break; pressed.push(b.textContent); b.onclick(); await pause(); }
   for (let i = 0; i < 40 && shown(); i++) await pause();
   a.hosts.approved = approved; a.hosts.stop(); await met(a); await x.sync();
   ok(/“x” came in with the recovery code/.test(said) && said.includes("lab") && said.includes("theirs"), "a browser in by the recovery code: the window says so, with the hosts it can't use and the one it added", said);
-  ok(first.length === 2 && first.some(([l]) => l === "Remove it") && first.every(([, c]) => !c) && on === "h3", "…no button of it is highlighted, and none has the keyboard", [first, on]);
+  ok(J(first.map(([l]) => l)) === J(["Leave it so", "Only remove it", "Lock it out"]) && first.every(([, c]) => !c) && on === "h3", "…no button of it is highlighted, and none has the keyboard", [first, on]);
   const tried = await enter(x);
   ok(pressed.length > 0 && !tried.ok && !A.list().vouchers.some((v) => v.to === x.id) && !a.on(() => accountSigners()).includes(x.signs) && names(a) === "lab", "…pressed through: the host doesn't let it in, nothing is signed for it, and its host isn't kept here", [pressed, tried, A.list().vouchers, names(a)]);
   ok(pressed.at(-1) === "Leave it so" && signs.length === 0, "…\"Leave it so\" asks for no signing at all", [pressed, signs]);
@@ -885,6 +886,53 @@ for (const own of [false, true]) {
   // let in by the host's own link
   const linked = await met(x, { code: true }); lab.sessions.answerHere?.(b64u(chs.get(x)));
   ok(linked.ok && (await met(a)).ok && !a.on(() => a.hosts.asks()).some((q) => q.hosts.length), "paired by the host's link: it's in, and isn't said to be out", a.on(() => a.hosts.asks()));
+  // ---- locked out from that window, by way of one that it let in: both go, their hosts too, and the account's hosts are told
+  {
+    const y = A.browser("y", { by: x }), z = A.browser("z", { by: a }), out = [], laptop = machine({ name: "laptop" });
+    // (one of the person's own, removed for another reason: the host it added is theirs)
+    await a.sync(); await a.on(() => a.hosts.approved(z.id)); a.hosts.stop(); await z.sync(); pair(z, laptop); await z.sync(); await a.sync(); A.remove(z); globalThis.localStorage = a.store; globalThis.sessionStorage = a.session; await a.sync();
+    // (the connection gone before anything; then the last answer lost; then done)
+    let time = 0;
+    const looks = [];
+    a.device.lockedOut = async () => null;
+    a.device.lockOut = async (what, remove) => { if (!time++) throw new Error("no connection"); out.push(what.name); for (const d of a.device.letInBy(what.id)) await remove(d.id); if (time === 2) throw new Error("no answer"); return { code: "the new code", removed: [z.id], confirm: async () => {} }; };
+    const chunk = a.keys.chunk; a.keys.chunk = async () => ({ ...(await chunk()), removeBrowser: async (_, id, _t, again) => { looks.push(!!again); out.push(id === x.id ? "x" : "y"); A.remove(id === x.id ? x : y); } });
+    const w = Object.assign(open(), { seal: async () => {}, showCode: async (_, code) => { out.push(code); return false; } }), tells = [], removed = a.hosts.removed; a.hosts.removed = (ids, sure) => { tells.push([ids.length, sure]); return removed.call(a.hosts, ids, sure); };
+    const list = a.device.devices; let first = null; a.device.devices = async () => { first ||= shown()?.text ?? ""; return list.call(a.device); };
+    void w.cameIn({ id: y.id, name: "y", at: null, by: "x", hosts: [], added: ["more"], ids: [] });
+    const until = async (t) => { for (let i = 0; i < 400 && !t.test(shown()?.text ?? ""); i++) await pause(); return shown()?.text ?? ""; }, press = (t) => buttons().find((k) => k.textContent === t)?.onclick();
+    const asked = await until(/recovery code\. Lock it out/); press("Lock it out");
+    a.device.devices = list; ok(/One moment/.test(first), "…while the person's browsers are read, the window says to wait", first);
+    const which = await until(/added these hosts/), before = out.length; press("Go on");
+    const none = await until(/Try again|Finish/); press("Try again"); press("Finish");
+    const lost = await until(/wasn't shown to you yet/); press("Finish");
+    const end = await until(/can't open your files any more/);
+    ok(/“x” and “y” are removed, and you get a new recovery code/.test(asked) && J(out) === J(["x", "x", "y", "x", "the new code"]), "a browser let in by one that came in with the code: Lock it out names both, and removes both by the page's own way", [asked, out]);
+    ok(/theirs/.test(which) && /more/.test(which) && /Forgot theirs/.test(end) && /Forgot more/.test(end) && /lab/.test(end) && J(tells) === J([[3, [lab.id]]]) && names(a) === "lab,laptop", "…the hosts that they added are forgotten, and the account's own are told, and that's said", [which, end, tells, names(a)]);
+    ok(before === 0 && /theirs/.test(which) && !/laptop/.test(which), "…asked about before anything is removed, and not those of a browser removed for another reason", [before, which]);
+    ok(/“x” isn't locked out/.test(none) && /Nothing was changed: “x” can still open your files, and the old recovery code still works/.test(none) && !/wasn't shown/.test(none), "…stopped before anything was begun: it says that nothing was changed", none);
+    ok(/Not finished yet/.test(lost) && !/Nothing was changed/.test(lost), "…done, and the answer lost: it isn't said that nothing was changed", lost);
+    ok(J(looks) === J([false, true]), "…what this browser never opened is looked at once, before the first of them goes", looks);
+    press("Done"); a.hosts.removed = removed; a.keys.chunk = chunk;
+    // ---- in with the recovery code: which others stay. Whoever only presses what is highlighted loses none
+    for (let i = 0; i < 40 && shown(); i++) await pause();
+    const others = [["q1", "One"], ["q2", "Two"]].map(([id, name]) => ({ current: false, at: 1, device: { id, name, kind: "browser" } })), lit = () => buttons().filter((k) => k.className === "primary").map((k) => k.textContent).join(), went = [];
+    w.drop = async (_, id) => { went.push(id); others.splice(others.findIndex((o) => o.device.id === id), 1); };
+    let did = null; const ask = () => { did = null; void w.flow("Your other browsers", async (b) => { did = await w.others(b, { devices: async () => [...others] }); }); return until(/lost or stolen/); };
+    await ask(); const ticks = () => shown().all.filter((k) => k.type === "checkbox"), plain = [ticks().map((t) => t.checked), lit()];
+    press(lit()); for (let i = 0; i < 40 && !did; i++) await pause();
+    ok(J(plain) === J([[false, false], "Keep all"]) && did?.asked === false && went.length === 0 && others.length === 2, "in with the recovery code: no other browser is ticked, and the highlighted button keeps them all", [plain, did, went]);
+    for (let i = 0; i < 40 && shown(); i++) await pause();
+    // (a saved copy that waits is named after it, with no browser removed and no host in the list too)
+    w.keys.copies = [{ vid: "v", why: "unseen" }]; const names0 = a.hosts.names; a.hosts.names = () => []; const real = globalThis.fetch; globalThis.fetch = async () => new Response(JSON.stringify({ hosts: [{ host: lab.id, volume: "v" }] }));
+    let gone = false; void w.flow("Your other browsers", async (b) => { await w.hostsNow(b, []); gone = true; }); const waits = await until(/saved copy/); press("Go on"); for (let i = 0; i < 40 && !gone; i++) await pause();
+    globalThis.fetch = real; a.hosts.names = names0; w.keys.copies = undefined; for (let i = 0; i < 40 && shown(); i++) await pause();
+    ok(/Your saved copy of lab can't be opened in a new browser yet/.test(waits) && gone, "…a saved copy of a host's folder that waits is named then", waits);
+    await ask(); press("Remove the ticked ones"); const none2 = await until(/Tick the ones to remove first/), t = ticks()[1]; t.checked = true; t.onchange(); const now = lit(); t.checked = false; t.onchange(); const back = lit(); t.checked = true; t.onchange(); press(lit());
+    for (let i = 0; i < 40 && !did; i++) await pause();
+    ok(/Tick the ones/.test(none2) && now === "Remove the ticked ones" && back === "Keep all" && J(went) === J(["q2"]), "…none ticked: nothing goes; one ticked: that one goes, by the button that's highlighted then", [none2, now, back, went]);
+    w.stop?.();
+  }
   if (had) Object.defineProperty(globalThis, "document", had); else delete globalThis.document;
   globalThis.HTMLElement = html; rmSync(home, { recursive: true });
 }

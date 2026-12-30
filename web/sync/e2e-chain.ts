@@ -98,6 +98,8 @@ export const E2E = Object.freeze({
   /** a joining command-line device's requests a minute, for each code: never drawn from the account's own bucket, so
    * whoever has a stolen code can't use up the browser's */
   cliJoinPerMinute: 120,
+  /** how long a replaced recovery code holds back the browsers that came in with one before it (heldBack) */
+  heldMs: 7 * 86_400_000,
 });
 
 export const E2E_SCHEMA = [
@@ -160,13 +162,15 @@ export function e2eAccount(hash: string): string {
 }
 /** The reason an add is refused with no recent sign-in; the site's route answers it as every such refusal (fresh.ts). */
 export const FRESH_AUTH = "fresh_auth";
+/** The reason a browser that came in with a recovery code replaced since is refused a change (heldBack). */
+export const CODE_REPLACED = "code_replaced";
 /** The audience a deployment's chain is for. */
 export const e2eAud = (dev: boolean) => (dev ? "https://dev.sagebrush.space" : "https://sagebrush.space");
 
 type Sql = { exec(q: string, ...b: unknown[]): { toArray(): unknown[] } };
 type Row = Record<string, ArrayBuffer | string | number | null>;
 type Ctx = { aud: string; account: string };
-type State = { seq: number; head: string; base: number; generation: string; epoch: { n: number; seq: number; keyring: { hash: string } | null }; recovery: { seq: number }; devices: Map<string, { removed: number | null }> };
+type State = { seq: number; head: string; base: number; generation: string; epoch: { n: number; seq: number; keyring: { hash: string } | null }; recovery: { seq: number }; devices: Map<string, { added: number; removed: number | null; by: string | null; code: boolean }> };
 
 const b64 = (b: Uint8Array) => {
   let s = "";
@@ -209,7 +213,7 @@ export class E2EStore {
   /** how many claimed resets passed the preflight, and how many full transitions (with their packages) were checked */
   counters = { preflights: 0, transitions: 0, replays: 0 };
   /** the bounds this store applies (tests lower them through the object's seam) */
-  bounds = { entries: E2E.entries, reserve: E2E.reserve, pageBytes: E2E.pageBytes, volumeKeys: E2E.volumeKeys as number };
+  bounds = { entries: E2E.entries, reserve: E2E.reserve, pageBytes: E2E.pageBytes, volumeKeys: E2E.volumeKeys as number, heldMs: E2E.heldMs };
   /** `pause` runs between an append's checks and its transaction: a test seam that lets another append in between. */
   constructor(private sql: Sql, private transaction: <T>(f: () => T) => T, private ctx: Ctx, private pause: () => Promise<void> = async () => {}) {}
 
@@ -299,18 +303,20 @@ export class E2EStore {
     const before = await this.state();
     const at = before ? before.seq : -1;
     this.counters.transitions++;
-    let next: State, op: string, row: { epoch: number; generation: string; suite: number; prev: string; prev_ring: string; bytes: Uint8Array } | null;
+    let next: State, op: string, held = false, row: { epoch: number; generation: string; suite: number; prev: string; prev_ring: string; bytes: Uint8Array } | null;
     try {
       const t = await E.checkTransition({ state: before, ctx: this.ctx, entry: utf8(a.entry), keyring, wrappers: (wrappers as string[]).map(utf8) });
       next = t.state as State;
       op = t.entry.op as string;
       row = t.row as typeof row;
+      if (before) held = this.heldBack(before, op, t.entry.signer as { kind: string; id: string }, (t.entry.body as { remove?: string }).remove);
     } catch (e) {
       // (stale: the answer carries the current head, the same shape as the transaction's own stale refusal)
       if ((e as { code?: unknown })?.code === "chain_fork") this.stale();
       refused(e);
     }
     if (FRESH_OPS.has(op) && a.fresh !== true) throw new SyncError("forbidden", "changing the account's devices or its recovery code needs a recent sign-in", { reason: FRESH_AUTH });
+    if (held) throw new SyncError("forbidden", "this browser came in with a recovery code that was replaced since: for a week it can only remove itself and what it let in, and can't replace the code", { reason: CODE_REPLACED });
     if (op === "reset") charge.verified?.();
     // (the one epoch that a replaced recovery code asks for goes on into the reserve too)
     else if (op === "epoch" && before && before.recovery.seq > before.epoch.seq) {}
@@ -373,6 +379,27 @@ export class E2EStore {
     // (published only after the commit)
     this.cache = { seq: next.seq, state: next };
     return out;
+  }
+
+  /**
+   * Whether an entry is held back: its signer came in with a recovery code, or was let in, at any remove, by a device that
+   * did, and a device from before that one has replaced the code in the last E2E.heldMs. Whoever replaced it may have done
+   * so because the code was in other hands: so till then such a signer removes only itself and what it let in, at any remove.
+   * Nor does it replace the code again: with one of its own making it would come in anew, held back by nothing. The devices
+   * from before remove it at once, as ever.
+   */
+  private heldBack(before: State, op: string, signer: { kind: string; id: string }, target: string | undefined): boolean {
+    if (signer.kind !== "device" || (op !== "remove" && op !== "replace-recovery")) return false;
+    const first = (id: string) => { let d = before.devices.get(id); while (d && d.by !== null) d = before.devices.get(d.by); return d; };
+    const came = first(signer.id);
+    const its = (id: string | null | undefined): boolean => !!id && (id === signer.id || its(before.devices.get(id)?.by));
+    if (!came?.code || (op === "remove" && its(target))) return false;
+    // (a time that wasn't kept is of long ago: they are, for every entry, since the store keeps any)
+    const later = this.sql.exec("SELECT c.entry FROM e2e_chain c JOIN e2e_times t ON t.seq = c.seq WHERE c.seq > ? AND t.at > ?", came.added, Date.now() - this.bounds.heldMs).toArray() as Row[];
+    return later.some((r) => {
+      const e = JSON.parse(r.entry as string) as { body: { op: string }; signer: { id: string } };
+      return e.body.op === "replace-recovery" && (before.devices.get(e.signer.id)?.added ?? Infinity) < came.added;
+    });
   }
 
   /** A stale append's refusal: `conflict`, reason chain_fork, and the current head (or null), never a payload. */

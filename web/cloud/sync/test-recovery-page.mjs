@@ -12,6 +12,9 @@
 //   - a new recovery code: whichever step fails, one of the two codes opens what the page says it does, over a reload;
 //   - a new recovery code begins the next epoch, once, also where it was replaced by a page that begins none: by whichever of
 //     the account's browsers sees it, and only when that one can seal the drive's key for it;
+//   - a browser that came in with the recovery code locked out: it and what it let in are removed, and a new code is in use,
+//     in one go; stopped anywhere, what isn't done is said, and it goes on from there; the old code, and the browsers locked
+//     out, open and save nothing after; and one that stays removes none that was here before it for a week;
 //   - a removal whose drive key couldn't be sealed for the next epoch is unfinished, for every browser, until it is;
 //   - a removal opens the hosts' saved copies it never met first, and goes ahead without one that doesn't open; such a copy is
 //     said by itself, My files are whole without it, and a browser paired with its host puts it right;
@@ -34,7 +37,7 @@ const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
-const ACCOUNTS = Array.from({ length: 30 }, (_, i) => acct(i + 1));
+const ACCOUNTS = Array.from({ length: 34 }, (_, i) => acct(i + 1));
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
 const C = await startCloud({ accounts: ACCOUNTS, cloud: true, drives: true, bindings: { SYNC_E2E: "1", ...R2 } });
 
@@ -531,6 +534,72 @@ try {
     ok(J(r.ok) === J({ ofCode: false, todo: 1 }), "a browser removed after it: that is what isn't finished then", r);
   }
 
+  // ---- a browser that came in with the recovery code, locked out
+  for (const [n, stop] of [[30, false], [31, true]]) {
+    const A = acct(n), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), three = await open(await site(A), vid), four = await open(await site(A), vid);
+    const code = (await begin(one)).ok, recover = (typed, name) => `const r = await K.DeviceKeys.recover(${J(typed)}, ${J(name)}, acct, (y) => openAll(y)); await r.confirm(); await sealAgain(r.keys); return r.recoveryCode`;
+    const theirs = (await two.run(recover(code, "two"))).ok;
+    await one.run(`await sealAgain(await load()); return 1`);
+    const id2 = await two.run(`return (await load()).device.id`);
+    await enroll(two, three, "three");
+    // (what they had open before goes on being used)
+    const had = `const { accountHash: h } = window; window.k = await load(); await new VolumeKeys(k).open(vid); window.cloud = new CloudClient("", { device: async () => k.device && ({ ...k.device, cloudProof: (c) => k.cloudProof(c) }) }); cloud.account = await h(await (await fetch("/account")).text()); return code(async () => (await cloud.head(vid)).generation)`;
+    const before = [await two.run(had), await three.run(had)];
+    r = await one.run(`const k = await load(); return k.letInBy(${J(id2.ok)}).map((d) => d.name)`);
+    ok(J(r.ok) === J(["two", "three"]), "a browser in with the recovery code, and the one it let in", { r, before });
+    const lock = (t = "K.sameOrigin") => `const k = await load(${t}), x = await k.lockOut({ id: ${J(id2.ok)}, name: "two" }); window.made = x.code; return { half: await k.lockedOut(), unsaved: k.recoveryUnconfirmed }`;
+    const half = `const k = await load(), s = await k.lockedOut(); return s && { left: s.left, code: s.code }`;
+    const n0 = (await one.run(`return (await chain()).length`)).ok;
+    if (stop) {
+      // (the page gone, or its sign-in not recent, before each of the three entries in turn; asked for again after each)
+      const upTo = (k, how) => `via((() => { let i = 0; return (m, p) => { if (m === "POST" && p.endsWith("/e2e/chain") && i++ >= ${k}) ${how} }; })())`, lost = `throw new Error("lost");`, old = `return { status: 401, json: { error: "fresh_auth_required" } };`;
+      const steps = [];
+      for (const how of [old, lost]) for (const at of [0, 1]) {
+        const x = await one.run(lock(upTo(at === 0 ? 0 : 1, how)));
+        await one.reload();
+        steps.push([x.code, (await one.run(half)).ok]);
+      }
+      ok(J(steps.map((s) => s[1])) === J([{ left: ["two", "three"], code: true }, { left: ["three"], code: true }, { left: ["three"], code: true }, { left: [], code: true }]) && steps[0][0] === "sign_in" && steps.every((s) => s[0]), "stopped before each entry in turn, the page loaded again: who can still open the files is said, and that the old code still works", steps);
+      // (it comes in again with the code it has, before the new one is in use)
+      await one.run(`await sealAgain(await load()); return 1`);
+      r = await four.run(recover(theirs, "four"));
+      const again = await one.run(half);
+      ok(!!r.ok && J(again.ok) === J({ left: ["four"], code: true }), "whoever has the code comes in once more meanwhile: that one is still to go, too", { r, again });
+    }
+    r = await one.run(lock());
+    ok(J(r.ok) === J({ half: null, unsaved: true }), stop ? "asked for again: it's done, and nobody has said yet that they saved the new code" : "locked out in one go; nobody has said yet that they saved the new code", r);
+    r = await one.run(`await sealAgain(await load()); return { names: await names(), o: await opened(), ops: (await chain()).slice(${n0}) }`);
+    ok(J(r.ok?.names) === J(["one"]) && J(r.ok.o) === J({ mk: true, current: true }) && J(r.ok.ops.slice(-2)) === J(["replace-recovery", "epoch"]) && (stop || J(r.ok.ops) === J(["remove", "remove", "replace-recovery", "epoch"])), "it and what it let in are gone, the new code is in use, and a new epoch has begun, for which the drive's key is sealed", r);
+    const fresh = (await one.run(`return made`)).ok;
+    for (const [what, c] of [["the first code", code], ["the code they made", theirs]]) {
+      const five = await open(await site(A), vid);
+      r = await five.run(recover(c, "five"));
+      ok(r.code === "recovery_failed", `${what} opens nothing after`, r);
+    }
+    for (const [name, P] of [["it", two], ["the one it let in", three]]) {
+      r = await P.run(`const n = ${(await one.run(`return (await (await load()).chain()).currentEpoch`)).ok}; const read = await code(() => new VolumeKeys(k).open(vid)), epoch = await code(() => k.epochKeys(n)), head = await code(() => cloud.head(vid)), save = await code(() => cloud.push(vid, 0)); return { read: !read.ok, epoch: !epoch.ok, head: !head.ok, save: !save.ok, now: (await code(load)).removed }`);
+      ok(J(r.ok) === J({ read: true, epoch: true, head: true, save: true, now: true }), `${name}, with what it had open: it reads and saves nothing after, and knows that it was removed`, r);
+    }
+    const six = await open(await site(A), vid);
+    r = await six.run(recover(fresh, "six"));
+    ok(!!r.ok, "and the new code lets the person in", r);
+  }
+  // (one that stays, though the code it came in with was replaced by a browser from before it: for a week it removes none of those)
+  {
+    const A = acct(32), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid), three = await open(await site(A), vid);
+    const code = (await begin(one)).ok;
+    await two.run(`const r = await K.DeviceKeys.recover(${J(code)}, "two", acct, (y) => openAll(y)); await r.confirm(); await sealAgain(r.keys); return 1`);
+    await one.run(`await sealAgain(await load()); return 1`);
+    await enroll(two, three, "three");
+    const id = (await one.run(`return (await load()).device.id`)).ok, id3 = (await three.run(`return (await load()).device.id`)).ok, renew = `const c = (await load()).recoveryCode(), code = await c.begin(); await c.finish(code); return 1`;
+    r = await one.run(renew);
+    const n0 = (await one.run(`return (await chain()).length`)).ok, no = [];
+    for (const f of [`await (await load()).removeDevice(${J(id)}); return 1`, `await (await load()).lockOut({ id: ${J(id)}, name: "one" }); return 1`, renew]) no.push((await two.run(f)).code);
+    const left = await two.run(`return { half: await (await load()).lockedOut(), same: (await chain()).length === ${n0} }`), after = await two.run(`await (await load()).removeDevice(${J(id3)}); return 1`), out = await one.run(`await (await load()).removeDevice((await load()).letInBy(${J(id)})[0] && [...(await load()).state.devices.values()].find((d) => d.name === "two").id); return names()`);
+    ok(!!r.ok && J(no) === J(["code_replaced", "code_replaced", "code_replaced"]) && J(left.ok) === J({ half: null, same: true }), "a browser whose code was replaced by one from before it: it can't remove that one, lock it out or replace the code, and is told why", { r, no, left });
+    ok(!!after.ok && J(out.ok) === J(["one"]), "what it let in it may remove; and the one from before removes it", { after, out });
+  }
+
   // ---- a new recovery code, for two things it opens
   {
     const A = acct(3), vid = await volume(A), one = await open(await site(A), vid);
@@ -717,7 +786,7 @@ try {
   }
   // ---- the hosts' saved copies, as a browser is removed that sealed them
   {
-    const A = acct(30), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid);
+    const A = acct(33), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid);
     const db = await C.mf.getD1Database("SHARE_DB", "sync"), HOST = (c) => c.repeat(26), COPY = (c) => "v_" + c.repeat(22), pw = (c) => c.repeat(42) + "A";
     const has = (c) => db.prepare("INSERT INTO host_drives (volume, account_id, host, created) VALUES (?1, ?2, ?3, 1)").bind(COPY(c), A, HOST(c)).run();
     const code = (await begin(one)).ok, id = await enroll(one, two, "two");
@@ -766,6 +835,13 @@ try {
     ok(put === "sealed" && r.ok?.s.left === 0 && J(r.ok.s.copies?.map((x) => [x.vid[2], x.why])) === J([["m", "failed"]]) && J(r.ok.chain) === J(["replace-recovery", "epoch"]) && J(r.ok.o) === J({ mk: true, current: true }) && n > last && then.r === n && then.q === n && then.m === last, "a new recovery code: My files and the hosts' copies are sealed for its epoch, also one never met here; one that doesn't open just now is said by itself", [put, r, last, then]);
     r = await one.run(`const k = await load(), t = K.sameOrigin; return ${S}`);
     ok(J(r.ok) === J({ left: 0 }) && (await sealed()).m === n && (await by(three, "open", "m")) === pw("m"), "…and that one the next time", [r, await sealed()]);
+    // (locked out: one that came in with the code, and sealed a copy that no other browser has met)
+    const L = acct(34), its = await volume(L), own = await open(await site(L), its), they = await open(await site(L), its), old = (await begin(own)).ok;
+    await db.prepare("INSERT INTO host_drives (volume, account_id, host, created) VALUES (?1, ?2, ?3, 1)").bind(COPY("u"), L, HOST("u")).run();
+    const theirs = (await they.run(`const x = await K.DeviceKeys.recover(${J(old)}, "they", acct, (y) => openAll(y)); await x.confirm(); await sealAgain(x.keys); return x.keys.device.id`)).ok;
+    const by2 = await by(they, "seal", "u");
+    r = await own.run(`const k = await load(), x = await k.lockOut({ id: ${J(theirs)}, name: "they" }, (id) => removeBrowser(k, id)), s = await sealAgain(await load()); return { removed: x.removed, left: s.left, copies: s.copies, names: await names() }`);
+    ok(by2 === "sealed" && J(r.ok) === J({ removed: [theirs], left: 0, names: ["one"] }) && (await by(own, "open", "u")) === pw("u") && (await by(they, "open", "u")) !== pw("u"), "a browser locked out that alone had sealed a host's copy: the copy opens after, for the one that stays only", [by2, r]);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

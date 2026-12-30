@@ -263,7 +263,7 @@ export class DeviceKeys implements OpKeys {
   private constructor(
     readonly account: string,
     private readonly ctx: { aud: string; account: string },
-    private readonly rec: DeviceRecord,
+    private rec: DeviceRecord,
     private readonly signer: Signer,
     private state: State,
     private readonly t: Transport,
@@ -742,6 +742,68 @@ export class DeviceKeys implements OpKeys {
       },
     }, () => this.#saved(this.state.recovery.signKey));
   }
+  /** `id` and whatever it let in, at any remove: those that are still the account's, by the chain as last read. */
+  letInBy(id: string): ChainDevice[] {
+    const all = this.state.devices, from = (d: ChainDevice | undefined): boolean => !!d && (d.id === id || (d.by !== null && from(all.get(d.by))));
+    return [...all.values()].filter((d) => d.removed === null && from(d));
+  }
+  /** What is still to go of those being locked out, and of whatever came in with the recovery code since that began. */
+  #toLock(r: LockRecord): ChainDevice[] {
+    const since = [...this.state.devices.values()].filter((d) => d.by === null && d.code && d.added > r.seq).map((d) => d.id);
+    const out = new Map([...r.out.map((x) => x.id), ...since].flatMap((id) => this.letInBy(id)).map((d) => [d.id, d]));
+    return [...out.values()].sort((a, b) => a.added - b.added);
+  }
+  /** Lock out a browser that came in with the recovery code: it and whatever it let in are removed, and a new code is in use,
+   * at once, since the old one is in other hands. Returns the new code, to show; till `confirm` nobody has said they saved it.
+   * What was begun and stopped halfway is noted here (`lockedOut`), and asked for again it goes on. The next epoch, and the
+   * volumes' keys sealed for it, are volume-keys.ts sealAgain's, as after any new code. `remove`: how the page removes a
+   * browser (volume-keys.ts removeBrowser). `removed`: all that went since it began. */
+  lockOut(x: { id: string; name: string }, remove: (id: string) => Promise<void> = (id) => this.removeDevice(id)): Promise<{ code: string; removed: string[]; confirm: () => Promise<void> }> {
+    const E = e2eCore(), key = LOCK_KEY + this.account, codeKey = CODE_KEY + this.account;
+    return oneAtATime("code:" + this.account, async () => {
+      await this.chain(true);
+      if (this.letInBy(x.id).some((d) => d.id === this.rec.id)) throw new DeviceKeysError("bad_form", "this browser was let in by that one: it can't lock it out");
+      const was = await pendingGet<LockRecord>(key), out = [...(was?.out ?? []).filter((y) => y.id !== x.id), { id: x.id, name: x.name }];
+      let r: LockRecord = { role: "X", seq: was?.seq ?? this.state.seq, out };
+      await pendingPut(key, r);
+      const sweep = async () => {
+        for (let l = this.#toLock(r); l.length; await this.chain(true), l = this.#toLock(r)) for (const d of l) {
+          if (d.id === this.rec.id) throw new DeviceKeysError("bad_form", "this browser came in after that began: it can't lock it out");
+          try { await remove(d.id); } catch (e) { if ((e as { code?: string })?.code !== "device_unknown") throw e; }
+        }
+      };
+      // (one that may not do this began nothing)
+      await sweep().catch(async (e) => { if (!was && (e as { code?: string })?.code === "code_replaced") await pendingDelete(key); throw e; });
+      const seed = E.newRecoverySeed();
+      try {
+        const rk = (await E.recoveryKeys(seed, this.account, this.ctx.aud)) as RecoveryKeys, code = E.showCode(E.codeOfSeed(seed)) as string;
+        // (noted before it's sent: were the page gone next, nobody has seen the code in use)
+        await pendingPut(key, (r = { ...r, code: rk.sign.key }));
+        await unshown(this.account, this.rec.id, rk.sign.key);
+        this.rec = { ...this.rec, recoveryShown: false, newCode: rk.sign.key };
+        this.#unconfirmed = true;
+        await this.#replaceRecovery(rk);
+        // (one that came in with the old code just before the new one took its place)
+        await this.chain(true);
+        await sweep();
+        await pendingDelete(codeKey);
+        await pendingDelete(key);
+        return { code, removed: [...this.state.devices.values()].filter((d) => d.removed !== null && d.removed > r.seq).map((d) => d.id), confirm: () => this.#saved(rk.sign.key) };
+      } finally { seed.fill(0); }
+    });
+  }
+  /** A lock-out that stopped halfway, by the chain as last read: who can still open the files, and whether the old recovery code
+   * still works. */
+  async lockedOut(): Promise<LockedOut | null> {
+    const r = await pendingGet<LockRecord>(LOCK_KEY + this.account);
+    if (!r) return null;
+    const left = this.#toLock(r).map((d) => d.name), code = this.state.recovery.signKey !== r.code;
+    if (!left.length && !code) { await this.leaveLockOut(); return null; }
+    return { ...r.out.at(-1)!, left, code };
+  }
+  /** The person leaves it as it is. */
+  async leaveLockOut(): Promise<void> { await pendingDelete(LOCK_KEY + this.account); }
+
   /** One entry: the account's recovery key is `rk` from here on, and the current epoch's secret is wrapped to it.
    * The next epoch is begun apart (finishCode), once this browser knows every volume's key. */
   async #replaceRecovery(rk: RecoveryKeys): Promise<void> {
@@ -964,6 +1026,7 @@ async function sendEntry(t: Transport, ctx: { aud: string; account: string }, st
   if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
   if (r === "sign_in") throw signIn();
   if (r === "refused") throw new DeviceKeysError("server", "the server refused this change");
+  if (r === "held") throw new DeviceKeysError("code_replaced", "this browser came in with a recovery code that was replaced since");
   if (r === "pending") throw new DeviceKeysError("unconfirmed", "this change couldn't be confirmed; look at the devices list again");
 }
 
@@ -993,6 +1056,13 @@ async function shown(account: string, id: string, code: string, at: number): Pro
   const d = tx.objectStore("devices");
   const cur = (await req(d.get(account))) as DeviceRecord | undefined;
   if (cur?.id === id) { const { newCode: _, ...r } = cur; d.put({ ...r, recoveryShown: true, savedCode: code, savedAt: at } satisfies DeviceRecord, account); }
+  await done(tx);
+}
+
+/** …and as one whose person hasn't seen the recovery code `code` yet, once that is the account's. */
+async function unshown(account: string, id: string, code: string): Promise<void> {
+  const tx = (await open()).transaction("devices", "readwrite"), d = tx.objectStore("devices"), cur = (await req(d.get(account))) as DeviceRecord | undefined;
+  if (cur?.id === id) d.put({ ...cur, recoveryShown: false, newCode: code } satisfies DeviceRecord, account);
   await done(tx);
 }
 
@@ -1062,10 +1132,18 @@ export async function forgetKeys(account: string, removed?: string): Promise<voi
   if (removed === undefined || ((await req(ds.get(account))) as DeviceRecord | undefined)?.id === removed) {
     ds.delete(account);
     ps.delete(CODE_KEY + account);
+    ps.delete(LOCK_KEY + account);
     if (removed === undefined) ps.delete(nKey(account));
   }
   await done(tx);
 }
+
+/** A lock-out begun here, kept till all of it is done (LOCK_KEY + account, among the pending ones). `out`: who; `seq`: the
+ * chain's position as it began; `code`: the public key of the recovery code made for it. */
+type LockRecord = { role: "X"; seq: number; out: { id: string; name: string }[]; code?: string };
+const LOCK_KEY = "X:";
+/** `left`: the names of those that can still open the files; `code`: the old recovery code still works. */
+export type LockedOut = { id: string; name: string; left: string[]; code: boolean };
 
 /** Whether something begun here (setting up, or a recovery) got no answer yet, or another browser may still add this one: if
  * the server stores it after all, this browser is one of the account's, whatever was forgotten here meanwhile. */
@@ -1114,7 +1192,7 @@ const approvedNow = (p: PendingE) => { const age = Date.now() - p.created; retur
 /** What became of an append: `sign_in`, the server wants the sign-in confirmed first (an add only). */
 /** An add that waits for the person: its session, and the device it adds, by the name that device gave itself. */
 export type HeldAdd = { session: string; name: string; device: string; /** a command-line device's, under a one-time code (endCode) */ cli?: true };
-type Appended = "done" | "stale" | "pending" | "refused" | "sign_in";
+type Appended = "done" | "stale" | "pending" | "refused" | "held" | "sign_in";
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
 const eKey = (account: string, session: string) => `E:${account}:${session}`;
@@ -1145,6 +1223,11 @@ async function pendingStep<T extends { phase: number }>(key: string, from: numbe
   await done(tx);
 }
 async function pendingGet<T>(key: string): Promise<T | undefined> { return get<T>("pending", key); }
+async function pendingPut(key: string, v: unknown): Promise<void> {
+  const tx = (await open()).transaction("pending", "readwrite");
+  tx.objectStore("pending").put(v, key);
+  await done(tx);
+}
 async function pendingDelete(key: string): Promise<void> {
   const tx = (await open()).transaction("pending", "readwrite");
   tx.objectStore("pending").delete(key);
@@ -1604,12 +1687,13 @@ async function entryAt(t: Transport, account: string, seq: number, entryHash: st
  * `may` is asked right before each send: once it says no, nothing is sent, and `seq` empty -> stale. */
 async function appendBytes(t: Transport, account: string, seq: number, entryHash: string, requestBytes: string, may: () => boolean = () => true): Promise<Appended> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    let status: number | null = null;
+    let status: number | null = null, held = false;
     const send = may();
     if (send) try {
       const r = await t("POST", `${API}/chain`, requestBytes);
       status = r.status;
       if (status === 401 && r.json?.error === "fresh_auth_required") return "sign_in";
+      held = status === 403 && r.json?.reason === "code_replaced";
     } catch { /* (decided from the chain) */ }
     if (status === 201) return "done";
     const at = await entryAt(t, account, seq, entryHash);
@@ -1617,7 +1701,7 @@ async function appendBytes(t: Transport, account: string, seq: number, entryHash
     if (at !== "empty") return at;
     if (!send) return "stale";
     // (409 (stale), 429 and 5xx stay retryable)
-    if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) return "refused";
+    if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) return held ? "held" : "refused";
   }
   return "pending";
 }

@@ -441,6 +441,8 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     }
   };
   const draw = (a: AccountState) => {
+    const page = globalThis as { __sbEverywhere?: () => void };
+    delete page.__sbEverywhere;
     slot.replaceChildren();
     slot.hidden = a.state === "none";
     if (a.state === "out") {
@@ -513,7 +515,8 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     // (asked first, here or by My files, whose question it is where it has copies here; and what's open let go of once the
     //  answer is yes)
     item("Sign out", () => void (pageHooks().asks?.() ? Promise.resolve(true) : askSignOut({ parent: slot, returnFocus: btn })).then((yes) => (yes ? navigate(signOut, false) : undefined)));
-    if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
+    // (My files' windows offer it too, where a browser of the person's is in other hands: my-files-keys-ui.ts)
+    if (a.everywhere) item("Sign out everywhere…", (page.__sbEverywhere = () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate)));
     if (a.deletable && host.deleteAccount) item("Delete account…", () => host.deleteAccount!({ account: a.id, email: a.email, leave: (go) => navigate(go), mayForget: () => mayForget(true, confirm), forget: () => forgetDeleted(a.id), dialog: (title, mayClose) => (deleting = accountDialog(title, { returnFocus: btn }, mayClose)), over: () => gone }));
     btn.onclick = () => {
       if (!menu.hidden) return close();

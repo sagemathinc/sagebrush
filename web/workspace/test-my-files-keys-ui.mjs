@@ -9,6 +9,7 @@
 //   - which browsers may be cleared by themselves: every one on an iPhone or iPad, but not from the home screen;
 //   - the recovery code saved in one tab is saved in this browser's others at once;
 //   - an account with files in the notebook page's sync isn't offered My files, and is told why;
+//   - a new recovery code, or a browser locked out, isn't said to be finished before the files' key is sealed for it;
 //   - a sign-out asks first when something begun here may still make this browser one of the account's.
 //   CHROME=google-chrome node web/workspace/test-my-files-keys-ui.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -34,14 +35,14 @@ HTMLAnchorElement.prototype.click = function () { saves.push(this.download); };
 window.seal = { left: 0 }; window.drive = {}; window.reads = 0; window.hold = null;
 const read = async () => { reads++; if (hold) await hold.over; return new Uint8Array(1); };
 const others = [{ current: true, at: 1, device: { id: "me", name: "Here", kind: "browser" } }, { current: false, at: 1, device: { id: "o", name: "There", kind: "browser" } }];
-const device = { devices: async () => others, recoveryCode: () => ({ status: async () => null }), resumeEnrollments: async () => {}, heldEnrollments: async () => [], waitingEnrollments: async () => [], behind: false };
+const device = { devices: async () => others, recoveryCode: () => ({ status: async () => null }), lockedOut: async () => null, letInBy: () => [], resumeEnrollments: async () => {}, heldEnrollments: async () => [], waitingEnrollments: async () => [], behind: false };
 const chunk = async () => ({ DeviceKeys: { load: async () => (localStorage.phone ? { ...device, alone: true, recoveryUnconfirmed: false, recoverySaved: !!localStorage.saved } : device) }, sealAgain: async () => { const s = seal; await window.slow?.over; return s; }, begunHere: async () => false, VolumeKeys: class { async openOlder() { return new Uint8Array(32); } } });
 const repo = { loadIndex: async () => {}, snapshot: async () => ({}), list: async (_, d) => drive[d] ?? [], read: async (_, p, fetch) => { await fetch("data/a"); await fetch("data/b"); return new TextEncoder().encode(p); } };
 const keys = new DriveKeys({ account: "a", core: { openWithKey: async () => repo }, client: { ownVolume: async () => "v", head: async () => ({ index: [], snapshot: "s" }), read }, chunk });
 const mf = { view: { state: "locked", need: "unseen", pending: 0, conflicts: [] }, sync: null, onChange: (f) => (f(mf.view), () => {}), unlock: async () => true, recheck: async () => {} };
 window.ui = new KeysUI(mf, keys);
 keys.use(device);
-window.keys = keys;
+Object.assign(window, { keys, others });
 window.dlg = () => document.querySelector("dialog.mfk[open]");
 window.press = (l) => { const b = [...dlg().querySelectorAll("button")].find((b) => (b.ariaLabel || b.textContent).split(",")[0] === l); if (!b) throw new Error("no " + l + " in " + dlg().innerText); b.click(); };
 window.act = (l) => ui.notice().acts.find((a) => a.label === l).run();
@@ -196,6 +197,45 @@ try {
     await has("Sign out all the same"); const told = await P.ev(`dlg()?.innerText`);
     ok(/it wasn't forgotten/.test(told) && words.test(told), `a sign-out that leaves a file (${what}) and can't forget this browser: both are said, with the file's name`, told);
     await press("Sign out all the same"); ok((await P.ev(`outs`)) === true, "…and signed out all the same"); await gone();
+  }
+  // ---- a browser that came in with the recovery code, locked out: stopped halfway, then finished, its last step later
+  {
+    await P.ev(`(async () => {
+      window.shown = []; window.tries = []; window.still = null; window.no = Object.assign(new Error("x"), { code: "unconfirmed" });
+      others[1].device.code = true; others[1].device.by = null;
+      ui.mf.view = { state: "idle", pending: 0, conflicts: [] }; ui.showCode = async (b, code) => { shown.push(code); return false; }; window.seal = { left: 0 }; await keys.finish();
+      Object.assign(keys.current, { ofCode: true, recoveryUnconfirmed: true, chain: async () => {}, letInBy: (id) => [others[1].device, { id: "t", name: "Third" }], lockedOut: async () => still, leaveLockOut: async () => { still = null; },
+        lockOut: async (x) => { tries.push(x.id); if (no) throw no; still = null; window.seal = { left: 1, why: "failed" }; return { code: "the new code", removed: ["o", "t"], confirm: async () => {} }; } });
+      window.was = no; window.no = Object.assign(new Error("x"), { code: "code_replaced" }); void ui.browsers(); return true;
+    })()`);
+    await has("These can open your files"); await press("Remove There"); await has("It came in with your recovery code"); await press("Lock it out"); await has("isn't locked out");
+    const held = await P.ev(`({ text: dlg().innerText, shown: shown.length, files: ui.notice()?.text ?? "" })`); await press("Close"); await gone();
+    ok(/came in with a recovery code that has been replaced since/.test(held.text) && /Nothing was changed/.test(held.text) && held.shown === 0 && !/Locking out/.test(held.files), "a browser that may not lock that one out: why is said, and that nothing was changed", held);
+    ok(/somebody has one of your browsers\. Change the password/.test(held.text) && !/Google/.test(held.text) && !/Sign out everywhere/.test(held.text), "…and what to do then, where the site has no Sign out everywhere, and how the person signs in isn't known", held.text);
+    const by = {};
+    for (const how of ["google", "password", "magic"]) {
+      await P.ev(`(window.fetch0 ??= window.fetch, window.fetch = (u, o) => String(u) === "/api/share/me" ? Promise.resolve(new Response(JSON.stringify({ signed_in_with: ${J(how)} }))) : fetch0(u, o), void ui.flow("Remove", async () => { throw Object.assign(new Error("x"), { code: "code_replaced" }); }), true)`);
+      await has("can't sign in again"); by[how] = await P.ev(`({ text: dlg().innerText, link: dlg().querySelector("a")?.href ?? null })`); await press("Close"); await gone();
+    }
+    await P.ev(`(window.fetch = fetch0, true)`);
+    ok(/Change your password at Google, so/.test(by.google.text) && /myaccount\.google/.test(by.google.link) && [by.password, by.magic].every((x) => !/Google/.test(x.text) && x.link === null) && /your Sagebrush password/.test(by.password.text) && /your email account/.test(by.magic.text), "…it names the way this person signs in, and Google only where it's that", by);
+    await P.ev(`(window.__sbEverywhere = () => { window.went = !dlg(); }, void ui.flow("Remove", async () => { throw Object.assign(new Error("x"), { code: "code_replaced" }); }), true)`);
+    await has("Sign out everywhere, and change the password"); await press("Sign out everywhere…"); await P.until(`window.went !== undefined`, 10000);
+    ok((await P.ev(`went`)) === true, "…any change refused for that says it, with Sign out everywhere where there is one: in its own window, once this one is gone"); await P.ev(`(delete window.__sbEverywhere, true)`);
+    await P.ev(`(tries.length = 0, no = was, still = { id: "o", name: "There", left: ["Third"], code: true }, void ui.browsers(), true)`);
+    await has("These can open your files"); await press("Remove There"); await has("It came in with your recovery code");
+    const asks = await P.ev(`dlg().innerText`); await press("Lock it out"); await has("Not finished yet");
+    const half = await P.ev(`({ text: dlg().innerText, shown: shown.length })`); await press("Close"); await gone();
+    const files = await P.ev(`ui.notice()`);
+    ok(/It let in “Third”/.test(asks) && /Only remove it/.test(asks) && /you get a new recovery code/.test(asks), "Remove, for a browser that came in with the recovery code: what it let in is said, and Lock it out offered", asks);
+    ok(/“Third” can still open your files, and the old recovery code still works/.test(half.text) && half.shown === 0 && /Locking out “There” isn't finished: “Third” can still open/.test(files?.text), "stopped halfway: which half is said, there and in Files", { half, files });
+    await P.ev(`(no = null, act("Finish"), true)`); await has("isn't fully out of use yet");
+    const late = await P.ev(`({ text: dlg().innerText, shown, tries })`);
+    ok(J([late.shown, late.tries]) === '[["the new code"],["o","o"]]' && /“There” is removed, and your new code works/.test(late.text) && !/opens nothing/.test(late.text) && /haven't saved your new recovery code/.test(late.text), "Finish goes on with the same one, and shows the new code; the old one isn't said to be dead before it is", late);
+    await P.ev(`(window.seal = { left: 0 }, true)`); await press("Finish"); await has("the old recovery code opens nothing");
+    await press("Done"); await gone();
+    ok((await P.ev(`shown.length`)) === 1 && !/Locking out/.test((await P.ev(`ui.notice()?.text`)) ?? ""), "…Finish does the last step, and nothing more is said of it");
+    await P.ev(`(() => { delete others[1].device.code; delete others[1].device.by; Object.assign(keys.current, { ofCode: false, recoveryUnconfirmed: undefined, letInBy: () => [], lockedOut: async () => null }); ui.mf.view = { state: "locked", need: "unseen", pending: 0, conflicts: [] }; return true; })()`);
   }
   // ---- a sign-out while something begun here may still finish
   const out = await P.ev(`(async () => {
