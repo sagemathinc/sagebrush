@@ -11,6 +11,9 @@ export type There = {
   on: boolean;
   /** the person's choice, kept for this document in this browser */
   choose(on: boolean): void;
+  /** whether this document has said, in this browser, whose rights its code has there; and that it has now */
+  said: boolean;
+  tellSaid(): void;
   /** Run was pressed: its tab stays, whatever is opened next */
   pressed(): void;
   /** the interpreter's classes, fetched at the first Run */
@@ -24,13 +27,14 @@ export type There = {
 };
 export type PlaceWorker = { postMessage(m: unknown): void; interrupt(upTo: number): void; terminate(): void; onmessage: ((e: { data: unknown }) => void) | null; onerror: ((e: { message: string; whole?: string }) => void) | null; /** a Stop it didn't obey, or before it ran: it has ended */ onended?: (message: string) => void };
 
-export function placeThere(bridge: PlaceBridge, runs: { label: string; here: boolean; load: string }, module: () => Promise<any>): There {
+export function placeThere(bridge: PlaceBridge, runs: { label: string; here: boolean; said?: boolean; load: string }, module: () => Promise<any>): There {
   const tell = (d: Record<string, unknown>) => bridge.code({ ...d, load: runs.load });
   let last = 0, now: { n: number; w: PlaceWorker } | null = null;
   const there: There = {
-    label: runs.label, on: !runs.here, tell: null, module, cut: () => bridge.cut(),
+    label: runs.label, on: !runs.here, said: runs.said === true, tell: null, module, cut: () => bridge.cut(),
     choose(on) { there.on = on; tell({ op: "here", on: !on }); },
     pressed() { tell({ op: "pressed" }); },
+    tellSaid() { there.said = true; tell({ op: "said" }); },
     worker() {
       // (nothing is asked of the host before something is run: another in the place of one that ended waits for that)
       const n = ++last;
@@ -51,6 +55,7 @@ export function placeThere(bridge: PlaceBridge, runs: { label: string; here: boo
   };
   bridge.onCode((d) => {
     if (d.load !== runs.load) return;
+    if (d.said === true) { there.said = true; return; } // (in another tab)
     if (typeof d.here === "string") { there.on = false; there.tell?.here(d.here); return; }
     if (!now || d.n !== now.n) return;
     const { w } = now;

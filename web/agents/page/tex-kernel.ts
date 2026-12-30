@@ -9,13 +9,19 @@ const WHAT = "a LaTeX document's code";
 export type TexKernel = {
   /** what the frame is told of it as it's loaded, each time: whatever ran for the page it had before is ended. `load`: this
    *  page's own mark, on every message either way, as each numbers its interpreters from 1 */
-  hello(): { label: string; here: boolean; load: string };
+  hello(): { label: string; here: boolean; said: boolean; load: string };
   /** a message of the frame's */
   got(d: Record<string, unknown>): void;
   /** whether a Run was under way as this page was loaded again: it was ended */
   cut(): Promise<boolean>;
   dispose(): void;
 };
+// (the documents that have said, at a Run on their host, whose rights their code has: the newest 1000, in this browser)
+const SAID = "sb-tex-said";
+const saidOf = (): string[] => { try { const v = JSON.parse(localStorage.getItem(SAID) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const said = (at: string) => saidOf().includes(at);
+const say = (at: string) => { if (!said(at)) try { localStorage.setItem(SAID, JSON.stringify([...saidOf(), at].slice(-1000))); } catch { /* no room: said again */ } };
+
 /** `tell`: to the frame; `shown`: whether the document is on the screen, to be asked about; `ran`: some of its code has
  *  run there, and may have written files; `pressed`: Run was pressed. */
 export function texKernel(o: { place: HostPlace; path: string; tell(m: Record<string, unknown>): void; shown(): boolean; ran(): void; pressed(): void }): TexKernel {
@@ -86,17 +92,22 @@ export function texKernel(o: { place: HostPlace; path: string; tell(m: Record<st
     return cut;
   })().catch(() => false);
 
+  // (another tab has said it meanwhile)
+  const elsewhere = (e: StorageEvent) => { if (e.key === SAID && load && said(`${place.id} ${path}`)) o.tell({ load, said: true }); };
+  window.addEventListener("storage", elsewhere);
+
   return {
     hello() {
       lost = busy.size > 0;
       end();
       n = 0; load = crypto.randomUUID();
-      return { label, here: runsHere(place, path), load };
+      return { label, here: runsHere(place, path), said: said(`${place.id} ${path}`), load };
     },
     cut: async () => lost || (await cut),
     got(d) {
       if (!alive || !load || d.load !== load) return;
       if (d.op === "pressed") return o.pressed();
+      if (d.op === "said") return say(`${place.id} ${path}`);
       if (d.op === "here") { setRunsHere(place, path, d.on === true); return; }
       if (!Number.isSafeInteger(d.n) || (d.n as number) < n) return;
       if (d.op === "post" && d.m && typeof d.m === "object") {
@@ -108,6 +119,6 @@ export function texKernel(o: { place: HostPlace; path: string; tell(m: Record<st
       else if (d.op === "stop" && Number.isSafeInteger(d.upTo)) stopIt(d.upTo as number);
       else if (d.op === "end") end();
     },
-    dispose() { alive = false; end(); },
+    dispose() { alive = false; window.removeEventListener("storage", elsewhere); end(); },
   };
 }

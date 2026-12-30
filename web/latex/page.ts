@@ -451,6 +451,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   const runBtn = el("button", "tex-run", "Run"); runBtn.title = "Run the document's SageTeX code (Sage, in this browser): Shift+Enter"; runBtn.hidden = true;
   // (a host's document: where its code runs, as a notebook says it, and the other place on a click)
   const there = host.there ?? null, whereBtn = el("button", "tex-where"); whereBtn.hidden = true;
+  // (at the document's first Run there, once: a document can be somebody else's)
+  const whoseSaid = el("span", "tex-whose"); whoseSaid.setAttribute("role", "status"); whoseSaid.hidden = true;
   // Share, at the top right as on the notebook page (William, Nov 12): File ▸ Share… itself, clicked; shown only while
   // that item is (not where sharing isn't, the CLI's page)
   const shareBtn = el("button", "tex-sharebtn");
@@ -463,7 +465,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   life.signal.addEventListener("abort", () => shareObs.disconnect());
   // (its dialog hangs under it, as the notebook page's does: index.html's anchorShare, where the page has it)
   shareBtn.onclick = (ev) => { ev.stopPropagation(); (window as any).sagebrushAnchorShare?.(shareBtn, "#sbfolderdlg"); shareItem()?.click(); };
-  head.append(back, home, title, saveState, fileBtn, toggle, runBtn, ...(there ? [whereBtn] : []), cmBtn, agentBtn, presentBtn, status, tools, shareBtn);
+  head.append(back, home, title, saveState, fileBtn, toggle, runBtn, ...(there ? [whereBtn, whoseSaid] : []), cmBtn, agentBtn, presentBtn, status, tools, shareBtn);
   page.appendChild(fileMenu);
   // (a ?pair= link, or an agent this browser remembers: the pairing module mounted now, to connect or reconnect)
   // (the link taken by the hosting page before this loaded: pair-link.ts's key; or still in the URL)
@@ -855,7 +857,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   let presenting: { stop(): void; at(): { frame: number; step: number }; go(frame: number, step?: number): void; running(on: boolean): void } | null = null;
   presentBtn.onclick = () => void loadPresent().then((m) => {
     if (!live() || presenting) return;
-    presenting = m.present({ slides: slidesNow, onRendered: E.onRendered, onRun: () => { runKey(false); }, onStop: () => { if (running) runBtn.click(); }, onShow: (st: HTMLElement) => { if (st.querySelector(".sageinteract")) void loadInteract().then((m) => { if (live()) m.live(st, sageSession as any, liveFid === host.fid ? liveIds : new Set()); }, () => {}); }, start: frameInView(), onExit: () => { presenting = null; presentBtn.focus(); } });
+    presenting = m.present({ slides: slidesNow, onRendered: E.onRendered, onRun: () => { runKey(false); }, onStop: () => { if (running) runBtn.click(); }, onShow: (st: HTMLElement) => { if (st.querySelector(".sageinteract")) void loadInteract().then((m) => { if (live()) m.live(st, sageSession as any, liveFid === host.fid ? liveIds : new Set()); }, () => {}); }, start: frameInView(), onExit: () => { presenting = null; if (owed && live()) sayWhose(); presentBtn.focus(); } });
     // (a Run already under way as the presentation starts: the count says so at once)
     if (running) presenting.running(true);
   }, () => say("Couldn't load the presenter. Check the network, then click Present to try again."));
@@ -895,7 +897,16 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     whereBtn.title = there.on ? `Its code runs on ${there.label}, in its folder there, with that host's files and as you. Click to run it in this browser instead.` : `Its code runs in this browser, with the files beside it that it names. Click to run it on ${there.label}, in its folder there, with that host's files and as you.`;
   };
   // (another place from now on: the session here ends, and the widgets of the last Run with it)
-  const runIn = (on: boolean) => { there!.on = on; sageSession?.dispose(); sageSession = null; liveIds.over = 1; liveIds = new Set(); if (!running) runBtn.title = runTitle(); showWhere(); };
+  // (whose rights its code has: at its first Run there, and once; a Run while the slides cover this page owes it, until they end)
+  let owed = false;
+  const sayWhose = () => {
+    owed = !!there!.on && !there!.said && !!presenting;
+    if (presenting) return;
+    const on = there!.on && !there!.said;
+    whoseSaid.hidden = !on; whoseSaid.textContent = on ? `This document's code runs as you on ${there!.label} and can use your files there.` : "";
+    if (on) there!.tellSaid();
+  };
+  const runIn = (on: boolean) => { there!.on = on; owed = false; whoseSaid.hidden = true; sageSession?.dispose(); sageSession = null; liveIds.over = 1; liveIds = new Set(); if (!running) runBtn.title = runTitle(); showWhere(); };
   whereBtn.onclick = () => { if (running || taken || !there) return; there.choose(!there.on); runIn(there.on); say(""); };
   // (the Run that asked for it: run in this browser once it has ended there. `told`: the connection's own word on the status)
   let instead: string | null = null, told = "";
@@ -918,7 +929,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     if (onHost && !shown) { say(BEHIND); return; }
     let rc: typeof import("./run-core.mjs");
     taken = true; showWhere();
-    if (onHost) there!.pressed();
+    if (onHost) { sayWhose(); there!.pressed(); }
     try {
       rc = await loadRun();
       // (the test build only: the page test holds Run's code loading here; elsewhere this folds away)

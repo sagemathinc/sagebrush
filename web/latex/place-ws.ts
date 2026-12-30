@@ -44,7 +44,7 @@ export type PlaceInfo = {
   file?: string;
   /** a file of one of the person's hosts: that host's name, and whether they chose to run its code in this browser;
    *  `load`: this page's mark, on each message about it (there.ts) */
-  runs?: { label: string; here: boolean; load: string };
+  runs?: { label: string; here: boolean; said?: boolean; load: string };
 };
 /** What a change did, of an operation of the workspace's (api.ts Op), as much as the editor asks */
 export type FileOp = { path: string; to?: string; fid?: string; by?: string; origin?: string };

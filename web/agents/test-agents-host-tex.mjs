@@ -64,6 +64,8 @@ f = open("long.txt", "a"); f.write("l"); f.close()
 while not os.path.exists("go"): time.sleep(0.05)
 \\end{sagesilent}
 Last \\sage{6*8}.`));
+writeFileSync(at("whose.tex"), tex("The whose \\sage{6*7}."));
+writeFileSync(at("whose2.tex"), tex("The whose \\sage{6*7}."));
 writeFileSync(at("talk.tex"), "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{One}\nValue \\sage{open('talk.txt', 'a').write('t') + 2^71}\n\\end{frame}\n\\end{document}\n");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -144,6 +146,9 @@ try {
   const mine = (n) => H.kernels.list({ id: "", device: "" }).kernels.filter((k) => k.path.endsWith("/" + n));
   // (what a part before wrote there)
   const clean = () => { for (const f of ["ran.txt", "run.tex.results.json"]) rmSync(at(f), { force: true }); };
+  /** what's in sight beside the button of whose rights the code has */
+  const whose = `(${q(".tex-whose")}?.getClientRects().length ? ${q(".tex-whose")}.textContent : "")`;
+  const WHOSE = "This document's code runs as you on lab box and can use your files there.";
   const part = (name) => !process.argv[2] || process.argv[2] === name;
   if (part("quiet")) {
   // ---- only at the person's own Run
@@ -174,7 +179,10 @@ try {
   const shift = `(${page}.document.activeElement ?? ${page}.document.body).dispatchEvent(new (${page}.KeyboardEvent)("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true }))`;
   await ev(shift);
   ok("TH-present-failed", await seen(`/1 SageTeX item failed/.test(${q(".tp-count")}?.textContent ?? "")`, 30000), "a Run that fails while presenting is said on the slide", await ev(`[${q(".tp-count")}?.textContent, ${status}]`));
+  // (whose rights its code has: owed while the slides cover the page, and said beside the button once they have ended)
+  ok("TH-present-whose", (await ev(whose)) === "" && !(await ev(`localStorage.getItem("sb-tex-said") ?? ""`)).includes("talk.tex"), "two Runs while presenting: whose rights its code has isn't counted as said behind the slides", await ev(`[${whose}, localStorage.getItem("sb-tex-said")]`));
   await ev(`${page}.document.dispatchEvent(new (${page}.KeyboardEvent)("keydown", { key: "Escape", bubbles: true }))`);
+  ok("TH-present-whose-after", (await seen(`${whose} === ${JSON.stringify(WHOSE)}`)) && (await ev(`localStorage.getItem("sb-tex-said") ?? ""`)).includes("talk.tex"), "…it's said once they have ended", await ev(whose));
 
   }
   if (part("press")) {
@@ -287,6 +295,20 @@ try {
   writeFileSync(at("helper.py"), "v = 815\n");
   await sleep(1100);
   ok("TH-module", (await run()) && (await seen(`/Helper(815)+,?folder4/.test(${text})`)) && read("ran.txt") === "rr", "the module changed: the next Run has the new one", await ev(`[${status}, ${text}]`));
+
+  // ---- whose rights its code has: said at the document's first Run there, once
+  await open("whose.tex", "whose");
+  ok("TH-whose-before", (await ev(whose)) === "", "another document opened: nothing is said yet of whose rights its code has", await ev(whose));
+  ok("TH-whose", (await run()) && (await ev(whose)) === WHOSE, "its first Run there says it, beside the button", await ev(`[${whose}, ${status}]`));
+  ok("TH-whose-once", (await run()) && (await ev(whose)) === "", "…once: the next Run doesn't", await ev(`[${whose}, ${status}]`));
+  await go(`${origin}/agents/?speed=20`);
+  await until(`!!${row("whose.tex")}`);
+  await open("whose.tex", "whose");
+  ok("TH-whose-reload", (await run()) && (await ev(whose)) === "", "…nor one after the page was loaded again", await ev(`[${whose}, ${status}]`));
+  // (open in two tabs before either Run: said in the other one, it isn't said here too)
+  await open("whose2.tex", "whose");
+  await ev(`new Promise((ok) => { const f = document.createElement("iframe"); f.src = "/robots.txt"; f.onload = () => { const s = f.contentWindow.localStorage, l = JSON.parse(s.getItem("sb-tex-said")); s.setItem("sb-tex-said", JSON.stringify([...l, l.find((x) => x.endsWith("whose.tex")).replace("whose.tex", "whose2.tex")])); setTimeout(() => { f.remove(); ok(true); }, 300); }; document.body.append(f); })`);
+  ok("TH-whose-tabs", (await run()) && (await ev(whose)) === "", "…nor one that another tab has said it of meanwhile", await ev(`[${whose}, ${status}]`));
 
   }
   if (part("stop")) {
