@@ -13,6 +13,7 @@ import { spawn, type Subprocess } from "bun";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
+import { claudeInfos } from "./ask-limits.ts";
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
@@ -370,10 +371,7 @@ export class ClaudeDriver {
    *  the week of one model may be full while the whole week isn't. */
   private limits(me: Proc, r: any) {
     if (me.paid === "key") return;
-    for (const type of ["five_hour", "seven_day"] as const) {
-      const w = r?.rate_limits?.[type], resetsAt = Math.floor(Date.parse(w?.resets_at) / 1000);
-      if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
-    }
+    for (const x of claudeInfos(r)) safely(() => this.o.onRateLimit?.(me.account.id, x));
   }
   /** when each sign-in (by its folder) was last asked how much of it is used */
   private limitsAt = new Map<string, number>();

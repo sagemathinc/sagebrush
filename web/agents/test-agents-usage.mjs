@@ -255,7 +255,7 @@ try {
         : { rows: answers[id].days.map((r) => ({ ...r, chat: answers[id].chats[0].chat })), next: null } }) } }),
       mine: () => ${J(localTurns)}, changed: () => view.changed(),
     });
-    const view = mountUsage({ usage, title: (_, chat) => chat, openChat() {}, subs: () => [] });
+    const view = mountUsage({ usage, computers: { hosts: () => [], link: () => ({}), open: async () => false }, title: (_, chat) => chat, openChat() {}, subs: () => [] });
     view.open();
   })()`);
   const lastDay = async () => {
@@ -419,7 +419,7 @@ try {
     await clock(at * 1000); // (the host says when these reset by the real clock)
     await sleep(500); const facts0 = askedFacts;
     H.accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at + 14 * 60 + 20 }); H.accounts.report("claude", "default", { status: "rejected", rateLimitType: "seven_day", resetsAt: at + 48 * 3600 });
-    ok("US-subs", await seen(`${S}.some((x) => /^Claude Code lab box's own .*5-hour 42% resets in 14 minutes Week 100% resets in 2 days At its limit until .* Updated just now$/.test(x))`), "…as the host is told more, the window says it: the percentages, the resets, the limit", await ev(S));
+    ok("US-subs", await seen(`${S}.some((x) => /^Claude Code lab box's own .*5-hour 42% resets in 14 minutes At its limit until .* Updated just now$/.test(x))`), "…as the host is told more, the window says it: its 5 hours, their reset, the limit (its week is told above)", await ev(S));
     ok("US-subs-told", askedFacts === facts0, "…from what it was told: the page asked for nothing", [facts0, askedFacts]);
     const open = await begins(); ok("US-subs-asks", open > 0, "a turn begins with the window open: the page asks which sign-in is in use", open);
     await ev(`(document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await shot("usage-subs-1280-light");

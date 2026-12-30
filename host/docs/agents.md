@@ -100,6 +100,13 @@ the days and the conversations of a stretch of time, `usage.rows` every row of i
 (`web/workspace/agent-chat/use-sums.ts`), and says what isn't in the sum: a host that's away or too old, and tokens no
 price is known of.
 
+**The weekly limits:** `src/agents/week-book.ts` keeps each number a program said of a sign-in's week with its time, for
+eight days (`week-usage.json`). A sign-in no turn has used lately is asked for (`src/agents/ask-limits.ts`): Codex by its
+app server's `account/rateLimits/read`, Claude Code by `get_usage`, without a turn, every 10 or 30 minutes at most, and
+less often if it doesn't answer. `usage.weeks` gives a page the numbers of the last day; what they come to (what's left, the
+rate, whether it lasts the week) is one function for the page and for the agents' `usage_rate`
+(`web/workspace/agent-chat/week-rate.ts`). A sign-in without a number is unknown: never full, never empty.
+
 `turn_info` says the model and thinking level a turn runs on, as the program itself says, and again when it moves.
 An open model's also says which of the host's models it is (`of`, its id there): two endpoints may serve one of the same
 name, and another key is offered only for the one that refused.

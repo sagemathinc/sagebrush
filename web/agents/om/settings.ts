@@ -43,7 +43,7 @@ function style() {
   .om-line .om-l-warn { flex: none; margin-left: 8px; color: light-dark(#a3530f, #d99060); font-weight: 600; }
   .om-line .om-l-gear { flex: none; display: inline-flex; margin-left: 7px; }
   @media (max-width: 640px) { .om-line .om-l-where, .om-line .om-l-bit { display: none; } }
-  .om-menu { position: fixed; z-index: 60; box-sizing: border-box; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--card, #fff); color: var(--ink, #24231f); border: 1px solid var(--line, #e3e0d6); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .om-menu { position: fixed; z-index: 60; box-sizing: border-box; min-width: min(240px, calc(100vw - 16px)); max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--card, #fff); color: var(--ink, #24231f); border: 1px solid var(--line, #e3e0d6); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
   .om-menu [role=group] + [role=group] { border-top: 1px solid var(--line, #e3e0d6); margin-top: 5px; padding-top: 5px; }
   .om-menu h4 { margin: 0; padding: 3px 10px 2px; font-size: 12px; font-weight: 600; color: var(--muted, #6b6a63); }
   .om-menu button { all: unset; box-sizing: border-box; display: flex; gap: 6px; width: 100%; padding: 6px 10px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
@@ -123,7 +123,7 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
 /** The line now in `box` if it's this chat's. */
 export const lineOf = (box: HTMLElement, chat: string) => { const b = box.querySelector<HTMLButtonElement>(":scope > .om-line"); return b && b.dataset.chat === chat ? b : null; };
 
-export type MenuPart = { title?: string; rows: { t: string; /** one of several, and whether it's the one chosen */ on?: boolean; run: () => void }[] };
+export type MenuPart = { title?: string; rows: { t: string; /** one of several, and whether it's the one chosen */ on?: boolean; run: () => void; /** its words change while the menu is open: called with what sets them */ live?: (say: (t: string) => void) => void }[] };
 let shut: (() => void) | null = null, stands: (() => boolean) | null = null;
 /** Closes the menu if the line it's of isn't on the page any more, or `at` says it's not to be used: asked as the page is drawn. */
 export const lineMenuStays = () => { if (stands && !stands()) shut?.(); };
@@ -145,6 +145,7 @@ export function lineMenu(at: () => HTMLElement | null, parts: MenuPart[], note: 
       if (r.on !== undefined) b.setAttribute("aria-checked", String(r.on));
       // (the one marked too: another may be on its way there)
       b.onclick = () => { const there = at(); shut?.(); if (!there) return; there.focus({ preventScroll: true }); r.run(); };
+      r.live?.((t) => { if (b.textContent === t) return; b.textContent = t; if (menu.isConnected) place(); });
       g.append(b);
     }
     menu.append(g);

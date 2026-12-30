@@ -49,6 +49,7 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 | `job {command, title?}` | Starts a bash command that goes on after the turn. The host messages the agent when it ends. See [sensors.md](sensors.md), "Jobs". |
 | `jobs {id?, lines?}` | The conversation's jobs, running and lately ended; with an id, the last lines that one printed. |
 | `job_end {id}` | Ends one of the conversation's jobs, with its process group. What the command set apart from itself (`set -m`, `setsid`) goes on. |
+| `usage_rate {}` | How much is left of the weekly limits of the Claude and Codex subscriptions signed in to on this host, how fast they go, whether they last the week at that rate, and the most that would. |
 | `open {path}` | Shows the person a file beside the chat, in the running turn. A file already shown is shown again. |
 
 What's open is worked out from the log (`src/chats/questions.ts`), so nothing else has to be kept in step with it. `chat.list` gives each conversation's open questions in short, `chat.questions` whole. `chat.answer` sends the person's answer as a message that quotes the question: into the running turn if it takes one, else like any message. If that message is dropped, or its turn ends before the agent did anything with it, the question is open again. `chat.dismiss` closes one without an answer and starts no turn: the agent hears it with the next message it gets.

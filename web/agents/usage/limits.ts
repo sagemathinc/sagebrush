@@ -42,11 +42,12 @@ export function wordsOf(u: Used, now = Date.now()): { lines: Line[]; /** nothing
 }
 
 export type Limits = { el: HTMLElement; set: (u: Used) => void };
-export function limits(first: Used): Limits {
+/** `five`: its 5 hours alone, where its week is shown already. */
+export function limits(first: Used, five = false): Limits {
   const el = (cls: string, ...kids: HTMLElement[]) => { const e = document.createElement("span"); e.className = cls; e.append(...kids); return e; };
   const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
   const rows = [0, 1].map(() => { const name = el("lim-k"), fill = el("lim-fill"), bar = el("lim-bar", fill), text = el("lim-n"), when = el("lim-when"); bar.setAttribute("aria-hidden", "true"); return { el: el("lim-row", name, bar, text, when), name, fill, bar, text, when }; });
-  const limit = el("lim-full"), heard = el("lim-heard"), box = el("lim", ...rows.map((r) => r.el), el("lim-foot", limit, heard));
+  const limit = el("lim-full"), heard = el("lim-heard"), box = el(five ? "lim five" : "lim", ...(five ? rows.slice(0, 1) : rows).map((r) => r.el), el("lim-foot", limit, heard));
   const set = (u: Used) => {
     const w = wordsOf(u);
     put(limit, w.limit); put(heard, w.heard);

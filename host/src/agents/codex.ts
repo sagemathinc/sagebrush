@@ -11,6 +11,7 @@ import { spawn, type Subprocess } from "bun";
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
+import { codexInfos } from "./ask-limits.ts";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
 import { type Line, linesAfter, type Mark, markOf, settled, short } from "./given.ts";
@@ -411,18 +412,7 @@ export class CodexDriver {
     if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
-  /** Codex's rate limits (as a rule primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
-  private rateLimits(account: string, rl: any) {
-    if (!rl || typeof rl !== "object") return;
-    for (const [w, nth] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
-      if (!w || typeof w.usedPercent !== "number") continue;
-      // (some plans have only a week, said first: it goes by its length, where that's said. One of another length is neither,
-      //  and goes by that. An update may leave a window out, so each also says its place)
-      const mins = w.windowDurationMins, type = typeof mins !== "number" ? nth : mins === 300 ? "five_hour" : mins === 10_080 ? "seven_day" : `minutes_${mins}`;
-      const used = w.usedPercent / 100;
-      this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt, place: nth, ...(typeof mins === "number" ? {} : { unsaid: true }) });
-    }
-  }
+  private rateLimits(account: string, rl: any) { for (const x of codexInfos(rl)) this.o.onRateLimit?.(account, x); }
 
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has

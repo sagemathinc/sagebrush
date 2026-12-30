@@ -145,7 +145,7 @@ try {
   await turn(chat, "What are primes?");
   await openMenu();
   const m1 = await menu();
-  ok("ML-menu", m1?.rows.join() === "* Big 9B,Small 2B,Add another model…,Model settings…" && m1.note === "A change takes effect at its next turn.", "its menu: this host's open models, the chat's marked; another; its settings; and when a change counts", m1);
+  ok("ML-menu", m1?.rows.join() === "* Big 9B,Small 2B,Add another model…,Model settings…,Show usage" && m1.note === "A change takes effect at its next turn.", "its menu: this host's open models, the chat's marked; another; its settings; and when a change counts", m1);
   await shot("open-menu"); await wide();
   await item("Small 2B");
   ok("ML-other", await lineIs("/^Small 2B/") && meta().model === small && !(await menu()), "another one chosen: the chat's on it at once", [meta().model, await line()]);
@@ -189,7 +189,7 @@ try {
   for (const [id, re] of [[claude, "/^(Opus|Sonnet|Fable|Haiku|Claude)/"], [codex, "/./"]]) {
     await show(id); await lineIs(re); await sleep(500); await openMenu(); const m = await menu(); others.push([await line(), m]); await shot(id === claude ? "claude-menu" : "codex-menu"); await wide(); await key("Escape");
   }
-  ok("ML-claude", others.every(([l, m]) => l && m?.rows.at(-1) === "Agent and model…" && !m.rows.includes("Add another model…") && m.rows.some((r) => r.startsWith("* "))), "Claude's and Codex's: their models and thinking levels, and last Agent and model…", others);
+  ok("ML-claude", others.every(([l, m]) => l && m?.rows.at(-2) === "Agent and model…" && !m.rows.includes("Add another model…") && m.rows.some((r) => r.startsWith("* "))), "Claude's and Codex's: their models and thinking levels, and last Agent and model…", others);
   await show(claude); await openMenu(); await item("high"); for (let i = 0; i < 60 && meta(claude).effort !== "high"; i++) await sleep(50);
   ok("ML-level", meta(claude).effort === "high" && await lineIs("/ · high$/"), "a thinking level chosen there", [meta(claude).effort, await line()]);
   await openMenu(); await item("Agent and model…"); ok("ML-claude-rows", await seen(`!!document.querySelector('${D} [data-k="Thinking"]')`, 5000), "its last row opens the same window"); await button("Cancel"); await closed();

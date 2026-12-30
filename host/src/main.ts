@@ -39,6 +39,7 @@ import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
 import { UsageBook } from "./chats/usage-book.ts";
 import { registerUsageVerbs } from "./verbs/usage.ts";
+import { registerUsageTools } from "./tools/usage-tools.ts";
 import { ChatIndex } from "./chats/search-index.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerCheckTools, type CheckTools } from "./tools/check-tools.ts";
@@ -174,6 +175,8 @@ export type HostOptions = {
   ends?: EndsOptions["times"];
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
+  /** when a sign-in's program is asked how much of its limits is used (tests) */
+  limits?: import("./agents/accounts.ts").AccountsOptions["limits"];
   log?: (s: string) => void;
 };
 
@@ -216,7 +219,7 @@ export function startHost(o: HostOptions) {
   const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
-    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
+    programs, limits: o.limits, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
     used: (accounts) => transport?.notify("accounts.used", { accounts }),
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
@@ -434,7 +437,8 @@ export function startHost(o: HostOptions) {
     registerDriveVerbs(verbs, drive);
     const ch = chats;
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });
-    registerUsageVerbs(verbs, (usage = new UsageBook({ dir: join(o.dir, "usage"), chatsDir: join(o.dir, "chats"), ids: () => ch.ids(), get: (id) => ch.get(id), log })));
+    registerUsageVerbs(verbs, (usage = new UsageBook({ dir: join(o.dir, "usage"), chatsDir: join(o.dir, "chats"), ids: () => ch.ids(), get: (id) => ch.get(id), log })), () => accounts.weeks());
+    registerUsageTools(tools, () => accounts.weeks());
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
@@ -623,6 +627,7 @@ export function startHost(o: HostOptions) {
     try { chats?.stopAll(); } catch {}
     try { chatIndex?.stop(); } catch {}
     try { usage?.stop(); } catch {}
+    accounts.stop();
     endpoint.stop();
     throw e;
   }
@@ -644,7 +649,7 @@ export function startHost(o: HostOptions) {
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
-    stop() { makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    stop() { accounts.stop(); makeAgents?.stop(); garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 
