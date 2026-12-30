@@ -116,8 +116,14 @@ function rows(p, other) {
     ["relay_token_hosts", { token_id: `rt${p.tag}`, host: p.relay, account_id: p.id }],
     ["relay_usage", { account_id: p.id, day: "2026-12-01", pipes: 1, bytes_up: 1, bytes_down: 1 }],
     ["host_drives", { volume: `${p.tag}-volume`, account_id: p.id, host: p.relay, grant_hash: hash("drive"), ...common }],
+    ["billing_accounts", { account_id: p.id, customer_id: `cus_${p.tag}`, subscription_id: `sub_${p.tag}`, created_at: s0, trial_at: s0, state: "trial", charge_id: `ch_${p.tag}`, paid_n: 1, fence: g26(p, "fence") }],
+    ...[1, 2].map((i) => ["billing_ends", { id: `sub_${p.tag}${i}`, created_at: s0, customer_id: `cus_${p.tag}`, account_id: p.id, why: "country", how: i === 1 ? "now" : "end" }]),
+    ["billing_over", { subscription_id: `sub_${p.tag}1`, customer_id: `cus_${p.tag}`, account_id: p.id, paid_n: 1, at: s0 }],
+    ["billing_owed", { ref: `ch_${p.tag}1`, customer_id: `cus_${p.tag}`, charge_id: `ch_${p.tag}1`, account_id: p.id, cents: 500, why: "country", at: s0 }],
+    ["billing_checkouts", { session_id: `cs_test_${p.tag}`, account_id: p.id, created_at: s0, expires_at: s0 + 1800 }],
+    ["billing_trial_cards", { fingerprint: `card${p.tag}`, account_id: p.id, subscription_id: `sub_${p.tag}`, at: s0 }],
     // (a plan of theirs; a class they hold and teach; their address and their hand in a class of the other's)
-    ["grants", grant("plan", { valid_from: from, valid_until: until })], ["grants", grant("class", { seats: 5, valid_from: from, valid_until: until })],
+    ["grants", grant("plan", { valid_from: from, valid_until: until })], ["grants", grant("paid", { valid_from: from, valid_until: until, source: "stripe", source_ref: `sub_${p.tag}:1`, revoke_reason: null })], ["grants", grant("class", { seats: 5, valid_from: from, valid_until: until })],
     ["grant_classes", { grant_id: g26(p, "class"), term_ends_at: until, created_at: s0 }],
     ["grant_audit", { grant_id: g26(p, "plan"), at: s0, actor: p.id, action: "create", detail: `note ${p.tag}` }],
     ["grant_admin_hits", { admin: p.id, t: s0, id: p.tag }],
@@ -239,12 +245,23 @@ function complete(what, days) {
   // (a row of the other's that names the deleted one too, as a class list with their address, changes; nothing else does)
   for (const [t, l] of Object.entries(was)) for (const row of l) if (ofB(row) && !ofA(row) && !now[t].includes(row)) lost.push([t, row]);
   // (a host's saved folder, cut off from the account: its row goes once the store, which isn't here, has emptied it)
-  const purgedOnly = ["admin_view_targets", "admin_views", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
+  const purgedOnly = ["admin_view_targets", "admin_views", "billing_ends", "billing_over", "billing_owed", "billing_trial_cards", "grant_audit", "grant_class_events", "grant_classes", "grant_emails", "grant_instructors", "grants", "host_drives", "purges", "sync_accounts", "tombstones"];
   ok(left.length === 0, `${what}: something still names the deleted person`, left);
   ok(lost.length === 0, `${what}: the other person's rows changed`, lost);
   ok([...kept].every((t) => purgedOnly.includes(t)), `${what}: rows of the deleted account are left in a table that keeps none`, [...kept]);
   // (every table of both databases, whichever they are)
   ok(![world.env.SHARE_DB, world.env.FLEET_DB].some((d) => d.db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().some(({ name }) => J(d.db.query(`SELECT * FROM "${name}"`).values()).includes(A.id))), `${what}: the account's id is in no table`);
+  // (its customer is to be deleted at Stripe, and nobody else's; its card stays known, by hash)
+  const pays = (t) => world.env.SHARE_DB.db.query(`SELECT * FROM ${t}`).all();
+  // (a grant that Stripe's payments gave: over, its note gone, held by the hash; Stripe's own id of it is kept on purpose)
+  const gave = (p) => pays("grants").find((r) => r.id === g26(p, "paid"));
+  ok(gave(A)?.account_id === A.hash && gave(A).revoked_by === "purge" && gave(A).note === "removed" && gave(A).source_ref === `sub_${A.tag}:1` && gave(B)?.account_id === B.id && gave(B).revoked_at === null, `${what}: what it paid for is over, under its hash; the other's goes on`, [gave(A), gave(B)]);
+  const ends = pays("billing_ends"), end = (id) => ends.find((r) => r.id === id);
+  ok(ends.filter((r) => r.account_id === A.hash).length === 4 && ends.filter((r) => r.account_id === B.id).length === 2 && [`cus_${A.tag}`, `sub_${A.tag}`].every((id) => end(id)?.how === "now" && end(id).why === "closed in the trial" && end(id).charge_id === `ch_${A.tag}` && end(id).customer_id === `cus_${A.tag}` && end(id).subscription_id === `sub_${A.tag}`) && end(`sub_${A.tag}1`).why === "country", `${what}: its subscription is on the list by itself, with why and the payment, under its hash`, ends);
+  ok(same(pays("billing_over").map((r) => `${r.subscription_id} ${r.account_id} ${r.paid_n}`).sort(), [`sub_${A.tag} ${A.hash} 1`, `sub_${A.tag}1 ${A.hash} 1`, `sub_${B.tag}1 ${B.id} 1`].sort()), `${what}: its subscriptions are known to be over, under its hash, so that a later payment is found`, pays("billing_over"));
+  ok(same(pays("billing_owed").map((r) => `${r.account_id} ${r.cents}`).sort(), [`${A.hash} 500`, `${B.id} 500`].sort()), `${what}: what it is owed is still known, under its hash`, pays("billing_owed"));
+  ok(same(ends.map((r) => r.id).filter((x) => x.startsWith("cus_")), [`cus_${A.tag}`]) && same(pays("billing_accounts").map((r) => r.customer_id), [`cus_${B.tag}`]), `${what}: its customer at Stripe is on the list to be deleted, the other's isn't`, pays("billing_ends"));
+  ok(pays("billing_trial_cards").some((r) => r.fingerprint === `card${A.tag}` && r.account_id === A.hash && r.subscription_id === null && r.closed_at > 0) && pays("billing_trial_cards").some((r) => r.fingerprint === `card${B.tag}` && r.account_id === B.id && r.closed_at === null), `${what}: its card had its trial, and since when it's closed`, pays("billing_trial_cards"));
   // (its visit to the admin page stays in that log, under its hash)
   const visit = world.env.SHARE_DB.db.query("SELECT at, admin_id, view, detail FROM admin_views WHERE id = 12").all();
   ok(same(visit, [{ at: s0, admin_id: A.hash, view: "denied", detail: "not-admin" }]), `${what}: the admin page's log keeps its visit, by hash`, visit);
@@ -317,6 +334,15 @@ async function closed(what) {
   world.env.SHARE_DB.db.query("UPDATE sessions SET kind = 'local', idle_s = 86400, last_used = ?, expires = ? WHERE account_id = ?").run(s0, s0 + 86400, A.id);
   r = await call("/api/share/me", { headers: as(A) });
   ok(r.status === 200 && !("delete_account" in (await r.json())) && (await ask()).status === 404, "a self-hosted site: not offered, 404");
+}
+
+// ---- nobody had looked at its payments yet: none of them counts as used, so each one can be found and given back
+{
+  make();
+  world.env.SHARE_DB.db.query("UPDATE billing_accounts SET paid_n = NULL, charge_id = NULL WHERE account_id = ?").run(A.id);
+  await ask(); await settle();
+  const over = world.env.SHARE_DB.db.query("SELECT account_id, paid_n FROM billing_over WHERE subscription_id = ?").all(`sub_${A.tag}`);
+  ok(same(over, [{ account_id: A.hash, paid_n: 0 }]), "closed before anybody looked at its payments: known to be over, with none of them used", over);
 }
 
 // ---- it all works
