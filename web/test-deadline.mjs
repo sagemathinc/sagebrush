@@ -71,6 +71,18 @@ export function browserCall(method, params, ask, ms = WAIT_MS) {
   return answer;
 }
 
+// A tab away from its page, on about:blank, and there, through a suite's own `send`. Chrome answers Page.navigate a moment
+// before the document changes; an address that the tab is given in between is lost, with no answer and no request, where the
+// page being left has a beforeunload listener.
+export async function toBlank(send, ms = WAIT_MS) {
+  await send("Page.navigate", { url: "about:blank" });
+  await waitFor("toBlank", "about:blank", async () => {
+    // (one asked just as the document changes may never be answered: asked again)
+    const r = await Promise.race([send("Runtime.evaluate", { expression: 'location.href === "about:blank"', returnByValue: true }), new Promise((no) => setTimeout(no, 1000))]);
+    return r?.result?.value === true;
+  }, ms);
+}
+
 // Every IndexedDB database of `origin`, and its private files (the workspace keeps its files in both; with only one of
 // them gone it opens read only, its storage in need of attention), deleted by the browser, through a page's `send`: it
 // closes what still has one open, where indexedDB.deleteDatabase in the page waits for that, and Chrome was seen never to

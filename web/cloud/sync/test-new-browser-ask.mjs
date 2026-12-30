@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { startCloud } from "./test-harness.mjs";
 import { device, deviceOrigin } from "../../workspace/cloud-devices.mjs";
 import { offerSync } from "../../workspace/offer-sync.mjs";
+import { toBlank } from "../../test-deadline.mjs";
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../dist"), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
@@ -37,7 +38,7 @@ async function person(who = A) {
     await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("sagebrush-files-sidebar", "1"); window.confirm = () => true; window.answers = []; window.prompt = (t, d) => answers.shift() ?? d ?? "";` });
     P.ready = async (x, ms = 30_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await Promise.race([P.ev(`(async () => !!(${x}))()`).catch(() => false), sleep(5000)])) return true; return false; };
     P.load = async (at = path) => {
-      await P.send("Page.navigate", { url: "about:blank" });
+      await toBlank(P.send);
       await P.send("Page.navigate", { url: o.origin + at });
       return P.ready(at === "/" ? `location.pathname === "/" && window.sagebrush?.workspace && document.querySelector("#cells .cell")` : `document.readyState === "complete" && window.__pageFiles?.w`, 60_000);
     };

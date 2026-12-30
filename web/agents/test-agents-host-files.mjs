@@ -15,7 +15,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
+import { browserCall, notYet, socketOpen, toBlank } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { copyPath } from "../workspace/copy-name.ts";
@@ -1249,7 +1249,7 @@ try {
   //      not there after the tab is loaded again
   // (forgotten, this browser's key is no device of that host any more: a new one)
   await ev(`new Promise((r) => { const d = indexedDB.deleteDatabase("sagebrush-host-device-v1"); d.onsuccess = d.onerror = d.onblocked = () => r(true); })`);
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: `${origin}/agents/?speed=20#${H.transport.pairing().query}` });
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   await press(`document.querySelector('dialog[open] .sb-yes')`);

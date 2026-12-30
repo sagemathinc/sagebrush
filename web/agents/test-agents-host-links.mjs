@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, opendirSync, realpathSync, rmSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
+import { browserCall, notYet, socketOpen, toBlank } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
@@ -119,13 +119,13 @@ try {
   ] }, { id: "c2", title: "Other", applied_seq: 1, artifacts: [], entries: [{ kind: "user", id: "u2", text: "lab-box:~/proj/other.py", mode: "sent", time: 2 }] }] };
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), localStorage.setItem("sagebrush-agents-preview-v1", ${JSON.stringify(JSON.stringify(kept))}), localStorage.setItem("sb-files-recent-v1", ${JSON.stringify(JSON.stringify(["lab-box:/proj/old.txt", `lab-box:${home}/proj/fit.py`, "lab-box:~/proj/fit.py:9"]))}), true)`);
   exceptions = [];
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await go(`${origin}/agents/?speed=20&chat=c1#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   await until(`!!${row("proj/")}`, 20000);
   // (its own new chat is shown once it's paired: back to the one with the links)
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await go(`${origin}/agents/?speed=20&chat=c1`);
   await until(`!!${row("proj/")} && document.querySelectorAll("#log .sb-chip .chip-badge.live").length >= 10`, 20000);
 

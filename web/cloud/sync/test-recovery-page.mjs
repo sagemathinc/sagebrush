@@ -27,6 +27,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { startCloud } from "./test-harness.mjs";
 import { browser } from "../../agents/a14-cases.mjs";
+import { toBlank } from "../../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
@@ -93,7 +94,7 @@ async function volume(account) {
 const B = await browser();
 const open = async (url, vid) => {
   const P = await B.tab();
-  const go = async () => { await P.send("Page.navigate", { url: "about:blank" }); await P.send("Page.navigate", { url }); await P.until(`window.ready === true`, 15000); await P.ev(`window.vid = ${J(vid)}`); };
+  const go = async () => { await toBlank(P.send); await P.send("Page.navigate", { url }); await P.until(`window.ready === true`, 15000); await P.ev(`window.vid = ${J(vid)}`); };
   await go();
   return { run: (body) => P.ev(`code(async () => { ${body} })`), reload: go };
 };
