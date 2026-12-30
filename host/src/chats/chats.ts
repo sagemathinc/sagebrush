@@ -1366,7 +1366,7 @@ export class Chats {
    *  one of them has (a command, say) begins with no other, also after a restart (start). */
   private promise(l: ConversationLog, msgs: Msg[]) {
     for (const x of msgs) if (!x.host && !x.agent) x.to = whose(l.meta);
-    this.tidyWaits(l);
+    this.tidyWaits(l, msgs);
   }
 
   /** What a turn that failed before its agent had it can be tried again with: an answer too, while its question is open. */
@@ -1496,10 +1496,12 @@ export class Chats {
     this.accept(l, { id: m.id, state: "queued", ...(after ? { reason: "update" } : how.steer && !this.waiting(chat) && !this.freshRuns.has(chat) ? { reason: "no_steer" } : {}) }, m.context);
     if (after) { m.update = true; if (!t) this.held.add(chat); }
     const q = this.queued.get(chat) ?? [];
-    // (a message of the person's own says anew whose what waits before it is)
-    if (!m.agent && !m.host) { const before = [...this.ungiven.get(chat)?.msgs ?? [], ...q].filter((x) => x.to !== undefined); if (before.length) this.promise(l, before); }
+    const before = m.agent || m.host ? [] : [...this.ungiven.get(chat)?.msgs ?? [], ...q].filter((x) => x.to !== undefined);
     q.push(m);
     this.queued.set(chat, q);
+    // (a message of the person's own says anew whose what waits before it is: once it waits too, or what was open beside it would
+    //  not be kept)
+    if (before.length) this.promise(l, before);
     this.o.onList?.();
     return "queued";
   }
@@ -1814,7 +1816,7 @@ export class Chats {
     const next = turn || came.length || keep.length || u?.go || on || Object.keys(to).length ? { ...(turn ? { turn } : {}), ...(u?.go ? { go: u.turn } : {}), ...(on ? { on } : {}), ...(was ? { was } : {}), ...(Object.keys(to).length ? { to } : {}), context: { ...Object.fromEntries(keep), ...Object.fromEntries(came.map((x) => [x.id, x.context])) } } : null;
     if (JSON.stringify(next) !== JSON.stringify(l.waits)) l.saveWaits(next);
   }
-  private tidyWaits(l: ConversationLog) { if (!this.stopping) try { this.keepWaits(l); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: what waits isn't kept as it is now (${(e as Error).message})`); } }
+  private tidyWaits(l: ConversationLog, started: Msg[] = []) { if (!this.stopping) try { this.keepWaits(l, started); } catch (e) { this.o.log?.(`[chats] ${l.meta.id}: what waits isn't kept as it is now (${(e as Error).message})`); } }
 
   /** A turn for `msgs` (each queued one gets its "started" receipt; `own`, a message that started it, needs none).
    *  `again`: one that waited when the host last stopped, with the choices it had. `yes`: the person has it begin now, with

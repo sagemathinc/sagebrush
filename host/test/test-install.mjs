@@ -571,6 +571,20 @@ for (const how of ["stopped", "killed", "failed"]) {
   ok(!existsSync(at(dir)), "…and what was kept of it is gone");
   H.stop();
 }
+for (const how of ["stopped", "killed"]) {
+  // (one more, written behind what was pressed for: what was open beside each is kept, that one's too)
+  fresh(); R.status = 404;
+  let dir = `i6b-${how}`, H = start(dir); const a = H.chats.create("claude"), n = given().length, open = (address) => ({ open: [{ address, shown: true }] });
+  H.chats.send(a.id, { id: "m1", text: "/compact" }); H.chats.send(a.id, { id: "m2", text: `pressed for, ${how}`, context: open("a.txt") }); const turn = await failedTurn(H, a.id);
+  fresh(); R.limit = 1_000_000; H.chats.retry(a.id, turn, { press: true }); await partWay(H, a.id);
+  H.chats.send(a.id, { id: "m3", text: `one more, ${how}`, context: open("b.txt") });
+  if (how === "killed") { cpSync(join(home, dir), join(home, `${dir}-2`), { recursive: true }); H.chats.interrupt(a.id); dir += "-2"; }
+  H.stop(); fresh(); H = start(dir);
+  await until(() => since(n).join().includes(`one more, ${how}`)); await quiet(H, a.id);
+  const all = since(n).join("\n\n");
+  ok(/pressed for[^]*"a\.txt"/.test(all) && /one more[^]*"b\.txt"/.test(all) && times(`one more, ${how}`) === 1, `one more written behind what was pressed for, then the host ${how}: each with what was open as it was sent`, since(n));
+  H.stop();
+}
 {
   // (killed as a turn tried again began: its first events are written, not yet that its messages started)
   fresh(); R.status = 404;
