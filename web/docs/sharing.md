@@ -17,11 +17,23 @@ On the **Link** tab, **Publish link** puts this notebook on a page of its own at
 - Each publish is a version. The window says which version the link shows and whether you've changed the notebook since; when you have, **Publish version 2** (and so on) puts the new version at the same link, with the title and byline you gave last time unless you change them. Someone who opens the link sees the newest version.
 - Every version also has a link of its own that never changes: **Copy a link to this version only** in the link's **⋯** menu, or under **Your shares ▸ Versions**.
 - **Include edit history (TimeTravel)** publishes the notebook's history up to this version, so readers can play it back with **▶ History**. It's off unless you check it, and it can contain text you later deleted.
-- Anyone who has the link can open the page, run it and copy it, and can pass the link on. A published link isn't private: what keeps it from strangers is only that they don't have it.
-- **Publishing is public, and separate from your own files.** What you publish is a copy made from this browser, and anyone with the link can read it. So can Sagebrush's server and the people who run it. Where a site offers sync, your synced files are end-to-end encrypted ([Storage](storage#encryption)), and stay that way: publishing never reads them from the server.
+- Anyone who has the link can open the page, run it and copy it, and can pass the link on. A public link isn't private: what keeps it from strangers is only that they don't have it.
+- **Publishing is separate from your own files.** What you publish is a copy made from this browser, and anyone with the link can read it. If the link is public, so can Sagebrush's server and the people who run it. Where a site offers sync, your synced files are end-to-end encrypted ([Storage](storage#encryption)), and stay that way: publishing never reads them from the server.
 - Shared pages ask search engines not to list them. Search engines may ignore that request; anyone with the link can still open the page.
 - Before you publish, check everything that goes with it: the code and text, the outputs, the data files you chose (for a folder or a talk, the files left ticked), and the edit history if you include it.
 - Nothing runs on its own: a visitor's browser runs the notebook's code only when they run it (with **Run all**, for example), in a sandboxed frame apart from the page.
+
+## Private and public links {#kinds}
+
+In the Agents page's Share window you choose what the link is before anything is sent, and the link says it afterwards.
+
+- **Private link:** anyone with the link can read this. Sagebrush's servers can't. The page encrypts the notebook, its files, the title, the authors and the license before they are uploaded. The key is in the link itself, after the `#`, and isn't sent to Sagebrush. Sagebrush does learn that there is a private link, whose it is, how many files it has and how large each is, and when it is opened and from which address. Private links come with a plan or a trial.
+- **Public link:** anyone with the link can read this, and so can Sagebrush.
+- **What a private link rests on:** the page that encrypts and opens it comes from Sagebrush each time you load it, so you trust that page. Whoever has the whole link can read it and can pass it on.
+- **Keep a private link.** Only the browser you made it in can show it again or give it a new version, until you sign out there. Signing out says so first, with **Copy the links** beside it. If the link is lost, nobody can bring back its key, Sagebrush included.
+- **A link stays what it is.** To change from one to the other, choose **Make a private link instead…** or **Make a public link instead…** in the link's **⋯** menu. That makes a new link, and then asks whether to end the one you had. What was public may already have been copied.
+- **If a private link can't be made, nothing is shared:** the window says why, and never makes a public one in its place.
+- When your plan or trial ends, your private links go on working, and you can delete them. They get no new versions until you have a plan again.
 
 ## Copy to my workspace {#copy}
 
@@ -41,7 +53,7 @@ In the file browser, **⋯ ▸ Share folder…** on a folder shares the notebook
 
 ## Your shares {#your-shares}
 
-**File ▸ Your shares…**, or the **Your shares** link at the bottom of the Share window, lists everything you've shared, newest first, with **Versions**, **Copy link**, **Open** and **Delete**. **Versions** lists each version with its time and its own link. Deleting a share stops its links working for everyone, and can't be undone. Its files are deleted from Sagebrush's storage too, unless another of your shares uses them. Copies people already made stay theirs. If you then share that notebook or folder again, it gets a new link.
+**File ▸ Your shares…**, or the **Your shares** link at the bottom of the Share window, lists everything you've shared, newest first, with **Versions**, **Copy link**, **Open** and **Delete**. **Versions** lists each version with its time and its own link. Deleting a share stops its links working for everyone, and can't be undone. Its files are deleted from Sagebrush's storage too, unless another of your shares uses them. Copies people already made stay theirs. A private link that Sagebrush's server doesn't find is listed as not found: its key stays in this browser until you choose **Forget this key**. If you then share that notebook or folder again, it gets a new link.
 
 ## Quick link {#quick-link}
 
