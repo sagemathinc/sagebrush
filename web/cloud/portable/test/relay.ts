@@ -667,6 +667,16 @@ s = await start({ accounts: "*", limits: { HOST_RELAY_PREAUTH: [1e6, 60], HOST_R
   mine.ws.send(JSON.stringify({ t: "connect" }));
   ok(h.ok && (await h.c.json())?.t === "open" && mine.code === null, "…while a host at that same address registers, and a signed-in browser's waiting socket isn't let go for them");
   for (const c of [...silent, h.c, mine]) c.ws.close();
+  // (those that name a key beside a token and never sign: closed in time, and what they sent before it let go)
+  {
+    const many: Sock[] = [], id = idOf(newHost().pub), key = Buffer.from(newHost().pub).toString("base64url");
+    const held = async () => { let n = 0; for (const [k, p] of (s.runtime as unknown as { actors: Map<string, Promise<PortableActor>> }).actors) if (k.startsWith("HostRelay")) for (const x of ((await p).instance as unknown as { pre?: Map<unknown, { bytes: number }> } | null)?.pre?.values() ?? []) n += x.bytes; return n; };
+    for (let i = 0; i < 8; i++) { const c = sock(`/relay/v1/connect?host=${id}`); await c.opened; c.ws.send(JSON.stringify({ t: "connect", token: "x".repeat(40), key })); c.ws.send(new Uint8Array(1000)); many.push(c); }
+    let most = 0; await until(async () => (most = Math.max(most, await held())) === 8000, 3000);
+    const bad = many[0]; bad.ws.send(JSON.stringify({ t: "connect", token: "x".repeat(40), key, sig: "A".repeat(86) }));
+    ok(most === 8000 && (await until(() => bad.code === 4401, 3000)) && (await held()) === 7000, "a wrong signature: refused (4401), and what it sent before is thrown away at once", { most, code: bad.code, held: await held() });
+    ok((await until(() => many.slice(1).every((c) => c.code === 4408), 15_000)) && (await held()) === 0, "seven that never sign what they are asked to: closed in time (4408), and nothing of what they sent is held any more", { most, codes: many.map((c) => c.code), held: await held() });
+  }
   // (a message longer than any here may be: cut off at its first bytes, not when it's complete or out of time)
   for (const [bytes, cut] of [[RELAY_FRAME + 1, true], [RELAY_FRAME - 1000, false]] as const) {
     const t = await byHand(`/relay/v1/connect?host=${idOf(newHost().pub)}`, {}, null);

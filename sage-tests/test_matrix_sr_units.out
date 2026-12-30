@@ -236,7 +236,7 @@ matrices | [False, False, False, False, False, False, False, False, False, False
 Power Series Ring in q over Symbolic Ring | [True, True, True, True, True, True, True, True]
 matrices | [True, True, True, True, True, True, True, True, True, True, True, True, True, True]
 Rational Field | [True, True, True]
-Real Field with 53 bits of precision | NotImplementedError
+Real Field with 53 bits of precision | [True, True, True]
 Algebraic Real Field | [True, True, True]
 Number Field in b with defining polynomial x^2 - 2 with b = 1.414213562373095? | [True, True, True]
 Real Interval Field with 53 bits of precision | [True, True, True]

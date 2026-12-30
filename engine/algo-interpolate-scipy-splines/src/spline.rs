@@ -248,10 +248,11 @@ impl BSpline {
     }
 
     /// An antiderivative of order `nu`, of degree k+nu. Its first coefficients are 0.
-    pub fn antiderivative(&self, nu: usize) -> Result<BSpline, Error> {
+    pub fn antiderivative(&self, nu: usize, cancel: Cancel) -> Result<BSpline, Error> {
         let top = self.degree().checked_add(nu).filter(|&d| d < MAX_CELLS / 4).ok_or(Error::Degree)?;
         let (dim, old) = (self.dim, self.knots());
         cells(self.count() + nu, dim)?;
+        let mut meter = Meter::new(cancel)?;
         let mut t = zeros(old.len() + 2 * nu)?;
         t[nu..nu + old.len()].copy_from_slice(old);
         t[..nu].fill(old[0]);
@@ -264,6 +265,7 @@ impl BSpline {
             let t = &t[nu - step..];
             let mut sum = vec![0.0; dim];
             for i in 0..n {
+                meter.tick(dim)?;
                 let d = t[i + k + 1] - t[i];
                 for (v, s) in c[i * dim..(i + 1) * dim].iter_mut().zip(&mut sum) {
                     let add = *v * d;

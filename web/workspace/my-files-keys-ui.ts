@@ -147,6 +147,7 @@ class Box {
   }
 }
 
+const EARLIER = "My files can't be set up for this account yet: it has files synced by the notebook page. They are still there, and nothing changes for them.";
 /** Words for what went wrong, by its code. */
 function wrong(e: unknown): string {
   switch (codeOf(e) ?? (e as { why?: string } | null)?.why) {
@@ -157,6 +158,7 @@ function wrong(e: unknown): string {
     case "none": return "That code isn't in use: another tab gave it up, or made a newer one.";
     case "limit": return "Too many tries at once. Try again in a few minutes.";
     case "keys_gone": return "The keys of this account's files are gone from the server, so nothing was set up. Every file here is kept.";
+    case "plaintext_log": return EARLIER;
     case "recovery_failed": return "That code doesn't open your files.";
     case "older_epoch_unseen": case "no_row_for_epoch": return "Removing a browser wasn't finished, so this can't go on yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed here, and your code stays good.";
     case "unconfirmed": return "It isn't known yet whether that worked. Reload this page to see.";
@@ -233,6 +235,7 @@ export class KeysUI {
     const say = (key: string, text: string, ...acts: Notice["acts"]): Notice => ({ key: key + text, text, acts });
     if (v.state === "locked") switch (v.need) {
       case "setup": return say("setup", "Your files are only in this browser.", act("Set up My files", () => void this.setUp()));
+      case "earlier": return say("earlier", EARLIER);
       case "approve": case "removed": return say("approve", "Your files are in Cloud. Approve this browser to open them here." + kept, act("Approve this browser", () => void this.approve()));
       case "finishing": return say("finishing", "Your other browser is adding this one. Keep Sagebrush open there." + kept, act("Start over", () => void this.startOver()));
       case "others": return say("others", "Your files open here once you've said which of your other browsers stay." + kept, act("Choose", () => void this.choose()));
@@ -384,6 +387,7 @@ export class KeysUI {
               : `${files(o.away, "isn't", "aren't")} in this browser: ${o.away === 1 ? "it stays" : "they stay"} on the server.`)] : []),
           ], !canSayYes(o) ? [{ label: "Close", run: () => choose(null) }] : [{ label: no, run: () => choose(null) }, { label: yes, primary: true, run: () => choose(shown) }]);
         };
+        if ((await this.keys.need()) === "earlier") return void (await b.ask([p(EARLIER)], [{ label: "Close", primary: true }]));
         draw(await this.mf.lookOther());
         if (!said) return void (await this.mf.unlock()); // (none there any more)
         const again = setInterval(() => void this.mf.lookOther().then(draw, () => {}), KEYS_UI.pollMs);
@@ -901,7 +905,7 @@ export class KeysUI {
         await this.keys.finish().catch((e) => console.warn("my files: keys", e));
         const waits = this.keys.unfinished === "unseen" || this.keys.unfinished === "failed";
         b.name(`Remove “${x.name}”?`);
-        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. If it's opened again, it deletes its copies of what is in Cloud. What somebody took from it before stays theirs."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
+        if ((await b.ask([...(x.about ? [p(`${x.about[0].toUpperCase()}${x.about.slice(1)}.`)] : []), p("It can't open your files any more. Files already on that device stay there."), ...(waits ? [p("It may be the one that has to finish removing another: without it, your files can only be looked at and copied.", "mfk-bad")] : [])], [{ label: "Keep it" }, { label: "Remove", primary: true }])) === "Keep it") continue;
         await b.signedIn("Removing it…", () => this.drop(d, x.id));
         await this.lastStep(b);
         said = this.keys.unfinished ? `Removed “${x.name}”, but it isn't finished yet: a new browser can't open your files until it is. It's tried again by itself.` : `Removed “${x.name}”.`;
@@ -983,16 +987,14 @@ export class KeysUI {
   }
 
   /** This browser was removed: what became of what it had. */
-  async removed(r: { wiped: number; kept: number; open?: string[] }): Promise<void> {
+  async removed(r: { kept: number }): Promise<void> {
     this.offered = true; // (this dialog leads to it)
     // (whatever was asked is over: this browser can't do it any more)
     this.box?.end();
     await this.ended;
     let again = false;
     return this.flow("This browser was removed", async (b) => {
-      const files = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
-      const text = [r.wiped ? `${files(r.wiped)} that ${r.wiped === 1 ? "is" : "are"} in Cloud ${r.wiped === 1 ? "was" : "were"} deleted here.` : "", r.kept ? `${files(r.kept)} that may be only here ${r.kept === 1 ? "is" : "are"} kept.` : ""].filter(Boolean).join(" ");
-      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files."), ...(text ? [p(text)] : []), ...(r.open?.length ? [p("Kept too, for they're still open in a tab:"), ...names(r.open)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
+      again = (await b.ask([p("One of your other browsers removed it, so it can't open your files in Cloud any more."), ...(r.kept ? [p(`${r.kept === 1 ? "The file" : `The ${r.kept} files`} on it ${r.kept === 1 ? "stays" : "stay"}, because it can't check that Cloud has ${r.kept === 1 ? "it" : "them all"}.`)] : [])], [{ label: "Close" }, { label: "Approve it again", primary: true }])) === "Approve it again";
     }, "here").then(() => { if (again) void this.approve(); });
   }
 
@@ -1026,11 +1028,15 @@ export class KeysUI {
       // (clear sends it)
       if (leave && !(await leave())) return;
       const failed = (e: unknown) => { console.warn("my files: sign out", e); return false; };
-      const { done: cleared, open } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[] }));
+      const { done: cleared, open, why } = await this.mf.clear({ read: true, hold: true }).catch((e) => ({ done: failed(e), open: [] as string[], why: undefined }));
       const forgot = !forgets || (await this.keys.forget().then(() => true, failed));
       if (!cleared || !forgot) {
         const left = [...(cleared ? [] : ["its copies weren't deleted"]), ...(forgot ? [] : ["it wasn't forgotten"])].join(", and ");
-        if ((await b.ask([p(`This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
+        const what = cleared || !why ? `This browser couldn't be cleared: ${left}. Close Sagebrush's other tabs and try again, or sign out all the same.`
+          : { missing: "Some of your files are missing or damaged in Cloud, so every copy in this browser stays. They may be the only ones: don't delete this site's data.",
+            asked: "Cloud couldn't be asked whether it has all of your files, so every copy in this browser stays. Try again once you're connected, or sign out all the same.",
+            closed: "This browser can't open your files in Cloud, so it can't check that they're all there. Every copy in it stays." }[why] + (forgot ? "" : " This browser wasn't forgotten either.");
+        if ((await b.ask([p(what)], [{ label: "Stay" }, { label: "Sign out all the same", primary: true }])) === "Stay") {
           location.reload();
           return;
         }

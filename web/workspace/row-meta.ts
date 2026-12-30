@@ -6,7 +6,7 @@ import type { Entry } from "./api";
 export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 2 ** 20).toFixed(1)} MB`);
 const LANG: Record<string, string> = { sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 /** The documents whose content is in this browser (Workspace.contentIds). */
-export type ContentHere = { notebook: Set<string>; board: Set<string>; records?: Set<string>; arrived?: Set<string> };
+export type ContentHere = { notebook: Set<string>; board: Set<string>; records?: Set<string>; arrived?: Set<string>; unread?: boolean };
 
 /** In Cloud, not on this device: it comes when it is opened. */
 export const inCloud = (e: Entry): boolean => !!e.remote && !!e.cloud;

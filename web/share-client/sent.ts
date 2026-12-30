@@ -3,11 +3,12 @@
 // outcome is durably the notebook's; those of notebooks no longer here, or durably shared, are dropped. A live record is
 // never let go for another: with SENT_MAX of them, a new first upload is refused before its request. Every change is one
 // strict readwrite transaction, under one lock of the whole origin's, read back before the lock goes.
+import type { LinkKind } from "./upload";
 export const SENT_MAX = 100;
 const LOCK = "sagebrush-share-sent";
 /** `asked` false: its files are on their way, and the request that makes the share hasn't gone. */
-type Row = { key: string; account: string; notebook: string; attempt: string; at?: number; asked?: false };
-export type Sent = { tag: "none" } | { tag: "attempt"; attempt: string; asked: boolean } | { tag: "unreadable" };
+type Row = { key: string; account: string; notebook: string; attempt: string; at?: number; asked?: false; /** of a private link (absent: a public one) */ kind?: "private" };
+export type Sent = { tag: "none" } | { tag: "attempt"; attempt: string; asked: boolean; kind: LinkKind } | { tag: "unreadable" };
 type Op = { del: string } | { put: Row };
 
 export class ShareSent {
@@ -19,7 +20,7 @@ export class ShareSent {
    *  unknown, never absent: it refuses an upload of its notebook, counts towards SENT_MAX, and is never dropped here. */
   private sound(row: any, key: unknown): row is Row {
     return !!row && typeof row === "object" && row.key === key && typeof row.account === "string" && typeof row.notebook === "string"
-      && this.key(row.account, row.notebook) === key && typeof row.attempt === "string" && /^[0-9a-f]{32}$/.test(row.attempt);
+      && this.key(row.account, row.notebook) === key && typeof row.attempt === "string" && /^[0-9a-f]{32}$/.test(row.attempt) && (row.kind === undefined || row.kind === "private");
   }
   private async db(): Promise<IDBDatabase> {
     const d = await this.open();
@@ -40,7 +41,7 @@ export class ShareSent {
   /** This device's attempt for it; rejects if it can't be read. */
   async get(account: string, notebook: string): Promise<Sent> {
     const k = this.key(account, notebook), row = await this.read<any>(await this.db(), "records", (s) => s.get(k));
-    return row === undefined ? { tag: "none" } : this.sound(row, k) ? { tag: "attempt", attempt: row.attempt, asked: row.asked !== false } : { tag: "unreadable" };
+    return row === undefined ? { tag: "none" } : this.sound(row, k) ? { tag: "attempt", attempt: row.attempt, asked: row.asked !== false, kind: row.kind ?? "public" } : { tag: "unreadable" };
   }
   /** One change, under the lock: `before` read first (another database's), then one strict transaction whose rows go to
    *  `plan`, synchronously; then `after`. Resolves to the plan's outcome; rejects if it can't be done so. */
@@ -75,10 +76,10 @@ export class ShareSent {
     });
   }
   /** Before the first byte goes (`asked` false: its place is taken), and again just before the share request.
-   *  "recorded" (then read back, under the lock), "other" (another live attempt of it: never replaced, as it may have made
+   *  "recorded" (then read back, under the lock), "other" (another live attempt of it, or this one asked for as the other kind: never replaced, as it may have made
    *  a share), "full" (SENT_MAX others) or "unreadable" (its row can't be trusted); rejects if it couldn't be recorded: then
    *  the share request isn't sent. */
-  put(account: string, notebook: string, attempt: string, asked: boolean): Promise<string> {
+  put(account: string, notebook: string, attempt: string, asked: boolean, kind: LinkKind = "public"): Promise<string> {
     const k = this.key(account, notebook);
     return this.change((rows, seen: { ids: Set<string>; shared: Set<string> } | null) => {
       // (those of notebooks no longer here, or durably shared there, which never send a first upload again; a workspace's
@@ -87,16 +88,17 @@ export class ShareSent {
       const live = rows.filter((r) => !del.has(r?.key)), mine = live.find((r) => r?.key === k);
       // (a refusal changes nothing)
       if (mine !== undefined && !this.sound(mine, k)) return { outcome: "unreadable", ops: [] };
-      if (mine !== undefined && mine.attempt !== attempt) return { outcome: "other", ops: [] };
+      if (mine !== undefined && (mine.attempt !== attempt || (mine.asked !== false && (mine.kind ?? "public") !== kind))) return { outcome: "other", ops: [] };
       if (mine === undefined && live.length >= SENT_MAX) return { outcome: "full", ops: [] };
-      return { outcome: "recorded", ops: [...[...del].map((key) => ({ del: key as string })), { put: { key: k, account, notebook, attempt, at: Date.now(), ...(asked || (mine !== undefined && mine.asked !== false) ? {} : { asked: false as const }) } }] };
+      return { outcome: "recorded", ops: [...[...del].map((key) => ({ del: key as string })), { put: { key: k, account, notebook, attempt, at: Date.now(), ...(kind === "private" ? { kind } : {}), ...(asked || (mine !== undefined && mine.asked !== false) ? {} : { asked: false as const }) } }] };
     }, (d) => this.known(d), async (outcome, d) => {
       if (outcome !== "recorded") return;
       const row = await this.read<any>(d, "records", (s) => s.get(k)).catch(() => null);
       if (!this.sound(row, k) || row.attempt !== attempt) throw new Error("not recorded");
     });
   }
-  /** The browser's notebooks, and which of the recorded ones are durably shared: read raw, so no notebook is made by
+  /** The browser's notebooks, and which of the recorded ones are durably shared (not those whose next link, in place of the one
+   *  they have, is this very attempt's): read raw, so no notebook is made by
    *  reading it; null (nothing dropped) if they can't be read. */
   private async known(d: IDBDatabase): Promise<{ ids: Set<string>; shared: Set<string> } | null> {
     const main = this.main();
@@ -104,7 +106,11 @@ export class ShareSent {
     const keys = await this.read(main, "notebooks", (s) => s.getAllKeys()).catch(() => null), rows = await this.read<any[]>(d, "records", (s) => s.getAll()).catch(() => null);
     if (!keys || !rows) return null;
     const ids = new Set<string>(keys.map(String)), shared = new Set<string>();
-    for (const r of rows) if (this.sound(r, r?.key) && ids.has(r.notebook) && (await this.read<any>(main, "notebooks", (s) => s.get(r.notebook)).catch(() => undefined))?.share_id) shared.add(r.notebook);
+    for (const r of rows) {
+      if (!this.sound(r, r?.key) || !ids.has(r.notebook)) continue;
+      const doc = await this.read<any>(main, "notebooks", (s) => s.get(r.notebook)).catch(() => undefined);
+      if (doc?.share_id && doc.share_attempt !== r.attempt) shared.add(r.notebook);
+    }
     return { ids, shared };
   }
   /** Settled: the record of `attempt` goes, and only that one (`unasked`: only if its request never went); a change that fails keeps it (one kept too long costs a

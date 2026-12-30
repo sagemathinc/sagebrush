@@ -67,7 +67,7 @@ function fakeServer(status, chain = 200) {
     if (path === "/api/share/me") return Response.json({ account_id: "acct-old" });
     if (path === "/api/sync/v1/status") return Response.json({ ...status, account: await hashOf("acct-old") });
     if (path.startsWith("/api/sync/v1/e2e/chain")) s.chainReads++;
-    if (path.startsWith("/api/sync/v1/e2e/chain")) return s.page ? new Response("<!doctype html><title>Sagebrush</title>", { headers: { "content-type": "text/html" } }) : Response.json({ account: "e2e-a", entries: [] }, { status: s.chain });
+    if (path.startsWith("/api/sync/v1/e2e/chain")) return s.page ? new Response("<!doctype html><title>Sagebrush</title>", { headers: { "content-type": "text/html" } }) : Response.json(s.held ? { error: "not found", reason: "plaintext_log" } : { account: "e2e-a", entries: [] }, { status: s.held ? 404 : s.chain });
     if (init.method === "POST") {
       s.posts.push(path);
       const a = s.next.shift() ?? { status: 200, body: { generation: 1 } };
@@ -1064,6 +1064,33 @@ async function unsealed9() {
     }
   }
 }
+/** UNSEALED10: an account with files in this sync that is listed for My files: the server says why no key chain begins yet
+ * (web/cloud/sync/server.ts). No "Turn on sync…", nobody is told to delete anything, and what this browser keeps of that sync
+ * stays, over every load. */
+async function unsealed10() {
+  await dropHistory();
+  const w = await fresh(), srv = fakeServer({ available: true, state: "active", generation: 1, limit_bytes: 1000, used_bytes: 10 });
+  srv.held = true;
+  await usedUnsealed(w);
+  await putMeta(w, "offer-sync-in-tests", true);
+  const before = await linkOf(w), client = W.SYNC_E2E_HOOK.client;
+  for (const load of ["first", "second"]) {
+    const o = ownerOf(w, srv), el = document.body.appendChild(document.createElement("div")), old = await o.checkOld();
+    await o.reconcile();
+    delete W.SYNC_E2E_HOOK.client;
+    const sec = W.syncSection(w, el, hostOf(w), { fetch: srv.fetch });
+    try {
+      await until(() => el.textContent.includes("not available on this site"), 3000);
+      check(el.textContent.includes("not available on this site") && !buttons(el).some((b) => /^Turn on/.test(b)) && !/first delete|then turn on/i.test(el.textContent), `UNSEALED10 ${load} load: no offer, and nothing about deleting first: ` + J([el.innerText, buttons(el)]));
+      check(old.old && !old.unsealed && !o.client && (await linkOf(w)) === before && !(await isForgotten(w)) && srv.posts.length === 0, `UNSEALED10 ${load} load: what this browser has of that sync stays: ` + J([old, srv.posts]));
+    } finally {
+      W.SYNC_E2E_HOOK.client = client;
+      sec.dispose();
+      el.remove();
+      o.destroy();
+    }
+  }
+}
 /** UNSEALED8: after a start over by itself why sync is off is said on every load, in the sidebar and the panel, with what
  * may come back before anything is agreed to, until sync is turned on; then that line once. Where sync was off already, only what may come back. */
 async function unsealed8() {
@@ -1103,7 +1130,7 @@ async function unsealed8() {
   }
 }
 
-const CASES = { unsealed1, unsealed2, unsealed3, unsealed4, unsealed5, unsealed6, unsealed7, unsealed8, unsealed9, union, old1, old2, asked, old3, old4, old5, old6, old7, old8, old9, schema, falsePositive, old10, large, reset1, reset2, reset3, reset4, reset5, reset6, reset7, reset8, reset9, reset10 };
+const CASES = { unsealed1, unsealed2, unsealed3, unsealed4, unsealed5, unsealed6, unsealed7, unsealed8, unsealed9, unsealed10, union, old1, old2, asked, old3, old4, old5, old6, old7, old8, old9, schema, falsePositive, old10, large, reset1, reset2, reset3, reset4, reset5, reset6, reset7, reset8, reset9, reset10 };
 export async function run(only = "") {
   const pick = only ? only.split(",").filter(Boolean) : Object.keys(CASES);
   for (const name of pick) {
