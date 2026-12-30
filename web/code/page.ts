@@ -251,9 +251,20 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const next = await shaOf(bytes);
       sent = { text: t, on: sha };
       keep(); // (undone since: that isn't in the file yet)
-      const w = await ws.write(at.path, bytes, { fid: host.fid, base: rev });
+      // A move can land after pathOfFile, even during a retry. Follow only a change of path, never of file or revision.
+      const expected = { fid: host.fid, base: rev };
+      let dest = at.path, w;
+      for (;;) {
+        try { w = await ws.write(dest, bytes, expected); break; }
+        catch (err: any) {
+          if (err?.code !== "missing" && err?.code !== "conflict") throw err;
+          const now = await ws.pathOfFile(host.fid);
+          if (!now.ok || now.path === dest || stopped || dropped || life.signal.aborted) throw err;
+          dest = now.path;
+        }
+      }
       saved = t; rev = w.rev; entry = w.entry; sha = next; sent = null; old = false;
-      if (at.path !== path) { path = at.path; showName(); }
+      if (entry.path !== path) { path = entry.path; showName(); }
       keep();
       return true;
     } catch (err) {

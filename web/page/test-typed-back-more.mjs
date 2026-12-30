@@ -4,7 +4,7 @@
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=name,along,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,old,units: some of them)
+// (ONLY=moving,name,along,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -33,6 +33,35 @@ const refuse = (P, page, no) => P.ev(page
 const inTab = (P, f) => P.ev(`Object.keys(sessionStorage).filter((k) => k.includes(${J(f)})).length`);
 
 try {
+  // A file moved between looking up its name and writing an edit, including when another took the name.
+  if (on("moving")) for (const [page, again, twice] of [[true, false], [true, true], [false, false], [true, false, true], [false, false, true]]) {
+    const f = await make(page ? ".py" : ".md", "first"), to = f.replace("/m", "/moved"), P = await B.tab();
+    await open(P, f, page); await P.until(`/first/.test(${TEXT(page)})`, 15_000); await edit(P, page);
+    await P.ev(`(() => {
+      const loc = ${page} ? window.__sbTestWs : globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser");
+      const key = ${page} ? "write" : "writeIfUnchanged", put = loc[key];
+      let left = ${twice ? 2 : 1};
+      loc[key] = async (...args) => {
+        if (!--left) loc[key] = put;
+        await new Promise(r => window.releaseWrite = r);
+        return put.apply(loc, args);
+      };
+      return 1;
+    })()`);
+    await type(P, page, "mine");
+    let from = f;
+    for (const next of twice ? [to + ".tmp", to] : [to]) {
+      await P.until("!!window.releaseWrite", 10_000);
+      await A.ev(`${W}.rename(${J(from)}, ${J(next)}).then(() => 1)`);
+      if (again) await write(f, "first");
+      await P.ev("(window.releaseWrite(), delete window.releaseWrite, 1)");
+      from = next;
+    }
+    const saved = await until(async () => (await read(to)) === "mine" && !(await kept(f)).length && !(await kept(to)).length);
+    const other = await read(f);
+    ok(saved && (again ? other === "first" : /^ERR/.test(other)), (page ? "on its own page" : "beside a chat") + ", the edit saved in the file moved " + (twice ? "twice " : "") + "during the write" + (again ? ", leaving the new one at its old name alone" : ""), { saved: await read(to), other, said: await bar(P, page) });
+    await close(P);
+  }
   // ---- the file renamed elsewhere as something is being typed in it, and another made with its name and text: what's typed goes to its file
   if (on("name")) for (const ext of [".txt", ".md"]) for (const how of ["composed", "typed"]) for (const again of [true, false]) {
     const f = await make(ext, "abc"), to = f.replace("/m", "/moved"), P = await B.tab();
