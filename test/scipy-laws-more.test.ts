@@ -31,6 +31,32 @@ print(len(rows), n, bad)
 `), "47 900 []\n");
 });
 
+test("densities at the very end of the support are their limits there", () => {
+  // (by the documented formulas: pearson3 is x^(A - 1) e^-x moved, A = 4/skew^2; near the end genhalflogistic is
+  // 2 (1 - c x)^(1/c - 1), exponweib a c x^(a c - 1), and kappa4 with h, k < 0 (-h)^(1/h - 1) (1 - k x)^(1/(h k) - 1))
+  assert.equal(py(`
+import warnings
+import numpy as np
+import scipy.stats as st
+warnings.simplefilter("error")
+inf = np.inf
+ROWS = [("pearson3", (2.,), -1., 1.), ("pearson3", (-2.,), 1., 1.), ("pearson3", (4.,), -.5, inf), ("pearson3", (-8.,), .25, inf), ("pearson3", (1.,), -2., 0.),
+        ("pearson3", (2.,), -1.25, 0.), ("pearson3", (0.,), 0., (2 * np.pi) ** -.5),
+        ("genhalflogistic", (1.,), 1., 2.), ("genhalflogistic", (.25,), 4., 0.), ("genhalflogistic", (4.,), .25, inf), ("ksone", (1,), 1., 1.), ("ksone", (1,), 0., 1.), ("ksone", (5,), 1., 0.),
+        ("exponweib", (.25, 4.), 0., 1.), ("exponweib", (8., .125), 0., 1.), ("exponweib", (.5, 1.5), 0., inf), ("exponweib", (5., .5), 0., 0.),
+        ("kappa4", (-2., -.5), -2., 2 ** -1.5), ("kappa4", (-.5, -.5), -2., 0.), ("kappa4", (-4., -.5), -2., inf), ("kappa4", (0., -.5), -2., 0.)]
+bad = []
+for law, p, x, want in ROWS:
+    d = getattr(st, law)
+    got = d.pdf(x, *p), d.pdf([x, x], *p)[1], 2 * d.pdf(3 + 2 * x, *p, loc=3, scale=2)
+    with np.errstate(all="ignore"):
+        got += (np.exp(d.logpdf(x, *p)),)
+    if not all(g == want or abs(g - want) < 1e-14 for g in got):
+        bad.append((law, p, x, [float(g) for g in got]))
+print(len(ROWS), bad)
+`), "21 []\n");
+});
+
 test("quantiles lead back to their probabilities, from 1e-60 on both sides, together or one by one", () => {
   assert.equal(py(`
 import numpy as np
