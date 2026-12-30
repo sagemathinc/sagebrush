@@ -714,6 +714,15 @@ const CASES = {
       await a.sync(), await b.sync(), await a.sync();
       return state(want, [a, b]);
     }]))))),
+  "a file deleted after fetching stays deleted across a restart while a neighbouring file changes": async ({ a, b, state }) => {
+    await b.make("x", "old"), await b.make("y", "one"), await b.sync(), await a.sync();
+    await a.letGo("x"), await a.fetch("x", "old"), await a.ws.remove("/x");
+    await b.write("x", "new"), await b.write("y", "two"), await b.sync();
+    await a.cut("mark");
+    await b.write("x", "old"), await b.sync();
+    await a.sync(), await b.sync(), await a.sync();
+    return state({ y: "two" });
+  },
   // (what the person deletes stays deleted, whatever a sync here was about to do to that file)
   ...Object.fromEntries([true, false].flatMap((listOnly) => ["put back as it was", "written anew"].map((there) =>
     [`a file fetched again and deleted here, changed there and ${there}, this sync cut off before it says so of the one in Trash${listOnly ? "" : ", what is new being fetched whole"}: it stays deleted`, async ({ b, browser, state }) => {
