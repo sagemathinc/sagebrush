@@ -147,6 +147,30 @@ const others = () => J([db.query("SELECT account_id, disabled, deleting, generat
   ok((await admin(`/admin/log?account=${A.id}`)).text.includes(">unblock<"), "…and the account's own log shows them");
 }
 
+// ---- one that pays: its plan ends with the block, for good, though that is undone with nothing between
+{
+  make();
+  const pays = (p) => {
+    db.query("INSERT INTO billing_accounts (account_id, customer_id, subscription_id, created_at, state, fence) VALUES (?, ?, ?, 1, 'plan', ?)").run(p.id, `cus_${p.tag}`, `sub_${p.tag}`, "a".repeat(26));
+    db.query("INSERT INTO grants (id, account_id, remote, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?, ?, 1, ?, ?, 'stripe', ?, 1, 'stripe')").run(p.tag[0].repeat(26), p.id, s0, s0 + 9e6, `sub_${p.tag}:1`);
+  };
+  pays(A); pays(B);
+  const of = (p) => J([db.query("SELECT state, over_id FROM billing_accounts WHERE account_id = ?").get(p.id), db.query("SELECT revoked_at IS NULL AS on_, revoke_reason AS why FROM grants WHERE account_id = ?").get(p.id)]), theirs = of(B);
+  ok((await act(A, "block")).status === 303 && (await act(A, "unblock")).status === 303 && !blocked(A), "one that pays: blocked, and let in again");
+  ok(of(A) === J([{ state: "blocked", over_id: "sub_ann" }, { on_: 0, why: "blocked" }]) && same(db.query("SELECT id, how FROM billing_ends").all(), [{ id: "sub_ann", how: "now" }]) && of(B) === theirs, "...its plan is over, and ends at Stripe; another's goes on", of(A));
+  // (a site without these tables yet: the block works as before)
+  const lines = [], log = console.log, told = () => lines.filter((x) => /block_payments_not_written/.test(x)).length;
+  const saying = async (f) => { console.log = (...x) => lines.push(x.join(" ")); try { return await f(); } finally { console.log = log; } };
+  make(); pays(A);
+  ok((await saying(() => act(A, "block"))).status === 303 && told() === 0, "a block that writes its payments' part says nothing", lines);
+  for (const [what, l] of [["the payments' tables", ["DROP TABLE billing_ends", "DROP TABLE billing_accounts"]], ["the later columns of them", ["ALTER TABLE billing_ends DROP COLUMN why"]]]) {
+    make(); lines.length = 0;
+    for (const q of l) db.query(q).run();
+    ok((await saying(() => act(A, "block"))).status === 303 && blocked(A) && sessions(A) === 0 && told() === 1 && !lines.join().includes(A.id), `a site without ${what}: blocked all the same, and the log says that the payments' part isn't written`, lines);
+  }
+  await settle();
+}
+
 // ---- two admins with the same account's page open
 {
   make();

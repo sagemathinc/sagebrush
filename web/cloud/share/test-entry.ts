@@ -1,6 +1,6 @@
 // The Worker that web/share/test-share.mjs runs in Miniflare: the share API
-// on any host, and the files Worker on host files.test.
-import { handleFiles } from "../../share/files.ts";
+// on any host, and this site's files Worker on host files.test.
+import { sharedFiles } from "../files/src/shared.ts";
 import { holdDb, holdRoute } from "../../share/test-d1-hold.ts";
 import { handleShare, returnPath, scheduled, setPlanSeam, sharePreview, type ShareEnv } from "./server.ts";
 import { devHarnessPlan, testPlansTable } from "./test-plans.ts";
@@ -15,7 +15,7 @@ setPlanSeam(async (env, account) => {
 
 export default {
   async fetch(req: Request, env: ShareEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
-    if (new URL(req.url).hostname === "files.test") return handleFiles(req, env);
+    if (new URL(req.url).hostname === "files.test") return sharedFiles(req, { SYNC_FILES_LIMIT: { limit: async () => ({ success: true }) }, ...env });
     // (tests only: sharePreview's answer, as the site Worker gets it)
     const p = /^\/__preview\/([^/@]+)(?:@(.+))?$/.exec(new URL(req.url).pathname);
     if (p) {

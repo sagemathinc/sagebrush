@@ -11,8 +11,67 @@
 // a close that gets through (a second Esc, a programmatic close) shows it again,
 // and opening Share again only shows it (UI-4, UI-B1).
 import { createPicker, type PickerHost } from "./picker";
-import { AUTHOR_HINT, type LazyFile } from "./upload";
-import { published, when } from "./versions";
+import { AUTHOR_HINT, dayOf, type LazyFile, type LinkKind, type LinksEnd } from "./upload";
+import { published, shareNow, when, type Opened } from "./versions";
+
+/** What a link of each kind lets be read (design/e2e-encryption.md, "Two kinds of link"): said before anything is sent, and on the link. */
+export const KIND_SAYS: Record<LinkKind, string> = {
+  private: "Anyone with the link can read this. Sagebrush's servers can't.",
+  public: "Anyone with the link can read this, and so can Sagebrush.",
+};
+export const KINDS = {
+  plan: "Private links come with a plan or a trial.",
+  ended: "A new version of a private link needs a plan or a trial. This one stays as it is.",
+  // (the plan is over, and it's known since when: for 30 days others still have the link, then its owner only)
+  until: (day: string) => `Your plan has ended. This link opens for others until ${day}. After that only you can open it. A new version needs a plan or a trial.`,
+  closed: "Your plan has ended.",
+  again: "With a plan it opens for others again.",
+  onlyYou: "Only you can open this now. Sagebrush's servers can't read it.",
+  // (it isn't known here whether others can open it: another account's link, or the site didn't say)
+  sealed: "Sagebrush's servers can't read it.",
+  keep: "Keep this link: Sagebrush doesn't have its key and can't show it again on another device.",
+  keyless: "This private link's key isn't in this browser, so the link can't be shown here, or get a new version.",
+  works: "It still works for whoever has it.",
+  instead: {
+    private: "This makes a new, private link. The public one works until you end it, and what was public may have been copied.",
+    public: "This makes a new, public link, which Sagebrush can read. The private one works until you end it.",
+  } as Record<LinkKind, string>,
+  insteadStays: "This makes a new, public link, which Sagebrush can read. The private one stays until you end it.",
+  still: {
+    private: (at: string, opens: Opens = null) => `The private link you had, ${at}, ${opens === true ? "still works" : opens === false ? "is still there, though only you can open it now" : "is still there"}. End it? That can't be undone.`,
+    public: (at: string) => `The public link you had, ${at}, still works, and Sagebrush can read it. End it? That can't be undone.`,
+  } as Record<LinkKind, (at: string, opens?: Opens) => string>,
+  gone: { private: "The private link you had has ended.", public: "The public link you had has ended. What was public may have been copied." } as Record<LinkKind, string>,
+  notOver: (works: boolean) => `It couldn't be ended${works ? ": it still works" : ""}. Try again in a moment.`,
+  another: (works: boolean) => `This link belongs to another account, so it wasn't ended${works ? ": it still works" : ""}. Sign in to that account to end it.`,
+  notFound: "Sagebrush's server doesn't find this link now, so it couldn't be ended.",
+  doubt: "Sagebrush's server says that this link is public, though it was made as a private one here. No new version goes to it. Make a new link, and end this one.",
+};
+/** Where a site has private links beside the public ones: the notebook's own link's kind, and the choice for a new one. */
+/** Whether others can open a private link now, as the site says of this account's own; "theirs": it isn't one of this account's; null: not known */
+export type Opens = boolean | "theirs" | null;
+export interface ShareKinds {
+  /** whether the person may make a private one now ("unknown": it couldn't be asked, which is neither) */
+  may: () => "yes" | "no" | "unknown";
+  /** once the plan of who is signed in has ended, where that is known: till when their own private links open for others */
+  ends: () => LinksEnd | null;
+  /** …and of the link it has, or of one it had */
+  opens: (id?: string) => Opens;
+  /** of the link it has, as made or as its key here says; and the site says that it's private, though nothing here does. (That one is
+   *  public is never taken from the site where anything here says private.) */
+  kind: () => LinkKind;
+  isPrivate: () => void;
+  /** a private one whose key isn't in this browser */
+  keyless: () => boolean;
+  /** of the try that got no answer (after unsure() said there is one) */
+  tried: () => LinkKind;
+  /** a private one's list of files, from what the site has of it */
+  open: (c: any) => Promise<Opened>;
+  /** the links it had before, not yet settled; ending one, for everybody ("there": it couldn't be; "another": it's another account's; "gone": the server doesn't find it, which isn't proof that it ended); and leaving it be */
+  before: () => { id: string; kind: LinkKind }[];
+  end: (id: string) => Promise<"ended" | "gone" | "there" | "another">;
+  leave: (id: string) => void;
+}
 
 export interface ShareDialogHost extends Omit<PickerHost, "notebook"> {
   dlg: HTMLDialogElement;
@@ -23,7 +82,7 @@ export interface ShareDialogHost extends Omit<PickerHost, "notebook"> {
   prepareNotebook?: () => Promise<void>;
   /** one file's bytes at upload; throws if it is no longer the file listed (fid) */
   readFile: (f: { path: string; fid?: string }) => Promise<Uint8Array>;
-  upload: (o: { files: LazyFile[]; title: string; license: string; author: string }, progress: (done: number, total: number) => void) => Promise<{ url: string; again: boolean; frozen?: string; version?: string }>;
+  upload: (o: { files: LazyFile[]; title: string; license: string; author: string; kind?: LinkKind; anew?: boolean }, progress: (done: number, total: number) => void) => Promise<{ url: string; again: boolean; frozen?: string; version?: string }>;
   /** the notebook's edit history as a file to publish with it (a .sbreplay, up to now), or null where it has none */
   history?: () => Promise<{ path: string; data: Uint8Array; versions: number } | null>;
   /** (tests only) every row of the file list shown, and the list open */
@@ -32,8 +91,12 @@ export interface ShareDialogHost extends Omit<PickerHost, "notebook"> {
   published?: () => string | null;
   /** whether an earlier first upload of it may have been published, though no answer came (its record is kept) */
   unsure?: () => Promise<boolean>;
+  /** private links beside the public ones, asked as it opens (its elements are the dialog's); none: every link is public */
+  kinds?: () => ShareKinds | null;
 }
 
+/** A link as the screen has it: a private one's key is in what is copied, and in nobody's picture of the screen. */
+const shownAs = (url: string) => url.replace(/#k=.*/, "#…");
 const $ = (root: ParentNode, sel: string) => root.querySelector(sel) as HTMLElement;
 export function createShareDialog(h: ShareDialogHost) {
   const d = h.dlg;
@@ -77,10 +140,72 @@ export function createShareDialog(h: ShareDialogHost) {
   // (its first upload may have been published, no answer came: said until it's known, never "Not published yet")
   let unsure = false;
   const CHECKING = "Checking…";
-  const sayUnsure = () => { unsure = true; state.textContent = "It may have been published: the site's answer didn't arrive. Try again to get its link."; showButton(); draw(); };
-  const label = () => (unsure && !link() ? "Try again" : link() ? (count ? `Publish version ${count + 1}` : "Publish new version") : "Publish link");
+  // (what a new link is to be; `anew`: one is made though it has one, the other kind, or the key of the one it has is elsewhere)
+  let K: ShareKinds | null = null;
+  let choice: LinkKind = "public", anew = false;
+  // (the site calls a link public that was made as private here: nothing goes to it)
+  let doubt = false;
+  const kindBox = $(d, "#sharekind") as HTMLFieldSetElement, kindNote = $(d, "#sharekindnote"), kindBack = $(d, "#sharekindback") as HTMLButtonElement, keepNote = $(d, "#sharekeep"), other = $(d, "#sharekindother") as HTMLButtonElement, beforeBox = $(d, "#sharebefore");
+  const radios = [...d.querySelectorAll<HTMLInputElement>("#sharekind input")];
+  const drawKind = () => {
+    if (!K) return;
+    const has = !!link(), may = K.may(), ends = K.ends(), kind = K.kind(), opens = K.opens(), keyless = has && K.keyless(), stuck = keyless || (has && doubt);
+    // (chosen between only while there is a choice: not of a link it has, nor of a try that may have made one)
+    kindBox.hidden = has && !(stuck && !unsure);
+    for (const r of radios) { r.checked = r.value === choice; r.disabled = busy || (unsure && r.value !== choice) || (r.value === "private" && may === "no"); }
+    ($(d, "#sharekindplan")).hidden = may !== "no";
+    kindNote.hidden = !(has && anew) || stuck;
+    if (!kindNote.hidden) kindNote.firstChild!.textContent = (choice === "public" && opens !== true ? KINDS.insteadStays : KINDS.instead[choice]) + " ";
+    kindBack.hidden = unsure;
+    kindBack.disabled = other.disabled = busy;
+    keepNote.hidden = !has || kind !== "private";
+    // (what may not be: a new version of a private one once the plan has ended)
+    const ended = has && kind === "private" && may === "no";
+    keepNote.textContent = doubt ? KINDS.doubt : (keyless ? KINDS.keyless + (opens === true ? ` ${KINDS.works}` : "") : KINDS.keep) + (!ended || opens === "theirs" ? "" : opens === false ? `${ends ? ` ${KINDS.closed}` : ""} ${KINDS.again}` : opens && ends ? ` ${KINDS.until(dayOf(ends.at))}` : keyless ? "" : ` ${KINDS.ended}`);
+    if (ended && !anew) btn.hidden = true;
+    other.hidden = stuck || unsure || anew || (kind === "public" && may === "no");
+    other.textContent = kind === "public" ? "Make a private link instead…" : "Make a public link instead…";
+    if (has) { who.firstChild!.textContent = doubt ? "Made as a private link. " : `${kind === "private" ? "Private" : "Public"} link. ${kind === "public" || opens === true ? KIND_SAYS[kind] : opens === false ? KINDS.onlyYou : KINDS.sealed} `; card.link.parentElement!.hidden = keyless; cardBox.append(keepNote); }
+    else who.firstChild!.textContent = "Whoever has the link can also run it and make a copy. ";
+  };
+  /** Each of the links it had before: asked once whether it ends, and what became of it said. */
+  const drawBefore = () => {
+    if (!K) return;
+    beforeBox.replaceChildren(...K.before().map(({ id, kind }) => {
+      const row = document.createElement("div"), say = document.createElement("span"), end = document.createElement("button"), leave = document.createElement("button");
+      row.dataset.id = id;
+      end.type = leave.type = "button";
+      say.textContent = KINDS.still[kind](`${location.host}/s/${id}`, K!.opens(id)) + " ";
+      end.textContent = "End it";
+      leave.textContent = "Keep it";
+      end.onclick = async () => {
+        end.disabled = leave.disabled = true;
+        const is = await K!.end(id).catch(() => "there" as const);
+        if (is === "ended") row.replaceChildren(KINDS.gone[kind]);
+        else { say.textContent = (is === "another" ? KINDS.another(kind === "public") : is === "gone" ? KINDS.notFound : KINDS.notOver(kind === "public" || K!.opens(id) === true)) + " "; end.disabled = leave.disabled = false; }
+      };
+      leave.onclick = () => { K!.leave(id); row.remove(); };
+      row.append(say, end, " ", leave);
+      return row;
+    }));
+  };
+  for (const r of radios) r.addEventListener("change", () => { if (r.checked) choice = r.value as LinkKind; showButton(); });
+  if (other) {
+    other.addEventListener("click", () => { if (!K) return; card.menu.hidden = true; card.more.setAttribute("aria-expanded", "false"); choice = K.kind() === "public" ? "private" : "public"; anew = true; out.textContent = ""; showButton(); btn.focus(); });
+    kindBack.addEventListener("click", () => { anew = false; showButton(); });
+  }
+  /** What a new one is to be until the person says: private for whoever may have one, and where that isn't known (then the site is
+   *  asked as it's made, and nothing goes in its place). */
+  const startKind = () => { anew = false; if (K) { choice = K.may() === "no" ? "public" : "private"; anew = !!link() && (K.keyless() || doubt); drawBefore(); } };
+  const sayUnsure = () => {
+    unsure = true;
+    if (K) { choice = K.tried(); anew = !!link(); }
+    state.textContent = anew ? `A new ${choice} link may have been made: the site's answer didn't arrive. Try again to get it.` : "It may have been published: the site's answer didn't arrive. Try again to get its link.";
+    showButton(); draw();
+  };
+  const label = () => (unsure && (!link() || anew) ? "Try again" : K && (anew || !link()) ? (choice === "private" ? "Make private link" : anew ? "Make public link" : "Publish link") : link() ? (count ? `Publish version ${count + 1}` : "Publish new version") : "Publish link");
   // (the button shows unless the share is up to date and nothing in Options was changed)
-  const showButton = () => { btn.hidden = !busy && !!link() && upToDate && !optsTouched; btn.textContent = busy ? "Publishing…" : label(); };
+  const showButton = () => { btn.hidden = !busy && !!link() && upToDate && !optsTouched && !anew; btn.textContent = busy ? "Publishing…" : label(); drawKind(); };
   const cardBox = $(d, "#sharecard"), who = $(d, "#sharewho"), stateRow = $(d, ".sharestaterow");
   const setCard = (url: string | null) => {
     cardBox.hidden = !url;
@@ -92,7 +217,8 @@ export function createShareDialog(h: ShareDialogHost) {
     if (url) cardBox.append(who); else stateRow.after(who);
     card.menu.hidden = true;
     card.more.setAttribute("aria-expanded", "false");
-    if (url) { card.link.href = url; card.link.textContent = url.replace(/^https?:\/\//, ""); }
+    if (url) { card.link.href = url; card.link.textContent = shownAs(url).replace(/^https?:\/\//, ""); }
+    drawKind();
   };
   const copyTo = async (text: string, b: HTMLButtonElement, done = "Copied") => {
     try { await navigator.clipboard.writeText(text); b.textContent = done; } catch { b.textContent = "Couldn't copy"; }
@@ -107,11 +233,13 @@ export function createShareDialog(h: ShareDialogHost) {
     setCard(url);
     state.textContent = "Published";
     if (!id) return;
-    const p = await published(id, h.notebook()).catch(() => null);
+    const p = await published(id, h.notebook(), K?.open).catch(() => null);
     if (me !== pubOpen || !p) return;
+    if (K && p.kind && p.kind !== K.kind()) { if (p.kind === "private") K.isPrivate(); else doubt = true; url = link() ?? url; if (!unsure) startKind(); setCard(url); }
     count = p.count;
-    frozenNow = p.latest ? new URL(`/s/${id}@${p.latest.slice(0, 16)}`, url).href : null;
+    frozenNow = p.latest ? new URL(`/s/${id}@${p.latest.slice(0, 16)}`, url).href + new URL(url).hash : null;
     upToDate = p.changed === "";
+    if (unsure) return void showButton();
     const at = `Version ${p.count} · ${when(p.latestMs)}`;
     state.textContent = p.changed === "" ? `${at} · up to date` : p.changed ? `You've changed it since version ${p.count}: ${p.changed}` : at;
     showButton();
@@ -159,6 +287,7 @@ export function createShareDialog(h: ShareDialogHost) {
     showButton();
     for (const id of ["#shareall", "#sharenone", "#sharetitlein", "#shareauthor", "#sharelicense", "#shareaddfiles", "#sharesearch"]) ($(d, id) as HTMLInputElement).disabled = b;
     if (hist) hist.disabled = b;
+    card.more.disabled = b;
     // (Copy link closes the dialog: not while uploading, CORR-172, item 4)
     if (linkBtn) linkBtn.disabled = b;
     if (closeBtn) {
@@ -199,7 +328,9 @@ export function createShareDialog(h: ShareDialogHost) {
       if (hist && histNote) { hist.checked = false; histNote.textContent = NO_HISTORY; histFile = null; }
       const now = link();
       pubOpen++;
-      count = 0; upToDate = false; optsTouched = false; frozenNow = null; unsure = false;
+      count = 0; upToDate = false; optsTouched = false; frozenNow = null; unsure = doubt = false;
+      K = h.kinds?.() ?? null;
+      startKind();
       showTab(0);
       licPop.hidden = true; licInfo.setAttribute("aria-expanded", "false");
       if (histNote) histNote.hidden = true;
@@ -212,6 +343,8 @@ export function createShareDialog(h: ShareDialogHost) {
       const me = ++authorOpen;
       // (said only once what is kept here of an earlier try has been read)
       const known = (say: () => void) => { if (me === authorOpen && !link() && state.textContent === CHECKING) say(); };
+      // (one it has, and a try of another in its place)
+      if (now && K) void h.unsure?.().then((is) => { if (is && me === authorOpen && !busy) sayUnsure(); }, () => {});
       if (!now) void h.unsure?.().then((is) => known(() => { if (is) sayUnsure(); else state.textContent = "Not published yet"; }), () => known(() => { state.textContent = "This browser couldn't check whether it was published. Publish link finds its link, if it was."; }));
       authorIn.value = "";
       delete authorIn.dataset.typed;
@@ -222,7 +355,7 @@ export function createShareDialog(h: ShareDialogHost) {
       delete titleIn.dataset.typed;
       titleIn.oninput = () => (titleIn.dataset.typed = "1");
       const id = now ? new URL(now).pathname.match(/^\/s\/([a-z2-7]{12})/)?.[1] : null;
-      if (id) void fetch(`/api/share/c/${id}`, { credentials: "same-origin" }).then((r) => (r.ok ? r.json() : null)).then((c) => {
+      if (id) void shareNow(id).then(async (c) => (c?.kind === "private" ? K?.open(c) : c)).then((c) => {
         if (me === authorOpen && !authorIn.dataset.typed && typeof c?.manifest?.author === "string") authorIn.value = c.manifest.author;
         // (only over the page's default, the notebook's name, or nothing: never over a title typed or set meanwhile)
         const untouched = titleIn.value === "" || titleIn.value === titleIn.dataset.nameDefault;
@@ -282,7 +415,7 @@ export function createShareDialog(h: ShareDialogHost) {
         const f = await h.history();
         if (f) files.push({ path: f.path, size: f.data.length, read: async () => f.data });
       }
-      const r = await h.upload({ files, title, license, author }, (done, total) => {
+      const r = await h.upload({ files, title, license, author, ...(K ? { kind: anew || !link() ? choice : K.kind(), anew } : {}) }, (done, total) => {
         prog.textContent = total ? `uploading ${h.fmtSize(done)} of ${h.fmtSize(total)}` : "";
       });
       prog.textContent = "";
@@ -295,34 +428,41 @@ export function createShareDialog(h: ShareDialogHost) {
       const n = r.again ? (count ? count + 1 : 0) : 1;
       let copied = false;
       try { await navigator.clipboard.writeText(r.url); copied = true; } catch {}
+      unsure = anew = doubt = false;
       setCard(r.url);
-      unsure = false;
+      drawBefore();
       count = n; upToDate = true; optsTouched = false; frozenNow = r.frozen ?? null;
-      state.textContent = `${n ? `Published version ${n}` : "Published"} · ${copied ? "link copied" : "copy the link above"}`;
+      const made = (n: number) => `${K?.kind() === "private" && n === 1 ? "Private link made" : n ? `Published version ${n}` : "Published"} · ${copied ? "link copied" : "copy the link above"}`;
+      state.textContent = made(n);
       // (the same outcome, with the link, kept out of sight and out of the live announcement (the status line says
       // it): what scripts and tests read back after a publish)
       const sr = document.createElement("span");
       sr.className = "sharesr";
       sr.setAttribute("aria-hidden", "true");
-      sr.append(r.again && n > 1 ? `Published version ${n}. ` : "Published. ", copied ? "Link copied: " : "Link: ", Object.assign(document.createElement("a"), { href: r.url, textContent: r.url, tabIndex: -1 }));
+      sr.append(r.again && n > 1 ? `Published version ${n}. ` : "Published. ", copied ? "Link copied: " : "Link: ", Object.assign(document.createElement("a"), { href: r.url, textContent: shownAs(r.url), tabIndex: -1 }));
       out.replaceChildren(sr);
       // (and the count read back: a publish from another device meanwhile corrects it)
-      void showPublished(r.url).then(() => { if (state.textContent?.endsWith("up to date")) state.textContent = `${n ? `Published version ${count}` : "Published"} · ${copied ? "link copied" : "copy the link above"}`; });
+      void showPublished(r.url).then(() => { if (state.textContent?.endsWith("up to date")) state.textContent = made(n && count); });
     } catch (e: any) {
       prog.textContent = "";
       if (e?.unsure) {
         if (stillRunning) status.textContent = "Finding the files stopped.";
         // (a link it has already: what the site has now says whether the new version is there)
-        if (link()) void showPublished(link()!);
+        const mine = link();
+        if (mine && !anew) void showPublished(mine);
         else sayUnsure();
       } else if (e?.settled) {
         // (the site said what became of the try before this, or of the link: what the notebook has now is what's shown)
         if (stillRunning) status.textContent = "Finding the files stopped.";
-        publishedNow = null; unsure = false; count = 0; upToDate = false; frozenNow = null;
+        publishedNow = null; unsure = false; doubt = !!e.doubted; startKind(); count = 0; upToDate = false; frozenNow = null;
         const now = link();
         if (now) void showPublished(now);
         else { pubOpen++; setCard(null); state.textContent = "Not published yet"; }
-      } else if (stillRunning) status.textContent = state.textContent = "Finding the files stopped: nothing was published.";
+      } else {
+        // (refused for certain, an earlier try's fate with it: no longer "may have been")
+        if (unsure && (e?.code === "plan" || e?.code === "unknown")) { unsure = false; startKind(); const now = link(); if (now) void showPublished(now); else state.textContent = "Not published yet"; }
+        if (stillRunning) status.textContent = state.textContent = "Finding the files stopped: nothing was published.";
+      }
       // (a message that says what happened and what to do next (`plain`: a share deleted, its link let go) stands alone)
       out.textContent = e?.plain ? String(e.message) : (e?.unsure ? "No answer from the site: " : "Publishing failed: ") + (e?.message ?? e);
     } finally {

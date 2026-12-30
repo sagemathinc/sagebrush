@@ -5,8 +5,13 @@
 //   floor(buildFloor, prodCompat) -> { ok, reason }: the artifact's registry was pruned at DEV's compat floor C when it
 //     was built (FLOOR.json); PROD would refuse its own clients between PROD's C and that one, so it must not be above
 //     PROD's served C (raising PROD's floor is its own reviewed transition, never a side effect of a promotion)
-//   node web/cloud/deploy/prod.mjs order <artifact-dir>          (env GITHUB_TOKEN, REPO; reads prod-site's records and
-//     PROD's floors)
+//   held(answer, workers, links) -> { ok, reason }: while PROD holds a share back from its readers (approval is on, or a share is
+//     refused or taken down), only a release whose site and files host both know the states of shares.  A site that knows
+//     the states but can't say whether it holds shares back (GET /api/share/held) is always refused.  And once PROD's
+//     private links close for others some time after their owner's plan ends, only a release whose site and files host both
+//     know that rule
+//   node web/cloud/deploy/prod.mjs order <artifact-dir>          (env GITHUB_TOKEN, REPO; reads prod-site's records,
+//     PROD's floors, and whether PROD holds shares back)
 //   node web/cloud/deploy/prod.mjs verify <artifact-dir>         (PROD serves the artifact's n and exactly its stamp,
 //     asked again for up to 2 minutes: a new version takes a while to answer everywhere)
 //   node web/cloud/deploy/prod.mjs payload <artifact-dir> <dev-run-id> <run-id>   (the prod-site success record)
@@ -14,7 +19,7 @@
 //     version when only the record failed after verify passed (true), unknown after a deploy step began, else not)
 // PROD has no automatic rollback: a failed check is recorded and reported, and William decides.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "../auto-dev/github.mjs";
@@ -49,6 +54,56 @@ export function artifactFloor(dir) {
   const e = m?.files?.["FLOOR.json"];
   if (!e || e.size !== bytes.length || e.sha256 !== createHash("sha256").update(bytes).digest("hex")) return null;
   try { const f = JSON.parse(bytes.toString("utf8")); return JSON.stringify(Object.keys(f)) === '["compat"]' ? f.compat : null; } catch { return null; }
+}
+
+/** What PROD says of its shares, public: {status, body} (body null: not JSON) */
+export async function readHeld(origin, fetchImpl = fetch) {
+  const r = await fetchImpl(new URL(SAYS_HELD, origin), { headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}
+// what the code of a Worker that knows the states has in it: the condition both ask D1 with (web/cloud/share/shown.ts)
+export const KNOWS_STATES = "m.k = 'share_approval'";
+// the address that says whether PROD holds shares back, as the site's code has it (web/cloud/share/server.ts)
+export const SAYS_HELD = "/api/share/held";
+/** Whether the code of one of the artifact's PROD Workers has these words */
+function has(dir, out, words) {
+  const at = join(dir, out, "output", "v0", "workers", "default", "bundle");
+  return readdirSync(at, { recursive: true, withFileTypes: true }).some((f) => f.isFile() && /\.m?js$/.test(f.name) && readFileSync(join(f.parentPath, f.name), "utf8").includes(words));
+}
+/** Which of the artifact's two PROD Workers know the states of shares, and whether its site says if it holds any back */
+export const knowsStates = (dir) => ({ site: has(dir, "prod", KNOWS_STATES), files: has(dir, "files-prod", KNOWS_STATES), says: has(dir, "prod", SAYS_HELD) });
+// …and of a Worker that knows when a private link closes for others (shown.ts LINK_OPEN), and how the site's answer says so
+export const KNOWS_LINKS = "FROM collections own WHERE own.id = c.id AND ", SAYS_LINKS = "links_close";
+/** The same of the rule that closes private links */
+export const knowsLinks = (dir) => ({ site: has(dir, "prod", KNOWS_LINKS), files: has(dir, "files-prod", KNOWS_LINKS), says: has(dir, "prod", SAYS_LINKS) });
+/** What PROD's site knows, by its answer: {states, held, links}; null: it isn't an answer */
+function prodKnows(answer) {
+  const b = answer?.body;
+  // (a site without the states has no such address: it asks for a sign-in, as at any it doesn't know)
+  if (answer?.status === 401 && b?.error === "sign in first") return { states: false, held: false, links: false };
+  if (answer?.status !== 200 || !b || typeof b !== "object" || typeof b.held !== "boolean") return null;
+  const keys = JSON.stringify(Object.keys(b));
+  return keys === '["held"]' ? { states: true, held: b.held, links: false } : keys === `["held","${SAYS_LINKS}"]` && b[SAYS_LINKS] === true ? { states: true, held: b.held, links: true } : null;
+}
+export function held(answer, workers, links) {
+  const states = heldBack(answer, workers);
+  if (!states.ok) return states;
+  if (links?.site === true && links.says !== true) return { ok: false, reason: `the release's site closes private links and its ${SAYS_HELD} doesn't say so` };
+  const lacks = ["site", "files"].filter((w) => links?.[w] !== true);
+  if (!lacks.length) return { ok: true, reason: `${states.reason}, and when private links close` };
+  const old = `the release's ${lacks.join(" and ")} Worker${lacks.length > 1 ? "s don't" : " doesn't"} know when private links close`, prod = prodKnows(answer);
+  if (!prod) return { ok: false, reason: `${old}, and PROD's ${SAYS_HELD} answered ${JSON.stringify(answer ?? null).slice(0, 120)}: a STOP for a person` };
+  return prod.links ? { ok: false, reason: `${old}, and PROD closes them` } : { ok: true, reason: `${states.reason}; ${old}, nor does PROD` };
+}
+function heldBack(answer, workers) {
+  if (workers?.site === true && workers.says !== true) return { ok: false, reason: `the release's site knows the states of shares and has no ${SAYS_HELD}: PROD couldn't say whether it holds shares back` };
+  const lacks = ["site", "files"].filter((w) => workers?.[w] !== true);
+  if (!lacks.length) return { ok: true, reason: "the release's site and files host know the states of shares" };
+  const old = `the release's ${lacks.join(" and ")} Worker${lacks.length > 1 ? "s don't" : " doesn't"} know the states of shares`;
+  const prod = prodKnows(answer);
+  if (prod?.states) return prod.held ? { ok: false, reason: `${old}, and PROD holds shares back` } : { ok: true, reason: `${old}; PROD holds no share back` };
+  if (prod) return { ok: true, reason: `${old}, nor does PROD's site` };
+  return { ok: false, reason: `${old}, and PROD's ${SAYS_HELD} answered ${JSON.stringify(answer ?? null).slice(0, 120)}: a STOP for a person` };
 }
 
 // (read again until two reads in a row are right, as DEV's checks: run 52263239444, Dec 28 2026, looked once, 10 s after
@@ -101,6 +156,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const fl = floor(artifactFloor(dir), f.floors.compat);
       console.log(fl.reason);
       if (!fl.ok) process.exit(1);
+      const h = held(await readHeld(PROD), knowsStates(dir), knowsLinks(dir));
+      console.log(h.reason);
+      if (!h.ok) process.exit(1);
     } else if (cmd === "verify") {
       const v = await verifyServed(dir);
       console.log(v.reason);
