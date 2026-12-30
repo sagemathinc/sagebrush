@@ -830,9 +830,11 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
         into: (a) => void (async () => {
           const its = () => [...hosts.entries()].find(([key, h]) => { const f = fileOfHost(key); return h.nb && f?.place === a.place && f.path === a.path; })?.[1].nb;
           for (const till = Date.now() + 20_000; !its() && Date.now() < till; ) await new Promise((r) => setTimeout(r, 30));
-          const nb = its();
+          let nb = its();
           await (nb?.drawn ?? nb?.ready);
-          const first = nb?.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+          // (its view made anew meanwhile: that one)
+          for (let now = its(); now && now !== nb; now = its()) { nb = now; await (nb.drawn ?? nb.ready); }
+          const first = nb?.shut() ? null : nb?.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
           if (first) await early.into(first, shownHost()?.nb !== nb); else early.lost();
         })().catch(early.lost),
       };

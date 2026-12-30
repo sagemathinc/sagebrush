@@ -4,6 +4,14 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent))) #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: drawnOver :: cell.saidNotRun = cell.out.firstChild; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: offerDefiner :: if (opts.readOnly || cell.out.querySelector(\".definer\")) return; #0": {
    "owner": "phase-2",
    "role": "host"
@@ -57,10 +65,6 @@
    "role": "host"
   },
   "web/notebook/notebook.js :: markEdited :: const edited = cell.el.classList.toggle(\"edited\", cell.type === \"code\" && !!cell.out.firstChild && cell.ranText != null && !asRan(cell)); #0": {
-   "owner": "phase-2",
-   "role": "host"
-  },
-  "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !ran)) return; #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -1104,7 +1108,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/host-chats.ts :: draw :: list.innerHTML = chats.length #0": {
+  "web/agents/page/host-chats.ts :: drawList :: list.innerHTML = chats.length #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1124,7 +1128,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/host-chats.ts :: sel :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
+  "web/agents/page/host-chats.ts :: drawChat :: if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class=\"muted\">${first && running && !steer.checked ? \"Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”.\" : \"Your next message answers it.\"}</small>`; #0": {
    "kind": "host",
    "owner": "host"
   },

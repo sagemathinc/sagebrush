@@ -26,10 +26,12 @@ const WANT = {
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
   "Agent and model": { in: /^Agent and model/ }, "Model settings": { in: /^Model settings/ }, "What it may do": { in: /^What it may do/ }, "What it may use": { in: /^What it may use/ },
+  "Open model and its API key": { in: /^(Use an open model|Open model in this browser)$/ },
   "Rename this chat": { is: /^Chat name/ }, "Name and project": { in: /^Name and project/ }, "Project": { in: /^Project/ }, "Import an agent": { in: /^Import an agent/ },
   "Account": { is: /^Account…$/ }, "Sync and storage": { is: /^Sync and storage…$/ }, "Browsers and recovery": { is: /^Browsers and recovery…$/ }, "Sign out everywhere": { is: /^Sign out everywhere…$/ }, "Sign out": { is: /^Sign out$/ }, "Delete account": { is: /^Delete account…$/ },
   "Help": { is: /^Help$/ }, "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
 };
+const KEYS = "Open model and its API key";
 const OF_CHAT = ["Agent and model", "Model settings", "What it may do", "What it may use", "Rename this chat", "Name and project", "Project"];
 
 let dist;
@@ -79,6 +81,7 @@ async function walk(W, HT) {
       if (where !== "browser") { await P.ev(`(${its}.click(), true)`); await seen(`${its}?.classList.contains("on")`); }
       if (where === "home") { await P.ev(`(document.querySelector("#brand").click(), true)`); await seen(`document.body.classList.contains("file-main")`); }
       if (where === "bookmarks") { await P.ev(`(document.querySelector("#side-marks").click(), true)`); await seen(`document.querySelector("#side-marks").getAttribute("aria-current") === "page"`); }
+      if (where === "board") { await P.ev(`(document.querySelector("#side-board").click(), true)`); await seen(`document.querySelector("#side-board").getAttribute("aria-current") === "page"`); }
       if (where === "new") { await P.ev(`(document.querySelector('#threads .thost [aria-label^="New"], #threads .thost [title^="New"]').click(), true)`); await seen(`!${its}?.classList.contains("on")`); await sleep(300); }
       await seen(`!!document.querySelector("#acctslot .sbacct-btn")`);
       // (a file its agent opens while Settings is: from the list of files here, which a phone doesn't show)
@@ -131,12 +134,51 @@ async function walk(W, HT) {
       const all = await entries(), names = all.map(([n]) => n), of = names.filter((n) => OF_CHAT.includes(n));
       ok(names.every((n) => WANT[n]), `SW-${where}-${W}: the test knows where each of the ${all.length} entries leads`, names.filter((n) => !WANT[n]));
       ok(!its4[where].length ? !of.length : its4[where].every((n) => of.includes(n)), `SW-${where}-${W}: ${!its4[where].length ? "no chat is shown, and nothing of one is offered" : "what the chat shown has"}`, of);
+      for (const [q, want] of [["API key", ["browser", "home", "bookmarks"].includes(where) ? KEYS : "Agent and model"], ["theme", "Appearance"]]) {
+        await P.ev(`(() => { const i = ${S}.querySelector(".set-find input"); i.value = ${J(q)}; i.dispatchEvent(new Event("input")); })()`);
+        const got = (await P.ev(LIST)).map(([n]) => n);
+        ok(got.includes(want), `SW-${where}-${W}: “${q}” finds ${want}`, got);
+      }
       if (where === "chat") {
         ok(names.includes("Help"), `SW-help-${W}: Help in Settings search`);
         ok(all.length >= 18, `SW-${where}-${W}: all the entries there are`, names);
         ok(!names.includes("Browsers and recovery"), `SW-${where}-${W}: an account with no list of browsers: not offered`);
       }
-      for (const [n, w] of all) if (WANT[n] && (where === "chat" || OF_CHAT.includes(n)) && (!process.env.ONLY || n.includes(process.env.ONLY))) await go(where, n, w);
+      for (const [n, w] of all) if (WANT[n] && (where === "chat" || OF_CHAT.includes(n) || n === KEYS) && (!process.env.ONLY || n.includes(process.env.ONLY))) await go(where, n, w);
+    }
+    // (from a place over the chats: the new chat it makes is the one shown once that window is closed, and the address says so)
+    for (const where of ["bookmarks", "board"]) {
+      const id = `SW-${where}-${W}`, shown = `[...document.querySelectorAll("#side-marks, #side-board")].some((b) => b.getAttribute("aria-current") === "page")`;
+      await start(where); await open(KEYS); await key("Enter", 13);
+      const win = `!!document.querySelector('[role=dialog][aria-label="Open model"]')?.checkVisibility()`;
+      const opened = await seen(win, 6000);
+      await sleep(300); await key("Escape", 27); await seen(`!(${win}) && !document.querySelector("dialog[open]")`); await sleep(400);
+      const now = await P.ev(`({ over: ${shown}, box: !!document.querySelector("#editor textarea")?.checkVisibility(), search: location.search })`);
+      ok(opened && !now.over && now.box && new URLSearchParams(now.search).has("chat") && !new URLSearchParams(now.search).has(where), `${id}: “${KEYS}”: its window closed, the new chat is in sight and in the address`, { opened, ...now });
+    }
+    // ---- the page behind changes while something is found: another chat shown, its agent's line drawn late
+    {
+      const id = `SW-changed-${W}`, T = Date.now() - 600_000, c = (id, title, more) => ({ id, title, named: true, applied_seq: 0, artifacts: [], closed: [], entries: [{ kind: "user", id: `${id}-u`, text: "begin", mode: "sent", time: T }], ...more });
+      const saved = { current: "c-om", threads: [c("c-om", "With a model", { openModel: { provider: "endpoint", base: "http://127.0.0.1:1/v1", model: "tiny", name: "tiny" } }), c("c-none", "With none")] };
+      await P.ev(`(async () => { await window.__sbChatStore?.flush(); localStorage.setItem("sagebrush-agents-preview-v1", ${J(J(saved))}); return true; })()`);
+      const line = `!!document.querySelector("#agent-opts .om-line")?.checkVisibility()`, onChat = (x) => `document.querySelector("#threads .thread.on")?.dataset.thread === ${J(x)}`, FOUND = async () => (await P.ev(LIST)).map(([n]) => n);
+      await P.open(`${origin}/agents/?ui=next&speed=20&chat=c-om`);
+      const a0 = await seen(`${onChat("c-om")} && ${line}`, 15000); await sleep(1000); // (its place is in the address: the next chat is a step of its own)
+      await P.ev(`(document.querySelector('#threads .thread[data-thread="c-none"]').click(), true)`); const b0 = await seen(`${onChat("c-none")} && !(${line})`); await sleep(400);
+      await open("API key"); const f0 = await FOUND();
+      await P.ev(`(${S}.querySelector(".set-found button").focus(), window.__same = true, history.back(), true)`); const back = await seen(`window.__same && ${onChat("c-om")} && ${line}`); await sleep(300);
+      if (!(await P.ev(`!!${S}`))) throw new Error("Settings is gone after Back: " + J({ a0, b0, back, f0, now: await P.ev(`({ same: !!window.__same, at: location.search })`) }));
+      const f1 = await FOUND(), box = await P.ev(`document.activeElement === ${S}.querySelector(".set-find input")`);
+      await key("Enter", 13); await sleep(800); const went = await P.ev(NOW);
+      ok(a0 && b0 && back && f0.includes(KEYS) && !f1.includes(KEYS) && f1[0] === "Model settings" && box && /^Model settings/.test(went.in), `${id}: “API key” found in one chat, then Back to one with a model: its own Model settings is found, and Enter opens that`, { a0, b0, back, f0, f1, box, went });
+      // (the file with that line held back, as on a slow line)
+      let let1; const held = new Promise((r) => (let1 = r)), hold = (m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") void held.then(() => P.send("Fetch.continueRequest", { requestId: m.params.requestId }).catch(() => {})); };
+      B.handlers.add(hold); await P.send("Network.setCacheDisabled", { cacheDisabled: true }); await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/open-models*.js*" }] });
+      await P.open(`${origin}/agents/?ui=next&speed=20&chat=c-om&n=${Math.random()}`); const a1 = await seen(onChat("c-om"), 15000); await seen(`!!document.querySelector("#acctslot .sbacct-btn")`);
+      await open("API key"); const l0 = await FOUND(), early = await P.ev(line);
+      let1(); const drawn = await seen(line); await sleep(300); const l1 = await FOUND();
+      ok(a1 && !early && !l0.includes("Model settings") && drawn && l1.includes("Model settings"), `${id}: “API key” typed before the model's line is there: Model settings is found once it is`, { a1, early, l0, drawn, l1 });
+      await P.send("Fetch.disable"); B.handlers.delete(hold); await P.send("Network.setCacheDisabled", { cacheDisabled: false });
     }
     if (W < 600) for (const [n, w] of [["Account", "Your account's menu"], ["Rename this chat", "“harbor”, this chat"]]) await go("file", n, w);
     ok(!P.errors?.length, `SW-errors-${W}: no error in the page`, P.errors);

@@ -422,6 +422,8 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     function forScope() {
       who = whom(host, () => scopePick.value, [], () => { draft("new/host", host); void wake.draw(); }, "new/to");
       wake = waker(host, () => ({ scope: scopePick.value || "host", ...who.sent() }), there);
+      // A post to every computer always goes to every agent. Only one computer offers a choice of names.
+      slot.hidden = host === EVERY;
       slot.replaceChildren(who.el); wslot.replaceChildren(wake.el);
     }
     /** The computers there are to choose, as they come and go. */

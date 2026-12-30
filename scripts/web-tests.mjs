@@ -308,13 +308,53 @@ export function check(all, workflows) {
 // (PART): whole it takes 28 of the job's 40 minutes.
 export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts-files.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3, "web-sync.5": 2 };
 
-export function shard(runs, spec) {
+// Seconds of a target's longest suites, on CI: its shards are dealt by time, the longest first, each to the shard with the
+// least so far, so a suite is always in exactly one.  other: one that isn't listed, as a new or a renamed one is.  Only the
+// balance rests on these numbers.
+// (web/cloud/'s suites count as others: this file may not name them, scripts/check-no-server-imports.mjs)
+// (measured in master's run of Dec 30 2026, 06:40 UTC)
+export const SECONDS = {
+  "web-runner": { other: 5, suites: {
+    "web/agents/fleet/test-fleet-pages.mjs": 264, "web/page/test-typed-back-more.mjs": 256, "web/workspace/hostlink/test-hostlink-page.mjs": 209,
+    "web/test-file-permissions.mjs": 179, "web/workspace/test-run-verbs-page.mjs": 168, "web/page/test-typed-back.mjs": 166,
+    "web/workspace/test-workspace-browser.mjs": 153, "web/cocalc/test-signout-tabs-browser.mjs": 152, "web/cocalc/test-entry-switch-browser.mjs": 142,
+    "web/page/test-open-random.mjs": 115, "web/workspace/test-account-item.mjs": 108, "web/workspace/test-files-toggle.mjs": 107,
+    "web/workspace/test-notebook-agent-e2e.mjs": 105, "web/workspace/test-notebook-write-journal.mjs": 103, "web/workspace/test-workspace-upload.mjs": 103,
+    "web/test-confine-writes.mjs": 95, "web/agents/test-agents-host-update-back.mjs": 94, "web/workspace/hostlink/test-host-frozen.mjs": 88,
+    "web/test-chunk-stall.mjs": 84, "web/workspace/test-agent-e2e.mjs": 80, "web/workspace/test-workspace.mjs": 79,
+    "web/page/test-focus-takeover.mjs": 78, "web/page/test-open-typing.mjs": 77, "web/test-saved-plots.mjs": 77,
+    "web/test-app-phone-file.mjs": 74, "web/workspace/test-workspace-pages.mjs": 70, "web/code/test-code-page.mjs": 66,
+    "web/notebook/test-myst.mjs": 66, "host/test/test-endings.mjs": 65, "web/agents/test-agents-host-window.mjs": 54,
+    "web/test-output-frames.mjs": 51, "web/workspace/test-workspace-branch.mjs": 46, "web/agents/test-host-chats-page.mjs": 45,
+    "web/notebook/test-keep-on-reload.mjs": 45, "web/history/test-history-d11.mjs": 42,
+    "web/test-notebook.mjs": 40, "web/workspace/test-agent-history.mjs": 39, "web/workspace/test-fleet-channel.mjs": 39,
+    "web/workspace/hostlink/test-hostlink.mjs": 38, "web/board/test-board-view-state.mjs": 37, "web/notebook/test-running-event.mjs": 37,
+    "web/test-plotly.mjs": 37, "web/gh/test-gh-page.mjs": 36, "web/agents/test-agents-host-update.mjs": 36,
+    "web/page/test-first-visit-slow.mjs": 36, "web/workspace/hostlink/test-turn-left.mjs": 32, "web/agents/test-agents-settings-walk.mjs": 30,
+    "web/test-share-link-hash.mjs": 30, "web/workspace/test-cloud-core-mock.mjs": 28, "web/workspace/hostlink/test-host-location.mjs": 28,
+    "web/notebook/test-file-versions.mjs": 27, "web/test-runner.mjs": 27, "web/test-catalog.mjs": 26,
+    "web/notebook/test-journal.mjs": 26, "web/board/test-submit.mjs": 25,
+  } },
+};
+
+// (a target without times: every N-th suite)
+export function shard(runs, spec, target) {
   if (spec === undefined) return runs;
   const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(spec);
   if (!m || Number(m[1]) > Number(m[2]))
     throw new Error(`bad shard ${JSON.stringify(spec)} (want K/N with 1 <= K <= N)`);
   const k = Number(m[1]), n = Number(m[2]);
-  return runs.filter((_, i) => i % n === k - 1);
+  const times = Object.hasOwn(SECONDS, target ?? "") ? SECONDS[target] : null;
+  if (!times) return runs.filter((_, i) => i % n === k - 1);
+  // (a solo suite has the job to itself: it takes the time of all the workers)
+  const took = (r) => (Object.hasOwn(times.suites, r.file) ? times.suites[r.file] : times.other) * (r.solo ? WORKERS[target] ?? 1 : 1);
+  const sums = Array(n).fill(0), mine = new Set();
+  for (const r of [...runs].sort((a, b) => took(b) - took(a))) {
+    const to = sums.indexOf(Math.min(...sums));
+    sums[to] += took(r);
+    if (to === k - 1) mine.add(r);
+  }
+  return runs.filter((r) => mine.has(r));
 }
 
 // (a header's env=K=V names CI's fixed port 8765 for some suites; under make test each lane has its own,
@@ -646,7 +686,7 @@ function main(argv) {
     const target = rest.find((a, i) => a !== "--json" && a !== "--shard" && (shardAt < 0 || i !== shardAt + 1));
     let runs;
     try {
-      runs = shard(plan(allHeaders(), target), spec);
+      runs = shard(plan(allHeaders(), target), spec, target);
     } catch (e) {
       console.error(e.message);
       return 2;
@@ -667,12 +707,13 @@ function main(argv) {
     let runs, all;
     try {
       all = allHeaders();
-      const changed = target === "web-runner" && !spec ? changedForJob(headers) : null;
+      // (a fast pull request's changed suites run in one job: scripts/ci-paths.mjs gives it the one shard 1/1)
+      const changed = target === "web-runner" && (!spec || spec === "1/1") ? changedForJob(headers) : null;
       if (changed) {
         const wanted = new Set(changed.map((h) => JSON.stringify(h)));
         return runChanged(plan(all).filter((h) => wanted.has(JSON.stringify(h))), runTarget);
       }
-      runs = shard(plan(all, target), spec);
+      runs = shard(plan(all, target), spec, target);
     } catch (e) {
       console.error(e.message);
       return 2;

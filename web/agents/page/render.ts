@@ -106,17 +106,46 @@ if (typeof document !== "undefined") document.addEventListener("click", loadRemo
 /** The same for what's said in a chat: a link to a message is one the page goes to (message-links.ts). */
 export const chatMd = (src: string): string => md(src, { links: uiNext() });
 
-// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) holds its turn as it's drawn until
-//  the release's click is done: drawn again on each piece of an answer, the line pressed would be gone by then, and
-//  nothing would open. As the chat list's rows, page/sidebar.ts)
+// (the next UI: a press on a line that opens (a tool's row, steps, a thinking block) or on a button in a turn holds that
+//  turn as it's drawn until the press is over: drawn again on each piece of an answer, or as the host says how it ended,
+//  what was pressed would be gone or elsewhere by then, and nothing would come of it. As the chat list's rows, page/sidebar.ts.
+//  A finger's click comes a little after it's up)
 let pressedLine: Element | null = null, turnHeld = false;
 if (typeof window !== "undefined" && uiNext()) {
-  const press = (e: Event) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now]") : null; };
-  const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
-  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
-  addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
-  for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
-  addEventListener("blur", up); // (the window's)
+  let by: number | "key" = "key", nth = 0;
+  const press = (e: Event, how: typeof by) => { pressedLine = e.target instanceof Element ? e.target.closest("#log summary, #log [data-now], #log .turn button") : null; by = how; nth++; };
+  const over = (was = pressedLine) => { if (was && pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } };
+  // (this press only: the same button may be pressed again by then)
+  const up = (ms = 0) => { const was = pressedLine, n = nth; if (was) setTimeout(() => over(n === nth ? was : null), ms); };
+  addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, true);
+  addEventListener("keydown", (e) => { if (e.key === " ") press(e, "key"); }, true);
+  addEventListener("pointerup", (e) => { if (e.pointerId === by) up(e.pointerType === "touch" ? 400 : 0); }, true);
+  addEventListener("pointercancel", (e) => { if (e.pointerId === by) up(); }, true);
+  addEventListener("keyup", (e) => { if (by === "key" && e.key === " ") up(); }, true);
+  addEventListener("click", (e) => {
+    const b = pressedLine;
+    if (!b || !(e.target instanceof Node) || !b.contains(e.target)) return;
+    // (what only opens or folds something does so as it was drawn, and is drawn so after)
+    if (!turnHeld || !b.matches("button:not([data-now], .code-more)")) return up();
+    // (a button of a turn that's otherwise by now: the turn is drawn, and what counts is the button as it is there. Gone,
+    //  or saying something else ("Send it to …" names another model once that was changed elsewhere): nothing is done. The
+    //  click itself goes on to the one pressed: a button takes none but the person's own)
+    const focus = document.activeElement === b, now = asDrawnNow(b, over);
+    if (!now || now.disabled) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (focus) now?.focus({ preventScroll: true });
+  }, true);
+  addEventListener("blur", () => up()); // (the window's)
+}
+/** The button of a turn that is `b` once the turn is drawn as it is now (`draw`), if there's one that says the same, for the same. */
+function asDrawnNow(b: Element, draw: () => void): HTMLButtonElement | null {
+  const says = (x: Element) => JSON.stringify([x.textContent, (x as HTMLButtonElement).disabled, x.getAttribute("title"), x.getAttribute("aria-label"), Object.entries((x as HTMLElement).dataset).sort(), x.closest<HTMLElement>("[data-attention]")?.dataset.attention]);
+  const same = (n: Element) => [...n.querySelectorAll("button")].filter((x) => says(x) === mine);
+  const mine = says(b), chat = renderedThread, [id, r] = [...rendered].find(([, x]) => x.node.contains(b)) ?? [];
+  const was = r ? same(r.node) : [];
+  draw();
+  const now = id && renderedThread === chat ? same(rendered.get(id)?.node ?? document.createElement("i")) : [];
+  // (several that say the same, one of them come or gone: which is which isn't known)
+  return now.length === was.length ? now[was.indexOf(b as HTMLButtonElement)] ?? null : null;
 }
 /** A turn's node in place of the one it was: the focus on a line that opens stays on it, or on the steps it's in now; on
  *  what the last line says, on that. */

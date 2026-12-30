@@ -226,7 +226,7 @@ async function toCell(m: Mark) {
   let done = false;
   const stop = () => { done = true; }, TYPES = ["pointerdown", "wheel", "keydown"];
   for (const t of TYPES) addEventListener(t, stop, { capture: true, passive: true, once: true });
-  let marked: HTMLElement | null = null, since = 0, none = 0, empty = false;
+  let marked: HTMLElement | null = null, since = 0, none = 0, empty = false, only = false, lost = false;
   // (whether its file has the cells' ids now: asked anew each time, as one from before there were ids gets them when
   //  Sagebrush saves it. undefined: not known yet; null: it can't be read)
   const own = CELL.exec(m.to)?.[1];
@@ -241,23 +241,27 @@ async function toCell(m: Mark) {
     const l = wordy(m, cells, wordsOf(cells));
     return ids === null && l.length > 1 ? undefined : l[0];
   };
-  for (const t0 = Date.now(); !done && Date.now() - t0 < 20_000 && !(since && Date.now() - since > 2200); await new Promise((r) => setTimeout(r, 60))) {
+  for (const t0 = Date.now(); !done && Date.now() - t0 < 20_000 && !(since && !lost && Date.now() - since > 2200); await new Promise((r) => setTimeout(r, 60))) {
     const l = cells(), its = find(l.flatMap((e) => e.cell ?? [])), at = its && l.find((e) => e.cell === its);
     if (at) {
-      since ||= Date.now(); none = 0;
+      if (!since || lost) since = Date.now();
+      none = 0; lost = false;
       // (kept in view for a moment: the notebook goes back to where it was last left, and what's above it is still drawn)
       const r = at.getBoundingClientRect(), box = shownHost()!.el.getBoundingClientRect();
       if (r.top < box.top || (r.bottom > box.bottom && r.top > box.top + 60)) at.scrollIntoView({ block: r.height < box.height * 0.8 ? "center" : "start" });
       if (at !== marked) { marked?.classList.remove("msg-here"); (marked = at).classList.add("msg-here"); at.focus({ preventScroll: true }); }
       continue;
     }
+    // (one empty cell is what a notebook still to be read shows too: its file, asked at once, says whether that's all)
+    if (l.length === 1 && !l[0].cell?.ta.value && !empty) { empty = true; void onlyEmpty(m).then((is) => { if (is) { only = true; none ||= Date.now(); } }); }
+    // (which it is can't be told before its file has answered: the time until it's none begins then. Also for one shown
+    //  already by its words, which are others now)
+    if (ids === undefined && !only) { lost = !!since; continue; }
     // (all its cells are drawn at once: none that fits a while after is none; nor one that goes as the notebook, shown
     //  as it was last seen here, is read again)
     if (l.length > 1 || l[0]?.cell?.ta.value) none ||= Date.now();
-    // (one empty cell is what a notebook still to be read shows too: its file says whether that's all)
-    else if (l.length && !empty) { empty = true; void onlyEmpty(m).then((is) => { if (is) none ||= Date.now(); }); }
-    if (ids === undefined && !since) continue;
-    if (none && Date.now() - none > (since ? 600 : 2000)) { toast(ids === null && !since ? "That cell can't be found until its notebook can be read again." : "That cell isn't in the notebook any more.", 5000); break; }
+    const fresh = !since || lost;
+    if (none && Date.now() - none > (fresh ? 2000 : 600)) { toast(ids === null && fresh && !only ? "That cell can't be found until its notebook can be read again." : "That cell isn't in the notebook any more.", 5000); break; }
   }
   marked?.classList.remove("msg-here");
   for (const t of TYPES) removeEventListener(t, stop, true);

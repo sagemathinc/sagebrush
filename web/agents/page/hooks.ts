@@ -40,8 +40,11 @@ export const hooks = {
   threadInstead: [] as ((thread: Thread) => Thread | null)[],
   /** The person goes to the chat's start: whether that was seen to (a chat of which only a part is here). */
   toStart: [] as (() => boolean)[],
-  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
-  sent: [] as ((thread: Thread) => void)[],
+  /** As the person sends one from the composer, before anything of it is in the chat: its text. null: it wasn't taken. */
+  sending: [] as ((text: string | null) => void)[],
+  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. True: the chat
+   *  isn't scrolled to its end (the Turns view, at an older turn). */
+  sent: [] as ((thread: Thread) => boolean | void)[],
   /** After the composer's draft changes. */
   draftChange: [] as (() => void)[],
   /** Each entry's node of the chat shown as it's made (a person's message or a turn), before it's typeset, with its chat. */

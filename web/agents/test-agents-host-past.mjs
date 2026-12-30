@@ -271,8 +271,14 @@ try {
   answer(); delete at["chat.search"];
   const parts = [];
   // (each by its own words: what this browser keeps and what the host finds come in another order)
-  // (find loads what the chat's tools gave meanwhile: the turn is drawn anew then, and the mark a moment after it)
-  for (const words of ["Answer 1300: a numbat", "another numbat"]) { await openHit("numbat", 1, words); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && document.querySelector(".sb-find-count").textContent === "${parts.length + 1} of 2" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].join() === "numbat"`, 15000).catch(notYet); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
+  // (find loads what the chat's tools gave meanwhile: the turn is drawn anew then, its mark is gone and back within a second.
+  //  So what's waited for and what's judged is one reading)
+  for (const words of ["Answer 1300: a numbat", "another numbat"]) {
+    await openHit("numbat", 1, words);
+    let f; const t = Date.now();
+    do { await sleep(50); f = await find(); } while (!(f.current?.entry === "t1300" && f.query === "numbat" && f.label === `${parts.length + 1} of 2` && f.marked.join() === "numbat") && Date.now() - t < 15000);
+    parts.push([f.current?.part, f.label, f.marked.join()]);
+  }
   ok("HP-steered", parts[0][0] < parts[1][0] && parts[0][1] === "1 of 2" && parts[1][1] === "2 of 2" && parts.every((p) => p[2] === "numbat"), "a message the person steered into, with the word on both sides: each result opens its own side", parts);
   at["chat.search"] = async (raw) => { delete at["chat.search"]; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.filter((h) => h.entry === "t300").map((h) => ({ ...h, key: "gone" })) } }; };
   await openHit("pangolin", 0);
