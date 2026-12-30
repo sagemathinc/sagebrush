@@ -1171,6 +1171,46 @@
     ]
   },
   {
+    "name": "KernelMatrix",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> Mtrx",
+    "summary": "A matrix whose rows form a basis of the solutions of v * A = 0.",
+    "examples": [
+      {
+        "code": "K := KernelMatrix(Matrix(Integers(), 3, 1, [2, 4, 6])); Nrows(K), ElementaryDivisors(K);",
+        "expected": "2 [ 1, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "The basis may be another one than Magma's; over the integers it is the Hermite basis."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Saturation",
+    "kind": "function",
+    "signature": "(<Mtrx> M) -> Mtrx",
+    "summary": "A basis of the integer vectors in the rational span of an integer matrix's rows.",
+    "examples": [
+      {
+        "code": "ElementaryDivisors(Saturation(Matrix(Integers(), 2, 3, [2, 4, 6, 0, 3, 3])));",
+        "expected": "[ 1, 1 ]\n"
+      }
+    ],
+    "differs": [
+      "Only integer matrices are supported. The basis is the Hermite one and may be another one than Magma's."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
     "name": "Adjoint",
     "kind": "function",
     "signature": "(<Mtrx> A) -> Mtrx",

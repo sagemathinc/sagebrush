@@ -104,3 +104,7 @@ A subgroup that is computed has many sets of generators, and a coset many repres
 |---|---|---|
 | `[g : g in Alt(4)][1..5];` | `[ Id($), (1, 2)(3, 4), (1, 3, 2), (1, 4, 3), (2, 3, 4) ]` | the same, then `(2, 4, 3)` |
 | `#[g : g in Alt(4) \| Order(g) eq 3];` | `8` | `8` |
+
+## Transformation matrices and kernel bases of integer matrices
+
+`H, T := HermiteForm(M)`, `B, T, r := LLL(M)` and `S, P, Q := SmithForm(M)` give unimodular matrices with `T * M eq H`, `T * M eq B` and `P * M * Q eq S`. Such a matrix is often one of many (for `HermiteForm` it is unique only when the rows of `M` are independent), and Sagebrush makes its own choice. The same holds for the bases that `KernelMatrix`, `NullspaceMatrix` and `Saturation` give: they are bases of the same lattice, in Hermite form, while Magma's needn't be. `Saturation(M)` has `Rank(M)` rows, as Magma V2.18-5's output has. The transformations of `HermiteForm` and `LLL` are computed only when a variable takes them.

@@ -1,5 +1,5 @@
 {
- "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py. The finite-group examples for SymmetricGroup and Subgroups use counts cross-checked by enumeration in Sagebrush's Sage mode.",
+ "about": "Magma 2.18's output for each example of lib/_magma_docsearch.py (run as a black box); made by scripts/magma-examples-table.py. The finite-group examples for SymmetricGroup and Subgroups use counts cross-checked by enumeration in Sagebrush's Sage mode. The examples for KernelMatrix and Saturation were not run in Magma: their numbers (the rank of a kernel, elementary divisors 1 of a saturated basis) follow from the definitions, whatever basis is chosen.",
  "magma": {
   "AbelianGroup": "> A := AbelianGroup([4, 6]); B, g := quo<A | A.1*2>; #B;\n12",
   "AssociativeArray": "> A := AssociativeArray(); A[\"x\"] := 5; A[\"x\"];\n5",
@@ -319,6 +319,8 @@
   "MatrixRing": "> MatrixRing(Rationals(), 2);\nFull Matrix Algebra of degree 2 over Rational Field",
   "Minors": "> Minors(Matrix(Integers(),2,3,[1,2,3,4,5,6]), 2);\n[ -3, -6, -3 ]",
   "NullspaceMatrix": "> NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));\n[ 2 -1]",
+  "KernelMatrix": "> K := KernelMatrix(Matrix(Integers(), 3, 1, [2, 4, 6])); Nrows(K), ElementaryDivisors(K);\n2 [ 1, 1 ]",
+  "Saturation": "> ElementaryDivisors(Saturation(Matrix(Integers(), 2, 3, [2, 4, 6, 0, 3, 3])));\n[ 1, 1 ]",
   "ScalarMatrix": "> ScalarMatrix(2, 7);\n[7 0]\n[0 7]",
   "VerticalJoin": "> A := Matrix(Integers(),2,2,[1,2,3,4]); B := IdentityMatrix(Integers(),2);\n> VerticalJoin(A, B);\n[1 2]\n[3 4]\n[1 0]\n[0 1]",
   "ZeroMatrix": "> ZeroMatrix(Integers(), 2, 3);\n[0 0 0]\n[0 0 0]",

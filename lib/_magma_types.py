@@ -23,7 +23,7 @@ FldNum FldCyc CrvEll Map
 TAKES = """
 AbelianGroup|NZl
 Abs|ABCDGH
-Adjoint Determinant ElementaryDivisors HermiteForm NullspaceMatrix NumberOfColumns NumberOfRows SmithForm|TUVWX
+Adjoint Determinant ElementaryDivisors HermiteForm KernelMatrix NullspaceMatrix NumberOfColumns NumberOfRows SmithForm|TUVWX
 Append|.|NRS:*
 AssignNames BlockMatrix|N|.
 BaseField|bdhijkl

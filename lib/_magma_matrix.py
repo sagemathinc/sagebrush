@@ -230,12 +230,12 @@ def Adjoint(A):
     return _matrix_rows(base, [[c * x * y for y in w] for x in v], n)
 
 
-def NullspaceMatrix(A):
-    base, M = _matrix_data("NullspaceMatrix", A)
+def NullspaceMatrix(A, name="NullspaceMatrix"):
+    base, M = _matrix_data(name, A)
     m = M.nrows()
-    _matrix_shape("NullspaceMatrix", m, m)
+    _matrix_shape(name, m, m)
     if isinstance(base, _MFinField):
-        _ffm_elim(A, "NullspaceMatrix")
+        _ffm_elim(A, name)
     B = M.left_kernel().basis_matrix()
     rows = B._rows
     if base is _sa.QQ:

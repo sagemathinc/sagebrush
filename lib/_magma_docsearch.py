@@ -48,6 +48,8 @@ TABLE = {
     "IsSymmetric": (["matrices"], "Whether A equals its transpose."),
     "Minors": (["matrices"], "The determinants of square submatrices of order k, the last columns first, and for the same columns the last rows first."),
     "NullspaceMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
+    "KernelMatrix": (["matrices"], "A matrix whose rows form a basis of the solutions of v * A = 0."),
+    "Saturation": (["matrices"], "A basis of the integer vectors in the rational span of an integer matrix's rows."),
     "Adjoint": (["matrices"], "The transpose of the cofactor matrix of a square matrix A."),
     "IsConsistent": (["matrices"], "Whether X * A = B has a solution. A unique solution and the left kernel of A are also returned."),
     "Submatrix": (["matrices"], "A block of a matrix, by its top left entry and its size."),
@@ -521,6 +523,12 @@ true""",
     "NullspaceMatrix": """\
 > NullspaceMatrix(Matrix(Rationals(),2,3,[1,2,3,2,4,6]));
 [ 2 -1]""",
+    "KernelMatrix": """\
+> K := KernelMatrix(Matrix(Integers(), 3, 1, [2, 4, 6])); Nrows(K), ElementaryDivisors(K);
+2 [ 1, 1 ]""",
+    "Saturation": """\
+> ElementaryDivisors(Saturation(Matrix(Integers(), 2, 3, [2, 4, 6, 0, 3, 3])));
+[ 1, 1 ]""",
     "Adjoint": """\
 > B2 := Matrix(Rationals(),2,2,[1,2,3,4]);
 > Adjoint(B2);

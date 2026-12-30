@@ -738,6 +738,18 @@ class Multi(tuple):
     show = None  # how many to print (Factorization prints one)
 
 
+class _Later:
+    """A further return value that is made only when a variable takes it."""
+
+    __slots__ = ("make",)
+
+    def __init__(self, make):
+        self.make = make
+
+    def __call__(self):
+        return self.make()
+
+
 def _multi(vals, show=None):
     m = Multi(vals)
     m.show = show
@@ -851,6 +863,9 @@ def _values(v, n, pos=None, skip=()):
             # (a value Sagebrush doesn't model: refused at the :=, unless assigned to _ (a further value
             # _ValueNotModelled holds is refused where it is printed or used instead, so that a, _ := f()
             # discards it))
+            if type(x) is _Later and k not in skip:
+                v = _multi([y() if y is x else y for y in v], show=v.show)
+                x = v[k]
             if isinstance(x, _IsoNotModelled) and (not isinstance(x, _ValueNotModelled) or x.at_assign) and k not in skip:
                 x._refuse()
         return list(v[:n])
@@ -14299,7 +14314,7 @@ _CALL_POS_NAMES = frozenset((
     "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
-    "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
+    "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix KernelMatrix IsConsistent "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup NumberOfClasses Nclasses Evaluate NumberField IsSquare IsUnit Sqrt"
     " Sort ParallelSort Prune Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn RemoveRow RemoveColumn"
     " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition "
@@ -20678,7 +20693,7 @@ _FF_SIGS = {
     "Valuation": lambda a: (len(a) == 2 and isinstance(a[0], (_MFFPoly, _MFunRatElt)) and isinstance(a[1], _MFFPoly)) or None,
     "IsUnit": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFMat)) or None,
     "Matrix": _ff_matrix_sig,
-    "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
+    "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1, "KernelMatrix": _M1,
     "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
     "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
     "BlockMatrix": lambda a: len(a) == 3 and isinstance(a[2], MSeq) and isinstance(_held(2), _MFFMat),
@@ -20763,7 +20778,14 @@ def _ff_admit_args(name, args, kw):
 
 
 def HermiteForm(M):
-    return _multi([_mod_like(M, _mmat(M.hermite_form()))], show=1)
+    """The Hermite form H and, for an integer matrix, a unimodular T with
+    T * M = H, made when it is asked for.  T is unique when M's rows are
+    independent; else it is one of many, not always Magma's."""
+    H = _mod_like(M, _mmat(M.hermite_form()))
+    if M._base is not _sa.ZZ:
+        return _multi([H], show=1)
+    M = _MMatrix(M._base, [list(r) for r in M._rows], M.ncols())  # (M as it is now)
+    return _multi([H, _Later(lambda: _mmat(M.hermite_form(transformation=True)[1]))], show=1)
 
 
 def EchelonForm(M):
@@ -20870,7 +20892,33 @@ def LLL(M, *, Delta=None):
         # the reduced basis depends on Delta, which isn't passed on
         raise MagmaError("LLL with the parameter Delta is not supported yet")
     _no_module(M, "LLL")
-    return _multi([_mmat(M.LLL())], show=1)
+    if M._base is not _sa.ZZ:
+        return _multi([_mmat(M.LLL())], show=1)
+    # (the reduced matrix is computed again with its transformation: the two
+    # must belong together, T * M = B)
+    M = _MMatrix(M._base, [list(r) for r in M._rows], M.ncols())  # (M as it is now)
+    B = M.LLL()
+    return _multi([_mmat(B), _Later(lambda: _lll_transformation(M, B)), M.rank()], show=1)
+
+
+def _lll_transformation(M, B):
+    C, T = M.LLL(transformation=True)
+    if C != B:
+        raise MagmaError("LLL's transformation of this matrix is not supported yet", "'LLL'")
+    return _mmat(T)
+
+
+def KernelMatrix(A):
+    import _magma_matrix
+    return _magma_matrix.NullspaceMatrix(A, "KernelMatrix")
+
+
+def Saturation(M):
+    """The Hermite basis of the integer vectors in the Q-span of M's rows: a
+    matrix with Rank(M) rows, as Magma's (its basis may be another one)."""
+    if not isinstance(M, _smat.Matrix) or M._base is not _sa.ZZ:
+        raise MagmaError("Saturation of a %s is not supported yet" % _type_of(M), "'Saturation'")
+    return _MMatrix(M._base, [list(r) for r in M.saturation()._rows], M.ncols())
 
 
 def Determinant(M, *, Divisor=None, Proof=None):
