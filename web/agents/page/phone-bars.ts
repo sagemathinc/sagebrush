@@ -59,7 +59,9 @@ function keyboard() {
   let tall = 0, wide = 0;
   const look = () => {
     const h = Math.round(v?.height ?? innerHeight), box = document.activeElement?.closest("#editor");
-    if (wide !== innerWidth) { wide = innerWidth; tall = 0; }
+    // (turned on its side, or Safari's zoom. Not innerWidth: that grows with whatever is wider than the screen for a moment)
+    const w = document.documentElement.clientWidth;
+    if (wide !== w) { wide = w; tall = 0; }
     // (enlarged with two fingers: less is seen, and how much of that is the keyboard isn't known; it's gone once nothing is written in)
     if (v && v.scale > 1.01) { if ((document.activeElement ?? document.body) === document.body && document.body.style.height) still(() => { is("keyboard", false); document.body.style.height = ""; }); return; }
     tall = Math.max(tall, h, innerHeight);

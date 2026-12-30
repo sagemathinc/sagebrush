@@ -24,6 +24,7 @@ await rig("agents-phone-bars", async (K) => {
   const swipe = async (dy) => { let y = 200; await touch("touchStart", [{ x: 150, y }]); for (let i = 0; i < 10; i++) { y += dy / 10; await touch("touchMove", [{ x: 150, y }]); await sleep(16); } await touch("touchEnd", []); await sleep(500); };
   const blur = async () => { await P.ev("(document.activeElement?.blur?.(), true)"); await sleep(350); };
   const type = async (text) => { await P.send("Input.insertText", { text }); await sleep(250); };
+  const AWAY = `document.querySelector("main > .top").getBoundingClientRect().bottom <= 0`;
   const M = async () => P.ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), h = r("main > .top"), l = r("#log"), c = r(".composer-wrap"), log = document.querySelector("#log"); return { h: innerHeight, head: Math.max(0, Math.round(h.bottom - Math.max(0, h.top))), box: Math.round(c.height), low: Math.round(c.bottom), chat: Math.round(l.bottom - Math.max(l.top, h.bottom)), under: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), wide: document.documentElement.scrollWidth - innerWidth, over: ((o, m) => o.width && m.width && o.right > m.left && o.top < m.bottom && o.bottom > m.top ? Math.round(o.right - m.left) : 0)(r("#agent-opts"), r("#send-mode")) }; })()`);
 
   // ---- a wide window is as it was
@@ -43,7 +44,7 @@ await rig("agents-phone-bars", async (K) => {
     ok(c.head === a.head, `PB-back-${w}x${h}: …and is back at the first move up  ${js(c)}`);
     await swipe(-60); const mid = await M(); for (let i = 0; i < 12 && (await M()).under > 1; i++) await swipe(-150);
     const z = await M(); ok(mid.head === 0 && z.under <= 1 && z.head === a.head, `PB-last-${w}x${h}: read down to the last line, it's there again  ${js([mid, z])}`);
-    await tap("#editor"); await K.size(w, kb, true); await sleep(400);
+    await tap("#editor"); await K.size(w, kb, true); await sleep(400); await seen(AWAY, 3000);
     const d = await M(); await K.shot(`bars-${w}x${h}-keyboard`);
     ok(d.head === 0 && d.box <= 100 && d.low === kb && d.chat / kb >= .5 && d.under <= 1 && !d.over, `PB-keys-${w}x${h}: over the keyboard: no header, the box with its options, none over another, half the room or more still the chat's, at its end  ${js(d)}`);
     await blur(); await K.size(w, h, true); await sleep(400);
@@ -68,6 +69,11 @@ await rig("agents-phone-bars", async (K) => {
   ok(await seen(`[...document.querySelectorAll("#log .user")].at(-1)?.innerText.includes("sent at the first tap")`, 4000), "PB-first-tap: with the keyboard up, one tap on Send sends");
   await seen(`document.querySelector("#stop").hidden`); await sleep(400);
 
+  // (something wider than the screen for a moment, just as a keyboard makes the window lower: innerWidth grows with it)
+  await K.size(390, 844, true); await load(); await tap("#editor"); await P.ev(`(Object.defineProperty(window, "innerWidth", { value: 520, configurable: true, writable: true }), true)`); await K.size(390, 390, true);
+  ok(await seen(AWAY, 2000), "PB-keys-wide: something is wider than the screen for a moment as the keyboard comes: the header goes all the same");
+  await blur(); await K.size(390, 844, true); await load();
+
   // ---- an iPhone's keyboard lies over the page, which is as tall as before: only visualViewport says so
   await blur(); const over = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const v = new EventTarget(); let h = 0, big = 1; Object.defineProperties(v, { height: { get: () => h || innerHeight }, width: { get: () => innerWidth }, scale: { get: () => big }, offsetTop: { get: () => 0 }, offsetLeft: { get: () => 0 }, pageTop: { get: () => scrollY } }); Object.defineProperty(window, "visualViewport", { value: v, configurable: true }); window.__keys = (x, s = 1) => { h = x; big = s; v.dispatchEvent(new Event("resize")); }; })()` });
   for (const [w, h, kb] of [[390, 664, 335], [339, 577, 291], [223, 379, 192], [844, 390, 190]]) {
@@ -90,7 +96,7 @@ await rig("agents-phone-bars", async (K) => {
   await seen(`document.querySelector("#stop").hidden`);
 
   // ---- the menu
-  const items = async () => { await tap("#top-more"); return P.ev(`[...document.querySelectorAll(".top-menu [role=menuitem]")].map((b) => b.textContent)`); };
+  const items = async () => { await tap("#top-more"); await seen(`!!document.querySelector(".top-menu")`, 3000); return P.ev(`[...document.querySelectorAll(".top-menu [role=menuitem]")].map((b) => b.textContent)`); };
   const pick = async (re) => { await items(); await P.ev(`([...document.querySelectorAll(".top-menu [role=menuitem]")].find((b) => ${re}.test(b.textContent)).click(), true)`); await sleep(500); };
   const all = await items(); await K.shot("bars-menu");
   ok(/^Show turns,(.*,)?Artifacts \(\d+\),Find in this chat,Bookmark this chat,(.*,)?Close chat$/.test(all.join(",")) && (await P.ev(`[...document.querySelectorAll(".top-menu button")].every((b) => b.getBoundingClientRect().height >= 44)`)), `PB-menu: what left the header is in its menu  ${js(all)}`);
