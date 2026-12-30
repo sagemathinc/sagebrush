@@ -1,0 +1,37 @@
+{
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: annealing_has_no_unit :: let o = SaOptions { schedule, step_temperature, reanneal: 7, stall: Some(100), limits: limits(), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: cma_has_no_unit :: for restarts in [Restarts::None, Restarts::Bipop { max_restarts: 3 }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: cma_has_no_unit :: let o = CmaOptions { bounds, diagonal: Some(diagonal), restarts, tol_fun: 1e-3, limits: limits(), ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: genetic_has_no_unit :: let o = GaOptions { crossover, mutation, population: Some(20), stall: 100, limits: limits(), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: limits :: Limits { max_generations: Some(40), polish: Some(Polish { max_evals: 200, ..Polish::default() }), ..Limits::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: limits :: fn limits() -> Limits { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/scale.rs :: swarm_has_no_unit :: let o = PsoOptions { inertia, c1, c2, topology, stall: 100, limits: limits(), ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

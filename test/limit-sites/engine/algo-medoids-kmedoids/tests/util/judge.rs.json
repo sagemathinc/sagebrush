@@ -1,0 +1,37 @@
+{
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: claim :: km::Status::Limit => ck::End::Limit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: everything :: assert_eq!(slow, p.fast_pam1(s(), max, &mut never()).unwrap(), \"{what}: PAM and FastPAM1\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: everything :: for max in [r.below(3) as u64, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: everything :: let slow = p.pam(s(), max, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: everything :: ok(ck::alternated(&g, k, start, max, &claim(&p.alternate(s(), max, &mut never()).unwrap())), \"alternate\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: everything :: ok(ck::swapped(&g, k, start, ck::Rule::Best, max, &claim(&slow)), \"pam\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-medoids-kmedoids/tests/util/judge.rs :: everything :: ok(ck::swapped(&g, k, start, ck::Rule::Eager, max, &claim(&p.faster_pam(s(), max, &mut never()).unwrap())), \"faster_pam\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

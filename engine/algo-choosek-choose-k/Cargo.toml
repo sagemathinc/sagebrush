@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-choosek-choose-k"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "choose_k"
+
+[lints]
+workspace = true

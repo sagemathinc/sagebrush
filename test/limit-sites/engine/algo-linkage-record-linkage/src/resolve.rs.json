@@ -1,0 +1,72 @@
+{
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: check_pairs :: const FREE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: check_threshold :: return Err(Error::Range(\"NaN as threshold\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: clusters :: check_threshold(threshold)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: clusters :: pub fn clusters(rows_a: usize, rows_b: Option<usize>, pairs: &[ScoredPair], threshold: f64, cancel: Cancel) -> Result<Clusters, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: greedy :: check_threshold(threshold)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: greedy :: let mut v = keep(pairs, |p| p.weight >= threshold)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: greedy :: pub fn greedy(pairs: &[ScoredPair], threshold: f64, one_table: bool, cancel: Cancel) -> Result<Vec<ScoredPair>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: one_to_one :: check_threshold(threshold)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: one_to_one :: dist[c as usize] = i64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: one_to_one :: if dist[c] == i64::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: one_to_one :: let mut dist = vec![i64::MAX; cols.len()]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: one_to_one :: let mut used = keep(pairs, |p| p.weight >= threshold && p.weight > 0.0)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: one_to_one :: pub fn one_to_one(pairs: &[ScoredPair], threshold: f64, cancel: Cancel) -> Result<Assignment, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/resolve.rs :: root :: for (k, p) in pairs.iter().filter(|p| p.weight >= threshold).enumerate() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

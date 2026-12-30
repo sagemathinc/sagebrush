@@ -110,7 +110,7 @@ def padeapprox(c, m, n, tol=1e-14, *, published=False):
     m is the degree of the NUMERATOR, n of the denominator, the reverse of SciPy's `pade`.  Returns a, b (ascending, b[0] = 1, of
     lower degrees than asked where the data don't hold more) and how it ended: "fits", "misses" (the order condition isn't
     met to the tolerance, often a false alarm) or "negligible" (0, NOT an approximant).  published=True: Algorithm 2 of the
-    paper and nothing else.  (No public name leads here yet.)"""
+    paper and nothing else."""
     c = np.asarray(c)
     if c.ndim != 1:
         raise ValueError("c must be 1-D")

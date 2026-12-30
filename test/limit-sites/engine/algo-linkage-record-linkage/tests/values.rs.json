@@ -1,0 +1,42 @@
+{
+ "engine/algo-linkage-record-linkage/tests/values.rs :: each_question_stops_the_call :: (\"em\", &|x| em(&n, &EmOptions { max_iter: 9, ..Default::default() }, x).map(|_| ())), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: each_question_stops_the_call :: (\"tokens\", &|x| new(Pass::Tokens { column: 0, max_block: 9 }, x)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: each_question_stops_the_call :: let at = Cell::new(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: em_without_a_path :: let b = em(&c, &EmOptions { max_iter: usize::MAX, keep_path: false, ..Default::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: masses :: let r = em(&c, &EmOptions { max_iter: 3, ..Default::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: one_table :: field(0, Comparator::JaroWinkler { prefix_weight: 0.2, max_prefix: 2, thresholds: vec![0.85, 0.95] }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: prefix_of_a_comparator :: let c = Comparator::JaroWinkler { prefix_weight: 0.25, max_prefix, thresholds: vec![0.95, 0.97, 0.98] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/values.rs :: prefix_of_a_comparator :: let level = |max_prefix| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

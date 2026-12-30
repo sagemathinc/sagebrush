@@ -1,4 +1,4 @@
-"""Sagebrush's engines, in WebAssembly: the same API as the native CPython
+__doc__ = """Sagebrush's engines, in WebAssembly: the same API as the native CPython
 package (engine/py; see engine/TRY.md), single-threaded here (`threads` is
 accepted and ignored).
 
@@ -10,6 +10,17 @@ accepted and ignored).
     poly.factor([0, -6, -1, 1])                  # (1, [([-3, 1], 1), ([0, 1], 1), ([2, 1], 1)])
     nf.bnf([-11, 0, 0, 1])["cyc"]                # [2]: Q(11^(1/3)), GRH
     linalg.det([[1, 2], [3, 4]])                 # -2, exact (multimodular)
+
+Algorithms that NumPy, SciPy, pandas and scikit-learn don't have are here by subject, and most also under their own
+name (sagebrush.knapsack); help(sagebrush.optimize) lists what a subject has:
+
+    sagebrush.optimize   knapsack, traveling_salesman, particle_swarm, genetic_algorithm, cma_es, simulated_annealing
+    sagebrush.cluster    k_medoids, gap_statistic, choose_k, consensus_clustering
+    sagebrush.signal     denoise_tv (total variation)
+    sagebrush.text       stem, soundex, metaphone, sentences, readability, guess_language
+    sagebrush.approx     minimax, robust_pade, nth_derivative
+    sagebrush.linkage    duplicate and matching records; jaro_winkler, levenshtein
+    sagebrush.numbers    format_number, format_uncertainty, format_column, parse_number
 """
 
 from . import modsym, ap, mf, poly, nf, linalg
@@ -91,3 +102,31 @@ def resume(checkpoint, **kwds):
     """Resumes a checkpoint: not available in this build
     (sagebrush.capabilities())."""
     raise _unavailable("resume")
+
+
+# ---- the algorithms by subject (optimize, cluster, signal, text, approx, linkage, numbers), and most of them by name:
+# sagebrush.knapsack is sagebrush.optimize.knapsack (lib/_sagebrush_homes.py has the names)
+
+def __getattr__(name):
+    if not name.startswith("_"):
+        import _sagebrush_homes as homes
+        if name in homes.FUNCTIONS:
+            from importlib import import_module
+            return import_module("." + name, __package__)
+        subject = homes.flat().get(name)
+        if subject is not None:
+            return homes.get(subject, name)
+        raise AttributeError(f"module 'sagebrush' has no attribute {name!r}" + (homes.hint("sagebrush." + name) or ""))
+    raise AttributeError(f"module 'sagebrush' has no attribute {name!r}")
+
+
+def __dir__():
+    # (also what help(sagebrush) goes through)
+    import _sagebrush_homes as homes
+    return sorted({*globals(), *homes.FUNCTIONS, *homes.flat()})
+
+
+def __sagebrush_missing__(name):
+    # (what `from sagebrush import name` adds to its error)
+    import _sagebrush_homes as homes
+    return homes.hint("sagebrush." + name) or ""

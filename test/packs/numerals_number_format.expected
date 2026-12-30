@@ -1,0 +1,76 @@
+round 2 1a0e0512197beffc ['0x1.3c5a8f5c28f5cp+11', '-0x1.cf97b00000000p+26', '-0x1.248d174000000p+29']
+round 6 c2e24e6f55d16505 ['0x1.cc3cf28000000p+28', '-0x1.b0fa9fbe76c8bp+12', '0x1.0fe851eb851ecp+13']
+round -3 33a995290b6c7c87 ['0x1.f400000000000p+10', '0x1.292ce78000000p+28', '-0x1.46f79d0000000p+27']
+round 12 2e25421ec87823b9 ['0x1.3c538a8000000p+28', '-0x1.16825a1cac083p+12', '0x1.254c920000000p+25']
+round 40 85bcf59604b40e3a ['0x1.c26af86000000p+29', '0x1.8091fce000000p+29', '-0x1.b296a38000000p+29']
+round 1 significant 0373d4117a2a586c ['0x1.8000000000000p+1', '0x1.c6bf526340000p+49', '0x1.8000000000000p+2']
+round 3 significant 82292aa3a19757ec ['0x1.570a3d70a3d71p+1', '0x1.c6bf526340000p+49', '0x1.7000000000000p+2']
+round 16 significant 2d105ccaaf9b45ad ['0x1.5666666666666p+1', '0x1.c6bf52633fffap+49', '0x1.7000000000000p+2']
+round 20 significant e9a33b1d4deff5f3 ['0x1.5666666666666p+1', '0x1.c6bf52633fffap+49', '0x1.7000000000000p+2']
+few [2.68, -1.01, 0.0, nan, -inf]
+roundoff [0.29, 3.45, 4.28, 5.56, 10.0] [8.5, 8.4, -3.7]
+to 3 digits [0.285, 3.45, 4.28, 5.56, 10.0] [8e-30, -2e-30] [3000000000000.8, 3000000000001.3, 4503599627370497.0]
+half-even exact 35e11b29b4eaf7fb ['5.13', '875.25', '0.00']
+half-even printed 91a8fa7c09c7de22 ['2.55', '974681725.00', '0.69']
+half-up exact e0ccbfcb8fb4cb9d ['-32614.30', '-77690659.00', '-536827673.00']
+half-up printed 8a6b21cb064ff139 ['-789394688.00', '0.10', '-10.00']
+down exact 47ad78c025151cb6 ['-100.75', '-66125276.00', '20422115.00']
+down printed 4995f748bc32894d ['0.00', '-373.00', '0.00']
+up exact d8d477457a08a754 ['-58.55', '13.75', '999999700.00']
+up printed e25d969b7a48e37a ['-416.00', '999999500000.00', '0.00']
+floor exact 20dc91ef1784cd83 ['-9.63', '-999999999999.20', '-18045.70']
+floor printed 444574144b0e04fa ['-298289328.00', '-684459822.00', '4.31']
+ceiling exact 4c1cfe4219d0d39d ['-180255518.00', '0.00', '1024.00']
+ceiling printed 82e39532c4e4c0d8 ['999999999999999.20', '1000000000000000000000.00', '-4237.38']
+2.67 2.68 10.00 0.00 -0.00
+['12,34,567.89', '1,234.50'] ['43 279.168 29', '1234.567 80']
+['4.700 km', '1.000 km', '100.0 nm', '1.000e33 m'] ['1.500 KiB', '1.000 KiB'] ['1023 B', '1.000 MiB', '16.00 EiB']
+-$1,234.51 (1.234,51 €) ['$0.05', '-$92233720368547758.08']
+['0.83(12)', '0.8(4)'] 0.83 ± 0.12 1.500(25)e6 1.00(+37-12)
+['0.032', '< 0.001', '> 0.999', '0.001', '1.000'] .032
+0.1000000000000000055511151231257827021181583404541015625 5002 7.0
+column none fixed {'significant': 4} 559c448866338704 ['-44.32', 'NA', '-1952.00']
+column none fixed {'places': 3, 'trim': True} 3facd7574faca20c ['NA', '-1,534.312', '-1,261.136']
+column none scientific {'significant': 4} 81529b08928247b7 ['-4.326e+04', '1.000e+02', '1.024e+03']
+column none scientific {'places': 3, 'trim': True} 50f868470938be78 ['4.119e+02', 'NA', '2.129e+02']
+column none narrower {'significant': 4} 3ff2f2ffbfed05a1 ['-888.08', '41.53', '-777.85']
+column none narrower {'places': 3, 'trim': True} 4cbe10c51fc32542 ['NaN', '133.468', '-Inf']
+column none ('narrower', 3) {'significant': 4} 78416df44d8055bc ['564730018.0', '-812.6', '-Inf']
+column none ('narrower', 3) {'places': 3, 'trim': True} 3e48098dd9e5d985 ['-1,097.150', 'NaN', '-Inf']
+column right fixed {'significant': 4} 8c70321be69198b3 ['  -1041.0', '      NaN', '     20.9']
+column right fixed {'places': 3, 'trim': True} a175fd6ff8364bf3 [' -481.774', '1,173.535', '  989.974']
+column right scientific {'significant': 4} b88620e7b4356460 ['-1.827e+02', ' 1.084e+01', '-1.191e+03']
+column right scientific {'places': 3, 'trim': True} d2d183a7a82e26d6 ['      NaN', '5.915e+02', '9.517e+02']
+column right narrower {'significant': 4} ecb0d88d3ac434f0 ['      NA', '   208.8', ' 1,091.7']
+column right narrower {'places': 3, 'trim': True} 5b523c62760b51dd ['  129.196', ' 1817.987', '-2089.441']
+column right ('narrower', 3) {'significant': 4} a8dcc5c0b29e09c8 ['-1,139.5', '  -658.5', '  -780.4']
+column right ('narrower', 3) {'places': 3, 'trim': True} 7d4d16331f7b7e04 ['        NA', '-2.075e+02', ' 1.000e+22']
+column point fixed {'significant': 4} 830b4e117bf4e9f6 [' -970.885', ' -440.921', '    6.446']
+column point fixed {'places': 3, 'trim': True} 92df7310166d3fee ['  186.953', '  984.659', '   17.000']
+column point scientific {'significant': 4} 1fdc1ef5ade57668 ['-1.100e+02', ' 7.432e+02', '-2.342e+02']
+column point scientific {'places': 3, 'trim': True} 540ac0f8cc3dc069 [' 6.307e+02', ' 1.729e+02', ' 5.070e+02']
+column point narrower {'significant': 4} 48aca58e5e82a874 [' 903.20', '-937.65', '1164.73']
+column point narrower {'places': 3, 'trim': True} 687bcaef5d941724 [' -252.728', '  671.433', '-2516.392']
+column point ('narrower', 3) {'significant': 4} 36376b6b1bbb554b ['1143.6', ' 192.4', '1523.0']
+column point ('narrower', 3) {'places': 3, 'trim': True} 19f5a2f561f07902 [' -849.057', '  612.964', '   50.375']
+['1.0', '2.5', 'NaN'] ['1000000.0', '      0.5', '      inf'] ['  1.5+2.00i', '-10.0-0.25i']
+[[' 1.0000', ' 0.0001'], ['      0', '-0.0002']] 7 4
+-1234.5 1.5 500.0
+ambiguous [2, 2] [0, 1] [] None
+unique [2, 1] [0] [] [1234.0, nan, 5.5]
+equivalent [2, 2] [0, 1] [] [1.0, 2.0]
+inconsistent [2, 1] [0] [1, 2] None
+empty [0, 0] [] [] None
+empty [0, 0] [] [] None
+['ValueError', 'TypeError', 'TypeError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError']
+['0', '2', '4', '6'] 0.1000000015 ['0.0', '1.0', '2.0'] [8.0, 4.0, 2.0] [] [0.5, 1.5]
+refused halfway: 0
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+ValueError a whole number that is no double: it would be rounded
+['1', '9007199254740994'] ['0', '1152921504606846976']

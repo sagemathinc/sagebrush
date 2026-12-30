@@ -1,0 +1,52 @@
+{
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: depth :: for max_depth in [3, 4, 5, 6, 10, 49, 50, 100] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: depth :: got.push(go(&inst, &Options { max_depth, ..Options::default() }).length.to_f64() as i64); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: shortest :: let mut best = i64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: single_stable_tours :: for (neighbors, kicks, max_depth, seed) in [(1, 0, 50, 0), (3, 0, 3, 0), (2, 25, 100, 7), (10, 25, 50, 8)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: single_stable_tours :: let opt = Options { shape: *shape, start, improve, neighbors, kicks, max_depth, seed, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: small_functions :: (Error::BadOption, \"neighbors or max_depth is out of range\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: small_functions :: (Error::TooLarge(5), \"entry 5 is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: small_functions :: assert_eq!((MAX_POINTS, MAX_MATRIX), (2_147_483_646, 65_536)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: small_functions :: assert_eq!((d.neighbors, d.certify, d.kicks, d.seed, d.max_depth), (10, true, 0, 0, 50)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-tours-tsp-local/tests/fixed/main.rs :: threshold :: fn threshold() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}
