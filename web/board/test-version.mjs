@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
+import { toBlank } from "../test-deadline.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +40,7 @@ let checks = 0;
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
 // (the page afresh, its ⋯ menu opened, then Help: what the dialog's foot says, and the agent's answer)
 const look = async () => {
-  await send("Page.navigate", { url: "about:blank" });
+  await toBlank(send);
   await send("Page.navigate", { url: `${base}board/?runner=0&gate=0` });
   if (!(await until("window.sagebrush?.board?.snapshot().items.length > 0", 60000))) throw new Error("the board did not open");
   await ev("document.querySelector('[data-sbb=menubtn]').click(), 1");

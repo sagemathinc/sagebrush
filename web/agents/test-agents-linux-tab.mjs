@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentsPagePolicy } from "../csp-policy.mts";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { toBlank } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -235,7 +236,7 @@ try {
   ok("LT-both", got.length === 1 && !!lost && !!won && lost !== won && lost.hint === HINT && !lost.frame && /Retry/.test(lost.log), "a message in both at the same moment: exactly one goes, the other tab says that nothing was sent, with Retry", [got, both.map(brief)]);
 
   // ---- each frame at each size: one from before Linux could be given up, and today's
-  const blank = async () => { for (const t of [A, B]) await t.send("Page.navigate", { url: "about:blank" }); site.asked.length = 0; };
+  const blank = async () => { for (const t of [A, B]) await toBlank(t.send); site.asked.length = 0; };
   const sized = async (t, phone) => { await t.send("Emulation.setDeviceMetricsOverride", phone ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false }); await t.send("Emulation.setTouchEmulationEnabled", { enabled: phone, maxTouchPoints: 5 }); };
   const answers = (t, words) => t.until(`document.getElementById('log').innerText.includes("frame: ${words}")`, 6000), mark = (t) => t.ev(`sessionStorage.getItem("lp-sign-in-open")`);
   for (const phone of [false, true]) {

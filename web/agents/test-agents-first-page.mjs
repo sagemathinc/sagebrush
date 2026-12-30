@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import { BUILD, KEY, PAGE, VERSION, driven, part, site, sleep } from "./offline-kit.mjs";
+import { toBlank } from "../test-deadline.mjs";
 
 const { ok, done } = check("agents-first-page"), J = JSON.stringify;
 if (KEY !== "./") { console.log("(no site in this checkout: its first page isn't checked)"); done(); process.exit(0); }
@@ -92,7 +93,7 @@ try {
     }
     const AGENT = "pair=123-456&port=4711", says = [], FORM = `document.querySelector(".sbag-box")`;
     for (const path of [`/?${AGENT}`, `/agents/?${AGENT}`, `/board/?${AGENT}`]) {
-      await P.send("Page.navigate", { url: "about:blank" });
+      await toBlank(P.send);
       await lands(P, path, `location.pathname === "/" && !!${FORM}?.querySelector("input")?.value`);
       says.push(await P.ev(`({ path: location.pathname, box: ${FORM}?.innerText ?? "", link: ${FORM}?.querySelector("input")?.value ?? "", left: /pair=|port=/.test(${HREF}) || sessionStorage.getItem("sb-pair-handoff-v1") !== null, chat: !document.body.classList.contains("file-main") })`));
       const x = says.at(-1);

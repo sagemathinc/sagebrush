@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { toBlank } from "../test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -111,7 +112,7 @@ try {
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
   // (Chrome, on a busy machine, now and then never starts a page right after a blank one: asked again)
   const go = async (u) => { while ((await Promise.race([send("Page.navigate", { url: u }), sleep(15000).then(() => "lost")])) === "lost") await send("Page.stopLoading"); };
-  const load = async (u = url) => { F = null; await send("Page.navigate", { url: "about:blank" }); await go(u); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  const load = async (u = url) => { F = null; await toBlank(send); await go(u); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
   await go(url);
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
   await ev(`(localStorage.clear(), localStorage.setItem("lp-proto", "1"), localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}), localStorage.setItem("lp-agent", "claude"), true)`);
