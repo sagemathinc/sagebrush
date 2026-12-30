@@ -64,6 +64,10 @@ export const hooks = {
   hostPanel: [] as HostButton[],
   /** After the person's Stop reached a chat's computer, with the chat's id. */
   stopped: [] as ((chat: string) => void)[],
+  /** What's to be said of wake-ups that haven't reached a host's chat (page/activity.ts); null: nothing. */
+  wakesWait: (() => null) as (chat: string) => { words: string; holds: boolean } | null,
+  /** After what can wake the agents, or what waits for them, may have changed. */
+  wakes: [] as (() => void)[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
   /** "What it may use": its lines after the places, in this order ("Memory and board", say). */

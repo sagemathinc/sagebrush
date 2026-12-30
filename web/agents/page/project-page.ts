@@ -22,6 +22,6 @@ export async function openProjectPage(id: string) {
   m.openWindow(id, {
     activity, agentsIn, coordinatorOf, localActivity, openModel, worksWith, coordinate, dialog, nameAgent, rename, calledTag, projectNames, leadSign, openMemoryWindow, showChat, isRunning,
     hosts: () => hostAgents, threads: () => state.threads as Thread[],
-    onList: (f) => { hooks.sideRender.push(f); return () => { const i = hooks.sideRender.indexOf(f); if (i >= 0) hooks.sideRender.splice(i, 1); }; },
+    onList: (f) => { const all = [hooks.sideRender, hooks.wakes]; for (const l of all) l.push(f); return () => { for (const l of all) { const i = l.indexOf(f); if (i >= 0) l.splice(i, 1); } }; },
   });
 }

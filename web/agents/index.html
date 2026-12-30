@@ -226,9 +226,9 @@
   .pp-as, .pp-at { color: var(--muted); font-size: 12px; }
   .pp-name { font-weight: 600; } .pp-at { max-width: 14ch; } .pp-as { justify-self: end; max-width: 100%; }
   .pp-now { grid-area: 2 / 1 / 3 / 4; }
-  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); }
-  .pp-now .dot, .pp-ask { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
-  .pp-ask { background: #b45309; }
+  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); } .pp-line.holds { color: light-dark(#9a4a07, #e5b567); }
+  .pp-now .dot, .pp-ask, .pp-stop { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+  .pp-ask { background: #b45309; } .pp-stop { background: var(--bad); }
   dialog.host-chat-dlg .pp-lead h4 { margin: 0; } .pp-lead[hidden] { display: none; } .pp-lead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; } .pp-lead select { flex: 1; min-width: 0; max-width: 320px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; line-height: 1.4; padding: 5px 8px; } .pp-lead-says { min-height: 2lh; margin-bottom: 12px !important; color: var(--muted); line-height: 1.45; } dialog.project-dlg .pp-lead-says.pj-no { color: var(--bad); }
   .tlead { flex: none; display: inline-flex; margin-left: 6px; color: var(--accent2); font-size: 13px; } .pp-as .tlead { margin-left: 2px; vertical-align: -2px; }
   .pp-says { margin-bottom: 10px; } .pp-says ul { margin: 2px 0 0; padding-left: 18px; line-height: 1.45; } .project-page > .row { margin-top: 14px; }

@@ -462,7 +462,7 @@ export function renderSidebar() {
     if (on ? listedIn(on.tags) : listedHere(t)) {
       const off = !!on && hosts.some((h) => h.state !== "on" && h.chats.includes(on));
       const title = a.title;
-      const tip = () => { a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), off).tip; };
+      const tip = () => { a.title = title + "\n" + activity(on ?? localActivity(t, isRunning(t)), off, on ? t.id : "").tip; };
       tip();
       a.onpointerenter = a.onfocus = tip;
     }
