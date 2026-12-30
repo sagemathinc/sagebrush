@@ -63,7 +63,7 @@
 //                                                             latest FILES_MAX of them, without a text the page can read
 //                                                             itself)
 //   chat.search {query, matchCase?, wholeWord?, conversation?, max?}
-//                                                          -> {hits, more, cut, reading?, unread?}   (every conversation's
+//                                                          -> {hits, more, cut, wakePieces, reading?, unread?}   (every conversation's
 //                                                             messages and tool calls, chats/search-index.ts. hits:
 //                                                             [{conversation, seq, t, entry, kind, field, key?, piece?, n,
 //                                                             more?, snippet?}], the newest first, messages before tool
