@@ -6,8 +6,11 @@ import { assetBytes } from "./wasm-asset";
 
 interface Side {
   file: string;
-  areas: Record<string, [at: number, length: number, sha256: string]>;
+  // (from, size: where the module is in the unpacked stream, if others are in it too)
+  areas: Record<string, [at: number, length: number, sha256: string, from?: number, size?: number]>;
 }
+// The unpacked stream of several modules, kept from the first call of one on, so that the next one costs nothing.
+let kept: { side: Side; at: number; bytes: Uint8Array } | null = null;
 
 const builtin = (name: string): any => (globalThis as any).process?.getBuiltinModule?.(name);
 
@@ -51,16 +54,26 @@ export function areaBytes(area: string): Uint8Array {
     return b;
   }
   if (!Object.hasOwn(side.areas, area)) throw new Error(`this build has no area ${area}`);
-  const [at, length, sha256] = side.areas[area];
+  const [at, length, sha256, from, size] = side.areas[area];
+  const all = from !== undefined && kept?.side === side && kept.at === at ? kept.bytes : unpacked(side, at, length);
+  // (Brotli's format has no checksum, and a stream may be damaged in one module only: each is checked)
+  const b = all !== null && from !== undefined ? all.slice(from, from + size!) : all;
+  if (b === null || sha256Hex(b) !== sha256) throw new Error(`${side.file} isn't this build's: install Sagebrush again`);
+  if (from !== undefined) kept = { side, at, bytes: all! };
+  return b;
+}
+
+/** What the Brotli stream at `at` of the file holds, or null if it is damaged. */
+function unpacked(side: Side, at: number, length: number): Uint8Array | null {
+  const g = globalThis as any;
   const inline: string | undefined = g.__SAGEBRUSH_ALGOS_BIN__;
   const z = inline !== undefined ? Buffer.from(inline, "base64").subarray(at, at + length) : beside(side.file, at, length);
   if (z === null) throw new Error(`${side.file}, a part of Sagebrush, isn't beside its program: install it again`);
-  let b: Uint8Array | null = null;
   try {
-    b = new Uint8Array(builtin("zlib").brotliDecompressSync(z));
-  } catch {}
-  if (b === null || sha256Hex(b) !== sha256) throw new Error(`${side.file} isn't this build's: install Sagebrush again`);
-  return b;
+    return new Uint8Array(builtin("zlib").brotliDecompressSync(z));
+  } catch {
+    return null;
+  }
 }
 
 /** The custom section `name` of a wasm file, or null. */

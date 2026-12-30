@@ -362,7 +362,7 @@ export const GENERATED = {
     generator: "scripts/build-cli.mjs",
     inputs: {
       "scripts/algos-archive.mjs":
-        "cd0b1e823dd7db81257f761fa355089b9dd18b9b00badfc9764019ff4ca16047",
+        "78fc92118ef1dd0f670f302a2c5e2a7159ab3710f4bc6a121633457cf67f3ed0",
 
       "scripts/ascii-source.mjs":
         "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
