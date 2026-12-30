@@ -745,6 +745,38 @@ for (const how of ["given up", "an update now, given up", "made, with a restart"
     await quiet(H, a.id); const last = asked.findLast((x) => x.text.includes("and said after it")).text;
     ok(who("said before the change") === "maker/large" && last.indexOf("said before the change") < last.indexOf("and said after it"), "…to that one, in the order it was written", [who("said before the change"), last]); H.stop();
   }
+  // (what the person writes behind something they said is one model's is for the one chosen as they write it, as that is)
+  for (const [k, what] of ["another model chosen as the command runs", "another chosen before it was written, and the first again as the command runs", "two of them", "written as the command itself runs", "the model stays"].entries()) for (const restart of [false, true]) {
+    const dir = `i9f-${k}-${restart}`, tag = `(${what}${restart ? ", with a restart" : ""})`, later = [`append the notes ${tag}`, ...(k === 2 ? [`and the list ${tag}`] : [])], none = () => later.every((x) => who(x) === "");
+    fresh(); let H = open(dir); const [A, Z] = models(H), a = H.chats.create("claude"), write = () => later.forEach((text, i) => H.chats.send(a.id, { id: `m${i + 3}`, text, ...(k ? {} : { context: { open: [{ address: "notes.txt", shown: true }] } }) }));
+    H.chats.send(a.id, { id: "m1", text: `summarize this ${tag}` }); H.chats.send(a.id, { id: "m2", text: "/compact" }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); let go = held(), n = asked.length; H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); await until(() => asked.length > n);
+    if (k === 1) H.chats.set(a.id, { model: Z });
+    if (k !== 3) write();
+    n = asked.length; go(); go = held(); await until(() => asked.length > n);
+    if (k === 3) write();
+    if (k !== 4) H.chats.set(a.id, { model: k === 1 ? A : Z });
+    if (restart) H.chats.paused = "the host is restarting";
+    go(); await until(() => !H.chats.isRunning(a.id)); if (restart) { H.stop(); H = open(dir); }
+    if (k === 4) {
+      ok(await until(() => who(later[0]) === "maker/small"), `a message written behind them goes on by itself, and nobody is asked ${tag}`, who(later[0]));
+      await quiet(H, a.id); ok(prep(H, a.id).filter((e) => e.state === "failed").length === 1, `…as only the first turn failed ${tag}`, prep(H, a.id)); H.stop(); continue;
+    }
+    ok(await until(() => prep(H, a.id).at(-1).state === "failed" && prep(H, a.id).at(-1).turn !== turn, 3000) && !H.chats.isRunning(a.id) && none(), `a message written behind them goes to no other model by itself, and is asked for ${tag}`, [later.map(who), prep(H, a.id).at(-1)]);
+    const to = { agent: "open", model: k === 1 ? A : Z }; try { H.chats.retry(a.id, prep(H, a.id).at(-1).turn, { press: true, to }); } catch {}
+    ok(await until(() => later.every((x) => who(x) !== "")), `…and goes once that's said ${tag}`, later.map(who));
+    await quiet(H, a.id); const text = asked.findLast((x) => x.text.includes(later[0])).text;
+    ok(later.every((x) => who(x) === (k === 1 ? "maker/small" : "maker/large")) && later.every((x, i) => !i || text.indexOf(later[i - 1]) < text.indexOf(x)), `…to that one, in order ${tag}`, later.map(who));
+    if (!k) ok(/notes\.txt/.test(text), `…with what was open as it was written ${tag}`, text); H.stop();
+  }
+  {
+    // (nothing failed, and nobody was told whose it is: what waits goes to the one chosen last)
+    fresh(); const H = open("i9u"), [A, Z] = models(H), a = H.chats.create("claude"); H.chats.set(a.id, { agent: "open", model: A });
+    const go = held(), n = asked.length; H.chats.send(a.id, { id: "m1", text: "at work on this" }); await until(() => asked.length > n);
+    H.chats.send(a.id, { id: "m2", text: "then this, wherever" }); H.chats.set(a.id, { model: Z }); go();
+    ok(await until(() => who("then this, wherever") === "maker/large"), "nothing failed, a message waits, another model is chosen: that one gets it, and nobody is asked", [who("then this, wherever"), prep(H, a.id)]);
+    await quiet(H, a.id); H.stop();
+  }
   {
     // (no model chosen: that's no one to send it to, whatever is chosen before the press arrives)
     fresh(); const H = open("i9n"), [, Z] = models(H), a = H.chats.create("claude");

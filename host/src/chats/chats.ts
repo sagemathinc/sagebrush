@@ -1496,12 +1496,10 @@ export class Chats {
     this.accept(l, { id: m.id, state: "queued", ...(after ? { reason: "update" } : how.steer && !this.waiting(chat) && !this.freshRuns.has(chat) ? { reason: "no_steer" } : {}) }, m.context);
     if (after) { m.update = true; if (!t) this.held.add(chat); }
     const q = this.queued.get(chat) ?? [];
-    const before = m.agent || m.host ? [] : [...this.ungiven.get(chat)?.msgs ?? [], ...q].filter((x) => x.to !== undefined);
     q.push(m);
     this.queued.set(chat, q);
-    // (a message of the person's own says anew whose what waits before it is: once it waits too, or what was open beside it would
-    //  not be kept)
-    if (before.length) this.promise(l, before);
+    // (a message of the person's own says anew whose what waits before it is, and is itself for that one)
+    if (!m.agent && !m.host && [...(this.its.get(chat) ?? []), ...(this.ungiven.get(chat)?.msgs ?? []), ...q].some((x) => x !== m && x.to !== undefined)) this.promise(l, [...(this.ungiven.get(chat)?.msgs ?? []), ...q]);
     this.o.onList?.();
     return "queued";
   }
