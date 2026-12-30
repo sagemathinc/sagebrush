@@ -153,10 +153,29 @@ fn refine<F: Form>(a: &F, (d, unit): (&F, f64), mut lo: f64, mut hi: f64, rising
 /// Values that are below the rounding errors so far on both sides of an extremum can hide two zeros that aren't one.
 const APART: f64 = 1.0 / 1024.0;
 
+/// Whether the value v at u is no more than what the rounding of the place u can change, `bound` being its error: then it is 0 as
+/// far as a place in doubles can tell. (`refine` ends at a double beside the zero, 2 U |u| from it at most. At a zero of any
+/// multiplicity 8 U |u| further on the value changes by more than it is.)
+fn zero_nearby<F: Form>(a: &F, u: f64, (lo, hi): (f64, f64), (v, bound): (f64, f64), meter: &mut Meter) -> Result<bool, Error> {
+    let by = 8.0 * U * u.abs();
+    for near in [u - by, u + by] {
+        if near >= lo && near <= hi {
+            meter.tick(a.len() * a.work())?;
+            let (other, error) = a.at(near);
+            if v.abs() <= (other - v).abs() + error + 2.0 * bound {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// The zeros in the open interval (lo, hi), in order; the values at the ends are given (only their signs count, a zero there is
-/// not reported). A zero without a change of sign is found when the value at the extremum is at most `touch` there, or below the
-/// rounding errors. None: these are so large that a zero can have been missed (SPEC.md, section 6).
-fn attempt<F: Form>(p: F, (lo, hi, at_lo, at_hi): (f64, f64, f64, f64), touch: &dyn Fn(f64) -> f64, meter: &mut Meter) -> Result<Option<Vec<f64>>, Error> {
+/// not reported). A zero without a change of sign is found when the value at the extremum is below the rounding errors, or at most
+/// `touch` and either alone in that or no more than the rounding of the place makes it. None: the errors are so large that a zero
+/// can have been missed (SPEC.md, section 6). `longer`: there are longer numbers to ask. `own`:
+/// the value at the end where |u| = 1 isn't shared with another piece, whose rounding would count there too.
+fn attempt<F: Form>(p: F, (lo, hi, at_lo, at_hi): (f64, f64, f64, f64), (touch, longer, own): (&dyn Fn(f64) -> f64, bool, bool), meter: &mut Meter) -> Result<Option<Vec<f64>>, Error> {
     // the polynomial and its derivatives: each one's zeros part the one before into monotone pieces. A list, not a recursion,
     // whose depth would be the degree
     let mut chain = vec![(p, 1.0)];
@@ -191,12 +210,17 @@ fn attempt<F: Form>(p: F, (lo, hi, at_lo, at_hi): (f64, f64, f64, f64), touch: &
         let coarse = |u: f64, bound: f64| level == 0 && touch(u) > 0.0 && bound > touch(u);
         // (place, value, whether that is more than `touch`)
         let mut cuts: Vec<(f64, f64, bool)> = room(extrema.len() + 2)?;
+        // the last place where the value was below its rounding errors
+        let mut unclear: Option<f64> = None;
         let last = extrema.len() + 1;
         for (i, &u) in [lo].iter().chain(&extrema).chain(&[hi]).enumerate() {
             let (v, bound) = look(u, meter)?;
             let v = if level > 0 || (i > 0 && i < last) { v } else if i == 0 { at_lo } else { at_hi };
             if !(v.abs() > bound) {
-                if coarse(u, bound) || !narrow(u, bound, meter)? {
+                // (two such places near each other can be one zero, whose place is as uncertain: it would come out twice)
+                let alone = (i > 0 && i < last) || (own && u != 0.0);
+                let twice = level == 0 && longer && alone && unclear.replace(u).is_some_and(|before| u - before < 2.0 * APART && u - before > 8.0 * U);
+                if twice || coarse(u, bound) || !narrow(u, bound, meter)? {
                     return Ok(None);
                 }
                 cuts.push((u, if i > 0 && i < last { 0.0 } else { v }, false));
@@ -207,11 +231,19 @@ fn attempt<F: Form>(p: F, (lo, hi, at_lo, at_hi): (f64, f64, f64, f64), touch: &
         if level == 0 {
             for i in 1..last {
                 let (u, v, clear) = cuts[i];
-                if !clear && v != 0.0 && cuts[i - 1].2 && cuts[i + 1].2 {
+                if clear || v == 0.0 {
+                    continue;
+                }
+                if cuts[i - 1].2 && cuts[i + 1].2 {
                     let far = |u: f64, meter: &mut Meter| -> Result<bool, Error> { Ok(u <= lo || u >= hi || look(u, meter)?.0.abs() > touch(u)) };
                     if far(u - APART, meter)? && far(u + APART, meter)? {
                         cuts[i].1 = 0.0;
+                        continue;
                     }
+                }
+                let at = look(u, meter)?;
+                if zero_nearby(a, u, (lo, hi), at, meter)? {
+                    cuts[i].1 = 0.0;
                 }
             }
         }
@@ -244,44 +276,48 @@ struct Local<'a> {
 impl Local<'_> {
     const WORDS: [usize; 5] = [2, 4, 8, 16, 32];
 
-    fn doubles(&self, on: (f64, f64, f64, f64), meter: &mut Meter) -> Result<Option<Vec<f64>>, Error> {
+    fn doubles(&self, on: (f64, f64, f64, f64), own: bool, meter: &mut Meter) -> Result<Option<Vec<f64>>, Error> {
         let mut a = room(self.a.len())?;
         a.extend_from_slice(&self.a[..used(self.a)]);
-        attempt(a, on, &|_| 0.0, meter)
+        attempt(a, on, (&|_| 0.0, true, own), meter)
     }
 
     /// `attempt` with doubles, and where these can't tell, with longer and longer numbers.
-    fn zeros_inside(&self, lo: f64, hi: f64, at_lo: f64, at_hi: f64, meter: &mut Meter) -> Result<Vec<f64>, Error> {
+    fn zeros_inside(&self, (lo, at_lo): (f64, f64), (hi, at_hi): (f64, f64), own: bool, meter: &mut Meter) -> Result<Vec<f64>, Error> {
         let on = (lo, hi, at_lo, at_hi);
-        if let Some(r) = self.doubles(on, meter)? {
+        if let Some(r) = self.doubles(on, own, meter)? {
             return Ok(r);
         }
         // (what half a unit in the last place of each coefficient changes)
         let touch = |u: f64| self.a.iter().rev().fold(0.0, |m, c| m * u.abs() + c.abs()) * U;
         for words in Self::WORDS {
-            if let Some(r) = attempt((self.fixed)(words)?, on, &touch, meter)? {
+            if let Some(r) = attempt((self.fixed)(words)?, on, (&touch, words < 32, own), meter)? {
                 return Ok(r);
             }
         }
         Err(Error::Cancellation)
     }
 
-    /// The value at u = 1 or -1 and the bound for its rounding errors: those of doubles, unless these can't tell the zeros from there to 0.
-    fn end(&self, u: f64, meter: &mut Meter) -> Result<(f64, f64), Error> {
+    /// The value at u = 1 or -1 and the bound for its rounding errors: those of doubles, unless these can't tell the zeros from
+    /// there to 0. And whether there can be a zero so near that place that a double can't tell them apart, although the value is
+    /// above the bound: `solve` counts it when the search inside found none.
+    fn end(&self, u: f64, meter: &mut Meter) -> Result<(f64, f64, bool), Error> {
         meter.tick(self.a.len())?;
         let (mut v, mut bound) = value(self.a, u);
         let on = if u < 0.0 { (u, 0.0, v, self.a[0]) } else { (0.0, u, self.a[0], v) };
-        if v.abs() > bound || self.doubles(on, meter)?.is_some() {
-            return Ok((v, bound));
+        if v.abs() > bound || self.doubles(on, false, meter)?.is_some() {
+            return Ok((v, bound, false));
         }
         for words in Self::WORDS {
             meter.tick(self.a.len() * words)?;
-            (v, bound) = (self.fixed)(words)?.value(u);
+            let a = (self.fixed)(words)?;
+            (v, bound) = a.value(u);
             if v.abs() > bound {
-                break;
+                let near = zero_nearby(&a, u, (-1.0, 1.0), (v, bound), meter)?;
+                return Ok((v, bound, near));
             }
         }
-        Ok((v, bound))
+        Ok((v, bound, false))
     }
 
     /// The zeros u with u < -1 (side = -1) or u > 1 (side = 1), in order, as `zeros_inside` gives them: the zeros of the reversed
@@ -291,9 +327,9 @@ impl Local<'_> {
         let b: Vec<f64> = self.a[..len].iter().rev().copied().collect();
         let fixed = |words| Ok((self.fixed)(words)?.reversed(len));
         let reversed = Local { a: &b, fixed: &fixed };
-        let (at_one, bound) = reversed.end(side, meter)?;
+        let (at_one, bound, _) = reversed.end(side, meter)?;
         let at_one = if at_one.abs() <= bound { 0.0 } else { at_one };
-        let inside = if side < 0.0 { reversed.zeros_inside(-1.0, 0.0, at_one, b[0], meter)? } else { reversed.zeros_inside(0.0, 1.0, b[0], at_one, meter)? };
+        let inside = if side < 0.0 { reversed.zeros_inside((-1.0, at_one), (0.0, b[0]), true, meter)? } else { reversed.zeros_inside((0.0, b[0]), (1.0, at_one), true, meter)? };
         Ok(inside.iter().rev().map(|v| 1.0 / v).collect())
     }
 }
@@ -492,6 +528,10 @@ impl PPoly {
             // Two zeros are one if they are some rounding units apart and the polynomial is 0 up to rounding between them, not for
             // the distance alone: where the sites are large and the pieces short, many zeros lie as near as that.
             let same = |p: f64, q: f64, e: f64| ((q - p) * h).abs() <= 8.0 * U * h.max((x + q * h).abs()) && flat(&a, p, q, e);
+            // Whether one of these two zeros is the one that lies at u = 1 or -1 as far as doubles can tell
+            let found_at = |end: f64, before: Option<&f64>, after: Option<&f64>| {
+                before.into_iter().chain(after).any(|&u| (u - end).abs() < APART && flat(&a, u, end, 0.0))
+            };
             let next = match on.get(n + 1) {
                 Some(s) => Some(piece(s)?),
                 None => None,
@@ -507,7 +547,9 @@ impl PPoly {
                 let fixed = |words| Fixed::new(&powers[..used(&powers).max(1)], h, y * unit, words);
                 let local = Local { a: &a, fixed: &fixed };
                 let whole = value(&a, s.end).1;
-                let (mut end, bound) = if s.end == 0.0 { value(&a, 0.0) } else { local.end(1.0, meter)? };
+                // (where the next piece goes on from the same value, a zero there is found with that one)
+                let own = next.as_ref().is_none_or(|b| (value(&a, s.end).0 - b[0]).abs() > 256.0 * whole);
+                let (mut end, bound, beside) = if s.end == 0.0 { (value(&a, 0.0).0, whole, false) } else { local.end(1.0, meter)? };
                 let mut error = bound;
                 let mut at_right = false;
                 match &next {
@@ -535,10 +577,10 @@ impl PPoly {
                     }
                 }
                 if s.left {
-                    let (v, bound) = local.end(-1.0, meter)?;
+                    let (v, bound, beside) = local.end(-1.0, meter)?;
                     let v = if v.abs() <= bound { 0.0 } else { v };
                     let mut far = local.beyond(-1.0, meter)?;
-                    let mut inner = local.zeros_inside(-1.0, 0.0, v, if s.end == 0.0 { end } else { start }, meter)?;
+                    let mut inner = local.zeros_inside((-1.0, v), (0.0, if s.end == 0.0 { end } else { start }), true, meter)?;
                     if v == 0.0 {
                         while far.last().is_some_and(|&u| same(u, -1.0, 0.0)) {
                             far.pop();
@@ -546,12 +588,17 @@ impl PPoly {
                         let again = inner.iter().take_while(|&&u| same(-1.0, u, 0.0)).count();
                         inner.drain(..again);
                         far.push(-1.0);
+                    } else if far.last().zip(inner.first()).is_some_and(|(&p, &q)| same(p, q, 0.0)) {
+                        // (found from both sides)
+                        far.pop();
+                    } else if beside && !found_at(-1.0, far.last(), inner.first()) {
+                        far.push(-1.0);
                     }
                     for u in far.into_iter().chain(inner) {
                         push(&mut out, x + u * h);
                     }
                 }
-                let mut inside = if s.end == 0.0 { Vec::new() } else { local.zeros_inside(0.0, 1.0, start, end, meter)? };
+                let mut inside = if s.end == 0.0 { Vec::new() } else { local.zeros_inside((0.0, start), (1.0, end), own, meter)? };
                 // The zero of the piece before at its right end, or the one at the left end of this piece, found again
                 if let Some(e) = near.or((start == 0.0).then_some(noise)) {
                     let again = inside.iter().take_while(|&&u| same(0.0, u, e)).count();
@@ -573,6 +620,16 @@ impl PPoly {
                         push(&mut out, x);
                     }
                 }
+                let mut far = if s.right { local.beyond(1.0, meter)? } else { Vec::new() };
+                // A zero that lies at the right end as far as doubles can tell, and that wasn't found beside it
+                if beside && own && end != 0.0 && !found_at(1.0, inside.last(), far.first()) {
+                    end = 0.0;
+                    at_right = true;
+                }
+                // (found from both sides)
+                if end != 0.0 && inside.last().zip(far.first()).is_some_and(|(&p, &q)| same(p, q, 0.0)) {
+                    far.remove(0);
+                }
                 // Zeros so near the right end that the values between are only rounding: the breakpoint is that zero
                 if end == 0.0 && s.end == 1.0 {
                     while inside.last().is_some_and(|&u| same(u, 1.0, error.max(noise))) {
@@ -591,15 +648,12 @@ impl PPoly {
                 if at_right {
                     push(&mut out, if s.empty { x + s.end * h } else { self.x[s.i + 1] });
                 }
-                if s.right {
-                    let mut far = local.beyond(1.0, meter)?;
-                    if end == 0.0 {
-                        let again = far.iter().take_while(|&&u| same(1.0, u, 0.0)).count();
-                        far.drain(..again);
-                    }
-                    for u in far {
-                        push(&mut out, x + u * h);
-                    }
+                if end == 0.0 {
+                    let again = far.iter().take_while(|&&u| same(1.0, u, 0.0)).count();
+                    far.drain(..again);
+                }
+                for u in far {
+                    push(&mut out, x + u * h);
                 }
             }
             if let Some(b) = next {
@@ -704,7 +758,7 @@ mod tests {
                 Fixed::new(&a, 1.0, 0.0, if enough { words } else { 1 })
             };
             let mut never = || false;
-            let r = Local { a: &a, fixed: &fixed }.zeros_inside(0.0, 1.0, 0.0, -1.0, &mut Meter::new(&mut never).unwrap());
+            let r = Local { a: &a, fixed: &fixed }.zeros_inside((0.0, 0.0), (1.0, -1.0), true, &mut Meter::new(&mut never).unwrap());
             asked.push((r.map(|r| r.len()), lengths.into_inner().len()));
         }
         assert_eq!(asked[0], (Err(Error::Cancellation), Local::WORDS.len()));

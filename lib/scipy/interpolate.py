@@ -992,6 +992,9 @@ def _local_roots(c, y):
     if len(c) == 3:
         a, b = c[2], c[1]
         disc = b*b - 4*a*d
+        size = b*b + abs(4*a*d)
+        if not (abs(disc) > 1e-6*size and 1e-280 < size < _math.inf) and all(map(_math.isfinite, (*c, y))):
+            return _near_roots(c, y, disc > 0 or not 1e-280 < size < _math.inf)
         if disc < 0:
             return []
         r = _math.sqrt(disc)
@@ -1009,6 +1012,40 @@ def _power(c, s, dx=0):
         value += c[j] * power * (j if dx else 1.)
         power *= s
     return value
+
+
+class _Exact(list):
+    """Zeros that a Newton step in doubles can only spoil."""
+
+
+def _near_roots(c, y, two):
+    # Ours, not SciPy's: a quadratic whose discriminant cancels (or has no
+    # double).  It is taken exactly.  Two zeros need `two`; one stands for a
+    # double zero, or for what half a unit in the last place of the
+    # coefficients can make one (as the pack does from degree 3 on).
+    from fractions import Fraction
+    a, b, c0, y = Fraction(c[2]), Fraction(c[1]), Fraction(c[0]), Fraction(y)
+    disc = b*b - 4*a*(c0 - y)
+    if disc > 0 and two:
+        # the square root to 100 bits or more
+        n, m = disc.numerator, disc.denominator
+        k = max(0, 200 - (n*m).bit_length()) // 2 + 1
+        r = Fraction(_math.isqrt(n*m << 2*k), m << k)
+        q = -b + r if b < 0 else -b - r
+        out = [2*(c0 - y) / q, q / (2*a)]
+        if b >= 0:
+            out.reverse()
+    elif abs(disc) * 2**53 <= 3*b*b + 4*abs(a)*(abs(c0) + abs(y)):
+        out = [-b / (2*a)]
+    else:
+        return []
+    zeros = _Exact()
+    for z in out:
+        try:
+            zeros.append(float(z))
+        except OverflowError:  # no double is that large
+            pass
+    return zeros
 
 
 def _real_roots(coeffs, x, y, discontinuity, extrapolate, last=np.nan):
@@ -1038,7 +1075,7 @@ def _real_roots(coeffs, x, y, discontinuity, extrapolate, last=np.nan):
                 roots.append(last)
             continue
         for z in candidates:
-            df = _power(c, z, 1)
+            df = 0. if isinstance(candidates, _Exact) else _power(c, z, 1)
             if df:
                 step = (_power(c, z) - y) / df
                 if abs(step) < abs(z):

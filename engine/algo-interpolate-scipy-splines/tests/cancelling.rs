@@ -1,4 +1,5 @@
-//! Zeros of polynomials whose large coefficients cancel: found, or an error, never fewer without a word.
+//! Zeros of polynomials whose large coefficients cancel: found, or an error. Only zeros so close together that half a unit in the
+//! last place of the coefficients, or the rounding of their place, decides about them can come out as one, or one as none.
 
 use splines::{Error, PPoly};
 
@@ -153,5 +154,96 @@ fn a_long_search_asks_whether_to_stop() {
         for after in [0, 1, 7] {
             assert_eq!(ask(after), (Err(Error::Cancelled), after + 1));
         }
+    }
+}
+
+/// The product of (a x - b)^m with whole numbers, the highest power first; all coefficients are doubles.
+fn product(factors: &[(i128, i128, usize)]) -> Vec<f64> {
+    let mut c = vec![1i128];
+    for &(a, b, m) in factors {
+        for _ in 0..m {
+            c.push(0);
+            for i in (0..c.len()).rev() {
+                c[i] = a * c[i] - if i > 0 { b * c[i - 1] } else { 0 };
+            }
+        }
+    }
+    let doubles: Vec<f64> = c.iter().map(|&v| v as f64).collect();
+    assert!(doubles.iter().zip(&c).all(|(&d, &v)| d as i128 == v), "not exact");
+    doubles
+}
+
+/// T_n(2x - 1), the highest power first; all coefficients are doubles.
+fn chebyshev(n: usize) -> Vec<f64> {
+    let (mut a, mut b) = (vec![1i128], vec![2i128, -1]);
+    for _ in 1..n {
+        let mut c: Vec<i128> = b.iter().map(|v| 4 * v).chain([0]).collect();
+        b.iter().enumerate().for_each(|(i, v)| c[i + 1] -= 2 * v);
+        a.iter().enumerate().for_each(|(i, v)| c[i + 2] -= v);
+        (a, b) = (b, c);
+    }
+    assert!(b.iter().all(|&v| v as f64 as i128 == v), "not exact");
+    b.iter().map(|&v| v as f64).collect()
+}
+
+#[test]
+fn double_zeros_of_large_coefficients() {
+    // T_28(2x-1) is -1 at (1 + cos((2k-1) pi/28))/2 and 1 at (1 + cos(2k pi/28))/2, each but 0 and 1 a double zero of the difference.
+    // At most extrema and their neighbours the difference is below what the last places of the coefficients can change
+    let c = chebyshev(28);
+    let at = |k: usize| 0.5 + 0.5 * (k as f64 * std::f64::consts::PI / 28.0).cos();
+    for (y, first) in [(-1.0, 1), (1.0, 0)] {
+        let want: Vec<f64> = (first..29).step_by(2).rev().map(at).collect();
+        for beyond in [false, true] {
+            let got = PPoly::new(&c, &[0.0, 1.0], 28, 1).unwrap().solve(y, true, beyond, &mut || false).unwrap().concat();
+            near(&got, &want, 1e-14);
+        }
+    }
+}
+
+#[test]
+fn a_fourfold_zero_beside_a_tenfold_one() {
+    near(&solve(&product(&[(1, 0, 2), (5, 2, 10), (10, 7, 4)]), false).unwrap(), &[0.0, 0.4, 0.7], 1e-14);
+    near(&solve(&product(&[(10, 3, 2), (5, 2, 10), (5, 4, 4)]), true).unwrap(), &[0.3, 0.4, 0.8], 1e-14);
+}
+
+#[test]
+fn a_zero_at_the_right_end_as_far_as_doubles_can_tell() {
+    // 3/10 is 1.1e-17 above the double 0.3: by the coefficients alone these have no zero in the piece, or none at its end
+    let on = |c: &[f64], beyond| PPoly::new(c, &[0.0, 0.3], c.len() - 1, 1).unwrap().roots(true, beyond, &mut || false).unwrap().concat();
+    near(&on(&product(&[(8, 3, 2), (10, 3, 2), (4, 1, 4), (2, 1, 2)]), false), &[0.25, 0.3], 1e-14);
+    // once, not a second time beside it or from the other side
+    near(&on(&product(&[(10, 3, 5)]), true), &[0.3], 1e-14);
+    near(&on(&product(&[(10, 3, 4), (5, 1, 6)]), true), &[0.2, 0.3], 1e-14);
+    near(&on(&product(&[(10, 3, 6), (2, 1, 1), (5, 1, 2)]), false), &[0.2, 0.3], 1e-14);
+}
+
+#[test]
+fn a_zero_one_length_to_the_left() {
+    // the same at -0.3, where the search to the left is divided
+    let on = |c: &[f64]| PPoly::new(c, &[0.0, 0.3], c.len() - 1, 1).unwrap().roots(true, true, &mut || false).unwrap().concat();
+    near(&on(&product(&[(8, -3, 2), (10, -3, 2), (4, -1, 4), (2, -1, 2)])), &[-0.5, -0.375, -0.3, -0.25], 1e-8);
+    near(&on(&product(&[(10, -3, 5)])), &[-0.3], 1e-14);
+    near(&on(&product(&[(10, -3, 4), (5, -1, 6)])), &[-0.3, -0.2], 1e-14);
+}
+
+#[test]
+fn the_place_of_a_small_zero() {
+    // u (5u - 2)^10 = 1e-24 at 1e-24/1024: with 128 bits the errors are larger than what the last places of the coefficients
+    // change there, and the place would be wrong from the 5th digit on
+    let got = PPoly::new(&product(&[(1, 0, 1), (5, 2, 10)]), &[0.0, 1.0], 11, 1).unwrap().solve(1e-24, true, false, &mut || false).unwrap().concat();
+    assert!(got.len() == 3 && (got[0] / (1e-24 / 1024.0) - 1.0).abs() < 1e-15, "{got:?}");
+}
+
+#[test]
+fn a_zero_at_the_right_end_with_rounded_coefficients() {
+    // (u - 1)^3 (u - 0.6)^3 from 0.6 on, in u - 0.6: with these doubles the value at the end is only rounding, and that counts as a zero, once
+    let (h, x) = (1.0 - 0.6, [0.0, 0.6, 1.0]);
+    let right = [1.0, -3.0 * h, 3.0 * h * h, -h * h * h, 0.0, 0.0, 0.0];
+    let left = [1.0, -4.8, 9.48, -9.856, 5.688, -1.728, 0.216];
+    let c: Vec<f64> = left.iter().zip(&right).flat_map(|(&l, &r)| [l, r]).collect();
+    for beyond in [false, true] {
+        let got = PPoly::new(&c, &x, 6, 1).unwrap().roots(true, beyond, &mut || false).unwrap().concat();
+        assert!(got.iter().filter(|r| (*r - 1.0).abs() < 1e-3).count() == 1, "{got:?}");
     }
 }

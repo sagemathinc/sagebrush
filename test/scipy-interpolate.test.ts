@@ -494,6 +494,27 @@ print(a.reshape(2, 1).strides, a.reshape(2, -1).strides)
   assert.equal(out, "(0,)\n(0,) (0, 0)\n(0,) (0, 0) (0, 0) (0,) (8,)\n(0,) (1,) (8, 8)\n(48, 8) (48, 48)\n");
 });
 
+test("PPoly.roots of a quadratic whose discriminant cancels (design/scipy-deviations.md)", () => {
+  const out = py(`
+from scipy.interpolate import PPoly
+def r(c, x=(0., 1.), y=0., e=True): return PPoly([[float(v)] for v in c], x).solve(y, True, e).tolist()
+# a double zero: inside, beyond the end, with y, in a later piece's place, in decimals
+print(r([49, -126, 81]), r([49, -126, 81], e=False), r([25, -110, 121]), r([49, -126, 88], y=7.), r([49, 126, 81], (5., 7.)))
+print([r([a, -2*a*z, a*z*z]) for a, z in ((.7, .3), (1.1, .1), (1.3, .7))])  # (SciPy: none)
+# two zeros side by side, and none
+print(r([1, -20000001, 100000010000000]), r([1, -2, 1.000001]), r([-1, 2, -1.000001]))
+# squares that no double holds
+print(r([1e200, -3e200, 2e200]), r([1e-200, -3e-200, 2e-200]))
+`);
+  assert.equal(out, [
+    "[1.2857142857142858] [] [2.2] [1.2857142857142858] [3.7142857142857144]",
+    "[[0.3], [0.1], [0.7]]",
+    "[10000000.0, 10000001.0] [] []",
+    "[1.0, 2.0] [1.0, 2.0]",
+    "",
+  ].join("\n"));
+});
+
 test("SciPy 1.18.1 spline coefficients, scalar shapes and distinct FITPACK rounding", () => {
   const out = py(`
 from scipy.interpolate import make_interp_spline, PPoly, splrep, sproot, splev

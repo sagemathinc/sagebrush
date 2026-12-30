@@ -240,6 +240,24 @@ Pinned by `test/packs/interpolate_scipy_splines.py`, in its rows after "ours". T
 
 Ruling: under the general rule of December 21, 2026.
 
+## `PPoly.roots` and `PPoly.solve` at a double zero of a quadratic
+
+SciPy 1.18.1 ends with a Newton step. At a double zero that step divides one rounding error by another, and the discriminant can come out below 0. Sagebrush takes a discriminant that nearly cancels exactly, and makes no step after it.
+
+| Call | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `PPoly([[49.], [-126.], [81.]], [0., 1.]).roots()` | `[0.2857142857142858]` | `[1.2857142857142858]` |
+| the same with `extrapolate=False` | `[0.2857142857142858]` | `[]` |
+| `PPoly([[1.3], [-2*1.3*0.7], [1.3*0.7*0.7]], [0., 1.]).roots()` | `[]` | `[0.7]` |
+| `PPoly([[1e200], [-3e200], [2e200]], [0., 1.]).roots()` | `[nan, nan]` | `[1.0, 2.0]` |
+
+Proof. $49x^2 - 126x + 81 = (7x - 9)^2$, with the one zero $9/7$; $x^2 - 3x + 2 = (x - 1)(x - 2)$.
+
+Where half a unit in the last place of the coefficients decides between one zero, two and none, the answer is one, unless the coefficients as given have two and the discriminant in doubles is above 0 too.
+
+Pinned by `test/scipy-interpolate.test.ts` ("PPoly.roots of a quadratic whose discriminant cancels").
+
+
 ## `RBFInterpolator` with a kernel that is flat
 
 With the kernels `gaussian`, `multiquadric`, `inverse_multiquadric` and `inverse_quadratic` and a small `epsilon`, the rows of the system hardly differ. SciPy 1.18.1 returns what its solver leaves; that can miss the data it was given. Sagebrush raises a `LinAlgError` where rounding may change the interpolant at the data points by more than $10^{-6}$ of the largest value, and says what helps: a larger `epsilon`, some `smoothing`, `neighbors` or another kernel.
