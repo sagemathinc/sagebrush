@@ -21,8 +21,9 @@
 //
 // A place is held for leaseMs after each message about it.  One that runs out was lost with its instance: what it had been
 // allowed counts as used, since nobody can say how much of it was; as used that day, which is why no `may` outlives the day
-// (an instance that is only cut off could else use it on the next, uncounted).  So the day's bytes are never counted too low, and too
-// high by at most `portion` for each connection lost.
+// (an instance that is only cut off could else use it on the next, uncounted).  If the instance was only cut off, and tells later that
+// day what the connection used, that counts instead.  So the day's bytes are never counted too low, and too high by at most `portion`
+// for each connection lost.
 //
 // An instance the ledger doesn't answer lets nobody new in, and its open connections go on within what they may use, until the day ends.
 
@@ -33,6 +34,8 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS places_account ON places(account)",
   "CREATE INDEX IF NOT EXISTS places_share ON places(share) WHERE share IS NOT NULL",
   "CREATE INDEX IF NOT EXISTS places_until ON places(until)",
+  // (places that ran out today, as they were: for an instance that still tells what they used)
+  "CREATE TABLE IF NOT EXISTS lost (place TEXT PRIMARY KEY, relay TEXT NOT NULL, account TEXT NOT NULL, seen INTEGER NOT NULL, may INTEGER NOT NULL, day TEXT NOT NULL)",
   // (the bytes of one UTC day; account '': all accounts together)
   "CREATE TABLE IF NOT EXISTS used (account TEXT PRIMARY KEY, day TEXT NOT NULL, bytes INTEGER NOT NULL)",
 ];
@@ -85,18 +88,28 @@ export function ledger({ sql, atomic, limits, now = Date.now }) {
     };
   };
   const add = (account, day, n, S) => {
-    if (n <= 0) return;
+    if (n === 0) return;
     if (S) for (const x of [S.account(account), S.all]) x.used += n;
     for (const a of [account, ""]) sql("INSERT INTO used (account, day, bytes) VALUES (?, ?, ?) ON CONFLICT (account) DO UPDATE SET bytes = bytes + excluded.bytes", a, day, n);
   };
   /** places whose instance is gone: what they were allowed counts as used (what was allowed on an earlier day, for that day) */
   const lose = (day, where, ...v) => {
-    for (const p of sql(`SELECT place, account, may, seen, day FROM places WHERE ${where}`, ...v)) { if (p.day === day) add(p.account, day, p.may - p.seen); sql("DELETE FROM places WHERE place = ?", p.place); }
+    for (const p of sql(`SELECT place, relay, account, may, seen, day FROM places WHERE ${where}`, ...v)) {
+      if (p.day === day) { add(p.account, day, p.may - p.seen); sql("INSERT OR REPLACE INTO lost (place, relay, account, seen, may, day) VALUES (?, ?, ?, ?, ?, ?)", p.place, p.relay, p.account, p.seen, p.may, day); }
+      sql("DELETE FROM places WHERE place = ?", p.place);
+    }
+  };
+  /** a place that ran out today, and had used `used`: that counts, and no longer all it was allowed.  Once: the place is forgotten */
+  const found = (relay, place, used) => {
+    const p = one("SELECT account, seen, may, day FROM lost WHERE place = ? AND relay = ?", place, relay);
+    if (!p) return;
+    add(p.account, p.day, Math.max(used, p.seen) - p.may);
+    sql("DELETE FROM lost WHERE place = ?", place);
   };
   /** a connection has used `used` by now: what is new counts for today, but not what an earlier day allowed, which was used then */
   const told = (r, used, day, S) => {
     if (r.day !== day) { r.seen = r.may = Math.max(r.seen, Math.min(used, r.may)); r.day = day; }
-    add(r.account, day, used - r.seen, S);
+    add(r.account, day, Math.max(0, used - r.seen), S);
     r.seen = Math.max(r.seen, used);
     r.may = Math.max(r.may, used);
   };
@@ -113,12 +126,16 @@ export function ledger({ sql, atomic, limits, now = Date.now }) {
     // (who pays has changed meanwhile: an open connection isn't ended for that, and counts where it belongs now)
     if (r && r.share !== p.share) { share(r.share, -1); share(p.share, 1); sql("UPDATE places SET share = ? WHERE place = ?", p.share, p.place); }
     if (!r) {
+      const back = one("SELECT account, seen, may FROM lost WHERE place = ? AND relay = ?", p.place, relay);
+      if (back && back.account !== p.account) return { no: "another's place" };
       if (A.places >= L.perAccount) return { no: "connections" };
       if (all.places >= L.connections) return { no: "full" };
       if (p.share !== null && (S.share(p.share).places >= L.perShare || all.shares >= L.shares)) return { no: "full for this share" };
-      if (free() <= 0) return { no: spent() };
-      // (one that comes back after its place ran out: what it used until now was counted then)
-      r = { account: p.account, seen: p.used, may: p.used, day };
+      // (one that comes back after its place ran out today goes on as if it hadn't: it may still use what it was allowed, also if this
+      //  answer is lost.  After one that ran out on an earlier day, what it used until now was counted then)
+      if (back) { add(p.account, day, back.seen - back.may, S); ahead(back.may - back.seen); sql("DELETE FROM lost WHERE place = ?", p.place); }
+      else if (free() <= 0) return { no: spent() };
+      r = { account: p.account, seen: back?.seen ?? p.used, may: back?.may ?? p.used, day };
       share(p.share, 1); A.places++; all.places++;
       sql("INSERT INTO places (place, relay, account, share, seen, may, day, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", p.place, relay, p.account, p.share, r.seen, r.may, day, t + L.leaseMs);
     }
@@ -149,13 +166,13 @@ export function ledger({ sql, atomic, limits, now = Date.now }) {
         if (was && (m.boot < was.boot || (m.boot === was.boot && m.n <= was.n))) return { old: true };
         sql("INSERT INTO relays (name, boot, n, heard) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET boot = excluded.boot, n = excluded.n, heard = excluded.heard", m.relay, m.boot, m.n, t);
         // (first of all: whatever is added below is added to today)
-        sql("DELETE FROM used WHERE day <> ?", day);
+        for (const table of ["used", "lost"]) sql(`DELETE FROM ${table} WHERE day <> ?`, day);
         if (was && m.boot > was.boot) lose(day, "relay = ?", m.relay);
         // (first what this message says is still there: its instance is alive, however late the message is)
         for (const p of m.hold) sql("UPDATE places SET until = ? WHERE place = ? AND relay = ?", t + L.leaseMs, p.place, m.relay);
         for (const p of m.end) {
           const r = one("SELECT account, seen, may, day FROM places WHERE place = ? AND relay = ?", p.place, m.relay);
-          if (!r) continue;
+          if (!r) { found(m.relay, p.place, p.used); continue; }
           told(r, p.used, day);
           sql("DELETE FROM places WHERE place = ?", p.place);
         }

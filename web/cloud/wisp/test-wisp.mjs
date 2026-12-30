@@ -370,8 +370,12 @@ if (!remote) {
   c4.child.kill("SIGKILL");
 }
 
-/** /ready's answer: its status and its word */
-const ready = (port = new URL(RELAY).port) => fetch(`http://127.0.0.1:${port}/ready`).then(async (r) => `${r.status} ${(await r.text()).trim()}`);
+/** /ready's answer: its status and its word; why: and the reason that the log of relay s gives last, once it is this one */
+const ready = async (s, why) => {
+  const r = await fetch(`${s.url.replace("ws:", "http:")}ready`), said = `${r.status} ${(await r.text()).trim()}`, logged = () => [...s.logs.matchAll(/"ready":"([^"]*)"/g)].at(-1)?.[1];
+  if (why) await until(() => logged() === why);
+  return why ? `${said}, logged: ${logged()}` : said;
+};
 // ---- settings, resets, a client that doesn't read, daily limits and draining (local only)
 if (!remote) {
   const base = { RELAY_KEY: KEY.toString("base64"), ORIGINS: ORIGIN };
@@ -544,7 +548,7 @@ if (!remote) {
     ok(/^HTTP\/1\.1 200/.test(x.first ?? ""), "draining: an open connection can still open a stream", x);
     const hp = new URL(RELAY).port;
     ok((await fetch(`http://127.0.0.1:${hp}/health`)).status === 503, "draining: /health answers 503");
-    ok((await ready(hp)) === "503 draining", "  ...and so does /ready");
+    ok((await ready(again, "draining")) === "503 not ready, logged: draining", "  ...and so does /ready, which leaves the reason to the log");
     const n = await raw(mint("newcomer"));
     ok((await within(n.closed, 2000)) === 4503, "draining: a new connection with a good token is closed with 4503 (dial again)");
     ok((await door("bad", ORIGIN)) === 401, "draining: one with a bad token is refused as ever (401)");
@@ -603,9 +607,9 @@ if (!remote) {
     const ann = await raw(mint("ann"));
     await sleep(300);
     ok(ann.ws.readyState === 1, "switched on again: the account may connect");
-    ok((await ready()) === "200 ok", "/ready: ok", await ready());
+    ok((await ready(sw)) === "200 ok", "/ready: ok");
     rmSync(accounts);
-    ok((await ready()) === "503 switched off", "  ...and not without the file", await ready());
+    ok((await ready(sw, "switched off")) === "503 not ready, logged: switched off", "  ...and not without the file");
     ok((await within(ann.closed, 3000)) === 4403 && (await off("ann")) === 4403, "the file gone: everybody off");
   });
   sw.child.kill("SIGKILL");
@@ -646,11 +650,11 @@ if (!remote) {
       for (const c of few) c.ws.close();
       await sleep(250);
       for (const how of [true, "odd", "long", "moved"]) { down = how; ok((await door(mint("ann"), ORIGIN)) === 503, `the site's answer: ${how === true ? "502" : how}: nobody new (503)`); }
-      ok((await ready()) === "503 no answer from the site", "  ...and /ready says so", await ready());
+      ok((await ready(s, "no answer from the site")) === "503 not ready, logged: no answer from the site", "  ...and /ready is 503");
       ok(bob.ws.readyState === 1, "  ...while an open connection goes on");
       ok((await within(bob.closed, 4000)) === 4503, "  ...until the last yes is too old: dial again (4503)");
       await sleep(1300);
-      ok((await ready()) === "200 ok", "  ...and a while after the last question /ready is 200, so that somebody is sent here again", await ready());
+      ok((await ready(s, "ok")) === "200 ok, logged: ok", "  ...and a while after the last question /ready is 200, so that somebody is sent here again");
       down = "hangs";
       const t0 = Date.now();
       ok((await door(mint("ann"), ORIGIN)) === 503 && Date.now() - t0 < 5000, "the site never answers: 503 in seconds");
@@ -678,7 +682,9 @@ if (!remote) {
       down = true;
       writeFileSync(blocked, "everybody\n");
       ok((await within(bob.closed, 3000)) === 4403, "everybody shut out, with the site down: open connections too");
-      ok((await ready()) === "503 switched off", "  ...and /ready says so", await ready());
+      ok((await ready(shut, "switched off")) === "503 not ready, logged: switched off", "  ...and /ready is 503");
+      await ready(shut); await ready(shut); await sleep(100);
+      ok(shut.logs.split('"ready":').length === 2, "  ...asked again and again, the log says it once");
     });
     down = false;
     shut.child.kill("SIGKILL");

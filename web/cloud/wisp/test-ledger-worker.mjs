@@ -38,7 +38,7 @@ const LIMITS = JSON.stringify({ connections: 12, perAccount: 3, perShare: 3, sha
 const newKey = (n = 32) => randomBytes(n).toString("base64");
 let said = "";
 const start = (bindings) => new Miniflare(convertV4MiniflareOptions({ host: "127.0.0.1", port: 0, handleStructuredLogs: (l) => (said += JSON.stringify(l)),
-  workers: [{ name: "ledger", modules: ["ledger-worker.mjs", "ledger-do.mjs", "ledger.mjs"].map((path) => ({ type: "ESModule", path, contents: readFileSync(join(here, path), "utf8") })),
+  workers: [{ name: "ledger", modules: ["ledger-worker.mjs", "door.mjs", "ledger-do.mjs", "ledger.mjs"].map((path) => ({ type: "ESModule", path, contents: readFileSync(join(here, path), "utf8") })),
     compatibilityDate: "2026-10-01", bindings, durableObjects: { LEDGER: { className: "RelayLedger", useSQLite: true } } }] }));
 const message = (n = 1) => JSON.stringify({ relay: "a", boot: 1, n, hold: [{ place: "p1", account: "somebody", share: null, used: 0 }] });
 const ask = async (mf, key, { method = "POST", body = message(), headers = {}, path = "/", ...more } = {}) =>
@@ -103,8 +103,8 @@ const parts = {
     same([await a.dial("ann"), await a.dial("ann"), await b.dial("ann"), await b.dial("ann")], ["open", "open", "open", 429], "3a two relays, one with the present key and one with the next: a person's connections count over both");
     same([await a.health(), await b.health()], [[200, "ok\n"], [200, "ok\n"]], "3a ...and /health says ok");
     same([await a.ready(), await wrong.ready()], [[200, "ok\n"], [200, "ok\n"]], "3a ...and so does /ready, before a ledger has failed to answer");
-    same([await wrong.dial("bob"), await wrong.health()], [503, [200, "ok, but the ledger doesn't answer: nobody new gets in\n"]], "3b a relay with another key lets nobody in, and its /health says so");
-    same(await wrong.ready(), [503, "no answer from the ledger\n"], "3b ...and /ready is 503");
+    same([await wrong.dial("bob"), await wrong.health()], [503, [200, "ok\n"]], "3b a relay with another key lets nobody in; its /health stays 'ok' and doesn't say why");
+    same(await wrong.ready(), [503, "not ready\n"], "3b ...and /ready is 503");
     ok(wrong.logs.includes('"asksTheLedger":"401"') && ![a, b, wrong].some((r) => [now, next].some((k) => r.logs.includes(k))), "3b ...and its log, with no key in it", wrong.logs.slice(-300));
     await mf.dispose();
   },
@@ -129,9 +129,9 @@ const parts = {
       ok(await until(() => r.logs.includes(`"asksTheLedger":"${why}"`)), `4a ${h}: ...and the log says ${why}`, r.logs.slice(-300));
     }
     same([elsewhere, r.logs.includes("private words")], [0, false], "4a no redirect is followed, and the answer's words aren't logged");
+    same(await r.ready(), [503, "not ready\n"], "4b while it doesn't answer, /ready is 503");
     how = "good";
-    ok(await until(async () => (await r.health())[1] === "ok\n"), "4b once it answers, /health says ok again, though nobody has dialled");
-    same(await r.ready(), [200, "ok\n"], "4b ...and /ready is 200 again");
+    ok(await until(async () => (await r.ready())[1] === "ok\n"), "4b ...and once it does, 200 again, though nobody has dialled");
     same(await r.dial("ann"), "open", "4b ...and people get in");
     s.close(); s.closeAllConnections();
   },

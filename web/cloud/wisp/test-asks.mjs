@@ -176,15 +176,19 @@ const parts = {
   },
   async readyOrFull() {
     const full = await book({ connections: 2, perShare: 1, shares: 1 }), day = await book({ bytesPerDay: 100_000, bytesPerAccount: 100_000 }), port = await source(300_000), allow = { "h.test": [port] };
-    const [r, s] = await Promise.all([relay(full, allow, { TEST_ASKED_MS: "1500" }), relay(day, allow)]), ready = (x) => fetch(x.url.replace("ws:", "http:") + "ready").then(async (q) => `${q.status} ${(await q.text()).trim()}`);
+    const [r, s] = await Promise.all([relay(full, allow, { TEST_ASKED_MS: "1500" }), relay(day, allow)]), ready = async (x, why) => {
+      const q = await fetch(x.url.replace("ws:", "http:") + "ready"), said = `${q.status} ${(await q.text()).trim()}`, logged = () => [...x.logs.matchAll(/"ready":"([^"]*)"/g)].at(-1)?.[1];
+      if (why) await until(() => logged() === why, 5000);
+      return why ? `${said}, logged: ${logged()}` : said;
+    };
     const a = await dial(r); await dial(r, "eve");
-    same([await ready(r), (await dial(r, "bob")).status, await ready(r)], ["200 ok", 503, "503 full"], "3h the ledger has no place left for anybody: /ready says so, once somebody was refused for it");
+    same([await ready(r), (await dial(r, "bob")).status, await ready(r, "full")], ["200 ok", 503, "503 not ready, logged: full"], "3h the ledger has no place left for anybody: /ready is 503 and the log says why, once somebody was refused for it");
     a.ws.close(); await until(() => full.l.look().connections === 1);
     same([(await dial(r, "bob")).status, await ready(r)], [101, "200 ok"], "3h ...and that it is over, once somebody got in");
-    same([(await dial(r, "cat")).status, await ready(r)], [503, "503 full"], "3h ...full again");
+    same([(await dial(r, "cat")).status, await ready(r)], [503, "503 not ready"], "3h ...full again");
     ok(await until(async () => (await ready(r)) === "200 ok", 8000), "3h ...and after a while /ready is 200 though nobody came, so that somebody is sent here again");
     const c = await dial(s); c.connect(1, "h.test", port); await until(() => c.closed);
-    same(await ready(s), "503 daily bytes of all accounts", "3h the day's bytes are used up, for everybody");
+    same(await ready(s, "daily bytes of all accounts"), "503 not ready, logged: daily bytes of all accounts", "3h the day's bytes are used up, for everybody");
     const own = await relay(await book({ perAccount: 1, perShare: 1 }), allow); await dial(own);
     same([(await dial(own)).status, await ready(own)], [429, "200 ok"], "3h an account's own limit says nothing of the relay");
   },

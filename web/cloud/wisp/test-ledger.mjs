@@ -149,7 +149,31 @@ for (const [who, limits] of [["the account's", { bytesPerDay: 5000 }], ["all acc
   same(why(x.tell("b", [h("b1", "ann")]), "b1"), 100, "5b ...they are free for others");
   same(x.l.look().bytes, 430, "5b ...counted as used");
   same(why(x.tell("a", [h("n1", "ann", 70)], [], 2), "n1"), 170, "5c it was only cut off: its connection gets a place again");
-  same(x.l.look().bytes, 430, "5c ...and what was counted as used isn't counted again");
+  same(x.l.look().bytes, 400, "5c ...with what it really used: the 30 it hadn't are given back");
+}
+{
+  // (an instance that was only cut off tells late what its connections used)
+  const x = make(), late = (used, relay = "a") => { x.tell(relay, [], [{ place: "a1", used }]); return x.l.look().bytes; };
+  x.tell("a", [h("a1", "ann")]); x.tell("a", [h("a1", "ann", 40)]); x.t += 200_000; x.tell("b", [h("b1", "bob")]);
+  same(x.l.look().bytes, 140, "5e a place that ran out: all it was allowed counts");
+  same([late(60, "b"), late(60), late(60), late(10)], [140, 60, 60, 60], "5e ...its end, told late: only what it used, once; and another instance can't say so");
+  x.tell("a", [h("a1", "ann")]); x.t += 200_000; x.tell("b", [h("b1", "bob")]);
+  same([late(130)], [190], "5e one that says it used more than it was allowed: that counts");
+  x.tell("a", [h("a1", "ann")]); x.tell("a", [h("a1", "ann", 50)]); x.t += 200_000; x.tell("b", [h("b1", "bob")]);
+  same([why(x.tell("a", [h("a1", "eve", 60)]), "a1"), x.l.look().bytes], ["another's place", 340], "5e the place of another account: no");
+  same([late(10)], [240], "5e one that says less than it had told before: what it had told counts");
+  x.tell("a", [h("a1", "ann", 0)]); x.t += 200_000; x.tell("b"); x.t += 86_400_000;
+  same([late(10), x.sql("SELECT * FROM lost").length], [0, 0], "5e on the next day a late end changes nothing, and nothing is kept of it");
+}
+{
+  const x = make({ connections: 3, shares: 1, perShare: 1, bytesPerAccount: 200 });
+  x.tell("a", [h("a1", "ann")]); x.t += 200_000; x.tell("b", [h("b1"), h("b2"), h("b3")]);
+  same([why(x.tell("a", [h("a1", "ann", 30)]), "a1"), x.l.look().bytes], ["full", 100], "5f it comes back and there is no place: all it was allowed still counts, since that answer may be lost");
+  same([(x.tell("a", [], [{ place: "a1", used: 50 }]), x.l.look().bytes)], [50], "5f ...until its end is told");
+  x.t += 200_000; x.tell("a", [h("a2", "ann")]); x.tell("a", [h("a2", "ann", 90)]);
+  const before = x.l.look().bytes; x.t += 200_000; x.tell("b", [h("c1")]);
+  same([before, x.l.look().bytes], [440, 500], "5f a day that is nearly used up, and the place runs out");
+  same([why(x.tell("a", [h("a2", "ann", 100)]), "a2"), why(x.tell("a", [h("a3", "ann")]), "a3")], [150, "daily bytes"], "5f ...it comes back, and may use what it was allowed; nobody else of that account");
 }
 {
   const x = make({ connections: 3, shares: 1, perShare: 1 });

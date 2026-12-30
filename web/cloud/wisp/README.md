@@ -15,6 +15,7 @@ the relay copies bytes and can't read them.
 - `test-floods.mjs`: many tiny frames at once from one client.
 - `test-many.mjs`: more than 1,024 busy streams at once.
 - `test-ledger-worker.mjs`: the ledger's server, and a relay with its address and key.
+- `front.mjs`: what stands in front of a relay in a container (below); `test-front.mjs`: its tests, in the Workers runtime.
 - `test-last-bytes.mjs`: a stream that is closed right after its last bytes.
 - `load.mjs`: many clients at once, some of which don't read; it reports the relay's memory.
 
@@ -83,14 +84,63 @@ it still means nobody gets in.
 Both a connection that is closed this way and a new one from an account that is off, with a good token, end with **4403**:
 "off for this account, don't dial again".
 
+### In front of a container
+
+`front.mjs` lets three things through to the relay: a WebSocket on `/`, and `GET` of `/health` and `/ready`, all without a query. Everything
+else is 404 and doesn't reach the container. Of a WebSocket's headers, the relay gets the page's origin and the protocols, with the
+token in them; so `TOKEN_IN_URL` has no use there. When the relay can't be reached the answer is 503. **Whatever starts the
+containers has to send every request from outside through it**, but for the switch's own way in, which goes to no container. The switch
+asks `/list` from within.
+
+### The off switch in containers
+
+A container's disk is empty at each start, so there the list lives in one place, the switch (`switch.mjs`, `switch-worker.mjs`), and
+is brought to every relay as its `BLOCKED_FILE`. Neither the ledger nor the site is asked. **Written and tested, not deployed; what
+starts the containers isn't written yet.**
+
+- The list has a number, the file's first line: `# list 17`. It only rises. Neither a container nor the relay takes a lower one, and
+  what is malformed or empty changes nothing. Once a relay has read a list with a number, a file without one means nobody.
+- A list counts as there when **the relay** says so: `GET /list` reads the file, ends the connections that it shuts out, and answers
+  its number and the file's SHA-256, so that another list of the same number isn't taken for it.
+- The image's file says `everybody`. So a new container lets nobody in until it has a list.
+- A relay that doesn't confirm in time is **stopped** if the change shuts somebody out whom it may still let in. A change that only
+  lets somebody in is tried again instead, every 20 s. (How long "in time" is has to be measured on a real container.)
+- The switch is away: containers go on by their copies, however long, also those that start again. One without a copy lets
+  nobody in. After two answers missing in a row, within a minute, a person is told; how that reaches them has to be decided.
+- A container whose own object doesn't answer is named to the person, and compares its list by itself within 20 s of being back.
+- The switch remembers the lists that it gave out. If a container has one that it doesn't know, the switch was set back or has lost its
+  storage. It then joins every such list with its own, whatever its number and whichever comes first: who is off in any of
+  them stays off, under a number above all. Somebody may have been let in again on purpose in a list that was lost; that can't be
+  told, so the accounts in which the lists differ stay off, and `shut.mjs` names them until a person says `off` or `on` of each. A person is
+  answered after that, with the list that the relays confirmed.
+- A container replaces its list only by the switch's answer to its own question, in which it says which one it has. The switch
+  has kept that one by then, so nothing is forgotten, whichever message is lost and whatever starts again meanwhile. What a person
+  says only makes the containers ask at once.
+
+A person changes it from their own computer, with `SWITCH_URL` and `SWITCH_KEY_FILE` (the switch's own key, which no program holds):
+
+    node shut.mjs look
+    node shut.mjs off ACCOUNT        node shut.mjs on ACCOUNT
+    node shut.mjs off everybody      node shut.mjs on everybody
+    node shut.mjs forget CONTAINER   (one that is no more)
+
+It prints the list and what each container says: `has it`, `not running`, `stopped`, or, with exit code 1, `not yet`, `no answer`, `couldn't ask the switch`,
+`could not be stopped`, `has another list`, `no list yet`. The same word again tells the list again. `on everybody` leaves those off that are off by themselves. At most 1,000
+accounts. The key is changed as the ledger's is, with `SWITCH_KEY_NEXT`.
+
+If the switch itself is away and somebody has to be shut out, stop the containers at Cloudflare and take away the Worker's route: that
+ends everybody's connections. The exact steps belong here once they were tried on a test container.
+
 ## `/health` and `/ready`
 
-- `/health`: 200 while the relay runs, 503 while it stops (below). Something else means that it has to be started again.
-- `/ready`: 200 when somebody new can get in, else 503 with the reason in a few words: `draining`, `switched off` (everybody, or the list can't
-  be read), `no answer from the ledger`, `no answer from the site`, `busy` (all places taken), `daily bytes of all accounts`, `full` (the
-  ledger has no place left for all relays together). What the site or the ledger said counts for a minute, as they are asked only
-  when somebody connects. A person has to hear of it, but a restart helps
-  with none of them, and would end the open connections.
+- `/health`: 200, `ok`, while the relay runs; 503, `draining`, while it stops (below). Something else means that it has to be started again.
+- `/ready`: 200 when somebody new can get in, else 503, `not ready`. Why is only in the log (`ready`), a line for each change that it
+  is asked about: `draining`, `switched off` (everybody, or the list can't be read), `no answer from the ledger`, `no answer from the site`, `busy`
+  (all places taken), `daily bytes of all accounts`, `full` (the ledger has no place left for all relays together). `no answer from the ledger`
+  lasts until it answers; the ledger is asked all the time. What the site said, and the ledger's `full` or `daily bytes`, count for
+  a minute: with nobody connected, both are asked about people only when somebody dials. It speaks for this relay alone. A person has
+  to hear of it, but a restart helps with none of them, and would end the open connections.
+- `/list`: the off switch's list that is in force, its number and hash (above), or 503. For the switch alone: `front.mjs` lets nobody else ask it.
 
 ## Stopping
 
@@ -115,7 +165,8 @@ there are. It is written for one Durable Object and needs only SQL and a transac
 - The site licences together have fewer places than there are, and each licence no more than its own limit, so whoever pays
   for themselves still finds a place.
 - An instance that says nothing for the length of a lease loses its places. What they had been allowed counts as used, so
-  the day's count is never too low, and too high by at most one portion for each lost connection.
+  the day's count is never too low, and too high by at most one portion for each lost connection. If it was only cut off and tells
+  later that day what a connection used, that counts instead.
 - **It decides nothing else.** The host list, the tokens and the off switch stay in the relay, which asks nobody for them:
   they work while the ledger is away.
 - **While the ledger is away** nobody new gets in (503, "no answer from the ledger"). An open connection moves what it was
@@ -141,7 +192,7 @@ key and its limits is a person's decision. In production it has no other address
 
 If a key got out, do the three steps at once.
 
-**If the ledger is away**, nobody new gets in anywhere. `/ready` then answers 503, and the log says why (`asksTheLedger`).
+**If the ledger is away**, nobody new gets in anywhere. `/ready` then answers 503, and the log says why (`ready`, `asksTheLedger`).
 `/health` stays 200, since a restart of the relay wouldn't help. Whatever watches `/ready` has to tell a person when it isn't
 200 for a minute. A relay that had no
 answer asks again every second, so `/ready` is 200 again soon after the ledger is back. A relay that nobody uses asks
@@ -169,7 +220,7 @@ for a connection).
 
 ## A closed stream's last bytes
 
-When a client closes a stream, or the host ends its side, the host still gets every byte the client sent, and then the end:
+When a client closes a stream, its host still gets every byte the client sent, and then the end:
 also when the host's name isn't known yet. (Wisp says that a CLOSE closes the stream and its socket at once, and nothing of
 bytes still on their way; a program that sends something and closes means it to arrive.) The relay lets go of the socket when
 the host has closed too, or else:

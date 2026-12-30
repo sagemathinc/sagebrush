@@ -30,7 +30,7 @@
 //
 // Settings (environment): README.md. The TEST_* ones and *_EXTRA work only with RELAY_TEST=1, never in production.
 import { createServer } from "node:http";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { lookup } from "node:dns/promises";
@@ -109,21 +109,28 @@ const PROTO = (() => {
 // key that isn't the tokens': who has only the tokens' key still gets in only as an account that may.  The file on this
 // machine is then BLOCKED_FILE, the accounts shut out whatever the site says, or the one word "everybody"; and it fails
 // the same way: missing, unreadable or with a bad line, nobody.
+// Its first line may be `# list N` (switch.mjs): once a list with a number was read, one with a lower number isn't taken, the
+// higher one stays; and one without a number means nobody.
 const SITE = env.ACCOUNTS === "site";
 if (!!env.ACCOUNTS_FILE === (env.ACCOUNTS === "any" || SITE) || (env.ACCOUNTS && env.ACCOUNTS !== "any" && !SITE)) throw new Error("set ACCOUNTS_FILE, or ACCOUNTS=any, or ACCOUNTS=site");
-let listWas = null;
+let listWas = null, numbered = { n: 0, set: null, mark: "" };
 function listed() {
   const path = SITE ? env.BLOCKED_FILE : env.ACCOUNTS_FILE;
   if (!path) return { has: () => true };
-  let ids = [], why = "read";
+  let ids = [], why = "read", n = 0, text = "";
   try {
-    ids = readFileSync(path, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean);
+    text = readFileSync(path, "utf8");
+    n = SITE ? Number(/^# list (\d{1,15})\n/.exec(text)?.[1] ?? 0) : 0;
+    ids = text.split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean);
     if (ids.some((id) => !/^[A-Za-z0-9_-]{1,64}$/.test(id))) { ids = []; why = "a line is no account id"; }
+    else if (!n && numbered.n) { ids = []; why = "no number"; }
   } catch (e) { why = e.code ?? "error"; }
-  const now = `${ids.length} ${why}`;
-  if (now !== listWas) { listWas = now; log({ [SITE ? "blocked" : "accounts"]: ids.length, list: why }); }
-  const set = new Set(ids);
-  return SITE ? { has: (id) => why === "read" && !set.has("everybody") && !set.has(id) } : set;
+  const older = why === "read" && n < numbered.n;
+  if (why === "read" && n > numbered.n) numbered = { n, set: new Set(ids), mark: `${n} ${createHash("sha256").update(text).digest("hex")}` };
+  const set = why === "read" && n ? numbered.set : new Set(ids);
+  const now = `${set.size} ${why} ${n}`;
+  if (now !== listWas) { listWas = now; log({ [SITE ? "blocked" : "accounts"]: set.size, list: older ? "an older one, not taken" : why, ...(n ? { number: n } : {}) }); }
+  return SITE ? { mark: why === "read" ? numbered.mark : "", has: (id) => why === "read" && !set.has("everybody") && !set.has(id) } : set;
 }
 
 // (the site's own answer: {may: true, false, or null when there is none, at: when it came}.  One question at a time for an
@@ -359,10 +366,12 @@ const OFF = 4403;
 // (the site says this account may not, or no longer: a plan that ended, not somebody switched off here)
 const NO_PLAN = 4402;
 const conns = new Set();
-if (env.ACCOUNTS_FILE || SITE) setInterval(() => {
+const holdTheList = () => {
   const on = listed();
   for (const c of [...conns]) if (c.allow === ALLOW && !on.has(c.acct)) c.end("switched off", false, OFF);
-}, 2000).unref();
+  return on;
+};
+if (env.ACCOUNTS_FILE || SITE) setInterval(holdTheList, 2000).unref();
 // (an account that may no longer: its open connections end.  Without an answer they go on, until the last yes is
 //  ASK.trustMs old: relay's trust)
 function learn(acct, may, at) {
@@ -375,14 +384,15 @@ if (SITE) setInterval(() => {
 // (the ledger's no to everybody, all relays counted together, and when it said it)
 let ledgerNo = { why: null, at: 0 };
 const ledgerSaid = (no) => { if (no === undefined || no === "full" || no === "daily bytes of all accounts") ledgerNo = { why: no ?? null, at: Date.now() }; };
-/** Why nobody new gets in now, or null: what /ready answers.  (An account's own limits aren't the relay's state.) */
+/** Why nobody new gets in now, or null.  (An account's own limits aren't the relay's state.) */
 const shut = () => {
   if (draining) return "draining";
   // (an id that no account has: shut out only when everybody is, or when the list can't be read)
   const list = listed();
   if (SITE ? !list.has("") : list.size === 0) return "switched off";
   if (ledger && !ledger.well()) return "no answer from the ledger";
-  // (for a minute: both are asked only when somebody dials, and nobody would, if whoever reads this sent nobody here)
+  // (their no counts for a minute only: with nobody connected they are asked again only when somebody dials, and nobody would,
+  //  if whoever reads this sent nobody here)
   const lately = (at) => Date.now() - at < test("TEST_ASKED_MS", "60000");
   if (ledgerNo.why && lately(ledgerNo.at)) return ledgerNo.why;
   if (SITE && askWas !== "ok" && lately(askedAt)) return "no answer from the site";
@@ -390,10 +400,19 @@ const shut = () => {
   if (usage.read("").all >= LIMITS.bytesPerDay) return "daily bytes of all accounts";
   return null;
 };
+// (/ready says only whether somebody new gets in.  The log says why, once for each change)
+let shutWas = null;
+const isShut = () => {
+  const why = shut();
+  if (why !== shutWas) { shutWas = why; log({ ready: why ?? "ok" }); }
+  return why !== null;
+};
 const server = createServer((req, res) => {
   // (200 also while the ledger is away: starting this instance again wouldn't help, and would end the open connections)
-  if (req.url === "/health") { res.writeHead(draining ? 503 : 200, { "content-type": "text/plain" }); return res.end(draining ? "draining\n" : !ledger || ledger.well() ? "ok\n" : "ok, but the ledger doesn't answer: nobody new gets in\n"); }
-  if (req.url === "/ready") { const why = shut(); res.writeHead(why ? 503 : 200, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end((why ?? "ok") + "\n"); }
+  if (req.url === "/health") { res.writeHead(draining ? 503 : 200, { "content-type": "text/plain" }); return res.end(draining ? "draining\n" : "ok\n"); }
+  if (req.url === "/ready") { const no = isShut(); res.writeHead(no ? 503 : 200, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end(no ? "not ready\n" : "ok\n"); }
+  // (the list that is in force, its number and its file's SHA-256, once every open connection it shuts out has ended)
+  if (req.url === "/list") { const mark = SITE && holdTheList().mark; res.writeHead(mark ? 200 : 503, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end((mark || "no list with a number") + "\n"); }
   res.writeHead(426, { "content-type": "text/plain" }); res.end("a Wisp relay: connect with a WebSocket\n");
 });
 // (a WebSocket message is one Wisp packet: a DATA packet's payload is at most MAX_PACKET)
