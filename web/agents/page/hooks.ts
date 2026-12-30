@@ -38,8 +38,11 @@ export const hooks = {
   /** A thread drawn in place of the chat shown, of the same id: the part of a host's chat the person looks at far back
    *  (host-past.ts). The first answer that isn't null. */
   threadInstead: [] as ((thread: Thread) => Thread | null)[],
-  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
-  sent: [] as ((thread: Thread) => void)[],
+  /** As the person sends one from the composer, before anything of it is in the chat. */
+  sending: [] as (() => void)[],
+  /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. True: the chat
+   *  isn't scrolled to its end (the Turns view, at an older turn). */
+  sent: [] as ((thread: Thread) => boolean | void)[],
   /** After the composer's draft changes. */
   draftChange: [] as (() => void)[],
   /** Each entry's node of the chat shown as it's made (a person's message or a turn), before it's typeset, with its chat. */
