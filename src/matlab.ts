@@ -1368,7 +1368,7 @@ const importsName = (name: string, imports?: string[]): boolean => !!imports && 
 /** the built-ins whose first argument may be a function's name as text, which the calling code's scope resolves */
 // (cellfun is not one: the few names it takes as text are the built-ins, whatever the code has of the name)
 const TAKES_NAME = new Set(("feval str2func nargin nargout arrayfun structfun spfun bsxfun fzero fminbnd fminsearch integral integral2 integral3 " +
-  "quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15s ode23s ode23t ode23tb eigs").split(" "));
+  "quad quadl quadgk quadv quad2d dblquad triplequad ode45 ode23 ode113 ode15i ode15s ode23s ode23t ode23tb eigs").split(" "));
 // (of these, the ones with a rule of their own for a nested function's name: str2func's page says that it sees none)
 const NOT_NESTED = new Set(["str2func", "nargin", "nargout"]);
 

@@ -1,0 +1,2 @@
+The step, its error and order control, the Newton iteration, the difference Jacobian and the first step are adapted from
+DDASSL, DDASTP, DDAJAC, DDAWTS and DDANRM of SLATEC 4.1 (L. R. Petzold; public domain; LICENSE-SLATEC.txt), rewritten in Rust.

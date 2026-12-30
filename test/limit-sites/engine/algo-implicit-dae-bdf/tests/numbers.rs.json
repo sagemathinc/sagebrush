@@ -1,0 +1,77 @@
+{
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: cancels :: assert_eq!(asked.get(), limit + 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: cancels :: assert_eq!(run(limit, jac), Err(Error::Cancelled), \"{limit}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: cancels :: for limit in 0..all { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: cancels :: let cancel = || { asked.set(asked.get() + 1); asked.get() > limit }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: cancels :: let run = |limit: usize, jac: bool| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: cancels :: let steps = run(usize::MAX, jac).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: limits_of_rounding :: assert_eq!(run(&to(1.0), &Options { max_steps: 1, ..tol(r, 0.0) }).0, Some(if refused { Stop::ToleranceTooSmall } else { Stop::MaxSteps })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: limits_of_rounding :: fn limits_of_rounding() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: limits_of_rounding :: let first = |t0: f64, span: f64, r: f64| run(&Output::Steps { t0, end: t0 + span, refine: 1 }, &Options { max_steps: 1, ..tol(r, r) }).1.steps[0].h; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: limits_of_rounding :: let go = |first: f64| run(&Output::Steps { t0, end: t0 + 1.0, refine: 1 }, &Options { first_step: Some(first), max_steps: 1, ..tol(1e-3, 1e-3) }).1.steps[0].h; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: ratio_at_the_start :: let run = |limit: f64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: ratio_at_the_start :: solve(f, jac, None, &[1.0, y2], &[p1, -3.0], &to(1.0), &Options { start_limit: limit, ..o.clone() }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: whole_runs :: (false, Parts, 5.0, P0, Options { max_order: 3, first_step: Some(0.01), max_step: Some(0.2), ..tol(2e-4, 1e-6) }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: whole_runs :: (false, Parts, 5.0, P0, Options { norm: Norm::Max, ..tol(1e-5, 1e-7) }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf/tests/numbers.rs :: whole_runs :: (true, Parts, 1.5, P0, Options { norm: Norm::Max, ..tol(1e-3, 1e-5) }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

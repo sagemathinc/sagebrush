@@ -1,0 +1,7 @@
+{
+ "engine/algo-dynamics-exponential/tests/limits.rs :: large_krylov_spaces :: let r = phi_action(&mut mv, n, 1.0, &[&b], 1e-10, &KrylovOptions { max_dim: 160, ..Default::default() }, None).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

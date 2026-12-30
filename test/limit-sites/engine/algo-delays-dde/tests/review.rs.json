@@ -1,0 +1,87 @@
+{
+ "engine/algo-delays-dde/tests/review.rs :: a_continued_run_keeps_the_start_value :: for max_steps in [1000, 0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_continued_run_keeps_the_start_value :: let first = go(None, 0.0, 2.0, &Options { max_steps, ..from(5.0) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_continued_run_without_a_step_has_its_own_slope :: assert!(s.status == Status::MaxSteps && s.end() == t0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_continued_run_without_a_step_has_its_own_slope :: let run = |slope: f64, prior: Option<Solution>, t0: f64, max_steps: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_continued_run_without_a_step_has_its_own_slope :: solve(Rhs::Lagged(&mut f), p, &Options { max_steps, ..Options::default() }).unwrap() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_run_continued_at_an_earlier_jump_starts_after_it :: for max_steps in [1000, 0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_run_continued_at_an_earlier_jump_starts_after_it :: let two = go(Some(first.clone()), 1.0, 2.0, &Options { max_steps, ..from(7.0) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: a_smallest_step_that_fails_ends_the_run :: let o = Options { max_steps: 20_000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: events_count_as_stored :: assert!(status == Status::MemoryLimit && kept <= 1_000_000 && kept > 700_000 && steps > 0, \"{kept} {steps}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: events_count_as_stored :: assert_eq!(run(100_000), (Status::MemoryLimit, 0, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: events_count_as_stored :: let o = Options { max_step: Some(0.06), max_stored, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: events_count_as_stored :: let run = |max_stored: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: only_distinct_breaks_count :: assert_eq!(run(&[1.0; 6], 5.0, &limit(2)), Err(Error::TooManyBreaks)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: only_distinct_breaks_count :: assert_eq!(run(&[1.0; 6], 5.0, &limit(3)), Ok(3)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: only_distinct_breaks_count :: assert_eq!(run(&grid, 5.0, &Options { max_breaks: 500, ..jump }), Err(Error::TooManyBreaks)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: only_distinct_breaks_count :: assert_eq!(run(&grid, 5.0, &Options { max_breaks: 501, ..jump.clone() }), Ok(501)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/review.rs :: only_distinct_breaks_count :: let limit = |max_breaks: usize| Options { max_breaks, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

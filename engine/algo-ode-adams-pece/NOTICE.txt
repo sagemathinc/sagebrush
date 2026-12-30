@@ -1,0 +1,3 @@
+The step of `DSTEPS` in SLATEC 4.1's `dsteps.f` (L. F. Shampine and M. K. Gordon's Adams PECE code; a work of the
+United States Government, in the public domain), rewritten in Rust: the update of the modified divided differences and
+the choice of order and step.  The rest of the crate is Sagebrush's own (`engine/algo-ode-adams-pece/PROVENANCE.md`).

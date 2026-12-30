@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-boundary-bvp-collocation"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Two-point and multipoint boundary-value problems by Lobatto IIIA collocation with residual control"
+
+[lib]
+name = "bvp_collocation"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+bvp_check = { path = "../algo-boundary-bvp-collocation-check", package = "sagebrush-algos-boundary-bvp-collocation-check" }
+# counts the cancel checks: tests/cancel_count.rs
+sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,47 @@
+{
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: controlled_runs :: \"steps\" => (o.first_step, o.max_step) = (Some(2.0), Some(0.3)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: controlled_runs :: assert_eq!((n.jacobians, n.lu, n.failed, n.limited, n.spectra, n.unsure), (n.steps, n.steps + n.rejected, 0, 0, 0, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: errors :: assert_eq!((d.rtol, d.atol, d.max_steps, d.growth_check, d.jacobian_check, d.weight), (1e-3, Tol::Scalar(1e-6), None, true, true, Weight::Sum)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: errors :: assert_eq!(r.unwrap_err().to_string(), \"stopped at t = 0e0: MaxSteps\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: errors :: let r = solve(&mut Fun(|_, _: &[f64], _: &mut [f64]| {}), Method::Ros3p, 0.0, 1.0, &[1.0], &Options { max_steps: Some(0), ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: sizes_by_hand :: let o = Options { growth_check: false, first_step: Some(1.0), max_step: Some(1.0), atol: Tol::Scalar(1e6), ..d }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: steps_beside_growth :: assert!(s.stats.limited >= steps - 4 && s.stats.limited < steps, \"{m:?} {:?}\", s.stats); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: steps_beside_growth :: for (m, cap, steps, end) in GROW { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fixed.rs :: steps_beside_growth :: near(w.to - w.from, cap, 1e-12); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

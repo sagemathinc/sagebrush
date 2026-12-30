@@ -1,0 +1,92 @@
+{
+ "engine/algo-ode-sdirk/tests/misc.rs :: endings :: assert_eq!((s.status, s.t.len()), (Status::MaxSteps, 4)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: endings :: let s = solve(&mut decay(), &[1.0], &steps(), &Options { max_steps: Some(3), ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: endings :: let s = solve(&mut p, &[1.0], &steps(), &Options { pair, max_step: Some(0.01), ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: first_limit :: fn first_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: first_limit :: let first = |first_limit| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: first_limit :: let s = solve(&mut decay(), &[1.0], &steps(), &Options { first_limit, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: norms :: assert!(max < 3e-3); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: norms :: let (max, rms) = (error(Norm::Max), error(Norm::Rms)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: norms :: println!(\"n = 300, one active unknown, tolerance 1e-3: largest error {max:.1e} (Max), {rms:.1e} (Rms)\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: norms :: s.t.iter().zip(s.y.chunks(300)).map(|(t, y)| (y[0] - exact(*t)).abs()).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: odd_numbers :: first_limit: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: odd_numbers :: max_step: (g.u() < 0.3).then_some(hm), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: odd_numbers :: max_steps: Some(200), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: odd_numbers :: norm: if g.u() < 0.5 { Norm::Max } else { Norm::Rms }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: refused :: assert_eq!(go(&[1.0], steps(), &Options { first_limit: Some(x), ..o.clone() }), Err(Error::Options)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: refused :: assert_eq!(go(&[1.0], steps(), &Options { max_step: Some(x), ..o.clone() }), Err(Error::Options)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: units :: for norm in [Norm::Max, Norm::Rms] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/misc.rs :: watched :: for last in [usize::MAX, 4] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

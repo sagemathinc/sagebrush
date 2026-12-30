@@ -202,6 +202,7 @@
     "status": "partial",
     "see_also": [
       "ode23",
+      "ode113",
       "ode15s",
       "odeset",
       "deval"
@@ -396,7 +397,7 @@
     "kind": "function",
     "signature": "[t, y] = ode15s(odefun, tspan, y0)\n[t, y] = ode15s(odefun, tspan, y0, options)\n[t, y, te, ye, ie] = ode15s(odefun, tspan, y0, options)\nsol = ode15s(___)",
     "summary": "Solves a stiff system of ODEs, or an index-1 differential-algebraic system, by variable-order numerical differentiation formulas.",
-    "doc": "The variable-order (1 to `MaxOrder`, 5 by default) numerical differentiation formulas of Shampine and Reichelt, the backward differentiation formulas with `'BDF', 'on'`. The implicit equation is solved by a simplified Newton iteration with the Jacobian from the `Jacobian` option (a matrix or a function of t and y) or by forward differences. A constant `Mass` matrix M solves $M y' = f(t, y)$, a singular one an index-1 differential-algebraic system from consistent initial values. With a two-element tspan the solver's own steps are returned (Refine 1); `sol` with `deval` evaluates the solution anywhere; `Events` locate zeros as for ode45. A wrong-size f is the error `MATLAB:odearguments:SizeIC`, as MATLAB's.",
+    "doc": "The variable-order (1 to `MaxOrder`, 5 by default) numerical differentiation formulas of Shampine and Reichelt, the backward differentiation formulas with `'BDF', 'on'`. The implicit equation is solved by a simplified Newton iteration with the Jacobian from the `Jacobian` option (a matrix or a function of t and y) or by forward differences. A constant `Mass` matrix M solves $M y' = f(t, y)$, a singular one an index-1 differential-algebraic system. If no step can be taken from y0, it is taken as a guess: the components without a derivative (columns of zeros in M) are changed until the equations hold at the start (see decic); where a singular M has no such columns, y0 is changed only in ways that leave M*y0 as it is. A component that starts far below `AbsTol` and grows can end wrong in size, time or sign, without a warning: lower `AbsTol` for such a component, below the smallest amount that matters. With a two-element tspan the solver's own steps are returned (Refine 1); `sol` with `deval` evaluates the solution anywhere; `Events` locate zeros as for ode45. A wrong-size f is the error `MATLAB:odearguments:SizeIC`, as MATLAB's.",
     "examples": [
       {
         "code": "rob = @(t, y) [-0.04*y(1) + 1e4*y(2)*y(3); 0.04*y(1) - 1e4*y(2)*y(3) - 3e7*y(2)^2; 3e7*y(2)^2];\n[t, y] = ode15s(rob, [0 40], [1; 0; 0]);\nround(y(end, [1 3]) * 1e3) / 1e3",
@@ -411,6 +412,7 @@
     ],
     "status": "partial",
     "see_also": [
+      "ode15i",
       "ode23s",
       "ode45",
       "odeset",
@@ -425,7 +427,7 @@
     "kind": "function",
     "signature": "[t, y] = ode23s(odefun, tspan, y0)\n[t, y] = ode23s(odefun, tspan, y0, options)\n[t, y, te, ye, ie] = ode23s(odefun, tspan, y0, options)\nsol = ode23s(___)",
     "summary": "Solves a stiff system of ordinary differential equations by a modified Rosenbrock formula of order 2.",
-    "doc": "The modified Rosenbrock triple of Shampine and Reichelt: a second-order formula with a third-order error estimate and a continuous extension for output between steps, the Jacobian (from the `Jacobian` option or by forward differences) at the start of every step. A constant `Mass` matrix is allowed, singular too. The interface, outputs and `Events` are ode15s's.",
+    "doc": "The modified Rosenbrock triple of Shampine and Reichelt: a second-order formula with a third-order error estimate and a continuous extension for output between steps, the Jacobian (from the `Jacobian` option or by forward differences) at the start of every step. The steps are short enough to follow an exponential growth. An amount that falls far below `AbsTol` on the way can still be lost: choose `AbsTol` below the smallest amount that matters. A constant `Mass` matrix is allowed, singular too. The interface, outputs and `Events` are ode15s's.",
     "examples": [
       {
         "code": "[t, y] = ode23s(@(t, y) [-1000 1; 0 -1]*y, [0 2], [1; 1]);\nround(y(end, 2) * 1e3) / 1e3",
@@ -435,6 +437,7 @@
     "differs": [
       "A mass matrix that depends on t or y, and the NonNegative, Vectorized, JPattern, MvPattern and OutputFcn options, are refused.",
       "The steps and statistics are Sagebrush's own; the solution agrees with MATLAB's within the tolerances.",
+      "A `Jacobian` that contradicts the function at the start gives a warning, and finite differences are used instead; MATLAB's pages mention no such check.",
       "MATLAB accepts a complex y0, Mass and Jacobian and integrates in complex arithmetic; Sagebrush refuses them with an error.",
       "Event functions are not checked for the number of outputs: one that returns its outputs with deal(...) works in Sagebrush, where MATLAB errors with MATLAB:deal:narginNargoutMismatch."
     ],
@@ -606,6 +609,334 @@
     ],
     "tags": [
       "special functions"
+    ]
+  },
+  {
+    "name": "ode113",
+    "kind": "function",
+    "signature": "[t, y] = ode113(odefun, tspan, y0)\n[t, y] = ode113(odefun, tspan, y0, options)\n[t, y, te, ye, ie] = ode113(odefun, tspan, y0, options)\nsol = ode113(___)",
+    "summary": "Solves a nonstiff system of ordinary differential equations y' = f(t, y) by an Adams method of variable order, 1 to 13.",
+    "doc": "Called as `ode45` is. It calls `odefun` less often for tight tolerances, so it suits functions that take long. A component that starts far below `AbsTol` and grows can end wrong in size, time or sign, without a warning: lower `AbsTol` for such a component, below the smallest amount that matters. With a two-element `tspan` the solver's own steps are returned; with more, the solution at those times. `sol` with `deval` evaluates the solution anywhere.",
+    "examples": [
+      {
+        "code": "o = odeset('RelTol', 1e-9, 'AbsTol', 1e-12);\n[t, y] = ode113(@(t, y) [y(2); -y(1)], [0 pi/2 pi], [0 1], o);\nround(y * 1e6) / 1e6",
+        "expected": "\nans =\n\n     0     1\n     1     0\n     0    -1\n\n"
+      }
+    ],
+    "differs": [
+      "The 'Mass', 'NonNegative' and 'MinStep' options are refused.",
+      "The solver's own step points can differ from MATLAB's, so outputs with a two-element tspan differ in their times, though not in accuracy.",
+      "At loose tolerances (RelTol 1e-3, the default, or more) a step can pass over a singularity such as that of 1/(1 - t) without a warning.",
+      "Of sol's fields the page names x, y, solver, xe, ye and ie; extdata, stats and idata are those of ode15s."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode45",
+      "ode15s",
+      "odeset",
+      "deval"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "ode23tb",
+    "kind": "function",
+    "signature": "[t, y] = ode23tb(odefun, tspan, y0)\n[t, y] = ode23tb(odefun, tspan, y0, options)\n[t, y, te, ye, ie] = ode23tb(odefun, tspan, y0, options)\nsol = ode23tb(___)",
+    "summary": "Solves a stiff system of ordinary differential equations by TR-BDF2, an implicit Runge-Kutta formula of order 2, for crude tolerances.",
+    "doc": "TR-BDF2: a first stage by the trapezoidal rule and a second by the backward differentiation formula of order 2, with a third-order error estimate and cubic Hermite interpolation for output between steps. The implicit equations are solved by a simplified Newton iteration that keeps its Jacobian (from the `Jacobian` option or by differences) while it converges. A Jacobian that contradicts the function at the start is not used, with a warning. The error estimate of each step meets the documented test: at most max(RelTol*|y|, AbsTol) for every component. A constant `Mass` matrix is allowed, singular too (index 1); a y0 that does not satisfy the algebraic equations is a guess, as for ode15s. The interface, outputs and `Events` are ode15s's. A component that starts far below `AbsTol` and grows can end wrong in size, time or sign, without a warning: lower `AbsTol` for such a component, below the smallest amount that matters. For a RelTol of about 1e-5 or less ode15s is faster.",
+    "examples": [
+      {
+        "code": "[t, y] = ode23tb(@(t, y) [-1000 1; 0 -1]*y, [0 2], [1; 1]);\nround(y(end, 2) * 1e3) / 1e3",
+        "expected": "\nans =\n\n    0.1350\n\n"
+      }
+    ],
+    "differs": [
+      "A mass matrix that depends on t or y, and the NonNegative, Vectorized, JPattern, MvPattern, InitialSlope, MinStep and OutputFcn options, are refused.",
+      "The steps and statistics are Sagebrush's own; the solution agrees with MATLAB's within the tolerances.",
+      "MATLAB documents singular mass matrices for ode15s and ode23t only; here ode23tb takes them too.",
+      "NormControl is ignored: the error is tested component by component.",
+      "Complex values are refused.",
+      "Of sol's fields the page names x, y, solver, xe, ye and ie; extdata, stats and idata are those of ode15s."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode15s",
+      "ode23s",
+      "odeset",
+      "deval"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "decic",
+    "kind": "function",
+    "signature": "[y0_new, yp0_new] = decic(odefun, t0, y0, fixed_y0, yp0, fixed_yp0)\n[y0_new, yp0_new] = decic(odefun, t0, y0, fixed_y0, yp0, fixed_yp0, options)\n[y0_new, yp0_new, resnrm] = decic(___)",
+    "summary": "Consistent initial conditions y and y' for a fully implicit differential equation f(t, y, y') = 0, near guesses.",
+    "doc": "`fixed_y0` and `fixed_yp0` are vectors of ones (this component stays exactly as it is) and zeros, or `[]`; at most length(y0) components can be fixed in all. The others are found by a damped Gauss-Newton iteration whose steps are the smallest that solve the linearized equations. `options` from odeset: `RelTol` (1e-3), `AbsTol` (1e-6) and `Jacobian`, `{dfdy, dfdyp}` or a function that returns both, `[]` for one that is not known; without it the derivatives come from differences. `resnrm` is the norm of odefun at the result. For a system $M y' = f(t, y)$ for ode15s, use `@(t, y, yp) M*yp - f(t, y)`. If the problem seems to have index 2 or more at the result, a warning says so.",
+    "examples": [
+      {
+        "code": "odefun = @(t, y, yp) [2*yp(1) - y(2); y(1) + y(2)];\n[y0, yp0] = decic(odefun, 0, [1 0], [1 0], [0 0], [])",
+        "expected": "\ny0 =\n\n     1\n    -1\n\n\nyp0 =\n\n   -0.5000\n         0\n\n"
+      }
+    ],
+    "differs": [
+      "When no consistent values are found, two outputs are an error; with the third, resnrm, the last values are returned with a warning.",
+      "With fewer than length(y0) components fixed there are many consistent values, and MATLAB may return others.",
+      "The warning for index 2 or more is Sagebrush's own (its identifier is Sagebrush:decic:index). It is a numerical test and can be wrong, more often for large systems without a Jacobian.",
+      "fixed_y0 and fixed_yp0 must hold ones and zeros only."
+    ],
+    "status": "full",
+    "see_also": [
+      "ode15i",
+      "ode15s",
+      "ode23s",
+      "odeset",
+      "fsolve"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "ode15i",
+    "kind": "function",
+    "signature": "[t, y] = ode15i(odefun, tspan, y0, yp0)\n[t, y] = ode15i(odefun, tspan, y0, yp0, options)\n[t, y, te, ye, ie] = ode15i(odefun, tspan, y0, yp0, options)\nsol = ode15i(___)",
+    "summary": "Solves a fully implicit system f(t, y, y') = 0, of ODEs or differential-algebraic of index 1, by backward differentiation formulas.",
+    "doc": "`odefun(t, y, yp)` returns the residual $f(t, y, y')$. The initial values y0 and yp0 must be consistent: $f(t_0, y_0, y'_0) = 0$; decic finds such values. The formulas are the variable-order (1 to `MaxOrder`, 5 by default) backward differentiation formulas of SLATEC's DASSL. The option `Jacobian` is a cell array `{dfdy, dfdyp}` or a function `[dfdy, dfdyp] = J(t, y, yp)`; a part that is [] is found by differences, and a Jacobian that the function contradicts is not used, with a warning. A component that starts far below `AbsTol` and grows can end wrong in size, time or sign, without a warning: lower `AbsTol` for such a component, below the smallest amount that matters. With a two-element tspan the solver's own steps are returned (Refine 1); `sol` with `deval` evaluates the solution and its slope anywhere; `Events`, whose function gets (t, y, yp), and `OutputFcn` work as for ode45.",
+    "examples": [
+      {
+        "code": "f = @(t, y, yp) [yp(1) + 0.04*y(1) - 1e4*y(2)*y(3); yp(2) - 0.04*y(1) + 1e4*y(2)*y(3) + 3e7*y(2)^2; y(1) + y(2) + y(3) - 1];\n[t, y] = ode15i(f, [0 40], [1; 0; 0], [-0.04; 0.04; 0]);\nround(y(end, [1 3]) * 1e2) / 1e2",
+        "expected": "\nans =\n\n    0.7200    0.2800\n\n"
+      }
+    ],
+    "differs": [
+      "Initial values that are not consistent (a residual of more than 10 times what the tolerances allow) and systems of index 2 or more are refused with an error; MATLAB's ode15i does not check for consistency.",
+      "The test of the index works with numerical ranks and can refuse a system of index 1, mostly a large one without a Jacobian: give the exact Jacobian then.",
+      "The steps, order changes and statistics are Sagebrush's own: the solution agrees with MATLAB's within the tolerances, the step points of a two-element tspan do not.",
+      "JPattern and Vectorized are taken and change nothing: the Jacobian is stored full, and its differences are made one column at a time.",
+      "isterminal and direction of an event must stay the same during the integration, else an error says so.",
+      "Of sol's fields the page names x, y, solver, xe, ye and ie; extdata, stats and idata are those of ode15s.",
+      "Complex values are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "decic",
+      "ode15s",
+      "ode45",
+      "odeset",
+      "deval"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "bvp4c",
+    "kind": "function",
+    "signature": "sol = bvp4c(odefun, bcfun, solinit)\nsol = bvp4c(odefun, bcfun, solinit, options)",
+    "summary": "Solves a boundary value problem y' = f(x, y), g(y(a), y(b)) = 0 by collocation with control of the residual.",
+    "doc": "`solinit` is a guess from `bvpinit`: its mesh, values and, if the problem has any, unknown parameters, which `odefun` and `bcfun` then get as their last argument. A point inside the mesh given twice separates two regions: `odefun(x, y, region)`, and `bcfun(yleft, yright)` gets a column for each region. `options` from `bvpset`. `deval` evaluates `sol` anywhere. `sol.stats` has `meshpoints`, `maxresidual`, `odecalls` and `bccalls`.",
+    "examples": [
+      {
+        "code": "solinit = bvpinit(linspace(0, pi/2, 5), [1; 0]);\nsol = bvp4c(@(x, y) [y(2); -y(1)], @(ya, yb) [ya(1); yb(1) - 2], solinit);\nfprintf('%.3f\\n', deval(sol, pi/6, 1))",
+        "expected": "1.000\n"
+      }
+    ],
+    "differs": [
+      "The mesh, and so sol.x, the counts in sol.stats and the digits below the tolerance, differ from MATLAB's.",
+      "Complex problems are refused.",
+      "The names of the fields of sol.stats are Sagebrush's own: MATLAB's page says only what they hold.",
+      "The texts of its errors and warnings are Sagebrush's own, without identifiers: MATLAB's page shows none."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bvpinit",
+      "bvpset",
+      "deval",
+      "ode45"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "bvpinit",
+    "kind": "function",
+    "signature": "solinit = bvpinit(x, yinit)\nsolinit = bvpinit(sol, [anew bnew])\nsolinit = bvpinit(___, parameters)",
+    "summary": "Makes the initial guess of a boundary value problem for bvp4c.",
+    "doc": "`yinit` is a vector, the same guess at every point, or a function of x. With a solution and a larger interval, the solution is continued by the cubic at its ends.",
+    "examples": [
+      {
+        "code": "solinit = bvpinit([0 1 2], @(x) [x; 1]);\nsolinit.y",
+        "expected": "\nans =\n\n     0     1     2\n     1     1     1\n\n"
+      }
+    ],
+    "differs": [
+      "solinit has the fields x, y and, with unknown parameters, parameters, and no others.",
+      "MATLAB's page doesn't say how a solution is continued to a larger interval; here it is by the cubic at its ends, as with bvpxtend's 'solution'."
+    ],
+    "status": "full",
+    "see_also": [
+      "bvp4c",
+      "bvpxtend"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "bvpset",
+    "kind": "function",
+    "signature": "options = bvpset(Name, Value)\noptions = bvpset(oldopts, Name, Value)\noptions = bvpset(oldopts, newopts)\nbvpset",
+    "summary": "Makes or changes an options structure for bvp4c.",
+    "doc": "The options are `RelTol`, `AbsTol`, `Vectorized`, `FJacobian`, `BCJacobian`, `SingularTerm`, `Nmax` and `Stats`.",
+    "examples": [
+      {
+        "code": "options = bvpset('RelTol', 0.01);\noptions.RelTol",
+        "expected": "\nans =\n\n    0.0100\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the fields and the list printed without arguments are Sagebrush's own.",
+      "Names are written in full, in any case; MATLAB also takes their first letters where they are enough."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bvpget",
+      "bvp4c"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "bvpget",
+    "kind": "function",
+    "signature": "val = bvpget(options, name)\nval = bvpget(options, name, default)",
+    "summary": "The value of an option in a structure made by bvpset.",
+    "doc": "An option that isn't set is `[]`, or `default`.",
+    "examples": [
+      {
+        "code": "bvpget(bvpset('Nmax', 500), 'Nmax')",
+        "expected": "\nans =\n\n   500\n\n"
+      }
+    ],
+    "differs": [
+      "Names are written in full, in any case; MATLAB also takes their first letters where they are enough."
+    ],
+    "status": "partial",
+    "see_also": [
+      "bvpset",
+      "bvp4c"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "bvpxtend",
+    "kind": "function",
+    "signature": "solinit = bvpxtend(sol, xnew, ynew)\nsolinit = bvpxtend(sol, xnew, extrap)\nsolinit = bvpxtend(sol, xnew)\nsolinit = bvpxtend(___, pnew)",
+    "summary": "Makes a guess for bvp4c on a larger interval from a solution.",
+    "doc": "`ynew` are the values at the new end `xnew`; `extrap` is `'constant'` (the default), `'linear'` or `'solution'`. `[]` for both keeps the interval, for new parameters `pnew`.",
+    "examples": [
+      {
+        "code": "sol = bvp4c(@(x, y) [y(2); 0], @(ya, yb) [ya(1); yb(1) - 1], bvpinit([0 1], [0 1]));\nsolinit = bvpxtend(sol, 2, 'linear');\nfprintf('%.3f\\n', solinit.y(:, end))",
+        "expected": "2.000\n1.000\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "bvp4c",
+      "bvpinit"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "dde23",
+    "kind": "function",
+    "signature": "sol = dde23(ddefun, delays, history, tspan)\nsol = dde23(ddefun, delays, history, tspan, options)",
+    "summary": "Solves delay differential equations y'(t) = f(t, y(t), y(t - d1), ..., y(t - dk)) with constant delays.",
+    "doc": "`ddefun(t, y, Z)` returns a column; `Z(:,j)` is y(t - delays(j)). `history` is a function of t, a constant vector, or an earlier `sol` to go on from. `sol.x`, `sol.y` and `sol.yp` are the mesh, the solution and its slope there, and `deval` gives them at any time. With `Events` also `sol.xe`, `sol.ye` and `sol.ie`. `options` come from `ddeset`. The method is an explicit Runge-Kutta (2,3) pair; every point where a derivative up to the third may jump is a mesh point, and steps may be longer than a delay. Without an output it plots the solution.",
+    "examples": [
+      {
+        "code": "sol = dde23(@(t, y, Z) -Z, 1, 1, [0 2]);\ndeval(sol, [0.5 1 2])",
+        "expected": "\nans =\n\n    0.5000         0   -0.5000\n\n"
+      },
+      {
+        "code": "o = ddeset('Events', @(t, y, Z) deal(y - 0.25, 1, 0));\nsol = dde23(@(t, y, Z) -Z, 1, 1, [0 2], o);\n[sol.xe sol.ye sol.ie]",
+        "expected": "\nans =\n\n    0.7500    0.2500    1.0000\n\n"
+      }
+    ],
+    "differs": [
+      "The step size control is Sagebrush's own, so sol.x differs from MATLAB's in number and place; the solution agrees within the tolerances.",
+      "Where y or its slope jumps, sol.y, sol.yp and deval give the value after the jump.",
+      "isterminal and direction of an event function must not change during a run: an error.",
+      "tspan must be two increasing times, and complex values are refused.",
+      "sol has no discont field; sol.stats and sol.idata are Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ddeset",
+      "ddeget",
+      "deval",
+      "ode23"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "ddeset",
+    "kind": "function",
+    "signature": "options = ddeset(Name, Value, ...)\noptions = ddeset(oldopts, Name, Value, ...)\noptions = ddeset(oldopts, newopts)",
+    "summary": "An options structure for dde23.",
+    "doc": "The options are AbsTol, Events, InitialStep, InitialY, Jumps, MaxStep, NormControl, OutputFcn, OutputSel, RelTol and Stats. A name may be in any case and shortened to its first letters where they are enough. `InitialY` is a y(t0) other than the history's; `Jumps` are times where the history or the equation jumps. Of two structures, the second's values other than [] count.",
+    "examples": [
+      {
+        "code": "o = ddeset('RelTol', 1e-6, 'jumps', [0.5 1]);\n[o.RelTol o.Jumps]",
+        "expected": "\nans =\n\n    0.0000    0.5000    1.0000\n\n"
+      }
+    ],
+    "differs": [
+      "Without arguments the list of the options has a layout of its own."
+    ],
+    "status": "full",
+    "see_also": [
+      "ddeget",
+      "dde23",
+      "odeset"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "ddeget",
+    "kind": "function",
+    "signature": "val = ddeget(options, name)\nval = ddeget(options, name, default)",
+    "summary": "The value of one option in a structure made by ddeset, or a default.",
+    "doc": "An option that isn't set gives [] or `default`. `options` may be []. The name may be shortened, as in `ddeset`.",
+    "examples": [
+      {
+        "code": "ddeget(ddeset('RelTol', 1e-6), 'MaxStep', 0.5)",
+        "expected": "\nans =\n\n    0.5000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "ddeset"
+    ],
+    "tags": [
+      "differential equations"
     ]
   }
 ]

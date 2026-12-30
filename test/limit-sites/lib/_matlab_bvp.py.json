@@ -1,0 +1,57 @@
+{
+ "lib/_matlab_bvp.py ::  :: _FIELDS = [\"RelTol\", \"AbsTol\", \"Vectorized\", \"FJacobian\", \"BCJacobian\", \"SingularTerm\", \"Nmax\", \"Stats\"] #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: _check :: elif name == \"Nmax\": #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: _check :: raise _err(\"%s: Nmax must be a positive integer.\" % who) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvp4c_ :: _m._write(\"The solution was obtained on a mesh of %d points.\\nThe maximum residual is %10.3e. \\n\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvp4c_ :: _m.warning_(\"bvp4c: the tolerances cannot be met with the %d mesh points that Nmax allows: the largest residual is %g, \" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvp4c_ :: bc_tol=max(rtol, 100 * np.finfo(float).eps), max_nodes=most, one_plus=False, mean=False, remove=True, S=S) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvp4c_ :: d[\"stats\"] = _m._struct1({\"meshpoints\": float(r.x.size), \"maxresidual\": float(np.max(r.res)), \"odecalls\": float(counts[0]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvp4c_ :: most = _option(opts, \"Nmax\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvp4c_ :: raise _err(\"bvp4c: no solution was found: the boundary conditions are still off by %.3g.\" % r.max_bc) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: bvpset_ :: Vectorized, FJacobian, BCJacobian, SingularTerm, Nmax and Stats, names in any case. With neither arguments nor an #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "lib/_matlab_bvp.py :: values :: \"\"\"the solution and its slope at the points t, one column each; the mean of both limits at an interface\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

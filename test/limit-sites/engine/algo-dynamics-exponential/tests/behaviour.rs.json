@@ -1,0 +1,97 @@
+{
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: constant_n_is_integrated_exactly_except_by_lawson :: let e = max_diff(&s.states[0], &want); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_krylov :: assert!(bad(go(1.0, &[&b], 1e-6, KrylovOptions { max_dim: 1, ..o }, None).unwrap_err())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_krylov :: assert_eq!(go(1e3, &[&b], 1e-9, KrylovOptions { max_products: 40, ..o }, None).unwrap_err(), Error::Krylov); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_adaptive_integrator :: AdaptiveOptions { max_step: 0.0, ..d() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_adaptive_integrator :: AdaptiveOptions { max_step: f64::NAN, ..d() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_adaptive_integrator :: assert!(matches!(run(&mut sq, &[1.0], &[0.9], AdaptiveOptions { max_steps: 3, ..d() }).unwrap_err(), Error::TooManySteps { t } if t < 0.9)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_fixed_step_integrator :: assert!(go(m, &l, 0.0, &[1.0], &[1.0], 0.25, Options { max_steps: 4, cancel: None }).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_fixed_step_integrator :: assert_eq!(go(Method::Ars443, &l, 0.0, &[1.0], &[1.0], 0.1, Options { max_steps: 100, cancel: Some(&stop) }).unwrap_err(), Error::Cancelled); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_fixed_step_integrator :: assert_eq!(go(m, &l, 0.0, &[1.0], &[1.0], 0.25, Options { max_steps: 3, cancel: None }).unwrap_err(), Error::TooManySteps { t: 0.0 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_functions :: assert_eq!(Fft::new(usize::MAX).unwrap_err(), Error::TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: errors_of_the_functions :: for (n, s, c, v) in [(0, vec![0], vec![], vec![]), (2, vec![0, 1], vec![0], vec![1.0]), (2, vec![0, 2, 1], vec![0], vec![1.0]), (1, vec![0, 1], vec![1], vec![1.0]), (1, vec![0, 1], vec![0], vec![f64::NAN]), (1, vec![1, 1], vec![0], vec![1.0]), (usize::MAX, vec![0], vec![], vec![])] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: kdv_soliton_travels_with_its_speed :: assert!(max_diff(&s.values[0][0], &sol(0.505)) < 1e-7); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: kdv_soliton_travels_with_its_speed :: assert!(max_diff(&s.values[1][0], &sol(1.0)) < 1e-7); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: kuramoto_sivashinsky_converges :: assert!(max_diff(&s.values[0][0], &run(0.25 / 16.0).values[0][0]) < 1e-4); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: max_diff :: fn max_diff(a: &[f64], b: &[f64]) -> f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: rosenbrock_orders :: let o = AdaptiveOptions { rtol: 0.0, atol: vec![1e3], first_step: Some(h), max_step: h, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: rosenbrock_orders :: let q = (max_diff(&run(1.0 / 16.0), &r) / max_diff(&run(1.0 / 32.0), &r)).log2(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: schroedinger_soliton :: let e = max_diff(&s.values[0][0], &sol(1.0)[0]).max(max_diff(&s.values[0][1], &sol(1.0)[1])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/tests/behaviour.rs :: stiff_orders :: let e: Vec<f64> = [16.0, 64.0].iter().map(|k| max_diff(&integrate(method, &l, &mut n, 0.0, &w, &[1.0], 1.0 / k, &opt()).unwrap().states[0], &exact)).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

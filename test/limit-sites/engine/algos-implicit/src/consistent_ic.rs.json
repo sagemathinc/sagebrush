@@ -1,0 +1,12 @@
+{
+ "engine/algos-implicit/src/consistent_ic.rs ::  :: let (mut steps, mut calls, mut best, mut last, mut idle) = (0, 0, f64::INFINITY, f64::MAX, 0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-implicit/src/consistent_ic.rs ::  :: let opt = Options { rtol, atol: Atol::Vector(atol), max_iter: ROUND, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

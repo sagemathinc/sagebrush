@@ -1,0 +1,52 @@
+{
+ "engine/algo-ode-adams-pece/tests/problems.rs :: kepler_orbits :: let err = s.y_end.iter().zip(end).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: known_solutions :: for norm in [Norm::Max, Norm::Whole, Norm::Rms] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: known_solutions :: if norm == Norm::Max { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: known_solutions :: let at_steps = s.t.iter().zip(&s.y).map(|(t, y)| off(*t, y)).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: known_solutions :: let between = (0..2000).map(|i| { let t = p.t0 + (p.tf - p.t0) * i as f64 / 1999.0; off(t, &d.eval(t).unwrap().0) }).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: known_solutions :: let tol = |v: f64| match norm { Norm::Max if e.len() == 1 && p.name != \"quadrature\" => (rtol * v.abs()).max(atol), Norm::Max => 1.5 * rtol, Norm::Whole => rtol * big, Norm::Rms => rtol * v.abs() + atol }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: known_solutions :: y.iter().zip(&e).map(|(a, b)| (a - b).abs() / tol(*b)).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: max_order_is_kept_and_costs :: fn max_order_is_kept_and_costs() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: max_order_is_kept_and_costs :: let o = Options { max_order: k, ..options(1e-6, 1e-8) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/problems.rs :: norms :: for norm in [Norm::Max, Norm::Whole, Norm::Rms] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

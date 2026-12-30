@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-implicit-dae-bdf"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Fully implicit index-1 differential-algebraic systems F(t, y, y') = 0 by variable-order BDF"
+
+[lib]
+name = "implicit_dae_bdf"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+dae_bdf_check = { path = "../algo-implicit-dae-bdf-check", package = "sagebrush-algos-implicit-dae-bdf-check" }
+
+[lints]
+workspace = true
