@@ -77,7 +77,24 @@ const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
 // (a chunk closes at a turn's end, and every CHUNK_EVENTS events in a long turn)
 const CHUNK_EVENTS = 500;
 
-const isSpot = (x: any): x is Spot => !!x && typeof x === "object" && [x.in, x.id].every((s) => typeof s === "string" && THREAD_RE.test(s));
+export const isSpot = (x: any): x is Spot => !!x && typeof x === "object" && [x.in, x.id].every((s) => typeof s === "string" && THREAD_RE.test(s));
+/** What's kept for going back to an earlier turn, and going on afresh. An agent's program makes some of these ids: one that's odd is
+ *  left out, and the conversation opens without it. */
+const BACK_KEYS: { [k in "places" | "back" | "from" | "put" | "goes"]: (x: any) => boolean } = {
+  places: (x) => Array.isArray(x) && x.length > 0,
+  back: (x) => !!x && Number.isSafeInteger(x.at) && x.at > 0 && CHAT_AGENTS.includes(x.agent) && (x.person === undefined || x.person === true),
+  from: isSpot,
+  put: (x) => typeof x === "string" && THREAD_RE.test(x),
+  goes: (x) => !!x && typeof x.goes === "string" && (x.why === "filter" || x.why === "full") && (x.again === undefined || x.again === true),
+};
+const isPlace = (p: any): p is Place => isSpot(p) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent);
+const withoutOdd = (d: any) => {
+  if (!d || typeof d !== "object") return d;
+  const m = { ...d };
+  if (Array.isArray(m.places)) m.places = m.places.filter(isPlace).slice(-PLACES);
+  for (const [k, is] of Object.entries(BACK_KEYS)) if (k in m && !is(m[k])) delete m[k];
+  return m;
+};
 const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && CHAT_AGENTS.includes(m.agent)
   && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
@@ -92,17 +109,13 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.zone === undefined || (typeof m.zone === "string" && m.zone.length <= 100))
   && (m.held === undefined || m.held === true)
   && (m.cleared === undefined || (Number.isSafeInteger(m.cleared) && m.cleared > 0))
-  && (m.places === undefined || (Array.isArray(m.places) && m.places.length <= PLACES && m.places.every((p: any) => isSpot(p) && typeof (p as Place).turn === "string" && Number.isSafeInteger((p as Place).at) && CHAT_AGENTS.includes((p as Place).agent))))
-  && (m.back === undefined || (!!m.back && Number.isSafeInteger(m.back.at) && m.back.at > 0 && CHAT_AGENTS.includes(m.back.agent) && (m.back.person === undefined || m.back.person === true)))
-  && (m.from === undefined || isSpot(m.from))
-  && (m.goes === undefined || (!!m.goes && typeof m.goes.goes === "string" && (m.goes.why === "filter" || m.goes.why === "full") && (m.goes.again === undefined || m.goes.again === true)))
   && (m.asking === undefined || (typeof m.asking === "string" && m.asking.length <= 4000));
 
 export const CHAT_META: StateFormat<ChatMeta | null> = {
   name: "chat meta",
   version: 1,
   initial: () => null,
-  check(d) { if (!isMeta(d)) throw new Error("a conversation's meta"); return d; },
+  check(d) { const m = withoutOdd(d); if (!isMeta(m)) throw new Error("a conversation's meta"); return m; },
 };
 /** The same, of a conversation whose agent may not do everything (or one of its agents mayn't): a later version, so a
  *  host put back to one from before modes leaves it closed (it says to upgrade), rather than run it without its limits.

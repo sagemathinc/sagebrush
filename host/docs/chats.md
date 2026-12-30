@@ -147,7 +147,8 @@ unanswered request quoted below it until Stop or a day after the last try. If it
 lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
 Once a provider's filter has refused a turn, Claude Code and Codex aren't given the earlier requests again with the next message:
 their words may be what set it off. An open model's session doesn't keep a request it never answered, so the host goes on
-giving it. After **Go back to before this** none of it is given again, nor after **Clear context and go on**, unless the
+giving it. (A turn that failed for another reason is different: what it was given goes with the next one, for every agent.)
+After **Go back to before this** none of it is given again, nor after **Clear context and go on**, unless the
 person ticked that.
 A missing sign-in keeps that work waiting across a restart. While wake-ups are paused, a sign-in starts neither the
 automatic retry nor a wake that waited for it. A command runs without the retry, and any message runs without the wake.
@@ -300,7 +301,8 @@ when that ended. The agent is told so with its next message, till it has done so
 of a chat; clearing it forgets them. `further`: it went back already and was refused twice since, so this is the turn before
 that place. `turn` is the refused one as the person saw it, and `back` is false once another has begun. While its program looks
 for the place, messages wait. An older version of Claude Code or Codex that can't do it is said, and it isn't offered again
-till another turn has ended well.
+till another turn has ended well. A host older than 0.1.36, put back between going back and the chat's next message, doesn't
+know of it: Claude Code begins an empty session there.
 
 `chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps

@@ -15,7 +15,7 @@ const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), 
 for (const x of ["claude", "codex"]) chmodSync(join(STUBS, x), 0o755);
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down"), STUB_OUT: join(home, "out"), CODEX_HOME: join(home, "codex"), CLAUDE_CONFIG_DIR: join(home, "claude") });
 const start = (dir, waits = [300, 300]) => startHost({ dir: join(home, dir), name: "Studio", work: join(home, "w"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, watches: { every: { batch: 80, tick: 100 } }, goesOn: { blocked: 50, limit: 100, waits } });
-const down = () => writeFileSync(join(home, "down"), ""), up = () => rmSync(join(home, "down"), { force: true });
+const down = (as = "") => writeFileSync(join(home, "down"), as), up = () => rmSync(join(home, "down"), { force: true });
 let n = 0;
 const agent = (H, handle, kind = "claude") => { const { id } = H.chats.create(kind, `the ${handle} chat`), r = H.messages.setAgent(id, { handle, tags: ["work"] }); if (!r.ok) throw new Error(r.why); return id; };
 const person = (H, chat, text) => H.chats.send(chat, { id: `p${++n}`, text });
@@ -96,9 +96,10 @@ await part("an answer that wasn't read, and a passing fault after it", async () 
   H.stop();
   const Q = start("asked"), d = agent(Q, "asked");
   person(Q, d, "decide the glaze"); await ended(Q, d, 1); Q.chats.ask(d, [{ text: "Which colour?" }]);
-  Q.chats.answer(d, "q1", { id: "a1", text: "do:full teal" }); await ended(Q, d, 2);
+  down("full"); Q.chats.answer(d, "q1", { id: "a1", text: "teal" }); await ended(Q, d, 2); up();
+  ok(Q.chats.openQuestions(d).length === 1, "an answer its agent never had: the question is open", Q.chats.openQuestions(d));
   await Q.chats.clearAndGoOn(d, stopped(Q, d).turn, true); await ended(Q, d, 3); const t = told().at(-1).text;
-  ok(t.includes('The person had answered your question "Which colour?":\n> do:full teal') && !Q.chats.openQuestions(d).length, "an answer goes with its question, which isn't open again", t);
+  ok(t.includes('The person had answered your question "Which colour?":\n> teal') && !Q.chats.openQuestions(d).length, "an answer goes with its question, which isn't open again", t);
   Q.stop();
 });
 for (const kind of ["claude", "codex"]) for (const again of [true, false]) await part(`${kind}: the next messages after its going on failed, ${again ? "with" : "without"} its last messages`, async () => {
@@ -108,8 +109,6 @@ for (const kind of ["claude", "codex"]) for (const again of [true, false]) await
   person(H, c, "oil the hinge"); await ended(H, c, 3); up();
   H.stop(); H = start(dir, []);
   person(H, c, "sweep the floor"); await ended(H, c, 4); const g = told().at(-1).text, [, second, third] = ends(H, c);
-  // (Claude Code keeps what no model answered in its session itself: it isn't given again)
-  if (kind === "claude") { ok(g === "sweep the floor" && of(word).every((x) => again || x.id !== told().at(-1).id), "what its agent has in its session isn't given again, and nothing of what was cut away is in that", [g, of(word)]); H.stop(); return; }
   ok(second.unanswered && third.unanswered && times(g, "oil the hinge") === 1 && times(g, "sweep the floor") === 1 && g.indexOf("sweep the floor") < g.indexOf("oil the hinge"), "what its agent never got comes with the next message, once", [second, third, g]);
   ok(times(g, word) === (again ? 1 : 0) && /The (steps|last)[^]*\(done\)/.test(g) === again && /The person had cleared your context before that/.test(g) && g.includes(`You are @${dir}.`), again ? "…with what it was to be given again, and it's told that its context was cleared" : "…with nothing of what was cut away, and it's told that its context was cleared", g);
   person(H, c, "lock the door"); await ended(H, c, 5); const l = told().at(-1).text;

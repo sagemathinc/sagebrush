@@ -75,7 +75,7 @@ import type { ModelUse } from "../../../web/workspace/agent-chat/usage.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
 import { NOT_SIGNED_IN, type Account, type Emit, type Ended, type Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
-import { AWAY_ID, CHAT_ID_RE, ConversationLog, LOG_FORMAT, PLACES, validOption, type ChatMeta, type LogEvent, type Place, type Spot } from "./log.ts";
+import { AWAY_ID, CHAT_ID_RE, ConversationLog, isSpot, LOG_FORMAT, PLACES, validOption, type ChatMeta, type LogEvent, type Place, type Spot } from "./log.ts";
 import { type By, type Word, wordText } from "../xchat/word.ts";
 import { afreshText, type Again, ANEW, GOES_ON, type GoesOnTimes, goOnText, leftLine, planOf, unheardText } from "./goes-on.ts";
 import { GO_ON as MANUAL_RETRY, type EndKind, isEndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -2680,6 +2680,8 @@ export class Chats {
   private keepPlace(l: ConversationLog, turn: string, agent: ChatAgent, spot: Spot) {
     // (a command after a refusal, say: what was refused is still in there)
     if (this.turnEnds.get(l.meta.id)?.holdsRefusal) return;
+    // (its program made these ids)
+    if (!isSpot(spot) || !isSpot({ in: spot.in, id: turn })) return this.o.log?.(`[chats] ${l.meta.id}: where a turn ended isn't kept to go back to: its id has a form that isn't known`);
     const next = { ...l.meta };
     // (Claude Code has begun the session that goes on from there)
     if (agent === "claude") delete next.from;
@@ -2734,6 +2736,7 @@ export class Chats {
     this.saysMoved(chat, account);
     const r = await this.driver(agent).back(chat, spot, randomUUID(), account);
     if (this.logs.get(chat) !== l || this.stopping) throw new Error("this host stopped, or the chat was removed");
+    if ("in" in r && !isSpot({ in: r.in, id: place.id })) throw new Error("its new session's id has a form that isn't known");
     const was = l.meta, all = was.places ?? [];
     // (that place is no good, nor are those before it)
     if ("no" in r) { if (r.cant) l.saveMeta({ ...was, places: all.filter((p) => p.agent !== agent) }); throw new Error(r.no); }
@@ -2777,7 +2780,7 @@ export class Chats {
    *  refused: that can set the filter off again. */
   private backHead(l: ConversationLog, agent: ChatAgent): string {
     const b = l.meta.back;
-    return b?.agent !== agent ? "" : `[From this host (Sagebrush): your provider's filter refused ${b.person ? "a message of the person's" : "something"} after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left. ${b.person ? "The person may send it again" : "It may come again"} in other words.]\n\n`;
+    return b?.agent !== agent ? "" : `[From this host (Sagebrush): your provider's filter refused ${b.person ? "a message of the person's" : "something"} after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left. ${b.person ? "The person may send it again" : "It may come again"}.]\n\n`;
   }
   private knowsBack(l: ConversationLog) {
     const { back: _, ...next } = l.meta;

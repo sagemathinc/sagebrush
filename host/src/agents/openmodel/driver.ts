@@ -348,6 +348,7 @@ export class OpenModelDriver {
   }
   /** …it does. No turn has run since: done again after a kill or a full disk, it's the same. */
   put(chat: string, turn: string) {
+    if (!/^[\w-]+$/.test(turn)) throw new Error(GONE);
     const f = this.place(chat, turn), tmp = `${this.file(chat)}.${process.pid}.part`;
     rmSync(tmp, { force: true }); linkOrCopy(f, tmp); renameSync(tmp, this.file(chat));
     // (rename leaves two names of one file as they are)

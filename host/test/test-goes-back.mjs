@@ -74,8 +74,8 @@ for (const agent of ["claude", "codex", "open"]) await part(`${agent}: requests 
   if (agent === "open") C.set(c, { model: H.models.add({ provider: "openrouter", model: "a/b", name: "a", key: "sk-or-v1-0123456789abcdef0123" }).id });
   /** the provider is down for it, and for the host's own try after it */
   const lost = async (text) => { const k = ends(C, c).length; writeFileSync(process.env.STUB_DOWN, ""); say(C, c, text); await until(() => ends(C, c).length >= k + 2 && !C.isRunning(c), 20_000); rmSync(process.env.STUB_DOWN); return ends(C, c).at(-1); };
-  // (Claude Code keeps such a request in its session itself: it isn't given again)
-  const along = agent === "claude" ? 0 : 1;
+  // (given again to each: whether an agent's own record has such a request isn't known, and the agent is told that it may)
+  const along = 1;
   await turn(C, c, "remember pear");
   const a = await lost("paint the gate"), e = await turn(C, c, "poison one"), g1 = last();
   ok(!!a.unanswered === !!along && !a.again && e.kind === "filter" && times(g1, "paint the gate") === along, "a request it never got goes with the next message, which is refused", [a, e, g1]);
@@ -119,7 +119,7 @@ for (const agent of ["claude", "codex", "open"]) {
     const end = await turn(C, c, "what fruit");
     ok(end.outcome === "completed" && /pear/.test(words(C, c)), "after a restart: the next message is answered, with what it knew then", [end, words(C, c), C.said]);
     const g = told(C, c).at(-1);
-    ok(/^\[From this host \(Sagebrush\): your provider's filter refused a message of the person's after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left\. The person may send it again in other words\.\]\n\nwhat fruit/.test(g), "…and it was told so, with nothing of the refused message", g);
+    ok(/^\[From this host \(Sagebrush\): your provider's filter refused a message of the person's after your last turn here, so that and what came after it aren't in your context, though files changed since are as they were left\. The person may send it again\.\]\n\nwhat fruit/.test(g), "…and it was told so, with nothing of the refused message", g);
     ok(await knows(C, c) === "pear" && !/^\[From this host/.test(told(C, c).at(-1)), "…once: the message after has it no more", told(C, c).at(-1));
     ok(C.get(c).meta.back === undefined && C.get(c).meta.from === undefined && C.get(c).meta.places.length === 3, "…and it can go back to each of its turns", C.get(c).meta);
     ok(told(C, c).filter((t) => t.startsWith("poison")).length === 1, "what was refused was sent once in all");
@@ -187,6 +187,20 @@ await part("a command after a refusal", async () => {
   C.stopAll();
 });
 
+await part("an id its program made that no host knows the form of", async () => {
+  let C = open("odd"), c = make(C, "claude");
+  await turn(C, c, "remember pear"); const l = C.get(c), good = l.meta.places.at(-1), save = l.saveMeta;
+  for (const spot of [{ in: good.in, id: "../../x" }, { in: "a b", id: good.id }, { in: good.in }]) C.keepPlace(l, good.turn, "claude", spot);
+  ok(JSON.stringify(l.meta.places) === JSON.stringify([good]), "it's no place to go back to, and isn't written", l.meta.places);
+  // (written all the same, by another host say)
+  save.call(l, { ...l.meta, places: [good, { ...good, id: "../../x" }, null], back: { at: "x" }, from: { in: "a b" }, put: "../../x", goes: 7 }); C.stopAll();
+  C = open("odd");
+  const m = C.get(c)?.meta;
+  ok(m && JSON.stringify(m.places) === JSON.stringify([good]) && !["back", "from", "put", "goes"].some((k) => k in m), "a chat whose file has such ones opens, without them", m);
+  ok(await knows(C, c) === "pear", "…and goes on", words(C, c));
+  C.stopAll();
+});
+
 await part("a program that can't", async () => {
   for (const [agent, how, why] of [["claude", "1", /this version of Claude Code can't go back/], ["codex", "none", /this version of Codex can't go back/], ["codex", "whole", /this version of Codex can't go back/]]) {
     const C = open(`cant-${agent}-${how}`), c = make(C, agent);
@@ -209,7 +223,7 @@ for (const agent of ["claude", "codex", "open"]) await part(`${agent}: a watch's
   const C = open("twice"), c = make(C, agent);
   for (const f of ["apple", "pear"]) await turn(C, c, `remember ${f}`);
   C.wake(c, { id: "w1", text: "poison w" }); await until(() => its(C, c).stopped?.back); await C.backTo(c, its(C, c).stopped.turn); await turn(C, c, "poison one");
-  ok(/filter refused something after your last turn here, .* It may come again in other words\.\]/.test(told(C, c).at(-1)) && its(C, c).stopped.back && !its(C, c).stopped.back.further, "a watch's: it isn't said to be the person's; refused once after that: the same place again", [told(C, c).at(-1), its(C, c).stopped]);
+  ok(/filter refused something after your last turn here, .* It may come again\.\]/.test(told(C, c).at(-1)) && its(C, c).stopped.back && !its(C, c).stopped.back.further, "a watch's: it isn't said to be the person's; refused once after that: the same place again", [told(C, c).at(-1), its(C, c).stopped]);
   await turn(C, c, "what fruit"); const s = its(C, c).stopped;
   ok(/filter refused something after/.test(told(C, c).at(-1)), "…refused before it did anything: it's told so again", told(C, c).at(-1));
   ok(s.stuck && s.back?.further === true && C.isStuck(c), "refused twice after it went back: one turn further is offered", s);
