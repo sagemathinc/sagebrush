@@ -281,6 +281,20 @@ await part("two that wait for each other", async () => {
     ok(D.said().length === 1 && /^\[turn ended\] It isn't known whether @tests got your message .*It isn't given again by itself.*send it again\.$/.test(D.said()[0]) && D.E.saysUnsure("m1"), "…once, and what to do", D.said());
     D.E.stop(); D.open(); ok(D.E.saysUnsure("m1"), "…also after a restart"); D.E.stop();
   }
+  // (a file by a host that was never released: the same version, other fields. As one is on a computer where it ran)
+  {
+    const D = desk("s0", [{ id: X, connected: true }]); D.E.stop();
+    const first = join(home, "s0", "ends.json"), second = join(home, "s0", "ends-2.json"), e = (id, more = {}) => ({ id, chat: A, to: B, name: "tests", at, about: `about ${id}`, expects: true, ...more });
+    const was = JSON.stringify({ v: 1, data: { since: at, asked: [e("m1"), e("m2"), e("m3"), e("m4", { to: undefined, host: X })], due: [{ id: "d1", host: X, orig: "o1", from: "far", chat: B, at }, { id: "d2", host: X, orig: "o2", from: "far", chat: B, at }], out: [{ host: X, at, news: { project: "p", name: "x", turn: "t", at, kind: "limit" } }, { host: X, at, end: { turn: "t0", at, kind: "limit", ids: ["o0"] } }], box: [], had: ["k"], noted: { [B]: { turn: "t" } }, owed: { [B]: [{ chat: A, at }] } } });
+    writeFileSync(first, was); rmSync(second, { force: true });
+    D.fate.set("m1", turn("t1", null)); D.fate.set("m2", turn("t2", "limit")); D.fate.set("m3", { is: "runs" }); D.fate.set("d1", turn("t1", null)); D.fate.set("d2", { is: "runs" });
+    D.open(); D.E.start(); await until(() => D.calls.some((c) => c[1] === "peer.ended"));
+    const l = D.said(), left = () => JSON.parse(readFileSync(second, "utf8")).data;
+    ok(l.length === 1 && /cut short: usage limit reached.*about m2/.test(l[0]) && left().asked.map((x) => x.id).join() === "m3,m4" && left().due.map((x) => x.id).join() === "d2" && D.calls.filter((c) => c[1] === "peer.ended").flatMap((c) => c[2].ends).map((x) => x.turn).join() === "t0" && D.E.debts(B).length === 2, "an older kind of file: who waits is known, what failed is said, and nothing of what ended well meanwhile", [l, left()]);
+    D.ask("m5"); D.E.stop(); D.open(); D.fate.set("m3", turn("t3", "limit")); D.E.ended(B); D.E.start();
+    ok(D.said().length === 2 && /about m3/.test(D.said()[1]) && left().asked.map((x) => x.id).join() === "m4,m5" && readFileSync(first, "utf8") === was, "…kept over a restart in a file of its own, and the older one left as it is", [D.said(), left()]);
+    D.E.stop();
+  }
   {
     const D = desk("s2"); D.ask("m1"); D.fate.set("m1", turn("t1", "limit")); D.deaf = true; D.E.ended(B); const kept = D.left().asked.length; D.deaf = false; D.E.start(); D.E.start();
     ok(kept === 1 && D.said().length === 1 && !D.left().asked.length, "its sender can't be told now: it's kept, and told later, once", [kept, D.said()]);

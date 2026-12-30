@@ -187,6 +187,9 @@ try {
     ok("HM-all-saved", await seen(`!${tick(1)}.disabled && ${tick(1)}.checked`) && H.messages.isPaused() && !H.xchat.settings().agents, "no reading of each other's chats, their messages held: each saved as it's pressed", [H.messages.isPaused(), H.xchat.settings()]);
     await ev(`(${tick(0)}.click(), true)`); await seen(`!${tick(1)}.disabled && ${tick(0)}.checked`); await ev(`(${tick(1)}.click(), true)`);
     ok("HM-all-back", await seen(`!${tick(1)}.disabled && !${tick(1)}.checked`) && !H.messages.isPaused() && H.xchat.settings().agents, "…and back");
+    const lim = `document.querySelector("dialog[open] .hp-agents select")`, was1 = await ev(`${lim}?.value`);
+    await ev(`(() => { const s = ${lim}; s.value = "50000"; s.dispatchEvent(new Event("change")); return true; })()`);
+    ok("HM-all-limit", was1 === "10000" && await seen(`!${lim}.disabled && ${lim}.value === "50000"`) && H.messages.hostDay() === 50_000, "how many messages a day it takes from each other host: ten thousand, and what the person picks", [was1, H.messages.hostDay()]);
     // (read again, and changed before that reading has come: what it says is from before)
     for (const to of [false, true]) {
       const call = VerbTable.prototype.call; let go, asked = 0, read = 0;
