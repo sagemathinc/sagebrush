@@ -395,6 +395,9 @@ export function startHost(o: HostOptions) {
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
       onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
+      ends: (chat) => { const held = messages?.heldFor(chat).map((m) => m.id) ?? []; return { held: held.length, seen: [...held, ...(watches?.running(chat) ?? []), ...(sensors?.running(chat) ?? []), ...(jobs?.running(chat).map((j) => j.id) ?? [])] }; },
+      canTell: () => watches?.flush() ?? false,
+      onBack: () => chatIndex?.back(),
       stops: (chat) => ({ watches: [], wakes: [], ...watches?.stops(chat), sensors: sensors?.stops(chat) ?? [], jobs: jobs?.running(chat).map((j) => j.title) ?? [] }),
       onArchived: (chat, unread) => {
         // (its files, its notes, its place on the board, its name and what it was given stay. What ran stops first)

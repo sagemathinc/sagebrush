@@ -5,7 +5,7 @@
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHAT_META, ConversationLog } from "../src/chats/log.ts";
 import { textOf } from "../src/global/records.ts";
@@ -196,6 +196,57 @@ one = await back(d1); two = await back(d2);
   ok(both.filter((x) => x.value === true).length === 1 && /archived/.test(late), "asked twice at once: once; what comes meanwhile isn't taken", [both, late]);
   ok(A.chats.remove(c) === false && existsSync(join(home, "a", "chats", c, "meta.json")), "its files stay");
 }
+// ================= what comes for it while the question is open: held for it, or run by it
+{
+  [one, two] = [await browser(A, newDevice()), await browser(A, newDevice())];
+  const c = agent(A, "asked"), p = { conversation: c }, preview = () => call(one, "chat.archiving", p), refuses = async (seen) => { const r = await call(one, "chat.archive", { ...p, seen }); return r.changed === true && !!A.chats.get(c); };
+  person(A, c, "hello"); await quiet(A, c);
+  let q = await preview();
+  A.messages.setPaused(true); const held = await send(A, rider, "asked", "held for the asked");
+  const no = await refuses(q.seen), then = await preview();
+  ok(/^Held/.test(held) && no && then.queued === 1 && then.yours === 0, "a message held for it is one that waits: counted, and one that came since isn't passed over", [held, no, then]);
+  // (nothing can be written down of who is to be told: the store of what wakes them can't be replaced)
+  const file = join(home, "a", "watches", "watches.json"); renameSync(file, `${file}.kept`); mkdirSync(join(file, "in-its-place"), { recursive: true });
+  const r = await call(one, "chat.archive", { ...p, seen: then.seen }), still = !!A.chats.get(c) && A.messages.held().length === 1;
+  rmSync(file, { recursive: true }); renameSync(`${file}.kept`, file);
+  ok(/not archived: .*to be told/.test(r.error) && still && !came(A, rider).some((t) => /@asked was archived/.test(t)), "its sender can't be told: it isn't archived, and the message is still held", [r, still]);
+  A.messages.setPaused(false); await until(() => came(A, c, "agent").length === 1); await quiet(A, c);
+  ok(await refuses(then.seen), "a turn that began and ended since");
+  q = await preview(); await tool(A, c, "watch", { kind: "time", every_minutes: 60, note: "since then" });
+  ok(await refuses(q.seen), "…a watch set since");
+  q = await preview(); await tool(A, c, "job", { command: "sleep 300", title: "since then" }); await until(() => A.jobs.running(c).length === 1);
+  ok(await refuses(q.seen), "…a job begun since");
+  q = await preview(); const made = await tool(A, c, "sensor_propose", { kind: "script", title: "Marks", language: "sh", schedule: { kind: "daily", times: ["03:00"], timezone: "UTC" }, script: `touch ${join(home, "mark-1")}; sleep 2; touch ${join(home, "mark-2")}` });
+  ok(await refuses(q.seen), "…a sensor proposed since", made);
+  q = await preview(); const s = A.sensors.pending().find((x) => x.conversation === c), yes = s && A.sensors.approve(s.id, s.sha);
+  ok(yes?.ok !== false && await refuses(q.seen), "…and approved since", [s, yes]);
+  // ---- its sensor's program runs as it's archived
+  if (s) A.sensors.runNow(s.id);
+  const began = await until(() => existsSync(join(home, "mark-1")), 20_000);
+  q = await preview();
+  const went = await call(one, "chat.archive", { ...p, seen: q.seen });
+  await Bun.sleep(3000);
+  ok(began && went.archived === true && !existsSync(join(home, "mark-2")), "nothing came since: archived, and its sensor's program that ran is stopped", [began, went]);
+  await call(one, "chat.unarchive", p);
+}
+// ================= archived twice, with messages from another host; and who is listed there
+{
+  const c = agent(A, "twice"), p = { conversation: c };
+  person(A, c, "the word is persimmon"); await quiet(A, c);
+  const first = await until(async () => { const s = await call(one, "chat.search", { query: "persimmon" }); return !s.reading && s.hits?.length; }, 15_000);
+  const listedIt = async () => /@twice\b/.test(await tool(B, later, "list_agents")), there = await listedIt();
+  await send(B, later, "twice@studio", "the first from afar"); await until(() => came(A, c, "agent").includes("the first from afar"), 15_000); await quiet(A, c);
+  await call(one, "chat.archive", p);
+  const gone = !(await listedIt()), idOf = (text) => log(A, c).find((e) => e.method === "chat.message" && e.params.text === text)?.params.id, had1 = A.chats.became(c, idOf("the first from afar"));
+  ok(there && gone, "just listed on another host, and archived: the next list there hasn't it", [there, gone]);
+  await until(async () => { const s = await call(one, "chat.search", { query: "persimmon" }); return !s.reading && !s.hits?.length; }, 15_000);
+  await Bun.sleep(2000); // (till its texts are deleted from the index, and that rests)
+  await call(one, "chat.unarchive", p);
+  let s; ok(first > 0 && await until(async () => { s = await call(one, "chat.search", { query: "persimmon" }); return !s.reading && s.hits?.length === first; }, 15_000), "back out, and nothing said in it since: it's searched as before", [first, s]);
+  await send(B, later, "twice@studio", "the second from afar"); await until(() => came(A, c, "agent").includes("the second from afar"), 15_000); await quiet(A, c);
+  await call(one, "chat.archive", p);
+  ok(had1 === "had" && A.chats.became(c, idOf("the second from afar")) === "had" && A.chats.became(c, idOf("the first from afar")) === "had", "archived a second time: what it was given in between counts as given", [had1, idOf("the second from afar")]);
+}
 // ================= the person's own messages that wait
 {
   const c = agent(A, "waits"), p = { conversation: c }, fell = () => log(A, c).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "archived").map((e) => e.params.id).join();
@@ -203,7 +254,7 @@ one = await back(d1); two = await back(d2);
   process.env.STUB_OUT = join(home, "out"); writeFileSync(process.env.STUB_OUT, "");
   for (const id of ["one", "two"]) { await call(two, "chat.send", { ...p, id, text: `words ${id}` }); await quiet(A, c); }
   const said = await call(one, "chat.archiving", p);
-  ok(said.turn === false && said.queued === 2 && said.yours === 2 && said.seen.join() === "one,two", "messages that wait for a sign-in are counted, as the person's own", said);
+  ok(said.turn === false && said.queued === 2 && said.yours === 2 && said.seen.slice(0, 2).join() === "one,two", "messages that wait for a sign-in are counted, as the person's own", said);
   await call(two, "chat.send", { ...p, id: "three", text: "words three" }); await quiet(A, c);
   const no = await call(one, "chat.archive", { ...p, seen: said.seen });
   ok(no.archived === false && no.changed === true && !!A.chats.get(c) && !fell(), "one that came since it was asked: nothing is done", no);

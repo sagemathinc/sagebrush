@@ -289,9 +289,11 @@ agents, and it isn't searched. An agent here whose message it hadn't read is tol
 that writes to it is told so in the answer, also on another host. `chat.list` gives it in `archived`, with since when. In `chats` it has
 a bare line, marked `archived`, since a page from before archiving takes a conversation that isn't listed as deleted; others
 leave it out. `chat.create` with the key of an archived one is refused. The log, the agent's session, its notes and its name stay. `chat.archiving` says beforehand what would stop,
-with how many messages wait (`queued`, also for a sign-in) and how many of those are the person's own (`yours`): they stay in the
-log, dropped, and aren't given to the agent later. `seen`, given back to `chat.archive`, names the turn and the messages that
-were said; if another has come since, it answers `changed` and does nothing.
+with how many messages wait (`queued`, also for a sign-in, or held for it while messages between agents are paused) and how many
+of those are the person's own (`yours`): they stay in the log, dropped, and aren't given to the agent later. `seen`, given back to
+`chat.archive`, names what was said: the turn, the messages, the watches, sensors (as approved) and jobs, and the last message its
+agent had. If there's anything else by then, it answers `changed` and does nothing. A sensor's program that runs is stopped too.
+It's refused while an agent whose message it hadn't read can't be told, since that can't be written down.
 
 Back out, the conversation and its agent are told what had been stopped; none of it is started again. If the person gave its
 name to another agent there meanwhile, `chat.unarchive` answers why it can't have it (`name`), and takes a new one (`handle`).

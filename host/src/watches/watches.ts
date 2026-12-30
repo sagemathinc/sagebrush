@@ -849,6 +849,8 @@ export function openWatches(o: WatchesOptions) {
       return true;
     },
     /** Every live watch of a conversation ended (it was removed). */
+    /** …by their ids: its armed watches, and what it's still to be told. */
+    running: (chat: string) => [...st.watches.filter((w) => w.chat === chat && w.state === "armed").map((w) => w.id), ...(st.held[chat] ?? []).map((h) => `wake:${h.key}`.slice(0, 200))],
     /** What archiving a conversation would stop: its watches, and what it's still to be told (only what its agent may read). */
     stops: (chat: string) => (checkReach(chat), { watches: st.watches.filter((w) => w.chat === chat && w.state === "armed").map((w) => what(w).slice(0, 300)), wakes: (st.held[chat] ?? []).slice(-20).map((h) => (h.line.split("\n")[0]).slice(0, 300)) }),
     forget(chat: string, why = "its conversation was removed") {

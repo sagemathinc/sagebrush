@@ -164,6 +164,19 @@ try {
 
   ok("HA-stopped", await seen(`/a late word of mine[^]*Stopped before the agent received it/.test(document.querySelector("#log").innerText)`), "the message that wasn't given to it says so", await ev(`document.querySelector("#log").innerText.slice(-600)`));
 
+  // ---- an answer typed a moment before another browser archives the chat
+  await H.tools.call(A, "ask_person", { questions: [{ question: "Which colour?" }] });
+  const openAsk = async () => { await until(`!!document.querySelector("#host-ask button, #ask-drawer .ask")`, 8000); if (!(await ev(`!!document.querySelector("#ask-drawer .ask")`))) await click("#host-ask button"); await until(`!!document.querySelector("#ask-drawer .ask .ask-ed")`, 8000); };
+  await openAsk(); await press("#ask-drawer .ask .ask-ed"); await until(`document.querySelector("#ask-drawer .ask").contains(document.activeElement)`, 5000);
+  await send("Input.insertText", { text: "green, I think" });
+  const quick = await ev(`!(localStorage.getItem("sb-host-answers-v1") ?? "").includes("green, I think")`);
+  await H.chats.archive(A);
+  await until(`!!document.querySelector(${JSON.stringify(out(A))})`); await sleep(500);
+  const answer = await ev(`JSON.stringify(Object.entries(localStorage).filter(([, v]) => v.includes("green, I think")).map(([k]) => k))`);
+  await click(out(A)); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}"`, 15000);
+  await openAsk().catch(() => {});
+  ok("HA-answer", quick && await seen(`/green, I think/.test(${text("#ask-drawer")})`, 5000), "an answer typed a moment before another browser archived the chat is in its box again, back out", [quick, answer, await ev(text("#ask-drawer"))]);
+
   // ---- another browser archives the chat that's shown
   await H.chats.archive(A);
   ok("HA-other", await seen(`/archived from another browser/.test(document.body.innerText) && !document.querySelector(${JSON.stringify(row(A))}) && !document.querySelector("dialog[open]")`), "archived from another browser as it's shown: said, and nothing is lost", await ev(text("dialog[open]")));
@@ -189,11 +202,31 @@ try {
   await newTo(); await pairUp(); await until(`!!document.querySelector(${JSON.stringify(out(A))}) && /Walnut work/.test(${text("#threads")})`); await click(out(A));
   ok("HA-paired", await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}" && /words I haven't sent/.test(${box})`, 15000), "paired again and taken out: they're in its box", await ev(box));
 
+  // ---- a new chat, not made there yet
+  await click("#new"); await until(`!!document.querySelector(".new-menu")`, 3000);
+  await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /lab box/.test(b.textContent)).click(), true)`);
+  await until(`!document.querySelector(${JSON.stringify(row(A) + ".on")})`, 5000); await type("not sent yet");
+  { const fresh = await ev(`document.querySelector("#threads .thread.on")?.dataset.thread`), its = await menuOf(fresh);
+    ok("HA-new", !H.chats.get(fresh) && its.includes("Delete") && !its.includes("Archive…"), "a new chat that isn't made there yet: nothing to archive", [fresh, its]);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); }
+
   // ---- a host from before
   at["chat.list"] = async (raw, table, ctx) => { const r = await call0.call(table, "chat.list", raw, ctx); const { archived: _, ...x } = r.result; return { ...r, result: { ...x, can: x.can.filter((y) => y !== "archive") } }; };
   await go(`${origin}/agents/?speed=20&n=${++k}`); await until(`!!document.querySelector(${JSON.stringify(row(A))}) && !!document.querySelector("#threads .conn.on")`, 20000); await sleep(500);
   const old = await menuOf(A);
   ok("HA-older", old.includes("Delete") && !old.includes("Archive…") && await ev(`!document.querySelector("${head}")`), "a host from before it: no such line in the menu", old);
+  // ---- that host lists none of those it has archived: what was typed for one is still here once it's a newer one again
+  at["chat.list"] = undefined;
+  await go(`${origin}/agents/?speed=20&n=${++k}`); await until(`!!document.querySelector(${JSON.stringify(row(A))}) && !!document.querySelector("#threads .conn.on")`, 20000); await sleep(500);
+  await H.chats.archive(A); await until(`!!document.querySelector(${JSON.stringify(out(A))})`); await sleep(500);
+  const had = await words();
+  at["chat.list"] = async (raw, table, ctx) => { const r = await call0.call(table, "chat.list", raw, ctx); const { archived: _, ...x } = r.result; return { ...r, result: { ...x, chats: x.chats.filter((c) => c.archived === undefined), can: x.can.filter((y) => y !== "archive") } }; };
+  await go(`${origin}/agents/?speed=20&n=${++k}`); await until(`!!document.querySelector(${JSON.stringify(row(B))}) && !!document.querySelector("#threads .conn.on")`, 20000); await sleep(1500);
+  await showChat(B); await type("typed on the older one");
+  const kept = await typed("typed on the older one") && await words(), shown = await ev(`!!document.querySelector(${JSON.stringify(row(A))}) || !!document.querySelector("${head}")`);
+  at["chat.list"] = undefined;
+  await go(`${origin}/agents/?speed=20&n=${++k}`); await until(`!!document.querySelector(${JSON.stringify(out(A))})`, 20000); await click(out(A));
+  ok("HA-rollback", had && kept && !shown && await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}" && /words I haven't sent/.test(${box})`, 15000), "archived, an older host put back for a while: its words are in its box again, once it's taken out", [had, kept, shown, await ev(box)]);
   ok("HA-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

@@ -154,10 +154,11 @@ export function openAway(c: Core, others: Others | undefined) {
     const e = (c.state().away?.[id] ?? []).find((x) => x.is === is && x.tags.some((t) => tags().includes(t)));
     return e && `${e.handle}@${placeNow(id) ?? id}`;
   }
-  /** Who on other hosts a conversation's agent may write to. */
+  /** Who on other hosts a conversation's agent may write to, each host asked now: one may have been archived there, or come, a
+   *  moment ago. */
   async function reachable(conversation: string) {
     const tags = () => c.entry(conversation)?.tags ?? [], mine = tags();
-    if (mine.length) await Promise.all(places().filter((h) => h.connected && !fresh(askKey(h.id, mine))).map((h) => listOf(h.id, mine)));
+    if (mine.length) await Promise.all(places().filter((h) => h.connected).map((h) => listOf(h.id, mine)));
     return places().flatMap((h) => (c.state().away?.[h.id] ?? []).map((e) => ({ to: `${e.handle}@${h.place}`, tags: e.tags.filter((t) => tags().includes(t)), connected: h.connected, two: isTwo(h.id, e.handle, tags()) })).filter((e) => e.tags.length && !e.two).map(({ two: _, ...e }) => e));
   }
 

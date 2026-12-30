@@ -321,7 +321,7 @@ export function openSensors(o: SensorsOptions) {
     const spec = v.spec as ScriptSpec, title = spec.title, ran: Ver = { kind: "script", sha };
     // (its set-up may have taken a while: as above, one ended, paused or approved anew meanwhile doesn't run. A run taken
     //  off what's owed isn't put back: it's a pause's or a new version's to say when it runs next)
-    const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")));
+    const r = await runScript(spec, s.id, () => !(stopped || s.approved?.sha !== sha || s.state === "ended" || (!by && s.state !== "active")), (kill) => runs.set(s.id, kill)).finally(() => runs.delete(s.id));
     if (!r) return;
     if ("why" in r) { record(s, { at: t0, ms: 0, exit: null, woke: false, error: r.why, ...(by ? { by } : {}) }); failed(s, r.why, title, ran); return; }
     const ms = now() - t0;
@@ -408,6 +408,8 @@ export function openSensors(o: SensorsOptions) {
     try { rmSync(home, { recursive: true, force: true }); } catch {}
     return { ...r, full };
   }
+  /** each sensor's run under way: how to end it */
+  const runs = new Map<string, () => void>();
   /** each conversation's test under way: how to end it */
   const tests = new Map<string, () => void>();
   // (at most 4 at once; the rest wait their turn, none refused. A sensor already running isn't queued by its schedule (a
@@ -616,10 +618,12 @@ export function openSensors(o: SensorsOptions) {
     live() { return live().length; },
     /** Conversations with an active sensor (the wake budget's share counts them with the watches'). */
     liveChats() { return [...new Set(st.sensors.filter((s) => s.state === "active").map((s) => s.chat))]; },
+    /** …by their ids, each with what's approved and what's proposed of it. */
+    running: (chat: string) => st.sensors.filter((s) => s.chat === chat && s.state !== "ended").map((s) => `${s.id}:${(s.approved?.sha ?? "").slice(0, 64)}:${(s.proposal?.sha ?? "").slice(0, 64)}`),
     /** What archiving a conversation would stop, by title. */
     stops: (chat: string) => st.sensors.filter((s) => s.chat === chat && s.state !== "ended").map((s) => s.approved?.title ?? s.label?.title ?? s.id),
-    /** A conversation removed: its sensors end. */
-    forget(chat: string, why = "its conversation was removed") { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); flush(); tidy(); changed(); },
+    /** A conversation removed or archived: its sensors end, and a run of theirs under way with them. */
+    forget(chat: string, why = "its conversation was removed") { for (const s of st.sensors) if (s.chat === chat && s.state !== "ended") { s.state = "ended"; s.endedAt = now(); delete s.proposal; s.due = false; s.why = why; runs.get(s.id)?.(); } tests.get(chat)?.(); rmSync(join(sdir, `test-${createHash("sha256").update(chat).digest("hex").slice(0, 12)}.json`), { force: true }); flush(); tidy(); changed(); },
     tick,
     /** Tests: wait for every queued and running run to finish. */
     async idle() { while (active || queue.length) await new Promise((r) => setTimeout(r, 20)); },
