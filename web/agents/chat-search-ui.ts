@@ -292,10 +292,10 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   const ask = (mine: Asked, go: boolean) => {
     // (asked for by the person while it's on its way: gone to as it comes)
     if (go) mine.go = true;
-    if (mine.asking) return;
-    mine.asking = true;
     // (as it loads, matches come one by one: which is the one to go to is known once it's all here)
     if (!hits.length && o.lacking?.()) lost = true;
+    if (mine.asking) return;
+    mine.asking = true;
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
       const all = far === mine ? o.lacking?.() : null, no = await all?.load().catch(() => "it failed");

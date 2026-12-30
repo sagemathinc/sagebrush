@@ -77,6 +77,8 @@ export const BOARD_PAGES = "sb-board-pages-v1";
 export const READ_PLACES = "sb-read-places-v1";
 /** File in front by chat, in this tab (agents/page/pane-tab.ts). */
 export const PANE_TAB = "sb-pane-tab-v1";
+/** When the person last opened each file beside a chat: a record a chat, "<this><chat>" (agents/page/art-times.ts). */
+export const ART_OPENED = "sb-art-opened-v1:";
 /** The chats, this browser's too, whose panel the person closed (agents/page/pane-tab.ts). */
 export const PANE_SHUT = "sb-pane-shut-v1";
 /** The terminals of this tab's own on the computers, in the tab's storage: a list of {host, id, name, what}
@@ -287,6 +289,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
   // (what has answered says whose it is: also of a chat that's in no list any more)
   for (const k of [HOST_CHAT_PINS, HOST_ANSWERED]) edit(k, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id) || v[id]?.[1] === host));
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(ART_OPENED)) { const id = k.slice(ART_OPENED.length); if (host === undefined || ids.has(id) || chat(id)) localStorage.removeItem(k); } } catch {}
   edit(PANE_TAB, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))), () => sessionStorage);
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)

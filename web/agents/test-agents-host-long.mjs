@@ -179,7 +179,8 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   for (let i = 0; i < 40 && tries7 < 2; i++) await sleep(100);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await sleep(200); free7(); delete at["chat.events"];
-  ok("LO-find-enter", none7 && tries7 >= 2 && await seen(`${marked} === "first aardvark" && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "Enter while find asks its host again: the match is gone to as it comes", { none7, tries7, now: await ev(`document.querySelector(".sb-find-count").textContent`) });
+  const inView7 = `(() => { const [r] = [...(CSS.highlights?.get("sb-find-cur") ?? [])], b = r?.getBoundingClientRect(), l = ${log}.getBoundingClientRect(); return !!b && b.top >= l.top && b.bottom <= l.bottom; })()`;
+  ok("LO-find-enter", none7 && tries7 >= 2 && await seen(`${marked} === "first aardvark" && ${inView7} && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "Enter while find asks its host again: the match is gone to as it comes", { none7, tries7, now: await ev(`[document.querySelector(".sb-find-count").textContent, ${marked}, ${inView7}]`) });
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 
   // ---- Turns

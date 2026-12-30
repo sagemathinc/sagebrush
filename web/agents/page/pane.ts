@@ -15,6 +15,8 @@ import type { Leaving } from "../../workspace/my-files";
 import { paneHeld } from "./first-paint";
 import { hooks } from "./hooks";
 import { closedHere, mountHost } from "./pane-hosts";
+import { newestFirst } from "./art-times";
+import { when } from "../../workspace/agent-chat/reader";
 import { textWaits } from "./location-file";
 import { FILES, fileBehind, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, shownFile, takeFront, toBack, toFront, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
@@ -539,7 +541,7 @@ export function artifactBrowser() {
   const h = Object.assign(document.createElement("h3"), { id: "arts-dlg-t", textContent: "Artifacts in this chat" });
   const list = Object.assign(document.createElement("div"), { className: "arts-list" });
   // (this browser's file, in the form its tab had before: its one tab is the other's)
-  for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
+  for (const { a: x, at } of newestFirst(t, t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path))))) {
     const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === shown ? " on" : "") });
     b.dataset.art = x.id;
     b.toggleAttribute("data-at-host", atHost(x));
@@ -548,7 +550,7 @@ export function artifactBrowser() {
     b.append(
       ai,
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
-      Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === shown ? "shown" : ""].filter(Boolean).join(" · ") }),
+      Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === shown ? "shown" : "", when(at)].filter(Boolean).join(" · ") }),
     );
     b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
     list.append(b);
@@ -565,7 +567,9 @@ export function artifactBrowser() {
   dlg.addEventListener("close", () => { window.removeEventListener(HOSTS_FORGOTTEN, forgotten); dlg.remove(); }, { once: true });
   document.body.append(dlg);
   dlg.showModal();
-  (list.querySelector<HTMLElement>(".arts-item.on") ?? list.querySelector<HTMLElement>(".arts-item"))?.focus();
+  // (the first: the list opens at its top)
+  list.querySelector<HTMLElement>(".arts-item")?.focus();
+  list.scrollTop = 0;
 }
 
 export function renderArtifacts(liveOnly = false) {
