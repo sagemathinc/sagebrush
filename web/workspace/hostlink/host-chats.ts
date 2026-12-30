@@ -1043,7 +1043,7 @@ export class HostChats {
         if (steer) entry.receipt = "steering";
         // (one that begins a turn names it)
         else if (typeof p.turn_id === "string") entry.ran = p.turn_id;
-        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) entry.answers = t.asked?.[p.answers]?.text ?? p.answers;
+        if (typeof p.answers === "string" && QUESTION_ID_RE.test(p.answers)) { entry.answers = t.asked?.[p.answers]?.text ?? p.answers; entry.question = p.answers; }
         // (an answer that never reached the agent, sent again: here now, not where it was)
         const was = user(p.id);
         if (was) {
@@ -1105,7 +1105,11 @@ export class HostChats {
         if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });
         break;
       // (dismissed, or taken back: one asked without an id is no longer open either)
-      case "chat.dismiss": c.asking = undefined; break;
+      case "chat.dismiss":
+        c.asking = undefined;
+        // (an answer that no turn's agent had isn't to be given any more: its question is closed)
+        for (const x of t.entries) if (x.kind === "user" && x.question !== undefined && x.question === p.question) x.closed = true;
+        break;
       case "chat.ask":
         if (typeof p.text !== "string") break;
         // (a question with an id stays open until the host's list says it isn't; here, only what was asked and where)
@@ -1176,7 +1180,7 @@ export function wokenBy(text: string, fresh = false, into = false): string {
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
     // (the host's word on another agent's turn: host/src/messages/ends.ts)
     const e = /^\[(?:turn ended|not begun|can't be reached|can't be told)(?:; this may have reached you already)?\] (.*)$/.exec(l)?.[1];
-    if (e) { const m = /(@\S+'s turn was cut short: [^.]*|@\S+ couldn't begin: [^.]*|@\S+ finished its turn without an answer|@\S+ never got|@\S+ hasn't begun)/.exec(e)?.[1]; news.push(cut(!m ? "news of a message it sent" : /(got|begun)$/.test(m) ? `${m}${m.endsWith("begun") ? " on" : ""} its message` : m, 160)); }
+    if (e) { const m = /^(@\S+'s turn was cut short: [^.]*|@\S+ couldn't begin: [^.]*|@\S+ finished its turn without an answer|@\S+ never got|@\S+ hasn't begun)/.exec(e)?.[1]; news.push(cut(!m ? "news of a message it sent" : /(got|begun)$/.test(m) ? `${m}${m.endsWith("begun") ? " on" : ""} its message` : m, 160)); }
   }
   if (!said.length && news.length) return `Its computer told it${into ? " while it worked" : ""}: ${news[0]}${news.length > 1 ? `, and ${news.length - 1} more` : ""}`;
   said.push(...news);

@@ -160,6 +160,15 @@ try {
     await press(`#log .turn:last-of-type [data-retry="same"]`);
     ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("tea").includes("maker/small"), "HO-answer-goes: …and there it goes", [await P.ev(log), toModels("tea")]); await fresh(); }
 
+  // (its question dismissed, an answer goes to nobody: it isn't offered, nor counted with what waits behind it)
+  for (const how of ["seen as it's dismissed", "opened after"]) { const words = how === "opened after" ? "water the garden" : "water the plants", its = H.chats.create("claude").id; H.chats.ask(its, [{ text: "Tea or coffee?" }]); H.chats.answer(its, "q1", { id: "tea2", text: "green tea" });
+    for (let i = 0; i < 100 && H.chats.isRunning(its); i++) await sleep(50);
+    H.chats.set(its, { agent: "open", model: A.id }); if (how !== "opened after") { await open(its); await seen(`/“green tea” waits here/.test(${log})`); }
+    H.chats.dismiss(its, "q1"); if (how === "opened after") await open(its);
+    ok(await seen(`/green tea/.test(${log}) && !/waits? here/.test(${log}) && !document.querySelector("#log [data-retry]")`), `HO-dismissed: an answer whose question was dismissed isn't offered (${how})`, [await P.ev(log), await P.ev(buttons)]);
+    H.chats.paused = "the host is restarting"; H.chats.send(its, { id: "b1", text: words }); H.chats.paused = null;
+    ok(await seen(`/“${words}” waits here\\. Small One gets it once you say so, or with your next message\\./.test(${log})`), "…and what waits behind it is offered alone", await P.ev(log));
+    await press(`#log [data-retry="same"]`); ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels(words) === "maker/small" && toModels("green tea") === "", "…and goes alone", [toModels(words), toModels("green tea")]); await fresh(); }
   // (what waits is counted as it goes: an answer that waits behind goes with a next message, one whose own turn failed before
   //  another did goes with none)
   { const its = H.chats.create("claude").id, idle = async (id = its) => { await sleep(100); for (let i = 0; i < 100 && H.chats.isRunning(id); i++) await sleep(50); }; H.chats.ask(its, [{ text: "Red or blue?" }]);

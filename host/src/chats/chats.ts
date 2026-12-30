@@ -208,6 +208,13 @@ const sameMsg = (a: Msg, b: Msg) => a.text === b.text && JSON.stringify(a.contex
 const NEWS = 10;
 /** By what a request is known when it's sent again before it was answered: whose it is, its words, and what was beside it. */
 const wants = (m: Msg) => m.host ? m.id : JSON.stringify([m.agent?.maybe ?? m.text, m.context, m.answers, m.group, m.away]);
+/** Which of `was` those of `now` are, said again: each is one of them, the nearest before it that no other is ("undo that"
+ *  twice, and once more: two), with the one that it is. */
+const saidTwice = (was: readonly Msg[], now: readonly Msg[], is: (x: Msg, y: Msg) => boolean) => {
+  const by = new Map<Msg, Msg>();
+  for (const y of now) { const at = was.indexOf(y), x = (at < 0 ? was : was.slice(0, at)).findLast((x) => !by.has(x) && is(x, y)); if (x) by.set(x, y); }
+  return by;
+};
 const cut = (s: string, max: number) => { const c = [...s]; return c.length > max ? c.slice(0, max - 1).join("") + "…" : s; };
 /** how long after it was sent a message that waited as the host stopped still runs at the next start, and one that waited
  *  for a sign-in once there's one; an older one is dropped (nobody expects it to run now) */
@@ -673,6 +680,8 @@ export class Chats {
           if (st === "started") r.unsaid = false;
           // (its first receipt says whether it was sent then, or only waits for it now)
           if (st === "queued") { r.update = e.params.reason === "update"; r.meanwhile ??= r.update; }
+          // (one of these was said again in that one, which stands for no other)
+          if (st === "dropped" && typeof e.params.by === "string") { const y = state.get(e.params.by); if (y) y.meanwhile = false; }
           // (delivered into a turn whose agent isn't known to have had it)
           if (st === "delivered") r.unread = r.into = String(e.params.turn_id); else if (st === "read" || st === "dropped" || st === "queued") delete r.unread; else if (st === "unread") r.notHad = true;
           if (r.s === "ran") r.at = e.t;
@@ -967,9 +976,9 @@ export class Chats {
     }
   }
   /** Messages that won't run: forgotten as sent (so sending one again runs it), each with a "dropped" receipt. */
-  private drop(l: ConversationLog, msgs: { id: string }[], reason?: string) {
+  private drop(l: ConversationLog, msgs: { id: string; by?: string }[], reason?: string) {
     const seen = this.seen.get(l.meta.id);
-    for (const d of msgs) { seen?.delete(d.id); this.arriving.get(l.meta.id)?.ids.delete(d.id); this.fell.get(l.meta.id)?.set(d.id, fellAs(reason)); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
+    for (const d of msgs) { seen?.delete(d.id); this.arriving.get(l.meta.id)?.ids.delete(d.id); this.fell.get(l.meta.id)?.set(d.id, fellAs(reason)); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}), ...(d.by ? { by: d.by } : {}) }); }
     // (the host's, that has a turn go on, given up: nothing does)
     const on = this.on.get(l.meta.id);
     if (on && reason !== "restart" && msgs.some((x) => x.id === onId(on.turn))) this.on.delete(l.meta.id);
@@ -1434,7 +1443,8 @@ export class Chats {
   /** With no turn running, all that waits, in the order it was sent, and then `m`: first what a turn whose program couldn't
    *  be installed never gave its agent, but for an answer (its question is open again) and the same message said again. */
   private ahead(chat: string, m: Msg): Msg[] {
-    return [...(this.ungiven.get(chat)?.msgs ?? []).filter((x) => x.host || !x.answers && !sameMsg(x, m)), ...(this.queued.get(chat) ?? []), m];
+    const its = this.ungiven.get(chat)?.msgs ?? [], again = saidTwice(its, [m], (x, y) => !x.host && !x.answers && sameMsg(x, y));
+    return [...its.filter((x) => x.host || !x.answers && !again.has(x)), ...(this.queued.get(chat) ?? []), m];
   }
 
   /** A turn failed before its agent had the person's messages, and they chose another agent since: that one gets them as the
@@ -1996,8 +2006,8 @@ export class Chats {
     }
     // (the same words twice from the same sender while an update waited: one request, in its last place. Not behind a turn
     //  that ran on: "undo that", twice, is two)
-    const twice = msgs.filter((x, i) => !x.host && !x.away && msgs.slice(i + 1).some((y) => y.meanwhile && wants(x) === wants(y)));
-    if (twice.length) { msgs = msgs.filter((x) => !twice.includes(x)); this.drop(l, twice, "said_again"); }
+    const twice = saidTwice(msgs, msgs.filter((y) => y.meanwhile), (x, y) => !x.host && !x.away && wants(x) === wants(y));
+    if (twice.size) { msgs = msgs.filter((x) => !twice.has(x)); this.dropSaid(l, twice); }
     const opts = again?.opts ?? { model: modelOf(l.meta), effort: l.meta.effort }, now = whose({ agent, model: opts.model });
     const other = yes ? undefined : msgs.find((x) => x.to !== undefined && x.to !== now)?.to;
     this.ungiven.delete(chat);
@@ -2385,9 +2395,14 @@ export class Chats {
   /** What a turn that failed never gave its agent, and was sent again while an update waited, with the same beside it: that one
    *  runs, in its place. */
   private saidSince(chat: string) {
-    const u = this.ungiven.get(chat)!, q = this.queued.get(chat) ?? [], again = u.msgs.filter((x) => !x.answers && !x.host && q.some((y) => y.update && sameMsg(x, y)));
-    u.msgs = u.msgs.filter((x) => !again.includes(x));
-    this.drop(this.logs.get(chat)!, again, "said_again");
+    const u = this.ungiven.get(chat)!, q = this.queued.get(chat) ?? [], again = saidTwice(u.msgs, q.filter((y) => y.update), (x, y) => !x.answers && !x.host && sameMsg(x, y));
+    u.msgs = u.msgs.filter((x) => !again.has(x));
+    this.dropSaid(this.logs.get(chat)!, again);
+  }
+  /** …dropped, each with the one that it was said again in: that one stands for no other, also after a restart. */
+  private dropSaid(l: ConversationLog, twice: ReadonlyMap<Msg, Msg>) {
+    for (const y of twice.values()) delete y.meanwhile;
+    this.drop(l, [...twice].map(([x, y]) => ({ id: x.id, by: y.id })), "said_again");
   }
   /** A turn that an update cut off goes on, as a turn of its own that the host begins (its first line says who cut it off:
    *  endings.ts), before anything else that waits. If that can't be written now, at the next start. */
