@@ -19,7 +19,7 @@ import type { SearchOptions } from "../../workspace/agent-chat/search";
 import type { FarHit, WholeChat } from "../chat-search-ui";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { drawnThread, drawTurnAnew, isAbove, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawnThread, drawTurnAnew, inEnd, isAbove, renderAll, renderThread, renderedNode, scrollToEnd, toTop } from "./render";
 import { holds } from "./read-place";
 import { state } from "./session";
 import { uiNext } from "./ui-flag";
@@ -322,6 +322,7 @@ export function hostPast(g: PastGlue) {
     });
   }
   async function latest() {
+    elseNow();
     const v = shown();
     if (!v) return;
     if (g.whole(v.chat)) { view = null; renderAll(); scrollToEnd(true); return; }
@@ -339,6 +340,28 @@ export function hostPast(g: PastGlue) {
     }
     if (shown() === v) { renderThread(); scrollToEnd(true); look(); }
     if (!going && view === v) goLive(v);
+  }
+
+  /** The chat whose first messages are on their way; gone somewhere else meanwhile, the person stays there (elseNow). */
+  let first: { chat: string; /** not at the chat's very end since */ off: boolean } | null = null;
+  const elseNow = () => { if (first) { first = null; $<HTMLButtonElement>("#to-start").disabled = false; } };
+  /** Scrolled back to the very end, from however little above it: that's somewhere else too. */
+  const back = () => { if (!first) return; if (!inEnd(log())) first.off = true; else if (first.off) elseNow(); };
+  /** The chat's first messages, without what's between. */
+  async function start() {
+    if (first) return;
+    const chat = state.current, was = shown(), mine = (first = { chat, off: !inEnd(log()) }), end = nearEnd();
+    $<HTMLButtonElement>("#to-start").disabled = true;
+    const n = await around(chat, 1);
+    back();
+    if (first !== mine) return;
+    elseNow();
+    if (state.current !== chat || shown() !== was || stays(chat) || (!end && nearEnd())) return;
+    if (typeof n === "string") { toast(`Couldn't go to the first message: ${n}`, 4000); return; }
+    if (was) n.blank = was.blank;
+    view = n;
+    renderThread(); toTop();
+    log().scrollTop = 0;
   }
 
   /** The button over the log's end while a view is shown, and what's said over its start. */
@@ -423,6 +446,7 @@ export function hostPast(g: PastGlue) {
         return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
       },
       async go(seq: number) {
+        elseNow();
         const now = shown();
         if (v.chat !== state.current) return false;
         // (the live chat has it)
@@ -443,15 +467,17 @@ export function hostPast(g: PastGlue) {
   if (uiNext()) {
     hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
     hooks.drewAbove.push(() => { if (!nearEnd()) hold(); });
-    hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
+    hooks.threadRender.push(() => { if (first && (first.chat !== state.current || stays(first.chat))) elseNow(); if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
+    hooks.toStart.push(() => { const v = shown(); if (stays(state.current) || (v ? !v.from : !g.part(state.current))) return false; void start(); return true; });
     hooks.sent.push(() => void latest());
-    hooks.start.push(() => { log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
+    hooks.start.push(() => { $("#to-end").addEventListener("click", elseNow); log().addEventListener("scroll", () => { back(); look(); }, { passive: true }); addEventListener("resize", look); });
   }
 
   return {
     /** Ready to show a chat at one of its events: with only what's around it, unless the chat is here that far, or nearly
      *  all of it is. Shown by show(), as that chat becomes the one shown. Or why not. */
     async open(chat: string, seq: number, hit?: Pick<FarHit, "entry" | "field" | "key">): Promise<{ show(): void } | string> {
+      elseNow();
       const live = { show: () => { if (view?.chat === chat) view = null; } };
       const v = shown();
       if (v?.chat === chat && seq > v.from && seq <= v.to && begun(v.events, seq) && ended(v.events, seq)) return { show: () => { view = v; } };
@@ -470,7 +496,7 @@ export function hostPast(g: PastGlue) {
     blank: (chat: string): Thread | null => (view?.chat === chat && !g.begun(chat) ? view.blank : null),
     /** the thread shown in place of the chat's, or null */
     thread: (): Thread | null => { const v = shown(); return v ? drawnOf(v) : null; },
-    whole, lacking, message, look, put,
+    whole, lacking, message, look, put, elseNow,
     /** A chat's event, as its host says it. */
     event(e: unknown) {
       const v = view;

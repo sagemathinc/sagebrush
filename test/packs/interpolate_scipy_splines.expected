@@ -157,6 +157,7 @@ negative weights ['tuple', 'UnivariateSpline', ['float64', (5,), '0.06239286 3.3
 ours
 True [0.0]
 True
+14 True
 True True True
 ValueError x must be strictly increasing if s = 0
 ValueError spline fit: no data determine some of its coefficients: ther

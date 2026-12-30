@@ -13,13 +13,14 @@
 // one runs, each message is appended to a file beside it (agent/openmodel-steps.jsonl), so a turn that its host's end cuts
 // off is remembered too, by the next turn and by what the host asks after a restart (given.ts). A session that can't be read or written is
 // said in the turn (turn_error persist), and the turn still ends.
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { withoutTime } from "../../../../web/workspace/person-time.ts";
+import { PLACES } from "../../chats/log.ts";
 import { type Line, linesAfter, type Mark, markOf, settled, short } from "../given.ts";
-import { toolBody, type Emit, type Turn } from "../turn.ts";
+import { GONE, toolBody, type Emit, type Spot, type Turn, type WentBack } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
@@ -67,6 +68,7 @@ const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Pr
   void p.then(end, end);
 });
 const SESSION_FORMAT = 1;
+const linkOrCopy = (from: string, to: string) => { try { linkSync(from, to); } catch { copyFileSync(from, to); } };
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
 type Session = { v: number; turn?: string; history?: { chars?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
 /** A turn's steps as they come, a line each. The first: whose they are, of which turn, and which kept session they follow (its sum; "": none,
@@ -205,7 +207,7 @@ export function handoverOf(msgs: AgentMessage[], room = HANDOVER_MIN, tools: Map
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
 type Steer = { text: string; ids?: string[]; read?: () => void; /** the person's words */ person: boolean };
-type TurnState = { retryAt?: () => number | undefined; ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+type TurnState = { retryAt?: () => number | undefined; ended: boolean; dropped: boolean; /** its session, as it ended, can be gone back to */ kept?: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** the person stops it: what its requests had is the session's, answered or not */ stopped?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
 /** What a long turn used so far is logged this often, so a host killed outright loses no more than that of it. */
@@ -323,7 +325,35 @@ export class OpenModelDriver {
     for (const t of [...this.unwinding]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); }
     for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
     this.taken.delete(chat);
-    for (const f of [this.file(chat), this.stepsFile(chat)]) try { rmSync(f, { force: true }); } catch {}
+    for (const f of [this.file(chat), this.stepsFile(chat), ...this.placesOf(chat)]) try { rmSync(f, { force: true }); } catch {}
+  }
+  /** The session as it was at the end of its last turns that ended well, each a name of the same file (that's never written
+   *  in: a later one is put in its place). The latest first. */
+  private place(chat: string, turn: string) { return join(this.o.dir(chat), "agent", `openmodel-after-${turn}.json`); }
+  private placesOf(chat: string): string[] {
+    const d = join(this.o.dir(chat), "agent");
+    try { return readdirSync(d).filter((n) => /^openmodel-after-[\w-]+\.json$/.test(n)).map((n) => ({ f: join(d, n), at: statSync(join(d, n)).mtimeMs })).sort((a, b) => b.at - a.at).map((x) => x.f); } catch { return []; }
+  }
+  private keepPlace(chat: string, turn: string): boolean {
+    try { const f = this.place(chat, turn); rmSync(f, { force: true }); linkOrCopy(this.file(chat), f); for (const x of this.placesOf(chat).slice(PLACES)) rmSync(x, { force: true }); return true; } catch { return false; }
+  }
+  /** Whether the conversation can go on with its session as it was at the end of that turn. Its session stays as it is till
+   *  the host has written down that it goes back: then comes put(). */
+  async back(chat: string, from: Spot): Promise<WentBack> {
+    // (its last turn may still be unwinding)
+    await this.last.get(chat);
+    if (this.running(chat)) return { no: "a turn is running" };
+    if (!/^[\w-]+$/.test(from.id) || !existsSync(this.place(chat, from.id))) return { no: GONE, cant: true };
+    return { in: "open" };
+  }
+  /** …it does. No turn has run since: done again after a kill or a full disk, it's the same. */
+  put(chat: string, turn: string) {
+    if (!/^[\w-]+$/.test(turn)) throw new Error(GONE);
+    const f = this.place(chat, turn), tmp = `${this.file(chat)}.${process.pid}.part`;
+    rmSync(tmp, { force: true }); linkOrCopy(f, tmp); renameSync(tmp, this.file(chat));
+    // (rename leaves two names of one file as they are)
+    rmSync(tmp, { force: true }); rmSync(this.stepsFile(chat), { force: true });
+    this.taken.delete(chat);
   }
   /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
   stopAll() {
@@ -356,7 +386,7 @@ export class OpenModelDriver {
           const retryAt = t.retryAt?.();
           emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000), kind: openEnd(code ?? "open_model", message), ...(retryAt ? { retryAt } : {}) });
         }
-        emit0({ type: "turn_finished", outcome });
+        emit0({ type: "turn_finished", outcome, ...(outcome === "completed" && t.kept ? { place: { in: "open", id: turnId } satisfies Spot } : {}) });
         finish(outcome);
       },
     };
@@ -611,7 +641,7 @@ export class OpenModelDriver {
         if (!t.dropped) {
           // Even without a planned retry, Go on can quote this opening.
           const its = !did && (r.stop === "error" || r.stop === "aborted" && !handover) ? { turn: turnId, at: before } : undefined;
-          try { this.keepSession(chat, model, session, its, history.chars ? history : undefined, turnId); }
+          try { this.keepSession(chat, model, session, its, history.chars ? history : undefined, turnId); if (r.stop !== "aborted" && r.stop !== "error") t.kept = this.keepPlace(chat, turnId); }
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");

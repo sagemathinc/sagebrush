@@ -456,8 +456,8 @@ def _constant_powers(f):
 
 
 def _entries(v):
-    """The places in iter(v): the entries of a vector over ZZ are ints, those over QQ are Rationals already."""
-    if v._ring is _QQ:
+    """The places in iter(v): the entries of a vector over ZZ are ints, those over QQ and SR are in the ring already."""
+    if v._ring is _QQ or v._ring is not None and v._ring is getattr(_sys.modules.get("_sage_expr"), "SR", None):
         # (the library's own map; the runtime's maps have no parts to take)
         return (lambda r: r) if _sbengine is not None else lambda r: _Map(*r.__reduce__()[1])
     return "*t" if v._ring is _ZZ else True

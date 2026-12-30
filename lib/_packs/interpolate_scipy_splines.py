@@ -36,7 +36,8 @@ _ERRORS = {-10: "the knots don't suit the degree",
            -25: "a knot is repeated too often for a derivative",
            -26: "a point is outside the interval",
            -27: "an option is out of range",
-           -28: "a number on the way to the result is too large for a double"}
+           -28: "a number on the way to the result is too large for a double",
+           -29: "large coefficients cancel, so that rounding errors would decide which roots there are"}
 
 
 def _call(what, kernel, arrays, numbers):

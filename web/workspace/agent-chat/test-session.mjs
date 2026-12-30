@@ -404,6 +404,7 @@ const clock = () => {
   h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
   const t = s.current();
   s.submit("from here", "sent");
+  t.omWriters = ["here"];
   const mine = t.entries.at(-1);
   const replay = { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 3, done: true, events: [
     { seq: 1, method: "chat.message", params: { conversation: t.id, id: mine.id, text: "from here", author: "person" } },
@@ -415,6 +416,7 @@ const clock = () => {
   s.onAgent("chat.replay", replay);
   const users = t.entries.filter((e) => e.kind === "user");
   check(users.length === 2 && users[1].text === "from there" && users[1].mode === "sent", "the other tab's message is shown once, as sent", users);
+  check(t.omWriters.join() === "here,?", "a replay with a new message keeps the known writer and counts the unknown writer once", t.omWriters);
   check(!sent.slice(before).some(([m]) => m === "chat.message") && !(s.queues.get(t.id) ?? []).length, "and nothing is sent or queued for it", sent.slice(before));
 }
 

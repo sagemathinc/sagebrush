@@ -45,7 +45,7 @@ export async function bringOlder(w: Workspace, page: Bring) {
 async function keepTyped(w: Workspace, doc: any, id: string, { open, toastKept }: Bring) {
   if (!w.main || w.quarantined || w.others) throw new Error("this browser's files aren't open");
   const ident = "typed-" + id, name = safeName(`${String(doc.name || "Untitled").slice(0, 160)} (your changes, not saved there)`);
-  const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...content } = doc;
+  const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, share_kind: _k, share_attempt_kind: _ak, share_before: _sb, ...content } = doc;
   let made: Entry | null | undefined;
   for (let i = 1; made === undefined; i++) {
     try { made = await w.createTyped(`/${name}${i > 1 ? ` (${i})` : ""}.ipynb`, content, typeof doc.mode === "string" ? doc.mode : "python", ident); }

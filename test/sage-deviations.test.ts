@@ -592,3 +592,40 @@ test("forms of R.<x> = v, of ranges and of numbers, in a cell and in a file", ()
     rmSync(dir, { recursive: true });
   }
 });
+
+test("matrices side by side are over the ring where their two rings meet, as one below the other", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))", "TypeError", "[  1 1/2]"],
+    ["matrix(ZZ, [[3]]).augment(matrix(GF(2), [[1]])).base_ring()", "Integer Ring", "Finite Field of size 2"],
+    ["matrix(ZZ, 2, 1, [2, 3]).augment(vector(GF(5), [3, 2])).det()", "-5", "0"],
+    ["matrix(GF(2), [[1]]).augment(matrix(QQ, [[1/3]]))", "[1 1]", "TypeError"],
+    ["matrix(GF(2), [[1]]).augment(matrix(GF(5), [[3]]))", "[1 1]", "TypeError"],
+    ["matrix(GF(2), [[1]]).augment(matrix(F, [[a]]))", "ValueError", "[1 a]"],
+    ["matrix(F, [[a]]).augment(matrix(ZZ, [[3]]))", "TypeError", "[a 1]"],
+    ["matrix(F, [[a]]).augment(vector(QQ, [1/3]))", "[a 1]", "TypeError"],
+    ["matrix(ZZ, [[2^53 + 3]]).stack(matrix(RDF, [[0]]))[0, 0]", "9007199254740994.0", "9007199254740996.0"],
+    ["matrix(RR, [[1]]).augment(matrix(AA, [[AA(2).sqrt()]]))", "[1.00000000000000 1.41421356237309]", "[1.00000000000000 1.41421356237310]"],
+    ["matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()", "TypeError", "Algebraic Field"],
+    ["matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()", "Symbolic Ring", "TypeError"],
+    ["matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]", "3", "TypeError"],
+    ["matrix([[ZZ['z'].quotient(ZZ['z'].gen()^2 + 1, 'q').gen()]]).stack(matrix([[GF(5)['z'].quotient(GF(5)['z'].gen()^2 + 1, 'q').gen()]])).base_ring()", "Univariate Quotient Polynomial Ring in q over Integer Ring with modulus z^2 + 1", "Univariate Quotient Polynomial Ring in q over Finite Field of size 5 with modulus z^2 + 1"],
+    ["matrix([[1/ZZ['x'].gen()]]).stack(matrix([[QQ[['x']].gen()]])).list()", "TypeError", "[x^-1, x]"],
+  ];
+  const src = ["F.<a> = GF(4)", "def show(f):", "    try: print(str(f()))", "    except (TypeError, ValueError) as e: print(type(e).__name__)",
+    ...rows.map((r) => `show(lambda: ${r[0]})`)].join("\n") + "\n";
+  assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
+  assert.ok(rows.every((r) => r[1] !== r[2]));
+});
+
+test("a matrix of functions has the arguments of all of them", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["matrix([[f, k]])", "[a*x t^3]", "[(t, x) |--> a*x (t, x) |--> t^3]"],
+    ["matrix([[f, k, f]])", "[x |--> a*x x |--> t^3 x |--> a*x]", "[(t, x) |--> a*x (t, x) |--> t^3 (t, x) |--> a*x]"],
+    ["matrix([[f], [1]]).augment(matrix([[1], [k]])).det()(3, 5)", "TypeError", "135*a - 1"],
+  ];
+  const src = ["a = var('a'); t = var('t'); f(x) = a*x; k(t) = t^3", ...rows.map((r) => `print(${r[0]})`)].join("\n") + "\n";
+  assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
+  assert.ok(rows.every((r) => r[1] !== r[2]));
+});

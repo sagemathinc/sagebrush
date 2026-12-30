@@ -26,7 +26,7 @@ fn errors_of_splines() {
     let s = BSpline::new(&t, &[1.0, 2.0, 3.0], 1, 1).unwrap();
     assert_eq!(s.derivatives(3.0), Err(Error::Outside(0)));
     assert_eq!(s.derivative(2).unwrap_err(), Error::Degree);
-    assert_eq!(s.antiderivative(usize::MAX).unwrap_err(), Error::Degree);
+    assert_eq!(s.antiderivative(usize::MAX, &mut never()).unwrap_err(), Error::Degree);
     assert_eq!(s.integrate(NAN, 1.0, Extent::Zero, &mut never()), Err(Error::NotFinite(0)));
     assert_eq!(s.integrate(0.0, f64::INFINITY, Extent::Extrapolate, &mut never()), Err(Error::NotFinite(1)));
     assert_eq!(s.integrate(f64::NEG_INFINITY, f64::INFINITY, Extent::Zero, &mut never()), Ok(vec![4.0]));
@@ -178,6 +178,7 @@ fn cancelling() {
         stop("univariate", &|c| univariate(&x, &y, &FitOptions { smoothing: Some(1.0), ..Default::default() }, c).err());
         stop("make_smoothing_spline", &|c| make_smoothing_spline(&x, &y, 1, None, Lambda::Gcv, c).err());
         stop("make_smoothing_spline", &|c| make_smoothing_spline(&x, &y, 1, None, Lambda::GcvBounded, c).err());
+        stop("s.antiderivative", &|c| s.antiderivative(100, c).err());
         stop("PPoly::from_spline", &|c| PPoly::from_spline(&s, c).err());
         let p = PPoly::from_spline(&s, &mut never()).unwrap();
         stop("p.solve", &|c| p.solve(0.5, true, true, c).err());
@@ -783,7 +784,7 @@ fn no_size_is_refused_but_what_no_array_can_hold() {
     let n = 1 << 13;
     assert_eq!(rect_bivariate(&zeros(n), &zeros(n + 1), &[], &GridOptions::default(), &mut never()).unwrap_err(), Error::Length);
     let s = BSpline::new(&[0.0, 0.0, 1.0, 1.0], &[0.0; 4], 1, 2).unwrap();
-    assert_eq!(s.antiderivative(MAX_CELLS).unwrap_err(), Error::Degree);
+    assert_eq!(s.antiderivative(MAX_CELLS, &mut never()).unwrap_err(), Error::Degree);
 }
 
 #[test]

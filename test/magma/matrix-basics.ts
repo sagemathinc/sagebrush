@@ -222,6 +222,57 @@ BaseRing(B) eq ${R} and B eq Matrix(${R},3,3,[${entries}]);
   assert.equal(session(input + "Adjoint(ZeroMatrix(1,1));\n"), "true\n".repeat(cases.length) + "[1]\n");
 });
 
+test("powers, products, sums, multiples and eq of matrices", () => {
+  const input = `A := Matrix([[0,1],[1,0]]); C := Matrix([[1,2],[3,4]]); B := Matrix(Integers(),2,3,[1..6]);
+Q := Matrix(Rationals(),2,2,[1/2,1,0,3]);
+A^2;
+C^3;
+B*Transpose(B);
+Matrix(Integers(),2,3,[1..6])*Transpose(B) eq B*Transpose(B);
+C*Q;
+Vector([1,2])*B;
+B*Transpose(Matrix([[1,0,2]]));
+3*C;
+C*3;
+1/2*Q;
+V := C + A; V;
+V - C eq A;
+Q + C;
+P := B*Transpose(B); P + P eq 2*P, P - P eq 0*P, P eq A, A ne C;
+B + B eq 2*B, B eq B, C eq Matrix(Rationals(),C), C in {A, C};
+D := C*1.5; IsZero(D - D), D - D eq 0, D + D eq 2*D;
+`;
+  assert.equal(session(input), [
+    "[1 0]",
+    "[0 1]",
+    "[ 37  54]",
+    "[ 81 118]",
+    "[14 32]",
+    "[32 77]",
+    "true",
+    "[1/2   7]",
+    "[3/2  15]",
+    "( 9 12 15)",
+    "[ 7]",
+    "[16]",
+    "[ 3  6]",
+    "[ 9 12]",
+    "[ 3  6]",
+    "[ 9 12]",
+    "[1/4 1/2]",
+    "[  0 3/2]",
+    "[1 3]",
+    "[4 4]",
+    "true",
+    "[3/2   3]",
+    "[  3   7]",
+    "true true false true",
+    "true true true true",
+    "true true true",
+    "",
+  ].join("\n"));
+});
+
 test("large exact adjoints finish within 30 seconds", () => {
   assert.equal(session(`A := Matrix(Rationals(),100,100,[1 : i in [1..10000]]);
 Adjoint(A) eq ZeroMatrix(Rationals(),100,100);
@@ -244,4 +295,32 @@ B := Adjoint(ZeroMatrix(Rationals(),126,126));
     assert.equal(text.replace(/\s+/g, " ").split(refusal).length - 1, 2, text);
   }
   assert.match(text, /\nend\n$/);
+});
+
+test("matrices over a quadratic field beside rational ones", () => {
+  assert.equal(session(`N<i> := QuadraticField(-1);
+Q := Matrix(Rationals(),2,2,[1,2,3,1/2]); R := Q*i;
+R + Q;
+Q - R;
+R*Q;
+Matrix(2,2,[1,2,3,4])*R;
+R + Q eq Q + R;
+[R, Q];
+`), `[      i + 1     2*i + 2]
+[    3*i + 3 1/2*(i + 1)]
+[      -i + 1     -2*i + 2]
+[    -3*i + 3 1/2*(-i + 1)]
+[       7*i        3*i]
+[ 9/2*i 25/4*i]
+[ 7*i  3*i]
+[15*i  8*i]
+true
+[
+    [      i     2*i]
+    [    3*i 1/2*i],
+
+    [  1   2]
+    [  3 1/2]
+]
+`);
 });

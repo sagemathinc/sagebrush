@@ -5,6 +5,7 @@
 //! from _interpolate.py (BSD 3-clause, LICENSE-SCIPY.txt).
 
 use std::ops::Range;
+use crate::fixed::Fixed;
 use crate::{cells, finite_result, increasing, zeros, BSpline, Cancel, Error, Meter};
 
 /// On [x_i, x_{i+1}]: sum_j c[(k-j) * pieces * dim + i * dim + d] (s - x_i)^j for component d; highest power first.
@@ -32,10 +33,72 @@ fn value(a: &[f64], u: f64) -> (f64, f64) {
 /// Polynomials whose coefficients are at most this have finite values and bounds for |u| <= 1.
 const LARGE: f64 = f64::MAX / 16777216.0;
 
-/// The derivative divided by the second number, which is 1 unless the coefficients would come near to overflowing.
-fn slope(a: &[f64]) -> (Vec<f64>, f64) {
-    let unit = if a.iter().any(|c| c.abs() > LARGE / 128.0) { 128.0 } else { 1.0 };
-    (a.iter().enumerate().skip(1).map(|(j, c)| c / unit * j as f64).collect(), unit)
+/// A polynomial in some arithmetic, for |u| <= 1.
+trait Form: Sized {
+    /// The number of its coefficients.
+    fn len(&self) -> usize;
+    /// What a value costs, in operations with doubles for each coefficient.
+    fn work(&self) -> usize;
+    /// A value and a bound for its error.
+    fn at(&self, u: f64) -> (f64, f64);
+    /// No value is larger, up to a factor of the degree.
+    fn size(&self) -> f64;
+    /// The derivative divided by the second number, without coefficients that are 0 at its high end.
+    fn slope(&self) -> Result<(Self, f64), Error>;
+}
+
+impl Form for Vec<f64> {
+    fn len(&self) -> usize {
+        self.len()
+    }
+    fn work(&self) -> usize {
+        1
+    }
+    fn at(&self, u: f64) -> (f64, f64) {
+        value(self, u)
+    }
+    fn size(&self) -> f64 {
+        self.iter().fold(0.0, |m, c| m.max(c.abs()))
+    }
+    fn slope(&self) -> Result<(Vec<f64>, f64), Error> {
+        // (1, or a power of 2 above the degree where the coefficients would come near to overflowing: then none of them grows)
+        let most = self.len().next_power_of_two() as f64;
+        let unit = if self.iter().any(|c| c.abs() > LARGE / most) { most } else { 1.0 };
+        let mut d = room(self.len())?;
+        d.extend(self.iter().enumerate().skip(1).map(|(j, c)| c / unit * j as f64));
+        d.truncate(used(&d));
+        Ok((d, unit))
+    }
+}
+
+impl Form for Fixed {
+    fn len(&self) -> usize {
+        self.len()
+    }
+    fn work(&self) -> usize {
+        4 + 2 * self.words()
+    }
+    fn at(&self, u: f64) -> (f64, f64) {
+        self.value(u)
+    }
+    fn size(&self) -> f64 {
+        self.size()
+    }
+    fn slope(&self) -> Result<(Fixed, f64), Error> {
+        self.derivative()
+    }
+}
+
+/// How many coefficients there are up to the last that isn't 0.
+fn used(a: &[f64]) -> usize {
+    a.iter().rposition(|&c| c != 0.0).map_or(0, |i| i + 1)
+}
+
+/// An empty list with room for n numbers.
+fn room<T>(n: usize) -> Result<Vec<T>, Error> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).map_err(|_| Error::TooLarge)?;
+    Ok(v)
 }
 
 /// c * h^j, without a detour over numbers that are too large or too small.
@@ -57,20 +120,21 @@ fn halfway(lo: f64, hi: f64) -> f64 {
 }
 
 /// The zero between lo and hi of a function that is monotone there and has different signs there; d * unit is its derivative.
-fn refine(a: &[f64], (d, unit): (&[f64], f64), mut lo: f64, mut hi: f64, rising: bool) -> f64 {
+fn refine<F: Form>(a: &F, (d, unit): (&F, f64), mut lo: f64, mut hi: f64, rising: bool, meter: &mut Meter) -> Result<f64, Error> {
     let mut u = lo + (hi - lo) * 0.5;
     // After 100 steps the interval is halved in the order of the doubles: then at most 64 more are left, also for a zero near 1e-300.
     for step in 0..200 {
-        let v = value(a, u).0;
+        meter.tick(2 * a.len() * a.work())?;
+        let v = a.at(u).0;
         if v == 0.0 {
-            return u;
+            return Ok(u);
         }
         if (v < 0.0) == rising {
             lo = u;
         } else {
             hi = u;
         }
-        let newton = u - v / value(d, u).0 / unit;
+        let newton = u - v / d.at(u).0 / unit;
         let next = if step >= 100 {
             halfway(lo, hi)
         } else if step % 3 < 2 && newton > lo && newton < hi {
@@ -79,52 +143,159 @@ fn refine(a: &[f64], (d, unit): (&[f64], f64), mut lo: f64, mut hi: f64, rising:
             lo + (hi - lo) * 0.5
         };
         if next == u || next == lo || next == hi {
-            return next;
+            return Ok(next);
         }
         u = next;
     }
-    u
+    Ok(u)
 }
 
+/// Values that are below the rounding errors so far on both sides of an extremum can hide two zeros that aren't one.
+const APART: f64 = 1.0 / 1024.0;
+
 /// The zeros in the open interval (lo, hi), in order; the values at the ends are given (only their signs count, a zero there is
-/// not reported). A zero without a change of sign is found when the value at the extremum is below the rounding errors.
-fn zeros_inside(a: &[f64], lo: f64, hi: f64, at_lo: f64, at_hi: f64) -> Vec<f64> {
-    let trimmed = |a: &[f64]| a[..a.iter().rposition(|&c| c != 0.0).map_or(0, |i| i + 1)].to_vec();
-    // the polynomial and its derivatives down to degree 1: each one's zeros part the one before into monotone pieces. A list, not
-    // a recursion, whose depth would be the degree
-    let mut chain = Vec::new();
-    let mut next = trimmed(a);
-    while next.len() >= 2 {
-        let (d, unit) = slope(&next);
-        let after = if next.len() > 2 { trimmed(&d) } else { Vec::new() };
-        chain.push((next, d, unit));
-        next = after;
+/// not reported). A zero without a change of sign is found when the value at the extremum is at most `touch` there, or below the
+/// rounding errors. None: these are so large that a zero can have been missed (SPEC.md, section 6).
+fn attempt<F: Form>(p: F, (lo, hi, at_lo, at_hi): (f64, f64, f64, f64), touch: &dyn Fn(f64) -> f64, meter: &mut Meter) -> Result<Option<Vec<f64>>, Error> {
+    // the polynomial and its derivatives: each one's zeros part the one before into monotone pieces. A list, not a recursion,
+    // whose depth would be the degree
+    let mut chain = vec![(p, 1.0)];
+    while let Some((last, unit)) = chain.last_mut().filter(|(last, _)| last.len() >= 2) {
+        meter.tick(last.len() * last.work())?;
+        let (d, by) = last.slope()?;
+        *unit = by;
+        chain.push((d, 1.0));
     }
     let mut extrema: Vec<f64> = Vec::new();
-    for level in (0..chain.len()).rev() {
-        let (a, d, unit) = &chain[level];
-        let (at_lo, at_hi) = if level == 0 { (at_lo, at_hi) } else { (value(a, lo).0, value(a, hi).0) };
-        let mut out = Vec::new();
-        let (mut p, mut vp) = (lo, at_lo);
-        for i in 0..=extrema.len() {
-            let (q, vq) = match extrema.get(i) {
-                Some(&q) => {
-                    let (v, bound) = value(a, q);
-                    (q, if v.abs() <= bound { 0.0 } else { v })
+    for level in (0..chain.len() - 1).rev() {
+        let ((a, unit), (d, _)) = (&chain[level], &chain[level + 1]);
+        let look = |u: f64, meter: &mut Meter| meter.tick(a.len() * a.work()).map(|()| a.at(u));
+        // (what is lost of the one before: less than 2^-900 of its size counts as nothing, or x^1000 would have no zero at 0)
+        let least = if level > 0 { chain[level - 1].0.size() * 2f64.powi(-900) } else { 0.0 };
+        // Whether the values are above the rounding errors a little to the left and right of u: for the polynomial itself, APART
+        // away; for a derivative, so near that the one before it can't change by more than its own errors in between.
+        let narrow = |u: f64, bound: f64, meter: &mut Meter| -> Result<bool, Error> {
+            let by = if level == 0 { APART } else { (chain[level - 1].0.at(u).1.max(least) / (bound * chain[level - 1].1) * 0.5).max(8.0 * U) };
+            for v in [u - by, u + by] {
+                if v > lo && v < hi {
+                    let (v, bound) = look(v, meter)?;
+                    // (also if one of them is NaN)
+                    if !(v.abs() > bound) {
+                        return Ok(false);
+                    }
                 }
-                None => (hi, at_hi),
-            };
-            if (vp < 0.0 && vq > 0.0) || (vp > 0.0 && vq < 0.0) {
-                out.push(refine(a, (d, *unit), p, q, vq > 0.0));
             }
-            if vq == 0.0 && i < extrema.len() {
+            Ok(true)
+        };
+        // whether numbers with more words are still too short to say that the polynomial's value is at most `touch` (0 with doubles)
+        let coarse = |u: f64, bound: f64| level == 0 && touch(u) > 0.0 && bound > touch(u);
+        // (place, value, whether that is more than `touch`)
+        let mut cuts: Vec<(f64, f64, bool)> = room(extrema.len() + 2)?;
+        let last = extrema.len() + 1;
+        for (i, &u) in [lo].iter().chain(&extrema).chain(&[hi]).enumerate() {
+            let (v, bound) = look(u, meter)?;
+            let v = if level > 0 || (i > 0 && i < last) { v } else if i == 0 { at_lo } else { at_hi };
+            if !(v.abs() > bound) {
+                if coarse(u, bound) || !narrow(u, bound, meter)? {
+                    return Ok(None);
+                }
+                cuts.push((u, if i > 0 && i < last { 0.0 } else { v }, false));
+            } else {
+                cuts.push((u, v, level > 0 || v.abs() > touch(u)));
+            }
+        }
+        if level == 0 {
+            for i in 1..last {
+                let (u, v, clear) = cuts[i];
+                if !clear && v != 0.0 && cuts[i - 1].2 && cuts[i + 1].2 {
+                    let far = |u: f64, meter: &mut Meter| -> Result<bool, Error> { Ok(u <= lo || u >= hi || look(u, meter)?.0.abs() > touch(u)) };
+                    if far(u - APART, meter)? && far(u + APART, meter)? {
+                        cuts[i].1 = 0.0;
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for (i, w) in cuts.windows(2).enumerate() {
+            let ((p, vp, _), (q, vq, _)) = (w[0], w[1]);
+            if (vp < 0.0 && vq > 0.0) || (vp > 0.0 && vq < 0.0) {
+                let u = refine(a, (d, *unit), p, q, vq > 0.0, meter)?;
+                let bound = look(u, meter)?.1;
+                if coarse(u, bound) || (level > 0 && !narrow(u, bound, meter)?) {
+                    return Ok(None);
+                }
+                out.push(u);
+            }
+            if vq == 0.0 && i + 1 < last {
                 out.push(q);
             }
-            (p, vp) = (q, vq);
         }
         extrema = out;
     }
-    extrema
+    Ok(Some(extrema))
+}
+
+/// One piece: its coefficients in doubles, and with more words.
+struct Local<'a> {
+    a: &'a [f64],
+    fixed: &'a dyn Fn(usize) -> Result<Fixed, Error>,
+}
+
+impl Local<'_> {
+    const WORDS: [usize; 5] = [2, 4, 8, 16, 32];
+
+    fn doubles(&self, on: (f64, f64, f64, f64), meter: &mut Meter) -> Result<Option<Vec<f64>>, Error> {
+        let mut a = room(self.a.len())?;
+        a.extend_from_slice(&self.a[..used(self.a)]);
+        attempt(a, on, &|_| 0.0, meter)
+    }
+
+    /// `attempt` with doubles, and where these can't tell, with longer and longer numbers.
+    fn zeros_inside(&self, lo: f64, hi: f64, at_lo: f64, at_hi: f64, meter: &mut Meter) -> Result<Vec<f64>, Error> {
+        let on = (lo, hi, at_lo, at_hi);
+        if let Some(r) = self.doubles(on, meter)? {
+            return Ok(r);
+        }
+        // (what half a unit in the last place of each coefficient changes)
+        let touch = |u: f64| self.a.iter().rev().fold(0.0, |m, c| m * u.abs() + c.abs()) * U;
+        for words in Self::WORDS {
+            if let Some(r) = attempt((self.fixed)(words)?, on, &touch, meter)? {
+                return Ok(r);
+            }
+        }
+        Err(Error::Cancellation)
+    }
+
+    /// The value at u = 1 or -1 and the bound for its rounding errors: those of doubles, unless these can't tell the zeros from there to 0.
+    fn end(&self, u: f64, meter: &mut Meter) -> Result<(f64, f64), Error> {
+        meter.tick(self.a.len())?;
+        let (mut v, mut bound) = value(self.a, u);
+        let on = if u < 0.0 { (u, 0.0, v, self.a[0]) } else { (0.0, u, self.a[0], v) };
+        if v.abs() > bound || self.doubles(on, meter)?.is_some() {
+            return Ok((v, bound));
+        }
+        for words in Self::WORDS {
+            meter.tick(self.a.len() * words)?;
+            (v, bound) = (self.fixed)(words)?.value(u);
+            if v.abs() > bound {
+                break;
+            }
+        }
+        Ok((v, bound))
+    }
+
+    /// The zeros u with u < -1 (side = -1) or u > 1 (side = 1), in order, as `zeros_inside` gives them: the zeros of the reversed
+    /// polynomial in 1/u.
+    fn beyond(&self, side: f64, meter: &mut Meter) -> Result<Vec<f64>, Error> {
+        let len = used(self.a).max(1);
+        let b: Vec<f64> = self.a[..len].iter().rev().copied().collect();
+        let fixed = |words| Ok((self.fixed)(words)?.reversed(len));
+        let reversed = Local { a: &b, fixed: &fixed };
+        let (at_one, bound) = reversed.end(side, meter)?;
+        let at_one = if at_one.abs() <= bound { 0.0 } else { at_one };
+        let inside = if side < 0.0 { reversed.zeros_inside(-1.0, 0.0, at_one, b[0], meter)? } else { reversed.zeros_inside(0.0, 1.0, b[0], at_one, meter)? };
+        Ok(inside.iter().rev().map(|v| 1.0 / v).collect())
+    }
 }
 
 /// Where `solve` looks at piece i: from its left end (or minus infinity) to its right end (or infinity), in the variable
@@ -312,7 +483,7 @@ impl PPoly {
         // set if one was found so close that the values from there on are only rounding: up to this
         let mut found: Option<f64> = None;
         for (n, s) in on.iter().enumerate() {
-            meter.tick((self.k + 1).pow(3) * 32)?;
+            meter.tick(self.k + 1)?;
             let (small, near) = (touches.take(), found.take());
             let (x, h) = (self.x[s.i], s.h);
             let noise = noise.get(s.i).map_or(0.0, |v| v * unit);
@@ -331,12 +502,17 @@ impl PPoly {
                     out.push(f64::NAN);
                 }
             } else {
-                let (mut end, bound) = value(&a, s.end);
+                // (`unit` times the coefficients from which `a` was made; it is 1, or a power of 2)
+                let powers: Vec<f64> = (0..=self.k).map(|j| self.c[((self.k - j) * self.pieces() + s.i) * self.dim + d] * unit).collect();
+                let fixed = |words| Fixed::new(&powers[..used(&powers).max(1)], h, y * unit, words);
+                let local = Local { a: &a, fixed: &fixed };
+                let whole = value(&a, s.end).1;
+                let (mut end, bound) = if s.end == 0.0 { value(&a, 0.0) } else { local.end(1.0, meter)? };
                 let mut error = bound;
                 let mut at_right = false;
                 match &next {
                     // continuous up to rounding: both pieces use the same value
-                    Some(b) if (end - b[0]).abs() <= 256.0 * bound => {
+                    Some(b) if (end - b[0]).abs() <= 256.0 * whole => {
                         error = bound + (end - b[0]).abs();
                         end = b[0];
                         // both pieces must get away from this value, or it is no more special than its neighbours
@@ -359,10 +535,10 @@ impl PPoly {
                     }
                 }
                 if s.left {
-                    let (v, bound) = value(&a, -1.0);
+                    let (v, bound) = local.end(-1.0, meter)?;
                     let v = if v.abs() <= bound { 0.0 } else { v };
-                    let mut far = beyond(&a, -1.0);
-                    let mut inner = zeros_inside(&a, -1.0, 0.0, v, if s.end == 0.0 { end } else { start });
+                    let mut far = local.beyond(-1.0, meter)?;
+                    let mut inner = local.zeros_inside(-1.0, 0.0, v, if s.end == 0.0 { end } else { start }, meter)?;
                     if v == 0.0 {
                         while far.last().is_some_and(|&u| same(u, -1.0, 0.0)) {
                             far.pop();
@@ -375,7 +551,7 @@ impl PPoly {
                         push(&mut out, x + u * h);
                     }
                 }
-                let mut inside = if s.end == 0.0 { Vec::new() } else { zeros_inside(&a, 0.0, 1.0, start, end) };
+                let mut inside = if s.end == 0.0 { Vec::new() } else { local.zeros_inside(0.0, 1.0, start, end, meter)? };
                 // The zero of the piece before at its right end, or the one at the left end of this piece, found again
                 if let Some(e) = near.or((start == 0.0).then_some(noise)) {
                     let again = inside.iter().take_while(|&&u| same(0.0, u, e)).count();
@@ -416,7 +592,7 @@ impl PPoly {
                     push(&mut out, if s.empty { x + s.end * h } else { self.x[s.i + 1] });
                 }
                 if s.right {
-                    let mut far = beyond(&a, 1.0);
+                    let mut far = local.beyond(1.0, meter)?;
                     if end == 0.0 {
                         let again = far.iter().take_while(|&&u| same(1.0, u, 0.0)).count();
                         far.drain(..again);
@@ -449,16 +625,6 @@ fn push(out: &mut Vec<f64>, r: f64) {
     if r.is_finite() && out.last() != Some(&r) {
         out.push(r);
     }
-}
-
-/// The zeros u with u < -1 (side = -1) or u > 1 (side = 1), in order, as `zeros_inside` gives them: the zeros of the reversed polynomial in 1/u.
-fn beyond(a: &[f64], side: f64) -> Vec<f64> {
-    let degree = a.iter().rposition(|&c| c != 0.0).unwrap_or(0);
-    let b: Vec<f64> = a[..=degree].iter().rev().copied().collect();
-    let (at_one, bound) = value(&b, side);
-    let at_one = if at_one.abs() <= bound { 0.0 } else { at_one };
-    let inside = if side < 0.0 { zeros_inside(&b, -1.0, 0.0, at_one, b[0]) } else { zeros_inside(&b, 0.0, 1.0, b[0], at_one) };
-    inside.iter().rev().map(|v| 1.0 / v).collect()
 }
 
 impl BSpline {
@@ -513,5 +679,35 @@ impl BSpline {
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_answer_where_no_length_is_enough() {
+        // the Taylor polynomial of sin(40u), which is negative at 1, and a number of 64 bits whatever length is asked for
+        let mut term = 1.0;
+        let a: Vec<f64> = (0..100)
+            .map(|j| {
+                term *= if j > 0 { 40.0 / f64::from(j) } else { 1.0 };
+                [0.0, term, 0.0, -term][j as usize % 4]
+            })
+            .collect();
+        let mut asked = Vec::new();
+        for enough in [false, true] {
+            let lengths = std::cell::RefCell::new(Vec::new());
+            let fixed = |words| {
+                lengths.borrow_mut().push(words);
+                Fixed::new(&a, 1.0, 0.0, if enough { words } else { 1 })
+            };
+            let mut never = || false;
+            let r = Local { a: &a, fixed: &fixed }.zeros_inside(0.0, 1.0, 0.0, -1.0, &mut Meter::new(&mut never).unwrap());
+            asked.push((r.map(|r| r.len()), lengths.into_inner().len()));
+        }
+        assert_eq!(asked[0], (Err(Error::Cancellation), Local::WORDS.len()));
+        assert!(asked[1].0 == Ok(13) && asked[1].1 < 5, "{asked:?}");
     }
 }

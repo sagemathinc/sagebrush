@@ -239,9 +239,15 @@ if (typeof window !== "undefined" && uiNext()) {
   }, { passive: true }));
   // (to the chat's start: all of it is there first)
   addEventListener("keydown", (e) => {
-    if (left.length && (e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) && !(e.target as Element).closest?.("input, textarea, [contenteditable]")) drawMore(() => true);
+    if (!(e.key === "Home" || (e.metaKey && e.key === "ArrowUp")) || (e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
+    // (a chat of which only the end is here: its first messages, without what's between)
+    if ($("#log").clientHeight && (e.target === document.body || $("#log").contains(e.target as Node)) && hooks.toStart.some((f) => f())) { e.preventDefault(); return; }
+    toTop();
   }, true);
 }
+
+/** All of what the log shows is drawn, from its first message on. */
+export const toTop = () => { if (left.length) drawMore(() => true); };
 
 /** The thread the log shows: the chat's, or what an addition draws in its place. */
 export function drawnThread(): Thread {
@@ -265,7 +271,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
   // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
   //  one never redraws it)
-  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
+  const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? doubtKey(hostAgents?.doubt(thread.id, entry.id)) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null, hostAgents?.goesTo(thread.id) ?? null]) : ""}` : JSON.stringify([!!entry.above, uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? buttonKey(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? buttonKey(endedOf(thread, entry)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   let r = rendered.get(eid), made = false;
   const held = !!r && r.key !== key && !!pressedLine && r.node.contains(pressedLine);
   if (held) turnHeld = true;
@@ -336,6 +342,7 @@ export function renderThread() {
   // (what an addition shows instead of the whole chat: the Turns view's open turn, or nothing under its list)
   let shown: (UserEntry | Turn)[] | null = null;
   for (const f of hooks.threadEntries) if ((shown = f(thread))) break;
+  apart = !!shown;
   const end = thread.entries.at(-1);
   // On completion the files and thinking get their own rows. Follow a last reply that came with
   // the finish, but never scroll just to make room for those rows.
@@ -419,6 +426,7 @@ function sameReply(before: HTMLElement, after: HTMLElement) {
 /** The button over the message box back to the chat's end: there while the end is out of view, with a dot once
  *  something was added or changed (`came`) since the person left it. */
 let endOf = "", endAt = "";
+let apart = false; // (a turn at a time is shown: the Turns view)
 let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's last entry, not drawn here)
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
@@ -426,6 +434,9 @@ function toEnd(came = false) {
   if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
   const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
+  // (the next UI; not where a turn at a time is shown)
+  const up = $("#to-start"), off = !away || !uiNext() || apart || !!later;
+  if (up.hidden !== off) up.hidden = off;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
   const say = b.classList.contains("new") ? "To the latest message (there is something new)" : "To the latest message";
   if (b.title !== say) { b.title = say; b.setAttribute("aria-label", say); }
@@ -437,7 +448,9 @@ export function mountToEnd() {
   // (a part of a message opened or shut, a picture come: the end moved, without a scroll)
   for (const t of ["toggle", "load"]) log.addEventListener(t, () => toEnd(), true);
   // (pressed with the mouse or a finger, the keyboard stays where it was; pressed by a key, it goes to the message box)
-  b.addEventListener("mousedown", (e) => e.preventDefault());
+  const up = $("#to-start");
+  for (const x of [b, up]) x.addEventListener("mousedown", (e) => e.preventDefault());
+  up.onclick = () => { if (!hooks.toStart.some((f) => f())) { toTop(); log.scrollTop = 0; } };
   b.onclick = () => {
     if (later) revealEntry(later);
     const log = $("#log"), go = () => { scrollToEnd(true); toEnd(); return log.scrollTop; };
@@ -528,7 +541,7 @@ function unsentOf(e: UserEntry): Unsent {
   if (kept) return { update: kept };
   const t = current(), gone = (e.unsent || e.to?.here) && !isRunning(t) ? goneHere(t) : null, w = session.waitsFor(t, e), may = e.unsent || w?.free;
   if (gone) return { gone, remove: () => session.removeUnsent(t, e.id) };
-  return { waitsFor: w?.agent, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
+  return { waitsFor: w?.agent, goesTo: isRunning(t) ? hostAgents?.goesTo(t.id) : undefined, to: session.sendsTo(t, e), ...(may ? { send: () => void session.sendUnsent(t, e.id), remove: () => session.removeUnsent(t, e.id) } : {}) };
 }
 function userNode(e: UserEntry): HTMLElement {
   return e.marker ? viewUserNode(e, said) : withCopy(viewUserNode(e, said, unsentOf(e)), () => userMarkdown(e));
