@@ -78,16 +78,17 @@ export function putBack(d: BoardDoc, t: TypedNote): void {
   delete back.image; // (its picture went with it)
   (pg.nodes ??= []).push(back as DocNode);
 }
-const codes = (d: BoardDoc): string => JSON.stringify((d.pages?.length ? d.pages : [d]).map((p) => {
-  const l: unknown[] = [], walk = (ns: any) => { for (const n of ns ?? []) { if (n.code) l.push([n.id, n.code]); walk(n.children); } };
+/** The board's code, an item each: its page, its id and its code. */
+const codes = (d: BoardDoc) => (d.pages?.length ? d.pages : [d]).flatMap((p, i) => {
+  const l: { at: string; code: string }[] = [], walk = (ns: any) => { for (const n of ns ?? []) { if (n.code) l.push({ at: JSON.stringify([i, n.id]), code: n.code }); walk(n.children); } };
   walk(p.nodes);
   return l;
-}));
-/** Whether the board, with it put back, has other code than now: what was typed, or that of an item there no more. */
-export function bringsCode(d: BoardDoc, t: TypedNote): boolean {
-  const c = JSON.parse(JSON.stringify(d));
+});
+/** The code that would come into the board with it put back, as it would stand there: what was typed, or that of an item there no more. */
+export function codeBrought(d: BoardDoc, t: TypedNote): string[] {
+  const c = JSON.parse(JSON.stringify(d)), had = new Map(codes(d).map((x) => [x.at, x.code]));
   putBack(c, t);
-  return codes(c) !== codes(d);
+  return codes(c).filter((x) => had.get(x.at) !== x.code).map((x) => x.code);
 }
 /** Whether the board has all of it. */
 export function hasTyped(d: BoardDoc, t: TypedNote): boolean {
