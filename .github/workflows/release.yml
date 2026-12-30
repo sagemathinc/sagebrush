@@ -2,7 +2,7 @@
 # versions, publish `sagebrush` and `sagebrush-web` to npm with trusted
 # publishing (OIDC; no token), then `@sagemathinc/sagebrush-board` when its
 # own version is new, and attach self-contained executables for
-# every platform (deno compile cross-compiles from Linux) to the GitHub
+# every platform (Bun makes them all on Linux) to the GitHub
 # release.  R2 upload and macOS/Windows signing come later.
 name: release
 
@@ -90,9 +90,6 @@ jobs:
         with:
           artifact: "false"
           release: "true"
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: "2.9.8"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -138,27 +135,20 @@ jobs:
           bun web/build.ts
           node scripts/build-cli.mjs
           SAGEBRUSH_ENGINE=wasm node web/test-cli-assets.mjs build/cli/pyjs.cjs
-          for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin x86_64-pc-windows-msvc; do
-            node scripts/build-cli.mjs --deno --target=$t
-          done
-          # every executable prints its licenses and notices
-          build/cli/pyjs-deno-x86_64-unknown-linux-gnu --licenses | grep -q "Third-party notices for the npm package"
+          # the executables, made with Bun, each with its platform's native engine (native/, above) in it
+          node scripts/build-cli.mjs --bun \
+            --target=x86_64-unknown-linux-gnu --addon=x86_64-unknown-linux-gnu=native/linux-x64-gnu/sagebrush.node \
+            --target=aarch64-unknown-linux-gnu --addon=aarch64-unknown-linux-gnu=native/linux-arm64-gnu/sagebrush.node \
+            --target=x86_64-apple-darwin --addon=x86_64-apple-darwin=native/darwin-x64/sagebrush.node \
+            --target=aarch64-apple-darwin --addon=aarch64-apple-darwin=native/darwin-arm64/sagebrush.node
+          # this platform's, as a person starts it: tracebacks, Ctrl-C, a terminal, the native engine, the licenses
+          node scripts/test-bun-exe.mjs build/cli/pyjs-bun-x86_64-unknown-linux-gnu --native
+          SAGEBRUSH_PROGRAM=build/cli/pyjs-bun-x86_64-unknown-linux-gnu node --test dist/test/ways-in.test.js
           mkdir -p release
-          for f in build/cli/pyjs-deno-*; do
-            name="sagebrush-${f#build/cli/pyjs-deno-}"
-            case "$name" in *windows*.exe) ;; *windows*) name="$name.exe" ;; esac
-            cp "$f" "release/$name"
-          done
-          # Windows users get a .zip (with the licenses and notices); everything
-          # else .xz, the same files beside them (and `sagebrush --licenses`)
-          NOTICES="LICENSE-MIT LICENSE-APACHE cdn/LICENSE-CPython.txt LICENSE-Artistic-2.0.txt packages/sagebrush/THIRD-PARTY-NOTICES.txt"
-          (cd release && for f in *; do
-             case "$f" in
-               *.exe) (cd .. && zip -q -j "release/${f%.exe}.zip" "release/$f" $NOTICES) && rm "$f"
-                      unzip -l "${f%.exe}.zip" | grep -q THIRD-PARTY-NOTICES.txt ;;
-               *) xz -T0 -6 "$f" ;;
-             esac
-           done && for n in $NOTICES; do cp "../$n" .; done && sha256sum * > SHA256SUMS)
+          for f in build/cli/pyjs-bun-*; do cp "$f" "release/sagebrush-${f#build/cli/pyjs-bun-}"; done
+          # the licenses and notices beside them (and `sagebrush --licenses`)
+          NOTICES="LICENSE-MIT LICENSE-APACHE cdn/LICENSE-CPython.txt LICENSE-Artistic-2.0.txt packages/sagebrush/THIRD-PARTY-NOTICES.txt build/cli/BUN-NOTICES.txt"
+          (cd release && for f in *; do xz -T0 -6 "$f"; done && for n in $NOTICES; do cp "../$n" .; done && sha256sum * > SHA256SUMS)
           ls -la release
       # Upload to R2 (served at https://get.sagebrush.space): a tag goes to
       # releases/<tag>/ and becomes "latest"; a manual run goes to dev/<sha>/
@@ -186,12 +176,12 @@ jobs:
             s3 cp release/ "s3://sagebrush-releases/$dest/" --recursive --exclude SHA256SUMS
             s3 cp release/SHA256SUMS "s3://sagebrush-releases/$dest/SHA256SUMS"
           fi
-          # "latest" moves only when every executable is there and matches: each of the five targets is in
+          # "latest" moves only when every executable is there and matches: each of the four targets is in
           # SHA256SUMS, and every file it lists, fetched back from get.sagebrush.space, has its checksum
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             rm -rf /tmp/served && mkdir /tmp/served
             curl -fsS -o /tmp/served/SHA256SUMS "https://get.sagebrush.space/$dest/SHA256SUMS"
-            for t in x86_64-unknown-linux-gnu.xz aarch64-unknown-linux-gnu.xz x86_64-apple-darwin.xz aarch64-apple-darwin.xz x86_64-pc-windows-msvc.zip; do
+            for t in x86_64-unknown-linux-gnu.xz aarch64-unknown-linux-gnu.xz x86_64-apple-darwin.xz aarch64-apple-darwin.xz; do
               grep -q " sagebrush-$t\$" /tmp/served/SHA256SUMS || { echo "SHA256SUMS has no sagebrush-$t"; exit 1; }
             done
             for f in $(awk '{print $2}' /tmp/served/SHA256SUMS); do curl -fsS -o "/tmp/served/$f" "https://get.sagebrush.space/$dest/$f"; done

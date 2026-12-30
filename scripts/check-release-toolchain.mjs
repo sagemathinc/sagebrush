@@ -221,6 +221,7 @@ export const ENV_REVIEWED = {
   AWS_DEFAULT_REGION: "the aws CLI's region, auto for R2",
   AWS_REQUEST_CHECKSUM_CALCULATION: "the aws CLI's checksum mode, as R2 needs",
   AWS_RESPONSE_CHECKSUM_VALIDATION: "the aws CLI's checksum mode, as R2 needs",
+  SAGEBRUSH_ENGINE: "wasm: read by our own scripts/build-cli.mjs and packages/sagebrush/bin/native-choice.cjs, which then take the WebAssembly engine",
   R2_ACCOUNT_ID: "read by the upload step's own script to build the R2 endpoint",
   TENANT: "read by the Windows signing check's own pwsh script",
   CLIENT: "read by the Windows signing check's own pwsh script",
