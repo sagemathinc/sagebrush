@@ -106,6 +106,20 @@ try {
   await P.click("#threads .asks-row");
   const LINE = "#ask-drawer .ask-desk";
   ok(await P.seen(`document.querySelector("${LINE} .ask-tell")?.textContent === "Tell me on the desktop when an agent asks"`), "the first question has one line that offers it");
+  // (its cross: never again, under no question, nor after a reload)
+  const LISTED = (id) => `!!document.querySelector('#ask-drawer .ask[data-q="${id}"]')?.getClientRects().length`, noLine = async () => { await sleep(300); return !(await P.ev(`!!document.querySelector("${LINE}")`)); };
+  await P.click(`${LINE} .ask-tell-no`);
+  const gone = await noLine(), [q2] = await ask(L, "And which name?");
+  await P.until(LISTED(q2)); H.chats.dismiss(L, q);
+  await P.until(`!(${LISTED(q)})`); const under = await noLine();
+  await P.go(`${origin}/agents/?speed=20&chat=${L}`); await P.front(true);
+  await P.until(`!!document.querySelector("#threads .asks-row")`, 15_000); await P.click("#threads .asks-row"); await P.until(LISTED(q2));
+  ok(gone && under && await noLine(), "its cross is remembered: not offered under the next question, nor after a reload", { gone, under });
+  // (as in a browser where it wasn't offered yet)
+  H.chats.dismiss(L, q2); await P.ev(`(localStorage.removeItem("sb-notices-offered-v1"), true)`);
+  await P.go(`${origin}/agents/?speed=20&chat=${L}`); await P.front(true);
+  [q] = await ask(L, "Which branch?");
+  await P.until(`!!document.querySelector("#threads .asks-row")`, 15_000); await P.click("#threads .asks-row"); await P.until(`!!document.querySelector("${LINE} .ask-tell")`);
   if (process.env.SHOT) { await P.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 860, deviceScaleFactor: 1, mobile: false }); await sleep(500); writeFileSync(`${process.env.SHOT}-line.png`, Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); }
   ok(!(await P.ev(`window.__asked`)), "…the browser still not asked");
   await P.ev(`(localStorage.setItem("t-says", "denied"), true)`);

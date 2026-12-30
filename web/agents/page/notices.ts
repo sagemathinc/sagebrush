@@ -28,7 +28,7 @@ export const NOTICES = {
   on: "Tell me on the desktop when an agent asks",
   hide: "Hide the text",
   about: "When an agent asks you something, waits for your yes, or marks a turn as needing you. It works while Sagebrush is open in a tab. Your browser shows them itself: no server of ours and no push service sees them.",
-  hideAbout: "With the text hidden they say only “An agent asks you something”. They can show on a locked screen.",
+  hideAbout: "Notifications can show on a locked screen. With the text hidden they say only “An agent asks you something”.",
   hidden: "An agent asks you something",
   offered: "On. You can change it in Settings.",
   unanswered: "Your browser didn't allow it, so it stays off.",
