@@ -21,6 +21,8 @@ import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { mergeLines } from "./merge-lines.ts";
 import { mergeText } from "./review/merge3.ts";
 import { canonical } from "../board/doc.ts";
+// (what cuts a sync short here: an error of the whole device. One of a single file only leaves that file out, and the sync goes on)
+const diskFull = () => new DOMException("the disk is full", "QuotaExceededError");
 
 globalThis.IDBKeyRange = KeyRange;
 const J = JSON.stringify, enc = new TextEncoder(), dec = new TextDecoder();
@@ -311,7 +313,7 @@ const cutShort = async (then, { note = true, full = false, anew = false } = {}) 
     const own = {
       async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
       sha: is, async read(p) { return files.get(p); },
-      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); if (broken && full && p === "a.txt") refuses = true; return true; },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw diskFull(); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); if (broken && full && p === "a.txt") refuses = true; return true; },
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
       async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
     };
@@ -401,9 +403,9 @@ const firstCut = async (then, { closed = false, gone = false } = {}) => {
   for (const name of ["a", "b"]) {
     const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
     const own = {
-      async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
+      async list(...[, , , , , empty]) { if (!files.has("z.txt")) empty?.add("z.txt"); /* (an empty folder there: so it comes last) */ const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
       sha: is, async read(p) { return files.get(p); },
-      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost ||= broken && (closed === true || closed === p); return true; },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw diskFull(); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost ||= broken && (closed === true || closed === p); return true; },
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
       async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
     };

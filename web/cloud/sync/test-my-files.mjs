@@ -2133,6 +2133,10 @@ try {
     // (My files of another volume opened later in the same page: the note is each volume's own)
     const noted = await q.ev(`(async () => { const now = Date.now(), was = mf.sync, at = async () => { mf.pastNow(now); await sleep(100); return (await m.readPast(ws, mf.sync.vid)).length > 0; }, r = [await at()]; try { mf.sync = { vid: "another-66" }; r.push(await at()); } finally { mf.sync = was; } return r; })()`);
     ok(J(noted) === "[true,true]", "66: …and what a copy has seen to is noted for each volume, also for one opened later in the same page", noted);
+    // (a sync that left a file out hasn't seen to everything: what another account's turn may have changed of that one still counts)
+    const left = await q.ev(`(async () => { const was = mf.sync, vid = "third-66", r = [], idle = async (more) => { mf.askedAt = Date.now(); mf.onSyncState({ state: "idle", generation: mf.at, snapshot: null, conflicts: [], ...more }); await sleep(100); r.push((await m.readPast(ws, vid)).length > 0); };
+      try { mf.sync = Object.assign(Object.create(was), { vid }); await idle({ trouble: { "x.txt": "the disk failed" } }); await idle({}); } finally { mf.sync = was; } return r; })()`);
+    ok(J(left) === "[false,true]", "66: …only once a sync has left no file out", left);
     await closeTab(p); await closeTab(q);
   }
 
