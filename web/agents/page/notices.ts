@@ -137,17 +137,17 @@ function all(): Waits[] {
   // (a question asked in such a turn says it already)
   return [...new Map([...l, ...[...turns.values()].filter((x) => !asks.has(x.chat))].map((x) => [x.key, x])).values()].sort((a, b) => a.at - b.at);
 }
-type Record_ = { told: Record<string, number>; up: string[] };
+type Record_ = { told: Record<string, number>; up: string[]; /** when one last made a sound */ rang: number };
 function record(): Record_ {
-  try { const v = JSON.parse(localStorage.getItem(NOTICES_TOLD) ?? "{}"); return { told: v?.told && typeof v.told === "object" ? { ...v.told } : {}, up: Array.isArray(v?.up) ? v.up.filter((x: unknown) => typeof x === "string") : [] }; } catch { return { told: {}, up: [] }; }
+  try { const v = JSON.parse(localStorage.getItem(NOTICES_TOLD) ?? "{}"); return { told: v?.told && typeof v.told === "object" ? { ...v.told } : {}, up: Array.isArray(v?.up) ? v.up.filter((x: unknown) => typeof x === "string") : [], rang: Number(v?.rang) || 0 }; } catch { return { told: {}, up: [], rang: 0 }; }
 }
 const KEPT_MS = 60 * 86_400_000;
 /** These are told; and which are on the screen now, for the tab that speaks next. */
-function remember(keys: string[], shown = record().up) {
-  const { told } = record(), now = Date.now(), open = new Set(all().map((x) => x.key));
+function remember(keys: string[], shown = record().up, rings = false) {
+  const { told, rang } = record(), now = Date.now(), open = new Set(all().map((x) => x.key));
   for (const k of keys) told[k] = now;
   for (const [k, at] of Object.entries(told)) if (!(now - at < KEPT_MS) && !open.has(k)) delete told[k];
-  try { localStorage.setItem(NOTICES_TOLD, JSON.stringify({ told, up: shown })); } catch {}
+  try { localStorage.setItem(NOTICES_TOLD, JSON.stringify({ told, up: shown, rang: rings ? now : rang })); } catch {}
 }
 
 // ---- the tabs
@@ -155,12 +155,22 @@ const me = Math.random().toString(36).slice(2), LOCK = "sb-notices";
 let channel: BroadcastChannel | null = null, wants: AbortController | null = null, letGo: (() => void) | null = null;
 const inFront = () => document.visibilityState === "visible" && document.hasFocus();
 const answered = new Set<() => void>();
+/** What another tab says waits, as far as it has the form of such a thing (that tab may be an older or a newer page). */
+function formed(l: unknown): Waits[] {
+  const str = (x: unknown): x is string => typeof x === "string";
+  return (Array.isArray(l) ? l : []).flatMap((x) => (x && str(x.key) && str(x.chat) && str(x.who) && str(x.text) && ["ask", "may", "turn"].includes(x.kind) && Number.isFinite(x.at) && (x.q === undefined || str(x.q)) ? [{ key: x.key, chat: x.chat, who: x.who, kind: x.kind, text: x.text, at: x.at, ...(x.q === undefined ? {} : { q: x.q }) }] : []));
+}
 function hear(m: any) {
   if (m?.front === "?") { if (inFront()) channel?.postMessage({ front: "yes" }); }
   else if (m?.front === "yes") for (const f of answered) f();
   else if (typeof m?.seen === "string") seenIn(m.seen);
   else if (m?.own === "?") tellOwn(true);
-  else if (typeof m?.own === "string" && Array.isArray(m.its) && Array.isArray(m.hosts)) { others.delete(m.own); if (m.its.length || m.hosts.length) others.set(m.own, { its: m.its, hosts: m.hosts }); look(); }
+  else if (typeof m?.own === "string") {
+    const its = formed(m.its), hosts = (Array.isArray(m.hosts) ? m.hosts : []).flatMap((h: any) => (typeof h?.id === "string" && h.sure === true && Array.isArray(h.its) ? [{ id: h.id, sure: true, its: formed(h.its) }] : []));
+    others.delete(m.own);
+    if (its.length || hosts.length) others.set(m.own, { its, hosts });
+    look();
+  }
 }
 /** Whether a tab of this page is in front: this one, or another that says so. */
 const anyFront = () => (inFront() ? Promise.resolve(true) : new Promise<boolean>((r) => { const yes = () => end(true), end = (y: boolean) => { answered.delete(yes); clearTimeout(t); r(y); }, t = setTimeout(() => end(inFront()), 300); answered.add(yes); channel?.postMessage({ front: "?" }); }));
@@ -252,13 +262,22 @@ async function tell(w: AbortController | null) {
   if (!isOn()) return changed();
   const { told } = record(), fresh = all().filter((x) => !Object.hasOwn(told, x.key));
   if (!front) up.push(...fresh);
-  remember(fresh.map((x) => x.key), up.map((x) => x.key));
-  if (!front && fresh.length) draw(true);
+  const come = !front && fresh.length > 0, since = Date.now() - record().rang, rings = come && !(since >= 0 && since < QUIET_MS);
+  remember(fresh.map((x) => x.key), up.map((x) => x.key), rings);
+  if (come) draw(true, rings);
 }
-const SECRET = /(?:pass(?:word|wd|phrase|code)|\bpass|pwd|secret|token|api[-_ ]?key|credentials?)[\w-]*["']?\s*(?:[:=]|\bis\b)\s*\S|:\/\/[^\s/@]*:[^\s/@]+@|\B--?(?:password|passwd|token|secret|api-key)\s+\S/i;
+/** the least time between two sounds: one that comes sooner is shown at once, without one */
+const QUIET_MS = 10_000;
+// (in a command as in words; an argument's parts may stand in quotes, or in a list)
+const NAMED = /(?:pass(?:word|wd|phrase|code)|\bpass|pwd|secret|token|api[-_ ]?key|credentials?)[\w-]*["']?\s*(?:[:=]|\bis\b)\s*\S|:\/\/[^\s/@]*:[^\s/@]+@|\B--?(?:pass(?:word|wd|phrase|code)?|pwd|token|secret|api-?key)[\s"',]+\S|\bauthorization\b/i;
+/** a name and a password in one: curl -u ann:…, --user=ann:… */
+const PAIR = /(?:^|[\s"'`(\[,])(?:-[a-z]*u|--(?:proxy-)?user(?:name)?)[\s"',=]*(?:[^\s:]*|(?<=["'])[^"'\n:]*):\S/i;
+/** programs that take a password after a letter: mysql -p…, sshpass -p … */
+const LETTER = /(?:\b(?:mysql\w*|mariadb[\w-]*|mycli|sshpass|7za?|7zr|unzip|zip|docker|podman|helm|redis-cli|ldap\w+|rabbitmqadmin|mongo\w*)\b)[\s\S]*[\s"'`,]-(?:p|a|w)[\s"',=]*[^\s"',]/i;
+const secret = (t: string) => hasCredential(t) || NAMED.test(t) || PAIR.test(t) || LETTER.test(t);
 /** Words as they may stand on a locked screen: none where a key or a password shows in them, or may be cut off at their end. */
 export function sayable(text: string): string {
-  if (hasCredential(text) || SECRET.test(text)) return "";
+  if (secret(text)) return "";
   return inShort({ text: text.replace(/[\w+/=.-]{12,}…$/, "…") });
 }
 export function wordsFor(l: Waits[], hide: boolean): { title: string; body: string } {
@@ -268,12 +287,13 @@ export function wordsFor(l: Waits[], hide: boolean): { title: string; body: stri
   return { title: `${names[0]} ${l[0].kind === "ask" ? "asks" : l[0].kind === "may" ? "waits for your yes" : "needs you"}`, body: sayable(l[0].text) };
 }
 function shut() { const n = note; note = null; n?.close(); }
-function draw(loud: boolean) {
+/** `anew`: it comes up again though one is there; `rings`: with a sound */
+function draw(anew: boolean, rings = false) {
   if (!letGo) return;
   if (!up.length) return shut();
   const { title, body } = wordsFor(up, !!choice().hide), old = note;
   let n: Notification;
-  try { n = new Notification(title, { body, tag: LOCK, icon: "/icons/icon-192.png", silent: !loud, ...(loud ? { renotify: true } : {}) } as NotificationOptions); } catch { return; }
+  try { n = new Notification(title, { body, tag: LOCK, icon: "/icons/icon-192.png", silent: !rings, ...(anew ? { renotify: true } : {}) } as NotificationOptions); } catch { return; }
   note = n;
   // (the same tag puts the new one in the old one's place)
   if (old) old.onclose = old.onclick = null;

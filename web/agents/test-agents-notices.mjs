@@ -25,6 +25,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = `sk-ant-${"a1B2".repeat(10)}`;
 ok(sayable("Which branch?\nThe rest of it") === "Which branch?", "a question's first line");
 for (const [t, why] of [[`Use ${KEY}?`, "a key"], ["Bash: PGPASSWORD=hunter2 psql", "a password in a command"], ["curl https://ann:hunter2@example.com", "one in an address"], ["The password is hunter2, ok?", "one in words"], ["Run it with --token abc123?", "one as an option"], [`Which?\n${KEY}`, "a key further down"]]) ok(sayable(t) === "", `no text at all where it has ${why}`, sayable(t));
+for (const c of ["curl -u ann:hunter2 https://example.com", "curl -uann:hunter2 https://example.com", "curl -su ann:hunter2 example.com", "curl -u 'ann:hunter2' example.com", 'curl -u "ann lee:hunter2" example.com', "curl --user ann:hunter2 example.com", "curl --user=ann:hunter2 example.com", "curl --user 'ann:hunter2' example.com", "curl --proxy-user ann:hunter2 example.com", '["curl","-u","ann:hunter2"]',
+  "mysql -phunter2 shop", "mysql -u root -phunter2 shop", "mysql -uroot -p'hunter2'", "/usr/bin/mysqldump -h db -phunter2 shop", "mariadb -phunter2", "mysql --password=hunter2 shop", "mysql --password hunter2", "mysql --password='hunter2'", "cd /srv &&\nmysql -phunter2", "sshpass -p hunter2 ssh ann@box", "docker login -u ann -p hunter2", "tool --pass hunter2", "curl -H 'Authorization: Basic YW5uOmh1bnRlcjI=' example.com"])
+  for (const t of [c, `Bash: ${c}`]) ok(sayable(t) === "", `no text at all where a command has a password in it: ${t.replace("\n", " ")}`, sayable(t));
+for (const t of ["Bash: git push -u origin main", "Bash: mkdir -p build/out", "Bash: ssh -p 2222 ann@box", "Bash: cp -pr a b", "Bash: python3 -u run.py", "Which user: ann or bob?", "Bash: mysql shop < dump.sql"]) ok(sayable(t) === t, `…and it is said where there is none: ${t}`, sayable(t));
 ok(sayable(`Is this it: ${KEY.slice(0, 18)}…`) === "Is this it: …", "a long word cut off at the end may be the start of a key: left out", sayable(`Is this it: ${KEY.slice(0, 18)}…`));
 const one = { key: "a/q1", chat: "a", who: "docs", kind: "ask", text: "Which branch?" };
 ok(JSON.stringify(wordsFor([one, { ...one, who: "tests", key: "b/q1" }], true)) === JSON.stringify({ title: "An agent asks you something (2)", body: "" }), "hidden: neither name nor text, also of several");
@@ -58,7 +62,7 @@ const STAND_IN = `{
       if (Notification.permission !== "granted") throw new Error("shown without permission");
       if (o.renotify && !o.tag) throw new TypeError("renotify without a tag");
       for (const x of window.__shown) if (x.open && x.tag === o.tag) x.open = false;
-      this.its = { title, body: o.body ?? "", tag: o.tag, loud: !o.silent, open: true }; this.its.n = this;
+      this.its = { title, body: o.body ?? "", tag: o.tag, loud: !!o.renotify, sound: !o.silent, at: Date.now(), open: true }; this.its.n = this;
       window.__shown.push(this.its);
     }
     close() { if (!this.its.open) return; this.its.open = false; setTimeout(() => this.onclose?.()); }
@@ -247,6 +251,33 @@ try {
   H.chats.dismiss(L, two[1]);
   await S.front(false);
 
+  // ---- what another tab says that hasn't the form of it (an older page's, say)
+  {
+    const was = (await shown()).loud;
+    await P.ev(`(() => { const c = new BroadcastChannel("sb-notices"), w = { key: "odd/1", chat: "odd", who: "odd", kind: "ask", text: "Odd?", at: 1 };
+      for (const its of [[null], [1], [{ ...w, text: 5 }], [{ ...w, who: null }], [{ ...w, kind: "else" }], [{ ...w, at: "x" }], [{ ...w, key: undefined }], "no", { length: 1 }]) { c.postMessage({ own: "odd", its, hosts: [] }); c.postMessage({ own: "odd", its: [], hosts: [{ id: ${JSON.stringify(H.keys?.id ?? "x")}, sure: true, its }, null, 5, { id: 5, sure: true, its: [] }] }); }
+      for (const m of [null, 5, "x", { own: 5 }, { seen: 5 }, { own: "odd", its: [], hosts: [] }]) c.postMessage(m); c.close(); return true; })()`);
+    ok(await quiet(was) && !last.now.length && tabs.every((x) => !x.errors.length), "what another tab says in another form is left out: nothing shown, no exception", { last, errors: tabs.flatMap((x) => x.errors) });
+    [q] = await ask(L, "Still told?");
+    ok(await upTo((s) => s.now.length === 1 && s.now[0].title === "docs asks"), "…and what waits is told of as before", last);
+    H.chats.dismiss(L, q); await upTo((s) => !s.now.length);
+  }
+
+  // ---- the sounds
+  {
+    await sleep(10_200);
+    const all = async () => (await Promise.all(tabs.map((T) => T.ev(`window.__shown.filter((x) => x.loud).map(({ title, body, sound, at }) => ({ title, body, sound, at }))`)))).flat().sort((x, y) => x.at - y.at);
+    const n = (await all()).length, qs = [];
+    const come = async (t, k) => { qs.push((await ask(L, t))[0]); for (let i = 0; i < 160 && (await all()).length < n + k; i++) await sleep(50); };
+    await come("One?", 1); await come("Two?", 2); await sleep(10_200); await come("Three?", 3);
+    const three = (await all()).slice(n);
+    ok(three.length === 3 && three[1].at - three[0].at < 10_000 && three.map((x) => x.sound).join() === "true,false,true", "a second one within ten seconds comes up at once, without a sound; a later one has it again", three);
+    const rang = (await all()).filter((x) => x.sound).map((x) => x.at);
+    ok(rang.length > 2 && rang.every((t, i) => !i || t - rang[i - 1] >= 9900), "never two sounds within ten seconds, whichever tab spoke", rang);
+    for (const x of qs) H.chats.dismiss(L, x);
+    await upTo((s) => !s.now.length);
+  }
+
   // ---- an approval; a turn marked high; nothing else
   let loud = (await shown()).loud;
   H.chats.set(M, { mode: "default" }); // (its program asks first)
@@ -333,7 +364,8 @@ try {
     await N.ev(`(window.confirm = () => true, document.querySelector("#threads .thost .thost-name").click(), true)`);
     const PAGE = `document.querySelector("dialog.host-page-dlg[open]")`; await N.until(`!!${PAGE}`);
     await N.ev(`([...${PAGE}.querySelectorAll("button")].find((b) => b.textContent === "Forget this host").click(), true)`);
-    ok(came && await upTo((s) => !s.now.length), "a turn marked high, and its computer forgotten here: it goes", { came, last });
+    const forgot = await N.seen(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 20_000);
+    ok(came && forgot && await upTo((s) => !s.now.length), "a turn marked high, and its computer forgotten here: it goes", { came, forgot, last, by: await Promise.all(tabs.map((T) => T.ev(`[window.__shown.some((x) => x.open), localStorage.getItem("sb-hosts-v1"), document.querySelectorAll("#threads .thost").length, document.querySelector("dialog[open]")?.innerText.slice(0, 200) ?? ""]`))) });
   }
   // (the browser's own takes what the page gives it)
   await B.send("Browser.grantPermissions", { origin, permissions: ["notifications"] });
