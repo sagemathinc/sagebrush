@@ -67,7 +67,7 @@ import type { Version } from "./history";
 import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
-import { allKnown, bringsCode, givenUp, hasTyped, pageOfTyped, putBack, readKept, type TypedNote } from "./note-kept";
+import { allKnown, codeBrought, givenUp, hasTyped, pageOfTyped, putBack, readKept, type TypedNote } from "./note-kept";
 import css from "./board.css" with { type: "text" };
 
 // (a board's text: \(...\) is math in it, as in CoCalc's)
@@ -537,7 +537,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     tellTyped();
   }
   /** What a page gone before left, `text`: the note open again with it, as it was, or, where it can't be (it's gone, or on
-   * another page), put into the board as an edit; one that brings code, only as the person saves it. Where the board can't be
+   * another page), put into the board as an edit. One that brings code is shown beside the board, and goes in only as the
+   * person saves it. Where the board can't be
    * edited now, once it can. It's kept as it was all the while, typed when it was: only what is typed from here on is newer
    * than another tab's. */
   let onAllowed: (() => void) | null = null;
@@ -551,8 +552,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const put = async () => {
       for (const [k, t] of l) {
         if (!doc || destroyed || !typing.has(k)) return;
+        if (codeBrought(doc, t).length) { toSave.set(k, t); sayWaiting(); continue; }
         if (l.length === 1 && !hasTyped(doc, t) && pageOfTyped(doc, t) === pageIx && allKnown(t) && editor.reopen(t)) { typing.delete(k); typedNow = typedText() ?? text; continue; }
-        if (bringsCode(doc, t)) { toSave.set(k, t); sayWaiting(); } else await putIn(k, t);
+        await putIn(k, t);
       }
       await typedSaved();
     };
@@ -565,8 +567,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   // (what would bring code into the board: kept, and said, till the person saves it)
   const toSave = new Map<object, TypedNote>();
+  const waitingText = () => JSON.stringify([...toSave.values()].map((t) => [codeBrought(doc!, t), t.now]));
+  let saidText = "";
   async function saveWaiting() {
-    for (const [k, t] of [...toSave]) { toSave.delete(k); await putIn(k, t); if (!given.has(k) && typing.has(k)) toSave.set(k, t); }
+    // (another change has come since it was shown: what would go in now is shown first)
+    if (waitingText() !== saidText) return sayWaiting();
+    for (const [k, t] of [...toSave]) {
+      // (another board is shown by now: these aren't its)
+      if (!doc || destroyed || !typing.has(k)) return;
+      toSave.delete(k);
+      try { await putIn(k, t); } finally { if (!given.has(k) && typing.has(k)) toSave.set(k, t); }
+    }
     if (!toSave.size) words();
     await typedSaved();
   }
@@ -576,7 +587,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     b.type = "button"; b.textContent = "Save";
     b.onclick = () => { b.disabled = true; saveWaiting().catch((e) => console.warn("board: what was typed in a note:", e)).finally(() => { b.disabled = false; }); };
     p.append(what, " ", b);
-    say(p);
+    // (all that would go in, as plain text: the words typed, and the code of each)
+    const all = document.createElement("div"), box = document.createElement("div");
+    box.className = "sbb-waits"; box.tabIndex = 0; box.setAttribute("role", "region"); box.setAttribute("aria-label", "Code that isn't saved yet");
+    for (const t of toSave.values()) {
+      for (const f of ["title", "text", "detail", "ref"]) if (typeof t.now[f] === "string") { const w = document.createElement("div"); w.textContent = t.now[f]; box.append(w); }
+      for (const c of codeBrought(doc!, t)) { const pre = document.createElement("pre"); pre.textContent = c; box.append(pre); }
+    }
+    saidText = waitingText();
+    all.append(p, box);
+    say(all);
   }
   function newOutputs(fresh: boolean) {
     // (first: what is being written was the document's before, CORR-A48-4)
