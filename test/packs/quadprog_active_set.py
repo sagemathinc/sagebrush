@@ -1,6 +1,5 @@
-# MATLAB's quadprog (lib/_packs/quadprog_active_set.py, engine/algo-quadprog-active-set).  The first rows are the examples of
-# its documentation page; those of random problems were computed in rationals, by trying every set of active constraints; the
-# rest is by hand.
+# MATLAB's quadprog (lib/_packs/quadprog_active_set.py, engine/algo-quadprog-active-set).  The first rows are problems of our
+# own; they and the random problems were computed in rationals, by trying every set of active constraints; the rest is by hand.
 from fractions import Fraction
 import numpy as np
 
@@ -152,14 +151,14 @@ def main():
         print(" ".join((str(tag), str(int(flag)), "|", text(x), "|", text(fval), "|", " | ".join(text(lam.a[0][k]) for k in ("ineqlin", "eqlin", "lower", "upper")))).rstrip())
         return output.a[0]
 
-    H, f, A, b = [[1, -1], [-1, 2]], [-2, -6], [[1, 1], [-1, 2], [2, 1]], [2, 2, 3]
-    H3 = [[1, -1, 1], [-1, 2, -2], [1, -2, 4]]
+    H, f, A, b = [[4, 1], [1, 3]], [-9, -10], [[1, 2], [3, 1], [-1, 1]], [4, 5, 2]
+    H3 = [[5, 2, -2], [2, 4, -1], [-2, -1, 2]]
     show("linear constraints", H, f, A, b)
     show("equation", H, f, None, None, [[1, 1]], 0.0)
-    show("bounds and equation", H3, [2, -3, 1], None, None, [[1, 1, 1]], 0.5, [0, 0, 0], [1, 1, 1])
-    show("objective", H3, [-7, -12, -15], [[1, 1, 1]], 3.0)
-    show("multipliers", H3, [-7, -12, -15], [[1, 1, 1]], 3.0, None, None, [0, 0, 0])
-    print("output", list(show("bounds", [[2, 1, -1], [1, 3, 0.5], [-1, 0.5, 5]], [4, -7, 12], None, None, None, None, [0, 0, 0], [1, 1, 1])))
+    show("bounds and equation", H3, [3, -4, 1], None, None, [[1, 1, 1]], 0.75, [0, 0, 0], [1, 1, 1])
+    show("objective", H3, [-12, -8, -7], [[1, 2, 1]], 7.0)
+    show("multipliers", H3, [-12, -8, -7], [[1, 2, 1]], 7.0, None, None, [0, 0, 0])
+    print("output", list(show("bounds", [[3, 1, -1], [1, 4, 0.5], [-1, 0.5, 6]], [5, -9, 8], None, None, None, None, [0, 0, 0], [1, 1, 1])))
     for i, p in enumerate(problems()):
         show(i, *p)
 
@@ -241,7 +240,7 @@ def main():
     T = np.array(H, float)
     T.flags.writeable = False
     found = []
-    for G, g, B in ((T, f, A), (np.array(H), np.array(f, np.float32), np.array(A, np.int8)), (np.kron(T, np.ones((2, 2)))[::2, ::2], (-2, -6), np.array(A).T.copy().T)):
+    for G, g, B in ((T, f, A), (np.array(H), np.array(f, np.float32), np.array(A, np.int8)), (np.kron(T, np.ones((2, 2)))[::2, ::2], (-9, -10), np.array(A).T.copy().T)):
         found.append(text(side.minimize(G, g, B, [-INF] * 3, b, [-INF] * 2, [INF] * 2).x))
     print("; ".join(found))
 
@@ -262,7 +261,7 @@ def main():
                          None if lb is None else make(lb), None if ub is None else make(ub), nargout=1)
             print("short bounds,", tag, text(x), "|", *m._lastwarn)
     m._warn_ids["Sagebrush:quadprog:notSymmetric"] = "off"
-    show("not symmetric", [[1, -1.5], [-0.5, 2]], f, A, b)
+    show("not symmetric", [[4, 1.5], [0.5, 3]], f, A, b)
     print(m._lastwarn[:2])
 
     # what a call says it needs is enough: each shape at the least bound that lets it start, in a new instance
