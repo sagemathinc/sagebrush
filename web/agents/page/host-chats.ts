@@ -153,8 +153,26 @@ export async function openHostChats(id: string) {
   const draftKey = (conv: string) => `${record!.id}:${conv}`;
 
   const summary = (): ChatSummary | undefined => (shown ? l?.chats.chats.find((c) => c.id === shown) : undefined);
+  // (a button or a line that folds out, with a finger, the mouse or the space bar down on it: drawn again only once that's
+  //  let go and its click is done, as one made anew meanwhile would never get the click. A finger's click comes a little
+  //  after it's up)
+  let pressed: { by: number | "key" } | null = null, held = false;
+  const over = new AbortController(), heard = { capture: true, signal: over.signal };
+  // (this press only: the same button may be pressed again by the time it's called)
+  const letGo = (was = pressed) => { if (!was || pressed !== was) return; pressed = null; if (held) { held = false; redraw(); } };
+  const press = (e: Event, by: number | "key") => { pressed = e.target instanceof Element && e.target.closest("button, summary") ? { by } : null; if (!pressed && held) { held = false; redraw(); } };
+  const up = (by: number | "key", ms = 0) => { const was = pressed; if (was?.by === by) setTimeout(() => letGo(was), ms); };
+  d.addEventListener("pointerdown", (e) => { if (e.button === 0) press(e, e.pointerId); }, heard);
+  d.addEventListener("keydown", (e) => { if (e.key === " " && !e.repeat) press(e, "key"); }, heard);
+  // (what the click does is drawn at once)
+  d.addEventListener("click", () => letGo(), heard);
+  addEventListener("pointerup", (e) => up(e.pointerId, e.pointerType === "touch" ? 400 : 0), heard);
+  addEventListener("keyup", (e) => { if (e.key === " ") up("key"); }, heard);
+  for (const t of ["pointercancel", "contextmenu", "dragend"]) addEventListener(t, () => letGo(), heard);
+  addEventListener("blur", (e) => { if (e.target === window) letGo(); }, heard);
   function draw() {
     if (!l) return;
+    if (pressed) { held = true; return; }
     box();
     const problem = shown ? l.chats.problem(shown) : undefined;
     state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : l.down ? `Not connected: ${whyAway(record!.name, l.down)}` : "Connecting…";
@@ -301,7 +319,7 @@ export async function openHostChats(id: string) {
   }
 
   q<HTMLButtonElement>(".hc-close").onclick = () => d.close();
-  d.addEventListener("close", () => { closed = true; });
+  d.addEventListener("close", () => { closed = true; over.abort(); });
   const fresh = q<HTMLButtonElement>(".hc-create");
   fresh.onclick = async () => {
     fresh.disabled = true; // (pressed twice: the one chat)
