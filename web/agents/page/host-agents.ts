@@ -1407,9 +1407,10 @@ function takeTheirs(host: string, l: Live) {
 }
 /** Another account is signed in: they're kept, each for the account that wrote it. */
 function keepTheirs(l: Left[]) {
-  const all = keepLeft(l.flatMap((x) => x.sent ?? [])), its = l.filter((x) => !x.sent).map((x) => !!x.of && waitApart(x.of, x.text));
+  const why = [keepLeft(l.flatMap((x) => x.sent ?? [])), ...l.filter((x) => !x.sent).map((x) => (!x.of ? "whose" : waitApart(x.of, x.text) ? "" : "room"))];
   // (without its words: somebody else may be here)
-  if (!all || its.includes(false)) toast("A message that had no answer isn't kept: this page can't tell whose it is.", 8000);
+  const not = why.includes("room") ? "this browser's storage is full" : why.includes("whose") ? "this page can't tell whose it is" : "";
+  if (not) toast(`A message that had no answer isn't kept: ${not}.`, 8000);
 }
 /** Whether the words of one that comes back are here for certain, so that the record of it may go. This document may be over
  *  (its box is kept no more), or the storage full: then the record stays as it is, for the next page. */
@@ -2437,7 +2438,7 @@ if (typeof window !== "undefined" && uiNext()) {
       for (const [host, l] of live) takeTheirs(host, l);
       const its = left.filter((x) => Date.now() - x.at < LEFT_MS);
       try { sync(); } finally { out = false; left = []; }
-      if (its.length && (e as CustomEvent).detail !== "signed out" && !signingOut()) onceSeen(() => keepTheirs(its));
+      if (its.length && (e as CustomEvent).detail !== "signed out" && !signingOut()) onceSeen(() => { if (!signingOut()) keepTheirs(its); });
       settle(false);
     }
     // (words shown a moment before, as the records went: not left on the screen either)
