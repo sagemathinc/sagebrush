@@ -345,6 +345,9 @@ export async function depsWith(rels, files, dir) {
 // the next Run starts a new runner (the sandbox again, never anything else).
 export const SANDBOX_FAILED = "Sage couldn't start in the sandbox; reload and try again";
 export const SANDBOX_START_MS = 60_000;
+/** Why Run can't start the sandbox with no network: its page is always fetched (a service worker doesn't serve a sandboxed
+ * frame, design/runner.md). A session started before goes on without one. */
+export const NO_NETWORK = "Not run: Sage can't start without a network connection. Connect, then press Run again";
 /** The engine's parts for Run: the hosting page's own kernel and runner classes (index.html's, where it runs code in
  * the runner: `classes` {WorkerKernel, RunnerWorker}), the runner page beside it at `base`, with no fallback. */
 export function sandboxEngine(classes, base) {
@@ -352,20 +355,25 @@ export function sandboxEngine(classes, base) {
     // (or how to load them, `load`: the editor's own page, frame.ts, which fetches them at the first Run)
     module: async () => (classes.load ? classes.load() : classes),
     worker: (mod) => new mod.RunnerWorker(new URL("runner/", base).href, {}),
+    // (whether the sandbox's page can be fetched: any answer counts, an error page too; HEAD, which web/sw.js leaves alone)
+    reachable: () => fetch(new URL("runner/", base), { method: "HEAD", cache: "no-store" }).then(() => true, () => false),
   };
 }
 /** Why Run can't run here: a page without the runner (the desktop app; a browser the site doesn't run the runner in). */
 export const NO_SANDBOX = "Run needs the sandbox Sagebrush runs code in, which this browser doesn't have here: open the file in Chrome or Edge on sagebrush.space";
+const NET_AGAIN_MS = 700;
 /** A Sage session, started once on the first call and kept; a start that fails is forgotten (the next call starts
- * again). `eng`: sandboxEngine(classes, base). Resolves to the kernel, ready; rejects with SANDBOX_FAILED.
+ * again). `eng`: sandboxEngine(classes, base). Resolves to the kernel, ready; rejects with SANDBOX_FAILED, or, as soon as
+ * two requests (NET_AGAIN_MS apart) have found no network, with NO_NETWORK.
  * `mount` (a share page's: [path, {url, sha256, size}][], the shared files its code may read): given to each worker
  * this session starts, after it is told it may change no file. get.dispose() ends the session for good (the correctness review, the hardening review:
  * dispose wins over a start at every step): a kernel started is stopped, one starting is stopped at once and never
  * returned, an engine still loading makes none, and every call after it rejects, never returning a kernel. */
 export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
+  const noNetwork = async () => !!eng.reachable && !(await eng.reachable()) && (await new Promise((r) => setTimeout(r, NET_AGAIN_MS)), !(await eng.reachable()));
   let start = null, starting = null, stopWait = null;
   const get = () => (get.disposed ? Promise.reject(new Error(SANDBOX_FAILED)) : (start ??= (async () => {
-    const mod = await eng.module();
+    const mod = await eng.module().catch(async (e) => { throw (await noNetwork()) ? new Error(NO_NETWORK) : e; });
     // (ended while the engine loaded: nothing made)
     if (get.disposed) throw new Error(SANDBOX_FAILED);
     // (first, before anything runs: the document's code changes no file (the correctness review's LATEX-RUN-2), the page writing the
@@ -381,6 +389,8 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
     const k = new mod.WorkerKernel({ createWorker: () => eng.worker(mod), onStart });
     starting = k;
     k.start();
+    let none = false;
+    const net = noNetwork().then((no) => { none = no; });
     const ok = await new Promise((res) => {
       if (k.ready) return res(true);
       const offs = [];
@@ -388,10 +398,17 @@ export function sessionOf(eng, startMs = SANDBOX_START_MS, mount = null) {
       const t = setTimeout(() => done(false), startMs);
       // (dispose() settles the wait at once: the kernel ended then, not at the deadline)
       stopWait = () => done(false);
-      offs.push(k.on("ready", () => done(true)), k.on("status", (s) => { if (/^error/.test(String(s))) done(false); }));
+      let over = false;
+      offs.push(() => { over = true; }, k.on("ready", () => done(true)), k.on("status", (s) => { if (/^error/.test(String(s))) done(false); }));
+      void net.then(() => { if (none && !over) done(false); });
     });
     starting = null;
-    if (!ok || get.disposed) { end(k); throw new Error(SANDBOX_FAILED); }
+    if (!ok || get.disposed) {
+      end(k);
+      // (a file of the sandbox's that failed first: whether that is the network is known a moment later)
+      if (!get.disposed) await Promise.race([net, new Promise((r) => setTimeout(r, 2 * NET_AGAIN_MS))]);
+      throw new Error(none ? NO_NETWORK : SANDBOX_FAILED);
+    }
     get.kernel = k;
     return k;
   })().catch((e) => { start = null; throw e; })));
@@ -477,6 +494,30 @@ export const runIn = (k, code, max) => new Promise((resolve) => {
     skipped() { resolve({ out, stopped: "the session didn't run it" }); },
   });
 });
+/** The modules a code's import statements name ("import a, b.c as d", "from e import f"; not a relative one). */
+const importsOf = (code) => [...String(code ?? "").matchAll(/^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import\b|import[ \t]+([\w., \t]+))/gm)]
+  .flatMap((m) => (m[1] ? [m[1]] : m[2].split(",").map((x) => x.trim().split(/\s/)[0]))).filter((x) => /^[A-Za-z_]\w*(\.\w+)*$/.test(x));
+/** Items of our own, one for each kind there is among a document's, and one importing the modules its code names:
+ *  running them loads what the document's need. */
+export const samples = (items) => {
+  const kind = ({ mode: m, code }) => (/^magma/.test(m) ? "magma" : /^py/.test(m) ? "py" : m === "sage" || m === "plot" ? m : /\binteract\b/.test(code) ? "interact" : "silent");
+  const code = { silent: "1", interact: "@interact\ndef _(n=slider(0, 1)):\n    print(n)", sage: "1/2", plot: "plot(x, (x, 0, 1))", py: "1", magma: "1" };
+  const own = [...new Set(items.map(kind))].map((k) => ({ mode: k === "interact" ? "silent" : k, code: code[k] }));
+  const names = [...new Set(items.filter((x) => !/^magma/.test(x.mode)).flatMap((x) => importsOf(x.code)))];
+  // (one that isn't in the library, a file of the .tex's folder say, is left for the Run)
+  return names.length ? [...own, { mode: "silent", code: `for _m in ${JSON.stringify(names)}:\n    try:\n        __import__(_m)\n    except Exception:\n        pass` }] : own;
+};
+/** A session (sessionOf's get) started, and what a Run of these items needs of Sage's library loaded: a Run of
+ * `samples`, none of the document's code, in its turn: a Run asked for meanwhile comes after it. Only in an interpreter that
+ * has run nothing (usedIn, its generation): the script clears the session, whose names a Run's live interacts use. */
+export async function warmUp(session, items) {
+  const k = await session();
+  await session.serial(async () => {
+    if (k.usedIn === k.generation) return;
+    k.usedIn = k.generation;
+    await runIn(k, driver(samples(items)), MAX_RESULT);
+  });
+}
 
 // ---- a Run, start to results file (the correctness review's LATEX-RUN-1)
 // A Run whose page was closed or replaced, or that a newer Run has superseded (`current()` false), writes nothing:
@@ -584,6 +625,7 @@ function scriptRun(o, k, dir, before) {
     o.stop?.addEventListener("abort", cancel);
     // (the interpreter the script ran in: its generation then, or -1 if it was started again while the script ran, its
     //  interacts gone; a Run's live interacts are that generation's (interact.ts))
+    k.usedIn = k.generation;
     try { const g = k.generation, r = await o.exec(k, driver(runnable(o.items), dir), o.max); return r && { ...r, gen: k.generation === g ? g : -1 }; }
     finally { o.signal?.removeEventListener("abort", cancel); o.stop?.removeEventListener("abort", cancel); }
   };

@@ -1,0 +1,37 @@
+{
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: a_row_without_a_side_changes_nothing :: let ask = |g: &[f64], h: &[f64]| solve(&Problem { p: 1, a: &[1.0; 3], b: &[1.0, 2.0, 6.0], g, h, ..Default::default() }, &Options { stats: true, max_changes: None }, &|| false).unwrap().stats.unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: no_f_test_on_an_exact_fit :: let f = |b: &[f64]| solve(&Problem { p: 2, a: &a, b, e: &[2.0, -1.0], f: &[0.0], ..Default::default() }, &Options { stats: true, max_changes: None }, &|| false).unwrap().stats.unwrap().unwrap().f_test; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: statistics_out_of_range_are_refused :: assert_eq!(solve(&q, &Options { stats: true, max_changes: None }, &|| false).err(), if ok { None } else { Some(Error::Range) }, \"{s:e}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: the_cap_is_never_exceeded :: assert!(t.iterations <= cap, \"{} changes, cap {cap}\", t.iterations); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: the_cap_is_never_exceeded :: let cap = i % 4; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: the_cap_is_never_exceeded :: let t = solve(&q, &Options { stats: false, max_changes: Some(cap) }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/repairs.rs :: the_objective_with_weights :: let s = solve(&Problem { p: 2, a: &a, b: &b, w: &[3.0; 5], ..Default::default() }, &Options { stats: true, max_changes: None }, &|| false).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ }
+}

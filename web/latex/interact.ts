@@ -59,6 +59,9 @@ const CSS_ID = "sb-tex-interact-style";
 const CSS = `
 .tex-page .sageinteract{border:1px solid #c8c8d0;border-radius:4px;padding:.3em .6em;margin:.4em 0}
 .tex-page .sageinteract .si-c{display:inline-flex;align-items:center;gap:.3em;margin-right:1.2em}
+.tex-page .sageinteract :is(input,select,button){font:inherit;max-width:100%}
+.tex-page .sageinteract input[type=checkbox]{width:1em;height:1em}
+.tex-page .sageinteract input[type=range]{width:9em}
 .tex-page .sageinteract .si-out{margin:.3em 0}
 .tex-page .si-note{font-size:.7em;color:#777}
 `;

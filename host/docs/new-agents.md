@@ -27,8 +27,9 @@ A list has the same fields, and `first_text` for a message written there. A file
 - First messages go out 3 seconds apart, so that many programs don't start in one moment. The command waits for them. If
   you stop it, the host still makes the rest.
 - A first message counts as one from the command line, not as your own word: an agent can't pass it on as something you said.
-- An agent begins on its `--account` and stays there as any does: it moves to another sign-in when that one is limited, and
-  the host may choose anew after a restart.
+- An agent begins on its `--account` and stays there while there's room: it moves to another sign-in only when that one is
+  limited, nearly full or signed out. Without `--account` the host chooses, by what each subscription's
+  week has left and when it resets (`docs/agents.md`).
 - A name follows the rules of every agent's name, and one that another agent in the same project had can't be used again there.
 
 # A message from a script

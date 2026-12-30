@@ -633,8 +633,44 @@ validation, pairwise kernels, k-d tree construction and queries, Procrustes
 analysis and spherical interpolation (scipy/spatial/distance.py, src/,
 _kdtree.py, _ckdtree.pyx, ckdtree/src/, _procrustes.py and _geometric_slerp.py).
 The spatial tests include examples from that release's docstrings and
-spatial tutorial. The directed Hausdorff algorithm follows _hausdorff.pyx,
+spatial tutorial. _kdtree.py and _ckdtree.pyx: Copyright Anne M. Archibald 2008,
+released under the SciPy license. _ckdtree.pyx also says: "Additional
+contributions by Patrick Varilly and Sturla Molden 2012", "Revision by Sturla
+Molden 2015", "Balanced kd-tree construction written by Jake Vanderplas for
+scikit-learn". The directed Hausdorff algorithm follows _hausdorff.pyx,
 Copyright (C) Tyler Reddy, Richard Gowers, and Max Linke, 2016.
+`src/distance_impl.h` and `src/distance_wrap.c` are under these terms:
+
+```
+distance_impl.h: Copyright (c) 2007, 2008, Damian Eads. All rights reserved.
+distance_wrap.c: Copyright (c) 2007, Damian Eads. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+  - Redistributions of source code must retain the above
+    copyright notice, this list of conditions and the
+    following disclaimer.
+  - Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+  - Neither the name of the author nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 `lib/_matlab_rk.py` (MATLAB mode's ode45 and ode23) takes both
 Runge-Kutta pairs' coefficients, ode45's interpolant and the step size
@@ -743,6 +779,31 @@ The warning defaults follow
 `_warnings_errors.py` and the discrete quantile search in `lib/scipy/stats.py`
 adapts `_drv2_ppfsingle` from `_distn_infrastructure.py`.
 
+The 58 continuous distributions in `lib/_scipy_laws.py` (`alpha`, `burr`,
+`laplace`, `pareto`, `triang` and the others named there) are adapted from
+SciPy 1.18.1's `scipy/stats/_continuous_distns.py` (by Travis Oliphant
+2002-2011 with contributions from SciPy Developers 2004-2011), class by class;
+many of their tails, quantiles and draws are Sagebrush's own, marked so there.
+`lib/_scipy_laws_fit.py` has the `fit` methods of seven of them from the same
+file, with `_check_fit_input_parameters`, and `_get_fixed_fit_value` from
+`_distn_infrastructure.py`. The R law's draws follow `legacy_beta` in NumPy's
+`numpy/random/src/legacy/legacy-distributions.c` (BSD 3-Clause, NumPy's
+license above).
+
+The 24 in `lib/_scipy_laws_more.py` (`argus`, `invgauss`, `nct`, `vonmises`
+and the others named there) follow the same file in their shapes, checks,
+supports, moments' formulas and draws; their densities, tails and quantiles are
+Sagebrush's own. `lib/_scipy_laws_more_fit.py` has the `fit` methods of four of
+them from that file. The draws of the inverse Gaussian, von Mises, beta and
+noncentral F numbers there follow NumPy's `legacy-distributions.c`.
+
+The 15 discrete ones in `lib/_scipy_laws_discrete.py` (`bernoulli`, `zipf`,
+`skellam` and the others named there) follow SciPy 1.18.1's
+`scipy/stats/_discrete_distns.py` in their shapes, checks, supports, moments'
+formulas and draws; their probabilities, tails and quantiles are Sagebrush's
+own. The draws of the geometric, logarithmic, Zipf, beta and negative binomial
+numbers there follow NumPy's `legacy-distributions.c`.
+
 `lib/scipy/_lsq.py` follows SciPy 1.18.1's dense least-squares driver,
 losses and trust-region reflective algorithm (`scipy/optimize/_lsq`).
 `lib/scipy/_minpack.py` follows its `_root.py` and `_minpack_py.py`
@@ -809,7 +870,16 @@ translation of MINPACK-2's dcsrch and dcstep), `ScalarFunction`
 (`_differentiable_functions.py`), the dense differences of `_numdiff.py`,
 `OptimizeResult`'s printing (`scipy/_lib/_util.py`), `minimize` and
 `minimize_scalar` (`_minimize.py`) and `Bounds` (`_constraints.py`), so that
-iterates and counts are SciPy's. Its L-BFGS-B is a Python port of SciPy
+iterates and counts are SciPy's. `_optimize.py` has this notice at its head:
+
+```
+optimize.py module by Travis E. Oliphant
+
+You may copy and use this module as you see fit with no
+guarantee implied provided you keep this notice in all copies.
+```
+
+Its L-BFGS-B is a Python port of SciPy
 1.18.1's `scipy/optimize/src/lbfgsb.c`, SciPy's C translation of L-BFGS-B
 3.0 by Ciyou Zhu, Richard Byrd, Peihuang Lu, Jorge Nocedal and Jose Luis
 Morales (BSD 3-Clause), with its BLAS and LAPACK calls as plain loops; its
@@ -846,10 +916,25 @@ docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
 and `integrate` (`_ppoly.pyx`) as numpy loops, so that results are SciPy's.
 The Bernstein polynomials, real roots and Akima interpolators also follow
 SciPy 1.18.1's `_interpolate.py`, `_ppoly.pyx` and `_cubic.py`.
+The Akima interpolator's origin: "Original implementation in MATLAB by
+N. Shamsundar", BSD licensed, as SciPy's `_cubic.py` says
+(https://www.mathworks.com/matlabcentral/fileexchange/1814-akima-interpolation).
 `lib/scipy/_bsplines.py` and `lib/scipy/_fitpack.py` port the B-spline
 algorithms and procedural interface from `_bsplines.py`, `_fitpack_py.py`,
 `_fitpack_impl.py` and `src/__fitpack.cc`, including Paul Dierckx's FITPACK
 (Netlib) as translated to C in SciPy 1.18.1's `src/dfitpack.c`.
+`_fitpack_impl.py` has this notice at its head:
+
+```
+Copyright 2002 Pearu Peterson all rights reserved,
+Pearu Peterson <pearu@cens.ioc.ee>
+Permission to use, modify, and distribute this software is given under the
+terms of the SciPy (BSD style) license. See LICENSE.txt that came with
+this distribution for specifics.
+
+NO WARRANTY IS EXPRESSED OR IMPLIED.  USE AT YOUR OWN RISK.
+```
+
 The tridiagonal solve, band elimination and QR rotations follow LAPACK's
 dgtsv, gbsv and dlartg, under LAPACK's
 license:
@@ -1444,8 +1529,8 @@ and F tails in `lib/_scipy_stats_py.py` adapt Boost.Math's `binomial.hpp`,
 `inv_discrete_quantile.hpp`, `students_t.hpp`, `fisher_f.hpp`, `beta.hpp`,
 `gamma.hpp`, `lanczos.hpp` and `fraction.hpp`. Copyright John Maddock
 2005–2007, 2013–2020, Paul A. Bristow 2006–2007, 2012–2014, 2017,
-Thomas Mang 2012, Nikhar Agrawal 2013–2014 and Christopher Kormanyos
-2013–2014, 2020.
+Thomas Mang 2012, Nikhar Agrawal 2013–2014, Christopher Kormanyos
+2013–2014, 2020 and Matt Borland 2023, 2024.
 
 `lib/_scipy_stats_py.py`'s hypergeometric pmf, cdf and sf (`_hg_pdf` and
 `_hg_cdf`, for `fisher_exact`) port Boost.Math's
@@ -2229,6 +2314,8 @@ frames: nothing.
 
 glm: nothing.
 
+graphcore: nothing.
+
 hazards: nothing.
 
 hulls: nothing.
@@ -2406,7 +2493,10 @@ repeated: nothing.
 
 resample: nothing.
 
-resistant: nothing.
+resistant:
+- `engine/algo-resistant-base-stats`: The slopes of `pchip`, `makima` and `spline` (`src/fill.rs`, `derivatives` and `pchip_end`) are adapted from SciPy 1.18.1's
+  `scipy/interpolate/_cubic.py` (BSD 3-Clause), rewritten in Rust: see the section SciPy, and
+  engine/algo-resistant-base-stats/LICENSE-SCIPY.txt.
 
 risks: nothing.
 

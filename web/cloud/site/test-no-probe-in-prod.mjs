@@ -89,12 +89,14 @@ for (const s of ["class RemoteRelay", "class RemoteAccount", "class HostRelay"])
   ok(prod.text.includes(s), `production's bundle has ${JSON.stringify(s)}`);
   ok(dev.text.includes(s), `the dev bundle has ${JSON.stringify(s)}`);
 }
+// (My files' cloud volumes on both sites, each with its own bucket and objects)
+ok(reached(prod, "web/cloud/sync/cloud-route.ts") && reached(prod, "web/cloud/sync/volume.ts") && prod.text.includes("SyncVolume"), "production's import graph reaches the cloud volumes' routes and object");
 ok(!cfg.includes("...(dev ? { RemoteRelay:"), "the config exports the remotes' classes on both modes, not only on dev");
-for (const c of ["RemoteRelay", "RemoteAccount", "HostRelay"]) ok(cfg.includes(`        ${c}: exports.durableObject({ storage: "sqlite" }),`), `the config exports ${c} with SQLite storage`);
+for (const c of ["SyncVolume", "RemoteRelay", "RemoteAccount", "HostRelay"]) ok(cfg.includes(`        ${c}: exports.durableObject({ storage: "sqlite" }),`), `the config exports ${c} with SQLite storage`);
 const prodEnv = envEnd, prodEnd = cfg.indexOf("\n            }),", prodEnv);
 ok(prodEnd > prodEnv, "the config's production env branch is where this test expects it");
 const count1 = (name, a, b) => [...cfg.matchAll(new RegExp(`\\b${name}: bindings\\.`, "g"))].filter((m) => m.index > a && m.index < b).length;
-for (const name of ["REMOTE_RELAY", "REMOTE_ACCOUNT", "REMOTE_PREAUTH", "REMOTE_ACCOUNTS", "HOST_RELAY", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "HOST_RELAY_ACCOUNTS"]) {
+for (const name of ["CLOUD_BUCKET", "SYNC_VOLUME", "CLOUD_VOLUMES", "REMOTE_RELAY", "REMOTE_ACCOUNT", "REMOTE_PREAUTH", "REMOTE_ACCOUNTS", "HOST_RELAY", "HOST_RELAY_PREAUTH", "HOST_RELAY_REG", "HOST_RELAY_ACCOUNTS"]) {
   ok(count1(name, envDev, envEnd) === 1 && count1(name, prodEnv, prodEnd) === 1, `the config binds ${name} once in each env branch`);
 }
 const prodPart = cfg.slice(prodEnv, prodEnd);
@@ -102,7 +104,7 @@ ok(/REMOTE_RELAY: bindings\.durableObject\(\{ worker: "sagebrush-site", exportNa
   && /REMOTE_ACCOUNT: bindings\.durableObject\(\{ worker: "sagebrush-site", exportName: "RemoteAccount" \}\)/.test(prodPart),
   "production's remotes objects are on its own Worker");
 ok(/REMOTE_PREAUTH: bindings\.rateLimit\(\{ namespace: "42\d\d"/.test(prodPart) && !prodPart.includes('"4106"'), "production's per-IP limit is in a namespace of its own (42xx), not DEV's");
-ok(!prodPart.includes("sagebrush-site-dev"), "production's branch names no DEV Worker");
+ok(!prodPart.includes("sagebrush-site-dev") && !prodPart.includes("sagebrush-cloud-dev"), "production's branch names no DEV Worker and no DEV bucket");
 // (production's per-IP limit is DEV's, 60 a minute: the same `simple` in both branches)
 const preauthSimple = (part) => (/REMOTE_PREAUTH: bindings\.rateLimit\(\{ namespace: "\d+", (simple: \{[^}]*\})/.exec(part) || [])[1];
 ok(preauthSimple(prodPart) !== undefined && preauthSimple(prodPart) === preauthSimple(cfg.slice(envDev, envEnd)) && preauthSimple(prodPart) === "simple: { limit: 60, period: 60 }", `production's REMOTE_PREAUTH limit is DEV's, 60 a minute (${preauthSimple(prodPart)})`);

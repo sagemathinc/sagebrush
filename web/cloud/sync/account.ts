@@ -24,6 +24,7 @@ import { CLAIM_BOUNDS, DOC_CEILING, batchCharge, clientsCharge, docCaps, docCeil
 import { PULL_FIELDS, checkDocClaim, checkDocFence, checkFgen, checkPullStart, checkSnapshot, checkUpto, type DocClaim, type DocFence, type Snapshot } from "../../sync-protocol/doc-protocol.ts";
 import { allowed, closed, CLOSED_BEGIN, CLOSED_WRITE, e2eOn, gate, gateOn, lapsedDeletes, testMode, tieredOn, type Namespace, type SyncEnv } from "../../sync/env.ts";
 import { NOT_YET, classStorage, emailListed, noPlanSource } from "./interim-plan.ts";
+import { chainFor, chainsOn, type MyFilesEnv } from "./my-files-on.ts";
 import { E2E, E2E_KEEP, E2EStore, e2eAccount, e2eAud, ended } from "../../sync/e2e-chain.ts";
 import { sealedOpMessage } from "../../workspace/e2e/sealed-op.mjs";
 import { e2eCore } from "../../workspace/e2e/core-ready.ts";
@@ -363,11 +364,11 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       if (had !== undefined) {
         if (had !== a.account) throw new SyncError("forbidden", "not this account");
         if (this.state() === "deleting") throw new SyncError("deleting", "this account's synced data is still being deleted");
-        if (closed(this.env) && this.state() === "registering") throw new SyncError("forbidden", CLOSED_BEGIN);
+        if (this.closedHere(a.account) && this.state() === "registering") throw new SyncError("forbidden", CLOSED_BEGIN);
         if (!this.get("limits")) throw this.noPlan();
         return { state: this.shown(), generation: Number(this.get("generation")) };
       }
-      if (closed(this.env)) throw new SyncError("forbidden", CLOSED_BEGIN);
+      if (this.closedHere(a.account)) throw new SyncError("forbidden", CLOSED_BEGIN);
       if (!plan) throw this.noPlan();
       if (!plan.sync.enabled) throw new SyncError("forbidden", "sync isn't available for this account");
       const generation = Number(this.get("retired") ?? 0) + 1;
@@ -410,7 +411,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (this.deleted()) return { available: false, reason: "deleted", state: "off", ...none };
     // (closed, one begun and never confirmed is none: it holds nothing, and isn't taken up again)
     const shut = { available: false, reason: "closed", message: CLOSED_BEGIN, state: "off", ...none };
-    if (closed(this.env) && this.exists() && this.state() === "registering") return shut;
+    if (this.closedHere(a.account) && this.exists() && this.state() === "registering") return shut;
     if (this.exists() && this.get("account_id") === a.account) {
       // (no plan stored, as after a test plan's revocation: available only once the plan source gives one; normally a plan is kept.
       // With no plan source but the interim list, the list is asked every time (limits() rate-limits it): an address
@@ -425,7 +426,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const l = this.limitsNow();
       return { available: true, state: this.shown(), generation: Number(this.get("generation")), limit_bytes: l ? l.storage_bytes : null, sync_settled: l ? this.used() + this.docsBytesRead() + this.outboxBytesRead() : 0 };
     }
-    if (closed(this.env)) return shut;
+    if (this.closedHere(a.account)) return shut;
     // (with no plan source but the interim list, neither the remembered plan nor the remembered failure: every status
     // asks the list again, so an address removed, no longer verified or newly listed shows at once, as for an account
     // already here)
@@ -495,21 +496,39 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
-  /** The checks every request makes first: this account, sync on, allowed (§2, §11). */
-  private admit(account: string, write: boolean) {
+  /** The checks every request makes first: this account, sync on, allowed (§2, §11). `sync` false: the key chain's, which
+   * is there for an account that may not sync too (e2eMay). */
+  private admit(account: string, write: boolean, sync = true) {
     if (!this.exists() || this.get("account_id") !== account) throw new SyncError("forbidden", "turn on sync first");
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (sync && !allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
     const st = this.state();
     // (not yet in D1: nothing is taken until the Worker confirms the registration, CORR-00F-1)
     if (st === "registering") throw new SyncError("forbidden", "turn on sync first");
     if (st === "deleting") throw new SyncError("deleting", "this account's synced data is being deleted");
-    if (write && closed(this.env)) throw new SyncError("readonly", CLOSED_WRITE);
+    if (write && this.closedHere(account)) throw new SyncError("readonly", CLOSED_WRITE);
     if (write && st === "readonly") throw new SyncError("readonly", "sync is read-only for this account");
   }
   /** The state as a page is told it: read-only too while sync is closed, which is kept nowhere (what is kept counts to a plan's end). */
   private shown(): string {
     const st = this.state();
-    return st === "active" && closed(this.env) ? "readonly" : st!;
+    return st === "active" && this.closedHere(this.get("account_id")!) ? "readonly" : st!;
+  }
+  /** Whether the notebook page's own sync takes nothing new from this account: it is closed for everybody
+   * (web/sync/env.ts closed), or the account has My files here, or has had it (a key chain), and this site's sync isn't
+   * encrypted (e2eOn): My files is then what syncs its notebooks. One that already has something in this sync can't begin My
+   * files there (noChainYet), so for it this sync goes on as it was. */
+  private closedHere(account: string): boolean {
+    return closed(this.env) || (!e2eOn(this.env) && (this.encrypted() || (chainFor(this.env as MyFilesEnv, account) && !this.holdsPlain())));
+  }
+  /** Whether anything of the notebook page's own sync is stored here: its log, a document, a file, or one on its way. (A
+   * document is made by its first batch, and a file held, with nothing in the log.) */
+  private holdsPlain(): boolean {
+    return this.exists() && (["ops", "docs", "holdings", "reservations"].some((t) => this.one(`SELECT 1 AS x FROM ${t} LIMIT 1`) !== undefined) || this.plaintextManifest());
+  }
+  /** Whether a key chain can't begin for this account: from its first entry on, nothing synced in the clear is served
+   * (e2eAppend), and where the notebook page's sync isn't encrypted (e2eOn) the person would have those files nowhere. */
+  private noChainYet(): boolean {
+    return !e2eOn(this.env) && !this.encrypted() && this.holdsPlain();
   }
 
   // ---- the account socket (§5.1)
@@ -4242,7 +4261,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     });
   }
 
-  // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eOn (DEV only)
+  // ---- the E2E key chain and the enrollment mailbox (design/e2e-encryption.md §2, PR 2c), behind e2eMay
 
   /** The account this object was found to be for while it holds no registration (sync off), and its hash. */
   private e2eOwner: { account: string; hash: string } | null = null;
@@ -4255,8 +4274,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
    * are kept under it: its files need no workspace sync. Elsewhere it turns sync on first; a deleted account has nothing.
    */
   private e2eAdmit(account: string) {
-    if (this.exists() && this.state() !== "registering") return this.admit(account, false);
-    if (!allowed(this.env, account)) throw new SyncError("forbidden", "sync isn't enabled for this account");
+    if (this.exists() && this.state() !== "registering") return this.admit(account, false, false);
     const mine = this.exists() ? this.get("account_id") === account : this.e2eOwner?.account === account;
     const { CLOUD_VOLUMES, SYNC_VOLUME } = this.env as { CLOUD_VOLUMES?: string; SYNC_VOLUME?: unknown };
     if (!mine || this.deleted() || !(this.encrypted() || (CLOUD_VOLUMES === "1" && SYNC_VOLUME))) throw new SyncError("forbidden", "turn on sync first");
@@ -4271,9 +4289,25 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     return this.e2e(account, bind);
   }
 
-  /** The checks every E2E call makes: the switch, admission, and the client's binding. Then the account's store, made once. */
+  /** Whether `account` has a key chain here, or may begin one (my-files-on.ts). One begun stays the account's: it is read
+   * and changed as before when the account is let begin none any more. "held": it may, but not yet (noChainYet). Writes nothing;
+   * server.ts asks it for the routes. */
+  async e2eMay(a: { account: string }): Promise<boolean | "held"> {
+    return this.mayChain(a.account) && (this.noChainYet() ? "held" : true);
+  }
+  /** "held" (noChainYet), as a refusal. */
+  private chainOrHeld() {
+    if (this.noChainYet()) throw new SyncError("conflict", "this account has files in the notebook page's sync, which stay as they are: no key chain begins", { reason: "plaintext_log" });
+  }
+  private mayChain(account: string): boolean {
+    const env = this.env as MyFilesEnv;
+    return chainFor(env, account) || (chainsOn(env) && this.encrypted());
+  }
+
+  /** The checks every E2E call makes: who may, admission, and the client's binding. Then the account's store, made once. */
   private e2e(account: string, bind?: { account?: string; generation?: number }): E2EStore {
-    if (!e2eOn(this.env)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
+    if (!this.mayChain(account)) throw new SyncError("forbidden", "end-to-end encryption isn't enabled here");
+    this.chainOrHeld();
     this.e2eAdmit(account);
     this.bound(bind?.account, bind?.generation);
     // (every write's transaction checks admission again: a deletion that began during the append's checks wins)
@@ -4308,6 +4342,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
         // key stays stored, and from here on nothing serves it (plainSeq, notPlain, plainFile) and nothing is added to
         // it. Marked in the append's own transaction, so a plaintext op can't land between the mark and the chain)
         genesis: () => {
+          // (looked at again in the append's own transaction: something may have been stored since e2e() looked)
+          this.chainOrHeld();
           // (sync was never on here, or its data was deleted: there are no such tables, so nothing in the clear)
           if (!this.exists()) return;
           this.set("plain_seq", Number(this.one("SELECT COALESCE(MAX(seq), 0) AS n FROM ops")!.n));
@@ -4399,7 +4435,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /** A cloud volume of this account's is being deleted for good (volume.ts, before it says "deleted"): its keys go with
-   * it. Called only by the volume's own object, whatever sync's state is, since the chain's rows outlive sync's. */
+   * it. Called by the volume's own object, and for a host's copy (web/cloud/hostdrive/server.ts), whatever sync's state is, since the chain's rows outlive sync's. */
   async volumeGone(a: { vid: string }): Promise<void> {
     if (this.encrypted()) this.ctx.storage.transactionSync(() => E2EStore.volumeGone(this.sql, a.vid, this.e2eNow()));
   }
@@ -4444,7 +4480,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
 
   /** Tests only: shift or freeze the E2E clock (freeze: true holds it at this moment, false lets it run), and count the
    * E2E rows. */
-  async testE2E(a: { plain?: boolean; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; record?: "keep" | "back"; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
+  async testE2E(a: { plain?: boolean; plant?: "reservation" | "manifest"; dropBare?: boolean; sealedCap?: number; sealedHold?: number; shareRefs?: { sha256: string; n: number }; shift?: number; freeze?: boolean; failCommit?: boolean; hold?: number; record?: "keep" | "back" | "swap"; bounds?: { entries?: number; reserve?: number; pageBytes?: number; volumeKeys?: number }; corrupt?: "state_hash" | "hash"; keyrings?: "drop-last" | "swap-last" | "stray-first" }): Promise<Record<string, number> | null> {
     if (!testMode(this.env)) return null;
     if (a.plain !== undefined) this.plainForTests = a.plain;
     if (a.sealedCap !== undefined) this.sealedCap = a.sealedCap;
@@ -4470,9 +4506,10 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (a.keyrings === "stray-first") this.sql.exec("INSERT INTO e2e_keyrings (epoch, generation, suite, prev, prev_ring, hash, bytes) VALUES (0, 'x', 1, 'x', '', 'x', randomblob(60))");
     if (a.keyrings === "swap-last") this.sql.exec("UPDATE e2e_keyrings SET bytes = randomblob(60), hash = 'x' WHERE epoch = (SELECT MAX(epoch) FROM e2e_keyrings)");
     if (a.corrupt === "state_hash" || a.corrupt === "hash") this.sql.exec(`UPDATE e2e_checkpoint SET ${a.corrupt} = 'x' WHERE id = 1`);
-    // (the account's record as it is, kept aside; and put back, as a store from an earlier day has it)
+    // (the account's record as it is, kept aside; and put back, as a store from an earlier day has it; or the two exchanged)
     if (a.record === "keep") { this.sql.exec("DROP TABLE IF EXISTS test_e2e_record"); this.sql.exec("CREATE TABLE test_e2e_record AS SELECT * FROM e2e_record"); }
     if (a.record === "back") { this.sql.exec("DELETE FROM e2e_record"); this.sql.exec("INSERT INTO e2e_record SELECT * FROM test_e2e_record"); }
+    if (a.record === "swap") for (const q of ["CREATE TABLE test_e2e_other AS SELECT * FROM e2e_record", "DELETE FROM e2e_record", "INSERT INTO e2e_record SELECT * FROM test_e2e_record", "DROP TABLE test_e2e_record", "ALTER TABLE test_e2e_other RENAME TO test_e2e_record"]) this.sql.exec(q);
     const out: Record<string, number> = {};
     for (const t of ["e2e_chain", "e2e_keyrings", "e2e_wrappers", "e2e_head", "e2e_checkpoint", "e2e_mailbox", "e2e_volume_wraps", "e2e_record", "e2e_cli_used", "e2e_cli_joins", "e2e_volumes_gone", "e2e_times"]) {
       const there = this.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", t);

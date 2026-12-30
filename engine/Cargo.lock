@@ -21,6 +21,7 @@ dependencies = [
 name = "algohost"
 version = "0.1.0"
 dependencies = [
+ "sagebrush-interrupt",
  "sagebrush-wasmheap",
 ]
 
@@ -1273,6 +1274,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-graphcore"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-graphcore-graph-core",
+]
+
+[[package]]
+name = "sagebrush-algos-graphcore-graph-core"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-hazards"
 version = "0.1.0"
 dependencies = [
@@ -1407,6 +1420,15 @@ name = "sagebrush-algos-linmod"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-linmod-constrained-ls",
+]
+
+[[package]]
+name = "sagebrush-algos-linmod-constrained-ls"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+ "sagebrush-nd",
 ]
 
 [[package]]
@@ -1997,7 +2019,12 @@ name = "sagebrush-algos-resistant"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-resistant-base-stats",
 ]
+
+[[package]]
+name = "sagebrush-algos-resistant-base-stats"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-risks"
@@ -2441,7 +2468,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-ec-local"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
 name = "sagebrush-flint"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-fq"
 version = "0.1.0"
 dependencies = [
  "sagebrush-bigint",
@@ -2560,6 +2604,18 @@ name = "sagebrush-nd"
 version = "0.1.0"
 dependencies = [
  "sagebrush-par",
+]
+
+[[package]]
+name = "sagebrush-nf"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-classgroup",
+ "sagebrush-fq",
+ "sagebrush-interrupt",
 ]
 
 [[package]]

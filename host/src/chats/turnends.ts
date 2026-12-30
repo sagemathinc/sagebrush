@@ -5,12 +5,16 @@ import { scrubCredentials } from "../secrets.ts";
 import { type Again, againOf } from "./goes-on.ts";
 import { type Step, stepOf, STEPS } from "./given-again.ts";
 
+/** Why the person may have a conversation's agent start with an empty context and go on: its provider refuses what is in
+ *  this one, or it's too long for its model. */
+export type Afresh = "filter" | "full";
+const isAfresh = (x: unknown): x is Afresh => x === "filter" || x === "full";
 /** `kind` null: it ended well. again: it was to go on by itself. */
-export type TurnEnd = { turn: string; agent?: string; at: number; kind: EndKind | null; says?: string; retryAt?: number; unanswered?: true; waits?: true; again?: Again };
+export type TurnEnd = { turn: string; agent?: string; at: number; kind: EndKind | null; says?: string; retryAt?: number; unanswered?: true; waits?: true; again?: Again; /** its context was cleared for its agent to go on, and why */ afresh?: Afresh };
 /** A turn's work. given: the messages its agent had, or was to have, from others: not the host's own words to go on, and
  *  not what comes to it another way (`lost`: there was such a one); steps: the last few, and how many in all; of: the
  *  turns whose work it went on with. */
-type Work = { /** the host had it go on with what was cut short */ goes?: true; given: Set<string>; lost: boolean; steps: Map<string, Step>; n: number; of: string[]; /** its agent did something in it, or said a word */ did?: true; /** when it ended with nothing planned: since then nobody goes on with it */ since?: number };
+type Work = { /** its agent's context was cleared after it, for it to go on */ afresh?: Afresh; /** the host had it go on with what was cut short */ goes?: true; given: Set<string>; lost: boolean; steps: Map<string, Step>; n: number; of: string[]; /** its agent did something in it, or said a word */ did?: true; /** when it ended with nothing planned: since then nobody goes on with it */ since?: number };
 /** What a message is, where that matters here. aside: not for the conversation's agent to work on (a command, a fresh
  *  run's, its program's own turn); goes: the host's, that a turn goes on with; of: the turn whose work it gives again. */
 /** …wake: the host's news alone; its: the messages it gives again, after an update. */
@@ -49,13 +53,20 @@ export class TurnEnds {
   private untils = new Map<string, number>();
   /** what the provider's filter refused in a row, in this context, without making progress */
   private refused = 0;
+  /** the person was told that wakes wait for that */
+  private saidHeld = false;
   private program?: string;
+  /** the agents whose context may still have a refusal in it: no turn of theirs ended well since, nor did it go back */
+  private refusals = new Set<string>();
+  /** …and those whose context went back to an earlier turn's end, with no turn of theirs that ended well since */
+  private backs = new Set<string>();
   /** the turns in a row it stopped, whatever they had done by then */
   private inRow = 0;
   /** `moved`: a turn goes on with the work of another; `back`: its agent never had that turn (fates.ts) */
   constructor(private tells: { moved(was: string, turn: string): void; back(turn: string): void } = { moved() {}, back() {} }) {}
   /** One event of the log, in its order; true: a turn ended, or doesn't go on after all, or a message was dropped. */
-  apply({ t, method, params: p }: Ev): boolean {
+  apply(e: Ev): boolean { const r = this.take(e); if (!this.refused) this.saidHeld = false; return r; }
+  private take({ t, method, params: p }: Ev): boolean {
     const id = String(p.id);
     if (method === "chat.message") {
       const host = p.author === "host";
@@ -82,7 +93,8 @@ export class TurnEnds {
       // The host's retry itself expired while waiting for sign-in. A newer
       // message can still be in the queue, so there need not be a prep failure.
       if (p.state === "dropped" && p.reason === "late" && this.kinds.get(id)?.goes) return this.lapse();
-    } else if (method === "chat.notice" && typeof p.lapsed === "string") {
+    } else if (method === "chat.notice" && p.held === true) this.saidHeld = true;
+    else if (method === "chat.notice" && typeof p.lapsed === "string") {
       if (p.lapsed === this.aside?.turn) this.aside = null;
       if ([this.plan ?? this.over ?? undefined, this.cutShort.at(-1)].some((x) => x?.turn === p.lapsed)) {
         // (its turn has begun: what is too old by now isn't among its work)
@@ -109,7 +121,23 @@ export class TurnEnds {
       // (pressed as the turn was ending: it's the person's)
       if (this.last?.turn === p.turn_id && this.last?.kind) { this.last.kind = "stopped"; delete this.last.says; }
       if (this.plan?.turn === p.turn_id || this.last?.turn === p.turn_id && !this.now) return this.lapse();
-    } else if (method === "chat.cleared") { this.refused = this.inRow = this.tried = 0; this.last = null; this.took = this.aside = null; return this.lapse(); }
+    } else if (method === "chat.back") {
+      // (its agent doesn't have what was refused, nor anything after it)
+      this.refused = this.inRow = this.tried = 0; this.last = null; this.took = this.aside = null; this.refusals.delete(this.program ?? ""); this.backs.add(this.program ?? "");
+      return this.lapse();
+    } else if (method === "chat.cleared") {
+      this.refusals.clear(); this.backs.clear();
+      const end = this.last, was = end && end.turn === p.goes && isAfresh(p.why) ? this.workOf(end.turn) : null, why = p.why as Afresh;
+      this.refused = this.inRow = this.tried = 0; this.last = null; this.took = this.aside = null;
+      const lapsed = this.lapse();
+      if (!was || !end) return lapsed;
+      // (cleared for its agent to go on: at once, with what that turn had if the person said so. Of its steps, only that there were some)
+      const again = p.again === true;
+      this.work.set(end.turn, { afresh: why, given: again ? was.given : new Set(), lost: again && was.lost, steps: new Map(again ? was.steps.map((s, i) => [String(i), s]) : []), n: was.n, of: [] });
+      this.plan = this.last = { ...end, waits: undefined, retryAt: undefined, unanswered: undefined, afresh: why, again: { at: t, n: 0 } };
+      this.cutShort = [this.plan]; this.tries = 0;
+      return true;
+    }
     else if (method === "turn.event") {
       const ev = p.event as Record<string, unknown> | undefined;
       if (ev?.type === "turn_started" && typeof p.agent === "string" && p.agent !== this.program) {
@@ -169,7 +197,7 @@ export class TurnEnds {
       const n = this.now, kind = ev.outcome === "completed" ? null : isEndKind(ev.kind) ? ev.kind : "unknown";
       // (the host stopped, or couldn't write, before its agent had it: it's as if it never began. But not for ever)
       if (n.goes && this.plan) {
-        if (kind === "host" && ++this.tries < TRIES) { this.now = null; this.work.delete(turn); return false; }
+        if (kind === "host" && ++this.tries < TRIES) { this.now = null; this.work.delete(turn); this.tells.back(turn); return false; }
         this.begins(turn, true);
       }
       const says = kind && kind !== "stopped" && kind !== "host" && n.error ? sentence(scrubCredentials(n.error.says)) : "";
@@ -188,7 +216,7 @@ export class TurnEnds {
         if (again) this.cutShort = [...this.cutShort, end];
         else if (!end.waits) this.cutShort = [];
         this.tries = 0;
-        const keep = again || manualKind(kind) || end.unanswered || end.waits || kind === "host" && this.took?.turn === turn ? this.chain(turn) : new Set<string>();
+        const keep = again || manualKind(kind) || kind === "filter" || kind === "full" || end.unanswered || end.waits || kind === "host" && this.took?.turn === turn ? this.chain(turn) : new Set<string>();
         if (kind && from) this.chain(from.turn, undefined, keep);
         if (this.aside) this.chain(this.aside.turn, undefined, keep);
         for (const [x, w] of [...this.work]) if (!keep.has(x)) this.work.delete(x); else if (!again) w.since ??= t;
@@ -201,6 +229,7 @@ export class TurnEnds {
       if (kind === "filter") this.refused = /\bcompact/i.test(says) ? 2 : n.steps ? 1 : this.refused + 1;
       // (a turn that ended before its provider answered says nothing of that; what an unknown end says isn't known)
       else if (!kind || kind === "unknown" || n.steps) this.refused = 0;
+      if (kind === "filter") this.refusals.add(this.program ?? ""); else if (!kind && !n.aside) { this.refusals.delete(this.program ?? ""); this.backs.delete(this.program ?? ""); }
       if (kind === "filter") this.inRow++; else if (!kind || kind === "unknown" || n.progress) this.inRow = 0;
       return true;
     }
@@ -272,12 +301,12 @@ export class TurnEnds {
   /** What a turn had been given and had begun, with that of the turns it went on with. steps: the last few of `n`; lost:
    *  something of it comes to the agent another way; did: its agent did or said something in one of them; unheard: those given only
    *  to turns in which it did neither; in: the last turn each was given to. */
-  workOf(turn: string): { given: Set<string>; steps: Step[]; n: number; lost: boolean; did: boolean; unheard: Set<string>; in: Map<string, string> } {
+  workOf(turn: string): { given: Set<string>; steps: Step[]; n: number; lost: boolean; did: boolean; unheard: Set<string>; in: Map<string, string>; afresh?: Afresh } {
     const turns = [...this.chain(turn)].filter((x) => this.work.has(x)), all = turns.map((x) => this.work.get(x)!), last = new Map(turns.flatMap((x) => [...this.work.get(x)!.given].map((id) => [id, x] as const)));
     // An answer to a question still open can be sent again under the same id. Its last place counts.
     const given = new Set<string>(), heard = new Set(all.flatMap((w) => (w.did ? [...w.given] : [])));
     for (const w of all) for (const id of w.given) { given.delete(id); given.add(id); }
-    return { given, steps: all.flatMap((w) => [...w.steps.values()]).slice(-STEPS), n: all.reduce((n, w) => n + w.n, 0), lost: all.some((w) => w.lost), did: all.some((w) => w.did), unheard: new Set([...given].filter((id) => !heard.has(id))), in: last };
+    return { given, steps: all.flatMap((w) => [...w.steps.values()]).slice(-STEPS), n: all.reduce((n, w) => n + w.n, 0), lost: all.some((w) => w.lost), did: all.some((w) => w.did), unheard: new Set([...given].filter((id) => !heard.has(id))), in: last, afresh: all.findLast((w) => w.afresh)?.afresh };
   }
   /** Of what that turn was given or took along: the turns that nobody has gone on with since `before`, and whether that was
    *  more than the host's own news. */
@@ -323,8 +352,23 @@ export class TurnEnds {
   /** Its provider refused this conversation twice in a row, whatever it was asked: something earlier in it sets the filter
    *  off, and will till its context is cleared. */
   get stuck() { return this.refused > 1 && !this.now?.steps; }
+  get toldHeld() { return this.saidHeld; }
   /** The filter stopped its last two turns: that's the person's to look at. */
   get twice() { return this.inRow > 1; }
+  /** Whether its agent may start with an empty context and go on, and why: the last turn's end says so, and nothing is to go on. */
+  get mayStartAfresh(): Afresh | null {
+    const e = this.last;
+    if (this.now || this.plan || !e || !this.work.has(e.turn)) return null;
+    return this.stuck || e.kind === "filter" ? "filter" : e.kind === "full" ? "full" : null;
+  }
+  /** Whether its agent's context may go back to before what the provider refused: nothing runs, nor is to go on. `further`: it
+   *  went back already, and is refused all the same. */
+  get mayGoBack(): { further: boolean } | null {
+    const e = this.last;
+    return !this.now && !this.plan && e?.kind && (this.stuck || e.kind === "filter") ? { further: this.backs.has(this.program ?? "") && this.refused > 1 } : null;
+  }
+  /** What was refused may still be in the agent's context: where that stands now is no place to go back to. */
+  get holdsRefusal() { return this.refusals.has(this.program ?? ""); }
   /** The last turn's end, till another begins; the one's that is to go on, also with a command after it. */
   lastEnd(): TurnEnd | null { return this.now ? null : this.last; }
 }

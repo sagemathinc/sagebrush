@@ -145,6 +145,11 @@ agent to leave that task alone and removes it from future retries. If all five t
 carries the earlier request. If the agent never received the task, the next message comes first with the
 unanswered request quoted below it until Stop or a day after the last try. If it had begun on the task, the next message
 lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
+Once a provider's filter has refused a turn, Claude Code and Codex aren't given the earlier requests again with the next message:
+their words may be what set it off. An open model's session doesn't keep a request it never answered, so the host goes on
+giving it. (A turn that failed for another reason is different: what it was given goes with the next one, for every agent.)
+After **Go back to before this** none of it is given again, nor after **Clear context and go on**, unless the
+person ticked that.
 A missing sign-in keeps that work waiting across a restart. While wake-ups are paused, a sign-in starts neither the
 automatic retry nor a wake that waited for it. A command runs without the retry, and any message runs without the wake.
 Both go once wake-ups aren't paused.
@@ -272,11 +277,37 @@ chat.retry {conversation, turn, install?, agent?, model?}   -> {retried}        
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}
+chat.afresh {conversation, turn, again?}                    -> {cleared}   (one whose `stopped` has `afresh`: cleared, and gone on)
+chat.back {conversation, turn}                              -> {back, soon?} (one whose `stopped`, or `refused`, has `back`)
 chat.remove {conversation}                                  -> {removed}
 ```
 
 `empty`: nothing is in the conversation though something was: each message was taken back before an agent had it. (One never
 written in has `last` 0.)
+
+`chat.afresh` is for a chat whose provider refused the last turn, or that is too long for its agent's model: `stopped` in
+`chat.list` then has `afresh: true`. Its context is cleared, and a turn of the host's own begins at once that tells the
+agent so, asks it to look at its notes and its folder, and says how many steps the last turn had begun. With `again: true`
+that turn is given the messages the last one had, and the steps it had begun. The `chat.cleared` event names the turn it goes on
+with (`goes`), so a host stopped just then still begins it. `turn` is the last one as the person saw it: `cleared` is false once
+another has begun.
+Clearing empties the agent's context, not the files it can read: one that may run commands can find this chat's log on the disk.
+
+`chat.back` is for a chat whose provider's filter refused the last turn: what was refused stays in what its agent sends, so
+each message after it can be refused too. `stopped` then has `back: {turn, at, further?}` if there is an earlier turn that
+ended well which the agent can go back to: from then on its context is as it was at the end of that turn, in a new session
+(Claude Code), a new thread (Codex) or the session as it was kept then (an open model). Nothing that was refused is sent
+again, and files stay as they are. The log keeps everything, with a `chat.back` event: `{to, at}`, the turn it went back to and
+when that ended. The agent is told so with its next message, till it has done something. The host keeps the last 8 such places
+of a chat; clearing it forgets them. `further`: it went back already and was refused twice since, so this is the turn before
+that place. `turn` is the refused one as the person saw it, and `back` is false once another has begun. While its program looks
+for the place, messages wait. A message that waited begins the next turn at once, often refused too: while that one runs, the
+chat has `refused: {turn, back, soon?}` in `chat.list`, with the same `back`. Pressed then, `chat.back` answers `soon`: the agent
+goes back once that turn has ended, before it's given anything else that waits, unless that one ended well. If it can't, the
+chat says so. An older version of Claude Code or Codex that can't do it is said, and it isn't offered again
+till another turn has ended well. A host older than 0.1.36, put back between going back and the chat's next message, doesn't
+know of it, and says nothing: Claude Code begins an empty session there, an open model is given the refused request again,
+and Codex goes on as it went back.
 
 `chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps

@@ -1,16 +1,22 @@
 // ci: web-browser/latex order=48 chrome
 // Running a talk's code while presenting it (S2), in headless Chrome against the built site:
 //   - a slider over a list shows the value, drawn and as it moves;
+//   - an interact's controls have the size of the slide's text, presented too;
+//   - a frame's title, a formula in it too, is one line as wide as its slide;
 //   - S with no Run under way does nothing;
 //   - while a Run is under way the count says so ("9 / 10 · running… (S stops)"), and S stops that Run;
 //   - an item the Run didn't reach keeps its value from an earlier run, marked out of date, its title saying why
 //     (the run was stopped; an item before it failed); a new item with no earlier value shows its chip;
-//   - after a reload, the same (the results file).
+//   - after a reload, the same (the results file);
+//   - with no network, a Run says so within seconds, not after its minute to start.
+//   - the presenter is fetched before Present is pressed; Present starts Sage's sandbox and runs none of the code; the network gone
+//     then, the first Shift+Enter still runs it.
 //   bun web/build.ts && python3 web/serve.py 8765 &  CHROME=google-chrome node web/latex/test-latex-present-run.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
 import { KEPT } from "./engine/sagetex.mjs";
 
@@ -71,6 +77,43 @@ try {
   const setText = async (t) => { await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = ${JSON.stringify(t)}; s.dispatchEvent(new Event("input")); return true; })()`); return until(`document.querySelector(".tex-src").value === ${JSON.stringify(t)} && /out of date/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000); };
 
   await send("Page.enable");
+  // a server of this test's own, ended while the talk is open: no network from then on
+  const cutOff = async (path, before) => {
+    const srv = spawn("python3", [join(dirname(fileURLToPath(import.meta.url)), "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      const at = `http://127.0.0.1:${await new Promise((r) => srv.stdout.once("data", (d) => r(Number(String(d).match(/\d+/)[0]))))}/`;
+      await send("Page.navigate", { url: at });
+      check(await until(`location.origin + "/" === ${JSON.stringify(at)} && !!window.sagebrush?.workspace`, 60000), "(the workspace at a server of its own)");
+      const id = await ev(`window.sagebrush.workspace.create(${JSON.stringify(path)}, { content: new TextEncoder().encode(${JSON.stringify(DOC(0))}) }).then((e) => e.fid)`);
+      await send("Page.navigate", { url: at + "?tex=" + encodeURIComponent(id) });
+      check(await until(`!!document.querySelector(".tex-page .tex-run") && document.querySelectorAll(".tex-preview .slide").length >= 3`, 60000), "(the talk open there)");
+      // (Run's own code is here before the network goes)
+      await ev(`import("/sagebrush-latex-run.js").then(() => true)`);
+      await before();
+    } finally { srv.kill("SIGKILL"); await sleep(300); }
+  };
+  await send("Page.enable");
+  // with no network, Run says so at once, not after its minute to start
+  await cutOff("/no-network.tex", async () => {});
+  const t0 = Date.now();
+  await ev(`document.querySelector(".tex-run").click(), true`);
+  const saidIt = await until(`/without a network connection/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000);
+  check(saidIt && Date.now() - t0 < 10000 && (await ev(`document.querySelector(".tex-run").textContent`)) === "Run", "no network: Run says so at once", [await status(), Date.now() - t0]);
+  // Present pressed, then the network gone: the first Shift+Enter runs the code
+  await cutOff("/cut-off.tex", async () => {
+    await ev(`document.querySelector(".tex-present-btn").click(), true`);
+    check(await until(`!!document.querySelector(".tex-present .tp-stage .slide") && !!document.querySelector('iframe[sandbox="allow-scripts"]')`, 15000), "(presenting there)");
+    await sleep(8000);
+  });
+  await shiftEnter();
+  check((await ran(60000)) && /^Ran 5 /.test(await status()), "the network gone after Present was pressed: the first Shift+Enter runs the code", [await status(), await ev(`[...document.querySelectorAll(".tex-preview .sagechip")].map((c) => c.textContent.slice(0, 200) + c.title.slice(-300))`)]);
+  await key("2", "Digit2", 50); await key("Enter", "Enter", 13);
+  const live = `document.querySelector(".tex-present .tp-stage .sageinteract")`;
+  check(await until(`!!${live}?.querySelector("input[type=range]:not([disabled])")`, 10000), "its slider is live on the slide", await ev(`document.querySelector(".tex-present .tp-stage")?.textContent.slice(0, 200)`));
+  await ev(`(() => { const i = ${live}.querySelector("input[type=range]"); i.value = "2"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  check(await until(`/n = 30/.test(${live}?.querySelector(".si-out")?.textContent ?? "")`, 15000), "moved without a network, its code runs", await ev(`${live}?.textContent`));
+  errors.length = 0;
+
   await send("Page.navigate", { url: site });
   check(await until(`!!window.sagebrush?.workspace`, 60000), "(the workspace)");
   const fid = await ev(`window.sagebrush.workspace.create("/present-run.tex", { content: new TextEncoder().encode(${JSON.stringify(DOC(0))}) }).then((e) => e.fid)`);
@@ -78,8 +121,13 @@ try {
   check(await openIt(), "(the talk open, three slides)");
   // (before any Run, presenting: a code item not run yet names Shift+Enter, the key that runs it here, never the Run
   //  button a slide doesn't have)
+  const frames = () => ev(`document.querySelectorAll('iframe[sandbox="allow-scripts"]').length`), saved = () => ev(`window.sagebrush.workspace.stat("/present-run.tex.results.json").then((e) => !!e, () => false)`);
+  check(await until(`performance.getEntriesByType("resource").some((r) => /sagebrush-latex-present\.js/.test(r.name))`, 15000) && (await frames()) === 0, "a talk opened: the presenter fetched before Present is pressed, no sandbox yet", await frames());
   await ev(`document.querySelector(".tex-present-btn").click(), true`);
   await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  check(await until(`document.querySelectorAll('iframe[sandbox="allow-scripts"]').length === 1`, 15000), "Present starts the sandbox", await frames());
+  await sleep(4000);
+  check((await count()) === "1 / 3" && (await ev(`document.querySelector(".tex-run").textContent`)) === "Run" && !(await saved()), "Present by itself runs nothing: no Run under way, no results", [await count(), await status(), await saved()]);
   const hints = [];
   for (const d of ["1", "2", "3"]) {
     await key(d, "Digit" + d, 48 + Number(d)); await key("Enter", "Enter", 13); await sleep(200);
@@ -95,6 +143,52 @@ try {
   check(await until(`${slide("Two")}?.querySelector(".sageinteract .si-v")?.textContent === "20"`, 20000), "a slider over a list shows its value, not its position", await ev(`${slide("Two")}?.querySelector(".si-v")?.textContent ?? null`));
   await ev(`(() => { const i = ${slide("Two")}.querySelector(".sageinteract input[type=range]"); i.value = "2"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   check(await until(`${slide("Two")}.querySelector(".si-v")?.textContent === "30" && /n = 30/.test(${slide("Two")}.querySelector(".si-out")?.textContent ?? "")`, 20000), "moved, it shows the new value, and its code ran with it", await ev(`[${slide("Two")}.querySelector(".si-v")?.textContent, ${slide("Two")}.querySelector(".si-out")?.textContent]`));
+
+  // the controls beside their words: the same type size, in the preview and on the slide presented, whatever its width
+  const sizes = (root) => ev(`(() => { const at = ${root}?.querySelector(".sageinteract .si-controls"); if (!at) return null; const extra = document.createElement("div"); extra.innerHTML = '<input type="text"><select><option>a</option></select><button>b</button>'; at.append(extra); const px = (e) => parseFloat(getComputedStyle(e).fontSize), r = [px(at), ...[...extra.children].map(px)]; const w = at.querySelector("input[type=range]").getBoundingClientRect().width / r[0]; extra.remove(); return [...r, Math.round(w)]; })()`);
+  const same = (r) => !!r && r.slice(1, 4).every((x) => Math.abs(x - r[0]) < 0.1) && r[4] === 9;
+  const small = await sizes(slide("Two"));
+  await ev(`document.querySelector(".tex-present-btn").click(), true`);
+  await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  await key("2", "Digit2", 50); await key("Enter", "Enter", 13);
+  await until(`!!document.querySelector(".tex-present .tp-stage .sageinteract")`, 5000);
+  const big = await sizes(`document.querySelector(".tex-present .tp-stage")`);
+  check(same(small) && same(big) && big[0] > small[0] * 1.2, "an interact's controls have the size of the slide's text, in the preview and presented", { small, big });
+  await key("Escape", "Escape", 27);
+  await until(`!document.querySelector(".tex-present")`, 5000);
+
+  // a title's words and formula, on a wide slide: one line from the slide's left, the page's own header rules not in it; and
+  // in Metropolis, whose bar is higher than its line, that line in the bar's middle
+  for (const theme of ["", "metropolis"]) {
+    const wide = DOC(0).replace("\\end{document}", "\\begin{frame}{A title with $x^2+1$ in it}\nD\n\\end{frame}\n\\end{document}").replace("\\begin{document}", (theme && `\\usetheme{${theme}}\n`) + "\\begin{document}");
+    await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = ${JSON.stringify(wide)}; s.dispatchEvent(new Event("input")); return true; })()`);
+    check(await until(`document.querySelectorAll(".tex-preview .slide").length === 4 && document.querySelectorAll(".tex-preview .slide.th-metro").length === ${theme ? 4 : 0}`, 15000), `(a frame added${theme && ", in " + theme})`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 2560, height: 1440, deviceScaleFactor: 1, mobile: false });
+    await ev(`document.querySelector(".tex-present-btn").click(), true`);
+    await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+    await key("4", "Digit4", 52); await key("Enter", "Enter", 13); await sleep(300);
+    const title = await ev(`(() => { const t = document.querySelector(".tex-present .tp-stage .slide-title"); if (!t) return null; const s = t.parentElement.getBoundingClientRect(), b = t.getBoundingClientRect(), em = parseFloat(getComputedStyle(t).fontSize); const at = [...t.childNodes].filter((n) => n.nodeType === 3 && n.data.trim()).map((n) => { const q = document.createRange(); q.selectNode(n); return q.getBoundingClientRect(); }); return { count: document.querySelector(".tex-present .tp-count")?.textContent, words: at.length, formula: t.children.length, slide: Math.round(s.width), title: Math.round(b.width), lines: new Set(at.map((r) => Math.round(r.top))).size, high: b.height / em, off: at.length ? ((at[0].top + at[0].bottom) / 2 - (b.top + b.bottom) / 2) / em : null }; })()`);
+    check(!!title && title.count.startsWith("4 / 4") && title.words === 2 && title.formula === 1 && Math.abs(title.slide - title.title) <= 4 && title.lines === 1 && title.high < 2.6 && (!theme || Math.abs(title.off) < 0.2), `a title with a formula, presented wide${theme && " in " + theme}: one line, as wide as its slide`, title);
+    await key("Escape", "Escape", 27);
+    await until(`!document.querySelector(".tex-present")`, 5000);
+    await send("Emulation.clearDeviceMetricsOverride");
+  }
+
+  // run in the editor first, then presented: an interact still has the names the document's code gave it
+  // (on a page of its own: no sandbox there yet, none made ready by an earlier Present)
+  check((await openIt()) && (await frames()) === 0, "(the talk opened again, no sandbox yet)", await frames());
+  await ev(`(() => { const s = document.querySelector(".tex-src"); s.value = s.value.replace("@interact", "talk_scale = 7\\n@interact").replace("print('n =', n)", "print('n =', talk_scale*n)"); s.dispatchEvent(new Event("input")); return true; })()`);
+  await until(`/out of date/.test(document.querySelector(".tex-status")?.textContent ?? "")`, 15000);
+  await ev(`document.querySelector(".tex-run").click(), true`);
+  check((await ran()) && (await until(`/n = 140/.test(${slide("Two")}?.querySelector(".si-out")?.textContent ?? "")`, 10000)), "(a Run whose interact uses a name of the document's)", await status());
+  await ev(`document.querySelector(".tex-present-btn").click(), true`);
+  await until(`!!document.querySelector(".tex-present .tp-stage .slide")`, 15000);
+  await key("2", "Digit2", 50); await key("Enter", "Enter", 13); await sleep(3000);
+  const shown = `document.querySelector(".tex-present .tp-stage .sageinteract")`;
+  await ev(`(() => { const i = ${shown}.querySelector("input[type=range]"); i.value = "2"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+  check(await until(`/n = 210/.test(${shown}?.querySelector(".si-out")?.textContent ?? "")`, 15000), "Present after a Run leaves the session as it is: the slider moved, its code runs with that name", await ev(`${shown}?.textContent`));
+  await key("Escape", "Escape", 27);
+  await until(`!document.querySelector(".tex-present")`, 5000);
 
   // presenting: S with no Run does nothing; Shift+Enter runs, the count says so, and S stops it
   check((await setText(DOC(30))), "(the sleep made long)");

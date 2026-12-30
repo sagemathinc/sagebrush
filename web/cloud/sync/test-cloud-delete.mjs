@@ -1,4 +1,4 @@
-// ci: web-sync.9 order=247
+// ci: web-sync.15 order=247
 // A4, deleting a cloud volume's objects (web/cloud/sync/r2-delete.mjs, volume.ts's sweep and purge;
 // plans/cloud-drive-interfaces.md §6 and §1b), in Miniflare with real Durable Objects and bucket.  R2's S3 endpoint is a
 // stand-in written here with Node's own crypto: it checks the credential (HS256 over the parent secret, its actions,
@@ -26,7 +26,7 @@ const b64 = (s) => Buffer.from(s).toString("base64");
 const throws = async (f) => { try { await f(); return false; } catch { return true; } };
 const HOUR = 3600_000, DAY = 24 * HOUR;
 const R2 = { R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", R2_PARENT_ACCESS_KEY_ID: "fedcba9876543210fedcba9876543210", R2_PARENT_SECRET_ACCESS_KEY: sha("parent token value") };
-const cfg = r2Config(R2).ok;
+const cfg = r2Config({ SHARE_DEV: "1", ...R2 }).ok;
 const V1 = "a".repeat(26), V2 = "b".repeat(26);
 
 // ---- the stand-in for R2's S3 endpoint

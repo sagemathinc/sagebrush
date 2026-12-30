@@ -219,10 +219,10 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   ok((await p("GET", {}, as(ALICE), { origin: lin.LINUX_ORIGIN, "sec-fetch-site": "same-site" })).status === 403, "an unconfigured Linux origin: 403");
 
   // "plan": the accounts with a plan, asked of the grants
-  const plan = (rows, saw = []) => ({ ...on, RELAY_ACCOUNTS: " plan ", SHARE_DB: { prepare: () => ({ bind: (...a) => ({ first: async () => { saw.push(a); if (rows === "down") throw new Error("D1"); return rows === "none" ? null : { yes: rows.includes(a[0]) ? 1 : 0 }; } }) }) } });
+  const plan = (rows, saw = []) => ({ ...on, RELAY_ACCOUNTS: " plan ", SHARE_DB: { prepare: () => ({ bind: (...a) => ({ first: async () => { saw.push(a); if (rows === "down") throw new Error("D1"); return rows === "none" ? null : { open: 1, plan: rows.includes(a[0]) ? NOW + 86400 : null, given: null, seen: null, room: null, class_room: null, remote: 0 }; } }) }) } });
   const saw = [];
   ok((await json(await p("GET", plan([ALICE], saw)))).may === true && (await json(await p("GET", plan([BOB])))).may === false && (await json(await p("GET", plan([ALICE]), as(null)))).may === false, "plan, GET: true with a plan, false without and signed out");
-  ok(saw.length === 1 && saw[0].join() === `${ALICE},${NOW}`, "  ...asked once, of this account, now", saw);
+  ok(saw.length === 1 && saw[0].slice(0, 2).join() === `${ALICE},${NOW}`, "  ...asked once, of this account, now", saw);
   ok((await whole(plan([BOB]), as(ALICE))) === '{"may":false}', "  ...and a no by that rule says nothing of an invitation");
   t = await json(await p("POST", plan([ALICE])));
   ok(relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && (await p("POST", plan([BOB]))).status === 403 && (await p("POST", plan([ALICE]), as(null))).status === 401, "plan, POST: a token with a plan, 403 without, 401 signed out");

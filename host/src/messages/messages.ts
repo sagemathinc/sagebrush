@@ -14,7 +14,8 @@
 //     as material from it, never as the person's words. Its sender is the host's word (the calling conversation's
 //     handle), never anything in the call.
 //   - The guards, which alert the person and never drop silently: a third near-identical message in a row to the
-//     same agent is refused; 30 a minute per sender and 2,500 a day per pair stop it, and the person is told. A retried
+//     same agent is refused, and 2,500 a day per pair stop it, and the person is told. Past 40 a minute to one agent, or 120
+//     in all, a message waits: written down like the others that are held, it goes by itself in its turn. A retried
 //     send (the same text to the same agent, while it's held or queued, however long, or within 20 s of its delivery or
 //     of its queued turn starting; across restarts too) is the same message, sent once. What looks like a credential
 //     (secrets.ts: the patterns, and the host's own secrets by value) is never sent; a known key of 8 to 15 characters
@@ -46,9 +47,13 @@ import { type Word, WORDS_MAX } from "../xchat/word.ts";
 export type { Became } from "./away.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 2500, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
+export const REPEATS = 3, PER_PAIR_DAY = 2500, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
+/** what goes in a minute from one agent to another, and from one agent in all: the next ones wait their turn */
+export const PAIR_MINUTE = 40, PER_MINUTE = 120;
+/** the person is told of a minute's limit once it has held messages up for this long, with no pause of so long in it */
+const LASTS_MS = 600_000, PAUSE_MS = 180_000;
 /** from all the agents of another host */
-export const HOST_MINUTE = 60, HOST_DAY = 10_000, HOST_DAY_MIN = 100, HOST_DAY_MAX = 100_000;
+export const HOST_MINUTE = 120, HOST_DAY = 10_000, HOST_DAY_MIN = 100, HOST_DAY_MAX = 100_000;
 /** so many in a day are said to the person, once, and nothing is stopped */
 export const PAIR_SAID = 250, HOST_SAID = 1000, HOLD = "To hold all messages between agents: this host's page, Details.";
 /** a number of messages a day that the person may choose */
@@ -170,7 +175,7 @@ const RATES_STATE: StateFormat<Rates> = {
 
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "fateOf" | "groupOf" | "paused" | "forUpdate" | "ids">>;
-export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** an agent has another name now */ onRenamed?: () => void; /** how long another host's list of agents is waited for */ listMs?: number;
+export type MessagesOptions = { dir: string; chats: ChatsLike; /** how long a minute's limits count (tests) */ minuteMs?: number; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** an agent has another name now */ onRenamed?: () => void; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the person's own messages, by address, for both agents to be shown (xchat/word.ts) */
   word?: (link: string, from: string, to: string) => Word;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
@@ -199,6 +204,10 @@ export type Core = {
   mask(m: Held): Held; keyOf(m: Held): string; keysOf(from: string, to: readonly string[], text: string): string[]; countAs(from: string, was: string, is: string): void; hash(s: string): string; known(): readonly string[];
   sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): boolean;
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
+  /** whether one may go now by the minute's limits; why it waits, and how long; one went */
+  ready(from: string, to: string): boolean; slow(m: Held): string; went(from: string, to: string): void;
+  /** a minute's limit holds messages up (again): whether that just began, and whether it has for ten minutes */
+  lasting(key: string): { begins: boolean; long: boolean };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
   deliver(m: Held, away?: { host: string; until?: number }): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
   /** a tag as a sentence says it: project "Name", or group tag */
@@ -461,6 +470,62 @@ export function openMessages(o: MessagesOptions) {
     try { o.alert?.(conversation, text); } catch {}
     return true;
   };
+  /** What went in the last minute, from each agent and from each to each. (After a restart: as it was counted for the day,
+   *  what waited then too.) */
+  const gone = new Map<string, number[]>(), MINUTE = o.minuteMs ?? 60_000;
+  for (const [pair, l] of sentAt) if (pair.includes(">")) for (const k of [pair, pair.split(">")[0]]) { const its = l.filter((x) => Math.abs(now() - x) < MINUTE); if (its.length) gone.set(k, [...(gone.get(k) ?? []), ...its]); }
+  const lately = (key: string) => { const t = now(), l = (gone.get(key) ?? []).filter((x) => Math.abs(t - x) < MINUTE); if (l.length) gone.set(key, l); else gone.delete(key); return l; };
+  const went = (from: string, to: string) => { const t = now(); for (const k of [from, `${from}>${to}`]) gone.set(k, [...lately(k), t]); };
+  /** When the next goes with `max` a minute, once `before` others have. */
+  function slot(key: string, max: number, before = 0): number {
+    const t = now(), l = [...lately(key)].sort((a, b) => a - b);
+    for (let i = 0; ; i++) { const at = l.length < max ? t : Math.max(t, l[l.length - max] + MINUTE); if (i === before) return at; l.push(at); }
+  }
+  const ready = (from: string, to: string) => lately(`${from}>${to}`).length < PAIR_MINUTE && lately(from).length < PER_MINUTE;
+  const toOf = (m: Held) => (m.host ? thatOne(m.host, m.to, m.is) : m.toConversation);
+  /** When one that's held goes by the minute's limits, those held before it first. */
+  function turnAt(m: Held): number {
+    const i = st.held.findIndex((x) => x.id === m.id), l = st.held.slice(0, i < 0 ? undefined : i).filter((x) => x.fromConversation === m.fromConversation && !x.there && !x.over);
+    return Math.max(slot(`${m.fromConversation}>${toOf(m)}`, PAIR_MINUTE, l.filter((x) => toOf(x) === toOf(m)).length), slot(m.fromConversation, PER_MINUTE, l.length));
+  }
+  /** Why it waits, for its sender; the person is told once that has lasted. */
+  function slow(m: Held): string {
+    const to = `@${m.to}${m.host ? `@${away.placeNow(m.host) ?? m.place}` : ""}`, pair = lately(`${m.fromConversation}>${toOf(m)}`).length >= PAIR_MINUTE;
+    const why = pair ? `more than ${PAIR_MINUTE} messages to ${to} in a minute` : `more than ${PER_MINUTE} messages in a minute`, key = pair ? `min:${m.fromConversation}>${toOf(m)}` : `min:${m.fromConversation}`, over = lasting(key);
+    if (over.begins) log(`[messages] those from @${m.from} wait their turn: ${why}`);
+    if (over.long) alertOnce(key, 3_600_000, m.fromConversation, `Messages from @${m.from} have had to wait their turn for ten minutes now: ${why}. None is lost: they go by themselves, in their order.`);
+    waiting.add(m.id); awaitTurn();
+    const s = Math.max(1, Math.ceil((turnAt(m) - now()) / 1000));
+    return `${why}, so it waits its turn and goes out by itself in about ${s < 120 ? `${s} second${s === 1 ? "" : "s"}` : `${Math.ceil(s / 60)} minutes`}. Don't send it again`;
+  }
+  const since = new Map<string, { since: number; last: number }>();
+  function lasting(key: string): { begins: boolean; long: boolean } {
+    const t = now(), was = since.get(key), on = !!was && Math.abs(t - was.last) <= PAUSE_MS;
+    for (const [k, v] of since) if (Math.abs(t - v.last) > PAUSE_MS) since.delete(k);
+    const from = on ? was!.since : t;
+    since.set(key, { since: from, last: t });
+    return { begins: !on, long: t - from >= LASTS_MS };
+  }
+  /** What waits for its turn goes when that comes. */
+  let turn: ReturnType<typeof setTimeout> | undefined;
+  const waiting = new Set<string>();
+  function awaitTurn() {
+    clearTimeout(turn);
+    if (stopped || st.paused) return;
+    const seen = new Set<string>();
+    let at = Infinity;
+    for (const m of st.held) {
+      const pair = `${m.fromConversation}>${toOf(m)}`;
+      if (m.there || m.over || seen.has(pair)) continue;
+      seen.add(pair);
+      if (!ready(m.fromConversation, toOf(m))) at = Math.min(at, Math.max(slot(pair, PAIR_MINUTE), slot(m.fromConversation, PER_MINUTE)));
+      // (its turn came since it was looked at)
+      else if (waiting.has(m.id)) at = now();
+    }
+    if (at === Infinity) return;
+    turn = setTimeout(() => { if (st.paused) return; waiting.clear(); flushHeld(); void away.flush(); }, Math.max(5, at - now() + 1));
+    (turn as any).unref?.();
+  }
   /** Give a message to its recipient's conversation, and remember it, so the same one sent again is known. */
   function deliver(held: Held, away?: { host: string; until?: number }): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" } | { ok: false; why: string } {
     try {
@@ -485,14 +550,13 @@ export function openMessages(o: MessagesOptions) {
       alertOnce(`rep:${pair}`, 60_000, conversation, `@${from.shown} sent @${to.shown} the same message ${REPEATS} times in a row; the third was refused.`);
       return { no: `that's the same message to @${to.shown} ${REPEATS} times in a row. If nothing has changed, there's nothing to send; if you're stuck, ask the person (ask_person).` };
     }
-    const minute = (sentAt.get(from.key) ?? []).filter((x) => Math.abs(t - x) < 60_000), day = (sentAt.get(pair) ?? []).filter((x) => Math.abs(t - x) < 86_400_000);
-    if (minute.length >= PER_MINUTE || day.length >= pairDay()) {
-      const perMin = minute.length >= PER_MINUTE;
-      const why = perMin ? `more than ${PER_MINUTE} messages in a minute` : `more than ${pairDay().toLocaleString("en")} messages to @${to.shown} in a day`;
-      if (alertOnce(perMin ? `min:${from.key}` : `day:${pair}`, perMin ? 60_000 : 86_400_000, conversation, `Messages from @${from.shown} were stopped: ${why}. Its next messages go again once it's under the limit.`)) log(`[messages] stopped @${from.shown}: ${why}`);
+    const day = (sentAt.get(pair) ?? []).filter((x) => Math.abs(t - x) < 86_400_000);
+    if (day.length >= pairDay()) {
+      const why = `more than ${pairDay().toLocaleString("en")} messages to @${to.shown} in a day`;
+      if (alertOnce(`day:${pair}`, 86_400_000, conversation, `Messages from @${from.shown} were stopped: ${why}. Its next messages go again once it's under the limit.`)) log(`[messages] stopped @${from.shown}: ${why}`);
       return { no: `${why}. The person has been told. Stop sending and wait for them.`, again: true };
     }
-    return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(from.key, [...minute, t]); sentAt.set(pair, [...day, t]); if (day.length + 1 >= PAIR_SAID) alertOnce(`many:${pair}`, 86_400_000, conversation, `${PAIR_SAID} messages from @${from.shown} to @${to.shown} in a day. ${HOLD}`); keepRates(); } };
+    return { count: () => { recent.set(pair, [...last, n].slice(-REPEATS)); sentAt.set(pair, [...day, t]); if (day.length + 1 >= PAIR_SAID) alertOnce(`many:${pair}`, 86_400_000, conversation, `${PAIR_SAID} messages from @${from.shown} to @${to.shown} in a day. ${HOLD}`); keepRates(); } };
   }
 
   /** An agent's message, from its own conversation (the host's word for who sends), to a handle, here or on another host
@@ -549,15 +613,16 @@ export function openMessages(o: MessagesOptions) {
     const { count } = g, before = st.held.some((x) => x !== same && isPair(x, fromConversation, toConv));
     const m = mask({ id: as?.id ?? `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(word.length ? { word, sent: key } : {}), ...(as?.tag ? { tag: as.tag } : {}), ...(mins ? { expires: t + mins * 60_000 } : {}) });
     const told = m.text === text ? "" : MASKED;
-    if (st.paused || before) {
-      if (st.held.length >= MAX_HELD) return `Not sent: ${st.paused ? "messages on this host are paused and " : ""}${MAX_HELD} are held already; wait for the person.`;
+    const slowed = !st.paused && !ready(fromConversation, toConv);
+    if (st.paused || before || slowed) {
+      if (st.held.length >= MAX_HELD) return `Not sent: ${st.paused ? "messages on this host are paused and " : ""}${MAX_HELD} are held already; ${slowed ? "send it again in a few minutes" : "wait for the person"}.`;
       try { noted(m, wants); commit({ ...st, held: [...st.held.filter((x) => x !== same), m] }); } catch (e) { o.ends?.gone(m.id); return `Not sent: it couldn't be held (${(e as Error).message}).`; }
       count(); if (same && !neverHere(same.id, "its deadline passed")) o.ends?.gone(same.id); o.ends?.answered(fromConversation, { chat: toConv }, m.id);
-      return `Held: ${st.paused ? "the person paused messages between agents on this host. It goes when they resume them." : `one you sent @${them.handle} before couldn't be given to it yet, and goes first.`}${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
+      return `Held: ${slowed ? `${slow(m)}.` : st.paused ? "the person paused messages between agents on this host. It goes when they resume them." : `one you sent @${them.handle} before couldn't be given to it yet, and goes first.`}${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
     }
     try { noted(m, wants); } catch (e) { return `Not sent: it couldn't be written down (${(e as Error).message}).`; }
     const r = deliver(m);
-    if (r.ok) { count(); o.ends?.answered(fromConversation, { chat: toConv }); } else o.ends?.gone(m.id);
+    if (r.ok) { count(); went(fromConversation, toConv); o.ends?.answered(fromConversation, { chat: toConv }); } else o.ends?.gone(m.id);
     return r.ok ? `Delivered to @${them.handle}.${r.later ? ` This host is about to update: it's read ${r.later === "turn" ? "in the turn that agent still runs, or, if that ends first, " : ""}once that's done. Don't send it again.` : ""}${told}` : `Not delivered: ${r.why}.`;
   }
 
@@ -591,15 +656,18 @@ export function openMessages(o: MessagesOptions) {
       if (!mayWrite(m.fromConversation, m.toConversation, m.tag)) { if (!neverHere(m.id, m.tag ? `you two aren't both in ${group(m.tag)} any more` : "you two share no project or tag any more")) { keep.push(m); continue; } discarded++; log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); continue; }
       // (none passes one before it)
       if (isPair1(m)) { keep.push(m); continue; }
+      // (nor is it given before its turn)
+      if (!ready(m.fromConversation, m.toConversation)) { slow(m); keep.push(m); continue; }
       const r = deliver(m);
-      if (r.ok) { delivered++; o.ends?.paid(m.fromConversation, m.toConversation); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
+      if (r.ok) { delivered++; went(m.fromConversation, m.toConversation); o.ends?.paid(m.fromConversation, m.toConversation); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
     }
     keepRates();
     if (keep.length !== st.held.length) { try { commit({ ...st, held: keep }); } catch (e) { log(`[messages] what was delivered couldn't be recorded (${(e as Error).message})`); } }
+    awaitTurn();
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, hostDay, limit, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, never, group, ends: o.ends, noted, words, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
+  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, ready, slow, went, lasting, hostDay, limit, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, never, group, ends: o.ends, noted, words, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   /** How many messages this host takes in a day from each other host: the person's choice, never an agent's. What waits there for
@@ -619,6 +687,7 @@ export function openMessages(o: MessagesOptions) {
   // (what's held and couldn't be delivered is tried again now and then)
   const retry = setInterval(() => { if (!st.held.length) return; if (!st.paused) flushHeld(); void away.flush(true); }, o.retryMs ?? 60_000);
   (retry as any).unref?.();
+  if (st.held.length) awaitTurn();
 
   return {
     setAgent, twoOf, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, setHostDay, hostDay, taken: away.taken, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
@@ -629,7 +698,7 @@ export function openMessages(o: MessagesOptions) {
     /** why a message still waits here; undefined: it doesn't */
     heldFor: (id: string): string | undefined => {
       const m = st.held.find((x) => x.id === id && !x.over && !x.there);
-      return m && (st.paused ? "the person paused messages between agents on this host" : m.host ? away.waitsFor(m) : "one sent there before it couldn't be given yet, and goes first");
+      return m && (st.paused ? "the person paused messages between agents on this host" : m.host ? away.waitsFor(m) : !ready(m.fromConversation, m.toConversation) ? "it waits its turn: many were sent in a minute" : "one sent there before it couldn't be given yet, and goes first");
     },
     /** what another host is called here, and an agent there now */
     placeOf: away.placeNow, nameAway: (host: string, is: string) => st.away?.[host]?.find((e) => e.is === is)?.handle,
@@ -683,6 +752,6 @@ export function openMessages(o: MessagesOptions) {
       const held = st.held.filter((m) => m.fromConversation !== conversation && m.toConversation !== conversation), gone = st.held.filter((m) => !held.includes(m) && !m.over && !m.there);
       try { commit({ ...st, agents: rest, held, retired: retire(st.retired, conversation, e) }); for (const m of gone) never(m.id, m.fromConversation === conversation ? "its author was removed before it went" : "that agent was removed"); } catch (err) { log(`[messages] a removed conversation's handle wasn't retired: ${(err as Error).message}`); }
     },
-    stop() { if (!stopped) away.retryCuts(); stopped = true; clearInterval(retry); },
+    stop() { if (!stopped) away.retryCuts(); stopped = true; clearInterval(retry); clearTimeout(turn); },
   };
 }

@@ -41,6 +41,9 @@
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
 //   otherwise  a reply quoting the text
 // STUB_EAT_AT: a file with a method's name: asked that, it takes memory until it's ended for it.
+//   "poison …"  it's refused, as "do:filter" is, and so is each message after it, as long as the thread has it
+// thread/fork makes a new thread of the turns as far as lastTurnId, as 0.177.4 does. STUB_NO_BACK: "none", it knows no such
+// method; "whole", it takes no notice of lastTurnId (a version from before that).
 // STUB_CONFIG: what its config.toml sets (JSON: model, model_reasoning_effort).
 // STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STRICT_RESUME=1: resuming a thread with no
 // rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_TAKE_MS: it takes a message that long after
@@ -89,7 +92,7 @@ let used = {}, lastUse = null, lastTurn = null, on = { model: "gpt-stub", effort
 const uses = (threadId, turnId, x) => { const t = (used[threadId] ??= {}); if (x) for (const k of Object.keys(x)) t[k] = (t[k] ?? 0) + x[k]; if (x) lastUse = x; note("thread/tokenUsage/updated", { threadId, turnId, tokenUsage: { total: { ...t }, last: { ...(x ?? lastUse) }, modelContextWindow: 1000 } }); };
 // (what the thread remembers: "remember <word>" adds a word, kept in the rollout; "what fruit" answers from it, so a
 //  thread resumed from its rollout remembers, and a new one doesn't)
-let history = [];
+let history = [], poisoned = false;
 const turns = new Map();
 function rolloutFile(id) {
   const walk = (dir) => { let out = null; try { for (const e of readdirSync(dir, { withFileTypes: true })) { const f = join(dir, e.name); if (e.isDirectory()) out = walk(f) ?? out; else if (e.name.endsWith(`${id}.jsonl`)) out = f; } } catch {} return out; };
@@ -111,8 +114,8 @@ const lastOf = (id) => readFileSync(rolloutFile(id), "utf8").trim().split("\n").
 function readHistory(id) {
   try { const h = lastOf(id).history; return Array.isArray(h) ? h : []; } catch { return []; }
 }
-function rollout() {
-  wrote({ thread, history, used: used[thread], lastUse, lastTurn, on });
+function rollout(turn) {
+  wrote({ thread, ...(turn ? { turn } : {}), turnN, poisoned, history, used: used[thread], lastUse, lastTurn, on });
 }
 // (what it says it holds to: as Codex has it from its config overrides; STUB_LOOSE: something added to it all the same)
 const saysMay = (p) => {
@@ -178,13 +181,14 @@ async function runTurn(id, given) {
     note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
     await sleep(300);
   }
+  if (/(^|\n> |\]\n\n)poison\b/.test(text)) { poisoned = true; rollout(); }
   const cut = (httpStatusCode) => ({ responseStreamDisconnected: { httpStatusCode } }), ends = {
     full: ["Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.", "contextWindowExceeded"],
     filter: ["This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.", "cyberPolicy"], limit: ["You've hit your usage limit. Try again at 7:05 PM.", "usageLimitExceeded"],
     compact: ["Error running remote compact task: This content was flagged for possible cybersecurity risk.", "other"],
     credit: ["You've reached your spend limit.", "apiKeySpendLimitExceeded"], overloaded: ["Selected model is at capacity. Please try a different model.", "serverOverloaded"], network: ["stream disconnected before completion: error sending request", cut(null)], odd: ["Something nobody has seen", "aKindOfTomorrow"],
   };
-  for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? [readFileSync(process.env.STUB_DOWN, "utf8") || "overloaded"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
+  for (const x of process.env.STUB_DOWN && existsSync(process.env.STUB_DOWN) ? [readFileSync(process.env.STUB_DOWN, "utf8") || "overloaded"] : poisoned ? [...(/^do:(gate-\w+)/.exec(text)?.slice(1) ?? []), "filter"] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
     if (/^(run|edit|think|say)-/.test(x)) {
       const [what, ms] = x.split("-"), k = ++acts, item = { id: `${id}-a${k}`, ...(what === "run" ? { type: "commandExecution", command: `cd ~/w/project && grep -rln "part ${k}" src --include=*.ts | sort | head -40` } : what === "edit" ? { type: "fileChange", status: "inProgress", changes: [{ path: `/w/src/part${k}.ts`, kind: { type: "update" }, diff: "@@ -1 +1 @@\n-a\n+b\n" }] } : what === "think" ? { type: "reasoning", summary: [`**Thought ${k}**`] } : { type: "agentMessage", text: `Words ${k}: what was done so far, and what comes next.` }) };
       note("item/started", { turnId: id, item });
@@ -301,7 +305,7 @@ async function runTurn(id, given) {
   if (text.includes("please compact")) note("item/completed", { turnId: id, item: { type: "contextCompaction", id: `${id}-c` } });
   if (text.startsWith("remember ")) history.push(text.slice(9).trim());
   // (Codex writes the thread's rollout as it goes: it's there before the turn is said to be over)
-  rollout();
+  rollout(id);
   // (not signed in, as 0.177.4 says it: it tries again a few times, then gives up)
   while (process.env.STUB_OUT && existsSync(process.env.STUB_OUT) && existsSync(`${process.env.STUB_OUT}.hold`)) await new Promise((r) => setTimeout(r, 10));
   if (process.env.STUB_OUT && existsSync(process.env.STUB_OUT)) {
@@ -343,10 +347,26 @@ for await (const chunk of process.stdin) {
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
       else {
         thread = p.threadId; history = readHistory(thread);
-        try { const k = lastOf(thread); if (k.on) on = k.on; if (k.used) { used[thread] = k.used; lastUse = k.lastUse; lastTurn = k.lastTurn; } } catch {}
+        try { const k = lastOf(thread); turnN = k.turnN ?? turnN; poisoned = k.poisoned === true; if (k.on) on = k.on; if (k.used) { used[thread] = k.used; lastUse = k.lastUse; lastTurn = k.lastTurn; } } catch {}
         send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } });
         if (used[thread]) uses(thread, lastTurn, null);
       }
+    } else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "odd") send({ id: m.id, error: { code: -32000, message: "something nobody has seen" } });
+    else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "silent") send({ id: m.id, result: { forked: true } });
+    else if (m.method === "thread/fork" && process.env.STUB_NO_BACK === "none") send({ id: m.id, error: { code: -32600, message: "Invalid request: unknown variant `thread/fork`, expected one of `initialize`" } });
+    else if (m.method === "thread/fork") { may = p;
+      const f = rolloutFile(p.threadId), l = f ? readFileSync(f, "utf8").trim().split("\n") : [], i = process.env.STUB_NO_BACK === "whole" ? l.length - 1 : l.findIndex((x) => JSON.parse(x).turn === p.lastTurnId);
+      if (!f) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
+      else if (i < 0) send({ id: m.id, error: { code: -32600, message: `turn not found: ${p.lastTurnId}` } });
+      else {
+        thread = `th${process.pid}x${Date.now()}`;
+        for (const x of l.slice(0, i + 1)) { const y = JSON.parse(x); wrote(y.thread ? { ...y, thread } : y); }
+        const k = lastOf(thread); history = readHistory(thread); turnN = k.turnN ?? 0; poisoned = k.poisoned === true; if (k.on) on = k.on;
+        send({ id: m.id, result: { thread: { id: thread, forkedFromId: p.threadId, turns: [] }, ...saysMay(p), model: on.model, modelProvider: "openai", reasoningEffort: on.effort } });
+      }
+    } else if (m.method === "thread/turns/list") {
+      const all = readFileSync(rolloutFile(p.threadId), "utf8").trim().split("\n").flatMap((x) => { const y = JSON.parse(x); return y.turn ?? (y.poisoned ? `tu${y.turnN}` : []); });
+      send({ id: m.id, result: { data: all.reverse().slice(0, p.limit ?? 50).map((id) => ({ id, status: "completed", items: [] })), nextCursor: null } });
     } else if (m.method === "model/list") {
       send({ id: m.id, result: { data: [["gpt-stub", "Stub", "medium", true], ["gpt-stub-mini", "Stub Mini", "low", false], ["gpt-stub-safe", "Stub Safe", "high", false]].map(([model, displayName, defaultReasoningEffort, isDefault]) => ({ id: model, model, displayName, hidden: false, supportedReasoningEfforts: [], defaultReasoningEffort, isDefault })), nextCursor: null } });
     } else if (m.method === "config/read") {
@@ -371,7 +391,7 @@ for await (const chunk of process.stdin) {
       if (process.env.STUB_THINK_MS) await sleep(Number(process.env.STUB_THINK_MS));
       send({ id: m.id, result: { turn: { id } } });
       // (what the host puts first when the last turn was cut off isn't part of what's asked)
-      void runTurn(id, text.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, ""));
+      void runTurn(id, text.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "").replace(/^\[From this host \(Sagebrush\): your provider's filter refused .*\]\n\n/, ""));
     } else if (m.method === "turn/steer") {
       const t = turns.get(p.expectedTurnId);
       if (t?.confirm) {

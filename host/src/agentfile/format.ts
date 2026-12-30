@@ -70,6 +70,7 @@ const EVENTS: Record<string, Record<string, Kind>> = {
   "chat.receipt": { id: "s", state: "s", reason: "s", turn_id: "s" },
   "chat.notice": { text: "s" },
   "chat.cleared": {},
+  "chat.back": { to: "s", at: "n" },
   "chat.ask": { id: "s", text: "s", title: "s", options: "l", multiple: "b", turn_id: "s" },
   "chat.dismiss": { question: "s", by: "s", theirs: "b" },
   "turn.event": { turn_id: "s", agent: "s", event: "o", messages: "l" },
@@ -87,6 +88,8 @@ const ID = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 
 export function eventOf(x: any): Event | null {
   const k = x && typeof x === "object" && Object.hasOwn(EVENTS, x.method) ? EVENTS[x.method] : null;
   if (!k || !IS.o(x.params) || !num(x.t)) return null;
+  // (a line that names the person's sign-ins is for them on their own host, and in no file)
+  if (x.method === "chat.notice" && x.params.signIns !== undefined) return null;
   const p = pick(x.params, k) as Record<string, any>, m = x.method;
   if (["id", "turn_id", "answers", "question"].some((f) => p[f] !== undefined && !ID(p[f]))) return null;
   if (m === "chat.message" && (!ID(p.id) || typeof p.text !== "string" || !["person", "agent", "host"].includes(p.author))) return null;

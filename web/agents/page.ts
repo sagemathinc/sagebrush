@@ -430,9 +430,16 @@ if (!uiNext()) { const sw = modeSwitch("agents"), brand = document.querySelector
 //  file browser once the workspace is open)
 for (const sec of document.querySelectorAll<HTMLElement>("nav.side .side-sec")) {
   const key = `sb-side-${sec.id}`, h = sec.querySelector<HTMLButtonElement>(".sec-h")!;
-  const set = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
+  let touched = false;
+  const show = (open: boolean) => { sec.classList.toggle("open", open); h.setAttribute("aria-expanded", String(open)); };
+  const set = (open: boolean) => { show(open); try { localStorage.setItem(key, open ? "1" : "0"); } catch {} };
   try { if (localStorage.getItem(key) === "0") set(false); } catch {}
-  h.onclick = () => set(!sec.classList.contains("open"));
+  // (the next UI on a phone: the files are folded till the person opens them, and stay as they leave them. first-paint.js too)
+  if (uiNext() && sec.id === "side-files") {
+    const small = matchMedia("(max-width: 900px)"), begin = () => { let v: string | null = null; try { v = localStorage.getItem(key); } catch {} if (v === null && !touched) show(!small.matches); };
+    begin(); small.addEventListener("change", begin);
+  }
+  h.onclick = () => { touched = true; set(!sec.classList.contains("open")); };
 }
 mountSideSplit();
 $("#files-big").prepend(filesIcon());

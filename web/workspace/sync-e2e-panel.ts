@@ -64,7 +64,7 @@ const btn = (text: string, onclick: () => void, cls = "") => { const b = h("butt
 
 export const TURN_ON_CONFIRM = "Turn on end-to-end encrypted sync for your account?\n\nYour files will be encrypted in this browser before they are synced: the server can't read them. This browser gets its own keys, and you get a recovery code, shown once. If you lose both this browser's keys and the recovery code, your encrypted files can't be recovered by anyone.";
 export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption keys for your account will be deleted. To sync here again you'll need another of your devices or your recovery code. If you have neither, your encrypted files can't be recovered: not by you, and not by Sagebrush.";
-export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on sync.";
+export const USED_LINE = "Sync can't be turned on for this account yet: it has files synced before they were encrypted. They are still there, and nothing changes for them.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
 export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use. To remove it, choose Remove beside its name, in a browser that has your files.";
@@ -80,6 +80,13 @@ export const UNFINISHED_LINE = "Removing a device isn't finished yet: until it i
 export const UNFINISHED_SIGN_IN = "Removing a device isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.";
 export const UNFINISHED_UNREAD = "It couldn't be checked whether removing a device is finished.";
 export const UNFINISHED_UNSEEN = "Removing a device isn't finished yet: this browser never opened My files. Open Sagebrush in one that did, and it finishes by itself.";
+/** …of a new recovery code. */
+export const CODE_UNFINISHED = {
+  failed: "Replacing your recovery code isn't finished yet. It's tried again whenever this opens.",
+  sign_in: "Replacing your recovery code isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.",
+  unseen: "Replacing your recovery code isn't finished yet: this browser never opened My files. Open Sagebrush in one that did, and it finishes by itself.",
+  done: "Replacing your recovery code is finished.",
+};
 export const REMOVED_LINE = "This browser was removed from your account's devices, so it can't sync here. Reset this device, then set it up again from another device or with your recovery code.";
 /** How often the section asks again while a setup from another device is finishing. */
 export const PENDING_POLL_MS = 4000;
@@ -713,22 +720,22 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (unended) into.append(line(CLI_NOT_ENDED, "note warn"));
   }
 
-  /** What a removal has left to do (volume-keys.ts sealAgain): tried now, and `at` says what still isn't done. */
+  /** What a removal or a new recovery code has left to do (volume-keys.ts sealAgain): tried now, and `at` says what still isn't done. */
   async function finishRemoval(k: Device, at: HTMLElement, again = false): Promise<void> {
     const m = await deps.chunk();
     const todo = await m.unfinished(k).then((v) => v.length, () => null);
-    if (!again && todo === 0) return;
+    if (!again && todo === 0 && !k.codeUnfinished) return; // (a new code asks for an epoch where nothing is sealed, too)
     if (disposed) return;
     if (todo === null) {
       const check = btn("Check again", () => { check.disabled = true; void finishRemoval(k, at, true).catch(() => { check.disabled = false; }); });
       at.replaceChildren(line(UNFINISHED_UNREAD, "note warn"), h("p", {}, check));
       return;
     }
-    const { left, why } = await m.sealAgain(k);
+    const { left, why } = await m.sealAgain(k), ofCode = k.ofCode;
     if (disposed) return;
-    if (!left) { at.replaceChildren(...(again ? [line("Removing the device is finished.")] : [])); return; }
+    if (!left) { at.replaceChildren(...(again ? [line(ofCode ? CODE_UNFINISHED.done : "Removing the device is finished.")] : [])); return; }
     const now = btn("Finish now", () => { now.disabled = true; void finishRemoval(k, at, true).catch(() => { now.disabled = false; }); });
-    at.replaceChildren(line(why === "sign_in" ? UNFINISHED_SIGN_IN : why === "unseen" ? UNFINISHED_UNSEEN : UNFINISHED_LINE, "note warn"),
+    at.replaceChildren(line(ofCode ? CODE_UNFINISHED[why ?? "failed"] : why === "sign_in" ? UNFINISHED_SIGN_IN : why === "unseen" ? UNFINISHED_UNSEEN : UNFINISHED_LINE, "note warn"),
       ...(why === "unseen" ? [] : [h("p", {}, ...(why === "sign_in" ? [reauth(), " "] : []), now)]));
   }
 

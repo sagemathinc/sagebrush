@@ -52,8 +52,8 @@ function beginIn(db: ReturnType<typeof storedIn>): Promise<() => void> {
 const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && !BY_ITSELF.has(r.rec.kind);
 
 /** What it's made of: the browser's own, but for the tests. `told`: it's over for good (gate.ts), so it's to be opened anew. */
-export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void };
-export const openGlobal = (told?: () => void) => openPart({ use: inBrowser, newId: newPageId, signer: signKey, chan: typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null, told });
+export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void; /** the keys of the person's other browsers, by the account */ theirs?: () => string[] };
+export const openGlobal = (told?: () => void, theirs?: () => string[]) => openPart({ use: inBrowser, newId: newPageId, signer: signKey, chan: typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-global") : null, told, theirs });
 export async function openPart(o: PartOptions) {
   // (before anything of it is read)
   const gate = openGate(o.told), db = storedIn(o.use, o.newId, gate), chan = o.chan;
@@ -66,7 +66,7 @@ export async function openPart(o: PartOptions) {
   // (a tab with an earlier version of this page says what went to make room in its own way)
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string"), false); else if (e.data?.went) heard([], true); };
   const tell = (ids: string[]) => { if (!gate.over()) chan?.postMessage(ids); };
-  const copy = await openCopy({ db, signer, tell, gate, begin: () => beginIn(db) }).catch((e) => { gate.close(); chan?.close(); throw e; });
+  const copy = await openCopy({ db, signer, theirs: o.theirs, tell, gate, begin: () => beginIn(db) }).catch((e) => { gate.close(); chan?.close(); throw e; });
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, tell: () => tell([]) });
   // (what can't be read now is read by and by: it's not certain who is signed in for a moment, say, and then it is)
   let later: ReturnType<typeof setTimeout> | undefined, wait = 1000;

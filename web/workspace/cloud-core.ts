@@ -88,6 +88,9 @@ export interface Repo {
   /** Whether the snapshot has a file at `path` with exactly these bytes, by its list of chunks' SHA-256s: none of its data
    *  is fetched. No such file: false. */
   holds(snap: Snapshot, path: string, bytes: Bytes, fetch: Fetch): Promise<boolean>;
+  /** The packs that hold the snapshot's file at `path`, each with its length as the index has it: its data's, and those of the
+   *  folders down to it. None of its data is fetched. No such file: null. */
+  packs(snap: Snapshot, path: string, fetch: Fetch): Promise<{ id: string; bytes: number }[] | null>;
   diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]>;
   edit(base: Snapshot | null, changes: Change[], fetch: Fetch, opts: { device: string; time_ms: number }): Promise<Staged>;
 }

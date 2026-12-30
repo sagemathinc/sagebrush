@@ -156,7 +156,7 @@ try {
       T.sync = { on: false, used: true }; await sec.refresh(); const used = { text: text(), buttons: buttons() };
       return { off, on, used }; })()`);
     ok(J(r.off.buttons) === J(["Turn on encrypted sync…"]), "no chain, sync never used here: the switch is offered", r.off);
-    ok(r.on.buttons.length === 0 && r.on.text.includes(C.USED) && r.used.buttons.length === 0 && r.used.text.includes(C.USED), "no chain, sync on or used before: no switch, the line to delete the synced data first", { on: r.on, used: r.used });
+    ok(r.on.buttons.length === 0 && r.on.text.includes(C.USED) && r.used.buttons.length === 0 && r.used.text.includes(C.USED), "no chain, sync on or used before: no switch, and its files said to be still there", { on: r.on, used: r.used });
   }
 
   // ---- turning on: the confirm, genesis, the code shown once, the device confirmed only after the tick, then enable
@@ -265,7 +265,7 @@ try {
     ok(p.text.includes(C.UPDATE) && J(p.buttons) === J(["Start over…"]) && p.more === 0, "and with a setup waiting here: Start over is still offered, and it isn't asked about again until a reload", p);
   }
 
-  // ---- a genesis the server refuses over plaintext: the line to delete the synced data first; nothing turned on
+  // ---- a genesis the server refuses over plaintext: its files are said to be still there, and nobody is told to delete anything; nothing turned on
   {
     const r = await P.ev(`(async () => {
       T.reason = undefined; T.sync = { on: false, used: false }; const n0 = T.enabled;
@@ -276,7 +276,7 @@ try {
       await new Promise((r) => setTimeout(r, 300));
       return { text: text(), enabled: T.enabled - n0, dialog: !!document.querySelector(".e2e-code-dialog") };
     })()`);
-    ok(r.text.includes(C.USED) && r.enabled === 0 && !r.dialog, "genesis refused over changes in the clear: the section says to delete the synced data first; no code shown, nothing turned on", r);
+    ok(r.text.includes(C.USED) && /still there, and nothing changes/.test(r.text) && !/delete/i.test(r.text) && r.enabled === 0 && !r.dialog, "genesis refused over changes in the clear: the section says that they are still there, and not to delete anything; no code shown, nothing turned on", r);
   }
 
   // ---- a browser below the floor (a primitive that gives a wrong answer; real keys module): the section says what to do
@@ -791,11 +791,20 @@ try {
       out.unread = await wait(() => text().includes(Panel.UNFINISHED_UNREAD) && text().includes("Removed “laptop”") && buttons().includes("Check again")) && sealed === n;
       down = false; click("Check again");
       out.read = await wait(() => text().includes("Removing the device is finished.")) && !text().includes(Panel.UNFINISHED_UNREAD) && sealed === n + 1;
+      // (a recovery code replaced where nothing is sealed: its epoch is begun all the same)
+      const m = sealed; volumes = []; clis = []; Object.assign(dev, { codeUnfinished: true, ofCode: true }); seal = { left: 1, why: "failed" };
+      await section({ chunk }).refresh();
+      out.code = await wait(() => text().includes(Panel.CODE_UNFINISHED.failed)) && sealed === m + 1;
+      dev.codeUnfinished = false; volumes = ["v"]; await section({ chunk }).refresh();
+      out.codeLater = await wait(() => text().includes(Panel.CODE_UNFINISHED.failed) && !text().includes(Panel.UNFINISHED_LINE)); seal = { left: 0 }; click("Finish now");
+      out.codeDone = await wait(() => text().includes(Panel.CODE_UNFINISHED.done));
       return out; })()`);
     ok(o.signIn && o.quiet, "Remove without a recent sign-in: asks to confirm it, with the link", o);
     ok(o.said && o.later && o.tried === 2, "a removal that isn't finished is said, and tried again when the section opens again", o);
     ok(o.confirm && o.done && o.after, "Finish now: the sign-in asked for when it is wanted, then finished, and no longer said", o);
     ok(o.unread && o.read, "what a removal has left to do can't be read: that is said, and Check again finishes it", o);
+    ok(o.code, "a new recovery code on an account that syncs nothing yet: its epoch is begun too, and said while it isn't", o);
+    ok(o.codeLater && o.codeDone, "…and what is left to seal after it is said to be the code's, not a removal's", o);
   }
 
   // ---- the codes differ: "They're different" on the new one, three other codes typed in the approving one, end it; no device, nothing left pending, the words said

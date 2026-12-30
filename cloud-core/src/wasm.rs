@@ -47,6 +47,11 @@ enum Command {
         id: String,
         path: String,
     },
+    // The packs that hold that file.
+    Packs {
+        id: String,
+        path: String,
+    },
     Diff {
         base: Option<String>,
         head: String,
@@ -155,6 +160,7 @@ impl State {
             Command::Holds { id, path } => {
                 Value::Bool(repo()?.holds(&id, &path, &next()?, &mut fetch).await?)
             }
+            Command::Packs { id, path } => json!(repo()?.packs(&id, &path, &mut fetch).await?),
             Command::Diff { base, head } => {
                 Value::Array(repo()?.diff(base.as_deref(), &head, &mut fetch).await?)
             }

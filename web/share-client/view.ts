@@ -34,6 +34,7 @@ import { gitBlobSha1 } from "../../src/runtime/sha1";
 import { codeMark } from "../../src/code-mark";
 import { render as renderMarkdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
+import { takeKey, withKey } from "./link-key";
 import { PixelBudget } from "../image-size";
 
 declare const __SB_PRELOAD__: PreloadTable;
@@ -59,8 +60,15 @@ interface Shared {
   version: string;
   latest: string;
   files_origin: string;
+  /** "private": sealed in the page that made it, its key in the link (private.ts) */
+  kind?: string;
   manifest: { title: string; license?: string; author?: string; created: string; files: File[] };
 }
+
+// (first of all: from here on the key isn't in the address)
+const linkKeyText = takeKey();
+// (the same link pasted here again, whole this time: the browser only changes the address)
+addEventListener("hashchange", () => { if (location.hash.startsWith("#k=")) { takeKey(); location.reload(); } });
 
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 // (where Sagebrush's sandbox can't run at all (web/notebook/runner-browser.js: no browser today), shared code doesn't run
@@ -169,7 +177,7 @@ const rememberOld = (key: string, old: Old) => { const all = oldResults(); if (O
 // reader's copies, so one source's ids must never be another's: a share's is 12 base32 letters), its manifest, and
 // where each file is read from; or, as a string, why it can't.  Everything after it is the same for every source: each
 // file checked against its SHA-256 as it is read, code run only in the runner, the reader's copy and its button.
-export type Loaded = { id: string; version: string; latest: string; manifest: Shared["manifest"]; fileUrl: (f: File) => string; kind?: "assignment" | "github"; gh?: GhView };
+export type Loaded = { id: string; version: string; latest: string; manifest: Shared["manifest"]; fileUrl: (f: File) => string; kind?: "assignment" | "github"; gh?: GhView; sealed?: { read(path: string): Promise<Uint8Array>; key: string } };
 // (a GitHub repository's: where it was read from, the folder asked for and the file, and the root it is mounted under,
 // /<repo>/, so the notebook's own folder is the interpreter's working folder and its relative paths resolve as in a
 // checkout)
@@ -191,8 +199,11 @@ export const LOADERS: [RegExp, (m: RegExpMatchArray) => Promise<Loaded | string>
     const r = await fetch(`/api/share/c/${m[1]}${m[2] ? `?at=${m[2]}` : ""}`);
     if (!r.ok) return r.status === 404 ? "This collection doesn't exist, or its owner deleted it." : r.status === 403 ? "This collection isn't available." : `The collection could not be loaded (HTTP ${r.status}).`;
     const c = (await r.json()) as Shared;
+    if (c.kind === "private") return loadPrivate(c);
+    // (the link had a key, so it was made as a private one)
+    if (linkKeyText !== null) return (await privateChunk()).PRIVATE_LINK.notPrivate;
     // (the server's whole answer kept, files_origin included: the runner broker's test reads it from window.shared)
-    return { ...c, fileUrl: (f: File) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href };
+    return { ...c, kind: undefined, fileUrl: (f: File) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href };
   }],
   // (an assignment opened from a course: /s/#lti=<the course tool's link>, on this site's paired tool only: lti.ts)
   [/^\/s\/$/, () => loadLti(location.hash, location.origin, fetch.bind(globalThis))],
@@ -201,6 +212,14 @@ export const LOADERS: [RegExp, (m: RegExpMatchArray) => Promise<Loaded | string>
   // the ref: web/gh/source.ts)
   [/^\/gh\/(.+)$/, (m) => loadGh(m[1] + location.search)],
 ];
+
+const privateChunk = () => import(new URL("/sagebrush-share-private.js", location.href).href) as Promise<typeof import("./private")>;
+async function loadPrivate(c: Shared): Promise<Loaded | string> {
+  const m = await privateChunk();
+  const o = await m.openPrivate(linkKeyText, c.manifest.files, (f) => new URL(`/c/${c.id}/${f.sha256}`, c.files_origin).href);
+  if (typeof o === "string") return o;
+  return { id: c.id, version: c.version, latest: c.latest, manifest: o.manifest, fileUrl: (f: File) => o.urlOf(f.path), sealed: { read: o.read, key: linkKeyText! } };
+}
 
 async function loadGh(rest: string): Promise<Loaded | string> {
   try {
@@ -249,11 +268,18 @@ async function main() {
   // (who it's by, as its publisher typed it: text, never markup, on one line; none when they gave none)
   const by = typeof c.manifest.author === "string" ? c.manifest.author.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200) : "";
   if (by) meta.append(el("span", `by ${by}`, { class: "by" }));
+  if (c.sealed) meta.append(el("span", "Private link", { class: "private", title: "Anyone with the link can read this. Sagebrush's servers can't." }));
+  // (the address has no key any more: copied from there, or bookmarked, it opens nothing)
+  if (c.sealed) {
+    const b = el("button", "Copy link", { type: "button", class: "link", title: "The whole link, with its key" }) as HTMLButtonElement, whole = withKey(new URL(location.pathname, location.href).href, c.sealed.key);
+    b.onclick = () => void navigator.clipboard?.writeText(whole).then(() => { b.textContent = "Copied"; }, () => { $("#status").textContent = "The link couldn't be copied."; });
+    meta.append(b);
+  }
   meta.append(el("span", `${W.dated} ${c.manifest.created.slice(0, 10)}`));
   if (c.manifest.license) meta.append(el("span", `License: ${c.manifest.license}`));
   if (W.version) meta.append(el("span", `Version ${c.version.slice(0, 12)}`, { title: c.version }));
   if (c.version !== c.latest) {
-    const a = el("a", "A newer version exists", { href: `/s/${c.id}` });
+    const a = el("a", "A newer version exists", { href: c.sealed ? withKey(`/s/${c.id}`, c.sealed.key) : `/s/${c.id}` });
     meta.append(a);
   }
   }
@@ -269,7 +295,18 @@ async function main() {
     } else li.append(el("span", gh ? f.path.slice(ghDir(gh).length) : f.path));
     li.append(el("span", size(f.size), { class: "size" }));
     // (a GitHub file's download is GitHub's own, a click away from the banner's link)
-    if (!gh) li.append(el("a", "download", { href: fileUrl(f), class: "dl", download: f.path.split("/").pop()! }));
+    if (c.sealed) {
+      const b = el("button", "download", { type: "button", class: "dl link", "aria-label": `Download ${f.path}` }) as HTMLButtonElement;
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const a = el("a", "", { href: URL.createObjectURL(new Blob([await fetchChecked(f)], { type: "application/octet-stream" })), download: f.path.split("/").pop()! }) as HTMLAnchorElement;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+        } catch (e) { $("#status").textContent = String((e as Error)?.message ?? e); } finally { b.disabled = false; }
+      };
+      li.append(b);
+    } else if (!gh) li.append(el("a", "download", { href: fileUrl(f), class: "dl", download: f.path.split("/").pop()! }));
     list.append(li);
   }
 
@@ -302,10 +339,13 @@ async function main() {
   // (a GitHub notebook's own folder, under the repository's root: the interpreter's working folder and sys.path[0], as
   // the notebook page starts a notebook (web/worker.ts startDir), so open("zeta_zeros_1000.txt") reads the one beside it)
   const startDirOf = (f: File) => gh!.root + f.path.slice(0, f.path.lastIndexOf("/") + 1).replace(/\/$/, "");
+  // (a private link's: this page opens them for the interpreter, which gets no key and could read nothing at those addresses)
+  const sealedAt = new Map(c.sealed ? c.manifest.files.map((f) => [fileUrl(f), f.path]) : []);
+  const openSealed = async (url: string) => { const path = sealedAt.get(url); return path === undefined ? null : (await c.sealed!.read(path)).buffer as ArrayBuffer; };
   const kernel = new WorkerKernel({
     // (someone else's code: always in the runner, an opaque-origin sandboxed frame; design/runner.md)
     // (a runner that doesn't start is said, never a run left spinning: its held runs are answered as not run)
-    createWorker: () => (RUNNER_BROWSER && !sandboxGaveUp ? new RunnerWorker("/runner/", { fallback: sandboxFailed, notRun: sandboxText.failed + "\n" }) : new NoSandbox(sandboxGaveUp ? sandboxText.failed : sandboxText.no)),
+    createWorker: () => (RUNNER_BROWSER && !sandboxGaveUp ? new RunnerWorker("/runner/", { fallback: sandboxFailed, notRun: sandboxText.failed + "\n", ...(c.sealed ? { open: openSealed } : {}) }) : new NoSandbox(sandboxGaveUp ? sandboxText.failed : sandboxText.no)),
     onStart: (w: Worker) => { w.postMessage({ mount }); if (gh && current) w.postMessage({ startDir: startDirOf(current) }); },
   });
   // (nothing runs, and no runner frame exists, until the reader runs something: the interpreter starts with the first
@@ -343,7 +383,8 @@ async function main() {
   const files = { seen: seenAtLoad, flush: async () => { nb?.flush(); await nb?.saved(); }, unsaved: () => (store?.unsaved ? 1 : 0), close: (why: string) => { gone = why; } };
   const workspace = async () => { if (gone) throw new Error(gone); return (wsP ??= (import(new URL("/sagebrush-share-copy.js", location.href).href) as Promise<typeof import("./copy")>).then((m) => m.openWorkspace(files)).then((ws) => { shut = ""; return ws; }, (e) => { wsP = null; shut = String(e?.message ?? e); locked = e?.code === "locked"; return null; })); };
   const keyOf = (f: File) => `${c.id}:${f.path}`;
-  const fetchChecked = async (f: File) => {
+  const fetchChecked = async (f: File): Promise<ArrayBuffer> => {
+    if (c.sealed) return (await c.sealed.read(f.path)).buffer as ArrayBuffer;
     const resp = await fetch(fileUrl(f));
     const bytes = await resp.arrayBuffer();
     const ok = f.gitSha1 ? gitBlobSha1(new Uint8Array(bytes)) === f.gitSha1 : hex(await crypto.subtle.digest("SHA-256", bytes)) === f.sha256;

@@ -82,8 +82,8 @@ type PinRecord = Pin & { forked?: { at: number; code: string } };
 /** The verified chain state as chain.mjs makes it (the fields read here). */
 type State = {
   readonly head: string; readonly generation: string; readonly seq: number; readonly base: number; readonly hashes: readonly string[];
-  readonly epoch: { n: number; suite: number; commit: string; keyring: { hash: string } | null }; readonly epochs: readonly { n: number; commit: string; seq: number }[];
-  readonly devices: ReadonlyMap<string, ChainDevice>; readonly recovery: { signKey: string };
+  readonly epoch: { n: number; suite: number; commit: string; keyring: { hash: string } | null; seq: number }; readonly epochs: readonly { n: number; commit: string; seq: number }[];
+  readonly devices: ReadonlyMap<string, ChainDevice>; readonly recovery: { signKey: string; seq: number };
 };
 /** A chain's position, and the head of the chain an entry there would extend. */
 type Place = { seq: number; prev: string };
@@ -188,6 +188,8 @@ async function fetchChain(t: Transport, expect: string | null): Promise<{ accoun
   let out: { account: string; aud: string; entries: string[]; times: (number | null)[] } | null = null, from = 0;
   for (;;) {
     const r = await t("GET", `${API}/chain?from=${from}`);
+    // (the server's own reason: none begins while the account has files in the notebook page's sync)
+    if (r.status === 404 && (r.json as { reason?: unknown } | null)?.reason === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet", 404);
     if (r.status !== 200) throw new DeviceKeysError("server", `the key chain couldn't be read (${r.status})`, r.status);
     const { account, aud, entries, times, head } = r.json as { account?: unknown; aud?: unknown; entries?: unknown; times?: unknown; head?: { seq?: unknown } | null };
     if (typeof account !== "string" || typeof aud !== "string" || !E.AUDIENCES.includes(aud) || !isEntries(entries)) throw notOne();
@@ -447,8 +449,8 @@ export class DeviceKeys implements OpKeys {
       if (mine !== rec.id) {
         if (mine !== undefined) throw exists();
         if (status === 401) throw signIn();
-        // (the server's own reason, when it refused genesis because the account already syncs in the clear)
-        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account's sync already holds files in the clear: delete your synced data first");
+        // (the server's own reason, when it refused genesis because the account has files synced in the clear)
+        if (refused && why === "plaintext_log") throw new DeviceKeysError("plaintext_log", "this account has files in the notebook page's sync: no key chain begins yet");
         throw new DeviceKeysError("server", "the key chain couldn't be started; try again");
       }
       await advance(c.account, E.pinOf(state), state.hashes, state.base);
@@ -659,20 +661,47 @@ export class DeviceKeys implements OpKeys {
   }
 
   async #removeOnce(id: string): Promise<void> {
-    const E = e2eCore(), F = fleetCore();
     await this.chain(true);
     const state = this.state;
     const gone = state.devices.get(id);
     if (!gone || gone.removed !== null) throw new DeviceKeysError("device_unknown", "that isn't one of the account's current devices");
     if (id === this.rec.id) throw new DeviceKeysError("bad_form", "a device can't remove itself: reset this device instead");
-    const n = state.epoch.n;
-    const old = await this.secret(n);
+    await this.#nextEpoch(state, "remove", { remove: id });
+  }
+
+  /** Whether the recovery code was replaced and no epoch has begun since: `finishCode` begins it. By the chain as last read,
+   * so every browser of the account sees it. (A provisioned machine signs no entry.) */
+  get codeUnfinished(): boolean {
+    return this.state.recovery.seq > this.state.epoch.seq && this.state.devices.get(this.rec.id)?.kind !== "provisioned";
+  }
+  /** Whether what is left to do is of a new recovery code: its epoch isn't begun, or is the current one, which no removal or
+   * recovery began. By the chain as last read, so a page loaded anew says the same. */
+  get ofCode(): boolean {
+    const { recovery, epoch, devices } = this.state;
+    return this.codeUnfinished || (recovery.seq > 0 && recovery.seq < epoch.seq && ![...devices.values()].some((d) => d.removed === epoch.seq));
+  }
+  /** Begin the epoch that a replaced recovery code asks for, unless one has begun since. The volumes' keys are then sealed for
+   * it by volume-keys.ts sealAgain, which calls this. */
+  async finishCode(): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      await this.chain(true);
+      if (!this.codeUnfinished) return;
+      try { return await this.#nextEpoch(this.state, "epoch", {}); } catch (e) {
+        // (another entry took the position: it may have been this one, from another browser)
+        if ((e as { code?: string })?.code !== "stale" || attempt >= 2) throw e;
+      }
+    }
+  }
+
+  /** One entry on `state` that starts the next epoch, as `op` does (`what`: its other fields), with the epoch's package. */
+  async #nextEpoch(state: State, op: "remove" | "epoch", what: Record<string, unknown>): Promise<void> {
+    const E = e2eCore(), n = state.epoch.n, old = await this.secret(n);
     if (!old) throw new DeviceKeysError("no_epoch", "this device can't read the current epoch");
     const S = E.newEpochSecret();
     try {
       const ring = await E.sealKeyring({ S, account: this.account, meta: { epoch: n + 1, generation: state.generation, suite: state.epoch.suite, prev: state.head, prev_ring: state.epoch.keyring?.hash ?? "" }, secret: old });
       const epoch = { n: n + 1, suite: state.epoch.suite, commit: await E.epochCommit(S, this.account, n + 1), keyring: { hash: ring.hash } };
-      const entry = await E.sealEntry(E.deviceSigner(this.rec.id, this.signer), E.nextBody(state, this.ctx, "remove", { remove: id, epoch }), this.signer);
+      const entry = await E.sealEntry(E.deviceSigner(this.rec.id, this.signer), E.nextBody(state, this.ctx, op, { ...what, epoch }), this.signer);
       const next = (await E.applyChainEntry(state, entry, this.ctx)).state as State;
       const wrappers = await wrapAll(next, this.ctx, { id: this.rec.id, sign: this.signer }, S);
       await this.#send(state, next, entry, ring.bytes, wrappers);
@@ -713,7 +742,8 @@ export class DeviceKeys implements OpKeys {
       },
     }, () => this.#saved(this.state.recovery.signKey));
   }
-  /** One entry: the account's recovery key is `rk` from here on, and the current epoch's secret is wrapped to it. */
+  /** One entry: the account's recovery key is `rk` from here on, and the current epoch's secret is wrapped to it.
+   * The next epoch is begun apart (finishCode), once this browser knows every volume's key. */
   async #replaceRecovery(rk: RecoveryKeys): Promise<void> {
     const E = e2eCore();
     for (let attempt = 0; ; attempt++) {

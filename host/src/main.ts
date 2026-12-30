@@ -20,7 +20,7 @@
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
@@ -216,7 +216,7 @@ export function startHost(o: HostOptions) {
   const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
-    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
+    programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), holds: (agent, chat) => !!chats?.[agent].holds(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
     used: (accounts) => transport?.notify("accounts.used", { accounts }),
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
@@ -248,6 +248,14 @@ export function startHost(o: HostOptions) {
   const chatsDir = join(o.dir, "chats");
   // (the program's own record of a conversation, kept in the conversation's folder: written whole, then renamed in)
   const keptDir = (chat: string) => join(chatsDir, chat, "agent");
+  /** The host's copies of what its program had of a chat. */
+  const CLAUDE_KEPT = ["claude-transcript.jsonl"], CODEX_KEPT = ["codex-rollout.jsonl", "codex-rollout.rel"];
+  const putAside = (chat: string, why: string, its: string[], more: object = {}) => {
+    const m = chats!.get(chat)!.meta, aside = join(keptDir(chat), `${why}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    mkdirSync(aside, { recursive: true, mode: 0o700 });
+    writeFileSync(join(aside, "session.json"), JSON.stringify({ agent: m.agent, session: m.session, ...(m.thread ? { thread: m.thread } : {}), ...more }), { mode: 0o600 });
+    for (const f of its) if (existsSync(join(keptDir(chat), f))) renameSync(join(keptDir(chat), f), join(aside, f));
+  };
   const keep = (chat: string, from: string, name: string) => {
     const d = keptDir(chat);
     mkdirSync(d, { recursive: true, mode: 0o700 });
@@ -393,18 +401,26 @@ export function startHost(o: HostOptions) {
       },
       account: (meta) => accounts.account(meta),
       limitReset: (meta) => accounts.limitReset(meta), freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
+      endOf: (id, out) => xchat?.digest(id, 12, out) ?? "",
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
       onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
-      onEnded: (chat) => ends?.ended(chat), saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
+      onEnded: (chat) => { accounts.ended(chat); ends?.ended(chat); }, saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
       works: (host, from) => messages?.works(host, from) ?? true, inGroup: (chat, group) => scopesOf(chat).has(`group:${group}`),
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
       augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(notesFor(meta.id)) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); coordination.started(meta.id, ok); },
-      onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel", "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
+      onBack: (chat) => compacted(chat),
+      // (a copy its program can't go on with isn't put back any more; it's put aside, for the chat may have no other)
+      onLost: (chat, agent) => {
+        compacted(chat);
+        const its = agent === "claude" ? CLAUDE_KEPT : CODEX_KEPT;
+        if (its.some((f) => existsSync(join(keptDir(chat), f)))) putAside(chat, "lost", its);
+      },
+      onClear: (chat) => { for (const f of [...CLAUDE_KEPT, ...CODEX_KEPT, "openmodel-session.json", "openmodel-steps.jsonl"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); imports?.forget(chat); compacted(chat); },
       onRemoving: (chat, had) => messages?.keepHad(chat, had),
       onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); tell.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); coordination.forget(chat); givenTo.delete(chat); clones?.forget(chat); imports?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); jobs?.forget(chat); sensors?.forget(chat); },
       log,
@@ -445,7 +461,7 @@ export function startHost(o: HostOptions) {
     const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
     // (what an agent wrote last another sees as it may read that one's chat: the person's setting, and their choice for a rented model)
     ends = openEnds({
-      dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
+      dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, told: (chat, key) => !!watches?.hasWake(chat, key), given: (key) => !!watches?.given(key), paused: () => !!watches?.isPaused(), host: globalKeys.id, coordinator: (p) => coordinatorOf(projectsOf(global.all()), p), called: naming.told, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
       mayRead: (reader) => mayRead(reader) && !!xchat?.settings().agents, mayTell: () => !!xchat?.settings().agents, others: { list: () => peers.list().hosts, call: peers.call }, place: (h) => messages?.placeOf(h), known: knownSecrets, log, times: o.ends,
     });
     messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: () => transport?.notify("chat.list", { chats: ch.list() }), word: (link, from, to) => word.look(link, [from, to]),
@@ -510,7 +526,7 @@ export function startHost(o: HostOptions) {
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
     let pausedWakes = false;
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : null), turnNow: (chat) => ch.turnNow(chat), turnWas: (chat, turn) => ch.turnWas(chat, turn), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => {
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), takes: (chat) => ch.takesWake(chat), fits: (chat, key) => ends?.fits(chat, key) ?? true, into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : ch.holdsWakes(chat) ? "refused" : null), turnNow: (chat) => ch.turnNow(chat), turnWas: (chat, turn) => ch.turnWas(chat, turn), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => {
       transport?.notify("sensor.changed", {});
       if (watches && pausedWakes !== watches.isPaused()) {
         pausedWakes = watches.isPaused();
@@ -586,6 +602,7 @@ export function startHost(o: HostOptions) {
         agentFiles: () => agentFiles,
         makeAgents: () => makeAgents,
         fromProgram: () => fromProgram,
+        subscriptions: (c) => accounts.choice(c),
         browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };

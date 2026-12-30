@@ -93,6 +93,16 @@
 //   chat.clear {conversation, stop?}                       -> {cleared}   (its agent starts afresh at the next message;
 //                                                             the log stays, with a chat.cleared event; stop: a running
 //                                                             turn is stopped first, else it's refused while one runs)
+//   chat.afresh {conversation, turn, again?}               -> {cleared}   (one whose `stopped` has `afresh`: cleared, and its
+//                                                             agent asked to go on. turn: that stopped one, as the person
+//                                                             saw it; again: with the messages it had; false: it's no
+//                                                             longer so)
+//   chat.back {conversation, turn}                          -> {back, soon?}   (one whose `stopped`, or `refused`, has `back`:
+//                                                             its agent's context is that of the end of that earlier turn
+//                                                             again. turn, false: as chat.afresh. soon: once the turn that
+//                                                             runs has ended, before the next message is given; it doesn't
+//                                                             if that one ends well, and one that is to be tried
+//                                                             again is, first)
 //   chat.remove {conversation}                             -> {removed}
 //   chat.models {}                                         -> what chat.set may choose, per agent (agents/models.ts)
 // Notifications to every paired client: chat.event {event} (each new event, as chat.events gives it) and chat.list
@@ -351,6 +361,31 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     handler: async (p) => {
       known(p.conversation);
       try { return { cleared: await chats.clear(p.conversation, p.stop) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
+    },
+  });
+  t.register({
+    name: "chat.afresh",
+    params: (raw) => {
+      const o = obj(raw);
+      if (typeof o.turn !== "string" || !o.turn || o.turn.length > 64) throw new VerbError(ERR.BAD_PARAMS, "turn: the stopped turn's id");
+      if (o.again !== undefined && typeof o.again !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "again: true or false");
+      return { conversation: convOf(o), turn: o.turn, again: o.again === true };
+    },
+    handler: async (p) => {
+      known(p.conversation);
+      try { return { cleared: await chats.clearAndGoOn(p.conversation, p.turn, p.again) }; } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
+    },
+  });
+  t.register({
+    name: "chat.back",
+    params: (raw) => {
+      const o = obj(raw);
+      if (typeof o.turn !== "string" || !o.turn || o.turn.length > 64) throw new VerbError(ERR.BAD_PARAMS, "turn: the stopped turn's id");
+      return { conversation: convOf(o), turn: o.turn };
+    },
+    handler: async (p) => {
+      known(p.conversation);
+      try { return (await chats.backTo(p.conversation, p.turn).then((r) => (r === "soon" ? { back: true, soon: true } : { back: r }))); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, (e as Error).message); }
     },
   });
   t.register({

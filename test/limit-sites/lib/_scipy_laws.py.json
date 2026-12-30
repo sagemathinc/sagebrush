@@ -1,0 +1,82 @@
+{
+ "lib/_scipy_laws.py ::  :: lomax = lomax_gen(a=0.0, name='lomax') #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py ::  :: maxwell = maxwell_gen(a=0.0, name='maxwell') #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py ::  :: weibull_max = weibull_max_gen(b=0.0, name='weibull_max') #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: _norm_ppf_log :: x = np.where(t > -1e-3, -_sc.ndtri(-np.expm1(t)), _sc.ndtri(np.exp(np.maximum(t, -600.)))) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: _scaled_exp1 :: t = -1 / np.maximum(x, 50.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: alpha_gen._isf :: h = np.where(thin, np.maximum(h - (_strip(a, h) - want) / np.where(thin, _norm_pdf(a - h), 1.), h / 4), h) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: foldnorm_gen._isf :: lo, hi = np.maximum(c - _norm_ppf(q), 0.), c + np.abs(_norm_ppf(q / 2)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: kappa4_gen._logpdf.f0 :: out = _sc.xlog1py(1.0 / k - 1.0, -k * x) + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * (1.0 - k * x) ** (1.0 / k), -1.0)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: kappa4_gen._logpdf.f2 :: return -x + _sc.xlog1py(1.0 / h - 1.0, np.maximum(-h * np.exp(-x), -1.0)) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: kappa4_gen._logy :: return _where(k != 0, (x, k), lambda x, k: np.log1p(np.maximum(-k * x, -1)) / k, lambda x, k: -x) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: lomax_gen :: class lomax_gen(rv_continuous): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: maxwell_gen :: class maxwell_gen(rv_continuous): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: truncpareto_gen._isf :: return np.maximum(c * np.exp(-self._low(q, -b, np.log(c))), 1.) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: truncweibull_min_gen._from :: lambda x, s, c: np.maximum(x ** c + s, 0.) ** (1 / c)), a, b) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: truncweibull_min_gen._from :: return np.clip(_where(x ** c > np.abs(s) / 2, (x, s, c), lambda x, s, c: x * np.exp(np.log1p(np.maximum(s / x ** c, -1.)) / c), #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ },
+ "lib/_scipy_laws.py :: weibull_max_gen :: class weibull_max_gen(rv_continuous): #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ }
+}

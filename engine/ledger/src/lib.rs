@@ -1150,18 +1150,21 @@ pub fn set_cache_reclaimer(f: fn()) {
 }
 
 fn admit(what: &str, x: u64, chain: u64, plain: u64, held: u64) -> Result<(), EngineError> {
-    admit_once(what, x, chain, plain, held, true)
+    admit_once(what, x, chain, plain, held, None, true)
 }
 
 /// (`held`: bytes the caller has allocated already and holds no reservation
-/// for: residents from this admission on, if it succeeds)
-fn admit_once(what: &str, x: u64, chain: u64, plain: u64, held: u64, retry: bool) -> Result<(), EngineError> {
+/// for: residents from this admission on, if it succeeds.  `old`: what the
+/// caller gives back in the same step: not counted against it here, released
+/// if the admission succeeds and untouched if it doesn't)
+fn admit_once(what: &str, x: u64, chain: u64, plain: u64, held: u64, old: Option<&(Reservation, Resident)>, retry: bool) -> Result<(), EngineError> {
     let t = total();
     #[cfg(not(target_arch = "wasm32"))]
     measure::prepare();
     let mut s = state();
-    let outstanding = s.outstanding;
-    let resident = s.resident.saturating_add(held);
+    let (old_reserved, old_resident) = old.map_or((0, 0), |(r, h)| (r.amount, h.amount));
+    let outstanding = s.outstanding.saturating_sub(old_reserved);
+    let resident = s.resident.saturating_sub(old_resident).saturating_add(held);
     // R_ret: always a term on the WebAssembly watermark row (C r16 section 1),
     // never on native rows (their measures don't involve instances)
     let retired = s.retired;
@@ -1287,6 +1290,9 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, held: u64, retry: bool
     let first = first;
     let slots_full = first.is_none() && s.chain_add(chain, x).is_err();
     if first.is_none() && !slots_full {
+        if let Some((r, _)) = old {
+            s.chain_take(r.chain, r.amount);
+        }
         s.set_outstanding(outstanding + x);
         s.set_resident(resident);
         s.converted += held;
@@ -1299,7 +1305,7 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, held: u64, retry: bool
     if retry && !unreadable && !unmeasurable {
         if let Some(reclaim) = RECLAIM.get() {
             reclaim();
-            return admit_once(what, x, chain, plain, held, false);
+            return admit_once(what, x, chain, plain, held, old, false);
         }
     }
     let h = first.unwrap_or(fallback);
@@ -1340,14 +1346,19 @@ pub fn reserve(what: &str, x: u64) -> Result<Reservation, EngineError> {
 }
 
 /// Reserve `x` bytes more for a call that grew: `held` bytes of it are
-/// allocated already, under a reservation it gave back just before.  The
-/// engine's share counts both; the room of a measured row counts `x` alone,
-/// since the measure sees what is allocated.  On success the held bytes are
-/// registered in the same step, for as long as the caller keeps the Resident.
-pub fn reserve_beside(what: &str, x: u64, held: u64) -> Result<(Reservation, Resident), EngineError> {
+/// allocated already, under what `lent` holds.  The engine's share counts
+/// both; the room of a measured row counts `x` alone, since the measure sees
+/// what is allocated.  On success `lent` becomes the new reservation and the
+/// held bytes, registered, in one step; refused, it stays as it is.
+pub fn reserve_beside(lent: &mut Option<(Reservation, Resident)>, what: &str, x: u64, held: u64) -> Result<(), EngineError> {
     let chain = current_chain();
-    admit(what, x, chain, 0, held)?;
-    Ok((Reservation { amount: x, chain }, Resident { amount: held }))
+    admit_once(what, x, chain, 0, held, lent.as_ref(), true)?;
+    if let Some((r, h)) = lent {
+        // (given back in that step)
+        (r.amount, h.amount) = (0, 0);
+    }
+    *lent = Some((Reservation { amount: x, chain }, Resident { amount: held }));
+    Ok(())
 }
 
 #[cfg(test)]

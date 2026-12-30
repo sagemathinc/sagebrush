@@ -6,6 +6,7 @@
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
 import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
+import type { Spot } from "../chats/log.ts";
 import { agentName } from "./programs.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
@@ -40,6 +41,16 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  before that never had it. */
 export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean, ids?: string[]): boolean; interrupt(): void; done: Promise<string> };
 
+/** Where an agent's own record of a conversation stands as a turn ends well (its "turn_finished" event says it to the host,
+ *  `place`): in which session, and what is there. A driver can put the conversation back to it: back(). */
+export type { Spot };
+/** …done: the session it's in now. Or why not; can't: nor will it be (that place is gone, or its program knows no way). */
+export type WentBack = { in: string } | { no: string; cant?: boolean };
+/** how long a program has to say that it's back there */
+export const BACK_MS = 60_000;
+export const GONE = "that turn isn't in its own record any more";
+export const noWayBack = (agent: "claude" | "codex") => `this version of ${agentName(agent)} can't go back to an earlier turn`;
+
 /** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
 export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
 /** What a program's end was, by how it exited: a signal's number over 128 is one it caught (143: SIGTERM). */
@@ -47,7 +58,7 @@ export const endOf = (p: { exitCode: number | null; signalCode?: string | null }
 
 /** A subscription: its id, and its own config folder (CLAUDE_CONFIG_DIR, CODEX_HOME), or none for the program's
  *  default. */
-export type Account = { id: string; configDir?: string; subscription?: { id: string; identity?: string }; limitedFrom?: string; /** …moved to from this one, signed out */ signedOutFrom?: string; /** …moved to from this one, not at its limit but nearly (0..1 of that window) */ nearlyFrom?: { id: string; of: "five" | "week" | "other"; used: number } };
+export type Account = { id: string; configDir?: string; subscription?: { id: string; identity?: string }; limitedFrom?: string; /** …moved to from this one, which has room still: as much of this one's week is left, till then (ms) */ betterThan?: { id: string; left: number; resets?: number }; /** …moved to from this one, signed out */ signedOutFrom?: string; /** …moved to from this one, not at its limit but nearly (0..1 of that window) */ nearlyFrom?: { id: string; of: "five" | "week" | "other" | "model"; used: number } };
 
 /** A turn that ended because its program isn't signed in on this host (or its sign-in is no longer good): the error's code,
  *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way

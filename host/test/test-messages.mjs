@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { gardener } from "../src/memory/gardener.ts";
 import { ownEntries } from "../src/release/own.ts";
-import { openMessages, PER_MINUTE, PER_PAIR_DAY, REPEATS } from "../src/messages/messages.ts";
+import { openMessages, PAIR_MINUTE, PER_MINUTE, PER_PAIR_DAY, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
@@ -114,11 +114,11 @@ try {
 
   // ---- the rate guard
   let last;
-  for (let i = 0; i <= PER_MINUTE; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
-  ok(/more than 30 messages in a minute/.test(last.text) && /person has been told/.test(last.text), `past ${PER_MINUTE} a minute: stopped, and the person told`, last.text);
-  await tool(b, "send_message", { to: "lite-docs", text: "one more after the stop" });
+  for (let i = 0; i <= PAIR_MINUTE; i++) last = await tool(b, "send_message", { to: "lite-docs", text: `distinct note ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i}` });
+  ok(/^Held: more than 40 messages to @lite-docs in a minute, so it waits its turn and goes out by itself in about \d+ seconds?\. Don't send it again\.$/.test(last.text), "past 40 a minute to one agent: it waits, and its sender is told how long", last.text);
+  ok(/^Held: /.test((await tool(b, "send_message", { to: "lite-docs", text: "one more after the limit" })).text), "\u2026the next one too");
   const notices = (await client.call("chat.events", { conversation: b, after: 0 })).result.events.filter((e) => e.method === "chat.notice");
-  ok(notices.length === 1 && /were stopped: more than 30 messages in a minute/.test(notices[0].params.text), "…the person is told in the sender's conversation (a notice, never given to the agent), once per window", notices);
+  ok(!notices.length, "…and the person isn't told of what is over in a minute", notices);
 
   // ---- handoffs in memory
   ok(/share no project or tag/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
@@ -359,6 +359,45 @@ try {
   M10.stop(); M10 = openMessages({ dir: join(home, "part10"), chats: c10, now, retryMs: 3_600_000 });
   ok(/more than 2,500 messages/.test(M10.send(A1, "beta", "after a restart")), "11: the limits outlive a restart");
   M10.stop();
+  // ---- what's over a minute's limit waits its turn
+  { const LET = "abcdefghijklmnopqrstuvwxyz", w = (i) => `word ${LET[i % 26]}${LET[Math.floor(i / 26) % 26]}`, texts = (c, to = B1) => c.sent.filter((x) => x[0] === to).map((x) => x[2]), first = (n) => Array.from({ length: n }, (_, i) => w(i)).join();
+    const c = mkChats(), al = [], told = () => al.filter((x) => /wait their turn/.test(x)); let M = pair("turns", c, { alert: (_, x) => al.push(x) });
+    const said = []; for (let i = 0; i < 45; i++) said.push(M.send(A1, "beta", w(i)));
+    ok(said.slice(0, 40).every((x) => x === "Delivered to @beta.") && said.slice(40).every((x) => /^Held: more than 40 messages to @beta in a minute, so it waits its turn and goes out by itself in about 60 seconds\. Don't send it again\.$/.test(x)) && texts(c).join() === first(40), "turns: 40 a minute go from one agent to another; the next ones wait, and their sender is told how long", said.slice(38));
+    t += 20_000; ok(/already held; it goes once/.test(M.send(A1, "beta", w(42))) && /in about 40 seconds/.test(M.send(A1, "beta", w(45))) && texts(c).length === 40, "\u2026sent again: the same one; and the time is what is left of it", M.held().length);
+    M.stop(); t += 39_999; M = openMessages({ dir: join(home, "turns"), chats: c, now, retryMs: 20 }); await new Promise((r) => setTimeout(r, 60)); const soon = texts(c).length; t += 1;
+    for (let i = 0; i < 100 && M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
+    ok(soon === 40 && texts(c).slice(0, 40).join() === first(40) && texts(c).join() === first(46) && !M.held().length, "\u2026over a restart of the host they still go by themselves, once each, in their order", texts(c).slice(38));
+    M.stop();
+    // (more than two minutes' worth: said in minutes, and each of them has its limit)
+    const c2 = mkChats(); M = pair("turns-2", c2, { alert: (_, x) => al.push(x) }); al.length = 0;
+    const l = []; for (let i = 0; i < 130; i++) l.push(M.send(A1, "beta", w(i)));
+    ok(/in about 3 minutes\./.test(l[129]) && /in about 60 seconds/.test(l[79]) && /in about 2 minutes|in about 120 seconds/.test(l[80]), "\u2026the time counts those before it", [l[79], l[80], l[129]]);
+    t += 60_000; M.setPaused(false); const second = texts(c2).length; M.setPaused(false); const still = texts(c2).length;
+    t += 60_000; M.setPaused(false); t += 60_000; M.setPaused(false);
+    ok(second === 80 && still === 80 && texts(c2).join() === first(130), "\u2026and 40 go in each minute, in their order", [second, still, texts(c2).length]);
+    // (the person: only once it has lasted)
+    let n = 130; const minutes = (k) => { for (let j = 0; j < k; j++) { for (let i = 0; i < 41; i++) M.send(A1, "beta", w(n++)); t += 60_000; M.setPaused(false); } };
+    minutes(6); const early = told().length; minutes(6);
+    ok(!early && told().length === 1 && /^Messages from @alpha have had to wait their turn for ten minutes now: more than 40 messages to @beta in a minute\. None is lost/.test(told()[0]), "\u2026the person is told once that has lasted ten minutes, once", [early, told()]);
+    M.stop();
+    // (from one agent to many)
+    const c3 = mkChats(); M = pair("turns-3", c3); const them = ["c", "d", "e"].map(conv); them.forEach((x, i) => M.setAgent(x, { handle: `n-${i}`, tags: ["t"] }));
+    const all = []; for (let i = 0; i < 31; i++) for (const to of ["beta", "n-0", "n-1", "n-2"]) all.push(M.send(A1, to, w(i)));
+    ok(PER_MINUTE === 120 && all.slice(0, 120).every((x) => /^Delivered/.test(x)) && all.slice(120).every((x) => /^Held: more than 120 messages in a minute, so/.test(x)), "\u2026and 120 from one agent in all", all.slice(118));
+    ok(/^Delivered/.test(M.send(B1, "alpha", "another's")), "\u2026another agent's go as before"); M.stop();
+    // (nobody does anything: they go as their time comes)
+    const c4 = mkChats(), t0 = Date.now(); M = pair("turns-4", c4, { now: Date.now, minuteMs: 300 }); for (let i = 0; i < 130; i++) M.send(A1, "beta", w(i));
+    for (let i = 0; i < 400 && M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
+    ok(texts(c4).join() === first(130) && Date.now() - t0 >= 890, "\u2026they go by themselves, with nothing else happening here", [texts(c4).length, Date.now() - t0]); M.stop();
+    // (its turn comes between the look at it and the wait for it)
+    { const c6 = mkChats(); M = pair("turns-6", c6, { log: (l) => { if (/wait their turn/.test(l)) t += 60_000; } }); for (let i = 0; i < 41; i++) M.send(A1, "beta", w(i));
+      for (let i = 0; i < 100 && M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
+      ok(texts(c6).join() === first(41), "\u2026whenever its turn comes", texts(c6).length); M.stop(); }
+    // (paused while they wait: none goes before the person resumes)
+    const c5 = mkChats(); M = pair("turns-5", c5, { now: Date.now, minuteMs: 1500 }); for (let i = 0; i < 42; i++) M.send(A1, "beta", w(i));
+    M.setPaused(true); await new Promise((r) => setTimeout(r, 1700)); const paused = texts(c5).length; M.setPaused(false);
+    ok(paused === 40 && texts(c5).join() === first(42), "\u2026and not while the person has messages paused", paused); M.stop(); }
   const al12 = [];
   const M12 = pair("part12", mkChats(), { alert: (c, text) => al12.push(text) });
   M12.send(A1, "beta", "status 1"); M12.send(A1, "beta", "status 2");
@@ -480,10 +519,10 @@ try {
   const al = [];
   const c6 = mkChats();
   let M6 = pair("r2-6", c6, { alert: (c, x) => al.push(x) });
-  for (let i = 0; i <= 31; i++) M6.send(A1, "beta", `distinct ${i} ${"y".repeat(i % 5)}`);
+  for (let i = 0; i <= 2; i++) M6.send(A1, "beta", `status ${i}`);
   M6.stop(); M6 = open("r2-6", c6, { alert: (c, x) => al.push(x) });
-  M6.send(A1, "beta", "after restart, same minute");
-  ok(al.filter((x) => /30 messages in a minute/.test(x)).length === 1, "the person is told once per window, across a restart", al);
+  M6.send(A1, "beta", "status 3");
+  ok(al.filter((x) => /the same message 3 times in a row/.test(x)).length === 1, "the person is told once per window, across a restart", al);
   M6.stop();
 }
 

@@ -1,6 +1,6 @@
 // One Linux in a browser (@sagebrush, Dec 28 2026): the agents' Linux is in one tab at a time, the one that used it first,
 // and goes to another only as the person says "Use it here" there. No tab runs one on a copy of the disk: what an agent did
-// there would be gone with the tab.
+// there would be gone with the tab. (But where the Linux origin still has a frame from before this, which can't give Linux up: shareLinux below.)
 //
 // The tab that has it holds a Web Lock on this origin from the moment its frame is made till the frame is gone, so the
 // others know it before a message is sent: there Claude and Codex can't be used now (connection.ts goneHere), the message
@@ -40,6 +40,8 @@ type Said = { to: string; working?: string[]; chats?: string[]; got?: true; gave
 const chan = typeof BroadcastChannel === "undefined" || !uiNext() ? null : new BroadcastChannel(CHANNEL);
 
 let letGo: (() => void) | null = null, mine = "";
+/** This tab has Linux, and so may others: its frame is an older one (shareLinux). */
+let shared = false;
 /** Whether this tab has it. */
 export const hasLinux = () => !!letGo;
 
@@ -61,15 +63,20 @@ const take = (of: string) => new Promise<boolean>((resolve) => {
   // (a page that has no locks, one over plain http: no tab can tell another, so none is kept from trying)
   if (!navigator.locks) { mine = of; letGo = () => {}; return resolve(true); }
   navigator.locks.request(lockOf(of), { ifAvailable: true }, (lock) => {
-    if (!lock) return resolve(false);
+    if (!lock) return void resolve(false);
     mine = of;
     const held = new Promise<void>((r) => { letGo = r; });
     resolve(true);
-    return held;
-  }).catch(() => resolve(false));
+    return held.then(() => true);
+  // (the browser frees it a moment after it's let go of: who looked in that moment looks again. Not after a try that didn't get it)
+  }).then((had) => { if (had) chan?.postMessage({ changed: of }); }, () => resolve(false));
 });
+/** This tab's frame can't give Linux up (page/linux-frame.ts `older`): so it keeps nobody from it. Another tab starts one of
+ *  its own at once, and that frame says there that what changes in it isn't kept. */
+export function shareLinux() { if (letGo) { dropLinux(); shared = true; } }
 /** Its frame is gone from this tab. */
 export function dropLinux() {
+  shared = false;
   if (!letGo) return;
   letGo(); letGo = null;
   chan?.postMessage({ changed: mine });
@@ -95,12 +102,12 @@ function watch() {
 }
 /** Whether another tab has it, as it is now. */
 export async function look() {
-  if (letGo || !uiNext()) return;
+  if (letGo || shared || !uiNext()) return;
   // (no locks: no other tab is known)
   if (!navigator.locks) return set(false);
   const name = lockOf(whose());
   const held = (await navigator.locks.query().catch(() => null))?.held;
-  if (held && !letGo) set(held.some((l) => l.name === name && l.mode === "exclusive"));
+  if (held && !letGo && !shared) set(held.some((l) => l.name === name && l.mode === "exclusive"));
 }
 
 // ---- the tab that has it
@@ -197,7 +204,7 @@ if (chan) {
   // (left for another page, this one may be kept by the browser, its locks and its Linux with it, for nothing: shown again it
   //  loads afresh (page/left.ts). So its Linux goes as it's left, as if the tab were closed)
   window.addEventListener("pagehide", (e) => {
-    if (!e.persisted || !letGo) return;
+    if (!e.persisted || !(letGo || shared)) return;
     for (const f of document.querySelectorAll(".lp-panel iframe")) f.remove();
     dropLinux();
   });

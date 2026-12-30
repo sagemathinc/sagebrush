@@ -157,7 +157,10 @@ export type WatchesOptions = {
   /** a wake is given up: the host stopped each time its turn began. Said to the person, in its conversation, once;
    *  false: it can't be said now (it's kept until it can) */
   gaveUp?: (chat: string, id: string, tries: number) => boolean;
-  /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own restart */
+  /** whether a sender's own wake (by its key) that waited is that conversation's to have as it goes: else it's let go, as if it was never held */
+  fits?: (chat: string, key: string) => boolean;
+  /** what a conversation's wakes wait for in the ordinary way: the turn that runs, or the host's own
+   *  restart; refused: its provider refuses whatever it's asked, and the person knows that they wait */
   waits?: (chat: string) => "turn" | "restart" | "refused" | null;
   budget?: WakeBudget;
   /** the turn a conversation's agent runs, by its id; and what became of one: over, however it ended, cut off by the host's
@@ -463,6 +466,7 @@ export function openWatches(o: WatchesOptions) {
   }
   /** Whether one with this key is held, or was delivered (as far back as those are kept). */
   const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
+  const given = (key: string) => !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
     // (past MAX_HELD the oldest go, counted, but never ones on their way: their message must stay the same)
@@ -527,6 +531,9 @@ export function openWatches(o: WatchesOptions) {
       // (what became of the last message first: the next never goes while that isn't known, nor before one that goes again)
       if (st.sent?.[chat] || st.sending[chat]) settle();
       checkReach(chat);
+      // (one already on its way, or that goes again, stays)
+      const l = st.held[chat] ?? [], way = st.sending[chat] ?? 0, rest = l.filter((h, i) => i < way || !h.once || h.again || o.fits?.(chat, h.key) !== false);
+      if (rest.length < l.length) { const { [chat]: _, ...held } = st.held; st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held }; flush(); changed(); }
       if (o.had && st.sent?.[chat]) return false;
     }
     let all = st.held[chat];
@@ -560,6 +567,7 @@ export function openWatches(o: WatchesOptions) {
       if (!may.size) return false;
       if (!lines.some((h) => may.has(h))) { all = [...may, ...all.filter((h) => !may.has(h))]; lines = batch(all); }
     }
+    if (!into && !lines[0].fresh && o.waits?.(chat) === "refused") return false;
     // (one counted already, going again after a stop, isn't held for the budget it was counted in)
     const id = idOf(lines);
     if (o.budget && !(pend && o.budget.paid(chat, id))) {
@@ -1018,7 +1026,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved, hasWake, shown, news, readOn,
+    wake, wakeSaved, hasWake, given, shown, news, readOn,
     /** Whether that wake is on its way: not when the person paused them, or a provider refuses the conversation's messages. */
     waking: (chat: string, key: string) => !st.paused && !!st.held[chat]?.some((h) => h.key === key) && o.waits?.(chat) !== "refused",
     isPaused: () => st.paused,

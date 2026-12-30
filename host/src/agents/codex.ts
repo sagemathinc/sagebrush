@@ -17,7 +17,7 @@ import { type Line, linesAfter, type Mark, markOf, settled, short } from "./give
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, BACK_MS, copyRecord, endOf, GONE, notSignedIn, noWayBack, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Spot, type Turn, type WentBack } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
 import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
@@ -65,6 +65,8 @@ type Proc = {
   claims: number;
   /** it has answered anything yet; it stopped before that, for want of room for its processes */
   said: boolean; noRoom: boolean;
+  /** its thread was made from another */
+  forked?: true;
   /** what earlier turns left running, as this one began (their terminals stay with the thread; null: not known) */
   before: Commands | null;
   /** the turn stopped last, till Codex has answered that: ends its commands, which are held */
@@ -151,6 +153,8 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
+  /** Codex no longer has the conversation's thread: a new one begins */
+  onLost?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number, runs: boolean) => void;
   /** every sign-in's own CODEX_HOME (undefined: the program's default) */
@@ -178,11 +182,14 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
+  /** …and whether that still runs something it began (claude.ts holds). */
+  holds(chat: string) { const me = this.procs.get(chat), c = me && commandsNow(me.p.pid); return !!me && (!c || c.size > 1); }
   /** Where the thread's rollout ends now, noted before the agent is given anything (given.ts); null: that can't be told. */
   mark(chat: string): Mark | null {
     const p = this.procs.get(chat);
     if (!p?.thread) return null;
-    try { const home = codexHome(p.account); return markOf({ id: p.thread, in: home, file: findRollout(home, p.thread) }); } catch { return null; }
+    // (a thread made from another begins with a copy of that one's: till it's in a file, where the copy ends can't be told)
+    try { const home = codexHome(p.account), file = findRollout(home, p.thread); return p.forked && !file ? null : markOf({ id: p.thread, in: home, file }); } catch { return null; }
   }
   /** What that rollout says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
   after(m: Mark, live = false): Line[] | null | "none" {
@@ -357,12 +364,13 @@ export class CodexDriver {
       const opts = { cwd, ...may };
       const known = this.o.thread(chat);
       if (known && THREAD_RE.test(known)) me.resumes = known;
-      let r: Msg | null = me.resumes ? await me.req("thread/resume", { threadId: me.resumes, ...opts, excludeTurns: true }) : null;
+      const spot = this.going.get(chat);
+      let r: Msg | null = spot ? await this.forked(me, spot, opts) : me.resumes ? await me.req("thread/resume", { threadId: me.resumes, ...opts, excludeTurns: true }) : null;
       // (a passing failure (a busy database, a stopped process) keeps the conversation's thread: the turn fails and says
       //  why, and the next one tries again; only a thread Codex no longer has is replaced)
       if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
       // (a new thread for a conversation that had one: what its agent was told before is gone)
-      if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
+      if (r?.error) { me.anew = true; safely(() => (this.o.onLost ?? this.o.onCompact)?.(chat)); }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
       // (as this computer's Codex settings, or its administrator's, have it: never run with more than was chosen)
@@ -385,6 +393,7 @@ export class CodexDriver {
       void me.req("account/read", {}).then((x) => { const k = x.result?.account?.type; if (provider === undefined || provider === "openai") me.paid = k === "chatgpt" ? "plan" : k === "apiKey" ? "key" : null; });
       const wanted = me.lives.some((f) => f());
       me.lives = [];
+      if (spot) return;
       // (the thread is the conversation's even when this process was dropped while starting, if a turn that asked for
       //  it (the first or one that joined) still runs in it: kept then, unless another process has given the
       //  conversation a thread since this one started. A dropped process whose turns have all ended records nothing: a
@@ -394,6 +403,38 @@ export class CodexDriver {
     try { await me.ready; }
     catch (e) { if (this.procs.get(chat) === me) this.procs.delete(chat); this.kill(me); if (me.noRoom) return later(e); throw e; }
     return me;
+  }
+
+  /** where conversations are being put back to */
+  private going = new Map<string, Spot>();
+  /** The conversation goes on from the end of an earlier turn of its thread, in a new thread that Codex makes with what the
+   *  old one had till then; the old one stays as it was. The host has to note which (`setThread` isn't called). */
+  async back(chat: string, from: Spot, _to: string, account: Account): Promise<WentBack> {
+    this.drop(chat);
+    this.going.set(chat, from);
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const has = this.ensure(chat, account);
+    try {
+      const me = await Promise.race([has, new Promise<null>((r) => { late = setTimeout(() => r(null), BACK_MS); })]);
+      if (!me) { this.drop(chat); void has.then((x) => { x.claims--; this.kill(x); }, () => {}); return { no: "Codex didn't answer" }; }
+      me.claims--;
+      const home = codexHome(account), f = findRollout(home, me.thread!);
+      // (one that can't be copied now is after its next turn)
+      if (f && this.o.onRollout) safely(() => this.o.onRollout!(chat, f, relative(home, f)));
+      return { in: me.thread! };
+    } catch (e) { const x = e as Error & { cant?: boolean }; return { no: x.message, ...(x.cant ? { cant: true } : {}) }; }
+    finally { clearTimeout(late); this.going.delete(chat); }
+  }
+  /** …and that it did end there: a version that doesn't know `lastTurnId` takes the whole thread. */
+  private async forked(me: Proc, from: Spot, opts: object): Promise<Msg> {
+    const cant = (no: string) => Object.assign(new Error(no), { cant: true }), no = (r: Msg) => String(r.error?.message ?? "error"), lacks = (r: Msg) => r.error?.code === -32601 || /unknown (variant|method|field)/i.test(no(r));
+    const r = await me.req("thread/fork", { threadId: from.in, lastTurnId: from.id, ...opts, excludeTurns: true });
+    if (r.error) throw me.dead ? new Error(no(r)) : lacks(r) ? cant(noWayBack("codex")) : /turn not found/i.test(no(r)) || NO_THREAD_RE.test(no(r)) ? cant(GONE) : new Error(no(r));
+    const id = r.result?.thread?.id, l = await me.req("thread/turns/list", { threadId: id, limit: 1, sortDirection: "desc" });
+    if (l.error && !lacks(l)) throw new Error(no(l));
+    if (typeof id !== "string" || id === from.in || l.result?.data?.[0]?.id !== from.id) throw cant(noWayBack("codex"));
+    me.forked = true;
+    return r;
   }
 
   /** Codex asks before it does something (a mode that asks): the person decides, and it waits. Anything else it asks, or
@@ -470,7 +511,7 @@ export class CodexDriver {
       }
       if (outcome === "error" && st.out) emit(notSignedIn("codex", account.id));
       else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000), kind });
-      emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
+      emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}), ...(outcome === "completed" && me?.thread && codexTurn ? { place: { in: me.thread, id: codexTurn } satisfies Spot } : {}) });
       finishP(outcome);
     };
     const toolStarted = (id: string, tool: string, input: string) => {

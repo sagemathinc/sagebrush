@@ -601,6 +601,8 @@ class NumberField_absolute(_ParentMethods):
             return self(c)
         if kind is not None:
             raise TypeError("%s is not a constant polynomial" % x)
+        if type(x).__name__ == "_ContinuedFraction":
+            return x._element_of(self)
         if _is_vector(x) or isinstance(x, (tuple, list)):
             if _cyclo_order(self):
                 if isinstance(x, tuple) and len(x) == 2 and all(isinstance(t, (int, IntegerMod)) for t in x) and x[1]:

@@ -16,6 +16,9 @@ import { VerbTable } from "../src/verbs.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
+// (a key or another service in whoever runs this: the host then goes by none of what a sign-in's use is, agents/programs.ts)
+for (const k of Object.keys(process.env)) if (/^(ANTHROPIC_|CLAUDE_CODE_(USE_|OAUTH_TOKEN))/.test(k)) delete process.env[k];
+
 const { ok, done } = check("accounts");
 // (a step that never comes back ends the program with nothing left to do: that's a failure, not a pass)
 process.exitCode = 1;
@@ -229,8 +232,11 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const t = new VerbTable(), { registerAccountVerbs } = await import("../src/verbs/accounts.ts");
   registerAccountVerbs(t, H.accounts);
   const replies = await Promise.all(t.names().map((n) => t.call(n, {}, { peer: { kind: "host", id: "x" }, protocol: 1, signal: new AbortController().signal })));
-  ok(t.names().length === 6 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
+  ok(t.names().length === 7 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
   ok(!H.tools.names().some((n) => /account|sign/.test(n)), "no agent has a tool for them");
+  const c0 = (await call("accounts.choice", {})).result, c1 = (await call("accounts.choice", { move: true })).result, bad = await call("accounts.choice", { move: "yes" }), more = await call("accounts.choice", { all: true });
+  ok(c0?.ask === true && c0.move === false && c1?.ask === true && c1.move === true && bad.error && more.error, "how much is used is asked and no chat moves while its own has room, unless the person chooses otherwise", [c0, c1, bad, more]);
+  ok(JSON.parse(readFileSync(join(dir, "subscriptions.json"), "utf8")).data.move === true && (await call("accounts.choice", { move: false })).result?.move === false, "…kept in a file");
   ok(ownEntries(dir).other.length === 0, "uninstalling knows the folders as the host's own", ownEntries(dir).other);
 }
 
@@ -414,7 +420,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   }
   {
     const A = accountChoice(await of("nearly-none", true), () => {}, { programs: H.programs }); await A.list();
-    const first = A.account(m).id; for (const id of ["default", "b"]) { used(A, id, "five_hour", 0.2, 3); used(A, id, "seven_day", 0.3, id === "b" ? 24 : 140); }
+    const first = A.account(m).id; for (const id of ["default", "b"]) { used(A, id, "five_hour", 0.2, 3); used(A, id, "seven_day", 0.3, id === "b" ? 60 : 140); }
     const next = A.account(m), other = A.account({ id: "cccccccccccccccc", agent: "claude" });
     ok(first === "default" && next.id === "default" && !next.limitedFrom && !next.nearlyFrom && other.id === "b", "the other's week ends sooner, and neither is nearly full: a new conversation goes there, one that has its own stays", [first, next, other]);
   }
@@ -430,6 +436,16 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     const own = join(defaults, "claude", "secret"), had = readFileSync(own, "utf8"); rmSync(own); await K.accounts.refresh("claude", "default");
     try { await turn(); await turn(); } finally { writeFileSync(own, had); }
     ok(said().length === 3 && said()[2] === "This host's own sign-in is signed out. Switched to “b”.", "moved off one that was signed out: said so, once", said());
+    K.stop();
+  }
+  {
+    // (going back to before a refusal chooses the subscription too: what the next turn runs on)
+    const K = start({ dir: await of("nearly-back", true) }), x = K.chats.create("claude", "back"); await K.accounts.list();
+    const turn = async (text) => { const n = finished(K.chats.get(x.id)); K.chats.send(x.id, { id: `b${n}`, text }); await until(() => finished(K.chats.get(x.id)) > n && !K.chats.isRunning(x.id)); };
+    const said = () => K.chats.get(x.id).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    await turn("remember pear"); await turn("poison one"); used(K.accounts, "default", "five_hour", 0.91, 3); used(K.accounts, "b", "five_hour", 0.1, 3);
+    const back = await K.chats.backTo(x.id, K.chats.list().find((c) => c.id === x.id).stopped.turn); await turn("hello");
+    ok(back === true && said().length === 1 && said()[0] === "This host's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full as its agent went back: said so, once", [back, said()]);
     K.stop();
   }
 }
@@ -551,6 +567,142 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   signInAt(join(defaults, "claude"));
   K.chats.send(x.id, { id: "m", text: "hello" });
   ok(await until(() => finished(K.chats.get(x.id)) === 1), "…and the same message, sent again after, runs");
+  K.stop();
+}
+
+// ---- how much each is used is asked without a turn, and a conversation moves of itself by that
+{
+  const HOUR = 3_600_000, d = join(home, "asked-limits"); mkdirSync(d); mkdirSync(join(d, "one")); mkdirSync(join(d, "two"));
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "one", agent: "claude", configDir: join(d, "one") }, { id: "two", agent: "claude", configDir: join(d, "two") }] });
+  const asked = [], used = {}, lines = [], clock = Date.now, told = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let off = 0, most = 0, now = 0, holds = false, runs = false, fail = false, hang = null; Date.now = () => clock() + off;
+  const set = (id, week, hours, five = 0) => (used[id] = { five_hour: { utilization: five, resets_at: new Date(Date.now() + 4 * HOUR).toISOString() }, seven_day: { utilization: week, resets_at: new Date(Date.now() + hours * HOUR).toISOString() } });
+  const programs = { find: () => ({ how: "path" }), findAsync: async () => ({ how: "path" }), signInCommand: () => ["x"], signOutAsync: async () => true, statusAsync: async () => ({ signedIn: true, who: "x" }),
+    limitsAsync: async (env) => { const id = basename(env.CLAUDE_CONFIG_DIR); asked.push(id); most = Math.max(most, ++now); await (hang ?? sleep(5)); now--; return fail ? null : used[id]; } };
+  const open = () => accountChoice(d, (s) => lines.push(s), { programs, running: () => runs, holds: () => holds, used: (l) => told.push(...l) });
+  const chat = (n = "a") => ({ id: n.repeat(16), agent: "claude" }), later = () => sleep(60);
+  try {
+    set("one", 30, 100); set("two", 50, 90);
+    const A = open(); A.choice({ move: true }); await later();
+    ok(asked.sort().join() === "one,two" && most <= 2, "as the host starts, each is asked, also one never used here", asked);
+    // (begun there by choice: it stays, also over a restart; the other one, that the host put there, may move)
+    A.beginOn("claude", chat("z").id, "one"); set("two", 99, 100); set("one", 0, 1); off += 11 * 60_000; A.account(chat()); await later(); asked.length = 2;
+    ok(A.account(chat()).id === "one", "(a new conversation begins on the better one)"); set("one", 30, 100); set("two", 50, 90); off += 11 * 60_000; A.account(chat()); await later(); asked.length = 2; A.ended(chat().id); await later();
+    ok(asked.length === 2, "…and not again at the next turn");
+    set("two", 50, 6); off += 11 * 60_000;
+    ok(A.account(chat()).id === "one", "eleven minutes later: the turn doesn't wait for the answer"); A.ended(chat().id); await later();
+    ok(asked.length === 4, "…that is asked for behind it", asked);
+    ok(A.account(chat("z")).id === "one" && open().account(chat("z")).id === "one", "one begun there by choice: it stays, also after a restart"); await later(); asked.length = 4;
+    holds = true;
+    ok(A.account(chat()).id === "one", "while something it began still runs: it stays"); holds = false;
+    const to = A.account(chat());
+    ok(to.id === "two" && to.betterThan?.id === "one" && Math.abs(to.betterThan.left - 0.5) < 1e-9 && to.betterThan.resets > Date.now() && !to.limitedFrom && !to.nearlyFrom, "then it moves to the one whose week ends soonest, and why is said", to);
+    ok(lines.some((l) => /moves from one to two: weeks 30\.0%.* its cache there/.test(l)) && !lines.some((l) => l.includes(d)), "…and logged, with no folder", lines);
+    ok(A.account(chat()).id === "two" && !A.account(chat()).betterThan, "the next turn: there still, nothing said"); A.ended(chat().id);
+    // (idle for an hour, its cache is gone: a smaller gain is enough)
+    set("one", 30, 50); set("two", 50, 50); off += 11 * 60_000; A.account(chat()); A.ended(chat().id); await later();
+    ok(A.account(chat()).id === "two", "one 1.4 times as good, the cache there: it stays"); A.ended(chat().id);
+    off += 61 * 60_000; ok(A.account(chat()).id === "one", "…after an hour idle: it moves");
+    // (a failure changes nothing, and isn't asked again as soon)
+    await later(); fail = true; off += 11 * 60_000; A.account(chat()); await later(); const n = asked.length; off += 11 * 60_000; A.account(chat()); await later();
+    ok(asked.length === n && Math.abs((await A.list())[0].accounts[0].usage.week.used - 0.3) < 1e-9, "one that can't say: the numbers stay, and it's asked again only later", asked.length - n);
+    fail = false; off += 10 * 60_000; A.account(chat()); await later(); ok(asked.length === n + 2, "…then it is", asked.length - n);
+    // (never faster by pressing: the same account signed in again and again, or the switch turned off and on)
+    for (let i = 0; i < 5; i++) { await A.refresh("claude", "two"); A.choice({ ask: false }); A.choice({ ask: true }); A.account(chat()); await later(); }
+    ok(asked.length === n + 2, "the same account signed in again five times, and asking turned off and on: not asked again within 10 minutes", asked.length - n);
+    off += 11 * 60_000; await A.refresh("claude", "two"); await later(); ok(asked.at(-1) === "two" && asked.length === n + 4, "…after that: it is", asked.length - n);
+    // (one that hangs: no second question beside it, not even after a sign-in, and nobody waits for it)
+    let go; hang = new Promise((r) => (go = r)); off += 61 * 60_000; A.account(chat()); await later(); const h = asked.length;
+    off += 61 * 60_000; A.account(chat()); await A.refresh("claude", "two"); await later();
+    ok(asked.length === h && now === 2, "while a question hangs, that sign-in isn't asked again", [h, asked.length, now]);
+    hang = null; go(); await later(); off += 11 * 60_000; A.account(chat()); await later(); ok(asked.length > h, "…and once it ended, it is");
+    // (the switches: kept over a restart; without asking, what turns report counts, as before)
+    {
+      set("one", 80, 100); set("two", 10, 3); off += 11 * 60_000; A.account(chat("y")); await later(); A.ended(chat("y").id);
+      const at = A.account(chat("x")).id, c = chat("w"); A.report("claude", "one", { rateLimitType: "seven_day", utilization: 0.1, resetsAt: Math.floor(Date.now() / 1000) + 2 * 3600 }); const its = A.account(c).id;
+      A.report("claude", "one", { rateLimitType: "seven_day", utilization: 0.8, resetsAt: Math.floor(Date.now() / 1000) + 100 * 3600 }); A.choice({ move: false });
+      ok(at === "two" && its === "one" && A.account(c).id === "one" && open().choice().move === false, "moving turned off: a chat stays while there's room, however much better the other is; also after a restart", [at, its]);
+      A.choice({ move: true }); ok(A.account(c).id === "two", "…turned on: it moves");
+      A.choice({ ask: false }); const b = asked.length; off += 2 * HOUR; A.account(chat()); await later(); const B = open(); await later();
+      ok(asked.length === b && B.choice().ask === false && B.choice().move === true, "asking turned off: nothing is asked, also after a restart", asked.length - b);
+      B.report("claude", "one", { rateLimitType: "seven_day", utilization: 0.05, resetsAt: Math.floor(Date.now() / 1000) + 3 * 3600 }); ok((await B.list())[0].accounts[0].usage.week.used === 0.05, "…and what a turn reports counts");
+      A.choice({ ask: true });
+    }
+    // (turns begun together spread)
+    set("one", 30, 50); set("two", 30, 50.5); off += 11 * 60_000; A.account(chat()); await later(); runs = true;
+    const on = ["b", "c", "d", "e"].map((x) => A.account(chat(x)).id);
+    ok(new Set(on).size === 2, "new conversations that begin at once don't all take the same one", on); runs = false;
+  } finally { Date.now = clock; }
+  // (what the real way of asking runs, on the stand-in)
+  process.env.STUB_RATE_LIMITS = JSON.stringify({ five_hour: null, seven_day: { utilization: 12, resets_at: "2100-01-01T00:00:00Z" } });
+  const P = agentPrograms({ dir: d, log: () => {}, which: (n) => join(STUBS, n), platform: "none-none" }), l = await P.limitsAsync({ CLAUDE_CONFIG_DIR: join(d, "one") });
+  // (a key that pays for each request, or one sign-in for all: the answer wouldn't be about this subscription)
+  const with_ = []; for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_OAUTH_TOKEN"]) { const was = process.env[k]; process.env[k] = "x"; with_.push(await P.limitsAsync({ CLAUDE_CONFIG_DIR: join(d, "one") })); if (was === undefined) delete process.env[k]; else process.env[k] = was; }
+  ok(with_.every((x) => x === null), "with a key, another service or a sign-in for all in the environment: not known", with_);
+  delete process.env.STUB_RATE_LIMITS;
+  const how = JSON.parse(readFileSync(`${process.env.STUB_LOG}.limits`, "utf8").trim().split("\n").at(-1));
+  ok(l?.seven_day?.utilization === 12 && how?.argv.includes("--strict-mcp-config") && how.argv[how.argv.indexOf("--setting-sources") + 1] === "", "asked of Claude Code with no settings, tool servers or session", [l, how?.argv]);
+  ok(how.cwd === join(d, "state", "empty") && !readdirSync(how.cwd).length && !ownEntries(d).other.some((x) => x.startsWith(join(d, "state"))), "…in an empty folder", how.cwd);
+  writeFileSync(join(how.cwd, "CLAUDE.md"), "x"); ok(await P.limitsAsync({ CLAUDE_CONFIG_DIR: join(d, "one") }) === null, "…and not at all if something is in it"); rmSync(join(how.cwd, "CLAUDE.md"));
+  writeFileSync(join(d, "silent"), "#!/bin/sh\n[ \"$1\" = --version ] && { echo '2.1.354 (Claude Code)'; exit 0; }\nexec sleep 60\n", { mode: 0o755 });
+  const t0 = clock(); ok(await agentPrograms({ dir: d, log: () => {}, which: () => join(d, "silent"), platform: "none-none", limitsMs: 300 }).limitsAsync() === null && clock() - t0 < 20_000, "a program that never answers is ended, and says nothing");
+  ok(await agentPrograms({ dir: d, log: () => {}, which: () => "/bin/false", platform: "none-none" }).limitsAsync() === null, "a program that can't say: null");
+}
+
+// ---- as the host starts for the first time: whose each is isn't known yet as it's asked, and learning that is no change
+for (const marked of [true, false]) {
+  const d = join(home, `cold-${marked}`), id = (e) => basename(e.CLAUDE_CONFIG_DIR), tick = () => new Promise((r) => setTimeout(r, 30)); mkdirSync(d); for (const x of ["one", "two"]) mkdirSync(join(d, x));
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: ["one", "two"].map((x) => ({ id: x, agent: "claude", configDir: join(d, x) })) });
+  const asks = [], off = new Set(), programs = { find: () => ({ how: "path" }), findAsync: async () => ({ how: "path" }), signInCommand: () => ["x"], signOutAsync: async (k, e) => { off.add(id(e)); return true; },
+    statusAsync: async (k, e) => (off.has(id(e)) ? { signedIn: false } : { signedIn: true, who: id(e), ...(marked ? { mark: `mark-${id(e)}` } : {}) }), limitsAsync: async (e) => { asks.push(id(e)); return { seven_day: { utilization: 20, resets_at: new Date(Date.now() + 86_400_000).toISOString() } }; } };
+  const A = accountChoice(d, () => {}, { programs }); await tick(); const at = asks.length;
+  for (let i = 0; i < 3; i++) { await A.refresh("claude", "one"); await tick(); }
+  ok(at === 2 && asks.length === 2, `a first start, ${marked ? "each account by its mark" : "no marks"}: each is asked once, and the same one signed in again right after isn't`, asks);
+  await A.signOut("claude", "one"); off.delete("one"); await A.refresh("claude", "one"); await tick();
+  ok(asks.length === 2, "…nor signed out and in again", asks);
+}
+
+// ---- a question about a sign-in that's another one by the time it's answered; and one that waited till there's nobody to ask
+{
+  const d = join(home, "changed"), ids = ["one", "two", "three", "four", "five"], id = (e) => basename(e.CLAUDE_CONFIG_DIR), tick = () => new Promise((r) => setTimeout(r, 20)); mkdirSync(d);
+  for (const x of ids) mkdirSync(join(d, x));
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: ids.map((x) => ({ id: x, agent: "claude", configDir: join(d, x) })) });
+  let mark = "A", asks = []; const off = new Set(["three"]);
+  const programs = { find: () => ({ how: "path" }), findAsync: async () => ({ how: "path" }), signInCommand: () => ["x"], signOutAsync: async (k, e) => { off.add(id(e)); return true; },
+    statusAsync: async (k, e) => (off.has(id(e)) ? { signedIn: false } : { signedIn: true, mark: `${id(e)}-${id(e) === "one" ? mark : "A"}` }),
+    limitsAsync: (e) => new Promise((r) => asks.push({ id: id(e), says: (u, h = 24) => r({ seven_day: { utilization: u, resets_at: new Date(Date.now() + h * 3_600_000).toISOString() } }) })) };
+  const A = accountChoice(d, () => {}, { programs }); await tick();
+  ok(asks.map((x) => x.id).join() === "one,two", "(two asked, the others wait)", asks);
+  await A.signOut("claude", "four"); renameSync(join(d, "five"), join(d, "five-was")); await tick();
+  asks[1].says(20); await tick();
+  ok(!asks.some((x) => x.id === "three" || x.id === "four"), "one found signed out while it waited, and one signed out meanwhile: not asked", asks.map((x) => x.id));
+  mark = "B"; await A.refresh("claude", "one"); await tick();
+  ok(asks.filter((x) => x.id === "one").length === 1, "another account signed in while the question is out: no second one beside it");
+  asks[0].says(90); await tick();
+  const week = async () => (await A.list())[0].accounts[0].usage.week?.used;
+  ok(await week() === undefined, "…the answer, of the account before, isn't taken for the new one's", await week());
+  const again = asks.filter((x) => x.id === "one"); ok(again.length === 2, "…which is asked for its own at once", asks.map((x) => x.id));
+  again[1]?.says(12); await tick(); ok(await week() === 0.12, "…and that one is taken", await week());
+}
+
+// ---- a turn under way keeps its subscription, whatever is heard meanwhile; the next one moves, and the chat says why
+{
+  const d = join(home, "under-way"), rel = join(home, "under-way-b"); mkdirSync(d); mkdirSync(rel); signInAt(rel);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "b", agent: "claude", configDir: rel }] });
+  const K = start({ dir: d }), c = K.chats.create("claude", "under way").id, HOUR = 3600, events = () => K.chats.get(c).after(0, 1e9);
+  const used = (id, week, hours) => K.accounts.report("claude", id, { rateLimitType: "seven_day", utilization: week, resetsAt: Math.floor(Date.now() / 1000) + hours * HOUR });
+  const ran = () => readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((x) => x.argv?.includes("-p") && [rel, OWN].includes(x.env.CLAUDE_CONFIG_DIR)).map((x) => x.env.CLAUDE_CONFIG_DIR);
+  K.accounts.choice({ move: true }); await K.accounts.list(); used("default", 0.2, 50); used("b", 0.6, 100);
+  const before = ran().length;
+  K.chats.send(c, { id: "u1", text: "slow remember plum" }); await until(() => ran().length === before + 1);
+  used("b", 0.2, 3);
+  await until(() => finished(K.chats.get(c)) >= 1 && !K.chats.isRunning(c));
+  const during = ran().slice(before);
+  ok(during.length === 1 && during[0] === OWN && finished(K.chats.get(c)) === 1 && !/Switched/.test(JSON.stringify(events())), "a turn stays on the one it began on to its end, though the other became much the better meanwhile", during);
+  K.chats.send(c, { id: "u2", text: "what fruit" }); await until(() => ran().length === before + 2 && !K.chats.isRunning(c));
+  const says = JSON.stringify(events());
+  ok(ran().at(-1) === rel && /Switched from this host's own sign-in to “b”: 80% of its week is left, and that resets in 3 hours\./.test(says) && /what fruit: plum/.test(says), "the next turn is on the other, with all that was said, and the chat says why", [ran().at(-1), says.match(/Switched[^"]*/)?.[0]]);
+  ok(events().filter((e) => e.method === "chat.notice" && /Switched/.test(e.params.text)).every((e) => e.params.signIns === true), "…in a line marked as one that names sign-ins");
   K.stop();
 }
 

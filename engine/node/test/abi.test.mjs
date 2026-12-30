@@ -350,11 +350,28 @@ test("memory: with as little left throughout, the calls after one that ended as 
   assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
 });
 
+test("memory: primes in the highest window: the list or no_memory, never the process", { skip: noLimit }, () => {
+  // (the primes it is sieved by take 5.9 and 22 MB)
+  const got = [2, 8, 12, 24, 60].map((more) => limitedScenario(`${LIMITED}
+    A.engineCall(PRIMES);
+    const high = () => A.engineCall(JSON.stringify({ fn: "primes", start: 9007199245740992, stop: 9007199254740992 }));
+    out([under(${more}, high), once(high), A.engineCall(PRIMES)]);`));
+  for (const [small, whole, after] of got) {
+    assert.match(whole, /^\d{7,} /);
+    assert.ok(small === whole || /^no_memory:/.test(small), JSON.stringify(got));
+    assert.deepEqual(JSON.parse(after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+  }
+  assert.match(got[0][0], /^no_memory:/);
+  assert.equal(got[4][0], got[4][1], "with 60 MiB it fits");
+});
+
 test("memory: calls one after another under one limit, their replies kept: each is answered or ends as no_memory", { skip: noLimit }, () => {
   // (the limit before the session begins, for the last ones: it can't have its small spare then)
+  // (2.5 to 5: the primes below 3000000 were one block of 6.9 MB, larger than what was left)
   const PLANS = [[1.25, [100000, 1000000]], [1.75, [100000, 1000000]], [2.25, [100000, 400000]], [2.5, [100000, 400000]], [4.25, [100000, 400000]],
-    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"]];
-  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498 };
+    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"],
+    ...[2.5, 3, 3.5, 4, 4.5, 5].map((more) => [more, [3000000]]), [6, [1000000, 3000000]]];
+  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498, 3000000: 216816 };
   const got = PLANS.map(([more, calls, cold]) => limitedScenario(`${cold ? LIMITED.replace("A.init(words()", "const begin = () => A.init(words()") : LIMITED}
     const last = (d) => d + "123456789abcdef0".repeat(2 ** 17).slice(1) + "1";
     const reqs = ${JSON.stringify(calls)}.map((c) => typeof c === "number" ? JSON.stringify({ fn: "primes", start: 0, stop: c })
@@ -369,6 +386,7 @@ test("memory: calls one after another under one limit, their replies kept: each 
   const said = JSON.stringify(got);
   got.forEach((r, i) => r.forEach((e, k) => assert.ok(e === COUNT[PLANS[i][1][k]] || /^no_memory:/.test(e), said)));
   for (const i of [0, 1, 2, 3, 4, 7, 8]) assert.equal(got[i][0], COUNT[100000], `the first fits: ${said}`);
-  assert.equal(got[4][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [2, 3, 4]) assert.equal(got[i][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [11, 12, 13]) assert.equal(got[i][0], COUNT[3000000], `a reply that fits only with the session's spare given back: ${said}`);
   for (const i of [5, 6]) assert.equal(got[i][1], COUNT[100000], `the call after a gcd that didn't fit: ${said}`);
 });

@@ -1,0 +1,27 @@
+{
+ "engine/algo-linmod-constrained-ls/tests/values.rs :: a_certificate_of_every_kind_of_constraint :: assert_eq!(solve(&q, &Options { stats: true, max_changes: None }, &|| false).unwrap().stats.unwrap().unwrap_err(), NoStats::Inequalities); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/values.rs :: a_length_that_is_no_number_of_entries :: let e = solve(&Problem { p: usize::MAX / 1_000_000 / 1_000_000, b: &vec![0.0; 1 << 22], ..Default::default() }, &Options::default(), &|| false).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/values.rs :: go :: solve(q, &Options { stats, max_changes: None }, &|| false).unwrap() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/values.rs :: limits_and_words :: (Error::TooLarge(\"p\"), \"too large: p\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linmod-constrained-ls/tests/values.rs :: limits_and_words :: fn limits_and_words() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ }
+}
