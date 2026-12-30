@@ -153,6 +153,36 @@ try {
   await records([seen("s1", [{ kind: "gone", to: "c1", at: 1 }])]); await answers(false);
   ok(!(await P.ev("signOutGuard()")) && (await P.ev("T.asked.length")) === 1, "…that something of it was removed, and no host has heard it, does");
 
+  // ---- text typed in .tex files, not in them yet
+  const TEX = ["sagebrush-tex-kept", "sagebrush-tex-kept-own"], tex = () => P.ev(`indexedDB.databases().then((l) => l.map((d) => d.name).filter((n) => n.startsWith("sagebrush-tex-kept")).sort())`);
+  const putTex = () => P.ev(`(async () => { for (const [i, name] of ${J(TEX)}.entries()) await new Promise((ok, no) => { const r = indexedDB.open(name, 1); r.onupgradeneeded = () => r.result.createObjectStore("drafts", { keyPath: ["file", "id"] }); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction("drafts", "readwrite"); t.objectStore("drafts").put({ file: "f" + i, id: "d-" + i, at: 5, place: "browser", text: "typed" }); t.oncomplete = () => { r.result.close(); ok(); }; }; }); return true; })()`);
+  await records([]); await putTex(); await answers(false);
+  const no = await P.ev("signOutGuard()"), said = await P.ev("T.asked");
+  ok(!no && said.length === 1 && /typed in 2 \.tex files/.test(said[0]) && /Signing out deletes it/.test(said[0]) && J(await tex()) === J(TEX), "text typed in .tex files and not saved: a sign-out asks first, and no leaves it", [no, said, await tex()]);
+  await answers(true);
+  ok(await P.ev("signOutGuard()") && J(await tex()) === J(TEX), "…yes: the sign-out goes on", await tex());
+  await P.ev(`(localStorage.setItem("sb-draft-settled:d-0", "5"), localStorage.setItem("sb-draft-settled:d-1", "5"), true)`); await answers(false);
+  ok(await P.ev("signOutGuard()") && !(await P.ev("T.asked.length")), "…one that is in its file by now isn't asked about", await P.ev("T.asked"));
+  await P.ev(`(localStorage.removeItem("sb-draft-settled:d-0"), true)`);
+  answer = null; asked = []; await answers(false); await press();
+  ok(await says(W.KEPT) && /typed in a \.tex file .*Deleting your account deletes it/.test((await P.ev("T.asked"))[0]) && !asked.length && J(await tex()) === J(TEX), "Delete account asks about it too, and no: the site isn't asked", [await P.ev("T.asked"), asked]);
+  // (with a note no host has: each is asked about)
+  await note(false); await answers(true);
+  const two = [await P.ev("signOutGuard()"), await P.ev("T.asked")];
+  ok(two[0] && two[1].length === 2 && /typed in a \.tex file/.test(two[1][0]) && /notes or board posts/.test(two[1][1]), "…with a note that is only here too: a sign-out asks about both", two);
+  await records([]);
+  // (the databases fail, or never answer: they aren't said to be empty)
+  for (const how of ["fails", "never answers"]) {
+    await P.ev(`(window.texOpen = IDBFactory.prototype.open, IDBFactory.prototype.open = function (n, ...v) { if (!/^sagebrush-tex-kept/.test(n)) return texOpen.call(this, n, ...v); if (${J(how)} === "fails") throw new Error("no"); return {}; }, true)`);
+    await answers(false);
+    const go = await P.ev("signOutGuard()"), q = await P.ev("T.asked");
+    ok(!go && q.length === 1 && /can't tell now whether text you typed in \.tex files is only here.*Signing out deletes any such text/.test(q[0]), `a read of them that ${how}: a sign-out says that there may be some, and no stays`, [go, q]);
+    answer = null; asked = []; await answers(false); await press();
+    ok(await says(W.KEPT) && /can't tell now whether text you typed in \.tex files is only here.*Deleting your account deletes any such text/.test((await P.ev("T.asked"))[0]) && !asked.length && J(await tex()) === J(TEX), "…Delete account too, and no: the site isn't asked", [await P.ev("T.asked"), asked]);
+    await P.ev(`(IDBFactory.prototype.open = texOpen, true)`);
+  }
+  await P.ev(`(localStorage.setItem("sb-draft-settled:d-0", "5"), true)`);
+
   // ---- notes and board posts that are in this browser only
   answer = null; asked = []; await note(false); await answers(false); await press();
   ok(await says(W.KEPT) && J(await P.ev(`T.asked`)) === J([DELETE_ONLY_HERE_QUESTION]) && !asked.length, "a note no host has: asked about it first, and no: the site isn't asked", { asked, said: await P.ev(`T.asked`) });
@@ -172,6 +202,7 @@ try {
   ok(await says(W.DONE) && (await P.ev(`T.asked.length`)) === 1, "yes, and deleted: says so");
   ok((await noted()) === null, "…and the note went with it, as was said", await noted());
   ok(J(await paired()) === J([false, false, false]) && (await P.ev(`window.before === true && !button("Cancel") && document.activeElement === button("Done")`)), "this browser forgot its hosts and keys, and the page waits to be read", await paired());
+  ok(!(await tex()).length, "…nor is anything left of what was typed in .tex files", await tex());
   await shot("delete-done");
   await P.ev(`(button("Done").click(), true)`);
   await P.until(`window.ready === true && !window.before && !!document.querySelector("a.sbacct-in")`, 10000);

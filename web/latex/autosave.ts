@@ -30,7 +30,8 @@ export interface Draft { fid: string; writerId: string; gen: number; path: strin
 export interface DraftStore {
   put(d: Draft): true | Promise<void>;
   drop(fid: string, writerId: string, upTo: number): Promise<void>;
-  all(fid: string): Promise<Draft[]>;
+  /** `now`: the file's text, and the version that is */
+  all(fid: string, now?: { text: string; rev: number }): Promise<Draft[]>;
 }
 
 export interface SaverIO {
@@ -216,7 +217,7 @@ export class AutoSaver {
     const gen0 = this.gen;
     this.ui.readOnly(true);
     try {
-      const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
+      const all = await this.drafts.all(this.id.fid, { text: savedText, rev: this.ui.rev() }).catch(() => [] as Draft[]);
       // (another account was in since: all of them stay as they are, for the next page)
       if (this.io.shut?.()) return { recovered: 0, kept: 0 };
       // (the file followed as they were read, another tab having written one of them: its text now)
