@@ -54,6 +54,9 @@ function style() {
   .sb-cs-row select { font: inherit; font-size: 12.5px; max-width: 100%; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 4px; }
   .sb-cs-row button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 7px; cursor: pointer; }
   .sb-cs-row button[aria-pressed="true"] { background: var(--accent2); color: light-dark(#fff, #10140f); border-color: var(--accent2); }
+  .sb-cs-agents { flex: 0 1 auto; min-height: 60px; max-height: 60%; overflow: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+  .sb-cs-agents[hidden] { display: none; } .sb-cs-agents .sb-cs-hit b, .sb-cs-agents .sb-cs-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sb-cs-agents .sb-cs-all { color: var(--accent2); }
   .sb-cs-status { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 78px; overflow: auto; }
   .sb-cs-results { display: flex; flex-direction: column; gap: 8px; overflow: auto; scrollbar-gutter: stable; flex: 1 1 auto; min-height: 0; }
   .sb-cs-group { flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
@@ -632,9 +635,13 @@ export interface ChatsSearchOptions {
   closed?(): void;
   /** Close this search once its hit opens, if the person hasn't started another search meanwhile. */
   open(h: OpenHit, closeSearch: () => void): void | Promise<void>;
+  /** the agents that what's typed finds, the nearest first, by their names and where they are */
+  agents?(typed: string): { id: string; name: string; note: string }[];
+  /** one of them shown (false: it couldn't be) */
+  openAgent?(id: string): Promise<boolean>;
 }
 
-const PER_CHAT = 50, PER_FIELD = 1000;
+const /** so many agents are listed before "more" */ AGENTS = 8, PER_CHAT = 50, PER_FIELD = 1000;
 /** Chats searched, each given by its texts: a result per field with a match (its first match's snippet, how many). `cut`:
  *  the chats with more results than their PER_CHAT here; `more`: there are results past these (a chat's, or past `max`). */
 export function searchFields(chats: Iterable<{ id: string; title: string; fields: Iterable<ChatField> }>, query: string, o: SearchOptions = {}, max = 300): Found {
@@ -691,11 +698,11 @@ const FIELD_WORD: Record<ChatField["field"], string> = { title: "title", name: "
 
 export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   style();
-  const btn = iconButton("sb-cs-btn", "Search chats (Ctrl+Shift+F)", "Search chats");
+  const btn = iconButton("sb-cs-btn", "Find an agent, or words in the chats (/ or Ctrl+Shift+F)", "Search chats");
   btn.setAttribute("aria-expanded", "false");
   // (at the end: a button that comes later, once a host is there, comes before it and doesn't move it)
   o.head.append(btn);
-  const input = el("input", { type: "search", placeholder: "Search chats", spellcheck: false, autocomplete: "off" });
+  const input = el("input", { type: "search", placeholder: "Agent, or words in chats", spellcheck: false, autocomplete: "off" });
   input.setAttribute("aria-label", "Search chats");
   const scope = el("select");
   scope.setAttribute("aria-label", "Where to search");
@@ -718,8 +725,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   caseB.setAttribute("aria-pressed", "false"); wordB.setAttribute("aria-pressed", "false");
   const status = el("div", { cls: "sb-cs-status" });
   status.setAttribute("role", "status");
-  const results = el("div", { cls: "sb-cs-results" });
-  const box = el("div", { cls: "sb-cs", hidden: true }, el("div", { cls: "sb-cs-row" }, input, closeB), el("div", { cls: "sb-cs-row" }, scope, caseB, wordB), status, results);
+  const results = el("div", { cls: "sb-cs-results" }), agents = el("div", { cls: "sb-cs-agents", hidden: true });
+  agents.setAttribute("aria-label", "Agents"); agents.setAttribute("role", "group");
+  const box = el("div", { cls: "sb-cs", hidden: true }, el("div", { cls: "sb-cs-row" }, input, closeB), agents, el("div", { cls: "sb-cs-row" }, scope, caseB, wordB), status, results);
   box.setAttribute("role", "search");
   o.body.prepend(box);
 
@@ -851,7 +859,20 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     setTimeout(() => { if (now()) void ask(); }, 120);
   };
 
+  /** The agents what's typed finds, at each letter, with nothing asked of a host. */
+  let allOf = "";
+  const drawAgents = () => {
+    const typed = input.value, l = scope.value === "all" ? o.agents?.(typed) ?? [] : [], n = allOf === typed || l.length <= AGENTS + 1 ? l.length : AGENTS;
+    agents.hidden = !l.length;
+    agents.replaceChildren(...l.slice(0, n).map((a) => {
+      const b = el("button", { type: "button", cls: "sb-cs-hit" }, el("b", { textContent: a.name }), el("span", { cls: "sb-cs-meta", textContent: a.note }));
+      b.dataset.agent = a.id; b.title = `${a.name}\n${a.note}`;
+      b.onclick = async () => { if (await o.openAgent?.(a.id)) { input.value = ""; api.close(); } };
+      return b;
+    }), ...(n < l.length ? [el("button", { type: "button", cls: "sb-cs-hit sb-cs-all", textContent: `${l.length - n} more`, onclick: () => { allOf = typed; drawAgents(); (agents.children[n] as HTMLElement).focus(); } })] : []));
+  };
   const run = () => {
+    drawAgents();
     query = input.value;
     asked++;
     sources = []; groups = new Map();
@@ -874,11 +895,12 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
 
   let typing: ReturnType<typeof setTimeout> | undefined;
   // (the words as they were, changed and back: what was found stays, a result being pressed too)
-  input.oninput = () => { clearTimeout(typing); typing = setTimeout(now, 150); };
+  input.oninput = () => { drawAgents(); o.list.hidden = !!input.value.trim(); clearTimeout(typing); typing = setTimeout(now, 150); };
   input.onkeydown = (e) => {
     // (never the Enter or the arrows of an input method choosing a word)
     if (e.isComposing) return;
-    if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); run(); }
+    // (the nearest agent; none: the words are searched for)
+    if (e.key === "Enter") { e.preventDefault(); clearTimeout(typing); const first = agents.querySelector<HTMLElement>("[data-agent]"); if (first && !agents.hidden) first.click(); else run(); }
   };
   /** What was typed searched for at once, unless it has been. */
   const now = () => { clearTimeout(typing); if (input.value !== query) run(); };
@@ -888,10 +910,10 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     // (from any of its buttons too, as ✕'s title says)
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); api.close(); return; }
     const down = e.key === "ArrowDown", from = e.target as HTMLElement;
-    if ((!down && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(from === input || results.contains(from))) return;
+    if ((!down && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(from === input || results.contains(from) || agents.contains(from))) return;
     e.preventDefault();
     if (from === input) now();
-    const hits = [...results.querySelectorAll<HTMLElement>(".sb-cs-hit")];
+    const hits = [...(agents.hidden ? [] : agents.querySelectorAll<HTMLElement>(".sb-cs-hit")), ...results.querySelectorAll<HTMLElement>(".sb-cs-hit")];
     const at = from === input ? -1 : hits.findIndex((h) => h === from || !!(h.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_PRECEDING));
     // (from a chat's "3 more", in its heading: `at` is the result just below it)
     const to = from === input || hits[at] === from ? at + (down ? 1 : -1) : down ? at : at - 1;
@@ -906,6 +928,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   btn.onclick = () => (box.hidden ? api.open() : api.close());
   addEventListener("keydown", (e) => {
     if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== "f") return;
+    e.preventDefault();
+    api.open();
+  });
+  // ("/" too, where nobody is typing)
+  document.addEventListener("keydown", (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (e.key !== "/" || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !box.hidden || t?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), iframe, .xterm, [role=application]") || [...document.querySelectorAll("dialog[open], [role=dialog], [role=alertdialog]")].some((x) => x.checkVisibility())) return;
     e.preventDefault();
     api.open();
   });

@@ -107,7 +107,8 @@ try {
   await until(`document.querySelectorAll("#threads .thost .conn.on").length === 2`);
 
   const SEARCH = ".sb-cs input[type=search]", SCOPE = ".sb-cs select";
-  const type = (words) => ev(`(() => { const i = document.querySelector('${SEARCH}'); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
+  // (Enter searches at once; where an agent is found by its name it would open that one)
+  const type = (words) => ev(`(() => { const i = document.querySelector('${SEARCH}'); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event('input')); if (document.querySelector('.sb-cs-agents').hidden) i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
   const lines = `[...document.querySelectorAll('.sb-cs-status > div')].map((d) => d.textContent)`;
   const says = (line, ms) => seen(`${lines}.includes(${JSON.stringify(line)})`, ms);
   const groups = () => ev(`[...document.querySelectorAll('.sb-cs-group')].map((g) => [g.dataset.chat, g.querySelector('.sb-cs-ghead').textContent, g.querySelectorAll('.sb-cs-hit').length].join('|')).sort()`);

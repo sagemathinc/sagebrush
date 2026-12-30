@@ -2,6 +2,7 @@
 // (Ctrl/Cmd+Shift+F, or the Agents heading's search icon) and the chat's Turns view (the header's Turns | Chat), from
 // chat-search-ui.ts and agent-chat/reader.ts. It registers itself through page/hooks.ts; in the classic UI nothing here
 // runs.
+import { agentsFound } from "./sidebar";
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import type { Thread } from "../../workspace/agent-chat/events";
@@ -130,6 +131,8 @@ function start({ headerTools }: PageSlots) {
     closed: () => hostAgents?.searched(),
     show: showChats,
     open: openHit,
+    agents: agentsFound,
+    openAgent: async (id) => showChatAt(id, async () => state.threads.some((x) => x.id === id) || !!(hostAgents?.hosts() ?? []).some((h) => h.chats.some((c) => c.id === id)), null),
   });
   mountLeftOut();
   setStays(() => reader!.turns(current()));
