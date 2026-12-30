@@ -1095,10 +1095,13 @@ export function createNotebook(root, opts = {}) {
   }
   // (…as saved, in a cell with no time of its own)
   const SAVED_NOT_RUN = /^Not run: [^\n]*, which this cell depends on, (raised an error|has an error|was interrupted)\.\n?$/;
-  /** Whether there's nothing of the cell's to be out of date: it's empty, or it never ran and has no output (that it wasn't
-   *  run, said in its place, is none). (A reactive notebook's prompt is the cell's place, not a run's number.) */
-  const nothingYet = (cell) => !cell.ta.value.trim() || (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent)))
-    && !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\d/.test(cell.n.textContent));
+  /** Whether it has run, as far as is known: here, or as the notebook or the page's record of its kernel (kernel.hadRun)
+   *  says, also with other code than is in it now. (A reactive notebook's prompt is the cell's place, not a run's number.) */
+  const hasRun = (cell) => !!(cell.ranHere || cell.ranMark || cell.changedFrom || cell.ms != null || kernel?.ran?.has(cell.id) || kernel?.hadRun?.has(cell.id)) || (!reactive() && /\d/.test(cell.n.textContent));
+  /** Whether there's nothing of the cell's to be out of date: no output (that it wasn't run, said in its place, is none),
+   *  and it's empty or never ran. */
+  const nothingYet = (cell) => (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent)))
+    && (!cell.ta.value.trim() || !hasRun(cell));
   /** The stale cells, as Run stale counts and runs them (null: not a reactive notebook). */
   const staleNow = () => {
     if (!reactive() || !kernel.reactive) return null;
@@ -3093,7 +3096,7 @@ export function createNotebook(root, opts = {}) {
     // (or never ran, with code)
     cell.el.classList.toggle("edited", reactive() && cell.type === "code" && (sub !== undefined ? sub !== cell.ta.value : cell.ta.value.trim() !== ""));
     if (cell.problem) sayProblem(cell);
-    // (all of a stale cell erased: nothing of it is stale; and written in again)
+    // (all of a stale cell erased: nothing of it is stale but an output it has; and written in again)
     if (!r?.stale.has(cell.id)) cell.erased = false;
     else if (cell.erased ? cell.ta.value.trim() : cell.el.classList.contains("stale") && !cell.ta.value.trim()) {
       cell.erased = !cell.erased;

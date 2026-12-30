@@ -4,7 +4,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => !cell.ta.value.trim() || (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent))) #0": {
+  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && (cell.saidNotRun === cell.out.firstChild || SAVED_NOT_RUN.test(cell.out.textContent))) #0": {
    "owner": "phase-2",
    "role": "host"
   },

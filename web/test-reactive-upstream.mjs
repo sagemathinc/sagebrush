@@ -284,6 +284,9 @@ try {
     await fresh("python", ["a = 1"]); await run(0); await set([""]); await again();
     const e3 = [await say(0), await bar()];
     ok(!e3[0][0] && e3[1] === null, `erased, then the interpreter started again: nothing is stale (${JSON.stringify(e3)})`);
+    await fresh("python", ["print(4)"]); await run(0); await again(); await set([""]);
+    const e4 = [await say(0), await out(0), await bar()];
+    ok(e4[0][0] && e4[1] === "4" && e4[2] === "Run 1 stale", `erased, with the output of its last run still there: that is stale (${JSON.stringify(e4)})`);
     // (a saved notebook: a cell that never ran, and one with a result that needs it)
     await fresh("python", ["a = 1", "print(a)"]);
     await ev("(() => { const s = sagebrush.notebook.snapshot(); s.cells[1].outputs = [{ output_type: 'stream', name: 'stdout', text: '9\\n' }]; sagebrush.kernel.reactive = null; sagebrush.notebook.load(s); return 1; })()"); await sleep(800);
