@@ -120,13 +120,16 @@ export function rename(from: string, to: string) {
   noted(a, z, () => ({ histories: movedHistories(a, z) }));
 }
 
-/** `id` signs in here (null: signs out), as the site says it. */
+/** `id` signs in here (null: signs out), as the site says it; how often it was asked. A page that isn't sure yet, as another
+ *  account's databases weren't known to be gone in time, asks again at its next use; so does this, for a while. */
 export async function account(id: string | null) {
+  let asked = 0;
   await sleep(4);
-  if (id) { await setSignedInHere(id); await askOwner(async () => ({ state: "in", id })); }
+  if (id) { await setSignedInHere(id); while ((await askOwner(async () => ({ state: "in", id }))) === "unsure" && ++asked < 10); asked++; }
   else { await setSignedInHere(null); await forgetHosts(async () => {}, async () => ({ state: "out" })); }
   await sleep(4);
-  if (ownerNow() !== id) throw new Error(`${ownerNow()} is signed in, not ${id}`);
+  if (ownerNow() !== id) throw new Error(`${ownerNow()} is signed in, not ${id} (asked ${asked} times)`);
+  return asked;
 }
 /** The workspace's lock is held, as by another tab that is at the files, till free(). */
 let let_go: (() => void) | null = null;
