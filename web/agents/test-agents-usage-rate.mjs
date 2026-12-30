@@ -160,6 +160,17 @@ try {
   await size(360, 740, true); await sleep(200);
   ok("UR-least-fits", wide && await ev(fits), "nothing of it is cut or takes a second line, on a phone either", [wide]);
   await shot("rate-least-phone"); await size(1280, 900);
+  // (long numbers side by side; a phone at 175%; and a wide font, where it's there)
+  labNow = [{ agent: "claude", id: "default", of: "c1", samples: [[NOW - 24 * HOUR, 0.91, NOW + 48 * HOUR], [NOW - 2 * HOUR, 0.96, NOW + 48 * HOUR]] }, gap("codex", "x1", 0.22)]; await shut(); await open();
+  await seen(`${block("Claude")}?.innerText.includes("under 0.1")`);
+  const narrow = [], beyond = `(() => { const b = document.querySelector("${D} .win-body"), r = b.getBoundingClientRect(); return [b.scrollWidth - b.clientWidth, document.documentElement.scrollWidth - innerWidth, ...[...b.querySelectorAll(".pace *")].filter((x) => x.getBoundingClientRect().right > x.closest(".pace").getBoundingClientRect().right).map((x) => x.className)]; })()`;
+  for (const font of ["", "DejaVu Sans"]) {
+    await ev(`(document.querySelector("#wide-font")?.remove(), document.head.insertAdjacentHTML("beforeend", ${J(font ? `<style id="wide-font">* { font-family: "${font}" !important; }</style>` : "")}), true)`);
+    for (const w of [390, 360, 320, 223]) { await size(w, 740, true); await sleep(200); narrow.push([font, w, await ev(beyond), await ev(`${block("Claude")}.innerText.includes("under 0.1")`)]); await shot(`narrow-${w}${font && "-wide"}`); }
+  }
+  // (what's below the blocks too)
+  ok("UR-narrow", narrow.every(([, , [body, page, ...out], there]) => body <= 0 && page <= 0 && !out.length && there), "no wider than its window, however narrow", narrow);
+  await ev(`(document.querySelector("#wide-font")?.remove(), true)`); await size(1280, 900);
 
   // ---- no number at all: nothing to say how it's counted
   await shut(); labNow = [{ agent: "claude", id: "default", samples: [] }]; await open();
