@@ -37,6 +37,9 @@ export function noteStale(b: HTMLElement) {
   b.title = `${b.dataset.titleBefore ? b.dataset.titleBefore + "\n" : ""}${NOTE}`;
 }
 
+/** Loads the page again as its Reload does: once what is open is saved, else the page stays and says why. Resolves only if
+ *  it stays. */
+export let reloadPage: () => Promise<unknown> = async () => location.reload();
 /** Mark the page stale: the dot (CSS on body.page-stale), the toggles' tooltip, and the Reload button. `reload`: ends
  *  only if the page stays. */
 function markStale(newer: string, reload: () => Promise<unknown>) {
@@ -51,6 +54,7 @@ function markStale(newer: string, reload: () => Promise<unknown>) {
 export function watchPageBuild(o: { reload?: () => Promise<unknown>; url?: string; firstMs?: number; everyMs?: number } = {}) {
   (window as any).__sbPageBuild = BUILD;
   if (!BUILD) return;
+  if (o.reload) reloadPage = o.reload;
   const url = o.url ?? new URL("build.json", import.meta.url).href;
   let busy = false, last = 0;
   const check = async () => {
@@ -60,7 +64,7 @@ export function watchPageBuild(o: { reload?: () => Promise<unknown>; url?: strin
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) return;
       const j = await r.json();
-      if (typeof j?.build === "string" && j.build && j.build !== BUILD) markStale(j.build, o.reload ?? (async () => location.reload()));
+      if (typeof j?.build === "string" && j.build && j.build !== BUILD) markStale(j.build, reloadPage);
     } catch { /* offline, or no build.json: say nothing */ } finally { busy = false; }
   };
   (window as any).__sbCheckPageBuild = check;   // (tests: check now instead of waiting a minute)
