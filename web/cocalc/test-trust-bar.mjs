@@ -699,7 +699,8 @@ for (const open of [true, false]) {
   const t = leftCase(), release = t.hold("a");
   await t.bar();
   const r = await t.leave("a.ipynb", "a"), s = t.signOut();
-  await t.until(() => s.over || t.begun.includes("a"));
+  // (the open notebook's own "o" in the project first: the lapse is to meet only the retirement's write)
+  await t.until(() => s.over || (t.begun.includes("a") && t.openSaved()));
   t.f.lapse("SID_DEAD"); await settle();
   const once = s.over && t.cleared === null && /lapsed while saving\. Nothing was cleared/.test(t.status());
   // (the write under way is refused, the sign-in still lapsed, and the retirement ends before it is back)
