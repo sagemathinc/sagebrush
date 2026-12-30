@@ -1,0 +1,360 @@
+wide line [534] 0000000000000000000000000000000000000000 1e+300 optimal 0 - None int64 int64
+0 fasterpam [1, 4, 9] 20211102222 41.76827497462293 swap-optimal 0 - None int64 int64
+0 fasterpam from [3, 5, 6] [0, 4, 7] 02211122022 44.80205482987713 swap-optimal 4 - None int64 int64
+0 fasterpam from [3, 5, 6] once [0, 3, 6] 02211122002 52.344300385616606 limit 1 - None int64 int64
+0 fastpam1 [1, 4, 9] 20211102222 41.76827497462293 swap-optimal 0 1 None int64 int64
+0 fastpam1 from [3, 5, 6] [4, 6, 9] 21200012222 41.76827497462293 swap-optimal 2 3 None int64 int64
+0 fastpam1 from [3, 5, 6] once [3, 6, 9] 21200012222 43.50209264881222 limit 1 2 None int64 int64
+0 alternate [1, 4, 9] 20211102222 41.76827497462293 stable 0 1 None int64 int64
+0 alternate from [3, 5, 6] [3, 5, 9] 22200122222 57.22021521534874 stable 0 3 None int64 int64
+0 alternate from [3, 5, 6] once [1, 3, 5] 00011200100 65.22864216454872 limit 0 2 None int64 int64
+0 exact [1, 4, 9] 20211102222 41.76827497462293 optimal 0 - None int64 int64
+0 evaluate [3, 5, 6] 02200122002 70.2405412149958 evaluated 0 0 None int64 int64
+0 clara [1, 4, 9] 20211102222 41.76827497462293 evaluated 0 1 1 int64 int64
+0 gap ['0.067766073427', '0.902558566706', '0.453794167136', '1.000000000000', '0.322694579519', '1.000000000000', '1.000000000000', '0.351810126344', '0.140323953065', '0.035529066668', '0.271533450245'] 0.504182725737 float
+0 line 3 9.69033203125 optimal
+1 fasterpam [1] 000000 427.40999999999997 swap-optimal 0 - None int64 int64
+1 fasterpam from [0] [1] 000000 427.40999999999997 swap-optimal 1 - None int64 int64
+1 fasterpam from [0] once [1] 000000 427.40999999999997 swap-optimal 1 - None int64 int64
+1 fastpam1 [1] 000000 427.40999999999997 swap-optimal 0 1 None int64 int64
+1 fastpam1 from [0] [1] 000000 427.40999999999997 swap-optimal 1 2 None int64 int64
+1 fastpam1 from [0] once [1] 000000 427.40999999999997 swap-optimal 1 2 None int64 int64
+1 alternate [1] 000000 427.40999999999997 stable 0 1 None int64 int64
+1 alternate from [0] [1] 000000 427.40999999999997 stable 0 2 None int64 int64
+1 alternate from [0] once [1] 000000 427.40999999999997 stable 0 2 None int64 int64
+1 exact [1] 000000 427.40999999999997 optimal 0 - None int64 int64
+1 evaluate [0] 000000 724.4699999999999 evaluated 0 0 None int64 int64
+1 clara [1] 000000 427.40999999999997 evaluated 0 1 2 int64 int64
+1 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+1 line 1 12.7951171875 optimal
+2 fasterpam [0] 000000000 130.9 swap-optimal 0 - None int64 int64
+2 fasterpam from [7] [0] 000000000 130.9 swap-optimal 1 - None int64 int64
+2 fasterpam from [7] once [0] 000000000 130.9 swap-optimal 1 - None int64 int64
+2 fastpam1 [0] 000000000 130.9 swap-optimal 0 1 None int64 int64
+2 fastpam1 from [7] [0] 000000000 130.9 swap-optimal 1 2 None int64 int64
+2 fastpam1 from [7] once [0] 000000000 130.9 swap-optimal 1 2 None int64 int64
+2 alternate [0] 000000000 130.9 stable 0 1 None int64 int64
+2 alternate from [7] [0] 000000000 130.9 stable 0 2 None int64 int64
+2 alternate from [7] once [0] 000000000 130.9 stable 0 2 None int64 int64
+2 exact [0] 000000000 130.9 optimal 0 - None int64 int64
+2 evaluate [7] 000000000 137.7 evaluated 0 0 None int64 int64
+2 clara [0] 000000000 130.9 evaluated 0 1 0 int64 int64
+2 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+2 line 1 41.70908203125 optimal
+3 fasterpam [8] 000000000 60.1 swap-optimal 0 - None int64 int64
+3 fasterpam from [7] [8] 000000000 60.1 swap-optimal 3 - None int64 int64
+3 fasterpam from [7] once [0] 000000000 72.8 limit 1 - None int64 int64
+3 fastpam1 [8] 000000000 60.1 swap-optimal 0 1 None int64 int64
+3 fastpam1 from [7] [8] 000000000 60.1 swap-optimal 1 2 None int64 int64
+3 fastpam1 from [7] once [8] 000000000 60.1 swap-optimal 1 2 None int64 int64
+3 alternate [8] 000000000 60.1 stable 0 1 None int64 int64
+3 alternate from [7] [8] 000000000 60.1 stable 0 2 None int64 int64
+3 alternate from [7] once [8] 000000000 60.1 stable 0 2 None int64 int64
+3 exact [8] 000000000 60.1 optimal 0 - None int64 int64
+3 evaluate [7] 000000000 80.7 evaluated 0 0 None int64 int64
+3 clara [8] 000000000 60.1 evaluated 0 1 2 int64 int64
+3 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+3 line 1 42.08896484375 optimal
+4 fasterpam [7] 00000000 1.8656943334967075 swap-optimal 0 - None int64 int64
+4 fasterpam from [6] [7] 00000000 1.8656943334967075 swap-optimal 2 - None int64 int64
+4 fasterpam from [6] once [0] 00000000 2.679961672446847 limit 1 - None int64 int64
+4 fastpam1 [7] 00000000 1.8656943334967075 swap-optimal 0 1 None int64 int64
+4 fastpam1 from [6] [7] 00000000 1.8656943334967075 swap-optimal 1 2 None int64 int64
+4 fastpam1 from [6] once [7] 00000000 1.8656943334967075 swap-optimal 1 2 None int64 int64
+4 alternate [7] 00000000 1.8656943334967075 stable 0 1 None int64 int64
+4 alternate from [6] [7] 00000000 1.8656943334967075 stable 0 2 None int64 int64
+4 alternate from [6] once [7] 00000000 1.8656943334967075 stable 0 2 None int64 int64
+4 exact [7] 00000000 1.8656943334967075 optimal 0 - None int64 int64
+4 evaluate [6] 00000000 3.7135425399852346 evaluated 0 0 None int64 int64
+4 clara [7] 00000000 1.8656943334967075 evaluated 0 1 3 int64 int64
+4 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+5 fasterpam [9] 00000000000 20 swap-optimal 0 - None int64 int64
+5 fasterpam from [4] [9] 00000000000 20 swap-optimal 3 - None int64 int64
+5 fasterpam from [4] once [1] 00000000000 28 limit 1 - None int64 int64
+5 fastpam1 [9] 00000000000 20 swap-optimal 0 1 None int64 int64
+5 fastpam1 from [4] [9] 00000000000 20 swap-optimal 1 2 None int64 int64
+5 fastpam1 from [4] once [9] 00000000000 20 swap-optimal 1 2 None int64 int64
+5 alternate [9] 00000000000 20 stable 0 1 None int64 int64
+5 alternate from [4] [9] 00000000000 20 stable 0 2 None int64 int64
+5 alternate from [4] once [9] 00000000000 20 stable 0 2 None int64 int64
+5 exact [9] 00000000000 20 optimal 0 - None int64 int64
+5 evaluate [4] 00000000000 29 evaluated 0 0 None int64 int64
+5 clara [9] 00000000000 20 evaluated 0 1 0 int64 int64
+5 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+6 fasterpam [2, 3, 6] 2101102 4.277943573478657 swap-optimal 0 - None int64 int64
+6 fasterpam from [5, 3, 0] [2, 3, 6] 2101102 4.277943573478657 swap-optimal 2 - None int64 int64
+6 fasterpam from [5, 3, 0] once [0, 2, 3] 0212211 5.629928437373136 limit 1 - None int64 int64
+6 fastpam1 [2, 3, 6] 2101102 4.277943573478657 swap-optimal 0 1 None int64 int64
+6 fastpam1 from [5, 3, 0] [2, 3, 6] 2101102 4.277943573478657 swap-optimal 2 3 None int64 int64
+6 fastpam1 from [5, 3, 0] once [0, 3, 6] 0111122 5.3313465550565216 limit 1 2 None int64 int64
+6 alternate [2, 3, 6] 2101102 4.277943573478657 stable 0 1 None int64 int64
+6 alternate from [5, 3, 0] [0, 2, 6] 0111112 4.699246497717615 stable 0 2 None int64 int64
+6 alternate from [5, 3, 0] once [0, 2, 6] 0111112 4.699246497717615 stable 0 2 None int64 int64
+6 exact [2, 3, 6] 2101102 4.277943573478657 optimal 0 - None int64 int64
+6 evaluate [0, 3, 5] 0111122 6.937093937018876 evaluated 0 0 None int64 int64
+6 clara [2, 3, 6] 2101102 4.277943573478657 evaluated 0 1 0 int64 int64
+6 gap ['1.000000000000', '0.762112059205', '0.330786047148', '1.000000000000', '0.150213136000', '1.000000000000', '0.396181591093'] 0.604847006804 float
+6 line 3 1.9530086531141897 optimal
+7 fasterpam [3, 5] 0010110 66.74016954109057 swap-optimal 1 - None int64 int64
+7 fasterpam from [0, 6] [3, 5] 0010110 66.74016954109057 swap-optimal 5 - None int64 int64
+7 fasterpam from [0, 6] once [1, 6] 0001001 145.3946258709132 limit 1 - None int64 int64
+7 fastpam1 [3, 5] 0010110 66.74016954109057 swap-optimal 1 2 None int64 int64
+7 fastpam1 from [0, 6] [3, 5] 0010110 66.74016954109057 swap-optimal 3 4 None int64 int64
+7 fastpam1 from [0, 6] once [0, 4] 0011111 73.55684148719213 limit 1 2 None int64 int64
+7 alternate [3, 5] 0010110 66.74016954109057 stable 0 2 None int64 int64
+7 alternate from [0, 6] [2, 4] 0101111 112.37517843661644 stable 0 2 None int64 int64
+7 alternate from [0, 6] once [2, 4] 0101111 112.37517843661644 stable 0 2 None int64 int64
+7 exact [3, 5] 0010110 66.74016954109057 optimal 0 - None int64 int64
+7 evaluate [0, 6] 0001111 178.22825619625385 evaluated 0 0 None int64 int64
+7 clara [2, 3] 1101001 73.23464211741472 evaluated 1 2 3 int64 int64
+7 gap ['1.000000000000', '0.385584456283', '0.161656232567', '0.905479731106', '0.504184228208', '0.461085851832', '1.000000000000'] 0.591509465898 float
+7 line 2 1.386210767405277 optimal
+8 fasterpam [5] 0000000000 47.88448663068118 swap-optimal 0 - None int64 int64
+8 fasterpam from [0] [5] 0000000000 47.88448663068118 swap-optimal 2 - None int64 int64
+8 fasterpam from [0] once [2] 0000000000 50.628787411400864 limit 1 - None int64 int64
+8 fastpam1 [5] 0000000000 47.88448663068118 swap-optimal 0 1 None int64 int64
+8 fastpam1 from [0] [5] 0000000000 47.88448663068118 swap-optimal 1 2 None int64 int64
+8 fastpam1 from [0] once [5] 0000000000 47.88448663068118 swap-optimal 1 2 None int64 int64
+8 alternate [5] 0000000000 47.88448663068118 stable 0 1 None int64 int64
+8 alternate from [0] [5] 0000000000 47.88448663068118 stable 0 2 None int64 int64
+8 alternate from [0] once [5] 0000000000 47.88448663068118 stable 0 2 None int64 int64
+8 exact [5] 0000000000 47.88448663068118 optimal 0 - None int64 int64
+8 evaluate [0] 0000000000 52.66092305160304 evaluated 0 0 None int64 int64
+8 clara [6] 0000000000 49.55881321505374 evaluated 0 1 2 int64 int64
+8 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+8 line 1 13.310419011801283 optimal
+9 fasterpam [1] 00000000 19.432891504749705 swap-optimal 0 - None int64 int64
+9 fasterpam from [7] [1] 00000000 19.432891504749705 swap-optimal 2 - None int64 int64
+9 fasterpam from [7] once [0] 00000000 23.487717591334473 limit 1 - None int64 int64
+9 fastpam1 [1] 00000000 19.432891504749705 swap-optimal 0 1 None int64 int64
+9 fastpam1 from [7] [1] 00000000 19.432891504749705 swap-optimal 1 2 None int64 int64
+9 fastpam1 from [7] once [1] 00000000 19.432891504749705 swap-optimal 1 2 None int64 int64
+9 alternate [1] 00000000 19.432891504749705 stable 0 1 None int64 int64
+9 alternate from [7] [1] 00000000 19.432891504749705 stable 0 2 None int64 int64
+9 alternate from [7] once [1] 00000000 19.432891504749705 stable 0 2 None int64 int64
+9 exact [1] 00000000 19.432891504749705 optimal 0 - None int64 int64
+9 evaluate [7] 00000000 35.15227453346687 evaluated 0 0 None int64 int64
+9 clara [1] 00000000 19.432891504749705 evaluated 0 1 1 int64 int64
+9 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+9 line 1 10.506152182986375 optimal
+10 fasterpam [5] 0000000 1.997689347477671 swap-optimal 0 - None int64 int64
+10 fasterpam from [5] [5] 0000000 1.997689347477671 swap-optimal 0 - None int64 int64
+10 fasterpam from [5] once [5] 0000000 1.997689347477671 swap-optimal 0 - None int64 int64
+10 fastpam1 [5] 0000000 1.997689347477671 swap-optimal 0 1 None int64 int64
+10 fastpam1 from [5] [5] 0000000 1.997689347477671 swap-optimal 0 1 None int64 int64
+10 fastpam1 from [5] once [5] 0000000 1.997689347477671 swap-optimal 0 1 None int64 int64
+10 alternate [5] 0000000 1.997689347477671 stable 0 1 None int64 int64
+10 alternate from [5] [5] 0000000 1.997689347477671 stable 0 1 None int64 int64
+10 alternate from [5] once [5] 0000000 1.997689347477671 stable 0 1 None int64 int64
+10 exact [5] 0000000 1.997689347477671 optimal 0 - None int64 int64
+10 evaluate [5] 0000000 1.997689347477671 evaluated 0 0 None int64 int64
+10 clara [5] 0000000 1.997689347477671 evaluated 0 1 0 int64 int64
+10 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+11 fasterpam [0, 7] 01111001 9 swap-optimal 1 - None int64 int64
+11 fasterpam from [1, 2] [0, 7] 01111001 9 swap-optimal 3 - None int64 int64
+11 fasterpam from [1, 2] once [0, 2] 01110000 18 limit 1 - None int64 int64
+11 fastpam1 [0, 7] 01111001 9 swap-optimal 1 2 None int64 int64
+11 fastpam1 from [1, 2] [0, 7] 01111001 9 swap-optimal 2 3 None int64 int64
+11 fastpam1 from [1, 2] once [1, 7] 00101001 12 limit 1 2 None int64 int64
+11 alternate [0, 3] 01010001 12 stable 0 1 None int64 int64
+11 alternate from [1, 2] [2, 3] 00011111 14 stable 0 2 None int64 int64
+11 alternate from [1, 2] once [2, 3] 00011111 14 stable 0 2 None int64 int64
+11 exact [0, 7] 01111001 9 optimal 0 - None int64 int64
+11 evaluate [1, 2] 00100000 19 evaluated 0 0 None int64 int64
+11 clara [0, 7] 01111001 9 evaluated 1 2 0 int64 int64
+11 gap ['0.500000000000', '1.000000000000', '1.000000000000', '0.666666666667', '0.000000000000', '0.500000000000', '0.800000000000', '0.000000000000'] 0.484615384615 float
+12 fasterpam [2, 8] 110000111 54.55736151861363 swap-optimal 1 - None int64 int64
+12 fasterpam from [0, 4] [2, 8] 110000111 54.55736151861363 swap-optimal 5 - None int64 int64
+12 fasterpam from [0, 4] once [1, 4] 101111010 59.377866889561645 limit 1 - None int64 int64
+12 fastpam1 [2, 8] 110000111 54.55736151861363 swap-optimal 1 2 None int64 int64
+12 fastpam1 from [0, 4] [2, 8] 110000111 54.55736151861363 swap-optimal 2 3 None int64 int64
+12 fastpam1 from [0, 4] once [4, 8] 010000111 55.65178595816512 limit 1 2 None int64 int64
+12 alternate [4, 8] 010000111 55.65178595816512 stable 0 1 None int64 int64
+12 alternate from [0, 4] [2, 8] 110000111 54.55736151861363 stable 0 3 None int64 int64
+12 alternate from [0, 4] once [5, 8] 110000111 58.328418592925665 limit 0 2 None int64 int64
+12 exact [2, 8] 110000111 54.55736151861363 optimal 0 - None int64 int64
+12 evaluate [0, 4] 011111010 73.81983266917628 evaluated 0 0 None int64 int64
+12 clara [2, 8] 110000111 54.55736151861363 evaluated 0 1 0 int64 int64
+12 gap ['1.000000000000', '0.106853839153', '0.408937963739', '0.293056374294', '1.000000000000', '0.405580319200', '0.072731121428', '0.056225762108', '0.142062520673'] 0.387271988955 float
+12 line 2 15.903515625 optimal
+13 fasterpam [0, 2, 5] 02102211 217.83 swap-optimal 0 - None int64 int64
+13 fasterpam from [2, 3, 5] [2, 3, 5] 12012200 217.83 swap-optimal 0 - None int64 int64
+13 fasterpam from [2, 3, 5] once [2, 3, 5] 12012200 217.83 swap-optimal 0 - None int64 int64
+13 fastpam1 [0, 2, 5] 02102211 217.83 swap-optimal 0 1 None int64 int64
+13 fastpam1 from [2, 3, 5] [2, 3, 5] 12012200 217.83 swap-optimal 0 1 None int64 int64
+13 fastpam1 from [2, 3, 5] once [2, 3, 5] 12012200 217.83 swap-optimal 0 1 None int64 int64
+13 alternate [0, 2, 5] 02102211 217.83 stable 0 1 None int64 int64
+13 alternate from [2, 3, 5] [2, 3, 5] 12012200 217.83 stable 0 1 None int64 int64
+13 alternate from [2, 3, 5] once [2, 3, 5] 12012200 217.83 stable 0 1 None int64 int64
+13 exact [0, 2, 5] 02102211 217.83 optimal 0 - None int64 int64
+13 evaluate [2, 3, 5] 12012200 217.83 evaluated 0 0 None int64 int64
+13 clara [1, 3, 6] 10212022 245.82999999999998 evaluated 0 1 1 int64 int64
+13 gap ['0.929663608563', '0.438336605390', '1.000000000000', '1.000000000000', '0.622458554895', '1.000000000000', '0.390995991366', '0.792368972746'] 0.771727966620 float
+13 line 3 8.398828124999998 optimal
+14 fasterpam [2, 8] 01010100111 96.1 swap-optimal 0 - None int64 int64
+14 fasterpam from [5, 6] [2, 8] 01010100111 96.1 swap-optimal 2 - None int64 int64
+14 fasterpam from [5, 6] once [2, 5] 01010100111 99.3 limit 1 - None int64 int64
+14 fastpam1 [2, 8] 01010100111 96.1 swap-optimal 0 1 None int64 int64
+14 fastpam1 from [5, 6] [2, 8] 01010100111 96.1 swap-optimal 2 3 None int64 int64
+14 fastpam1 from [5, 6] once [2, 5] 01010100111 99.3 limit 1 2 None int64 int64
+14 alternate [2, 8] 01010100111 96.1 stable 0 1 None int64 int64
+14 alternate from [5, 6] [2, 8] 01010100111 96.1 stable 0 3 None int64 int64
+14 alternate from [5, 6] once [2, 5] 01010100111 99.3 limit 0 2 None int64 int64
+14 exact [2, 8] 01010100111 96.1 optimal 0 - None int64 int64
+14 evaluate [5, 6] 10111010000 107.0 evaluated 0 0 None int64 int64
+14 clara [2, 8] 01010100111 96.1 evaluated 0 1 3 int64 int64
+14 gap ['0.484848484848', '0.397590361446', '0.496644295302', '0.102127659574', '0.320000000000', '1.000000000000', '1.000000000000', '0.176470588235', '0.382022471910', '0.537313432836', '0.138996138996'] 0.457819403013 float
+14 line 2 22.31103515625 optimal
+15 fasterpam [7] 0000000000 69.3 swap-optimal 0 - None int64 int64
+15 fasterpam from [2] [7] 0000000000 69.3 swap-optimal 2 - None int64 int64
+15 fasterpam from [2] once [0] 0000000000 93.19999999999999 limit 1 - None int64 int64
+15 fastpam1 [7] 0000000000 69.3 swap-optimal 0 1 None int64 int64
+15 fastpam1 from [2] [7] 0000000000 69.3 swap-optimal 1 2 None int64 int64
+15 fastpam1 from [2] once [7] 0000000000 69.3 swap-optimal 1 2 None int64 int64
+15 alternate [7] 0000000000 69.3 stable 0 1 None int64 int64
+15 alternate from [2] [7] 0000000000 69.3 stable 0 2 None int64 int64
+15 alternate from [2] once [7] 0000000000 69.3 stable 0 2 None int64 int64
+15 exact [7] 0000000000 69.3 optimal 0 - None int64 int64
+15 evaluate [2] 0000000000 95.7 evaluated 0 0 None int64 int64
+15 clara [7] 0000000000 69.3 evaluated 0 1 2 int64 int64
+15 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+15 line 1 36.36630859375 optimal
+16 fasterpam [0, 3] 000111 0.9030806474813088 swap-optimal 0 - None int64 int64
+16 fasterpam from [2, 5] [0, 3] 000111 0.9030806474813088 swap-optimal 2 - None int64 int64
+16 fasterpam from [2, 5] once [0, 5] 001001 1.244942074863206 limit 1 - None int64 int64
+16 fastpam1 [0, 3] 000111 0.9030806474813088 swap-optimal 0 1 None int64 int64
+16 fastpam1 from [2, 5] [4, 5] 010001 0.9963063934202552 swap-optimal 1 2 None int64 int64
+16 fastpam1 from [2, 5] once [4, 5] 010001 0.9963063934202552 swap-optimal 1 2 None int64 int64
+16 alternate [0, 3] 000111 0.9030806474813088 stable 0 1 None int64 int64
+16 alternate from [2, 5] [1, 4] 001110 1.2224357875168512 stable 0 2 None int64 int64
+16 alternate from [2, 5] once [1, 4] 001110 1.2224357875168512 stable 0 2 None int64 int64
+16 exact [0, 3] 000111 0.9030806474813088 optimal 0 - None int64 int64
+16 evaluate [2, 5] 110001 1.7288880404215474 evaluated 0 0 None int64 int64
+16 clara [4, 5] 010001 0.9963063934202552 evaluated 0 1 1 int64 int64
+16 gap ['0.199086305349', '0.943210438629', '1.000000000000', '0.797473994752', '0.172815961415', '1.000000000000'] 0.685431116691 float
+17 fasterpam [1, 5] 001001001 11 swap-optimal 0 - None int64 int64
+17 fasterpam from [2, 7] [1, 5] 001001001 11 swap-optimal 2 - None int64 int64
+17 fasterpam from [2, 7] once [1, 2] 001011001 12 limit 1 - None int64 int64
+17 fastpam1 [1, 5] 001001001 11 swap-optimal 0 1 None int64 int64
+17 fastpam1 from [2, 7] [5, 7] 100010110 11 swap-optimal 1 2 None int64 int64
+17 fastpam1 from [2, 7] once [5, 7] 100010110 11 swap-optimal 1 2 None int64 int64
+17 alternate [1, 5] 001001001 11 stable 0 1 None int64 int64
+17 alternate from [2, 7] [1, 5] 001001001 11 stable 0 2 None int64 int64
+17 alternate from [2, 7] once [1, 5] 001001001 11 stable 0 2 None int64 int64
+17 exact [1, 5] 001001001 11 optimal 0 - None int64 int64
+17 evaluate [2, 7] 110000110 15 evaluated 0 0 None int64 int64
+17 clara [5, 6] 100010110 11 evaluated 0 1 0 int64 int64
+17 gap ['0.800000000000', '0.600000000000', '1.000000000000', '0.000000000000', '0.000000000000', '0.666666666667', '0.250000000000', '1.000000000000', '0.000000000000'] 0.479629629630 float
+18 fasterpam [1] 00000000 28.936556361607725 swap-optimal 0 - None int64 int64
+18 fasterpam from [3] [1] 00000000 28.936556361607725 swap-optimal 2 - None int64 int64
+18 fasterpam from [3] once [0] 00000000 30.94658116154244 limit 1 - None int64 int64
+18 fastpam1 [1] 00000000 28.936556361607725 swap-optimal 0 1 None int64 int64
+18 fastpam1 from [3] [1] 00000000 28.936556361607725 swap-optimal 1 2 None int64 int64
+18 fastpam1 from [3] once [1] 00000000 28.936556361607725 swap-optimal 1 2 None int64 int64
+18 alternate [1] 00000000 28.936556361607725 stable 0 1 None int64 int64
+18 alternate from [3] [1] 00000000 28.936556361607725 stable 0 2 None int64 int64
+18 alternate from [3] once [1] 00000000 28.936556361607725 stable 0 2 None int64 int64
+18 exact [1] 00000000 28.936556361607725 optimal 0 - None int64 int64
+18 evaluate [3] 00000000 31.164894256918256 evaluated 0 0 None int64 int64
+18 clara [0] 00000000 30.94658116154244 evaluated 0 1 3 int64 int64
+18 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+18 line 1 15.479195734090691 optimal
+19 fasterpam [1, 3, 6] 1021222 66.80762133723546 swap-optimal 1 - None int64 int64
+19 fasterpam from [3, 0, 2] [1, 3, 6] 1021222 66.80762133723546 swap-optimal 2 - None int64 int64
+19 fasterpam from [3, 0, 2] once [1, 2, 3] 1012111 66.83556263097415 limit 1 - None int64 int64
+19 fastpam1 [1, 3, 6] 1021222 66.80762133723546 swap-optimal 1 2 None int64 int64
+19 fastpam1 from [3, 0, 2] [1, 3, 6] 1021222 66.80762133723546 swap-optimal 2 3 None int64 int64
+19 fastpam1 from [3, 0, 2] once [1, 2, 3] 1012111 66.83556263097415 limit 1 2 None int64 int64
+19 alternate [1, 2, 3] 1012111 66.83556263097415 stable 0 1 None int64 int64
+19 alternate from [3, 0, 2] [1, 3, 6] 1021222 66.80762133723546 stable 0 3 None int64 int64
+19 alternate from [3, 0, 2] once [0, 1, 6] 0120222 94.40001485050662 limit 0 2 None int64 int64
+19 exact [1, 3, 6] 1021222 66.80762133723546 optimal 0 - None int64 int64
+19 evaluate [0, 2, 3] 0212111 140.82509869993993 evaluated 0 0 None int64 int64
+19 clara [1, 2, 3] 1012111 66.83556263097415 evaluated 0 1 3 int64 int64
+19 gap ['1.000000000000', '0.558807245116', '1.000000000000', '1.000000000000', '0.558030190547', '0.490111920026', '0.758454562630'] 0.770084381312 float
+19 line 3 1.0203630150815843 optimal
+20 fasterpam [2] 0000000 64.5393300693015 swap-optimal 0 - None int64 int64
+20 fasterpam from [4] [2] 0000000 64.5393300693015 swap-optimal 1 - None int64 int64
+20 fasterpam from [4] once [2] 0000000 64.5393300693015 swap-optimal 1 - None int64 int64
+20 fastpam1 [2] 0000000 64.5393300693015 swap-optimal 0 1 None int64 int64
+20 fastpam1 from [4] [2] 0000000 64.5393300693015 swap-optimal 1 2 None int64 int64
+20 fastpam1 from [4] once [2] 0000000 64.5393300693015 swap-optimal 1 2 None int64 int64
+20 alternate [2] 0000000 64.5393300693015 stable 0 1 None int64 int64
+20 alternate from [4] [2] 0000000 64.5393300693015 stable 0 2 None int64 int64
+20 alternate from [4] once [2] 0000000 64.5393300693015 stable 0 2 None int64 int64
+20 exact [2] 0000000 64.5393300693015 optimal 0 - None int64 int64
+20 evaluate [4] 0000000 70.3850013919942 evaluated 0 0 None int64 int64
+20 clara [6] 0000000 70.35090862174268 evaluated 0 1 0 int64 int64
+20 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+20 line 1 21.033964417023473 optimal
+21 fasterpam [1, 2, 5] 101012 4.223369600126067 swap-optimal 0 - None int64 int64
+21 fasterpam from [1, 2, 0] [1, 2, 5] 101012 4.223369600126067 swap-optimal 3 - None int64 int64
+21 fasterpam from [1, 2, 0] once [1, 2, 3] 201220 11.23279627357284 limit 1 - None int64 int64
+21 fastpam1 [1, 2, 5] 101012 4.223369600126067 swap-optimal 0 1 None int64 int64
+21 fastpam1 from [1, 2, 0] [1, 2, 5] 101012 4.223369600126067 swap-optimal 1 2 None int64 int64
+21 fastpam1 from [1, 2, 0] once [1, 2, 5] 101012 4.223369600126067 swap-optimal 1 2 None int64 int64
+21 alternate [1, 2, 5] 101012 4.223369600126067 stable 0 1 None int64 int64
+21 alternate from [1, 2, 0] [0, 2, 5] 021212 12.038435669882197 stable 0 2 None int64 int64
+21 alternate from [1, 2, 0] once [0, 2, 5] 021212 12.038435669882197 stable 0 2 None int64 int64
+21 exact [1, 2, 5] 101012 4.223369600126067 optimal 0 - None int64 int64
+21 evaluate [0, 1, 2] 012121 12.973691998779264 evaluated 0 0 None int64 int64
+21 clara [1, 2, 5] 101012 4.223369600126067 evaluated 0 1 0 int64 int64
+21 gap ['1.000000000000', '1.000000000000', '1.000000000000', '0.316239316239', '0.282828282828', '0.225563909774'] 0.660090390357 float
+21 line 3 0.604779120775681 optimal
+22 fasterpam [0, 4] 001111 0.756584814140255 swap-optimal 1 - None int64 int64
+22 fasterpam from [4, 5] [0, 4] 001111 0.756584814140255 swap-optimal 1 - None int64 int64
+22 fasterpam from [4, 5] once [0, 4] 001111 0.756584814140255 swap-optimal 1 - None int64 int64
+22 fastpam1 [0, 4] 001111 0.756584814140255 swap-optimal 1 2 None int64 int64
+22 fastpam1 from [4, 5] [0, 4] 001111 0.756584814140255 swap-optimal 1 2 None int64 int64
+22 fastpam1 from [4, 5] once [0, 4] 001111 0.756584814140255 swap-optimal 1 2 None int64 int64
+22 alternate [0, 4] 001111 0.756584814140255 stable 0 2 None int64 int64
+22 alternate from [4, 5] [4, 5] 111001 1.3836494547285259 stable 0 1 None int64 int64
+22 alternate from [4, 5] once [4, 5] 111001 1.3836494547285259 stable 0 1 None int64 int64
+22 exact [0, 4] 001111 0.756584814140255 optimal 0 - None int64 int64
+22 evaluate [4, 5] 111001 1.3836494547285259 evaluated 0 0 None int64 int64
+22 clara [1, 3] 101101 0.9819177906296909 evaluated 0 1 1 int64 int64
+22 gap ['0.510216556431', '0.327598334700', '0.080704810240', '0.693688106270', '1.000000000000', '1.000000000000'] 0.602034634607 float
+23 fasterpam [6] 00000000 12 swap-optimal 0 - None int64 int64
+23 fasterpam from [1] [6] 00000000 12 swap-optimal 3 - None int64 int64
+23 fasterpam from [1] once [0] 00000000 30 limit 1 - None int64 int64
+23 fastpam1 [6] 00000000 12 swap-optimal 0 1 None int64 int64
+23 fastpam1 from [1] [6] 00000000 12 swap-optimal 1 2 None int64 int64
+23 fastpam1 from [1] once [6] 00000000 12 swap-optimal 1 2 None int64 int64
+23 alternate [6] 00000000 12 stable 0 1 None int64 int64
+23 alternate from [1] [6] 00000000 12 stable 0 2 None int64 int64
+23 alternate from [1] once [6] 00000000 12 stable 0 2 None int64 int64
+23 exact [6] 00000000 12 optimal 0 - None int64 int64
+23 evaluate [1] 00000000 31 evaluated 0 0 None int64 int64
+23 clara [6] 00000000 12 evaluated 0 1 0 int64 int64
+23 gap ['1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000', '1.000000000000'] 1.000000000000 float
+list fasterpam [0, 4, 8] 0102112022 34.14945826439069 swap-optimal 1 - None int64 int64
+float32 fasterpam [0, 4, 8] 0102112022 34.14945826439069 swap-optimal 1 - None int64 int64
+Fortran fasterpam [0, 4, 8] 0102112022 34.14945826439069 swap-optimal 1 - None int64 int64
+strided fasterpam [0, 4, 8] 0102112022 34.14945826439069 swap-optimal 1 - None int64 int64
+read-only fasterpam [0, 4, 8] 0102112022 34.14945826439069 swap-optimal 1 - None int64 int64
+large fasterpam [2] 000 45035996273704966 swap-optimal 0 - None int64 int64
+large line [3] 0000 20282409603651692941945388138490 optimal 0 - None int64 int64
+exact 1001 [0] 0000000000000000000000000000000000000000 0 optimal 0 - None int64 int64
+line 1000001 [500000] 0000000000000000000000000000000000000000 250000500000 optimal 0 - None int64 int64
+no points refused: ValueError there are no points
+k = 0 refused: ValueError k must be at least 1 and at most the number of points
+k > n refused: ValueError k must be at least 1 and at most the number of points
+k = 2.0 refused: TypeError 'float' object cannot be interpreted as an integer
+NaN refused: ValueError the numbers must be finite
+complex refused: TypeError X must hold real numbers, not complex128
+metric refused: ValueError metric must be 'precomputed' or one of 'euclidean', 'sqeuclidean', 'cityblock', 'chebyshev', not 'cosine'; for
+diagonal refused: ValueError the distance of a point to itself must be 0
+negative refused: ValueError distances and weights must not be negative
+index -1 refused: ValueError an index is not below the number of points
+index 6 refused: ValueError an index is not below the number of points
+index 2**32 + 1 refused: ValueError an index is not below the number of points
+twice refused: ValueError an index occurs twice
+weights refused: ValueError there are 6 points, but 2 weights
+samples refused: ValueError each sample needs at least k points
+nodes refused: ValueError the exact search needs more than max_iter nodes
+overflow refused: ValueError a distance is above the largest float64
+2**53 + 1 refused: NotImplementedError int64 values beyond 2**53 are not supported yet
+2**63 + 1 refused: ValueError a whole number that is no double: it would be rounded
+2**53 + 1 and 0.5 refused: ValueError a whole number that is no double: it would be rounded
+weight 2**53 + 1 refused: ValueError a whole number that is no double: it would be rounded
+types 7 7.0

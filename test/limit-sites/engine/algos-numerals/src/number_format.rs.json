@@ -1,0 +1,27 @@
+{
+ "engine/algos-numerals/src/number_format.rs :: give_bytes :: _ => Notation::Range { below: p, above: q, max_width: s as usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-numerals/src/number_format.rs :: give_bytes :: if digits.abs() > MAX_PLACES as f64 || (significant != 0.0 && digits < 1.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-numerals/src/number_format.rs :: give_bytes :: integer_limit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-numerals/src/number_format.rs :: give_bytes :: let [places, low, high, integer_limit, m, printed, negative_zero, has_zero, _] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-numerals/src/number_format.rs :: give_bytes :: let p_value = PValueOptions { places: a as usize, limit: b, near_one: c != 0.0, leading_zero: d != 0.0, rounding: r, style: style.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

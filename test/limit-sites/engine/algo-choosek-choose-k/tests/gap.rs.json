@@ -1,0 +1,67 @@
+{
+ "engine/algo-choosek-choose-k/tests/gap.rs :: from_labels_agrees_and_errors_are_values :: assert!(Matrix::new(1, 1, vec![f64::NAN]).is_err() && Matrix::new(1, 1, vec![f64::MAX]).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: from_labels_agrees_and_errors_are_values :: assert!(Matrix::new(usize::MAX, usize::MAX, vec![]).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: kmeans_rules :: assert!(maximin_starts(&x, 0, 0, &go).is_err() && maximin_starts(&x, 1, 9, &go).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: kmeans_rules :: assert_eq!(maximin_starts(&same, 6, 2, &go).unwrap().len(), 6); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: assert!(choose(&[1.0], &[-1.0], GlobalMax).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: assert!(choose(&[1.0], &[], GlobalMax).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: assert!(choose(&[f64::NAN], &[0.0], GlobalMax).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: assert_eq!(choose(&[], &[], GlobalMax), Err(Error::EmptyCurve)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: t(&[0.0, 1.0, 2.0], &[0.1; 3], GlobalMax, 3, MaxAtEnd); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: t(&[0.0, 1.0, 2.0], &[1.0; 3], FirstSe, 2, MaxAtEnd); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: t(&[1.0, 1.0, 1.0], &[0.0; 3], GlobalMax, 1, Qualified); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: t(&g, &z, FirstMax, 3, Qualified); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/gap.rs :: rules_on_hand_made_curves :: t(&g, &z, GlobalMax, 6, Qualified); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

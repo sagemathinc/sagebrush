@@ -1,0 +1,62 @@
+{
+ "engine/algo-denoise-tv/src/cut.rs :: balance :: let room = self.cap(e, b).times(m) - self.out(e, starts); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: cap :: fn cap(&self, e: usize, b: usize) -> T { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: distances :: if self.region[i] == self.region[j] && self.label[i] == FAR && self.cap(e, b).times(m) + self.out(e, starts) > zero { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: grid :: admit(n as u128, grid_words(n as u64, count as u32, each), max_words)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: grid :: y: &[f64], dims: [usize; 3], near: Near, penalty: GridPenalty, step: Step, max_words: usize, cancel: Cancel, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: region :: let cap = self.cap(e, b); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: region :: self.flow[e] = if starts { cap } else { -cap }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: region :: self.y[i] = self.y[i] - cap; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: region :: self.y[j] = self.y[j] + cap; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: sides :: const FAR: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: values :: admit(n.max(regions), n + regions, max_words)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/cut.rs :: values :: pub fn values(&self, max_words: usize, cancel: Cancel) -> Result<Vec<f64>, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,107 @@
+jaro ['0.9444444444', '0.7666666667', '1', '0'] (300, 'e46ddb248b5e') ['0.9166666667', 'nan', '0']
+jaro_winkler ['0.9611111111', '0.8133333333', '1', '0'] (300, '0bfedc456c0d') ['0.9333333333', 'nan', '0']
+levenshtein ['2', '4', '0', '1'] (300, '6366a8b68f9c') ['2', 'nan', '4']
+levenshtein_similarity ['0.6666666667', '0.5', '1', '0'] (300, 'd911a71074a5') ['0.5', 'nan', '0']
+['0', '0', '0', '0.78125', '0.5416666667', '0.8055555556', '0.75', '0', '0']
+['W252', 'A261', 'P236', 'O165', 'T522', None, None, None, 'A000'] L000 (300, '5cac1c0f4285')
+float int (0,) (0,)
+11800 0
+full 780 (780, 'dd1e6d63da90') int64; exact 39 (39, 'ad6f2715534a') int64; keys 43 (43, 'b265393236a4') int64; sorted 99 (99, '192798e0f8c1') int64; sorted2 61 (61, '3fcf3ffa5609') int64; tokens 53 (53, 'e8cbb17f50cf') int64; all 83 (83, '3e87798457e1') int64; none 0 (0, '4f53cda18c2b') int64;
+(4, 4, 5) 780.0 (77, '1e6d3367b7ff') [[-1, -1, -1], [0, -1, -1]]
+   name 13/176 ['475/528', '1/264', '1/44', '13/176']
+   size 43/187 ['304/561', '112/561', '16/561', '43/187']
+   born 2/119 ['8/35', '309/595', '19/85', '1/85', '2/119']
+(3, 2, 2) 780.0 (31, 'ca7f11a99b7b') [[-1, -1, -1], [0, -1, -1]]
+   name 13/176 ['203/264', '31/264', '5/44']
+   size 43/187 ['144/187', '43/187']
+   born 2/119 ['117/119', '2/119']
+full 1000 (1000, 'd788c30295a9') int64; exact 53 (53, '76658d8706c0') int64; keys 71 (71, '14f6dd4c54d3') int64; sorted 88 (88, 'ea8d66b33148') int64; sorted2 70 (70, 'ec7b4abbec83') int64; tokens 49 (49, '62a64292ccae') int64; all 62 (62, 'f183e3a8410b') int64; none 0 (0, '4f53cda18c2b') int64;
+(4, 4, 5) 1000.0 (89, '574eeb795649') [[-1, -1, -1], [0, -1, -1]]
+   name 53/726 ['211/242', '1/121', '17/363', '53/726']
+   size 11/51 ['176/357', '88/357', '16/357', '11/51']
+   born 13/420 ['33/140', '69/140', '13/56', '1/120', '13/420']
+(3, 2, 2) 1000.0 (32, 'df3939350c25') [[-1, -1, -1], [0, -1, -1]]
+   name 53/726 ['268/363', '91/726', '3/22']
+   size 11/51 ['40/51', '11/51']
+   born 13/420 ['407/420', '13/420']
+44850 22303493 18019 44850.0 33.0 [[0, 0, 0, 0, 0, 0, 0, 0], [2, 1, 2, 0, 2, 1, 1, 0], [1, 2, 1, 0, 0, 0, 0, 1], [3, 1, 2, 1, 2, 1, 1, 1], [0, 1, 0, 1, 0, 0, 0, 2], [0, 0, 2, 3, 0, 2, 2, 2], [1, 2, 1, 0, 1, 3, 3, 3]] 1072583964
+0.1 [['0.1', '0.9'], ['0.01098901099', '0.0989010989', '0.8901098901'], ['0.1', '0.9']] [['0.9', '0.1'], ['0.8901098901', '0.0989010989', '0.01098901099'], ['0.9', '0.1']] -981.0707178 False []
+0.06826278594 [['0.1409168979', '0.8590831021'], ['0.0001546754116', '0.1920660529', '0.8077792717'], ['0.06884219179', '0.9311578082']] [['0.9273271983', '0.07267280174'], ['0.9741295505', '0.02580558677', '6.486271064e-05'], ['0.8914443111', '0.1085556889']] -925.4169133 False []
+0.06942372029 [['0.139891987', '0.860108013'], ['2.697049192e-25', '0.2048582489', '0.7951417511'], ['0.07654837532', '0.9234516247']] [['0.9280177492', '0.07198225076'], ['0.9753561657', '0.02464383427', '2.400310733e-27'], ['0.8914209034', '0.1085790966']] -925.3096548 True []
+0.04490865326 [['1.372186644e-31', '1'], ['0', '0.1182641184', '0.8817358816'], ['2.700793966e-19', '1']] [['0.9', '0.1'], ['0.8', '0.1', '0.1'], ['0.7', '0.3']] -1127.484475 True ['one class of pairs explains the counts as well as two']
+['only 2 fields tell matches from non-matches: other models fit as well'] ['only 2 fields tell matches from non-matches: other models fit as well', 'field 2 is always missing']
+(64, '08d38db266f5') ['19.01955001', '3.169925001', '6.339850003'] ['0.9998137487', '0.08333333333', '0.45']
+(56, '0febde562a95') ['12.3989636', '3.169925001', '6.339850003'] ['0.9819994213', '0.08333333333', '0.45']
+(101, '21520cebae06') ['3.169925001', '6.339850003', '6.339850003'] ['0.08333333333', '0.45', '0.45']
+(93, 'f4f515671248') ['3.169925001', '6.339850003', '12.3989636'] ['0.08333333333', '0.45', '0.9819994213']
+[[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]] ['0.001098901099', '0.00989010989', '0.00989010989', '0.08901098901', '0.08901098901', '0.8010989011'] ['0.8010989011', '0.08901098901', '0.08901098901', '0.00989010989', '0.00989010989', '0.001098901099'] [['-9.509775004', '-3.169925001', '-3.169925001', '3.169925001', '3.169925001', '9.509775004'], ['0.0001523925632', '0.01219512195', '0.01219512195', '0.5', '0.5', '0.987804878']] [['0.3', '0.7'], ['0.1721611722', '0.2161172161', '0.6117216117']]
+[[[1, 1, -1], [0, 0, 0], [1, 0, 0], [-1, 1, 0], [1, 2, 0], [0, 0, 1], [0, 2, 1], [1, 2, 1]], ['0.120222268', '0.0002035940186', '0.001411611757', '0.004398375657', '0.04637144621', '0.002235051948', '0.1391143386', '0.6860433138'], ['0.007920572375', '0.7920438242', '0.06779761951', '0.02347194009', '0.0003394531018', '0.1073462309', '0.001018359305', '6.200056654e-05']]
+0.8888888889 39
+[['1', '0', '0'], ['1', '0', '0'], ['0.3333333333', '0.3333333333', '0.3333333333'], ['0', '0', '1'], ['0', '0', '1']] ['0.1', '0.1', '0.05', '0.05', '0', '0'] False
+[['1', '0', '0'], ['1', '0', '0'], ['0', '1', '0'], ['0', '0', '1'], ['0', '0', '1']] ['0.05', '0.05', '0.15', '0.15', '2.584962501', '-2.584962501'] False
+[['1', '0', '0'], ['1', '0', '0'], ['1', '0', '0'], ['0.3333333333', '0', '0.6666666667'], ['0', '0', '1']] ['0.3', '0.03333333333', '0', '0', '-2.584962501', '-2.584962501'] True
+526.54 526.54 True True True
+[[0], [2], [3.0]] [[0, 2, 3], [2, 3, 4], [3.0, 3.0, -1.0]]
+[0, 0, 0, 0, 1, 2] None [4, 1, 1] 1
+[0, 0, 1, 2, 3] [4, 5, 0, 1, 6, 7] [3, 2, 1, 1, 1, 1, 1, 1] 1
+['2.5', '2', '1', '1', '0.6666666667', '0.6666666667', '0.6666666667'] ['0', '0', '0', '0', 'nan', 'nan', 'nan']
+[['3', '2.5', '2', '-1'], ['2', '2', '2', '2'], ['0', '1', '2', '3'], ['1', '1', '1', '1'], ['1', '0.6666666667', '0.5', '0.4'], ['0.6666666667', '0.6666666667', '0.6666666667', '0.6666666667'], ['0.8', '0.6666666667', '0.5714285714', '0.5']] 0 None ['5', '15', '0.6666666667', '2', '0.6666666667'] ['0', '0', 'nan', '0', 'nan']
+int 9839 int32 [0, 0, 0, 0, 0, 0, 0, 0] 2658402064 True
+asked 2
+[[0, 0, 1, 1, 2, 2, 4], [3, 4, 1, 2, 1, 2, 0]] [[2], [3]] [[], []] 0 0 0 (0, 1)
+ValueError the columns of a table must have the same length
+TypeError a table must be a dictionary of columns or a DataFrame
+KeyError 'z'
+TypeError block must be a list of Full(), Exact(), Sorted() and Tokens()
+ValueError a pass needs at least one key
+ValueError window must be at least 2
+TypeError 'float' object cannot be interpreted as an integer
+ValueError Soundex and Prefix need a column of texts
+ValueError a prefix must have at least 1 character
+ValueError Tokens needs a column of texts
+ValueError column 't' must be of one type in both tables
+ValueError whole numbers beyond 2**53 must be given as text: as float64, different ones could be equal
+ValueError whole numbers beyond 2**53 must be given as text: as float64, different ones could be equal
+TypeError column 'k' must hold texts, numbers or dates, one kind only
+UnicodeEncodeError 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed
+ValueError there are no fields to compare
+ValueError the comparison doesn't fit the type of the column
+ValueError thresholds must increase in (0, 1]; tolerances must decrease, be finite and not negative, those in days at least 1
+ValueError a comparison needs at least one threshold or tolerance
+ValueError max_prefix must be at most 4
+ValueError prefix_weight must be in [0, 0.25]
+ValueError a field may have at most 255 levels
+ValueError the model and the fields have different levels
+ValueError the model's probabilities must be in [0, 1], and sum to 1 for each field
+ValueError the threshold must not be NaN
+ValueError term frequencies need a field of texts
+no refusal [0.0]
+ValueError a comparison vector has probability 0 among matches and among non-matches; smooth the model
+ValueError there are no pairs
+ValueError a comparison vector is given twice
+ValueError a comparison vector has a level that its field doesn't have
+ValueError counts must be finite and not negative
+ValueError the product of (levels + 1) over the fields must be below 2**63
+ValueError what is held fixed needs a start model
+ValueError fix_u needs an entry for each field
+ValueError tol must not be negative
+ValueError the start model and the patterns have different levels
+TypeError 'float' object cannot be interpreted as an integer
+ValueError max_iter must not be negative
+ValueError error rates must be in [0, 1]
+ValueError m and u must have the same length, at least 1
+ValueError m and u must not be negative, with a positive finite sum
+ValueError a pair is given twice
+ValueError a weight is infinite; smooth the model
+ValueError the weights must not be NaN
+ValueError the lists that describe the pairs must have the same length
+ValueError row numbers must be from 0 to 2**32 - 2
+TypeError row numbers must be whole numbers
+ValueError the pairs of one table need i < j
+ValueError a pair is outside the tables, or not i < j within one table
+ValueError a pair is given twice
+ValueError the lists of texts must have the same length
+TypeError 'int' object is not iterable
+TypeError expected texts
+components 120000 True
+components 120000 True

@@ -1,0 +1,17 @@
+{
+ "engine/algo-chebfun-chebfun1d/tests/round4.rs :: a_bump_on_a_piece_wider_than_the_largest_double :: assert!(!real(f, -1e308, 1e308, &Options { max_len: 1025, ..at(vec![0.9e308]) }).is_resolved(), \"{c}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/round4.rs :: a_constant_with_a_small_tail :: let e = x.map(|x| (p.eval(x).unwrap() - f(x)).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/round4.rs :: the_middle_of_a_wide_flat_stretch :: for m in [8e307, 9e307, 1e308, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

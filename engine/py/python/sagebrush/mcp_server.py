@@ -72,6 +72,10 @@ the images it drew; the person sees the plots in the notebook):
 - sage: factor(2^64 - 1)
 - matlab: x = linspace(0, 3, 200); plot(x, sin(x.^2))
 - magma: print Factorization(2^64 - 1);
+In a python notebook, algorithms that NumPy, SciPy, pandas and scikit-learn
+don't have are in the package `sagebrush`, by subject (sagebrush.optimize,
+.cluster, .signal, .text, .approx, .linkage, .numbers); help(sagebrush)
+lists them.
 The `sage` and `python` tools here run Sage and Python only; MATLAB and
 Magma code runs in a notebook of that mode, never as a bare file.
 

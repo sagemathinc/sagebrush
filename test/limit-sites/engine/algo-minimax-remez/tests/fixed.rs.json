@@ -1,0 +1,47 @@
+{
+ "engine/algo-minimax-remez/tests/fixed.rs :: bounds_with_each_option :: let status = if f_rel_err > 0.0 && tol < 0.1 { Status::NoiseLimit } else { Status::Converged }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: messages :: (Error::Degree, \"degree above the limit (536870911)\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: noise_factor_steps_and_limits :: assert_eq!((o.tol, o.f_rel_err, o.max_iter, (o.cancel)()), (1e-10, 2f64.powi(-52), 60, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: noise_factor_steps_and_limits :: assert_eq!(MAX_DEGREE, (1 << 29) - 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: noise_factor_steps_and_limits :: assert_eq!(one(gap / (37.0 * e)).status, Status::NoiseLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: noise_factor_steps_and_limits :: fn noise_factor_steps_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: noise_factor_steps_and_limits :: let one = |f_rel_err| solve(&f, None, (-1.0, 1.0), (3, 0), &[], &Options { f_rel_err, max_iter: 1, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: noise_factor_steps_and_limits :: let zero = solve(&f, None, (-1.0, 1.0), (3, 0), &[], &Options { max_iter: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/fixed.rs :: one_step_by_hand :: let one = Options { max_iter: 1, f_rel_err: 0.0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

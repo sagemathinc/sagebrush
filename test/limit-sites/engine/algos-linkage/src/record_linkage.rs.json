@@ -1,0 +1,77 @@
+{
+ "engine/algos-linkage/src/record_linkage.rs ::  :: \"NaN as threshold\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs ::  :: \"a comparator needs a threshold\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs ::  :: const NONE: u32 = u32::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: fields :: Comparator::JaroWinkler { prefix_weight: p[0], max_prefix: p[1] as usize, thresholds } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: give_masses :: Some([f]) => rl::random_levels(a, b, &f.comparator, u64::MAX, &stop).map_err(code)?, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: give_masses :: for (v, x) in out.iter_mut().zip([e.threshold, e.true_positives as f64, (e.true_positives + e.false_positives) as f64]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: give_masses :: let [threshold, every] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: give_masses :: let got = rl::pattern_space(&model, usize::MAX, &stop).map_err(code)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: give_masses :: take(rl::evaluate(&pairs, &truth, threshold, &stop).map_err(code)?); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: on_tables :: 1 => Measure::JaroWinkler { prefix_weight, max_prefix: max_prefix as usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: on_tables :: if *n == u32::MAX || seen.len() == SEEN { send(&mut seen) } else { Ok(()) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: on_tables :: let [measure, prefix_weight, max_prefix, _] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: on_tables :: let [tol, max_iter, fix_p] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: on_tables :: let options = EmOptions { tol, max_iter: max_iter as usize, start, fix_p: fix_p != 0.0, fix_u, keep_path: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-linkage/src/record_linkage.rs :: passes :: (3, [Key::Column(column)]) => Pass::Tokens { column: *column, max_block: size }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

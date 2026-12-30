@@ -1,0 +1,17 @@
+[package]
+name = "sagebrush-algos-tours-tsp-local-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of travelling salesman tours: lengths, local optimality, constructions by definition, exact optimum"
+
+[lib]
+name = "tsp_local_check"
+
+# the library uses the standard library only; the tests run the pack
+
+[dev-dependencies]
+tsp_local = { path = "../algo-tours-tsp-local", package = "sagebrush-algos-tours-tsp-local" }
+
+[lints]
+workspace = true

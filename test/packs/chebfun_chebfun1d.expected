@@ -1,0 +1,44 @@
+values: 0.82276633592, [0.33585378866, 0.10084010062], -0.32996548329, [1, 2], float64
+calculus: 0.05227813624, 5.717606616, 3.770470689, 0, 0.03580606535
+roots: 20, [0.15707963268, 0.31415926536, 0.47123889804], 20, True, True
+extrema: [0.076041897, 0.92562107], [0.23312153, -0.79106909]
+norms: 0.49873859258, 0.60428062382, 0.92562107287
+kink: [1], [0.5, -0.5], [1, 1], [1], 2.5
+arithmetic: 0.17003451671, 0.5, -0.032305559258, -0.4375, 0.5, 8, -2, 4.5
+arithmetic's kink: [1], [1]
+coefficients: [9, 20.5, 17, 7.5], [0], [-1, -1, 1, 1]
+composed: 2.7182818285, 1.7917594692
+jump: [1, 2, 3]
+many pieces: 300, 150, 0.25, 1
+cut pieces: 239, 0.7654639, -1.232318
+complex: -0.035368600834 -0.4987474933, 0.4987474933 -0.035368600834, -0.097564023105 -0.68443626202, 0.81649658093, 1, 1, [1], [1]
+one by one: [1.125, 1.5, 0.375]
+double: [0.3], [2]
+none: []
+T_500: [500, True, True]
+flat: [True], [0]
+far: [1, 0.81489849515]
+bound: True, True
+monomials: [-2, -10, 6, 16], True, [3.5, 8.25, 2.5, 1.75], [0, 0.75, 0, 0.25]
+Legendre: [0, -0.6, 0, 1.6], [0, 0.375, 0, 0.625]
+not resolved: the function is not resolved to 2.22e-16 with 257 coefficients in 1 piece, 257, True
+nan: ValueError the function is not finite at 1.0
+infinite: ValueError the function is not finite at 0.0
+scalar: ValueError the function returned shape () for (17,)
+raises: KeyError 'a'
+outside: ValueError a point is outside the domain
+point nan: ValueError a point is outside the domain
+interval: ValueError the interval must satisfy a < b, be finite and not too short for doubles
+eps: ValueError eps must be at least 2**-52 and less than 1
+max_len: ValueError max_len must be from 17 to 2**30 + 1
+max_pieces: ValueError max_pieces must be larger than the number of breakpoints
+breakpoints: ValueError the breakpoints must increase inside the interval and not be too close together
+domains: ValueError the domains differ
+overflow: OverflowError a result or a partial sum is too large for a double
+empty: ValueError coef must be a row of at least one coefficient
+zero: ZeroDivisionError division of a series by zero
+<ChebyshevSeries on [-1, 1]: 14 coefficients, 1 piece> <ChebyshevSeries on [-1, 1]: 4 coefficients, 2 pieces>
+jump [] []
+jump [] []
+jump [0.0] [1]
+jump [-0.5] [1]

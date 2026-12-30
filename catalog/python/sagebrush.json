@@ -1,0 +1,391 @@
+[
+  {
+    "name": "sagebrush.optimize.knapsack",
+    "kind": "function",
+    "signature": "(profits, weights, capacity, bounds=1, *, canonical=False, eps=None, work_limit=None)",
+    "summary": "The choice of items with the largest profit whose weight is at most `capacity`, in exact integers.",
+    "doc": "Whole numbers below $2^{64}$; `bounds` says how often an item may be taken. `status` \"optimal\" is a proof. Also `sagebrush.knapsack`.",
+    "examples": [
+      {
+        "code": "from sagebrush.optimize import knapsack\nk = knapsack([10, 40, 30, 50], [5, 4, 6, 3], 10)\n(k.value, [int(v) for v in k.x], k.status)",
+        "expected": "(90, [0, 1, 0, 1], 'optimal')\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "sagebrush.optimize.traveling_salesman",
+    "kind": "function",
+    "signature": "(coords, *, rounded=False, path=False, first=None, last=None, start='greedy', begin=None, improve='auto', neighbors=10, certify=True, kicks=0, seed=0, max_depth=50)",
+    "summary": "A short closed tour through points in the plane or in space (the travelling salesman problem).",
+    "doc": "A tour is built and then improved by local search (Lin and Kernighan's). `order` has the points, `length` the length; `kicks` as many as there are points give clearly better tours. `traveling_salesman_matrix` takes a matrix of costs, symmetric or not.",
+    "examples": [
+      {
+        "code": "from sagebrush.optimize import traveling_salesman\nt = traveling_salesman([[0, 0], [1, 1], [1, 0], [0, 1]])\nt.length",
+        "expected": "4.0\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with.",
+      "The tour is good but not proved to be the shortest."
+    ],
+    "status": "full",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "sagebrush.optimize.particle_swarm",
+    "kind": "function",
+    "signature": "(func, bounds, args=(), *, x0=None, swarm=40, inertia=0.7298, c1=1.49618, c2=1.49618, neighbors='adaptive', stall=20, tol=1e-06, maxiter=None, maxfun=None, target=None, polish=False, rng=None, vectorized=False, history=0)",
+    "summary": "A minimum over a box by a particle swarm.",
+    "doc": "The arguments and the result are those of scipy.optimize.differential_evolution where both have them.",
+    "examples": [
+      {
+        "code": "from sagebrush.optimize import particle_swarm\nr = particle_swarm(lambda x: (x[0] - 1)**2 + (x[1] + 2)**2, [(-5, 5), (-5, 5)], rng=0, polish=True)\n(r.x.round(3).tolist(), r.success)",
+        "expected": "([1.0, -2.0], True)\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "sagebrush.optimize.genetic_algorithm",
+    "kind": "function",
+    "signature": "(func, bounds, args=(), *, x0=None, integrality=None, constraint=None, population=None, elite=None, tournament=2, crossover='sbx', crossover_parameter=None, crossover_fraction=0.8, mutation='polynomial', mutation_parameter=None, mutation_probability=None, integer_power=4.0, stall=50, tol=1e-06, maxiter=None, maxfun=None, target=None, polish=False, rng=None, vectorized=False, history=0)",
+    "summary": "A minimum over a box by a genetic algorithm, with integer variables and constraints.",
+    "doc": "`genetic_order` looks for the best order of n things.",
+    "examples": [
+      {
+        "code": "from sagebrush.optimize import genetic_algorithm\nr = genetic_algorithm(lambda x: (x[0] - 3)**2 + (x[1] - 4)**2, [(0, 10), (0, 10)], integrality=True, rng=0)\n(r.x.tolist(), r.fun)",
+        "expected": "([3.0, 4.0], 0.0)\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "sagebrush.optimize.cma_es",
+    "kind": "function",
+    "signature": "(func, x0, sigma0, bounds=None, args=(), *, population=None, maxiter=None, maxfun=None, restarts=0, strategy='ipop', active=True, diagonal=None, scales=None, reflect=False, tol_fun=1e-12, tol_x=None, target=None, polish=False, rng=None, vectorized=False, history=0)",
+    "summary": "A minimum by CMA-ES from x0, with first steps of size sigma0.",
+    "doc": "For functions without derivatives, noisy or not convex. `simulated_annealing(func, x0)` is another search from a start.",
+    "examples": [
+      {
+        "code": "from sagebrush.optimize import cma_es\nr = cma_es(lambda x: 100*(x[1] - x[0]**2)**2 + (1 - x[0])**2, [-1.0, 1.0], 0.5, rng=0)\nr.x.round(4).tolist()",
+        "expected": "[1.0, 1.0]\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "sagebrush.cluster.k_medoids",
+    "kind": "function",
+    "signature": "(X, k=None, *, metric='euclidean', method='fasterpam', init=None, weights=None, samples=None, max_iter=None)",
+    "summary": "k of the rows of X, the medoids, such that the sum of each row's distance to the nearest one is small.",
+    "doc": "`metric=\"precomputed\"` takes a matrix of costs. Nothing is random. `method=\"exact\"` gives the optimum, which may take very long; `k_medoids_line` gives it for numbers on a line.",
+    "examples": [
+      {
+        "code": "from sagebrush.cluster import k_medoids\nc = k_medoids([[0.0], [1.0], [2.0], [10.0], [11.0], [12.0]], 2)\n(c.medoids.tolist(), c.labels.tolist(), c.cost, c.status)",
+        "expected": "([1, 4], [0, 0, 0, 1, 1, 1], 4.0, 'swap-optimal')\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "sagebrush.cluster.gap_statistic",
+    "kind": "function",
+    "signature": "(X, k_max, n_refs, *, box='pca', cluster=None, n_init=10, max_iter=300, rng=None)",
+    "summary": "The gap statistic for 1 to k_max clusters, which `choose_k` turns into a number of clusters.",
+    "doc": "Tibshirani, Walther and Hastie 2001. The rows are clustered by k-means unless `cluster(rows, k)` is given.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom sagebrush.cluster import gap_statistic, choose_k\nr = np.random.default_rng(0)\nX = np.concatenate([r.normal(size=(30, 2)) + c for c in ([0, 0], [9, 0], [0, 9])])\ng = gap_statistic(X, 6, 20, rng=0)\nchoose_k(g.gap, g.s, 'tibshirani')",
+        "expected": "(3, 'ok')\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "sagebrush.cluster.consensus_clustering",
+    "kind": "function",
+    "signature": "(k, resamples, *, X=None, labels=None, n=None, cluster=None, ambiguous=(0.1, 0.9), clusters=True, n_init=10, max_iter=300, rng=None)",
+    "summary": "Clusters that agree over many resamples of the rows, and how ambiguous they are.",
+    "doc": "Monti and others 2003.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom sagebrush.cluster import consensus_clustering\nX = np.array([[0.0], [1.0], [2.0], [50.0], [51.0], [52.0]])\nparts = [np.random.default_rng(i).permutation(6)[:5] for i in range(20)]\nc = consensus_clustering(2, parts, X=X, rng=0)\n(c.labels.tolist(), c.pac)",
+        "expected": "([0, 0, 0, 1, 1, 1], 0.0)\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "clustering"
+    ]
+  },
+  {
+    "name": "sagebrush.signal.denoise_tv",
+    "kind": "function",
+    "signature": "(y, weight, diagonals=False)",
+    "summary": "Total variation denoising: the x that minimizes 1/2 sum (y - x)^2 + weight * (the sum of |differences| of neighbours).",
+    "doc": "`y` is a signal, a picture or a volume. The result is exact but for one rounding; `moved` bounds how far very unlike numbers were rounded first.",
+    "examples": [
+      {
+        "code": "from sagebrush.signal import denoise_tv\nx, moved = denoise_tv([1.0, 2.0, 9.0, 8.0], 1.0)\n(x.tolist(), moved)",
+        "expected": "([2.0, 2.0, 8.0, 8.0], 0.0)\n"
+      }
+    ],
+    "differs": [
+      "scikit-image's denoise_tv_chambolle takes the lengths of the gradients, as denoise_tv_isotropic does, scales integers to 0 .. 1 and stops earlier."
+    ],
+    "status": "full",
+    "tags": [
+      "signal processing"
+    ]
+  },
+  {
+    "name": "sagebrush.text.stem",
+    "kind": "function",
+    "signature": "(words, algorithm='porter2')",
+    "summary": "The stem of an English word, or of each word in a list, by Porter's algorithms.",
+    "doc": "`algorithm` is \"porter2\" (Snowball's English), \"porter\", \"porter-original\" or \"porter-literal\".",
+    "examples": [
+      {
+        "code": "from sagebrush.text import stem\nstem(['running', 'flies', 'generously'])",
+        "expected": "['run', 'fli', 'generous']\n"
+      },
+      {
+        "code": "from sagebrush.text import stem\nstem('generously', 'porter')",
+        "expected": "'gener'\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "sagebrush.text.soundex",
+    "kind": "function",
+    "signature": "(words, variant='american')",
+    "summary": "The Soundex code of a name, or of each in a list.",
+    "doc": "Variants \"american\", \"simplified\" and \"mysql\". Other codes: `metaphone`, `nysiis`, `cologne`, `match_rating_codex`.",
+    "examples": [
+      {
+        "code": "from sagebrush.text import soundex, metaphone\n(soundex(['Robert', 'Rupert', 'Tymczak']), metaphone('Smith'))",
+        "expected": "(['R163', 'R163', 'T522'], 'SM0')\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "sagebrush.text.sentences",
+    "kind": "function",
+    "signature": "(text, abbreviations=())",
+    "summary": "The sentences of a text, by Unicode's rules.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "from sagebrush.text import sentences\nsentences('Dr. Smith came. He sat down.', ['Dr'])",
+        "expected": "['Dr. Smith came. ', 'He sat down.']\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "sagebrush.text.readability",
+    "kind": "function",
+    "signature": "(text, abbreviations=())",
+    "summary": "Six formulas for how hard an English text is to read.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "from sagebrush.text import readability\nround(readability('The cat sat on the mat. It was happy.')[0], 2)",
+        "expected": "108.27\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "sagebrush.approx.minimax",
+    "kind": "function",
+    "signature": "(f, degree, interval=(-1.0, 1.0), *, weight=None, breakpoints=(), tol=1e-10, f_rel_err=2.220446049250313e-16, max_iter=60)",
+    "summary": "The best approximation of a function on an interval by a polynomial, or by a quotient of two (Remez).",
+    "doc": "`degree` is m, or (m, k) for a quotient; `lower` is a proved bound for what any other can reach.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom sagebrush.approx import minimax\nr = minimax(np.exp, 5)\n(float('%.4g' % r.error), r.success, bool(abs(r(0.5) - np.exp(0.5)) < 5e-5))",
+        "expected": "(4.521e-05, True, True)\n"
+      }
+    ],
+    "differs": [
+      "scipy.signal.remez designs filters: another problem."
+    ],
+    "status": "full",
+    "tags": [
+      "approximation"
+    ]
+  },
+  {
+    "name": "sagebrush.approx.chebyshev_series",
+    "kind": "function",
+    "signature": "(f, domain=(-1.0, 1.0), *, eps=2.220446049250313e-16, max_len=65537, split=False, max_pieces=None, breakpoints=None, vectorized=True, args=())",
+    "summary": "A function on an interval as a Chebyshev series, its degree found, to compute with.",
+    "doc": "The series has values, arithmetic, `roots`, `integral`, `deriv`, `min`, `max`, `norm`. `split=True` finds kinks and jumps.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom sagebrush.approx import chebyshev_series\np = chebyshev_series(np.sin, (0, 10))\n(p.roots().x.round(10).tolist(), round(float(p.integral()), 12))",
+        "expected": "([0.0, 3.1415926536, 6.2831853072, 9.4247779608], 1.839071529076)\n"
+      }
+    ],
+    "differs": [
+      "numpy.polynomial.Chebyshev.interpolate takes the degree as an argument."
+    ],
+    "status": "full",
+    "tags": [
+      "approximation"
+    ]
+  },
+  {
+    "name": "sagebrush.approx.nth_derivative",
+    "kind": "function",
+    "signature": "(f, x, n=1, *, scale=None, bounds=None, direction='auto', rtol=1.4901161193847656e-08, atol=0.0, noise=0.0, max_levels=64)",
+    "summary": "A derivative of order 1 to 8 at a point, with an estimate of its error.",
+    "doc": "`complex_step`, `jacobian_matrix` and `hessian_matrix` are for other cases; first derivatives of arrays are scipy.differentiate's.",
+    "examples": [
+      {
+        "code": "import math\nfrom sagebrush.approx import nth_derivative\nr = nth_derivative(math.exp, 0.0, 4)\n(round(r.value, 5), r.success)",
+        "expected": "(1.0, True)\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "approximation"
+    ]
+  },
+  {
+    "name": "sagebrush.approx.robust_pade",
+    "kind": "function",
+    "signature": "(c, m, n, tol=1e-14, *, published=False)",
+    "summary": "The Pade approximant of numerator degree m and denominator degree n from Taylor coefficients that may be rounded.",
+    "doc": "Gonnet, Guettel and Trefethen 2013.",
+    "examples": [
+      {
+        "code": "from sagebrush.approx import robust_pade\na, b, how = robust_pade([1.0, 1.0, 1/2, 1/6, 1/24], 2, 2)\n(a.round(6).tolist(), b.round(6).tolist(), how)",
+        "expected": "([1.0, 0.5, 0.083333], [1.0, -0.5, 0.083333], 'fits')\n"
+      }
+    ],
+    "differs": [
+      "scipy.interpolate.pade takes the denominator's degree first and solves the plain system."
+    ],
+    "status": "full",
+    "tags": [
+      "approximation"
+    ]
+  },
+  {
+    "name": "sagebrush.linkage.compare",
+    "kind": "function",
+    "signature": "(a, b=None, *, block, fields)",
+    "summary": "How the pairs of records of one or two tables agree, the first step of finding duplicates and matches.",
+    "doc": "`fit` learns the Fellegi-Sunter model from what `compare` gives, `score` weighs the pairs, `one_to_one`, `greedy` and `clusters` choose. help(sagebrush.linkage) has a whole example.",
+    "examples": [
+      {
+        "code": "from sagebrush.linkage import *\npeople = {'name': ['MARTHA', 'MARHTA', 'SMITH'], 'zip': ['10001', '10001', '94110']}\n[tuple(int(v[0]) for v in p) for p in [pairs(people, block=[Exact('zip')])]]",
+        "expected": "[(0, 1)]\n"
+      },
+      {
+        "code": "from sagebrush.linkage import jaro_winkler, levenshtein\n(round(float(jaro_winkler('MARTHA', 'MARHTA')), 4), int(levenshtein('kitten', 'sitting')))",
+        "expected": "(0.9611, 3)\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "text"
+    ]
+  },
+  {
+    "name": "sagebrush.numbers.format_uncertainty",
+    "kind": "function",
+    "signature": "(x, error, error_minus=None, *, digits=None, form='parenthesis', exponent=None, plus_minus=' ± ', exponent_mark='e', style=Style())",
+    "summary": "A value with its uncertainty, as papers print it.",
+    "doc": "sagebrush.numbers also has columns with aligned points, matrices, SI prefixes, percent, p-values and `parse_number`.",
+    "examples": [
+      {
+        "code": "from sagebrush.numbers import format_uncertainty, format_bytes, format_currency\n(format_uncertainty(1.2345, 0.0012), format_bytes(123456789), format_currency(1234.5, '$'))",
+        "expected": "('1.2345(12)', '118 MiB', '$1234.50')\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush's own function: no library has one of this name to compare with."
+    ],
+    "status": "full",
+    "tags": [
+      "text"
+    ]
+  }
+]

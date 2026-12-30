@@ -1,0 +1,45 @@
+memory ([('b', 17179869185), ('a', 17180000256)], True)
+porter2 16986:4736f7dd ['wrcizer', 'pastmnwoman', 'organ', 'xkote', 'schs', 'wrapgl']
+porter 17247:48cdd585 ['wrcizer', 'pastmnwoman', 'organ', 'xkote', 'sch', 'wrapgl']
+porter-literal 17301:76008b00 ['wrcizer', 'pastmnwoman', 'organ', 'xkote', 'sch', 'wrapgl']
+porter-original 17310:4b8b2e30 ['possibli', 'as', 'analogi'] a
+fold 19277:c12a003e ['', 'strasse', 'aegiroeuvre', 'naivee', 'oneils', 'pena', 'dont', '', '', 'twowords', 'running', '', 'ab', 'fischchen', 'mullerludenscheidt', 'tymczak', 'ashcraft'] o'neil's ['', 'strass', 'aegiroeuvr', 'naive', "o'neil", 'pena', "don't", '', '', 'twoword', 'run', '', 'ab', 'fischchen', 'mullerludenscheidt', 'tymczak', 'ashcraft']
+american 11948:754c043f ['', 'S362', 'A261', 'N100', 'O542', 'P500', 'D530', '', '', 'T632', 'R552', '', 'A100', 'F250', 'M464', 'T522', 'A261']
+simplified 11948:2bf1f736 ['', 'S362', 'A261', 'N100', 'O542', 'P500', 'D530', '', '', 'T632', 'R552', '', 'A100', 'F225', 'M464', 'T522', 'A226']
+mysql 13990:e5be7b3b ['', 'S362', 'A2616', 'N100', 'O542', 'P500', 'D530', '', '', 'T632', 'R520', '', 'A100', 'F250', 'M4643523', 'T520', 'A2613']
+16415:7ac0ef39 ['', 'STRAS', 'AGARAVR', 'NAVY', 'ONAL', 'PAN', 'DAD', '', '', 'TWARD', 'RANANG', '', 'AB', 'FASAN', 'MALARLADANSAD', 'TYNCSAC', 'ASCRAFT']
+13548:b246d22b ['', 'STRAS', 'AGARAV', 'NAVY', 'ONAL', 'PAN', 'DAD', '', '', 'TWARD', 'RANANG', '', 'AB', 'FASAN', 'MALARL', 'TYNCSA', 'ASCRAF']
+13976:6e6235f0 ['', 'STRS', 'EJRFR', 'NF', 'ONLS', 'PN', 'TNT', '', '', 'TWWRTS', 'RNNK', '', 'AB', 'FSKXN', 'MLRLTNSKTT', 'TMKSK', 'AXKRFT']
+11361:98c88a63 ['', 'STRS', 'EJRF', 'NF', 'ONLS', 'PN', 'TNT', '', '', 'TWWR', 'RNNK', '', 'AB', 'FSKX', 'MLRL', 'TMKS', 'AXKR']
+13970:2a6b8d8a ['', 'STRS', 'EJRFR', 'NF', 'ONLS', 'PN', 'TNT', '', '', 'TWWRTS', 'RNNK', '', 'AB', 'FSKXN', 'MLRLTNSKTT', 'TMKSK', 'AXKRFT']
+14101:88e91ab9 ['', '8278', '04737', '63', '0658', '16', '262', '', '', '23378', '7664', '', '01', '3846', '65752682', '2684', '08732']
+13391:f6196cb1 ['', 'STRS', 'AGRVR', 'NV', 'ONLS', 'PN', 'DNT', '', '', 'TWRDS', 'RNG', '', 'AB', 'FSCCHN', 'MLRHDT', 'TYMCZK', 'ASHRFT']
+4500:3662ad86 [0, 1, 3, 2, 2, 2, 1, 0, 0, 2, 2, 0, 1, 2, 5, 2, 2]
+9713:53d6ad82 [(5, 4, True), (4, 3, True), None, None]
+poni ['poni', 'tie'] ['poni'] []  1200000
+tokens 115140:1662e1e0 [('😀', 0, 1, 'punctuation'), (' ', 1, 2, 'space'), ('The', 2, 5, 'word'), (' ', 5, 6, 'space'), ('3a', 6, 8, 'word'), (' ', 8, 9, 'space'), ('cost', 9, 13, 'word'), (' ', 13, 14, 'space'), ('3,456.78', 14, 22, 'number'), (' ', 22, 23, 'space'), ('€', 23, 24, 'punctuation'), ('.', 24, 25, 'punctuation')]
+stop words 110548:db403fba [' ', ' ', ' ', 'x'] ['The', ' ', ' ', 'ΟΔΟΣ', ' ', 'x']
+sentences 18653:eda209c4 18345:e98b4e63 ['😀 Dr. Smith came. ', 'He left.\n', 'One line'] []
+counts 2676:9f3531fb (0, 0, 0, 0, 0, 0, 0)
+readability 6836:e95bb880 [23.6675, 11.076111111, 10.688888889, 10.125756702, 12.902222222, 9.08]
+profile ['5:28e3c1e0', '2228:bde88503', '187483:4e50b9ed', '187483:4e50b9ed'] 357374:7c034cd3 ['t', '_t', '_th', '_the', '_the_', 'e', 'e_', 'e__', 'e___', 'e____', 'h', 'he'] []
+guess 5886:7df2219d
+([('b', 8), ('a', 9)], True) 10
+TypeError: words must be a list of str, not of NoneType
+TypeError: words must be a list of str, not bytes
+ValueError: algorithm must be one of 'porter2', 'porter', 'porter-original', 'porter-literal', not 'lancaster'
+ValueError: max_len must be at least 1
+TypeError: 'float' object cannot be interpreted as an integer
+ValueError: a and b must have the same length, not 1 and 0
+TypeError: text must be a str, not list
+TypeError: stop_words must be a list of str, not str
+ValueError: an abbreviation must consist of letters, digits and full stops
+ValueError: an abbreviation must consist of letters, digits and full stops
+TypeError: abbreviations must be a list of str, not str
+ValueError: the text has no words
+ValueError: the profile size must be at least 1
+ValueError: the profile has no n-grams
+ValueError: at least one category is needed
+ValueError: an n-gram occurs twice in the profile
+ValueError: an n-gram must have 1 to 5 characters, none of them NUL
+ValueError: the margin must be 0 to 1
