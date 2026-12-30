@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SHARDS } from "./node-test-shards.mjs";
+import { check, headers } from "./web-tests.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dir = join(root, ".github", "workflows");
@@ -806,6 +807,21 @@ for (const w of ["ci", "app"]) {
   assert.deepEqual(steps.map((s) => s.name), [`Node tests, shard \${{ matrix.shard }}/${SHARDS}`], "node-tests has one test step, named over the same N");
   assert.deepEqual([...steps[0].run.matchAll(/--(?:test-)?shard[= ](\$\{\{[^}]*\}\}\S*|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${SHARDS}`], "the test step's one --shard is over the same N");
   n += 5;
+}
+// ---- a suite run in parts (K/N in its header lines) has each part once: scripts/web-tests.mjs check says so when one is missing or
+// there twice, as the target passes without its cases.  The artifacts' suite as it is, then with a line changed
+{
+  const file = "web/agents/test-agents-artifacts.mjs", text = readFileSync(join(root, file), "utf8");
+  const said = (t) => check([{ file, found: headers(file, t) }], []).filter((p) => p.includes("PART"));
+  const line = (part) => text.split("\n").find((l) => l.startsWith("// ci:") && l.includes(`env=A14_PART=${part}`));
+  assert.ok(line("1/2") && line("2/2"), "the artifacts' suite runs its reconnect cases in two halves");
+  assert.deepEqual(said(text), [], "each half once");
+  const is = (parts, want = "1/2, 2/2") => [`${file}: A14_PART is ${parts}: want each of ${want} once`];
+  assert.deepEqual(said(text.replace(`${line("2/2")}\n`, "")), is("1/2"), "control: the second half left out");
+  assert.deepEqual(said(text.replace("A14_PART=2/2", "A14_PART=1/2")), is("1/2, 1/2"), "control: the first half twice");
+  assert.deepEqual(said(text.replace("A14_PART=2/2", "A14_PART=2/3")), is("1/2, 2/3"), "control: halves and thirds");
+  assert.deepEqual(said(text.replace("A14_PART=1/2", "A14_PART=0/2")), is("0/2, 2/2", "1/N, ..., N/N"), "control: no part 0");
+  n += 6;
 }
 // ---- checks' parts: every command and every suite of the job in exactly one.  (A suite's shard left out, or a step for a
 // part the matrix doesn't have, also fails scripts/web-tests.mjs check, in the changes job, which no part's loss can skip)

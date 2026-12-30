@@ -238,6 +238,21 @@ function matrixProblems(f, code) {
   return problems;
 }
 
+// A suite that is run in parts (env=PART=1/2, env=A14_PART=1/2: any variable whose name ends in PART, with K/N) has each part of
+// one N in exactly one of its header lines: a part left out would be cases that no job runs, and the others pass without them.
+function partProblems(file, found) {
+  const by = new Map();
+  for (const e of found.flatMap((h) => h.env ?? [])) {
+    const m = /^(\w*PART)=(.*\/.*)$/.exec(e);
+    if (m) by.set(m[1], [...(by.get(m[1]) ?? []), m[2]]);
+  }
+  return [...by].flatMap(([name, parts]) => {
+    const n = Number(/^[1-9][0-9]*\/([1-9][0-9]{0,2})$/.exec(parts[0])?.[1] ?? 0);
+    const want = Array.from({ length: n }, (_, i) => `${i + 1}/${n}`);
+    return n > 0 && [...parts].sort().join() === [...want].sort().join() ? [] : [`${file}: ${name} is ${parts.join(", ")}: want each of ${n > 0 ? want.join(", ") : "1/N, ..., N/N"} once`];
+  });
+}
+
 export function check(all, workflows) {
   const problems = [];
   const ran = new Map();
@@ -264,6 +279,7 @@ export function check(all, workflows) {
       problems.push(
         `${file}: no "// ci:" header in its first ${HEAD_LINES} lines`,
       );
+    problems.push(...partProblems(file, found));
     const kinds = new Set(found.map((h) => h.kind));
     if (kinds.has("none") && kinds.size > 1)
       problems.push(`${file}: "ci: none" with other headers`);

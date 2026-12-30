@@ -2991,5 +2991,6 @@ export async function runA14({ site, ok, want = () => true }) {
     for (let t = Date.now(); !gone && Date.now() - t < 10000; await sleep(100)) gone = !(await B.send("Target.getTargets")).targetInfos.some((t) => t.targetId === info.targetId);
     ok(name === "sb-files-from-agents" && gone && A.hellos === h0 && A.upgrades === u0 && (await P.connected()) && (await P.ev(`location.pathname`)) === "/agents/", "A14-R7: Files while a turn runs opens its own tab; Agents there closes that tab, back to this one, with no second Agents page (no new connection), this page connected throughout", { name, gone, hellos: A.hellos - h0, upgrades: A.upgrades - u0 });
   });
+  if (process.env.A14_PART && ran === 0) throw new Error(`A14_PART=${process.env.A14_PART}: none of the ${cases} cases is in this part`);
   console.log(`A14: ${only ? ran : `${ran} of ${cases}`} cases ran${process.env.A14_PART ? `, part ${process.env.A14_PART}` : ""}`);
 }
