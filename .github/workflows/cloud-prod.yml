@@ -215,7 +215,7 @@ jobs:
           CHECK=.workflow/web/cloud/deploy/prod-settings.mjs once= deployed=
           if [ -n "$PAST_STRICT_ONCE" ] && [ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then
             echo settings-before > "$RUNNER_TEMP/step"
-            echo "42818eb67aec607697933fcf36a69e4edc4dcca4674380322f504dcf3f9ae2ff  $CHECK" | sha256sum -c -
+            echo "19b6a77c0dabace6cbe50d6c451b36ca06922c2f546fd118d91a120fda5b464b  $CHECK" | sha256sum -c -
             node "$CHECK" before "$RUNNER_TEMP/release"
             once=1
           fi

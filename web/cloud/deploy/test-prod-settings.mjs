@@ -143,6 +143,12 @@ test("after: the old version never counts, whatever the settings say", async () 
     v = versions(name, [old, V("e")]); v.all[name].bindings[0].type = "json"; assert.match((await go("after", {}, { answers: v.all })).error, /AFTER the deploy/);
   }
 });
+test("a version id is a string: a list with one id in it is none, before and after", async () => {
+  const list = (a) => { a.deployments.deployments[0].versions[0].version_id = [V("a")]; };
+  assert.match((await go("before", site(list))).error, /nothing was deployed/);
+  const r = await go("after", site(list), { was: { [S]: V("a"), [F]: V("d") } }); assert.match(r.text, /isn't one alone/); assert.match(r.error, /or it isn't live/);
+  assert.match((await go("after", {}, { was: { [S]: [V("a")], [F]: V("d") } })).error, /the versions live before the deploy aren't both known/);
+});
 test("after: without both versions from before it fails", async () => {
   for (const was of [null, "", `{"${PLANT}`, "null", {}, { [S]: V("c") }, { [S]: V("c"), [F]: PLANT }]) { const seen = [], r = await go("after", {}, { was, seen }); assert.match(r.error, /the versions live before the deploy/); assert.equal(seen.length, 0); }
 });

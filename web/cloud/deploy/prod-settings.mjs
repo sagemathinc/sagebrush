@@ -24,6 +24,7 @@ export const KINDS = new Set("ai analytics_engine assets browser d1 dispatch_nam
 /** A stop in our own words; any other error is only said to have happened. */
 export class Stop extends Error {}
 const SHA = /^[0-9a-f]{40}$/, UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const versionId = (id) => typeof id === "string" && UUID.test(id);
 const kind = (t) => (KINDS.has(t) ? t : "a kind not known here");
 // Cloudflare's words for where a Worker's last change came from.  It documents no full list, nor its word for this cf: another
 // one is said to be unknown and earns no exception, so that Worker's deploy is cf's ordinary one, its refusal in force.
@@ -98,7 +99,7 @@ export async function read(worker, { token, account, fetchImpl = fetch, base = "
 }
 
 /** The version id that is live alone, at 100 %; else null. */
-const one = (v) => (Array.isArray(v) && v.length === 1 && v[0]?.percentage === 100 && UUID.test(v[0].version_id ?? "") ? v[0].version_id : null);
+const one = (v) => (Array.isArray(v) && v.length === 1 && v[0]?.percentage === 100 && versionId(v[0].version_id) ? v[0].version_id : null);
 
 /** What differs, each a line of names, kinds and fixed words; [] when all is equal. */
 export function compare(want, got, worker) {
@@ -149,7 +150,7 @@ export async function run(phase, artifact, { deployed = WORKERS.map((w) => w.sho
   const note = join(env.RUNNER_TEMP, LIVE), json = (f, what) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { throw new Stop(`${what} can't be read`); } };
   const all = WORKERS.map((w) => ({ w, want: ours(json(join(artifact, w.out, "output/v0/workers/default/worker.config.json"), `${w.name}: the artifact's settings`), w) }));
   const was = before ? {} : json(note, "the versions live before the deploy");
-  if (!before && WORKERS.some((w) => !UUID.test(was?.[w.name] ?? ""))) throw new Stop("the versions live before the deploy aren't both known");
+  if (!before && WORKERS.some((w) => !versionId(was?.[w.name]))) throw new Stop("the versions live before the deploy aren't both known");
   const look = () => Promise.all(all.map(async ({ w, want }) => {
     const got = await read(w, { token: env.CLOUDFLARE_API_TOKEN, account: env.CLOUDFLARE_ACCOUNT_ID, ...how }), here = before || deployed.includes(w.short), wrong = here ? compare(want, got, w) : [];
     if (!got.live) wrong.push("the version live now isn't one alone at 100 %");
