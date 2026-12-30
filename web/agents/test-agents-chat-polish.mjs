@@ -292,6 +292,10 @@ try {
   const fencedText = await fieldText();
   await key("Enter", 8, "Enter", 13);
   if (!(await maybe(`!!document.querySelector('#log .user pre') && document.querySelector('#stop').hidden`, 30000))) console.log("DEBUG", JSON.stringify({ fencedText, now: await fieldText(), log: await ev(`document.querySelector('#log').innerHTML.slice(0, 1500)`) }));
+  {
+    const at = await ev(`["#log", "body"].map((q) => getComputedStyle(document.querySelector(q)).backgroundColor)`);
+    ok("CP-log-paper", at[0] === "rgb(255, 255, 255)" && at[1] !== at[0], "what is read is on white, the page around it isn't", at);
+  }
   const box = await ev(`(() => { const pre = document.querySelector('#log .user pre'), b = pre.closest('.bubble'), cs = getComputedStyle(pre); return { overflow: cs.overflowX, border: cs.borderTopStyle, inside: pre.getBoundingClientRect().right <= b.getBoundingClientRect().right + 0.5, scrolls: pre.scrollWidth > pre.clientWidth }; })()`);
   ok("UP-box", box.overflow === "auto" && box.border === "solid" && box.inside && box.scrolls, "a code block in the person's message: boxed, scrolling sideways inside the bubble", box);
   await ev(`(navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }, true)`);
@@ -525,7 +529,7 @@ try {
   await mouse(row[0], row[1], "mouseReleased", { button: "right" });
   await maybe(`!!document.querySelector('.tmenu')`, 3000);
   const rc = await ev(`(() => { const m = document.querySelector('.tmenu'); if (!m) return null; const r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('button')].map((b) => b.textContent), x: Math.round(r.left), y: Math.round(r.top), focus: document.activeElement?.textContent }; })()`);
-  ok("CM-right-click", rc && Math.abs(rc.x - Math.round(row[0])) <= 2 && rc.items.join() === "Rename,Pin,Clone…,Delete" && rc.focus === "Rename", "right-click on a chat: its menu there, first item focused; Clone… (no Clear context… for the scripted agent)", rc);
+  ok("CM-right-click", rc && Math.abs(rc.x - Math.round(row[0])) <= 2 && rc.items.join() === "Rename,Pin,Clone…,Project…,Delete" && rc.focus === "Rename", "right-click on a chat: its menu there, first item focused; Clone… (no Clear context… for the scripted agent)", rc);
   await key("ArrowDown", 0, "ArrowDown", 40);
   await key("ArrowDown", 0, "ArrowDown", 40);
   ok("CM-arrows", (await ev(`document.activeElement?.textContent`)) === "Clone…", "↓ moves through the items");
@@ -639,7 +643,7 @@ try {
   }
   await click("#threads .thread-more");
   await until(`!!document.querySelector('.tmenu')`, 3000);
-  ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Clone…,Clear context…,Delete", "an open model's chat: Clone… and Clear context…", await menuItems());
+  ok("CC-menu", (await menuItems()).join() === "Rename,Pin,Clone…,Clear context…,Project…,Delete", "an open model's chat: Clone… and Clear context…", await menuItems());
   await click(`([...document.querySelectorAll('.tmenu button')].find((b) => b.textContent === 'Clear context…'))`);
   await until(`!!document.querySelector('.cl-dlg')`, 3000);
   const cd = await ev(`({ h: document.querySelector('.cl-dlg h2')?.textContent, go: document.querySelector('.cl-dlg .cl-clear-go')?.textContent, p: document.querySelector('.cl-dlg p')?.textContent })`);
@@ -916,6 +920,13 @@ try {
       const before = pictures.splice(0).length;
       for (let i = 0; there && i < 2; i++) await click("#log button.remote-picture");
       ok(`RP-${name}`, there && before === 0 && await maybe(`${shown} === "/cors.png a dot,/corp.png a dot"`, 5000), "pictures of another site in an answer: nothing is asked for before a button is clicked, then the picture shows, whichever way its site allows it", [there, before, pictures, await ev(shown)]);
+      if (name === "next") {
+        await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+        const dark = await ev(`document.documentElement.classList.contains("themed") && matchMedia("(prefers-color-scheme: dark)").matches`);
+        const paper = await ev(`[...document.querySelectorAll('#log .msg img')].map(i => getComputedStyle(i).backgroundColor)`);
+        ok("RP-paper", dark && paper.length === 2 && paper.every(c => c === "rgb(255, 255, 255)"), "an answer's pictures have a white background on a dark page", paper);
+        await send("Emulation.setEmulatedMedia", { features: [] });
+      }
       if (name === "classic") continue; // (no open model answers there; both draw a turn again by the same code)
       // (the second of two of one address, clicked while the answer is being written, and not loaded yet when more comes)
       await fresh({ query: `&ui=${ui}`, threads: kept });

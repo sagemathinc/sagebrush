@@ -31,6 +31,7 @@ _DIR = _os.path.join(_os.path.dirname(__file__), "_sagelib")
 # The layer's modules import each other by these top-level names (as in the
 # browser); this finder resolves exactly these names, from _sagelib only.
 _NAMES = {f[:-3] for f in _os.listdir(_DIR) if f.endswith(".py")}
+_PACKAGES = ("_units",)   # (their submodules are found by Python, in the folder)
 
 
 class _Loader(_SourceFileLoader):
@@ -48,6 +49,10 @@ class _Finder(_abc.MetaPathFinder):
         if path is None and name in _NAMES:
             path = _os.path.join(_DIR, name + ".py")
             return _util.spec_from_file_location(name, path, loader=_Loader(name, path))
+        if path is None and name in _PACKAGES:
+            folder = _os.path.join(_DIR, name)
+            path = _os.path.join(folder, "__init__.py")
+            return _util.spec_from_file_location(name, path, loader=_Loader(name, path), submodule_search_locations=[folder])
         return None
 
 

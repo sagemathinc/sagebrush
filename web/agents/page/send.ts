@@ -42,13 +42,15 @@ export function submit(mode: UserEntry["mode"]) {
   dictation.finish();
   // (the composer is drawn anew as it's emptied: the caret stays in it, for the next message; by touch, only if it was)
   const at = document.activeElement, stay = !!at?.closest("#editor") || (!!at?.closest(".composer") && matchMedia("(pointer: fine)").matches);
-  if (!session.submit(editor.value, mode)) return;
-  for (const f of hooks.sent) f(current());
+  for (const f of hooks.sending) f(editor.value.trim());
+  if (!session.submit(editor.value, mode)) { for (const f of hooks.sending) f(null); return; }
+  let stays = false;
+  for (const f of hooks.sent) if (f(current()) === true) stays = true;
   editor.value = "";
   fitComposer();
   putDraft(draftOf || current().id, "", true);
   renderAll();
-  scrollToEnd(true);
+  if (!stays) scrollToEnd(true);
   if (stay) editor.focus();
 }
 

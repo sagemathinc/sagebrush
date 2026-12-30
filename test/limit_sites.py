@@ -99,8 +99,7 @@ def owner_ok(owner):
 # placeholder, never a partial picture, with its hostile row in web/latex/test-latex-tikz.mjs): class 1)
 # and the E2E key chain and enrollment mailbox (web/sync/e2e-chain.ts): the chain's, a package's and the
 # mailbox's host bounds, the length bound's reserve for removal and recovery, and the rates: class 1, never membership)
-# and the 3D view's rooms for Sage files (web/space/src/pyroom.ts): the preparser's work bound on a file's ranges
-# (ELLIPSIS_BUDGET, interim until the preparser rewrites ranges in one pass), which protects the page: class 1)
+# and the 3D view's rooms for files (web/space/src/pyroom.ts): no site today, watched because it admits files to the page)
 # and the 3D view's hooks (web/workspace/space3d.ts): what Open in 3D reads to draw a folder and what the view may then
 # read through it, per opening (SPACE3D_LIMITS), a folder's files (LIMITS.files) and a selection's id: class 1)
 # and the 3D view's notebook rooms (web/space/src/nbroom.ts): their cells and code admitted before any is parsed: class 1)

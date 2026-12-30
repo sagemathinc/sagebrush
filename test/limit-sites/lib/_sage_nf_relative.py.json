@@ -29,59 +29,60 @@
   "owner": "number fields",
   "reason": "Image validation and enumeration require a number field target."
  },
+ "lib/_sage_nf_relative.py :: _RelativeMaximalOrder :: class _RelativeMaximalOrder: #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_relative.py :: _RelativeMaximalOrder.__repr__ :: return \"Maximal Relative Order in %s\" % self._field #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_nf_relative.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"the generator difference is not primitive\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "The absolute maps require a primitive element in the reference presentation."
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.change_generator :: raise NotImplementedError(\"change generators in the absolute field of a tower\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A map, field or comparison that isn't available; no limit on the size of a computation."
  },
  "lib/_sage_nf_relative.py :: _TowerField.discriminant :: raise NotImplementedError(\"specify relative or absolute discriminant\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute discriminants."
  },
- "lib/_sage_nf_relative.py :: _TowerField.extension :: raise NotImplementedError(\"extensions of a tower by a polynomial with irrational coefficients\") from None #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "A tower of three or more fields is built here only from a rational top polynomial; coefficients in the relative base field need arithmetic over that base."
+ "lib/_sage_nf_relative.py :: _TowerField.hom.others :: except (AttributeError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.maximal_order :: def maximal_order(self): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.maximal_order :: return _RelativeMaximalOrder(self) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
  },
  "lib/_sage_nf_relative.py :: _TowerField.polynomial :: raise NotImplementedError(\"specify relative or absolute polynomial\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute polynomials."
  },
- "lib/_sage_nf_relative.py :: _TowerOverTower.automorphisms :: raise NotImplementedError(\"automorphisms of a tower of three or more fields\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Automorphisms and embeddings need roots over a relative base field, which this tower class does not compute."
- },
  "lib/_sage_nf_relative.py :: _TowerOverTower.relative_discriminant :: raise NotImplementedError(\"relative discriminants over a relative base field\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "The relative different is computed only over an absolute base; ideals of a relative base field are not available."
- },
- "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with partial splitting\") from e #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
- },
- "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with specified embeddings or maps\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Only complete splitting and linear disjointness without prescribed maps are handled."
  },
  "lib/_sage_nf_relative.py :: _different :: its maximal order (Neukirch, Algebraic Number Theory, III.2).\"\"\" #0": {
   "class": "none",
   "owner": "number fields",
   "reason": "The mathematical term maximal order in a docstring, a name or a map."
  },
- "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the generators of a tower of three or more fields\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Embeddings given for a tower of three or more fields are refused rather than ignored."
- },
- "lib/_sage_nf_relative.py :: _tower :: raise NotImplementedError(\"embedding the top generator of a relative field\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "The top generator has no numerical embedding in the relative representation."
+ "lib/_sage_nf_relative.py :: _place_of :: TypeError: unsupported operand parent(s) for -: 'Number Field in v with defining polynomial x^2 - 3 over its base field' and 'Number Field in v with defining polynomial x^2 - 3 over its base field' #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a line of a docstring example; nothing is capped"
  }
 }

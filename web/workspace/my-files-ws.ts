@@ -83,6 +83,12 @@ export type MyFilesOptions = {
   away?: (at: number | null) => Promise<boolean>;
   /** a file of the bound account's, changed under another: held back from now on */
   disown?: (e: Entry) => Promise<void>;
+  /** the files the person took back out of the volume, by identity: they stay here, held, and the volume's go (Files.list) */
+  back?: () => Promise<ReadonlySet<string>>;
+  /** …the volume has none of these any more */
+  tookBack?: (idents: string[]) => Promise<void>;
+  /** …and one that another device had there too, before this one sent any (Files.met) */
+  met?: (ident: string) => Promise<void>;
   /** where the aliases and the unreadable documents are kept (the page's localStorage by default) */
   store?: BaseStore;
   /** this copy's own key in `store` (the volume's id, whose marks are this copy's, and the workspace's identity: another volume or workspace starts afresh) */
@@ -302,7 +308,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const version = async (rel: string) => { const e = await statFile(rel); return e && versionIn(ws, e); };
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    async list(skipped, _others, apart, idents, marks, empty) {
+    async list(skipped, _others, apart, idents, marks, empty, back, bad) {
       const out = new Map<string, string>();
       const all = await ws.list("/", { recursive: true, trash: !!marks });
       const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
@@ -318,6 +324,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       // (a sync's own listing: what it notes is written under its lock, never by two tabs at once)
       if (empty) await nameOnly();
       anyBare = names.size > 0;
+      const taken = back && o.back ? await o.back() : null;
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
       for (const e of entries) {
         const rel = relOf(e.path);
@@ -325,22 +332,26 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (DRIVE_FOLDER.test(rel)) { skipped?.add(rel); continue; }
         // (not the account's (held, another account's), or its contents on another device (the workspace sync's, never
         //  fetched): never sent, never taken as removed, and moved aside where the volume needs its name)
-        if (!ours(e) || (e.remote && !away(e))) { apart?.add(rel); continue; }
+        if (!ours(e) || (e.remote && !away(e))) { apart?.add(rel); if (taken?.has(identOf(e)) && !ours(e)) back!.set(rel, identOf(e)); continue; }
         if (e.cloud?.vid === o.scope) marks?.push({ id: identOf(e), path: rel, trashed: false, mark: e.cloud });
         if (e.remote) { out.set(rel, tokenOf(e.cloud!)); continue; }
         // (its bytes lost here: not here to send, and never taken as removed either)
         if (e.missing) { skipped?.add(rel); continue; }
-        const s = await shaOf(e);
+        const s = await shaOf(e).catch((x) => { if (!bad) throw x; here(); bad.set(rel, x); return null; });
         if (s === null) { skipped?.add(rel); continue; }
         out.set(rel, s);
         idents?.set(rel, identOf(e));
       }
+      // (taken back too, and in Trash here, or gone from it: its removal goes to the volume as any, and with that it is done)
+      if (taken?.size) { const there = new Set(entries.filter((e) => !e.trashed).map(identOf)); for (const id of taken) if (!there.has(id)) back!.set("/" + id, id); }
       // (those in Trash as they were at that same moment: one put back while two listings were read would be in neither)
       if (marks) for (const e of all) if (within(e.path, TRASH) && e.cloud?.vid === o.scope && ours(e)) marks.push({ id: identOf(e), path: e.path, trashed: true, mark: e.cloud });
       // (and those gone from Trash too, read after: one that goes in between is in both, and said once)
       if (marks) { const there = new Set(marks.map((m) => m.id)); for (const m of await (await ws.cloudFiles()).emptied(ws)) if (m.mark.vid === o.scope && !there.has(m.id)) marks.push({ ...m, gone: true }); }
       return out;
     },
+    async tookBack(idents) { await o.tookBack?.(idents); },
+    async met(ident) { await o.met?.(ident); },
     async place(files) {
       here();
       const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) }));

@@ -44,7 +44,7 @@ if (a[0] === "latex") {
 } else console.log(JSON.stringify({ mode: "sage", cells: [{ n: 1, status: "ok" }, ...(/bad/.test(text) ? [{ n: 2, status: "failed", error: "Traceback\\nZeroDivisionError: division by zero" }, { n: 3, status: "not run" }] : [])] }));
 if (child) setTimeout(() => process.exit(0), 50);
 `);
-const ran = () => (existsSync(RAN) ? readFileSync(RAN, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const ran = () => (existsSync(RAN) ? readFileSync(RAN, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const alive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8")); } catch { return true; } };
 const file = (p, text) => { const f = p.startsWith("/") ? p : join(home, p); writeFileSync(f, text); return f; };
 const command = [process.execPath, join(home, "sb.mjs")];
@@ -163,7 +163,7 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const T = new ToolTable(), place = new Place({ home, dir: join(home, ".sagebrush-host") }), files = registerFileTools(T, { place, placeName: () => "lab" });
   let program = command;
   const seen = [];
-  const K = registerCheckTools(T, { place, files, placeName: () => "lab", work: join(home, "work"), command: () => program, held: () => false, show: () => true, onProcess: (pid, runs) => seen.push([pid, runs]), limits: { checkMs: 1500, buildMs: 1500, out: 1 << 20, atOnce: 2 } });
+  const K = registerCheckTools(T, { place, files, placeName: () => "lab", work: join(home, "work"), command: () => ({ cmd: program, refused: null }), held: () => false, show: () => true, onProcess: (pid, runs) => seen.push([pid, runs]), limits: { checkMs: 1500, buildMs: 1500, out: 1 << 20, atOnce: 2 } });
   const late = await T.call("a", "notebook_check", { path: "lab:~/work/hang.ipynb" }), p = ran().at(-1);
   ok(late.isError && /didn't finish in time/.test(late.text) && await until(() => !alive(p.pid) && !alive(p.child), 5000).then(() => true, () => false), "past its time: ended, with what it started", late);
   ok(seen.length === 2 && seen[0][0] === p.pid && seen[0][1] === true && seen[1][0] === p.pid && seen[1][1] === false, "the host knows of it while it runs", seen);
@@ -194,14 +194,14 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   ok(no.every((r) => r.isError) && metas().length === n, "nothing said, or a priority that isn't one: refused", no);
   await end();
   ok((await say({ subject: "Too late" })).isError && metas().length === n && metas().every((e) => e.params.turn_id === metas()[0].params.turn_id), "the turn over: it stays as it was");
-  ok(claudeQuiet.includes("mcp__sagebrush__turn_meta") && H.chats.claude.o.system(A).includes("turn_meta"), "an agent is told to say it, and never asks for leave to");
+  ok(claudeQuiet.includes("mcp__sagebrush_host__turn_meta") && H.chats.claude.o.system(A).includes("turn_meta"), "an agent is told to say it, and never asks for leave to");
 }
 
 // ================= the agent has them
 {
   const words = H.chats.claude.o.system(A);
   ok(words.includes("latex_build builds a .tex") && words.includes("notebook_check runs a notebook"), "an agent is told to look at its work before it says it's done");
-  ok(claudeQuiet.includes("mcp__sagebrush__open") && codexQuiet.some((x) => x.includes("tools.open.")) && !claudeQuiet.some((x) => /latex_build|notebook_check/.test(x)), "showing a file is never asked about; a build and a check are, in a mode that asks", claudeQuiet);
+  ok(claudeQuiet.includes("mcp__sagebrush_host__open") && codexQuiet.some((x) => x.includes("tools.open.")) && !claudeQuiet.some((x) => /latex_build|notebook_check/.test(x)), "showing a file is never asked about; a build and a check are, in a mode that asks", claudeQuiet);
   // (a picture goes to the agent as one, through its own MCP server)
   const p = spawnTracked(process.execPath, [new URL("../src/tools/server.ts", import.meta.url).pathname], { env: { PATH: process.env.PATH, SB_HOST_URL: H.endpoint.url, SB_HOST_TOKEN: H.endpoint.tokenFor(A) }, stdio: ["pipe", "pipe", "inherit"] });
   let out = ""; p.stdout.on("data", (d) => { out += d; });

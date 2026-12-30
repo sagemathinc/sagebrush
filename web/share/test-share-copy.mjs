@@ -1,6 +1,6 @@
 // ci: web-sync.2 order=52 chrome
 // A reader's own copy of a shared collection (book links B1), end to end in headless Chromium against the share API in
-// Miniflare (web/share/serve-dev.mjs) and web/dist. A "Book" collection (two chapters, a data file) is uploaded by a
+// Miniflare (web/share/serve-dev.mjs) and the site (SHARE_DIST=1 for web/dist). A "Book" collection (two chapters, a data file) is uploaded by a
 // signed-in author through the API, then read by a signed-out reader:
 //   1. /s/<id>?f=<path> opens that chapter (a chapter's link); a ?f= that isn't one says so and opens the first;
 //   2. reading and running copy nothing, and don't even fetch the copy's chunk;
@@ -18,7 +18,7 @@
 //   Also in 1: a ?f= of a data file opens the first notebook, and says so (the test review's B8).
 //   bun web/build.ts && node web/share/test-share-copy.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startDev } from "./serve-dev.mjs";
@@ -26,7 +26,9 @@ import { devtoolsPort } from "../test-port.mjs";
 
 const A = "22222222-2222-4222-8222-222222222222";
 // (ports 0: startDev's servers take the system's choice and hold it, web/share/serve-dev.mjs)
-const dev = await startDev({ sitePort: 0, filesPort: 0, limits: { [A]: { tier: "dev", storage_bytes: 1e8, max_file_bytes: 1e7, private_links: false } } });
+const homeSite = !process.env.SHARE_DIST && existsSync(join(import.meta.dirname, "../site/public/notebook.html"));
+const notebookPath = homeSite ? "/notebook" : "/";
+const dev = await startDev({ homeSite, sitePort: 0, filesPort: 0, limits: { [A]: { tier: "dev", storage_bytes: 1e8, max_file_bytes: 1e7, private_links: false } } });
 const profile = mkdtempSync(join(tmpdir(), "sb-copy-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
@@ -55,11 +57,18 @@ const FILES = { "ch1.ipynb": nbJson("print(open('data/points.csv').read().strip(
 const mine = (p) => `import(new URL("/sagebrush-share-copy.js", location.href).href).then((m) => m.openWorkspace()).then((w) => w.read(${J(p)})).then((r) => ({ cells: r.content.cells?.map((c) => c.code ?? c.source), bytes: r.content instanceof Uint8Array || r.content instanceof ArrayBuffer ? new TextDecoder().decode(r.content) : typeof r.content === "string" ? r.content : null }), () => null)`;
 const edit = (text) => ev(`(() => { const ta = document.querySelector('#nb .cell textarea'); ta.value = ${J(text)}; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 const code = () => ev("document.querySelector('#nb .cell textarea').value");
-// (the button pressed: the notebook page it went to, /?nb=<ref>, from the navigation Chrome reported; the ref)
+// (the button pressed: the notebook page it went to, ?nb=<ref>, from the navigation Chrome reported; the ref)
 const pressMine = async () => {
   navs.length = 0;
   await ev("document.querySelector('#mine').click()");
-  for (let i = 0; i < 300; i++) { const u = navs.find((x) => /^[^?]*\/\?(.*&)?nb=/.test(x)); if (u) return new URL(u).searchParams.get("nb"); await sleep(100); }
+  for (let i = 0; i < 300; i++) {
+    const u = navs.map(x => new URL(x)).find(x => x.searchParams.has("nb"));
+    if (u) {
+      ok(u.pathname === notebookPath, "the copy goes directly to the notebook page at " + notebookPath + ", got " + u.pathname);
+      return u.searchParams.get("nb");
+    }
+    await sleep(100);
+  }
   throw new Error("the button went to no notebook page: " + JSON.stringify(navs));
 };
 const line = () => ev("document.querySelector('#copyline').hidden ? '' : document.querySelector('#copyline').textContent");
@@ -217,7 +226,7 @@ try {
   for (let i = 0; i < 20; i++) { await sleep(100); for (const id of paused.splice(0)) await send("Fetch.continueRequest", { requestId: id }); }
   await send("Fetch.disable");
   // (the notebook page, which takes ?nb= out of the address once it has opened it: waited for by what it shows)
-  await until("location.pathname === '/' && /raced/.test(document.querySelector('.cell textarea')?.value ?? '')", 90000);
+  await until(`location.pathname === ${J(notebookPath)} && /raced/.test(document.querySelector('.cell textarea')?.value ?? '')`, 90000);
   const raced = await ev(mine("/Book/ch1.ipynb"));
   ok(raced && raced.cells.some((c) => /raced/.test(c)) && (await ev(mine("/Book/ch1 (2).ipynb"))) === null, "…one copy, holding the edit, opened in the notebook page; no second copy");
 
@@ -231,6 +240,12 @@ try {
   const ref3 = await pressMine();
   const fresh = await ev(mine("/Book/ch2.ipynb"));
   ok(!!ref3 && fresh && fresh.cells.some((c) => /chapter two/.test(c)), "…and makes ch2's own copy, opened: " + ref3);
+
+  await until("!!document.querySelector('#cells .cell textarea')");
+  await ev("history.back()");
+  await until("!!document.querySelector('#nb .cell textarea')");
+  ok(await ev("document.querySelector('#nbname').textContent === 'ch2.ipynb' && new URLSearchParams(location.search).get('f') === 'ch2.ipynb'"),
+    "Back from the copy returns to the chapter picked in the book");
 
   // ---- 9. a language the interpreter doesn't run: no Run replaces a saved output, in the page or in the reader's copy
   await send("Page.navigate", { url: link + "?f=oct.ipynb" });

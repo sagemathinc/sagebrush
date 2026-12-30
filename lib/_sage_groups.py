@@ -2006,7 +2006,7 @@ class _MatrixParent:
         EXAMPLES::
 
             sage: G = GL(2,2); [len(G.conjugacy_class(g)) for g in G.gens()]
-            [3, 2]
+            [3, 3]
         """
         g = self(g)
         size = next(c._size for c in self.conjugacy_classes() if g in c)

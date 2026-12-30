@@ -17,7 +17,7 @@ const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_REQUESTS = join(home, "requests.log");
 process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** whether an agent was given the person's late Stop */
 const heardLate = (agent) => (agent === "claude" ? lines(process.env.STUB_REQUESTS).at(-1)?.text === LATE_STOP : lines(process.env.STUB_LOG).filter((x) => x.method === "turn/start" || x.method === "turn/steer").at(-1)?.params.input[0].text === LATE_STOP);
 /** every text an agent was given, in order */
@@ -32,8 +32,8 @@ const pids = new Map();
 let heard = () => {};
 const open = (name) => new Chats({
   dir: join(home, name), onEvent: (e) => heard(e),
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: (pid, runs) => { if (runs) pids.set("claude", pid); } },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], onProcess: (pid, runs) => { if (runs) pids.set("codex", pid); } },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: (pid, runs) => { if (runs) pids.set("claude", pid); } },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "accounts")], onProcess: (pid, runs) => { if (runs) pids.set("codex", pid); } },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -207,7 +207,7 @@ for (const agent of ["claude", "codex"]) {
     const k = given(agent).length; say("slower first"); await until(() => given(agent).length > k); await sleep(100);
     process.kill(pids.get(agent), sig); await idle();
     t = await next("next");
-    ok(t.includes("received no Stop from the person") && t.endsWith("]\n\nnext"), `${agent}: ended by ${sig} before it said anything: its agent hears of it`, t);
+    ok(t.includes("received no Stop from the person") && t.includes("]\n\nnext\n\n") && t.split("> slower first").length === 2, `${agent}: ended by ${sig} before it said anything: its agent hears of it, and has the request again`, t);
   }
   // ---- the host stops while its program, ended, was still starting
   { await again(); process.env.STUB_INIT_DELAY_MS = "3000"; process.env.STUB_SLOW_END = "1"; pids.delete(agent);
@@ -318,7 +318,7 @@ for (const agent of ["claude", "codex"]) {
   C.send(id, { id: "c2", text: "exits 3" }); await idle();
   ok(NOBODY("your program ended")(await go("go on")), "a program that ended by itself (143 is a signal it caught, 3 isn't)");
   const f = await go("fail this"), g = await go("again");
-  ok(f === "fail this" && g === "again", "a turn that failed with its program still there: nothing was cut off, and nothing is said", [f, g]);
+  ok(f === "fail this" && g.startsWith("again\n\n") && !g.includes("cut off") && g.split("> fail this").length === 2, "a turn that failed with its program still there: nothing was cut off, and the next has the request again", [f, g]);
   C.stopAll();
 }
 

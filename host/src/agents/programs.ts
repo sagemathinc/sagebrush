@@ -11,7 +11,7 @@
 // the account a turn uses; signing in is the person's, in a terminal on the host the page opens with the sign-in
 // started (signInCommand).
 import { createHash } from "node:crypto";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BUSY_FOR_MS, busyWait, isBusy } from "../share.ts";
 import PINS from "./pins.json";
@@ -35,7 +35,7 @@ export type Pin = { version: string; platforms: Record<string, Pinned> };
 export type Pins = Record<AgentKind, Pin>;
 export type Found = { bin: string; version: string; how: "given" | "host" | "path"; /** folders its helpers are in, for its PATH */ pathDirs: string[] };
 /** `unknown`: the program didn't say (it failed, or took too long): neither signed in nor out. */
-export type SignInStatus = { signedIn: boolean; who?: string; unknown?: true };
+export type SignInStatus = { signedIn: boolean; who?: string; unknown?: true; /** which account, where the program says one, as a hash: the same person's stays the same */ mark?: string };
 
 /** How far an install is: the bytes that came, of how many (0: not known), then unpacking them. */
 export type Progress = { step: "download" | "unpack"; got: number; total: number };
@@ -91,7 +91,9 @@ export function readStatus(k: AgentKind, out: string, err: string): SignInStatus
     try { j = JSON.parse(out); } catch {}
     const signedIn = j ? j.loggedIn === true : /"loggedIn"\s*:\s*true/.test(out);
     const who = j ? [j.email ?? j.account?.email, j.subscriptionType ?? j.plan ?? j.orgName].filter((x) => typeof x === "string" && WHO_RE.test(x)).join(", ") : "";
-    return { signedIn, ...(signedIn && who ? { who } : {}) };
+    // (the address, and the organization the plan is of; not the plan, which changes with the person staying)
+    const mark = j ? [j.email ?? j.account?.email, j.orgId ?? j.orgName].map((x) => (typeof x === "string" ? x : "")) : [];
+    return { signedIn, ...(signedIn && who ? { who } : {}), ...(signedIn && mark[0] ? { mark: createHash("sha256").update(`${k}\0${mark.join("\n")}`).digest("hex").slice(0, 32) } : {}) };
   }
   const all = out + err;
   const byKey = /^\s*API key configured\b/im.test(all) || /logged in using an API key/i.test(all);
@@ -136,6 +138,8 @@ export function agentPrograms(o: ProgramsOptions) {
   const versionOf = (bin: string) => versionIn(run([bin, "--version"], undefined, 15_000)?.out);
   const cacheKey = (k: AgentKind, env: Record<string, string>) => `${k}|${JSON.stringify(env)}`;
 
+  /** The person's yes to `k`'s first installation here (they saw its size): kept till it's here, over a restart too. */
+  const yes = new Set<AgentKind>(), yesFile = (k: AgentKind) => join(root, `${k}.yes`);
   /** What's known without running anything: the program, or one on the PATH whose version must be asked, or none. */
   function look(k: AgentKind): { f: Found } | { onPath: string } | null {
     const have = found.get(k);
@@ -149,7 +153,8 @@ export function agentPrograms(o: ProgramsOptions) {
   }
   const fit = (k: AgentKind, r: ReturnType<typeof look>, v: string | null): Found | null => {
     const f: Found | null = !r ? null : "f" in r ? r.f : v && atLeast(v, MIN_VERSION[k]) ? { bin: r.onPath, version: v, how: "path", pathDirs: [] } : null;
-    if (f) found.set(k, f);
+    // (here now: what the person said yes to is done, and installing it once more would need another)
+    if (f) { found.set(k, f); if (yes.has(k) || existsSync(yesFile(k))) { yes.delete(k); try { rmSync(yesFile(k), { force: true }); } catch {} } }
     return f;
   };
   /** The program to run for `k`, if that's known without running anything. */
@@ -173,6 +178,22 @@ export function agentPrograms(o: ProgramsOptions) {
     finding.set(k, p);
     return p;
   }
+
+  /** The person says yes to installing `k` (nothing to say yes to where it's here already). */
+  function allow(k: AgentKind) {
+    if (known(k)) return;
+    yes.add(k);
+    try { mkdirSync(root, { recursive: true, mode: 0o700 }); writeFileSync(yesFile(k), "", { mode: 0o600 }); } catch (e) { o.log(`[agents] that ${NAMES[k]} may be installed isn't kept: ${(e as Error).message}`); }
+  }
+  /** Whether `k` may be downloaded without asking: the person said so, or an older version of it is
+   *  here. (A download that broke off is no yes: an older host began one by itself. None for this computer: there's nothing
+   *  to ask, and install says that.) */
+  function allowed(k: AgentKind): boolean {
+    if (!pinFor(k) || yes.has(k) || installing.has(k)) return true;
+    try { return readdirSync(root).some((n) => n === `${k}.yes` || n.startsWith(`${k}-`)); } catch { return false; }
+  }
+  /** How many bytes installing it downloads, if that's known. */
+  const size = (k: AgentKind) => pinFor(k)?.size;
 
   /** Install the pinned version of `k` (one install at a time per kind). `on` hears how far it is: at once, for one that
    *  joins an install under way too, then as it goes on. What came of a download that broke off is kept, so the next try
@@ -207,6 +228,7 @@ export function agentPrograms(o: ProgramsOptions) {
         renameSync(tmp, hostDir(k));
         rmSync(part, { force: true });
         found.delete(k);
+        yes.delete(k); rmSync(yesFile(k), { force: true });
         o.log(`[agents] installed ${NAMES[k]} ${pins[k].version} in ${hostDir(k)}`);
       } catch (e) {
         if (tmp) rmSync(tmp, { recursive: true, force: true });
@@ -327,6 +349,6 @@ export function agentPrograms(o: ProgramsOptions) {
   const forget = (k: AgentKind) => { found.delete(k); for (const key of [...signedIn.keys()]) if (key.startsWith(k + "|")) signedIn.delete(key); };
   /** The host stops: so does a download, what came of it kept for the next start. */
   const stop = () => ending.abort();
-  return { known, find, findAsync, install, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
+  return { known, find, findAsync, install, allow, allowed, size, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
 }
 export type AgentPrograms = ReturnType<typeof agentPrograms>;

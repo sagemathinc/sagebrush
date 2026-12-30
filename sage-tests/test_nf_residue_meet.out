@@ -1,0 +1,175 @@
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+False
+False
+False
+False
+TypeError
+False
+TypeError
+False
+TypeError
+False
+TypeError
+False
+TypeError
+False
+TypeError
+2
+0
+5
+TypeError
+TypeError
+a
+a + 2
+a + 5
+[False, False, False, False, False, False, False]
+[False, False, False, False, False, False, False]
+[False, False, False, False, False, False, False]
+[False, False, False, False, False, False, False]
+[False, False, False, False, False, False, False]
+[False, False, False, False, False, False, False]
+[False, False, False, False, False, False, False]
+(2*y, Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+(2*a + 2*y, Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+(3*a + 3*y, Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(2*y, Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+(2*y + 2*a, Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+(3*y + 3*a, Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+(2*y, Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+(2*y + 2*a, Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+(3*y + 3*a, Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+([2*a   4], Full MatrixSpace of 1 by 2 dense matrices over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+([2*a   4], Full MatrixSpace of 1 by 2 dense matrices over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+([3*a   1], Full MatrixSpace of 1 by 2 dense matrices over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((2), Ambient free module of rank 1 over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((2), Ambient free module of rank 1 over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((3), Ambient free module of rank 1 over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((2*a, 1), Ambient free module of rank 2 over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((2*a, 1), Ambient free module of rank 2 over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((3*a, 4), Ambient free module of rank 2 over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+TypeError
+TypeError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+([a*y 2*y], Full MatrixSpace of 1 by 2 dense matrices over Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+([a*y 2*y], Full MatrixSpace of 1 by 2 dense matrices over Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+([a*y 2*y], Full MatrixSpace of 1 by 2 dense matrices over Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+([a*y 2*y], Full MatrixSpace of 1 by 2 dense matrices over Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+([a*y 2*y], Full MatrixSpace of 1 by 2 dense matrices over Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+([a*y 2*y], Full MatrixSpace of 1 by 2 dense matrices over Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+([a*y^-1 2*y^-1], Full MatrixSpace of 1 by 2 dense matrices over Laurent Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((a*y, 2*y), Ambient free module of rank 2 over Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((a*y, 2*y), Ambient free module of rank 2 over Univariate Polynomial Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+((a*y, 2*y), Ambient free module of rank 2 over Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((a*y, 2*y), Ambient free module of rank 2 over Multivariate Polynomial Ring in y, z over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+((a*y, 2*y), Ambient free module of rank 2 over Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((a*y, 2*y), Ambient free module of rank 2 over Power Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+((a*y^-1, 2*y^-1), Ambient free module of rank 2 over Laurent Series Ring in y over Univariate Quotient Polynomial Ring in a over Finite Field of size 5 with modulus a^3 + 3)
+TypeError
+TypeError
+False
+TypeError
+False
+False
+TypeError
+TypeError

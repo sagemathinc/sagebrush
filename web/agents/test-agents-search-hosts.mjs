@@ -40,12 +40,13 @@ VerbTable.prototype.call = async function (name, raw, ctx) {
   if (name === "hello" && r.result?.host) nameOf.set(this, r.result.host.name);
   return r;
 };
-const homes = [], hosts = {};
+const homes = [], hosts = {}, start = (name, home, port = 0) =>
+  startHost({ dir: join(home, ".sagebrush-host"), name, home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port });
 for (const name of ["lab", "office"]) {
   const home = mkdtempSync(join(tmpdir(), "sb-agents-hs-"));
   homes.push(home);
   process.env.STUB_LOG = join(home, "stub.log");
-  hosts[name] = startHost({ dir: join(home, ".sagebrush-host"), name, home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, port: 0 });
+  hosts[name] = start(name, home);
 }
 const { lab, office } = hosts;
 /** A chat on a host, with these messages, each answered by its stand-in ("stub reply to: ..."). */
@@ -133,11 +134,15 @@ try {
     const s = await ev(`(() => { const s = window.__sbFind.state(); return { open: s.open, thread: s.thread, kind: s.current?.kind, entry: s.current?.entry, label: document.querySelector('.sb-find-count').textContent, chat: new URLSearchParams(location.search).get('chat') }; })()`);
     return s;
   };
-  const person = await open("two kiwi"), agent = await open("stub reply to: three kiwi");
+  const person = await open("two kiwi");
+  await click(".sb-cs-btn");
+  await says("lab: 6 results");
+  const agent = await open("stub reply to: three kiwi");
   ok("SH-open", person.open && person.chat === fruit && person.entry === "m2" && person.label === "3 of 6", "a result opened: its chat, found at the person's message it's in", person);
   ok("SH-open-agent", agent.kind === "turn" && agent.label === "6 of 6", "…and at the agent's", agent);
 
   // ---- a host's words are text
+  await click(".sb-cs-btn");
   await type("mango");
   const text = await says("lab: 2 results");
   const markup = await ev(`({ img: document.querySelectorAll('.sb-cs img').length, bad: window.__bad ?? null, text: [...document.querySelectorAll('.sb-cs-hit')].some((b) => b.textContent.includes('<img src=x')) })`);
@@ -244,12 +249,22 @@ try {
   await until(`document.querySelectorAll("#threads .thost .conn.on").length === 2`);
   await pick("All chats");
 
-  // ---- one that's gone, then forgotten
-  office.stop();
+  // ---- only the returning host is asked again, for the current words
+  const officePort = office.transport.loopbackPort;
+  await office.stop();
   await seen(`document.querySelectorAll("#threads .thost .conn.on").length === 1`);
   await type("kiwi");
   const off = await says("office: offline, not searched", 3000), others = await says("lab: 6 results", 3000);
   ok("SH-offline", off && others, "a host that isn't connected: said at once, the other's results shown", await shown());
+  asked.lab.length = asked.office.length = 0;
+  hosts.office = start("office", homes[1], officePort);
+  await until(`document.querySelectorAll("#threads .thost .conn.on").length === 2`, 30000);
+  const back = await says("office: 2 results", 5000);
+  ok("SH-back", back && asked.office.join() === "kiwi" && !asked.lab.length && (await groups()).length === 2, "the office comes back: just the office asked again, both hosts' results shown", { asked, ...await shown() });
+  await hosts.office.stop();
+  await until(`document.querySelectorAll("#threads .thost .conn.on").length === 1`);
+  await type("kiwi");
+  await says("lab: 6 results");
   await ev(`(() => { const k = "sb-hosts-v1", l = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(l.filter((h) => h.name !== "lab"))); dispatchEvent(new StorageEvent("storage", { key: k })); return true; })()`);
   const gone = await seen(`!/lab/.test(document.querySelector('.sb-cs').textContent) && !document.querySelector('.sb-cs-hit')`, 5000);
   ok("SH-forgotten", gone && picked, "a host forgotten in another tab: its results and its place in the menu go", await shown());

@@ -1,0 +1,32 @@
+{
+ "engine/algo-quadprog-ipm-check/src/lib.rs :: infeasible :: if !(margin > 0.0 && margin <= left && margin >= 0.25 * left.min(f64::MAX)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/lib.rs :: infeasible :: if !(radius <= true_radius && radius >= 0.125 * least.min(f64::MAX)) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/lib.rs :: infeasible :: let true_radius = if dust == 0.0 { f64::INFINITY } else { (left / dust).min(f64::MAX) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/lib.rs :: look :: let unit = if unit > f64::MAX { f64::MAX } else { unit }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/lib.rs :: units :: let held = |t: f64| t.clamp(f64::MIN_POSITIVE, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadprog-ipm-check/src/lib.rs :: well_formed :: let mut last = vec![usize::MAX; rows]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

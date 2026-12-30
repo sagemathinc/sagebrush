@@ -8,6 +8,7 @@
 //   cache_read_tokens      read from the cache
 //   cache_write_tokens     written to the cache; cache_write_1h_tokens, the part of those kept for an hour
 //   output_tokens          written by the model; thinking_tokens, the part of those that was thinking
+//   pictures               pictures sent, each time they were sent
 //   searches, cost_usd     web searches, and what its program or provider says it cost
 //   by: "subagent"         run by a subagent the turn started, where its program says so
 //   from                   an open model: "openrouter", "own" (an endpoint of the person's) or "browser" (this one)
@@ -17,7 +18,7 @@
 
 /** The prompt lengths past which some model costs more (prices.ts). */
 export const PROMPT_TIERS = [100000, 200000, 272000];
-const COUNTS = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cache_write_1h_tokens", "thinking_tokens", "searches"];
+const COUNTS = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cache_write_1h_tokens", "thinking_tokens", "searches", "pictures"];
 const PRICED = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cache_write_1h_tokens"];
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
 const plus = (to, from, keys) => { for (const k of keys) if (num(from[k]) !== undefined) to[k] = (to[k] ?? 0) + from[k]; };

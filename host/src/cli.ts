@@ -2,8 +2,11 @@
 //   sagebrush-host [run] [host options]       the host (main.ts)
 //   sagebrush-host install | uninstall | adopt | pair | upgrade | rollback ...   (release/service.ts)
 //   sagebrush-host browsers [remove CODE]     the browsers paired with it (release/browsers.ts)
+//   sagebrush-host agent new NAME, list       agents made here, one or many at once (agents/make-agents-cli.ts)
+//   sagebrush-host agent send NAME ...        a script's message to an agent here (messages/from-program-cli.ts)
 //   sagebrush-host agent export CHAT [FILE]   an agent of this host as a file (agentfile/cli.ts)
 //   sagebrush-host agent import FILE          an agent's file, taken in here (agentfile/cli.ts)
+//   sagebrush-host agent from-cocalc CHAT     such a file, from a CoCalc chat, in its project (agentfile/from-cocalc.ts)
 //   sagebrush-host version                    its version
 //   sagebrush-host tools-server               the agents' MCP server (tools/server.ts), as each agent starts it
 //   sagebrush-host direct-link                the process of the direct connections (link/direct-run.ts), as the host starts it
@@ -22,8 +25,14 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]
   sagebrush-host browsers remove CODE... [--dir D]
+  sagebrush-host agent new NAME [--n 7-10] [--on claude|codex] [--title T] [--folder F] [--model M] [--effort E]
+                           [--account A] [--tags a,b] [--first FILE | --first-text TEXT] [--dry-run] [--dir D]
+  sagebrush-host agent new --from LIST.json [--dry-run] [--dir D]
+  sagebrush-host agent list [--json] [--dir D]
+  sagebrush-host agent send NAME[,NAME...] (--file F | --text T | -) [--from WORD] [--wait SECONDS] [--dir D]
   sagebrush-host agent export CHAT [FILE] [--for-other [--context]] [--dir D]
   sagebrush-host agent import FILE [--mine (--copy | --moved) | --theirs [--as-mine]] [--name NAME] [--again] [--dir D]
+  sagebrush-host agent from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]
   sagebrush-host uninstall [--dir D] [--name N]
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]
   sagebrush-host rollback [--now] [--dir D]

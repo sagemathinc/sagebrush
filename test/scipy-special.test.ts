@@ -14,8 +14,7 @@ test("scipy.special: what Sagebrush doesn't compute raises NotImplementedError",
 import numpy as np
 import scipy.special as sc
 cases = [
-    lambda: sc.jv(1, 1 + 1j),
-    lambda: sc.yv(1, np.array([1j])),
+    lambda: sc.jv(2.0 ** 50, np.array([1j])),
     lambda: sc.eval_legendre(2.5, 0.3),
     lambda: sc.lpmv(1, 2.5, 0.3),
     lambda: sc.logsumexp([1 + 1j, 2]),
@@ -31,8 +30,7 @@ for c in cases:
         print("NotImplementedError", e)
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.special.jv: a complex argument is not supported in Sagebrush",
-    "NotImplementedError scipy.special.yv: a complex argument is not supported in Sagebrush",
+    "NotImplementedError scipy.special.jv: an order beyond 2**44 with a complex argument is not supported in Sagebrush",
     "NotImplementedError scipy.special.eval_legendre(2.5, 0.3): a non-integer degree",
     "NotImplementedError scipy.special.lpmv(1.0, 2.5, 0.3): a non-integer degree or order",
     "NotImplementedError scipy.special.logsumexp: complex arguments are not supported in Sagebrush",
@@ -130,7 +128,7 @@ for x, ref in [(0.99609375, 0.00226732248790912), (1 - 2**-53, 6.408381213480008
 `), "");
 });
 
-test("scipy.special.yv at zero (SciPy 1.18.1) and the right-hand sign where Y diverges", () => {
+test("scipy.special.yv at zero: 0 at negative half-integers (SciPy: inf or -inf), and the right-hand sign where Y diverges", () => {
   assert.equal(py(`
 import math
 import scipy.special as sc
@@ -139,7 +137,7 @@ for v in [-3, -2.75, -2, -1.75, -1.25, -1, -0.75, -0.25, 0, 0.5, 1, 2]:
     pole, near = float(sc.yv(v, 0)), float(sc.yv(v, 1e-20))
     if not (math.isinf(pole) and pole * near > 0):
         print("yv", v, pole, near)
-`), "[-inf, inf, inf, inf, -inf] -inf -inf\n");
+`), "[-inf, 0.0, inf, inf, 0.0] -inf -inf\n");
 });
 
 test("scipy.special: incomplete gamma limits (SciPy 1.18.1) and complementary finite tails", () => {
@@ -410,11 +408,8 @@ def refused(name, *args, **kw):
         return
     raise AssertionError(name)
 
-for name in ("airy", "airye", "fresnel"):
-    refused(name, 1+2j)
+for name in ("airy", "airye", "itairy", "fresnel", "modfresnelp", "modfresnelm"):
     refused(name, 1., out=None)
-for name in ("iv", "ive", "kv", "kve", "hankel1", "hankel2"):
-    refused(name, [4, 4.5, 5], 1+2j)
 for name in ("eval_chebyt", "eval_laguerre"):
     refused(name, 2, 1j)
     refused(name, 2.5, 1.)
@@ -423,20 +418,14 @@ refused("eval_jacobi", 2, -1, 1, .25)
 refused("assoc_legendre_p", 2, 1, 1j)
 refused("legendre_p", [1, 2], [0., .5, 1.])
 refused("assoc_legendre_p", [1, 2], 1, [0., .5, 1.])
-refused("sph_harm_y", [1, 2], 1, [0., .5, 1.], 0.)
 refused("assoc_legendre_p", 2, 1, .25, branch_cut=3)
-refused("sph_harm_y", 2, 1, 1., .5, diff_n=1)
 refused("spherical_jn", 3, 2j)
 refused("spherical_jn", 0, 1e-10+1e-10j)
 refused("spherical_yn", 0, 1e-10j, True)
-refused("hankel1", 100, 1.)
-refused("hankel2", 100, 1.)
-refused("spherical_yn", 1, np.float32(.2))
-refused("struve", 0, 100.)
+refused("struve", 2**31, 1.)
 refused("expn", 2**32, 1.)
 refused("ellipj", 1, .5, None)
 refused("eval_chebyt", [1, 10**9], 1.)
-refused("jn_zeros", 1, 10**9)
 # (no limit on the size of a rule but memory)
 for f in (sc.roots_hermitenorm, sc.roots_hermite):
     try:

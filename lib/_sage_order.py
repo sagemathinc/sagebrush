@@ -16,9 +16,10 @@ def unsupported(a, b, op):
     if model._is_a(b, model._INTERVAL):
         if model._is_a(a, model._NUMBER_FIELD):
             from _sage_nf_more import _algebraic, _nf_real
-            if not model._has_embedding(a._K):
+            from _sage_nf_numeric import interval_place
+            if not interval_place(a._K):
                 return incompatible(a, b, op)
-            if _nf_real(a._K):
+            if not model._has_embedding(a._K) or _nf_real(a._K):
                 return op(b._comparison_interval(a), b)
             a = _algebraic(a)
         elif type(a).__name__ != "AlgebraicNumber":
@@ -149,11 +150,20 @@ def embedded_sign(number, expr):
 def field_pair(a, b):
     """Two exact images in a common parent, or None for incompatible fields."""
     from _sage_nf import _cyclo_order, _cyclo_maps
-    from _sage_nf_more import _algebraic, _embedded_image
+    from _sage_nf_more import _algebraic, _changed, _embedded_image
     A, B = a._K, b._K
     if A is B or A == B:
         return a, b
+    if A._embedding_key == ("rational", 0):
+        return B(a), b
+    if B._embedding_key == ("rational", 0):
+        return a, A(b)
     if not model._has_embedding(A) or not model._has_embedding(B):
+        c = _changed(a, B)
+        if c is not None:
+            return c, b
+        if B._into_field is not None and B._into_field[0] is A:
+            return a, A(b)
         return None
     if _cyclo_order(A) and _cyclo_order(B):
         from _sage_nf_more import _cyclo_pushout
@@ -184,6 +194,17 @@ def field_pair(a, b):
     return None
 
 
+def _apart(a, b):
+    """Whether enclosures prove that the elements a and b of two embedded fields are different numbers::
+
+        sage: QuadraticField(1009).gen() == CyclotomicField(1009).gen(), QuadraticField(5).gen() == CyclotomicField(5)(QuadraticField(5).gen())
+        (False, True)
+    """
+    from _sage_nf_more import _algebraic
+    (p, q, d), (u, v, e) = _algebraic(a)._ball(20), _algebraic(b)._ball(20)
+    return max(abs(p - u), abs(q - v)) > d + e
+
+
 def field_order(a, b, op):
     """Order at a common place, preserving quadratic reflected dispatch."""
     from _sage_nf import NumberField_absolute, NumberFieldElement, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression
@@ -205,8 +226,12 @@ def field_order(a, b, op):
             m, n = _cyclo_order(a._K), _cyclo_order(b._K)
             if m and n and not (_cyclo_maps(a._K, b._K) or _cyclo_maps(b._K, a._K)):
                 # Compare in the intersection without building the compositum.
-                from _sage_nf_more import _cyclo_lowest
-                return op(_cyclo_lowest(m, a._c), _cyclo_lowest(n, b._c))
+                if not (model._has_embedding(a._K) and model._has_embedding(b._K)):
+                    return incompatible(a, b, op)
+                from _sage_nf_more import _cyclo_normalized
+                return op(_cyclo_normalized(a), _cyclo_normalized(b))
+            if not (m and n) and model._has_embedding(a._K) and model._has_embedding(b._K) and _apart(a, b):
+                return op is operator.ne
         pair = field_pair(a, b)
         if pair is None:
             if model._has_embedding(a._K) and model._has_embedding(b._K):
@@ -296,7 +321,9 @@ def polynomial_pair(a, b, op):
     A, B = a.base_ring(), b.base_ring() if poly else Q
     for field, base in ((A, B), (B, A)):
         if isinstance(field, NumberField_absolute) and not model._has_embedding(field):
-            if base != field and base not in (model._ZZ[0], model._parent_QQ()):
+            if base != field and (base not in (model._ZZ[0], model._parent_QQ())
+                                  or field._options != NumberField_absolute._options
+                                  or hasattr(field, "_cyclotomic_order")):
                 incompatible(a, b, op)
                 return None
     try:

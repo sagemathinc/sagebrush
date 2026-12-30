@@ -473,12 +473,12 @@ def into_universe(items, universe, fail):
             if y is _NOCOERCE:
                 raise fail(k)
         return out
-    if isinstance(universe, _smat.MatrixSpace_):
+    if isinstance(universe, (_smat.MatrixSpace_, _m._MModSpace)):
         # (a number in a square matrix space is the scalar matrix; a non-square one takes none, WA-014; a matrix is made
         # one over the space's ring, whose units and quotients are other ones: 2 over the integers and the rationals)
         spent, out = [0], []
         for k, x in enumerate(items):
-            y = x if x is _UNDEF else part_into(universe, x, spent)
+            y = x if x is _UNDEF else _m._matalg().into_space(universe, x) if isinstance(universe, _m._MModSpace) else part_into(universe, x, spent)
             if y is _NOCOERCE:
                 raise fail(k)
             out.append(x if y is None else y)
@@ -1542,7 +1542,7 @@ def element_like(c, x, spent):
     if isinstance(c, _smat.Matrix) and (c.base_ring() is _sa.ZZ or c.base_ring() is _sa.QQ):
         if type(x) is int and not x and (isinstance(c, _m._MModMat) or not c.is_square()):
             return c * 0  # (0 alone of the numbers goes into a module of matrices)
-        R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
+        R = (_m.Parent(c) if isinstance(c, _m._MModMat)
              else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
         return part_into(R, x, spent)
     if isinstance(c, _m._MFFMat) and c.is_algebra() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
@@ -1564,7 +1564,7 @@ def modules_equal(a, b, op, pos):
     p, q = shape(a), shape(b)
     if p is None or q is None:
         raise _m._bad_types(op, (a, b), pos)
-    if p == q:
+    if p == q and getattr(a, "_magma_ring", None) == getattr(b, "_magma_ring", None):
         return True
     names = tuple("ModMatFld" if x[0] is _sa.QQ else "ModMatRng" for x in (p, q))
     raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)
@@ -1605,3 +1605,110 @@ def same_slots(x, y):
         return x.prec == y.prec
     d, e = _m._desc(x), _m._desc(y)
     return d is None or e is None or d == e
+
+
+def number_apart(x, s):
+    """Whether x is in no collection with the universe of s, a sequence or set, since a real or complex number of x has no
+    place in it, as Magma 2.18-5 has it: 1.0 is in {1} and not in {1/1}, a complex 1 in neither."""
+    return _no_place(x, lambda: _slot([s]))
+
+
+def _slot(ss):
+    """The elements of the collections ss, or the declared universe of one."""
+    for s in ss:
+        u = _ZZ if isinstance(s, MRange) else getattr(s, "universe", None)
+        inf = getattr(s, "_inf", None)
+        if u is not None and not isinstance(u, (MSeq, MSet)):
+            yield u
+        elif inf is _ZZ or inf is _QQ:
+            yield inf  # (the ring its numbers were found to be of when it was made)
+        else:
+            vs = s.items if isinstance(s, MSet) else s
+            kinds = set(map(type, vs))
+            if kinds and kinds <= {int, _Fraction}:
+                yield _QQ if _Fraction in kinds else _ZZ  # (numbers alone: their ring is enough)
+            else:
+                yield from (v for v in vs if v is not _UNDEF)
+
+
+def _no_place(x, slot):
+    """number_apart for the part x of an element, slot() the parts of the collection's elements at its place."""
+    if isinstance(x, (MReal, _m._MComplex)):
+        # (elements not made of one ring yet, [x, 0, 1.0]: all of them count, in any order, and with a real or complex one
+        # there x has a place.  A polynomial says nothing without a declared ring: 1.0 may have been among them and be
+        # gone, taken out or dropped for an equal 1, and their ring is over the reals still)
+        no = False
+        for y in slot():
+            if isinstance(y, (MReal, _m._MComplex, RealField_, _m._MComplexField, _sp.Polynomial)):
+                return False
+            no = no or _not_among(x, y)
+        return no
+    if isinstance(x, MTuple):
+        def part(i):
+            # (or the rings of the tuples' places)
+            ys = lambda: (y.rings if isinstance(y, _MPairUniverse) else y for y in slot() if isinstance(y, (MTuple, _MPairUniverse)))
+            return lambda: (y[i] for y in ys() if len(y) == len(x))
+        return any(_no_place(v, part(i)) for i, v in enumerate(x) if isinstance(v, (MReal, _m._MComplex, MTuple, MSeq, MSet)))
+    if isinstance(x, (MSeq, MSet)):
+        kind = (MSeq, MRange) if isinstance(x, MSeq) else MSet
+        v = next((v for v in (x.items if isinstance(x, MSet) else x) if _holds_real(v)), None)
+        return v is not None and _no_place(v, lambda: _slot(y for y in slot() if isinstance(y, kind)))
+    return False
+
+
+def number_place(x, s):
+    """x to be looked for in s, or _NOCOERCE when a number of x has no place there (number_apart).  Among real numbers and
+    polynomials that aren't made of one ring yet, [x, 0, 1.0], a complex number is the real one it equals, or in none."""
+    if number_apart(x, s):
+        return _NOCOERCE
+    if getattr(s, "universe", None) is None and _holds(x, _m._MComplex):
+        kinds = _part_types(s)
+        if any(issubclass(t, _sp.Polynomial) for t in kinds) and any(issubclass(t, MReal) for t in kinds) \
+                and not any(issubclass(t, _m._MComplex) for t in kinds):
+            return _as_real(x)
+    return x
+
+
+def _part_types(*xs):
+    """The types of xs and of all that they hold, however deep."""
+    out, left = set(map(type, xs)), list(xs)
+    while left:
+        x = left.pop()
+        if isinstance(x, (MTuple, MSeq, MSet)):
+            vs = x.items if isinstance(x, MSet) else x
+            kinds = set(map(type, vs))
+            out |= kinds
+            if any(issubclass(t, (MTuple, MSeq, MSet)) for t in kinds):
+                left += (v for v in vs if isinstance(v, (MTuple, MSeq, MSet)))
+    return out
+
+
+def _as_real(x):
+    """x with its complex numbers as real ones, or _NOCOERCE when one isn't real."""
+    if isinstance(x, _m._MComplex):
+        return _m.Real(x) if _m.Imaginary(x).m == 0 else _NOCOERCE
+    if not isinstance(x, (MTuple, MSeq, MSet)):
+        return x
+    many = isinstance(x, MSet) and x.kind == "multi"
+    ys = [_as_real(v) for v in (x.items if isinstance(x, MSet) else x) for _ in range(x.keys[x._item_key(v)][1] if many else 1)]
+    if any(y is _NOCOERCE for y in ys):
+        return _NOCOERCE
+    return MTuple(ys) if isinstance(x, MTuple) else _m._seq(ys) if isinstance(x, MSeq) else MSet(ys, x.kind)
+
+
+def _holds_real(v):
+    """Whether v is or holds a real or complex number."""
+    return isinstance(v, (MReal, _m._MComplex)) or isinstance(v, (MTuple, MSeq, MSet)) and _holds(v, MReal, _m._MComplex)
+
+
+def _holds(v, *kinds):
+    return any(issubclass(t, kinds) for t in _part_types(v))
+
+
+def _not_among(x, y):
+    """Whether the real or complex number x is never among elements like y, an element or a ring."""
+    # (among polynomials as among their coefficients)
+    if isinstance(y, _MPolyRingZQ):
+        y = y.base_ring()
+        y = _QQ if y is _sa.QQ else _ZZ if y is _sa.ZZ else y
+    return y is _QQ or isinstance(y, _Fraction) or not isinstance(x, MReal) and (y is _ZZ or type(y) is int)

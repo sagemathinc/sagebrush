@@ -84,7 +84,7 @@ origin.
 
 Pinned by the doctest of `MPolynomialIdeal.elimination_ideal` in `lib/_sage_mpoly.py`.
 
-## Strings are read as Python 3.14 reads them, t-strings too
+## Strings are read as Python 3.14 reads them
 
 Sagebrush's preparser finds the strings of a source as CPython's tokenizer does (PEP 701 and PEP 750). Sage 10.10 does
 the same for f-strings that reuse the quotes around them, but differs in the places below, where it changes the text of a
@@ -93,21 +93,18 @@ string, leaves Sage syntax in code or misses the end of a line. Each row below i
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `t"{d["1.5"]}"` | `t"{d["1.gen(5)"]}"` | `t"{d["1.5"]}"` |
-| `t"{1.5r} 2.5"` | `t"{1.5r} 2.5"`, a `SyntaxError` | `t"{1.5} 2.5"` |
 | `0r if"{1.5}"else 1r` | `0 if"{RealNumber('1.5')}"else 1` | `0 if"{1.5}"else 1` |
 | `f"{x:{x:{1.5r}}}"` | `f"{x:{x:{1.5r}}}"`, a `SyntaxError` | `f"{x:{x:{1.5}}}"` |
 | `f"{x:{1.5}{{1.5}}}"` | `f"{x:{RealNumber('1.5')}{{RealNumber('1.5')}}}"` | `f"{x:{RealNumber('1.5')}{{1.5}}}"` |
 | `f(t)=t`, a carriage return, `print(f(2))` | one definition with the `print` inside it, a `SyntaxError` | two lines: `2` |
 
 Sage does not know the prefix `t`, so the text and the fields of a t-string change places when a field reuses the
-quotes. In Sagebrush a t-string's fields are Sage code, as an f-string's are: `t"{1.5}"` holds a real number of Sage,
-where Sage 10.10 leaves a Python float, and the interpolation's `expression` is the preparsed text,
-`RealNumber('1.5')`. The `f` that ends the word `if` is no prefix, so the string after it is plain text. A field may be
-nested two format specs deep, and is code there too. After a field of a format spec has ended, `{{` in that spec is
+quotes. In Sagebrush a t-string's fields are plain Python, as Sage 10.10 leaves them where it doesn't lose its place:
+`t"{1.5}"` holds a Python float and `t"{2^3}"` an exclusive or; `t"{1.5r}"` is a `SyntaxError` in both. The `f` that ends the word `if` is no prefix, so the string
+after it is plain text. A field may be nested two format specs deep, and is code there too. After a field of a format spec has ended, `{{` in that spec is
 text, as in CPython. A carriage return alone ends a line, as it does for CPython.
 
-Pinned by `test/sage-deviations.test.ts`, and for both preparsers by `test/sagepre-strings.test.ts`, which also compares
-random nested f-strings with CPython.
+Pinned by `test/sage-deviations.test.ts`; `test/sagepre-strings.test.ts` compares random nested f-strings with CPython.
 
 ## Certified numerical approximations
 
@@ -899,7 +896,7 @@ Proofs:
 - **Substitution of zero.**  `g(GF(7)(0))` is `5` in Sage too; `subs` returns `g` for any value that is false.  Over the
   p-adics Sagebrush follows Sage here: `f.subs(0)` is `f`, unchanged, for `f` in `Qp(5)['x']`.
 - **Powers modulo 6.**  The text of Sage's power has terms `0*u^2*v` without a sign before them and does not parse.
-- **Order of coefficients.**  `f < g` and `g < f` can not both hold.  Sage compares the leading coefficients in the
+- **Order of coefficients.**  `f < g` and `g < f` cannot both hold.  Sage compares the leading coefficients in the
   generator `a` only; where these are equal, the next ones decide here.
 - **Quotients of `ZZ[x]` and `GF(7)[x]`.**  Reduction modulo 7 is a ring map from `ZZ[x]/(x^3 + 2)` to
   `GF(7)[x]/(x^3 + 2)`.  There is none the other way: 7 is zero in the second ring and not in the first.  So a sum lies
@@ -1249,6 +1246,9 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 | `N(integral(1/sqrt(sin(x)), x, 0, 1))` | `2.0348052978696725` | `2.0348053192075...` | $\int_0^1 dx/\sqrt{\sin x} = 2.03480531920757\ldots$; one adaptive rule loses digits at a singular end |
 | `N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo))` | `2.2344166484561563e-09` | `0.28091937172...` | The peak at 1000 has area $\pi/\sqrt 2/(1 + \log 1000) \approx 0.281$; one adaptive rule passes over it |
 | `N(integrate(exp(-x^2)*log(x), x, 4, oo))` | `1.9333882383505243e-08` | `1.93338823005500...e-08` | The integral is $1.933388230055007\ldots \cdot 10^{-8}$; one adaptive rule on the half line stops after 8 digits |
+| `integrate(exp(-x^2)*log(x), x, 9, 11).n()`; from 4 to 5 | `-4.44089209850063e-16`; `1.93316631591500e-8` | `8.07801862686910e-37`; `1.93316636034285e-8` | The integrals are $8.07801862686909\ldots \cdot 10^{-37}$ and $1.93316636034284596\ldots \cdot 10^{-8}$; the two values of the antiderivative cancel |
+| `integrate(sin(sin(x)), x, 0, 2).n(100)`; `RealField(100)` of the integral | `1.247056058244003`; `1.2470560582440028962736278118` | `1.2470560582440029248838921341`, both | The integral is $1.24705605824400292488389213407\ldots$. Sagebrush computes the digits asked for by the double exponential rule, twice, and gives them only if the two runs agree |
+| `integrate(abs(x - 1/3), x, 0, 1, hold=True).n(100)` | `0.2777777884071923` | `NotImplementedError` | The integral is $5/18 = 0.2777\ldots$, and 100 bits were asked for. The rule doesn't bring them for an integrand with a kink inside, and says so |
 
 In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1$, `multiplicative_generator()` is
 `2*a + 2` in Sage and `a + 1` in Sagebrush. Each has order 8, and a generator isn't unique.
@@ -1554,7 +1554,8 @@ Pinned by `test/sage-deviations.test.ts`.
 
 `det()`, `inverse()`, `solve_right()`, `eigenvalues()`, `eigenvectors_left()` and `eigenvectors_right()` give the exact
 answer for the entries as stored, each number rounded once to the field. Sage 10.10 eliminates in the field's own
-arithmetic, so its last digits differ, and for some singular matrices it returns rounding noise.
+arithmetic, so its last digits differ, and for some singular matrices it returns rounding noise. `charpoly()`, `minpoly()`
+and `adjugate()` are given in this way too, and over `RDF` and `CDF` as well.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
@@ -1563,8 +1564,25 @@ arithmetic, so its last digits differ, and for some singular matrices it returns
 | `matrix(RR,2,2,[NaN,1,1,1]).inverse()` | a matrix with NaN | `ValueError` |
 | `matrix(RR,3,3,[1,2,3,4,5,6,7,8,9]).eigenvalues()[1]` | `2.40933816107889874e-20` | `0.000000000000000000` |
 | `matrix(RealField(100),2,2,[3,1,0,3]).eigenvalues()` | in 64 bits, for every field | in the field's 100 bits |
+| `matrix(RDF,[[1e-16,0],[0,1]]).charpoly().list()` | `[0.0, -1.0, 1.0]` | `[1e-16, -1.0, 1.0]` |
+| `matrix(RR,[[1,2,3],[1e-17,5,6],[7,8,1e10]]).charpoly()[0]` | `0`, though the determinant is 4.99999999310000e10 | `-4.99999999310000e10` |
+| `matrix(RDF,[[1e200,1],[1,1e200]]).charpoly()[0]` | `NaN` | `+infinity` |
+| `matrix(RR,[[2,0,0],[0,2,0],[0,0,5]]).minpoly()` | `x^3 - 9.00000000000000*x^2 + ...` | `x^2 - 7.00000000000000*x + 10.0000000000000` |
+| `matrix(RDF,[[0,t],[t,0]]).is_nilpotent()`, `t = RDF('1e-200')` | `True`: the constant $-10^{-400}$ rounds to 0 | `False` |
+| `matrix(RDF,[[0,t],[t,0]]).fcp()` | `x^2` | `(x - 1e-200) * (x + 1e-200)` |
+| `diagonal_matrix(RDF,[1,1,h,-h]).adjugate()[0,0]`, `h = 2^(-540)` | `0.0` | `-0.0`: the cofactor $-2^{-1080}$ rounds to 0 |
 | `matrix(RR,2,0).solve_right(vector(RR,[1,0]))` | `()`, though the system says 1 = 0 | `ValueError`, as Sage over `QQ` |
 | `matrix(RR,2,2,[1,2,2,4]).solve_right(vector(RR,[1,3]))` | `(1.00000000000000, 0.000000000000000)`, no solution | `ValueError`; with `check=False` as Sage |
+
+`is_nilpotent()` is decided on the stored numbers, before any rounding. So is `fcp()` over `RDF` and `CDF` when a
+coefficient of the characteristic polynomial falls below or above all doubles. With NaN or infinite entries `charpoly()`,
+`minpoly()` and `adjugate()` are computed in the field's arithmetic.
+
+These three are not exact when the powers of 2 in a matrix lie so far apart that neither exact sums of a moderate number
+of separated terms nor integers over one power of 2 are within reach: a dense 9 x 9 matrix over `RealField(64)` with 81
+unrelated exponents up to $2^{50}$, for example. Such an adjugate or minimal polynomial, and those coefficients of a
+characteristic polynomial that error bounds don't settle, are computed in the field's arithmetic, so digits may be wrong
+there. `fcp()` does the same when the exact coefficients are too far apart for its roots.
 
 An eigenvector has 2-norm 1 and a positive first nonzero entry; the vectors come in the order of `eigenvalues()`. A
 repeated eigenvalue is a `ValueError` for the eigenvectors. With `extend=False` real eigenvalues are kept, where Sage
@@ -1576,8 +1594,8 @@ while the proof needs at most 8192 bits. That covers small matrices with entries
 $2^{-1000}$ in a 2 x 2 matrix. Past it a part is rounded from an approximation with a relative error below $2^{-(4p+64)}$.
 
 Ruling: December 25, 2026 (we round correctly; where Sage's last digit differs, that is a difference to list). All cases:
-`sage-tests/test_matrix_eigen.deviations.md`; pinned by `test_matrix_real`, `test_matrix_eigen` and
-`test_numeric_lu_solve` in `sage-tests/`.
+`sage-tests/test_matrix_eigen.deviations.md`; pinned by `test_matrix_real`, `test_matrix_eigen`,
+`test_numeric_lu_solve` and `test_real_charpoly_dev` in `sage-tests/`.
 
 ## Eigenvalues over number fields: which are given
 
@@ -1978,6 +1996,18 @@ A constant whose value the certified logarithms give, such as `log(27)/log(3)`, 
 of a dictionary; in Sage they are equal with different hashes. Pinned by `sage-tests/test_element_order_*` and
 `test/sage_logforms.sage`. For factorizations with matrices as factors: `(F^2).value()` is `F.value()^2` in Sagebrush also when the unit
 doesn't commute with the factors; Sage 10.10 moves the unit to the front.
+
+## A field with `=` shows what was typed
+
+In a formatted string, `{x=}` prints the text of the expression, then its value. Sage rewrites its own syntax into
+Python before Python reads it, so the text it prints is the rewritten one. Sagebrush reads Sage's syntax itself.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `A.<a,b> = ZZ[]; print(f"{A.0 in A=} {A.1=}")` | `A.gen(0) in A=True A.gen(1)=b` | `A.0 in A=True A.1=b` |
+| `print(f"{1_000.5=}")` | `RealNumber('1_000.5')=1000.50000000000` | `1_000.5=1000.50000000000` |
+
+Pinned by `test/sage-deviations.test.ts`.
 
 ## p-adic zeros keep their precision
 

@@ -24,6 +24,11 @@
   "owner": "Sage kernel",
   "reason": "whether values lie in a ring: a pair of rings that cannot meet does not hold them; nothing is refused here"
  },
+ "lib/_sage_matrix_poly.py :: _integer_kernel :: raise NotImplementedError(\"the kernel over %r is not available in sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "Sage matrices",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_matrix_poly.py :: _into :: raise NotImplementedError(\"an irrational element of %r in %r is not available in sagebrush yet\" % (C, P)) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

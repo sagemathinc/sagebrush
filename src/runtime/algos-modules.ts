@@ -57,7 +57,7 @@ export function areaBytes(area: string): Uint8Array {
   if (z === null) throw new Error(`${side.file}, a part of Sagebrush, isn't beside its program: install it again`);
   let b: Uint8Array | null = null;
   try {
-    b = new Uint8Array(builtin("zlib").gunzipSync(z));
+    b = new Uint8Array(builtin("zlib").brotliDecompressSync(z));
   } catch {}
   if (b === null || sha256Hex(b) !== sha256) throw new Error(`${side.file} isn't this build's: install Sagebrush again`);
   return b;

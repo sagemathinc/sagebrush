@@ -126,12 +126,12 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
 
 // ---- sign-in status, from each program's own words
 {
-  ok(JSON.stringify(readStatus("claude", '{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}', "")) === '{"signedIn":true,"who":"a@b.c, pro"}', "Claude: signed in, with its email and plan");
+  ok(JSON.stringify(readStatus("claude", '{"loggedIn":true,"email":"a@b.c","subscriptionType":"pro"}', "")).replace(/"mark":"[0-9a-f]{32}"/, '"mark":"…"') === '{"signedIn":true,"who":"a@b.c, pro","mark":"…"}', "Claude: signed in, with its email and plan");
   ok(readStatus("claude", '{"loggedIn":false}', "").signedIn === false && readStatus("claude", "not json", "").signedIn === false, "Claude: signed out, or words it can't read: not signed in");
   ok(readStatus("codex", "", "Logged in using an API key").signedIn && readStatus("codex", "", "Logged in using an API key").who === "an API key", "Codex: signed in, and how");
   ok(JSON.stringify(readStatus("codex", "API key configured - sk-proj-***p1234\nAuthentication is checked when you send a request.", "")) === '{"signedIn":true,"who":"an API key"}', "Codex with an API key (0.177's words): signed in, and never the key's end");
   ok(JSON.stringify(readStatus("codex", "", "Logged in using something new sk-proj-***p1234")) === '{"signedIn":true}', "…a way it doesn't know: signed in, its line not passed on");
-  ok(JSON.stringify(readStatus("claude", JSON.stringify({ loggedIn: true, email: "sk-ant-oat01-secret", subscriptionType: "x\ny" }), "")) === '{"signedIn":true}', "Claude: only what looks like an address or a plan is passed on");
+  ok(JSON.stringify(readStatus("claude", JSON.stringify({ loggedIn: true, email: "sk-ant-oat01-secret", subscriptionType: "x\ny" }), "")).replace(/"mark":"[0-9a-f]{32}"/, '"mark":"…"') === '{"signedIn":true,"mark":"…"}', "Claude: only what looks like an address or a plan is passed on");
   ok(!readStatus("codex", "Not logged in", "").signedIn, "Codex: 'Not logged in' is not signed in");
   const dir = join(home, "h7");
   const bin = join(home, "toggle-claude");
@@ -149,10 +149,11 @@ ok(atLeast("2.1.300", "2.1.300") && atLeast("2.2.0", "2.1.999") && !atLeast("2.1
 {
   ok(JSON.stringify(toolWords("Bash", { command: "ls -la" })) === '["Ran command","ls -la"]', "Claude's Bash: ran a command");
   ok(JSON.stringify(toolWords("shell", "bash -lc 'make test'")) === '["Ran command","make test"]', "Codex's command: the command itself, not bash -lc");
-  ok(JSON.stringify(toolWords("mcp__sagebrush__read", { path: "lite:~/a.py" })) === '["Read","lite:~/a.py"]' && JSON.stringify(toolWords("sagebrush.read", '{"path":"x"}')) === '["Read","x"]', "the host's own tools, as either agent names them");
+  ok(JSON.stringify(toolWords("mcp__sagebrush_host__read", { path: "lite:~/a.py" })) === '["Read","lite:~/a.py"]' && JSON.stringify(toolWords("sagebrush_host.read", '{"path":"x"}')) === '["Read","x"]', "the host's own tools, as either agent names them");
   ok(JSON.stringify(toolWords("web_search", { action: { type: "open_page", url: "https://e.org" } })) === '["Opened","https://e.org"]', "Codex's web search by what it did");
   ok(JSON.stringify(toolWords("web_search", { action: { type: "openPage", url: "https://e.org" } })) === '["Opened","https://e.org"]' && JSON.stringify(toolWords("web_search", { action: { type: "findInPage", url: "https://e.org", pattern: "x" } })) === '["Looked in","https://e.org for “x”"]', "…as the app server names its actions (openPage, findInPage)");
   ok(JSON.stringify(toolWords("mcp__other__do_thing", {})) === '["do thing",""]', "a tool it doesn't know: its name, readable");
+  ok(JSON.stringify(toolWords("mcp__sagebrush__read", { path: "x" })) === '["read",""]' && JSON.stringify(toolWords("mcp__my_own_server__do_thing", {})) === '["do thing",""]', "a server of the person's own, sagebrush-mcp too, isn't taken for the host");
   ok(toolOutcome("Bash", "line one\nline two", true) === "line one" && toolOutcome("Bash", "boom\nmore", false) === "boom" && toolOutcome("x", '{"a":1}', true) === "", "an outcome is a first line, never JSON");
   ok(toolOutcome("Write", '{"error":"disk full"}', false) === "disk full" && toolOutcome("x", '{"message":"no access"}', false) === "no access" && toolOutcome("x", '{"code":3}', false) === "failed", "a failure given as JSON: its words, never the JSON");
 }

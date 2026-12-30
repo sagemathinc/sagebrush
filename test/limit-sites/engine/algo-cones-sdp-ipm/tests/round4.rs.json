@@ -1,0 +1,17 @@
+{
+ "engine/algo-cones-sdp-ipm/tests/round4.rs :: cancel_and_nearly_parallel_rows :: assert_eq!(run(u64::MAX), Ok(Status::IterationLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/round4.rs :: cancel_and_nearly_parallel_rows :: let run = |limit: u64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cones-sdp-ipm/tests/round4.rs :: cancel_and_nearly_parallel_rows :: solve(&problem(&d), &Options { max_iterations: 0, ..Options::default() }, &|| { calls.set(calls.get() + 1); calls.get() > limit }).map(|s| s.status) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

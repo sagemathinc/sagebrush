@@ -124,8 +124,8 @@ export const STEP_REVIEWED = {
     "release.yml release, upload to R2: aws s3 (a shell function over it), curl of this release's own files from get.sagebrush.space, checked with sha256sum -c; awk only to list SHA256SUMS's names; nothing downloaded is run; scripts/install.sh and scripts/remote.sh copied up as text",
   "1a2b4d72e63fb611d79ef7174731851d74b9c3f573aea713259f5153e5a2b8da":
     "release.yml release, publish to npm: node cdn/build.mjs and cdn/smoke.mjs, bun build.mjs in packages/sagebrush-board (REVIEWED), node -p reading package.json, npm view and npm publish --provenance (a shell function over it), grep",
-  "2457163b9e5330f540ce8c948c26b7f03c029498debcb060c9a6a5fc9fa85f32":
-    "release.yml release, GitHub release: gh release view and gh release create only",
+  "413e7644bde74a4bb9a84a62c4b406669527e918a4d06075c7e0aed3f0916ac3":
+    "release.yml release, GitHub release: gh release view, gh api (POST releases/generate-notes, which writes nothing), gh release create; head, tail, sed, wc and cp on that list in /tmp; nothing fetched is run",
   "dd042cc6ef2aedf8d920c1212dd674753b6284004a3c4341ab2ee740d80a949d":
     "windows-signing-check.yml check, the environment's names (pwsh): reads environment variables and matches a pattern; runs nothing",
   "5275a349991251bed35079076593250005df1bd1a44bd0314d1fdf3d3b2007ff":
@@ -185,8 +185,10 @@ export const STEP_REVIEWED = {
     "the cloud-prod.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site and files Workers' dirs (their lockfiles), each in ( )",
   "ccb92b7baffe2f4f31433ae3268aa3969016e7a99128e5f1b4c242449054688d":
     "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode prod (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
-  "153ada80d9731f6ed246ff4f04e8521df1a927bb7ecbbdd6dfcaa17a1e892e26":
-    "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
+  "ed3d240b7d3273f916f1f22cd9bd5ea15341fd5692af4bc3bf9edf2e22f30c03":
+    "the cloud-prod.yml deploy, the look at PROD's settings before its D1 migrations: [ ] to exit 0 unless PAST_STRICT_ONCE names the commit deployed, echo to $RUNNER_TEMP/step, sha256sum -c of deploy/prod-settings.mjs from the workflow's own commit, node on it (look: GETs of PROD's settings, compared with the artifact's; writes nothing)",
+  "d555e4979a2f3a60ad4fe7f7841761a707787c4e7669ca79a9dfcc2e6d276175":
+    "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail; when cf refuses, node - with a program written in the step (reads only that log and the Worker's cloudflare.config.ts; prints fixed phrases, punctuation, field and kind names and words that file holds, never a line of the log), then exit with cf's code; only when PAST_STRICT_ONCE names the commit deployed: sha256sum -c of deploy/prod-settings.mjs from the workflow's own commit, which reads PROD's settings before and after the deploys (GETs) and changes one place in the installed cf when all is equal",
   "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":
     "the cloud-prod.yml deploy, verify: echo to $RUNNER_TEMP/step, sleep, node deploy/prod.mjs verify (GETs of PROD)",
   "6e7dc3c303d8c0986e2d0831bbb8c53fa4e9a69996e84786ff8798c5f256bfef":
@@ -238,6 +240,7 @@ export const ENV_REVIEWED = {
   RUN_URL: "the run's own URL, written into a record (record.mjs, attempt.mjs, issue.mjs)",
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
   COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps; the D1 migrations steps (both workflows): the commit deployed, named in the refusal when d1-migrate.mjs is missing",
+  PAST_STRICT_ONCE: "the cloud-prod.yml: the one commit whose deploy may go past cf's refusal once deploy/prod-settings.mjs finds PROD's settings ours (empty: none); compared with COMMIT by the step and by that script",
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
   CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step and its list of deploys)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",

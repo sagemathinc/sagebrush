@@ -45,7 +45,7 @@ The person's hosts reach each other through the relay they're on, with no page o
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
 - Each host decides this for itself, from its own copy, at every call. One that's no longer among them loses its connections at once, both ways, and what was being asked gets no answer. It keeps the records it has.
 
-**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the three calls for messages (`peer.agents`, `peer.message`, `peer.became`). No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
+**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the four calls for messages (`peer.agents`, `peer.message`, `peer.became`, `peer.ended`). No file, terminal, chat, sign-in or device is reached this way, but for what `list_agents` says of an agent that shares a tag with one there: what it does now and, if the person lets agents read other chats, the start of what it wrote last. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
 
 A connection that ends is tried again after 1 second, then 2, and so on up to a minute; a host that isn't there, every 5 minutes, and it dials as soon as it's back.
 
@@ -57,7 +57,7 @@ Two kinds, only ever signed by a browser of the person's. `mark`: a bookmark, on
 
 Of both only what counts is kept (`oldVersions`): of a bookmark the last version, of a week those that no later one names. What was replaced goes at once, in every copy that has the later one, and counts as had if it comes again.
 
-Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Nothing tells an agent of them.
+Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Agents have one tool for both, `find_bookmark` (`src/tools/find-bookmark.ts`), for when the person asks for something of theirs: at most 20 of each, with their addresses, quoted. Nothing else tells an agent of them. An open model has the tool only by a switch of its own, off at first (`readMarks`, [openmodels.md](openmodels.md)).
 
 ## Projects, agents outside, and orders
 
@@ -67,9 +67,18 @@ Three more kinds that only a browser of the person's signs. A copy from before t
 - `outside`: an agent on another computer, whether it's let in, and the projects it belongs to (`of`: the key of its channel). It counts by the same rule as the person's word on a host (`src/global/hostword.ts`).
 - `order`: how the person sorted the agents of a project or of a host (`of`: `or-` and its id; `ids`, from the top). With no `ids` they go by the latest activity, and `was` is the order they had before. Of its versions one counts, as of a bookmark's: the highest number, then the highest id. The others go.
 
+**Projects in the page.** The chat list has a part for each project, above the hosts, with its agents from every host and this browser's own chats that are listed there.
+- A chat is dragged to a project, or put there under `⋯`, "Name and project…". Its host keeps what it's in, as tags. A chat of this browser's own is only listed there: no agent can write to it.
+- A press on a project's name shows its agents, what a project gives them and what it doesn't.
+- Dragging within a part sorts it by hand. Until then it goes by the latest activity.
+- A host's list of chats says each agent's name and what it's in, as soon as either changes. An older host is asked beside it (`messages.list`). One that gives an agent no name by itself is told one, from the chat's title, as the agent is put in a project.
+- What not every host can do for its agents, `chat.list` says in `can`: `rename` (one that has a name gets another), `lead` (a project's agents are told who coordinates it). The page offers either only there.
+- An agent asks for its project's notes and threads with the scope `project`. In several projects that's the one it coordinates, or else its first; `project:<name>` says which. One that coordinates more than one has to say.
+- A coordinator that the person replaces is told so with its next message, also while the new one's host can't be reached.
+
 ## Agents in the page
 
-They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
+They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`, `find_bookmark`. The page answers from its copy.
 
 A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, the board's part too, for an agent whose context was compacted. The first time an agent in a browser is given the person's decisions, a line on the page says so, and where to turn it off for a chat.
 
