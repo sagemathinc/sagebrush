@@ -115,6 +115,8 @@ export interface UserEntry {
   //  "notice": what its host tells the person, and its agent doesn't have)
   //  ("context-back": its agent's context is that of an earlier turn's end from here on)
   marker?: "context-cleared" | "context-back" | "agent-switched" | "woken" | "notice";
+  /** (notice) it names the person's own sign-ins there: for them alone, so no copy of the chat has it */
+  signIns?: true;
   /** (woken) a new session answers it, not the chat's agent */
   fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
@@ -304,6 +306,9 @@ export interface Thread extends RunPlace {
   made?: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
   pinned?: boolean;
+  /** Writers in a chat sent to open models. Each must agree before their messages can go to providers that train.
+   *  Account hashes, "" signed out, "?" for earlier writers whose account is unknown or gone. */
+  omWriters?: string[];
   /** the project it's listed in (agents/page/projects.ts), by its id */
   project?: string;
   entries: (UserEntry | Turn)[];

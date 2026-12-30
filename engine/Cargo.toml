@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree",
+    "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree", "fq", "ec-local", "nf",
     # the packs' kernels and their modules, a block for each area (written by scripts/packs.mjs sync)
     "algo-host",
     # airy
@@ -119,6 +119,9 @@ members = [
     "algo-frames-groupby",
     # glm
     "algos-glm",
+    # graphcore
+    "algos-graphcore",
+    "algo-graphcore-graph-core",
     # hazards
     "algos-hazards",
     # hulls
@@ -153,6 +156,7 @@ members = [
     "algos-linear",
     # linmod
     "algos-linmod",
+    "algo-linmod-constrained-ls",
     # linprog
     "algos-linprog",
     "algo-linprog-basis-lu",
@@ -283,6 +287,7 @@ members = [
     "algos-resample",
     # resistant
     "algos-resistant",
+    "algo-resistant-base-stats",
     # risks
     "algos-risks",
     # roots

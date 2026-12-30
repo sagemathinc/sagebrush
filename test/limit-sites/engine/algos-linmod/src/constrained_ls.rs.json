@@ -1,0 +1,17 @@
+{
+ "engine/algos-linmod/src/constrained_ls.rs :: bytes :: Status::NotConverged(Reason::Cap) => 2.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algos-linmod/src/constrained_ls.rs :: bytes :: let [p, limit] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ },
+ "engine/algos-linmod/src/constrained_ls.rs :: bytes :: let options = Options { stats: false, max_changes: (limit >= 0.0).then_some(limit as usize) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of the arithmetic (an index, a count that a double holds), constants of the methods, the caller's options, statuses and greatest values, and tests of them; no cap of Sagebrush's on size or time"
+ }
+}

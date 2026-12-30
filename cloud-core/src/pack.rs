@@ -83,6 +83,23 @@ pub struct Index {
     entries: HashMap<(Kind, String), (String, Blob)>,
     // Where each pack's last blob ends: its size, but for its header.
     ends: HashMap<String, u32>,
+    // How long each pack is. (Listed in part by more than one index file: as long as the most of it says)
+    sizes: HashMap<String, u64>,
+}
+impl Pack {
+    // Its length: the blobs, then the sealed header, one entry a blob, and the header's length.
+    fn size(&self) -> Result<u64> {
+        let (mut end, mut header) = (0, 32 + 4);
+        for b in &self.blobs {
+            end = end.max(b.end()?);
+            header += if b.uncompressed_length.is_some() {
+                41
+            } else {
+                37
+            };
+        }
+        Ok(u64::from(end) + header)
+    }
 }
 
 async fn checked(fetch: &mut impl Fetch, prefix: &str, id: &str) -> Result<Vec<u8>> {
@@ -198,6 +215,8 @@ impl Index {
     }
 
     fn add(&mut self, pack: Pack) -> Result<()> {
+        let size = self.sizes.entry(pack.id.clone()).or_default();
+        *size = pack.size()?.max(*size);
         for b in pack.blobs {
             let end = self.ends.entry(pack.id.clone()).or_default();
             *end = b.end()?.max(*end);
@@ -281,6 +300,11 @@ impl Verified {
 }
 
 impl Index {
+    // The pack that holds a blob, and how long it is.
+    pub fn pack(&self, kind: Kind, id: &str) -> Result<(String, u64)> {
+        let (pack, _) = self.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;
+        Ok((pack.clone(), *self.sizes.get(pack).ok_or(CorruptBlob)?))
+    }
     // A blob's length in the clear, by the index's word.
     pub fn plain_len(&self, kind: Kind, id: &str) -> Result<usize> {
         let (_, b) = self.entries.get(&(kind, id.into())).ok_or(MissingBlob)?;

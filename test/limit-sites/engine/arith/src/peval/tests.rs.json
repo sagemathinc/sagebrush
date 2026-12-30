@@ -1,4 +1,49 @@
 {
+ "engine/arith/src/peval/tests.rs :: coef :: let led: &'static Words = Box::leak(Box::new(Words::new(u64::MAX))); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's own ledger and meter without limits, to read a point's token: refuses nothing"
+ },
+ "engine/arith/src/peval/tests.rs :: coef :: let mut m = Meter::new(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's own ledger and meter without limits, to read a point's token: refuses nothing"
+ },
+ "engine/arith/src/peval/tests.rs :: long_values_ledger_and_meter_are_exact :: assert_eq!(reply_on(&fa, &fv, &d, &plan, u64::MAX, &Words::new(limit), &mut m).unwrap(), uncapped(&a, &v).unwrap()); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
+ "engine/arith/src/peval/tests.rs :: long_values_ledger_and_meter_are_exact :: for limit in [least, plain, (least + req) / 2] { #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
+ "engine/arith/src/peval/tests.rs :: needs :: assert!(r <= limit); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
+ "engine/arith/src/peval/tests.rs :: needs :: assert_eq!(o, out, \"within {limit} words of {least} to {req}\"); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
+ "engine/arith/src/peval/tests.rs :: needs :: const ANY: Option<u64> = Some(u64::MAX); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
+ "engine/arith/src/peval/tests.rs :: needs :: for limit in (least..=req).step_by(((req - least) / 40).max(1) as usize) { #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
+ "engine/arith/src/peval/tests.rs :: needs :: let (o, r, _) = run(a, v, Some(limit), ANY); #0": {
+  "class": "none",
+  "owner": "qpoly_eval",
+  "reason": "a test's limits and their assertions: refuses nothing itself"
+ },
  "engine/arith/src/peval/tests.rs :: reply_bounds :: assert_eq!(reply_bound(0, 0, u64::MAX, 0, 0), None); #0": {
   "class": "none",
   "owner": "qpoly_eval",

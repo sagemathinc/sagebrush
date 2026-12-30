@@ -901,7 +901,7 @@ export class HostChats {
       delete p.at;
       // (another page may send it again from there: then what that one knows of it counts)
       p.boxed = true;
-      this.on.shared?.failed?.({ conversation, id, text: p.text, sent: p.sent });
+      this.on.shared?.failed?.({ of: p.of, conversation, id, text: p.text, sent: p.sent });
       this.trim((x) => x.at === undefined && !x.taken);
       this.unshow(p);
       return { failed: held || why(r), id };
@@ -1384,7 +1384,7 @@ export class HostChats {
       case "chat.cleared": t.entries.push({ kind: "user", id: `cleared-${e.seq}`, text: `Context cleared · ${new Date(e.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, mode: "note", time: e.t, marker: "context-cleared" }); break;
       // (what the host tells the person here: a wake it gave up, its agent's messages stopped)
       case "chat.notice":
-        if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice" });
+        if (typeof p.text === "string" && p.text.trim()) t.entries.push({ kind: "user", id: `notice-${e.seq}`, text: p.text, mode: "note", time: e.t, marker: "notice", ...(p.signIns !== undefined ? { signIns: true as const } : {}) });
         break;
       // (dismissed, or taken back: one asked without an id is no longer open either)
       case "chat.dismiss":

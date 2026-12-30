@@ -104,7 +104,7 @@ ok(!(await login(ADMIN, otp0)).headers.get("location")?.includes("change-passwor
   ok(page1.includes(`name="return" value="${RET.replace(/&/g, "&amp;")}"`) && fleet.includes('name="return" value="/agents/fleet/#submit"'), "the sign-in page keeps the board cell and Fleet’s Submit tab");
   for (const [link, back] of [
     ["/?share#z=abc", "/?share"], ["/?share#m=sage&c=abc", "/?share"],
-    ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"], ["/agents/#outside=docs", "/agents/"], ["/agents#x=1&code=ABC", "/agents"],
+    ["/agents/?a=1#host=b&pair=CD34", "/agents/?a=1"], ["/agents/#outside=docs", "/agents/"], ["/s/abcdefghijkl#k=abc-_123", "/s/abcdefghijkl"], ["/agents#x=1&code=ABC", "/agents"],
   ]) {
     const form = await (await get(`/auth/login?return=${encodeURIComponent(link)}`)).text();
     ok(form.includes(`name="return" value="${back}"`) && !form.includes(link.slice(link.indexOf("#"))), `the sign-in form keeps the page without the connection or notebook link (${link})`);

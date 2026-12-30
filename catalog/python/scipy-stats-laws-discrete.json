@@ -1,0 +1,286 @@
+[
+  {
+    "name": "scipy.stats.bernoulli",
+    "kind": "function",
+    "signature": "(p, loc=0)",
+    "summary": "The Bernoulli law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: 1 - p at k = 0 and p at k = 1; 0 <= p <= 1. bernoulli(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import bernoulli\nbernoulli.cdf(1, 0.3)",
+        "expected": "np.float64(1.0)\n"
+      }
+    ],
+    "differs": [
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.betabinom",
+    "kind": "function",
+    "signature": "(n, a, b, loc=0)",
+    "summary": "The beta-binomial law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: C(n, k) B(k + a, n - k + b) / B(a, b), k = 0 .. n; a, b > 0: a binomial law whose chance has a beta law. betabinom(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import betabinom\nbetabinom.cdf(2, 5, 2.3, 0.63)",
+        "expected": "np.float64(0.1556524024128767)\n"
+      }
+    ],
+    "differs": [
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works).",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.betanbinom",
+    "kind": "function",
+    "signature": "(n, a, b, loc=0)",
+    "summary": "The beta-negative-binomial law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: C(n + k - 1, k) B(a + n, b + k) / B(a, b), k = 0, 1, ...; a, b > 0: a negative binomial law whose chance has a beta law. betanbinom(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import betanbinom\nround(float(betanbinom.cdf(1, 5, 9.3, 1.)), 12)",
+        "expected": "0.862882215823\n"
+      }
+    ],
+    "differs": [
+      "rvs with a numpy.random.Generator is refused: that generator has no gamma draws here yet (a seed or a RandomState works).",
+      "The entropy is the whole sum; SciPy's ends early: its entropy of zipfian(1, 100000) is 1.217, the true one 7.968.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.boltzmann",
+    "kind": "function",
+    "signature": "(lambda_, N, loc=0)",
+    "summary": "The Boltzmann (truncated Planck) law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: (1 - exp(-lambda_)) exp(-lambda_ k) / (1 - exp(-lambda_ N)), k = 0 .. N - 1; lambda_ > 0. boltzmann(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import boltzmann\nboltzmann.cdf(2, 1.4, 19)",
+        "expected": "np.float64(0.9850044231822842)\n"
+      }
+    ],
+    "differs": [
+      "The moments keep their digits for a small lambda_ N, where SciPy's differences cancel.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.dlaplace",
+    "kind": "function",
+    "signature": "(a, loc=0)",
+    "summary": "The discrete Laplace law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: tanh(a/2) exp(-a abs(k)), k any integer; a > 0. dlaplace(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import dlaplace\ndlaplace.cdf(2, 0.8)",
+        "expected": "np.float64(0.9374069272501786)\n"
+      }
+    ],
+    "differs": [
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.logser",
+    "kind": "function",
+    "signature": "(p, loc=0)",
+    "summary": "The logarithmic (log-series) law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: -p^k / (k log(1 - p)), k = 1, 2, ...; 0 < p < 1. logser(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import logser\nlogser.pmf(2, 0.6)",
+        "expected": "np.float64(0.19644420022871248)\n"
+      }
+    ],
+    "differs": [
+      "The entropy is the whole sum; SciPy's ends early: its entropy of zipfian(1, 100000) is 1.217, the true one 7.968.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.nchypergeom_fisher",
+    "kind": "function",
+    "signature": "(M, n, N, odds, loc=0)",
+    "summary": "The Fisher noncentral hypergeometric law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: C(n, k) C(M - n, N - k) odds^k over its sum: of M objects n have the weight odds; N are taken, each kind on its own, given their number. nchypergeom_fisher(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import nchypergeom_fisher\nnchypergeom_fisher.cdf(25, 140, 80, 60, 0.5)",
+        "expected": "np.float64(0.1522705932626012)\n"
+      }
+    ],
+    "differs": [
+      "rvs draws from the same law, but not SciPy's numbers for a seed (SciPy uses BiasedUrn's generator).",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.nchypergeom_wallenius",
+    "kind": "function",
+    "signature": "(M, n, N, odds, loc=0)",
+    "summary": "The Wallenius noncentral hypergeometric law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: of M objects n have the weight odds; N are taken one by one, each with a chance in proportion to its weight; k is how many of the n. nchypergeom_wallenius(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import nchypergeom_wallenius\nnchypergeom_wallenius.cdf(25, 140, 80, 60, 0.5)",
+        "expected": "np.float64(0.34558969185748406)\n"
+      }
+    ],
+    "differs": [
+      "rvs draws from the same law, but not SciPy's numbers for a seed (SciPy uses BiasedUrn's generator).",
+      "SciPy's probabilities are good to about 8 digits; these to about 13. The time grows with N times the smaller of n and N.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.nhypergeom",
+    "kind": "function",
+    "signature": "(M, n, r, loc=0)",
+    "summary": "The negative hypergeometric law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: C(k + r - 1, k) C(M - r - k, n - k) / C(M, n), k = 0 .. n: of M objects n are good; k good ones come before the r-th other one. nhypergeom(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import nhypergeom\nnhypergeom.cdf(3, 20, 7, 12)",
+        "expected": "np.float64(0.030701754385964904)\n"
+      }
+    ],
+    "differs": [
+      "cdf, sf and quantiles compute the whole table of the law once for each set of shapes.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.planck",
+    "kind": "function",
+    "signature": "(lambda_, loc=0)",
+    "summary": "The Planck (discrete exponential) law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: (1 - exp(-lambda_)) exp(-lambda_ k), k = 0, 1, ...; lambda_ > 0. planck(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import planck\nplanck.cdf(2, 0.51)",
+        "expected": "np.float64(0.783464332683993)\n"
+      }
+    ],
+    "differs": [
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.poisson_binom",
+    "kind": "function",
+    "signature": "(p, loc=0)",
+    "summary": "The Poisson binomial law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: the number of successes in independent trials, the i-th with the chance p[i]; p is one argument, an array. poisson_binom(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import poisson_binom\npoisson_binom.cdf(1, [0.1, 0.6, 0.7])",
+        "expected": "np.float64(0.534)\n"
+      }
+    ],
+    "differs": [
+      "cdf, sf and quantiles compute the whole table of the law once for each set of shapes.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.skellam",
+    "kind": "function",
+    "signature": "(mu1, mu2, loc=0)",
+    "summary": "The Skellam law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: exp(-mu1 - mu2) (mu1/mu2)^(k/2) I_k(2 sqrt(mu1 mu2)), k any integer: the difference of two Poisson numbers; mu1, mu2 > 0. skellam(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import skellam\nround(float(skellam.cdf(7, 15., 8.)), 12)",
+        "expected": "0.546039692933\n"
+      }
+    ],
+    "differs": [
+      "cdf, sf and quantiles compute the whole table of the law once for each set of shapes.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.yulesimon",
+    "kind": "function",
+    "signature": "(alpha, loc=0)",
+    "summary": "The Yule-Simon law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: alpha B(k, alpha + 1), k = 1, 2, ...; alpha > 0. yulesimon(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import yulesimon\nyulesimon.cdf(2, 11.)",
+        "expected": "np.float64(0.9871794871794872)\n"
+      }
+    ],
+    "differs": [
+      "cdf at a k that is no integer is that of the integer below, where SciPy 1.18.1 interpolates (yulesimon.cdf(1.5, 11) is 0.9167, not 0.9690).",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.zipf",
+    "kind": "function",
+    "signature": "(a, loc=0)",
+    "summary": "The Zipf (zeta) law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: 1 / (zeta(a) k^a), k = 1, 2, ...; a > 1. zipf(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import zipf\nzipf.pmf(2, 6.6)",
+        "expected": "np.float64(0.010194870459414751)\n"
+      }
+    ],
+    "differs": [
+      "The entropy is the whole sum; SciPy's ends early: its entropy of zipfian(1, 100000) is 1.217, the true one 7.968.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.stats.zipfian",
+    "kind": "function",
+    "signature": "(a, n, loc=0)",
+    "summary": "The Zipfian (bounded Zipf) law, with pmf, cdf, sf, ppf, isf, stats, entropy and rvs.",
+    "doc": "The probability of k at loc = 0: 1 / (H k^a), k = 1 .. n, H the sum of 1/k^a; a >= 0, n at most 2^31 - 1. zipfian(...) with its shapes and loc gives the law with those fixed.",
+    "examples": [
+      {
+        "code": "from scipy.stats import zipfian\nzipfian.cdf(2, 1.25, 10)",
+        "expected": "np.float64(0.5985172789869573)\n"
+      }
+    ],
+    "differs": [
+      "The entropy is the whole sum; SciPy's ends early: its entropy of zipfian(1, 100000) is 1.217, the true one 7.968.",
+      "The last digits can differ from SciPy's, and far-out tails and quantiles where SciPy takes them from 1 - cdf."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1"
+  }
+]

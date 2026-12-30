@@ -1,37 +1,37 @@
-[0, 1] | NotImplementedError
-[0, 1] mixed | NotImplementedError
-[-1, 0] | NotImplementedError
-five | NotImplementedError
-tuple | NotImplementedError
-two | NotImplementedError
-j | NotImplementedError
-from_j | NotImplementedError
-vector | NotImplementedError
-[0, 1] | NotImplementedError
-[0, 1] mixed | NotImplementedError
-[-1, 0] | NotImplementedError
-five | NotImplementedError
-tuple | NotImplementedError
-two | NotImplementedError
-j | NotImplementedError
-from_j | NotImplementedError
-vector | NotImplementedError
-[0, 1] | NotImplementedError
-[0, 1] mixed | NotImplementedError
-[-1, 0] | NotImplementedError
-five | NotImplementedError
-tuple | NotImplementedError
-two | NotImplementedError
-j | NotImplementedError
-from_j | NotImplementedError
-vector | NotImplementedError
-[0, 1] | NotImplementedError
-[0, 1] mixed | NotImplementedError
-[-1, 0] | NotImplementedError
-five | NotImplementedError
-tuple | NotImplementedError
-two | NotImplementedError
-j | NotImplementedError
-from_j | NotImplementedError
-vector | NotImplementedError
+[0, 1] Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, 0, 1) 0
+[0, 1] mixed Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, 0, 1) 0
+[-1, 0] Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, -1, 0) 1728
+five Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, 0, 1) 0
+tuple Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, 0, 1) 0
+two | TypeError
+j Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, 25845, -29687290) 5
+from_j Number Field in s3 with defining polynomial x^2 + 3 with s3 = 1.732050807568878?*I (0, 0, 0, 1, 0) 1728
+vector | TypeError
+[0, 1] Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, 0, 1) 0
+[0, 1] mixed Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, 0, 1) 0
+[-1, 0] Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, -1, 0) 1728
+five Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, 0, 1) 0
+tuple Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, 0, 1) 0
+two | TypeError
+j Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, 25845, -29687290) 5
+from_j Number Field in i5 with defining polynomial x^2 + 1 with i5 = 1*I (0, 0, 0, 1, 0) 1728
+vector | TypeError
+[0, 1] Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, 0, 1) 0
+[0, 1] mixed Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, 0, 1) 0
+[-1, 0] Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, -1, 0) 1728
+five Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, 0, 1) 0
+tuple Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, 0, 1) 0
+two | TypeError
+j Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, 25845, -29687290) 5
+from_j Number Field in a2 with defining polynomial x^2 - 2 with a2 = 1.414213562373095? (0, 0, 0, 1, 0) 1728
+vector | TypeError
+[0, 1] Cyclotomic Field of order 3 and degree 2 (0, 0, 0, 0, 1) 0
+[0, 1] mixed Cyclotomic Field of order 3 and degree 2 (0, 0, 0, 0, 1) 0
+[-1, 0] Cyclotomic Field of order 3 and degree 2 (0, 0, 0, -1, 0) 1728
+five Cyclotomic Field of order 3 and degree 2 (0, 0, 0, 0, 1) 0
+tuple Cyclotomic Field of order 3 and degree 2 (0, 0, 0, 0, 1) 0
+two | TypeError
+j Cyclotomic Field of order 3 and degree 2 (0, 0, 0, 25845, -29687290) 5
+from_j Cyclotomic Field of order 3 and degree 2 (0, 0, 0, 1, 0) 1728
+vector | TypeError
 6 (2 : 3 : 1)

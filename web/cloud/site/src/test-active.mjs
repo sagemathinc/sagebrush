@@ -41,9 +41,12 @@ const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "clo
 // (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
 // (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge; share/source.ts: its sourceOf)
 // (cloud/hostdrive, and the two files of cloud/store it signs with: hosts' folders, imported there for the same reason)
+// (sync-protocol/protocol.ts and the workspace/paths.ts it imports: cloud/hostdrive takes accountHash from there)
 // (cloud/fleet/purge.ts, cloud/auth/fresh.ts, share/files.ts and the server.ts whose types it names: an account's deletion there)
+// (cloud/share/paid.ts, shown.ts: which accounts have paid, which the grants, the share server and the relay token ask, and
+//  which versions of a share may be shown)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const EXTRA = ["cloud/billing/block.ts", "cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/site/src/admin/block.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts", "cloud/fleet/purge.ts", "cloud/auth/fresh.ts", "share/files.ts", "share/server.ts"];
+const EXTRA = ["cloud/billing/block.ts", "cloud/share/paid.ts", "cloud/share/shown.ts", "cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/site/src/admin/block.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts", "cloud/fleet/purge.ts", "cloud/auth/fresh.ts", "share/files.ts", "share/server.ts", "sync-protocol/protocol.ts", "workspace/paths.ts"];
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
@@ -342,7 +345,11 @@ async function cases() {
     await R.db.prepare("ALTER TABLE activity_days DROP COLUMN fixture_nullable").run(); }
 
   // T-C1: the country value
-  { const { country } = await import(pathToFileURL(join(R.dir, FILES.H)).href + "?c=" + Date.now());
+  // (built by bun, as the worker is: node's own reading of TypeScript refuses a constructor's parameter properties, which
+  //  sync-protocol/protocol.ts has)
+  { const built = join(R.dir, "share-server.built.mjs");
+    writeFileSync(built, execFileSync("bun", ["build", join(R.dir, FILES.H), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 1 << 26 }));
+    const { country } = await import(pathToFileURL(built).href + "?c=" + Date.now());
     const mk = (cf) => Object.assign(new Request("https://x/"), cf === undefined ? {} : { cf });
     const want = [["FR", "FR"], ["ZZ", "ZZ"], ["AA", "AA"], ["XX", "other"], ["T1", "other"], [undefined, "other"], ["us", "other"], ["USA", "other"], ["", "other"]];
     const bad = want.filter(([v, w]) => country(mk(v === undefined ? undefined : { country: v })) !== w).map(([v]) => String(v));

@@ -105,7 +105,7 @@ test("isoutlier: the page's examples, each method's limits, NaN left out", () =>
   ["[TF, L, U] = isoutlier([1 2 3 4 50], 'percentiles', [30 70]); :: [L U TF]", "double [2 4 1 0 0 0 1]"],
   // (equal values are never outliers, however their mean rounds)
   ["isoutlier([0.1 0.1 0.1], 'mean')", "logical [false false false]"],
-  ["isoutlier([1 2 3], 'gesd')", "! isoutlier: the 'gesd' method is not supported in Sagebrush."],
+  ["isoutlier([1 2 3], 'gesd')", "logical [false false false]"],
 ]));
 
 test("rmoutliers: the page's examples", () => values([

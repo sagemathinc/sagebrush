@@ -130,6 +130,10 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const seen = mergeLists(out, out, e).list, use = mergeLists(e, L([host(1), host(3)], { ...e, hosts: [host(1), host(3)], found: [] }), e).list, no = mergeLists(e, { ...e, found: [] }, e).list;
   ok(eq(seen.found.map((h) => h.id), want(3)) && eq(ids(use), want(1, 3)) && use.found.length === 0 && use.gone.hosts.length === 1, "…till a browser says it's the person's: there for all", [seen.found, use]);
   ok(no.found.length === 0 && eq(ids(no), want(1)) && no.gone.hosts.some((h) => h.id === id(3)) && fromEarlier(no, older).found.length === 0, "…or that it isn't: gone, and not asked about again", no.gone);
+  // (in use, and taken out in one browser, while another, handed an earlier version, only found it)
+  const both = { ...e, hosts: [host(1), host(3)], found: [] }, only = { ...both, hosts: [host(1)] }, foundThere = (h) => ({ ...only, found: [h] });
+  const [x, y] = [mergeLists(both, only, foundThere(host(3))).list, mergeLists(both, foundThere(host(3)), only).list], later = { ...host(3), at: host(3).at + 9 }, z = mergeLists(both, only, foundThere(later)).list;
+  ok([x, y].every((l) => eq(ids(l), want(1)) && !l.found.length && l.gone.hosts.some((h) => h.id === id(3))) && eq(z.found.map((h) => h.at), [later.at]) && eq(ids(mergeLists(both, both, foundThere(host(3))).list), want(1, 3)), "…taken out in one browser while another only found it: gone; a later pairing is asked about; and not taken out, it's in use", [x, y, z]);
   ok(eq(ids(mergeLists(older, older, e).list), want(1, 3)) && eq(ids(mergeLists(older, e, older).list), want(1, 3)), "…and a browser that has it in use keeps it, and the others have it by that");
   // (a store from earlier that others went on from: its list says what is gone, and nothing of one it never had)
   const went = L([host(1)], { pins: [P(1, "d")], gone: none }), stay = mergeLists(base, base, went).list;
@@ -162,7 +166,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 {
   let seed = Number(process.env.SEED ?? 7);
   // (the low bits of these numbers go round in a few steps: a choice made by them would be the same few changes for ever)
-  const r = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648, (seed >>> 16) % n);
+  const r = (n) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff, (seed >>> 16) % n);
   const did = { adds: 0, removals: 0, moves: 0, renames: 0, vouchers: 0, pins: 0 }, read = (l) => readList(writeList(l));
   let fresh = 100;
   /** `l` as a browser leaves it that touches only what is `its` */
@@ -211,6 +215,12 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(!bad.back, "…and an earlier version brings back none that went, and none by itself", bad.back);
   ok(!bad.vouchers, "…a voucher made anew in one is the one there is, though its time is an earlier one", bad.vouchers);
   ok(!bad.order, "…and each host moved stands where it was put, among all those the other browser didn't move", bad.order);
+}
+// ---- taken out here, and there again since
+{
+  const g = (o) => ({ hosts: [], pins: [], hostsTo: 0, pinsTo: 0, ...o }), was = host(1, { at: 100, name: "was" }), now = host(1, { at: 200, name: "now", place: 5 });
+  const m = mergeLists(L([], { gone: g() }), L([now], { gone: g({ hosts: [{ id: id(1), at: 100, pins: 0 }] }) }), L([was], { gone: g() })).list, w = mergeLists(L([], { gone: g() }), L([was], { gone: g() }), L([now], { gone: g({ hosts: [{ id: id(1), at: 100, pins: 0 }] }) })).list;
+  ok(m.hosts.length === 1 && m.hosts[0].at === 200 && m.hosts[0].name === "now" && eq(m.hosts, w.hosts), "a host taken out here and paired again, and there only the pairing that is gone: it stays, by the later one, whoever merges", [m.hosts, w.hosts]);
 }
 // ---- a browser's own word in an entry
 {

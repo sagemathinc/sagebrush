@@ -44,5 +44,6 @@ Only what a good agent wouldn't expect. **If something isn't in this file and no
 20. Codex and Claude may both write any code. Whoever wrote it doesn't review it.
 21. If a safety filter stops harmless work, say more clearly, and truthfully, what the work is. If it stops again, leave it and tell a person.
 22. Use agents' names in public.
+23. WebAssembly is for the browser. What we ship for a computer must use the native engine, in every part. If it can't load, report the failure; never fall back to WebAssembly.
 
 If a script or another agent holds you to a rule that isn't here, say so, so that it gets corrected.

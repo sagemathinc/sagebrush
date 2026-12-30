@@ -30,7 +30,7 @@ test("s3: AWS's published GET example signs to its published signature", () => {
   assert.equal(authorization, "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
 });
 
-const ID = "0123456789abcdef0123";
+const ID = "0123456789abcdef0123", BUILT = { commit: "c".repeat(40), node: "24.22.3", bun: "1.4.4", pnpm: "11.0.1" };
 function engineDir(files, id = ID) {
   const rel = `e${n++}`, man = { id, files: {} };
   for (const [f, data] of Object.entries(files)) {
@@ -38,6 +38,7 @@ function engineDir(files, id = ID) {
     man.files[f] = { size: Buffer.byteLength(data), sha256: sha(data), headers: { "Content-Type": "application/octet-stream" } };
   }
   writeFileSync(join(ROOT, rel, "manifest.json"), JSON.stringify(man));
+  writeFileSync(join(ROOT, rel, "built.json"), JSON.stringify({ id, ...BUILT }));
   return { dir: join(ROOT, rel), man };
 }
 function fakeS3(objects = new Map()) {
@@ -73,6 +74,32 @@ test("publish: a manifest that doesn't read back as written fails", async () => 
   const put0 = s3.put;
   s3.put = async (k, b) => put0(k, k.endsWith("manifest.json") ? Buffer.from("{}") : b);
   await assert.rejects(publishEngine({ dir, s3, log: quiet }), /didn't read back/);
+});
+test("publish: what the engine was built with is beside it, before the manifest; the first commit that gave these bytes stays", async () => {
+  const { dir } = engineDir(FILES), s3 = fakeS3(), at = `engine/${ID}/built.json`, puts = () => s3.log.filter(([m]) => m === "PUT").map(([, k]) => k);
+  await publishEngine({ dir, s3, log: quiet });
+  assert.deepEqual(JSON.parse(s3.objects.get(at).toString()), { id: ID, ...BUILT });
+  assert.deepEqual(puts().slice(-2), [at, `engine/${ID}/manifest.json`]);
+  // (the same engine from a later commit)
+  writeFileSync(join(dir, "built.json"), JSON.stringify({ id: ID, ...BUILT, commit: "d".repeat(40) }));
+  assert.equal((await publishEngine({ dir, s3, log: quiet })).uploaded, 0);
+  assert.equal(JSON.parse(s3.objects.get(at).toString()).commit, BUILT.commit);
+  // (it can't be written: no manifest)
+  const t = fakeS3(), put0 = t.put; t.put = async (k, ...a) => (k === at ? { status: 500 } : put0(k, ...a));
+  await assert.rejects(publishEngine({ dir, s3: t, log: quiet }), /built\.json: 500/); assert.ok(!t.objects.has(`engine/${ID}/manifest.json`));
+});
+test("publish: without what it was built with, or with anything else in its place, nothing is asked of the bucket", async () => {
+  const good = { id: ID, ...BUILT }, { commit: _, ...without } = good;
+  for (const bad of [null, "", "{", "null", "[]", without, { ...good, id: OTHER }, { ...good, commit: "main" }, { ...good, commit: [BUILT.commit] }, { ...good, node: "24" }, { ...good, bun: ["1.4.4"] }, { ...good, bun: "1.4.4\n<b>" }, { ...good, pnpm: undefined }]) {
+    const { dir } = engineDir(FILES), s3 = fakeS3(), p = join(dir, "built.json");
+    if (bad === null) rmSync(p); else writeFileSync(p, typeof bad === "string" ? bad : JSON.stringify(bad));
+    await assert.rejects(publishEngine({ dir, s3, log: quiet }), /built\.json isn't/, JSON.stringify(bad)); assert.deepEqual(s3.log, []);
+  }
+  const { dir } = engineDir(FILES), s3 = fakeS3(); rmSync(join(dir, "built.json")); symlinkSync("/etc/hostname", join(dir, "built.json"));
+  await assert.rejects(publishEngine({ dir, s3, log: quiet }), /built\.json isn't there/);
+  // (only what was checked is written)
+  const e = engineDir(FILES); writeFileSync(join(e.dir, "built.json"), JSON.stringify({ ...good, more: "text" }));
+  await publishEngine({ dir: e.dir, s3, log: quiet }); assert.ok(!s3.objects.get(`engine/${ID}/built.json`).includes("more"));
 });
 test("publish: another manifest already published refuses before ANY write", async () => {
   const { dir } = engineDir(FILES), s3 = fakeS3(new Map([[`engine/${ID}/manifest.json`, Buffer.from('{"id":"x"}')]]));
@@ -111,7 +138,7 @@ test("publish: already published with this manifest: only missing lib objects", 
   const { dir } = engineDir(FILES);
   const s3 = fakeS3(new Map([[`engine/${ID}/manifest.json`, readFileSync(join(dir, "manifest.json"))]]));
   await publishEngine({ dir, s3, log: quiet });
-  assert.deepEqual(s3.log.filter(([m]) => m === "PUT").map(([, k]) => k).sort(), ["lib/a.chunk", `lib/tzdata/${"f".repeat(64)}.tzif`]);
+  assert.deepEqual(s3.log.filter(([m]) => m === "PUT").map(([, k]) => k).sort(), [`engine/${ID}/built.json`, "lib/a.chunk", `lib/tzdata/${"f".repeat(64)}.tzif`]);
 });
 // (several publishes at once, .github/workflows/engine-publish.yml: every request takes a turn of its own, in an order the
 // seed picks; a write to a key another write is still on is answered 429, as R2 does.  `writes`: how often each was written)
@@ -245,6 +272,7 @@ test("publish: validation refuses a file that doesn't match, a symlink, an unsaf
   const c = engineDir(FILES);
   writeFileSync(join(c.dir, "manifest.json"), JSON.stringify({ ...c.man, files: { ...c.man.files, "../x": c.man.files["worker.js"] } }));
   assert.throws(() => validate(c.dir), /unsafe/);
+  assert.throws(() => validate(engineDir({ ...FILES, "built.json": "x" }).dir), /unsafe/, "built.json is the publisher's");
   const d = engineDir(FILES);
   writeFileSync(join(d.dir, "manifest.json"), JSON.stringify({ ...d.man, id: "ZZ" }));
   assert.throws(() => validate(d.dir), /id/);

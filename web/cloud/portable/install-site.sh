@@ -19,8 +19,13 @@
 # only --download is needed.  The options given change; the others stay.  It never deletes a site's data.
 # - Everything is checked before the site is changed: the options tried on a scratch site, the new release's own check,
 #   and Caddy's opinion of the new configuration.  Until then only missing packages are installed, and it says which.
-# - An upgrade that fails after that puts the release and Caddy's files from before back (--signup and the relay stay as
-#   given).
+# - An upgrade copies the site, which is off for that moment only, and runs the new release on the copy, where nobody can
+#   reach it.  Only when that release has changed the copy's databases, answered for both names and passed its own check
+#   does the site change over to it.  If it fails, or the machine stops, the release before goes on (--signup and the
+#   relay stay as given).
+# - The site's own data is never replaced by a copy: whatever is saved during an upgrade stays.
+# - If the new release then doesn't start as the site's service, the release before goes on, if its own check accepts the
+#   databases as they are now.
 # - A first install cut short goes on where it stopped when the same command is run again.
 # It's in the download, and RUNBOOK.md ("The short way") says how to get it out.  Tested by vm/install-site-e2e.sh.
 set -euo pipefail
@@ -28,6 +33,7 @@ umask 022
 S=/opt/sagebrush D=/var/lib/sagebrush UNIT=/etc/systemd/system/sagebrush.service
 CADDY=/etc/caddy/Caddyfile OURS=/etc/caddy/sagebrush.caddy CRT=/etc/caddy/sagebrush.crt PEM=/etc/caddy/sagebrush.key
 BEGUN="$S/first-install"   # there from a first install's first change to its last
+COPY="$D/.upgrade-try"      # the copy of the site that a new release is tried on; nothing is ever put back from it
 # (this script's line in the Caddyfile, as caddy fmt or a hand may have left it)
 IMPORT="^[[:space:]]*import[[:space:]]+[\"\`]?${OURS//./\\.}[\"\`]?([[:space:]]+#.*)?[[:space:]]*\$"
 PKGS='' T='' TRY='' UNDO_SERVER='' UNDO_CADDY=''
@@ -105,15 +111,25 @@ esac
 
 # (a folder of its own beside the releases, so a release moves in whole: others may pass through it, not list it)
 T=$(mktemp -d /opt/.sagebrush-install.XXXXXX); chmod 0711 "$T"
+# (what this run makes outside the releases, by name: a later run removes only what such a list names)
+echo "$T" > "$T/made"
+# (sudo passes on a closed terminal as HUP and TERM at once, and 2 seconds later kills the process group: what's put back
+# and removed here is done in a group of its own, and a second signal doesn't cut it off)
+# (a signal that comes as this begins does it itself; one that comes later changes nothing: `exit` in a trap would skip it)
+ENDING=''
 finish() {
-  local rc=$?
-  trap - EXIT; trap '' INT TERM HUP; set +e
-  [ -z "$UNDO_CADDY" ] || undo_caddy
-  [ -z "$UNDO_SERVER" ] || undo_server
-  rm -rf "$T"; [ -z "$TRY" ] || rm -f "$TRY"
-  exit $rc
+  [ -z "$ENDING" ] || return 0
+  ENDING=1; trap '' INT TERM HUP PIPE TTOU; trap - EXIT; set +e
+  set -m
+  {
+    [ -z "$UNDO_CADDY" ] || undo_caddy
+    [ -z "$UNDO_SERVER" ] || undo_server
+    [ -z "$TRY" ] || rm -f "$TRY"; rm -rf "$T"
+  } < /dev/null &
+  while kill -0 $! 2> /dev/null; do wait $!; done
+  exit "$1"
 }
-trap finish EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP
+trap 'finish $?' EXIT; trap 'finish 130' INT; trap 'finish 143' TERM HUP; trap 'finish 141' PIPE
 need ss
 # (80 and 443 are Caddy's, 8787 and 8788 the server's: whatever else listens there would keep the site from working)
 taken() { ss -Hltnp "$1" | grep -vF "$2" | awk '{print $4, $6}' || true; }
@@ -195,7 +211,7 @@ if [ -n "$HOSTDIR" ]; then
 fi
 
 # (Caddy: as its own user, on a copy beside its Caddyfile, so what that imports is found)
-TRY=$(mktemp /etc/caddy/.sagebrush-try.XXXXXX); chgrp caddy "$TRY"; chmod 0640 "$TRY"
+TRY=$(mktemp /etc/caddy/.sagebrush-try.XXXXXX); echo "$TRY" >> "$T/made"; chgrp caddy "$TRY"; chmod 0640 "$TRY"
 # (Caddy takes no empty file; at the end, for a mark at a file's start belongs there)
 { grep -vE "$IMPORT" "$CADDY" || true; printf '\n# a copy, to try\n'; } > "$TRY"
 as_caddy adapt --config "$TRY" --adapter caddyfile > "$T/own/adapted" 2> "$T/own/caddy.log" || { tail -5 "$T/own/caddy.log" >&2; refuse "Caddy doesn't accept $CADDY as it is (above)"; }
@@ -253,31 +269,159 @@ relay as "$BIN" relay --data "$D/site"
 case $RELAY in "") ;; none) ON=off ;; *) ON=on ;; esac
 
 step "The service"
+# (each changed in one step, so a machine that stops finds the one or the other)
+point() { rm -f "$S/current.new"; ln -s "$1" "$S/current.new" && mv -T "$S/current.new" "$S/current"; }
+publish() { cp -a "$1" "$UNIT.new" && mv -T "$UNIT.new" "$UNIT"; }
+flush() { sync -f "$S" && sync -f "$UNIT" && sync -f "$D"; }
 listening() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $SITE" "http://127.0.0.1:$P1/")" != 000 ]; }
-restart() { # the server, answering within a minute
+restart() { # the server, until it answers
   systemctl daemon-reload; systemctl reset-failed sagebrush 2> /dev/null || true
-  systemctl restart sagebrush || return 1
-  for _ in $(seq 60); do
-    systemctl is-active -q sagebrush || { sleep 1; systemctl is-active -q sagebrush || return 1; }
-    ! listening || return 0
+  systemctl restart sagebrush && answers
+}
+answers() { within sagebrush listening listening; }
+# how many bytes a service's processes have read and written
+work() {
+  local n=0 p k v
+  for p in $(cat "/sys/fs/cgroup$(systemctl show -p ControlGroup --value "$1")/cgroup.procs" 2> /dev/null); do
+    while read -r k v; do case $k in rchar:|wchar:) n=$((n+v)) ;; esac; done 2> /dev/null < "/proc/$p/io" || true
+  done
+  echo "$n"
+}
+# whether the release before can go on with the databases as they are now
+fits() { as "$OLD/bin/sagebrush-server" check --data "$D/site" > "$T/own/check.log" 2>&1; }
+# UNIT OPEN READY: waits until READY, while the service runs, for 3 minutes.  Until it's OPEN (it listens), they count from
+# when it was last seen at work, 256 KB more read or written: a large site's databases may take a new release longer.  Half
+# an hour in all, and as long for a new release that has changed the site's databases: the one before can't take over then.
+# (A server that was started again by itself isn't getting on, whatever it reads)
+within() {
+  local unit=$1 open=$2 ready=$3 start=$SECONDS last=$SECONDS first='' opened='' was=0 stay='' now pid
+  while systemctl is-active -q "$unit" || { sleep 1; systemctl is-active -q "$unit"; }; do
+    ! "$ready" || return 0
+    if [ -n "$opened" ]; then :
+    elif "$open"; then opened=1 last=$SECONDS
+    else
+      pid=$(systemctl show -p MainPID --value "$unit"); [ "${pid:-0}" = 0 ] || first=${first:-$pid}
+      now=$(work "$unit")
+      if [ "$pid" = "$first" ] && { [ $((now-was)) -ge 262144 ] || [ $((was-now)) -ge 262144 ]; }; then was=$now last=$SECONDS; fi
+    fi
+    if [ -z "$stay" ] && [ $((SECONDS-last)) -ge 180 ]; then
+      if [ "$unit" = sagebrush ] && [ "$UNDO_SERVER" = open ] && ! fits; then stay=1; echo "No answer for 3 minutes. The release before can't go on with the databases as they are now, so the new one gets half an hour."
+      else echo "No answer for 3 minutes, and no work on the databases seen." >&2; return 1; fi
+    fi
+    [ $((SECONDS-start)) -lt 1800 ] || { echo "No answer for half an hour." >&2; return 1; }
     sleep 1
   done
   return 1
 }
+# (the databases, the config and the state are copied; every other file is written once, under a name of its own, and never
+#  changed in place, so it's shared, by a hard link, not copied.  A release that did change one in place would change the
+#  site's too, even while it's only tried)
+copy() {
+  as python3 -I - "$D/site" "$COPY" <<'P'
+import os, shutil, stat, sys
+src, d = sys.argv[1:]
+own = lambda rel: rel.split("/")[0] not in ("data", "bucket") or ".sqlite" in os.path.basename(rel)
+rows, need = [], 0
+for at, dirs, files in os.walk(src, onerror=lambda e: sys.exit(str(e))):
+    for n in sorted(dirs) + sorted(files):
+        f = os.path.join(at, n); rel = os.path.relpath(f, src); st = os.lstat(f)
+        if stat.S_ISDIR(st.st_mode): rows.append((rel, "dir"))
+        elif stat.S_ISREG(st.st_mode):
+            if rel.startswith(("init.lock", "server.lock")): continue
+            rows.append((rel, "copy" if own(rel) else "link")); need += st.st_size if own(rel) else 0
+        elif not stat.S_ISSOCK(st.st_mode): sys.exit(f"{rel} is neither a file nor a folder")
+v = os.statvfs(os.path.dirname(src)); free = v.f_bavail * v.f_frsize
+# (the copy, once more for what the new release changes in it, and some room)
+want = need * 2 + (64 << 20)
+if free < want: sys.exit(f"trying the new release on a copy takes {want >> 20} MB of free disk space, and {free >> 20} MB are free")
+os.mkdir(d, 0o700)
+for rel, how in rows:
+    a, b = os.path.join(src, rel), os.path.join(d, rel)
+    if how == "dir": os.mkdir(b, stat.S_IMODE(os.lstat(a).st_mode))
+    elif how == "link": os.link(a, b)
+    else: shutil.copy2(a, b)
+P
+}
+clean() { as grep -q '"state":"clean"' "$D/site/state/disk-state.json"; }
+# whether the try is over: stopped, and seen to be
+try_stop() {
+  systemctl stop sagebrush-try 2> /dev/null || true
+  case $(systemctl show -p ActiveState --value sagebrush-try) in inactive|failed) ;; *) return 1 ;; esac
+  systemctl reset-failed sagebrush-try 2> /dev/null || true
+}
+# the new release on the copy, as the service runs it, but in a network of its own: nobody can reach it, Caddy neither.
+# It can write the copy only, and can't see the site itself
+rehearse() {
+  local up='' since
+  since=$(date +%s)
+  systemd-run -q --unit=sagebrush-try -p PrivateNetwork=yes -p User=sagebrush -p Group=sagebrush -p UMask=0077 -p NoNewPrivileges=yes \
+    -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p ReadWritePaths="$COPY" -p InaccessiblePaths="$D/site" \
+    "$BIN" serve --data "$COPY" --previous "$OLD" || return 1
+  code() { nsenter -t "$(systemctl show -p MainPID --value sagebrush-try)" -n curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $1" "http://127.0.0.1:$2/" 2> /dev/null || true; }
+  open() { case $(code "$SITE" "$P1") in ''|000) return 1 ;; esac; }
+  both() { case $(code "$SITE" "$P1") in 2*|3*) case $(code "$FILES" "$P2") in ''|000|5*) return 1 ;; esac ;; *) return 1 ;; esac; }
+  ! within sagebrush-try open both || up=1
+  [ -n "$up" ] || { journalctl -u sagebrush-try --since "@$since" -n 15 --no-pager -o cat | cut -c1-300 >&2; echo "The new release doesn't answer for both names (above)." >&2; }
+  try_stop && [ -n "$up" ]
+}
+# whether the server running now is the new release's
+changed() { [[ "$(readlink -f "/proc/$(systemctl show -p MainPID --value sagebrush)/exe")" = "$R"/* ]]; }
+# UNDO_SERVER, how far an upgrade got: try, the link still names the release before; open, it may name the new one; failed,
+# the new one runs and was waited for in vain
 undo_server() {
+  try_stop || true; rm -rf "$COPY"
+  # (a link that can't be read may name the new one)
+  local now; if [ "$UNDO_SERVER" = failed ]; then :; elif now=$(readlink -f "$S/current") && [ "$now" = "$OLD" ]; then UNDO_SERVER=try; else UNDO_SERVER=open; fi
+  if [ "$UNDO_SERVER" = open ]; then
+    # (one that runs is waited for once, not started again for as long once more: the site is off meanwhile)
+    if if changed; then answers; else restart && changed; fi; then echo "The site runs $N." >&2; return; fi
+  fi
+  if [ "$UNDO_SERVER" != try ]; then
+    # (the release before may go on only if it knows these databases: nothing in them is taken back)
+    # (its check reads the shared database, not each account's own.  Before a release that changes those is published, this
+    # has to ask every one of them, or not go back by itself)
+    # (asked before the new one is stopped, which else goes on, and once it is: it may have changed them until then)
+    local stopped='' armed=''
+    if ! fits || { ! systemctl is-active -q sagebrush || stopped=1; systemctl stop sagebrush 2> /dev/null || true; ! fits; }; then
+      grep FAIL "$T/own/check.log" >&2 || true
+      UNDO_SERVER=open
+      # (not stopped cleanly, killed perhaps: no release may use the files before a server has compared them with the disk)
+      [ -z "$stopped" ] || ! grep -q "^FAIL the disk-state record: armed" "$T/own/check.log" || armed=1
+      if [ -n "$stopped" ] && restart && changed; then echo "The site runs $N." >&2; return; fi
+      if [ -n "$armed" ]; then
+        echo "$N didn't answer. When it was stopped, its record of the disk stayed \"armed\", and its new start wasn't confirmed. A server that starts first compares its files with the disk, which can take minutes: journalctl -u sagebrush says how far it is, or what it found. Then go by RUNBOOK.md, section 13: if it names a fault of the disk, put that right before you restart this machine; restore a backup only if it found damage, not because the site doesn't answer yet." >&2
+        return
+      fi
+      echo "$N doesn't answer (journalctl -u sagebrush says why), and the release before can't go on with the databases as they are now (above). $(systemctl is-active -q sagebrush && echo "$N is left running, and may still get there. If it doesn't, put" || echo Put) right what keeps it from starting, or restore your backup: RUNBOOK.md, section 12." >&2
+      return
+    fi
+  fi
   echo "Putting the release before back." >&2
-  cp -a "$T/own/unit" "$UNIT"; ln -sfn "$OLD" "$S/current"
-  if restart; then
-    echo "The site runs $(basename "$OLD") again." >&2
-    # (a release starts on a database newer than itself, and only its check says so)
-    as "$OLD/bin/sagebrush-server" check --data "$D/site" > "$T/own/check.log" 2>&1 || { grep FAIL "$T/own/check.log" >&2; echo "But its own check finds a problem (above). If it's the database, which the new release may have changed, restore your backup: RUNBOOK.md, section 12." >&2; }
-  else echo "It doesn't start either (journalctl -u sagebrush says why). If it's the database, which the new release may have changed, restore your backup: RUNBOOK.md, section 12." >&2; fi
+  publish "$T/own/unit" && point "$OLD" && flush || { echo "The release before couldn't be put back." >&2; return; }
+  systemctl daemon-reload
+  if { [ "$UNDO_SERVER" = try ] && listening; } || restart; then echo "The site runs $(basename "$OLD") again." >&2
+  else echo "It doesn't start either: journalctl -u sagebrush says why." >&2; fi
 }
 if [ -z "$NEW" ]; then
   PREV=$(sed -n 's/^ExecStart=.*\( --previous [^ ]*\).*/\1/p' "$UNIT"); [ "$OLD" = "$R" ] || PREV=" --previous $OLD"
   cp -a "$UNIT" "$T/own/unit"
   sed -E "/^ExecStart=/{s| --previous [^ ]*||g;s|\$|$PREV|}" "$UNIT" > "$T/own/unit.new"
-  UNDO_SERVER=1
+  # (what a run that was cut short left)
+  try_stop || die "the try of an earlier upgrade can't be stopped: restart this machine"
+  rm -rf "$COPY"
+  UNDO_SERVER=try
+  if [ "$OLD" != "$R" ]; then
+    echo "Copying the site, to try the new release on the copy. The site is off for this moment."
+    systemctl stop sagebrush
+    clean || die "the server didn't stop cleanly: it checks its files when it starts. Try again once it runs"
+    copy || die "the site can't be copied (above)"
+    restart || die "the site's server doesn't start again: journalctl -u sagebrush says why"
+    echo "The site runs. Trying the new release on the copy."
+    rehearse || die "the new release doesn't work with this site (above)"
+    as "$BIN" check --data "$COPY" > "$T/own/try.log" 2>&1 || { grep FAIL "$T/own/try.log" | head -5 >&2; die "the new release's check of the copy found a problem (above)"; }
+    rm -rf "$COPY"
+    echo "It works."
+  fi
 else cat > "$T/own/unit.new" <<U
 [Unit]
 Description=Sagebrush (self-hosted)
@@ -301,9 +445,15 @@ WantedBy=multi-user.target
 U
 fi
 # (as private as it was, and never for others to write)
-MODE=$(stat -c %a "$UNIT" 2> /dev/null || echo 644); install -m "$(printf %o $((8#$MODE & 8#644)))" "$T/own/unit.new" "$UNIT"; ln -sfn "$R" "$S/current"
-restart || { journalctl -u sagebrush -n 15 --no-pager -o cat | cut -c1-300 >&2; die "the server doesn't start (above)"; }
+MODE=$(stat -c %a "$UNIT" 2> /dev/null || echo 644); chown root:root "$T/own/unit.new"; chmod "$(printf %o $((8#$MODE & 8#644)))" "$T/own/unit.new"
+publish "$T/own/unit.new" || die "the service file can't be written"
+# (before the link changes: from then on anything that restarts the service starts the new release)
+[ -n "$NEW" ] || UNDO_SERVER=open
+point "$R" && flush || die "the link to the release can't be written"
+restart || { [ -n "$NEW" ] || ! changed || UNDO_SERVER=failed; journalctl -u sagebrush -n 15 --no-pager -o cat | cut -c1-300 >&2; die "the server doesn't start (above)"; }
 systemctl enable -q sagebrush
+# (from here on only Caddy's files are put back)
+UNDO_SERVER=''
 echo "It runs."
 
 step "HTTPS (Caddy)"
@@ -341,14 +491,24 @@ done
 if [ -z "$up" ]; then
   echo "NOT UP: https://$SITE and https://$FILES don't both answer (status $a). $(cat "$T/curl.log" 2> /dev/null)" >&2
   echo "The server runs; Caddy has no certificate yet, or can't reach it. Its log:" >&2; journalctl -u caddy -n 8 --no-pager -o cat | cut -c1-300 >&2
+  [ -n "$NEW" ] || echo "The site's data and the server are $N's now: only Caddy's files are put back." >&2
   [ -z "$NEW" ] || echo "Once that's put right, run the same command again." >&2
   exit 1
 fi
-UNDO_SERVER='' UNDO_CADDY=''; rm -f "$BEGUN"
+UNDO_CADDY=''; rm -f "$BEGUN"
 echo "Both answer."
 if [ -n "${CA[*]}" ] && [ "$TLS" != internal ] && ! curl -fsS --max-time 5 --resolve "$SITE:443:127.0.0.1" -o /dev/null "https://$SITE/" 2> "$T/curl.log"; then
   echo "This machine doesn't accept your certificate: $(head -1 "$T/curl.log"). That's right if a CA of your own made it. Otherwise look at the file: it needs the whole chain, the site's certificate first."
 fi
+# (before the last lines, after which a window is closed: copies of the Caddyfile and of a certificate's key are in it.  And
+# what a run left that was killed: no other runs now, the lock says so.  Its agent-host.old stays while it's the only one)
+rm -rf "$T"
+for f in /opt/.sagebrush-install.??????; do
+  [ ! -L "$f" ] && [ -d "$f" ] && [ "$(stat -c %u "$f")" = 0 ] && [ "$(head -n 1 "$f/made" 2> /dev/null)" = "$f" ] || continue
+  t=$(sed -n 2p "$f/made"); [[ "$t" != /etc/caddy/.sagebrush-try.?????? ]] || rm -f "$t" || true
+  if [ -d "$f/agent-host.old" ] && [ ! -d "$S/agent-host" ]; then echo "Kept: $f/agent-host.old, the agent host's files from before a run that was killed."; continue; fi
+  rm -rf "$f" || true
+done
 cat <<U
 
 Sagebrush ($N) runs at https://$SITE${PKGS:+

@@ -534,6 +534,8 @@ class SeriesRing_(_ParentMethods):
                 r = Series(self, x._v, [self._symbol(c) for c in x._c], x._prec, x._unsaid and {e: self._symbol(c) for e, c in x._unsaid.items()})
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, (list, tuple)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             r = Series(self, 0, [self._coefficient(c) for c in x], None)
             return r.add_bigoh(prec) if prec is not None else r
         if isinstance(x, dict):
@@ -654,7 +656,8 @@ class SeriesRing_(_ParentMethods):
 
     def _coefficient(self, c):
         """c in the base; an element of GF(p) that the base does not take, by its integer lift
-        (Sage's S(GF(5)['x'].gen()) over K['x'] is the series x)."""
+        (Sage's S(GF(5)['x'].gen()) over K['x'] is the series x) unless Sage refuses it too
+        (_takes_lifts: 3 of GF(5) is no element of GF(4))."""
         if _is_symbolic(c):
             from _sage_series_coerce import from_symbolic
             return from_symbolic(c, self._base)
@@ -671,7 +674,7 @@ class SeriesRing_(_ParentMethods):
         try:
             return self._base(c)
         except (TypeError, ValueError):
-            if type(c).__name__ == "IntegerMod_int" and hasattr(c, "lift"):
+            if type(c).__name__ == "IntegerMod_int" and hasattr(c, "lift") and _takes_lifts(_bottom_ring(self)):
                 return self._base(c.lift())
             raise
 
@@ -860,6 +863,13 @@ class SeriesRing_(_ParentMethods):
             return several and ordered and set(map(str, _names(P))) <= set(over) and _numbers_lie_in(_bottom(P), _numbers_under(B)) or None
         # (x over QQ['x,y'] by its value, over QQ['x'] and RR['x,y'] not)
         return False if _rounded(B) and (several or not ordered or _is_fraction_field(B)) or _poly_base(B) and not several or _rounded_polynomials(B) else None
+
+
+def _takes_lifts(B):
+    """Whether an element of GF(p) goes to the ring B by its integer lift where B has no map of its
+    own: not to AA, QQbar, a finite field that isn't prime, or the p-adic numbers of another prime."""
+    sa = _sa()
+    return not (B is sa.AA or B is sa.QQbar or _is_padic(B) or type(B).__name__ == "FiniteField_ext")
 
 
 def _same_ring(A, B):

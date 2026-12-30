@@ -65,10 +65,10 @@ fn calculus() {
     let d = s.derivative(1).unwrap();
     assert_eq!((d.degree(), d.dim(), d.knots()), (2, 2, &IN_T[1..11]));
     near(d.coefficients(), REF_DERIVATIVE_1, 1e-14);
-    let a = s.antiderivative(1).unwrap();
+    let a = s.antiderivative(1, go!()).unwrap();
     assert_eq!((a.degree(), a.knots().len(), a.knots()[4], a.knots()[5]), (4, 14, 0.0, 1.0));
     near(a.coefficients(), REF_ANTI_1, 1e-14);
-    near(s.antiderivative(2).unwrap().coefficients(), REF_ANTI_2, 1e-14);
+    near(s.antiderivative(2, go!()).unwrap().coefficients(), REF_ANTI_2, 1e-14);
     // the double knot leaves one continuous derivative, so the third derivative isn't a spline
     assert_eq!(s.derivative(3).unwrap_err(), Error::NotDifferentiable);
     near(&s.integrate(-0.5, 2.75, Extent::Zero, go!()).unwrap(), REF_INT_ZERO, 1e-14);

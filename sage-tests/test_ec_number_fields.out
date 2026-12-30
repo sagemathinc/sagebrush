@@ -1,0 +1,20 @@
+Elliptic Curve defined by y^2 = x^3 + i*x + 1 over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+64*i - 432
+-186624/745*i + 27648/745
+(0, 2*i, 4, 1) (-48*i, -864) True
+True (b, 0, 1, 1/2, 3)
+1728 b
+-161051 -1
+(0 : 0 : 1) True True True (0 : 1 : 0) True
+4 2 4 True
++Infinity True (1/4 : -5/8 : 1)
+True
+2 [] True True False
+True True True
+True False
+[True, True, False, False]
+Elliptic Curve defined by y^2 = x^3 + ibar*x + 1 over Residue field in ibar of Fractional ideal (3) 13
+ArithmeticError
+TypeError
+ValueError
+True True True 1

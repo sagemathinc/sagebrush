@@ -13,7 +13,8 @@
 #     hash of its bytes, and another Bun minifies differently, so the id would differ from a deploy's build.
 #   - publish: installs nothing and runs only scripts/engine-publish.mjs, of the commit this workflow file is from, on
 #     the build's artifact.  An engine is
-#     immutable: an id already published with this manifest is kept, another manifest under it refuses.
+#     immutable: an id already published with this manifest is kept, another manifest under it refuses.  Beside each is
+#     built.json: the commit and the versions of Node, Bun and pnpm that build made it with, to build it again.
 #   - one publish of an engine at a time, different engines side by side.  (One group for the whole workflow lost
 #     engines: GitHub keeps one run waiting per group, so any later end of ci, a red one's too, cancelled the publish that
 #     waited, and a deploy of that green commit found no engine.)  A waiting publish can still be cancelled, only by
@@ -96,6 +97,10 @@ jobs:
           id=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("web/dist/engine/latest.json","utf8")).id)')
           [[ "$id" =~ ^[0-9a-f]{20}$ ]] || { echo "no engine id: $id"; exit 1; }
           node --input-type=module -e "import { validate } from './scripts/engine-publish.mjs'; const v = validate('web/dist/engine/$id'); console.log('engine', v.id, Object.keys(v.man.files).length, 'files')"
+          # (what it takes to build it again, kept beside it: here, as an older commit has no script for it)
+          ID="$id" COMMIT="$(git rev-parse HEAD)" BUN="$(bun --version)" PNPM="$(pnpm --version)" node -e '
+            const { ID: id, COMMIT: commit, BUN: bun, PNPM: pnpm } = process.env;
+            require("fs").writeFileSync(`web/dist/engine/${id}/built.json`, JSON.stringify({ id, commit, node: process.versions.node, bun, pnpm }));'
           echo "id=$id" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

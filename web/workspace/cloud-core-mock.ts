@@ -179,6 +179,17 @@ class MockRepo implements Repo {
     return e.blobs.length === Math.ceil(e.size / CHUNK);
   }
 
+  // (its index has no lengths: each pack is a tag and a chunk, all but the last of them whole)
+  async packs(snap: Snapshot, path: string, fetch: Fetch): Promise<{ id: string; bytes: number }[] | null> {
+    const e = (await this.load(snap.id, fetch)).tree.get(path);
+    if (!e) return null;
+    return e.blobs.map((blob, i) => {
+      const id = this.index.get(blob);
+      if (!id) throw new CoreError("MissingBlob", blob);
+      return { id, bytes: 1 + Math.min(CHUNK, e.size - i * CHUNK) };
+    });
+  }
+
   async diff(base: Snapshot | null, head: Snapshot, fetch: Fetch): Promise<DiffEntry[]> {
     const a: Tree = base ? (await this.load(base.id, fetch)).tree : new Map();
     const b = (await this.load(head.id, fetch)).tree;
