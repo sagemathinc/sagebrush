@@ -208,6 +208,56 @@ try {
     ok("DH-removed-again", (await P.ev(`!!window.__removed`)) && !!p && (await settled(() => text(p), "m=123")) === "m=123", "its contents removed again as it is kept: they are stored again", [p, p && await text(p), await P.ev(`${BAR}?.innerText`)]);
   }
 
+  // ---- it covers none of the page's own buttons: on a phone, in a narrow window and in a wide one, and as a notebook scrolls
+  {
+    const size = (width, height, mobile) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    const OWN = "header button, header input, header select, header a, .bar button, .bar select, [data-sbb=bar] button, [data-sbb=name], .sbb > div button, .board-toolbar button, .ip-bar button, [data-sbb=find] button, .ink-row button";
+    /** the page's buttons that the bar lies over at any point of a grid, how many were looked at, and whether the bar is all in view */
+    const over = () => P.ev(`(() => { const bar = ${BAR}, b = bar.getBoundingClientRect(), own = [...document.querySelectorAll(${J(OWN)})].filter((x) => !bar.contains(x) && x.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && x.getBoundingClientRect().width);
+      const under = own.filter((x) => { const r = x.getBoundingClientRect(); for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) if (bar.contains(document.elementFromPoint(r.left + (r.width * i) / 6, r.top + (r.height * j) / 6))) return true; return false; });
+      const restore = bar.querySelector("button"), q = restore.getBoundingClientRect();
+      return { under: under.map((x) => x.id || x.title || x.textContent.slice(0, 20)), own: own.length > 2, inView: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, reach: document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === restore }; })()`);
+    const mouse = async (x, y) => { for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await sleep(250); };
+    const click = async (what) => { const [x, y] = await P.ev(`(() => { const r = (${what}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await mouse(x, y); };
+    /** the menu `menu`, opened by `button` and closed again: which of its items in view aren't reached at their middle */
+    const menuOver = async (button, menu) => {
+      const shows = `[...document.querySelectorAll(${J(menu)})].some((x) => x.checkVisibility())`;
+      // (a page just loaded may not listen yet)
+      for (let i = 0; i < 3 && !(await P.ev(shows)); i++) { await click(`document.querySelector(${J(button)})`); await P.seen(shows, 1500); }
+      const r = await P.ev(`(() => { const m = [...document.querySelectorAll(${J(menu)})].find((x) => x.checkVisibility()); if (!m) return "no menu"; const all = [...m.querySelectorAll("button, a, input")].filter((x) => x.checkVisibility() && x.getBoundingClientRect().height); const f = m.getBoundingClientRect();
+        const seen = all.filter((x) => { const r = x.getBoundingClientRect(), y = r.top + r.height / 2; return y > Math.max(0, f.top) && y < Math.min(innerHeight, f.bottom); });
+        return { some: seen.length > 1, not: seen.filter((x) => { const r = x.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return ${BAR}.contains(at); }).map((x) => x.textContent.slice(0, 30)) }; })()`);
+      // (its button closes it, or, Edit's More, a press anywhere else)
+      if (menu.startsWith(".board")) await mouse(...(await P.ev(`[innerWidth / 2, innerHeight - 60]`))); else await click(`document.querySelector(${J(button)})`);
+      return [r, await P.seen(`!(${shows})`, 1500), (await over()).reach];
+    };
+    const free = J([{ some: true, not: [] }, true, true]);
+    const good = J({ under: [], own: true, inView: true, reach: true });
+    const nb = await make("/narrow.ipynb", "nb", "a = 1\n".repeat(120)), board = await make("/narrow.board.json", "board", "a note");
+    for (const [name, w, h, phone] of [["a phone, 390 px wide", 390, 844, 1], ["a window 390 px wide", 390, 844, 0], ["a window 500 px wide", 500, 844, 0], ["a window 1280 px wide", 1280, 860, 0]]) {
+      await size(w, h, !!phone);
+      await P.go(`/?phone=${phone}&nb=` + encodeURIComponent(nb)); await P.until(`window.sagebrush?.notebook?.store?.id === ${J(nb)} && !document.body.classList.contains("opening")`); await sleep(500);
+      await O.ev(`${W}.remove("/narrow.ipynb").then(() => true)`); await P.until(`!!${BAR}`); await sleep(300);
+      await P.send("Page.bringToFront");
+      const top = await over(), menus = [await menuOver("#filebtn", "#filemenu"), await menuOver("#morebtn", "#moremenu")];
+      await P.ev(`(window.scrollTo(0, 900), true)`); await sleep(300);
+      const scrolled = [await P.ev(`Math.round(scrollY) > 300`), await over()];
+      ok("DH-room", J(top) === good && scrolled[0] && scrolled[1].under.length === 0 && scrolled[1].inView && scrolled[1].reach, `${name}: a notebook's bar covers no button of the page, and stays in sight as it scrolls`, [top, scrolled]);
+      ok("DH-menus", menus.every((x) => J(x) === free), `${name}: the notebook's menus lie over it, and Restore is there once they're closed`, menus);
+      await press(P); await P.until(`!${BAR}`);
+      await P.go("/board/?doc=local:" + board); await P.until(`window.sagebrush?.board?.snapshot?.().items?.length === 1`); await sleep(800);
+      await O.ev(`${W}.remove("/narrow.board.json").then(() => true)`); await P.until(`!!${BAR}`); await sleep(300);
+      // (a tab behind another draws nothing, so nothing in it learns of a new size)
+      await P.send("Page.bringToFront");
+      const seen = await over(), menu = await menuOver("[data-sbb=menubtn]", "[data-sbb=top] .menu"), before = await P.ev(`!!document.querySelector(".board-toolbar:not([hidden])")?.getBoundingClientRect().height`); await P.ev(`(window.sagebrush.board.editing(true), true)`); await sleep(500);
+      const tools = await P.ev(`!!document.querySelector(".board-toolbar:not([hidden])")?.getBoundingClientRect().height`), editing = await over(), panels = [menu, await menuOver("[data-sbb=menubtn]", "[data-sbb=top] .menu"), await menuOver(".board-toolbar > button:last-of-type", ".board-toolbar-panel")];
+      ok("DH-room", J(seen) === good && J(editing) === good && tools, `${name}: a board's covers none, with Edit's toolbar too`, [seen, before, tools, editing]);
+      ok("DH-menus", panels.every((x) => J(x) === free), `${name}: a board's menu and Edit's More lie over it, and Restore is there once they're closed`, panels);
+      await click(`${BAR}.querySelector("button")`); await P.until(`!${BAR}`);
+    }
+    await P.ev(`(localStorage.removeItem("sagebrush-phone"), true)`); await P.send("Emulation.clearDeviceMetricsOverride");
+  }
+
   // ---- sync's journal on (as Workspace.activateJournal leaves it), which saves in its own way: typed and kept again just the same
   {
     const id = await make("/j.ipynb", "nb", "x=1");

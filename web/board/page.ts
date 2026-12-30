@@ -1098,6 +1098,24 @@ async function wsConflict(w: Workspace, id: string, d: BoardDoc, header: string,
  * revision and passed over. What can't be merged: nothing is shown, and the page's next save meets the write as a
  * conflict, and both are kept (wsConflict); with nothing of the page's own, it is shown as it is. */
 let wsFollowing = false;
+/** `bar` on the board, below whichever of its toolbars show (the top bar, Edit's, the pens', on a phone the item's, and Find) and
+ * in a layer under them, so that an open menu or panel of theirs lies over it. */
+function underBars(bar: HTMLElement): () => void {
+  const root = document.getElementById("board")!;
+  bar.style.cssText += ";position:absolute;left:50%;transform:translateX(-50%);z-index:2;box-sizing:border-box;width:max-content;max-width:min(720px,94%)";
+  const bars = () => [...document.querySelectorAll<HTMLElement>(".board-toolbar, .ink-row, .ip-dock, [data-sbb=find]")];
+  const put = () => { bar.style.top = `${Math.round(Math.max(48, ...bars().map((x) => x.getBoundingClientRect().bottom)) - root.getBoundingClientRect().top + 6)}px`; };
+  // (one that shows, goes or wraps changes its size; each is made as it's first wanted, beside the others)
+  let frame = 0;
+  const sizes = new ResizeObserver(put), look = () => { for (const x of bars()) sizes.observe(x); put(); };
+  const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(look); };
+  const made = new MutationObserver(later), on = ["resize", "click", "focusin", "focusout", "keyup"] as const;
+  root.append(bar);
+  look();
+  for (const x of [document.body, root]) made.observe(x, { childList: true });
+  for (const e of on) addEventListener(e, later);
+  return () => { cancelAnimationFrame(frame); sizes.disconnect(); made.disconnect(); for (const e of on) removeEventListener(e, later); };
+}
 function followWrites(w: Workspace, id: string) {
   if (wsFollowing) return;
   wsFollowing = true;
@@ -1107,7 +1125,7 @@ function followWrites(w: Workspace, id: string) {
     if (d) wsSave(id, d);
     await wsWriting;
     if (wsRefused) throw wsRefused;
-  }, back: () => { const d = wsLatest.get(wsEpoch); if (d) wsSave(id, d); return wsWriting; } }), (text) => { showBusyNotice(text); setTimeout(hideBusyNotice, 8000); });
+  }, back: () => { const d = wsLatest.get(wsEpoch); if (d) wsSave(id, d); return wsWriting; } }), (text) => { showBusyNotice(text); setTimeout(hideBusyNotice, 8000); }, underBars);
   void look();
   let timer: ReturnType<typeof setTimeout> | null = null;
   w.watch((c) => {

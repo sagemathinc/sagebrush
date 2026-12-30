@@ -11,24 +11,26 @@ import type { Workspace } from "../workspace/api";
 export type Shown = { kind: "notebook" | "board"; ref: string; name: string; keep(): Promise<unknown>; back?(): unknown; kept?(): Promise<boolean> };
 
 /** Follows the document `shown()` gives (null: none of this browser's files); returns what is to be called as another is shown
- * and, with `true`, after each save of it: a change made after it was deleted for good makes it a file again. `said`: a line for the page's status; `stored`: whether what is shown is kept in a file. */
-export function followDeleted(w: Workspace, shown: () => Shown | null, said: (text: string) => void, stored: (is: boolean) => void = () => {}) {
-  let gone: { ref: string; forGood: boolean } | null = null, bar: HTMLElement | null = null, busy = false, asked = 0;
+ * and, with `true`, after each save of it: a change made after it was deleted for good makes it a file again. `said`: a line for the page's status; `stored`: whether what is shown is kept in a file.
+ * `place` puts the bar in the page, where it covers none of the page's own buttons, and returns what is called once it goes. */
+export function followDeleted(w: Workspace, shown: () => Shown | null, said: (text: string) => void, place: (bar: HTMLElement) => (() => void) | void, stored: (is: boolean) => void = () => {}) {
+  let gone: { ref: string; forGood: boolean } | null = null, bar: HTMLElement | null = null, unplace: (() => void) | void, busy = false, asked = 0;
   // (a document no entry names yet is a new one, not a deleted one)
   const listed = new Set<string>();
-  const clear = () => { gone = null; bar?.remove(); bar = null; };
+  const clear = () => { gone = null; unplace?.(); unplace = undefined; bar?.remove(); bar = null; };
   const draw = (o: Shown, forGood: boolean) => {
     if (!bar) {
       bar = Object.assign(document.createElement("div"), { id: "sb-deleted" });
       bar.setAttribute("role", "status");
-      bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:44px;z-index:60;max-width:min(720px,94vw);background:#fff8e1;color:#5d4200;border:1px solid #e0b84a;border-radius:6px;padding:6px 12px;font:14px/1.4 system-ui,sans-serif;display:flex;gap:10px;align-items:center";
+      bar.style.cssText = "background:#fff8e1;color:#5d4200;border:1px solid #e0b84a;border-radius:6px;padding:6px 12px;font:14px/1.4 system-ui,sans-serif;display:flex;gap:10px;align-items:center";
       bar.append(document.createElement("span"), document.createElement("button"));
-      document.body.append(bar);
     }
     const [text, button] = bar.children as unknown as [HTMLElement, HTMLButtonElement];
     text.textContent = forGood ? `This ${o.kind} was deleted for good. What is shown here isn't kept anywhere.` : `This ${o.kind} was deleted: it's in Trash, and gone once Trash is emptied.${o.back ? " What you change here is saved once it's restored." : ""}`;
     button.textContent = forGood ? "Keep it" : "Restore";
     button.onclick = () => void restore();
+    // (once it says something: its height is known)
+    if (!bar.isConnected) unplace = place(bar);
   };
   async function restore(): Promise<void> {
     const o = shown();
