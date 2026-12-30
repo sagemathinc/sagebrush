@@ -1,0 +1,7 @@
+{
+ "lib/_scipy_laws_fit.py :: _penalized :: return -np.sum(logp) + (x.size - logp.size) * np.log(np.finfo(float).max) * 100 + len(x) * np.log(scale) #0": {
+  "class": "none",
+  "owner": "scipy.stats",
+  "reason": "A constant or a bound inside a formula of a distribution, a law's name with max in it, or SciPy's penalty in a fit; no resource refusal"
+ }
+}

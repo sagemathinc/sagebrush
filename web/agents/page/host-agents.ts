@@ -26,7 +26,7 @@ import { atStart, cameBack, joined, placeOf, type Came } from "../../workspace/h
 import { asKept, behind, claim, fates, keepAsked, keepFailed, keepLeft, keepStay, sentHere, shareFate, staying, writer, writeSent, type KeptSent } from "../../workspace/hostlink/sent-record";
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { dropMarks, leaveMarks, leftFiles, moveLeft, takeMarks, type LeftMarks } from "./host-reader";
-import { byHand, forgetKept, forgetSeen, forgetSent, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, signingOut, isHostChat, isNewHostChat, linkEpoch, newHostChat, waitApart, onceSeen } from "../../workspace/hostlink/sign-out";
+import { byHand, forgetKept, forgetSeen, forgetSent, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_ARRANGED, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, signingOut, isHostChat, isNewHostChat, linkEpoch, newHostChat, waitApart, onceSeen } from "../../workspace/hostlink/sign-out";
 import { $, esc, toast } from "./dom";
 import { finish } from "../moves";
 import { following } from "./files";
@@ -46,7 +46,7 @@ import { type Asked, askedNow } from "../../workspace/agent-chat/credit-help";
 import { openHostPage, panels, type HostAt } from "./host-page";
 import { updatesOf } from "./host-update";
 import { lackWords, megabytes, offerOf, standingOf, type Standing, type There } from "./host-ready";
-import { forget as forgetIt, openHostsDialog } from "./hosts";
+import { forget as forgetIt, forgetAsks, openHostsDialog } from "./hosts";
 import { chatMade, closedOf, hostKey, lastOpen, mayEndThread, mayLeaveThread, moveHost, uncoverChat } from "./pane";
 import { submit as sendNow } from "./send";
 import { forgetPlace, placeCame, toPlace } from "./read-place";
@@ -77,9 +77,9 @@ import { calledTag } from "../project-names";
 import { hostState, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
-import { leftSaid } from "./kept-files";
 
-type Pinned = Record<string, true>;
+/** The pinned chats. "new": pinned here since the account's list was looked at (hostlink/account-local.ts). */
+type Pinned = Record<string, true | "new">;
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
 const readJson = <T>(k: string, def: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? "null"); return v && typeof v === "object" ? (v as T) : def; } catch { return def; } };
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -1500,7 +1500,7 @@ async function first(d: Draft, text: string) {
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
     if (!d.named) name(t.title);
-    { const p = readJson<Pinned>(PINS, {}); if (p[was]) { delete p[was]; p[made.id] = true; writeJson(PINS, p); } }
+    { const p = readJson<Pinned>(PINS, {}); if (p[was]) { delete p[was]; p[made.id] = "new"; writeJson(PINS, p); } }
     if (typed.trim()) putDraft(made.id, typed, true);
     // (the files open beside it stay open beside it)
     const now = l.chats.thread(made.id)!;
@@ -1876,7 +1876,7 @@ function panel(id: string, view?: HostAt) {
   openHostPage(dialog("host-page-dlg", l.record.name), { link: l.link, chats: () => l.chats.chats, words: () => words(l), state: () => stateOf(l), create: () => void create(id), terminal: () => openHostShell(l.record), forget: (d) => void forget(l, d) }, view);
 }
 async function forget(l: Live, d: HTMLDialogElement) {
-  if (!confirm(`Forget ${l.record.name} in this browser? Its chats and files stay on it; to reach it again, pair it with a new link from it.${leftSaid(l.record.id)}`)) return;
+  if (!confirm(forgetAsks(l.record))) return;
   d.close();
   await forgetIt(l.record);
   sync();
@@ -2133,7 +2133,7 @@ const hostAgents: import("./state").HostAgents = {
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
       const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && (all || !empty(c))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), ...(calledOf(c) ? { handle: calledOf(c) } : {}), created: c.created, updated: c.updated, typed: Math.max(c.updated, typedAt(c.id)), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, stopped: stoppedOf(c), ...(c.cut || stoppedOf(c) ? { noAnswer: true } : {}), ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, ...(d.handle ? { handle: d.handle } : {}), created: Infinity, updated: Infinity, typed: Math.max(d.typed ?? 0, typedAt(d.thread.id), begunAt(d.thread.id)), pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
-      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), none: l.link.no?.short, linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),
@@ -2183,7 +2183,7 @@ const hostAgents: import("./state").HostAgents = {
       if (id === state.current) renderHeader();
     });
   },
-  pin(chat) { const id = nowId(chat); if (!hostAgents.has(id)) return; const p = readJson<Pinned>(PINS, {}); if (p[id]) delete p[id]; else p[id] = true; writeJson(PINS, p); redraw(); },
+  pin(chat) { const id = nowId(chat); if (!hostAgents.has(id)) return; const p = readJson<Pinned>(PINS, {}); if (p[id]) delete p[id]; else p[id] = "new"; writeJson(PINS, p); window.dispatchEvent(new Event(HOSTS_ARRANGED)); redraw(); },
   remove(chat) {
     const id = nowId(chat);
     if (drafts.get(id)?.making) { toast("This chat is being made on its host: delete it once it is.", 4000); return; }

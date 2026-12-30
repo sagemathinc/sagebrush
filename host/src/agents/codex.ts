@@ -153,6 +153,8 @@ export type CodexOptions = {
   onRateLimit?: (account: string, info: unknown) => void;
   /** a conversation's context was compacted: what its agent was told earlier may be gone from it */
   onCompact?: (chat: string) => void;
+  /** Codex no longer has the conversation's thread: a new one begins */
+  onLost?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number, runs: boolean) => void;
   /** every sign-in's own CODEX_HOME (undefined: the program's default) */
@@ -180,6 +182,8 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
+  /** …and whether that still runs something it began (claude.ts holds). */
+  holds(chat: string) { const me = this.procs.get(chat), c = me && commandsNow(me.p.pid); return !!me && (!c || c.size > 1); }
   /** Where the thread's rollout ends now, noted before the agent is given anything (given.ts); null: that can't be told. */
   mark(chat: string): Mark | null {
     const p = this.procs.get(chat);
@@ -366,7 +370,7 @@ export class CodexDriver {
       //  why, and the next one tries again; only a thread Codex no longer has is replaced)
       if (r?.error && !NO_THREAD_RE.test(String(r.error.message ?? ""))) throw new Error(`Couldn't resume the conversation's Codex thread: ${String(r.error.message ?? "error")}`);
       // (a new thread for a conversation that had one: what its agent was told before is gone)
-      if (r?.error) { me.anew = true; try { this.o.onCompact?.(chat); } catch {} }
+      if (r?.error) { me.anew = true; safely(() => (this.o.onLost ?? this.o.onCompact)?.(chat)); }
       if (!r || r.error) r = await me.req("thread/start", opts);
       if (r.error) throw new Error(String(r.error.message));
       // (as this computer's Codex settings, or its administrator's, have it: never run with more than was chosen)

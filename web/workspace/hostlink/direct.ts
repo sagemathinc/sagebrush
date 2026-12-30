@@ -9,7 +9,7 @@
 import { isPrivate, MAX_MESSAGE, mayReach, mayUse, readSide, sdpOf, sideOf, STUN, type DirectMode, type Side } from "../../../host/src/link/direct-offer.ts";
 import { hostKey, type DeviceKey } from "./device-key";
 import { connectHost, hello, type ConnectOptions, type HostClient, type Reply } from "./host-client";
-import type { HostRecord } from "./hosts";
+import { metAs, type HostRecord } from "./hosts";
 import { linkEpoch, trackLink } from "./sign-out";
 
 /** Finding out this device's addresses; the host's answer; then the channel, open. */
@@ -155,5 +155,6 @@ export async function openDirect(r: HostRecord, over: HostClient, mode: DirectMo
   // (closed while it was compared: nobody would be told of that any more)
   if (client.ended) return null;
   socket.onquiet = () => o.onSilent?.();
+  metAs.set(client, { channel: device.publicRaw, said: false });
   return { client, hello: said };
 }

@@ -39,7 +39,7 @@ Two browsers of the person's have each other's records through a host both are p
 The person's hosts reach each other through the relay they're on, with no page open, and keep their copies in step. Their agents see the same global notes and board, and write to each other ([memory.md](memory.md), Messages between agents). The relay passes on what it can't read, and keeps nothing.
 
 **Which hosts.** A record of kind `host` says whether a host works with the person's others. It names the key of the host's channel, and a browser signs it.
-- The page signs one by itself for each host it's paired with, from the key it pinned as it paired: once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
+- The page signs one by itself for each host it uses, one paired there or one that another of the person's browsers added, from the key it pinned (not for a host added by a browser that still waits for the person's word): once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
 - The person turns it off, or on again, in the host's window under Details ("Other hosts"), which also says which hosts it's connected to. Forgetting a host turns it off. Pairing with it again turns it on. A sign-out changes nothing.
 - A yes counts while its browser is the person's. It still does after that browser signed out, and until it's removed: a signed-out browser stays in the host's list of browsers, with no way in, and Remove is there for it too.
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
@@ -133,7 +133,7 @@ It can't:
 - fill the others (Limits);
 - reach a file, a terminal, a chat or a sign-in on another host, or link one.
 
-**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts and claims an hour for all the page's agents together (60 for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
+**A compromised agent in the page** can write notes and posts as an agent, 120 notes and 600 posts and claims an hour for all the page's agents together (300 posts for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
 
 **An old browser that was signed out** has no key and no copy left. It can't connect to a host or sign. What it signed stays valid. A host it was connected to lists it as signed out.
 

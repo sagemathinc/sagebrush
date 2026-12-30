@@ -243,6 +243,7 @@ html.tex-print .page.tex-preview { contain: none; overflow: visible; }
 .slide img[style*="--w"]{width:calc(var(--w)*var(--spx)*1cqw);max-width:100%}
 .tex-page .slide { display: flex; flex-direction: column; container-type: inline-size; position: relative; box-sizing: border-box; width: 100%; margin: 0 0 1.2em; overflow: hidden; background: #fff; border: 1px solid #c8c8d0; box-shadow: 0 1px 3px rgba(0,0,0,.15); text-indent: 0; text-align: left; font-family: "Latin Modern Sans", "CMU Sans Serif", "Helvetica Neue", Arial, sans-serif; line-height: 1.25; }
 .tex-page .slide > * { font-size: calc(var(--sfs) * 1cqw); }
+.tex-page header.slide-title { display: block; flex-wrap: nowrap; align-items: normal; gap: 0; max-width: none; margin: 0; }
 .tex-page .slide > .slide-title { font-size: calc(var(--sfs) * 1.44cqw); color: #2d2da0; padding: .5em .75em .2em; line-height: 1.2; }
 .tex-page .slide-subtitle { font-size: .72em; }
 .tex-page .slide-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; padding: .3em 1.1em .7em; }
@@ -272,7 +273,7 @@ html.tex-print .page.tex-preview { contain: none; overflow: visible; }
 .tex-page .slide.sbar { padding-left: 21%; }
 .tex-page .slide > .slide-side { position: absolute; inset: 0 auto 0 0; width: 20%; box-sizing: border-box; padding: .5em .4em; background: #e6e6f2; color: #2d2da0; font-size: calc(var(--sfs) * .6cqw); }
 .tex-page .slide.th-metro { background: #fafafa; color: #23373b; }
-.tex-page .th-metro > .slide-title { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: 2.5em; padding: .2em 1em; font-size: calc(var(--sfs) * 1.1cqw); font-weight: bold; background: #23373b; color: #fafafa; }
+.tex-page .th-metro > .slide-title { align-content: center; box-sizing: border-box; min-height: 2.5em; padding: .2em 1em; font-size: calc(var(--sfs) * 1.1cqw); font-weight: bold; background: #23373b; color: #fafafa; }
 .tex-page .slide > .mprog { flex-shrink: 0; height: .15cqw; }
 .tex-page .mprog > div { height: 100%; }
 .tex-page .slide > .mfoot { position: absolute; right: 1.9cqw; bottom: 2.2cqw; font-size: calc(var(--sfs) * .75cqw); }

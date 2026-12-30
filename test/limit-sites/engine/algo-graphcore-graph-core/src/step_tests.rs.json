@@ -1,0 +1,27 @@
+{
+ "engine/algo-graphcore-graph-core/src/step_tests.rs ::  :: const MAX_GAP: u64 = (1 << 15) - 1; #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/step_tests.rs :: a_refused_allocation_is_an_error :: assert_eq!(room::<u64>(usize::MAX).unwrap_err(), Error::Alloc); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/step_tests.rs :: every_call :: assert!(longest <= MAX_GAP, \"{name}, n = {n}: {longest}\"); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/step_tests.rs :: the_bound_is_reached_and_not_passed :: assert!(longest <= MAX_GAP); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-graphcore-graph-core/src/step_tests.rs :: the_bound_is_reached_and_not_passed :: assert_eq!(longest, MAX_GAP); #0": {
+  "class": "none",
+  "owner": "graph operations",
+  "reason": "the ranges of 32-bit vertex and edge numbers, which lie beyond what one WebAssembly array holds, the memory a call says it needs before the host grants it, and tests about both; no cap of Sagebrush's on what a person computes"
+ }
+}

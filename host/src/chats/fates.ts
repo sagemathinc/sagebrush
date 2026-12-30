@@ -7,6 +7,7 @@
 //     that its agent never had that turn, they're the earlier one's again.
 //   - One without an end in the log is one the host was killed in: its next start writes the end (chats.ts endCut).
 import { type EndKind, isEndKind, sentence } from "../../../web/workspace/agent-chat/turn-end.ts";
+import { ENDS_HEAD } from "../messages/ends.ts";
 import { scrubCredentials } from "../secrets.ts";
 
 /** `kind` null: it ended well. steps: the commands and other tools it finished; asks: it asked the person something;
@@ -25,9 +26,15 @@ export class Fates {
   /** unread: it went into that turn as it ran, and isn't known to be read */
   private messages = new Map<string, { turn?: string; /** the first that had it */ first?: string; dropped?: { why?: string }; unsure?: true; unread?: true }>();
   private ends = new Map<string, End>();
-  private now: { turn: string; steps: number; error?: { kind: EndKind; says: string }; waits?: true; asks?: true } | null = null;
+  private now: { turn: string; steps: number; error?: { kind: EndKind; says: string }; waits?: true; asks?: true; /** what it was given: only the host's lines about others' turns, or the host's word to go on */ notice?: true; on?: true } | null = null;
+  /** the host's messages that hold only lines about others' turns; and (on) those by which a turn goes on with another */
+  private host = new Map<string, { on: boolean }>();
+  /** the turns that had nothing but such lines */
+  private notices = new Set<string>();
   /** which messages a turn has of the one it goes on with */
   private moves = new Map<string, { was: string; ids: string[] }>();
+  /** turns that were to go on with another, and whose agent never had that */
+  private never = new Map<string, true>();
   /** when its last turn began, or ended */
   since: number;
   private raw = "";
@@ -38,11 +45,15 @@ export class Fates {
   /** One event of the log, in its order; true: a turn ended, or a message was dropped. */
   apply({ t, method, params: p }: Ev): boolean {
     if (method === "chat.message") {
+      // (without its last bracket: one that comes into a running turn says so there)
+      const on = typeof p.again === "string" || String(p.id).startsWith("on-");
+      if (p.author === "host" && (on || String(p.text ?? "").startsWith(ENDS_HEAD.slice(0, -1)))) { this.host.set(String(p.id), { on }); trim(this.host, MESSAGES); }
       if (p.author !== "agent") return false;
       const id = String(p.id);
       this.messages.delete(id); this.messages.set(id, typeof p.turn_id === "string" ? { turn: p.turn_id } : {}); trim(this.messages, MESSAGES);
     } else if (method === "chat.receipt") {
       let news = false;
+      if (this.now && p.turn_id === this.now.turn && p.state === "read" && !(Array.isArray(p.ids) ? p.ids as string[] : [String(p.id)]).every((id) => this.host.has(id))) delete this.now.notice;
       for (const id of Array.isArray(p.ids) ? p.ids as string[] : [String(p.id)]) news = this.receipt(id, p) || news;
       return news;
     } else if (method === "chat.ask") { if (this.now && p.turn_id === this.now.turn) this.now.asks = true; }
@@ -80,7 +91,8 @@ export class Fates {
   private event(t: number, turn: string, given: unknown, ev?: Record<string, unknown>): boolean {
     if (ev?.type === "turn_started") {
       if (Array.isArray(given)) for (const id of given as string[]) { const m = this.messages.get(id); if (m) { m.turn = turn; delete m.unread; } }
-      this.now = { turn, steps: 0 }; this.since = t; this.line = "";
+      const l = Array.isArray(given) ? given as string[] : [], of = l.map((id) => this.host.get(id));
+      this.now = { turn, steps: 0, ...(l.length && of.every((x) => x) ? { notice: true as const } : {}), ...(of.some((x) => x?.on) ? { on: true as const } : {}) }; this.since = t; this.line = "";
       return false;
     }
     if (ev?.notice === true && (ev.type === "message_revised" || ev.type === "text_delta")) return false;
@@ -103,6 +115,10 @@ export class Fates {
       const says = kind && kind !== "stopped" && kind !== "host" && n.error ? sentence(scrubCredentials(n.error.says)) : "";
       this.ends.set(turn, { turn, at: t, kind, steps: n.steps, ...(says ? { says } : {}), ...(kind && kind !== "stopped" && n.waits ? { waits: true as const } : {}), ...(n.asks ? { asks: true as const } : {}), ...(kind && typeof at === "number" && Number.isFinite(at) ? { again: at } : {}) });
       trim(this.ends, TURNS);
+      // (one that goes on with another had what that one had)
+      const was = this.moves.get(turn)?.was;
+      if (n.notice && (!n.on || was !== undefined && this.notices.has(was))) this.notices.add(turn);
+      for (const x of this.notices) if (!this.ends.has(x)) this.notices.delete(x);
       this.now = null; this.since = t;
       return true;
     }
@@ -111,6 +127,7 @@ export class Fates {
   /** `turn` goes on with the work of `was`. */
   moved(was: string, turn: string) {
     if (was === turn) return;
+    this.never.delete(turn);
     const ids = [...this.messages].flatMap(([id, m]) => (m.turn === was && !m.dropped ? [id] : []));
     for (const id of ids) { const m = this.messages.get(id)!; m.first ??= was; m.turn = turn; }
     this.moves.set(turn, { was, ids: [...(this.moves.get(turn)?.ids ?? []), ...ids] }); trim(this.moves, TURNS);
@@ -119,6 +136,7 @@ export class Fates {
   private without(is: (was: string) => boolean) { const x = this.now && this.moves.get(this.now.turn); if (x && is(x.was)) this.back(this.now!.turn); }
   /** …but its agent never had that. */
   back(turn: string) {
+    this.never.set(turn, true); trim(this.never, TURNS);
     const x = this.moves.get(turn);
     if (!x) return;
     this.moves.delete(turn);
@@ -135,6 +153,12 @@ export class Fates {
     if (!end) return { is: "runs", turn: m.turn };
     const still = goesOn?.turn === end.turn, { again: _, ...rest } = end;
     return still && goesOn.soon ? { is: "queued", soon: true } : { is: "ended", end: still ? end : rest, ...(m.unsure ? { unsure: true as const } : {}) };
+  }
+  /** Its turns that ended, in order, but for those whose work went on in a later one, or that never began. goesOn as in fate:
+   *  soon: it's to go on so soon that it's nobody's news. notice: it had nothing but this host's lines about others' turns. */
+  ended(goesOn?: { turn: string; soon: boolean }): (End & { soon?: true; notice?: true })[] {
+    const on = new Set([...this.moves.values()].map((x) => x.was));
+    return [...this.ends.values()].filter((e) => !on.has(e.turn) && !this.never.has(e.turn)).map((e) => { const { again: _, ...x } = e, notice = this.notices.has(e.turn) ? { notice: true as const } : {}, rest = { ...x, ...notice }; return goesOn?.turn !== e.turn ? rest : goesOn.soon ? { ...e, ...notice, soon: true as const } : { ...e, ...notice }; });
   }
   /** The start of what its agent wrote last. */
   get wrote(): string { return cut(scrubCredentials((this.raw.split("\n").find((x) => x.trim()) ?? "").trim()), LINE); }

@@ -637,6 +637,15 @@ try {
     ok(line(await again.open(c.id)) === 1 && ![...fieldsOf(u)].length, "…there when the chat is read again, and no search finds it as a message");
   }
 
+  // ---- …and what it says of the person's sign-ins is in the chat, and in no copy of it
+  {
+    const c = await C.create("claude", "moved"), u = await C.open(c.id), said = "Switched from “mary@example.com” to “b”: 80% of its week is left.";
+    H.chats.notice(c.id, "The host says something else."); H.chats.get(c.id).append("chat.notice", { text: said, signIns: true });
+    ok(await until(() => u.entries.length === 2, 5000) && u.entries[1].text === said, "a line on the person's sign-ins: shown in the chat", u.entries);
+    const copy = threadMarkdown(u, { agent: "Claude" });
+    ok(copy.includes("The host says something else.") && !copy.includes("mary@") && !copy.includes("Switched"), "…and left out of a copy of the chat", copy);
+  }
+
   // ---- a notification during a catch-up: asked again when it's done, so it isn't lost
   const conv = "abcdefghijklmnop";
   const ev = (seq, mid) => ({ seq, t: seq, method: "chat.message", params: { conversation: conv, id: mid, author: "person", text: mid } });
