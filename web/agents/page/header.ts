@@ -18,19 +18,23 @@ import { uiNext } from "./ui-flag";
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). `rest`: words still
  *  to come after the name, whose room is kept, so nothing moves as they do (`late`: hardly to come now, so no gap for
  *  them: holdWidth keeps their room behind it all). */
-function whoText(who: HTMLElement, dot: string, name: string, small: string, rest = "", late = false) {
+function whoText(who: HTMLElement, dot: string, name: string, small: string, rest = "", late = false, warning = !dot || dot === "wait") {
   const d = document.createElement("span");
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
   // (the same words stay as they are: a press under way on them is a click still)
   const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
-  if (!rest || late) { to(d, ...(name ? [name + " "] : []), s); return; }
-  const all = document.createElement("span"), room = document.createElement("span");
-  room.className = "who-rest";
-  room.textContent = rest;
-  all.append(name, room, " ");
-  to(d, all, s);
+  const choose = name === "Choose an agent"; // (it stands beside the chat's name: index.html)
+  who.toggleAttribute("data-choose", choose);
+  if (!uiNext() && !choose && (!rest || late)) { to(d, name + " ", s); return; }
+  if (small && warning) s.className = "who-status";
+  const label = document.createElement("span");
+  label.className = choose ? "who-choose" : "who-agent";
+  label.textContent = name;
+  if (rest && !late) label.append(Object.assign(document.createElement("span"), { className: "who-rest", textContent: rest }));
+  if (!choose) label.append(" ");
+  to(d, label, s);
 }
 /** The header's line is as wide once its host has said the thinking level as while it hadn't, whichever it is, so the
  *  buttons beside it stay: as wide as with the longest. `whose`: the host and agent; `rest`: as above. */
@@ -100,10 +104,11 @@ export function renderHeader() {
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
     // (one that can't answer yet has no green dot, though its host is there)
-    whoText(who, on.lacks && on.state === "on" ? "" : on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.lacks ? "" : on.rest, on.late);
-    holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
+    const warning = on.state !== "on" && on.words !== "connecting…";
+    whoText(who, on.lacks && on.state === "on" ? "" : on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), warning ? `on ${on.host}: ${on.words}` : `on ${on.host}`, on.lacks ? "" : on.rest, on.late, warning);
+    if (!uiNext()) holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
   } else if (live()) {
-    who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
+    whoText(who, "on", agentName(), "on your computer");
   } else if (pairing && pairing.state === "paired") {
     whoText(who, "wait", agentName(), "waiting: allow it in the dialog");
   } else if (otherTabLive) {
@@ -113,13 +118,13 @@ export function renderHeader() {
   } else if (noAgent(current())) {
     whoText(who, "", "Choose an agent", "");
   } else if (inert(current())) {
-    who.innerHTML = `<span class="conn"></span>Claude <small>not connected</small>`;
+    whoText(who, "", "Claude", "not connected");
   } else if (linuxOf(current().id)) {
     whoText(who, "on", linuxOf(current().id)!.short === "Codex" ? "Codex" : "Claude", "in your browser");
   } else if (linuxFor(current().id)) {
     whoText(who, "", "Choose an agent", "");
   } else {
-    who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
+    whoText(who, "demo", "Claude", "scripted demo");
   }
   // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
   const empty = noAgent(current());
@@ -169,6 +174,15 @@ export function renderHeader() {
 //  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
 export function mountWhoPopover() {
   const who = $("#who"), info = $("#who-info");
+  // (what it's called: the chat's name whole, however little of it the header has room for, and what it runs on)
+  const call = () => {
+    const words = who.cloneNode(true) as HTMLElement, chat = who.dataset.chat;
+    for (const x of words.querySelectorAll(".who-rest")) x.remove();
+    const on = words.textContent!.replace(/\s+/g, " ").trim();
+    if (chat) who.setAttribute("aria-label", on ? `${chat}, ${on}` : chat); else who.removeAttribute("aria-label");
+  };
+  new MutationObserver(call).observe(who, { childList: true, characterData: true, subtree: true, attributeFilter: ["data-chat"] });
+  call();
   // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
   //  placed again on a resize while it is open)
   const place = () => {

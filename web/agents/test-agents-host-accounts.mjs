@@ -114,6 +114,7 @@ try {
   const seenNote = () => ev(`(() => { const p = [...document.querySelectorAll("${page} .si-note")].find((x) => x.textContent), r = p?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + 5, r.top + r.height / 2) === p; })()`);
 
   // ---- the host's sign-ins, as this test has them
+  at["models.list"] = () => ({ result: { models: [{ id: "local", provider: "endpoint", model: "garden", name: "Garden", label: "Garden", where: "lab box", warnings: [] }] } });
   const own = (who) => ({ id: "default", signedIn: true, who, removable: false, inUse: false });
   let acc = { claude: [own("person@example.com, max")], codex: [own("ChatGPT")] }, extra = {};
   const asked = [];
@@ -346,10 +347,90 @@ try {
   extra = { managed: false };
   await open(); await until(`/ChatGPT/.test(${list})`, 5000);
   ok("HA-given", await ev(`!document.querySelector('${page} .si-acts [data-key^="claude/"]') && !!document.querySelector('${page} .si-acts [data-key^="codex/"]')`), "a program given to the host as it started: shown, with nothing to change", await rows());
-  await close(); extra = { installed: false, accounts: [] };
+  await close();
+  const programs = `[...document.querySelectorAll(".new-menu button[data-agent]")].map((b) => b.dataset.agent).sort().join()`;
+  await click("#new");
+  const both = await seen(`${programs} === "claude,codex"`, 2500);
+  if (both) await click('.new-menu button[data-agent="codex"]'); else await click("#new");
+  ok("HA-new-program", both && await seen(`/^Codex/.test(document.querySelector("#who").textContent) && !document.querySelector(".new-menu")`), "New chat offers both installed programs and one press starts a Codex chat");
+  // The last choice saved on this computer, with the installed alternatives beside it.
+  const lastOn = async (choice, expected, title) => {
+    await ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+    await click("#new");
+    const choices = await ev(`[...document.querySelectorAll(".new-menu button[data-agent]")].map((b) => b.dataset.agent)`);
+    await click(".new-menu .on-host");
+    return choices[0] === choice.agent && choices.sort().join() === expected && await seen(`${title}.test(${who})`, 2000);
+  };
+  ok("HA-new-codex", await lastOn({ agent: "codex" }, "claude,codex", "/^Codex/"), "the computer's own button keeps a saved choice of Codex");
+  ok("HA-new-open", await lastOn({ agent: "open", model: "local" }, "claude,codex,open", "/^Open model.*Garden/"), "the computer's own button keeps an open model with both programs beside it");
+  // (the program pressed beside it is the last choice from then on, before anything is sent)
+  const offers = `[...document.querySelectorAll(".new-menu button[data-agent]")].map((b) => b.dataset.agent).join()`;
+  await click("#new"); await until(`${offers}.startsWith("open,")`, 5000); await click('.new-menu button[data-agent="codex"]');
+  await seen(`/^Codex/.test(${who}) && !document.querySelector(".new-menu")`, 5000);
+  await click("#new");
+  ok("HA-new-kept", await seen(`${offers} === "codex,claude"`, 3000), "a program pressed in New chat is the computer's own button the next time", await ev(offers));
+  await click("#new");
+  // (what is ready there is said between the press and the click: the program pressed is the one that's opened)
+  const mouse = async (type, [x, y]) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  const finger = (type, at) => send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
+  const keyed1 = (type, key, code, vk) => send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, ...(key === " " && type === "keyDown" ? { text: " " } : {}), ...(key === "Shift" && type === "keyDown" ? { modifiers: 8 } : {}) });
+  const choose1 = (choice) => ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+  const OPEN = { choice: { agent: "open", model: "local" }, before: "claude,codex", after: "open,claude,codex" }, SIGN = { choice: { agent: "codex" }, before: "claude,codex", after: "codex,claude" };
+  /** `by`: down and up, given where; `on`: the program pressed; `what`: who the chat is with then ("": the list stays) */
+  const pressing = async (id, words, { choice, before, after }, on, what, by) => {
+    const models = at["models.list"], signed = acc.codex; let give; const held = new Promise((r) => { give = r; });
+    if (choice.agent === "open") at["models.list"] = async (p) => { await held; return models(p); }; else acc.codex = [{ ...own("ChatGPT"), signedIn: false }];
+    await choose1(choice); await go(`${origin}/agents/?speed=20`); await until(`!!document.querySelector("#threads .thost .conn.on")`);
+    await click("#new");
+    const first = await seen(`${offers} === "${before}"`, 5000), at1 = await ev(`(() => { const b = document.querySelector('.new-menu button[data-agent="${on}"]'), r = b.getBoundingClientRect(); b.focus(); return [r.left + 20, r.top + r.height / 2]; })()`);
+    await by.down(at1);
+    give(); at["models.list"] = models; acc.codex = signed; H.transport.notify("accounts.changed", {});
+    const drawn = await seen(`${offers} === "${after}"`, 5000), during = await ev(offers);
+    await by.up(at1);
+    const done = what ? await seen(`${what}.test(${who}) && !document.querySelector(".new-menu")`, 3000) : (await sleep(700), await ev(`!!document.querySelector(".new-menu")`));
+    // (nor is it another one a moment later, by a click that comes after)
+    await sleep(600);
+    ok(id, first && drawn && done && (!what || await ev(`${what}.test(${who})`)), words, [first, during, await ev(who)]);
+    if (await ev('!!document.querySelector(".new-menu")')) await click("#new");
+  };
+  const MOUSE = { down: (p) => mouse("mousePressed", p), up: (p) => mouse("mouseReleased", p) }, FINGER = { down: (p) => finger("touchStart", p), up: () => finger("touchEnd") }, SPACE = { down: () => keyed1("keyDown", " ", "Space", 32), up: () => keyed1("keyUp", " ", "Space", 32) };
+  const CLAUDE = "/^Claude Code/", CODEX = "/^Codex/";
+  await pressing("HA-new-mouse", "a model list that comes while the mouse is down: the program pressed", OPEN, "claude", CLAUDE, MOUSE);
+  await pressing("HA-new-shift", "…also with Shift let go during the press", OPEN, "claude", CLAUDE, { down: async (p) => { await keyed1("keyDown", "Shift", "ShiftLeft", 16); await mouse("mousePressed", p); await keyed1("keyUp", "Shift", "ShiftLeft", 16); }, up: MOUSE.up });
+  await pressing("HA-new-gone", "…its button taken from its place meanwhile", SIGN, "codex", CODEX, MOUSE);
+  await pressing("HA-new-away", "…let go elsewhere: nothing is chosen", OPEN, "claude", "", { down: MOUSE.down, up: async () => { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1200, y: 600, button: "left", buttons: 1 }); await mouse("mouseReleased", [1200, 600]); } });
+  await pressing("HA-new-space", "the space bar: the program that had the focus as it went down", OPEN, "claude", CLAUDE, SPACE);
+  await pressing("HA-new-space-gone", "…its button taken from its place meanwhile", SIGN, "codex", CODEX, SPACE);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await pressing("HA-new-touch-models", "a finger: a model list that comes between down and click", OPEN, "claude", CLAUDE, FINGER);
+  await pressing("HA-new-touch-sign-in", "…a sign-in that ends between down and click", SIGN, "claude", CLAUDE, FINGER);
+  await pressing("HA-new-touch-gone", "…on the button that the sign-in takes from its place", SIGN, "codex", CODEX, FINGER);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  // (the answer drawn after the release and before the click: the events by themselves, for no test can hold a browser between the two)
+  const event = (at, ...types) => ev(`(() => { for (const t of ${JSON.stringify(types)}) { const e = document.elementFromPoint(${at}), o = { bubbles: true, cancelable: true, clientX: ${at[0]}, clientY: ${at[1]}, button: 0 }; e.dispatchEvent(t === "click" ? new MouseEvent(t, { ...o, detail: 1 }) : new PointerEvent(t, { ...o, pointerId: 7, pointerType: "touch", isPrimary: true })); } return true; })()`);
+  const BETWEEN = (ms) => ({ down: (p) => event(p, "pointerdown", "pointerup"), up: async (p) => { await sleep(ms); await event(p, "click"); } });
+  await pressing("HA-new-between", "a sign-in that ends after the finger's release and before its click", SIGN, "claude", CLAUDE, BETWEEN(0));
+  await pressing("HA-new-between-late", "…its click over half a second later, the page having been busy", OPEN, "claude", CLAUDE, BETWEEN(700));
+  // (a thinking level put back to the default since, in another tab: an empty chat used again has none of it)
+  const saved = (choice) => ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+  const max = `/\\bmax\\b/i.test(${text("#agent-opts")})`, main = async () => { await click("#new"); await until(`${offers}.startsWith("claude,")`, 5000); await click(".new-menu .on-host"); };
+  for (const [id, open, from] of [["HA-new-level", () => click("#threads .thost .tnew-host"), "the computer's +"], ["HA-new-level-again", main, "its button in New chat"]]) {
+    // (no blank chat here from before)
+    await send("Page.navigate", { url: "about:blank" });
+    const none = await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.removeItem("sb-host-new-v1"); sessionStorage.removeItem("sb-host-draft-v1"); } catch {}` });
+    await go(`${origin}/agents/?speed=20`); await send("Page.removeScriptToEvaluateOnNewDocument", none); await until(`!!document.querySelector("#threads .thost .conn.on")`);
+    await saved({ agent: "claude", effort: "max" }); await open();
+    const had = await seen(max, 5000);
+    await saved({ agent: "claude" }); await main();
+    ok(id, had && await seen(`!${max} && /^Claude Code/.test(${who})`, 3000), `a blank chat opened with ${from} and used again takes the thinking level of now`, [had, await ev(text("#agent-opts"))]);
+  }
+  await ev('(localStorage.removeItem("sb-host-chat-choice-v1"), true)');
+  extra = { installed: false, accounts: [] };
   await open();
   ok("HA-not-installed", await seen(`/not installed: a chat with it offers to install it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
-  await close(); extra = {};
+  await close(); await click("#new");
+  ok("HA-new-one", await seen(`${programs} === "codex"`, 2500), "with only Codex installed the computer offers just Codex in New chat");
+  await click("#new"); extra = {};
 
   // (loaded anew, nothing of the host known here; the 20 seconds an answer may take are half a one from here on)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.setTimeout; window.setTimeout = (g, ms, ...a) => f(g, ms === 20000 ? 500 : ms, ...a); }` });
