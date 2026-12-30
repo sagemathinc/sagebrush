@@ -28,7 +28,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts, type HostLink } from "./host-live";
 import { hostAgents } from "./state";
-import { CODE_SITES, signInCard, signInLink } from "./sign-in-card";
+import { asksAgain, CODE_SITES, signInCard, signInLink } from "./sign-in-card";
 import { retryAfter } from "./term-retry";
 import { uiNext } from "./ui-flag";
 
@@ -226,22 +226,28 @@ class Session {
   get shell() { return this.id === "main"; }
   get key() { return this.id; }
   get signIn() { return !!this.what.signIn; }
-  /** the button and the field above a sign-in that asks for a code; what it has printed, until its link is found */
+  /** the button and the field above a sign-in that asks for a code; what it has printed, until it asks */
   private card: ReturnType<typeof signInCard> | null = null;
   private printed: { text: string; dec: TextDecoder } | null = null;
-  private watchFor() { this.printed = this.card ? { text: "", dec: new TextDecoder() } : null; this.card?.clear(); }
+  /** …and after a code was given, whether it asks for another (asksAgain: none of the text is kept) */
+  private asks: ReturnType<typeof asksAgain> | null = null;
+  private watchFor() { this.asks = null; this.printed = this.card ? { text: "", dec: new TextDecoder() } : null; this.card?.clear(); }
   private read(b: Uint8Array) {
-    const p = this.printed;
+    const p = this.printed, how = this.asks?.(b);
+    if (how) { this.asks = null; this.card!.again(how); }
     if (!p) return;
     p.text = (p.text + p.dec.decode(b, { stream: true })).slice(-20_000);
     const url = signInLink(p.text, CODE_SITES[this.what.signIn!.agent]);
-    // (what it prints from here on isn't read: the code may be in it)
-    if (url) { this.printed = null; this.card!.ready(url); }
+    // (it has asked for the code: what it printed is let go of, with a link or without, and what it prints from here on, where the
+    //  code may be, is kept no more. Until then it was in this page's memory only, at most 20,000 characters)
+    if (url !== undefined) this.printed = null;
+    if (url) this.card!.ready(url);
   }
   /** The card's code, to the sign-in that asked for it and to nothing after it: it never waits for a connection. */
   private giveCode(code: string): string {
     if (this.held) return "Not sent: press Type again first.";
     if (!this.client || !this.run || this.opening || this.ending || this.over || this.unsure) return `Not sent: ${this.record.name} isn't connected now. Send it again once it is.`;
+    this.asks = asksAgain();
     this.type(new TextEncoder().encode(`${code}\r`));
     return "";
   }
@@ -518,7 +524,7 @@ class Session {
     if (this.over) return;
     this.over = true; this.again = again;
     this.closePaste();
-    this.card?.clear(); this.printed = null;
+    this.card?.clear(); this.printed = this.asks = null;
     this.ahead?.clear();
     if (!this.maybe) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
@@ -619,7 +625,7 @@ const CSS = `
 #host-term .ht-body { flex: 1; min-height: 0; padding: 6px 4px 6px 10px; }
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
 #host-term .ht-signin { flex: none; max-height: 70%; overflow: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--t-line); font-size: 14px; }
-#host-term .ht-signin[hidden], #host-term .ht-signin:has(+ .ht-body[hidden]) { display: none; }
+#host-term .ht-signin[hidden], #host-term .ht-go[hidden], #host-term .ht-signin:has(+ .ht-body[hidden]) { display: none; }
 #host-term .ht-go, #host-term .ht-give { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border-radius: 8px; border: 1px solid var(--t-line); font-weight: 600; text-decoration: none; }
 #host-term .ht-go { background: var(--t-ink); color: var(--t-bg); }
 #host-term .ht-code { flex: 1 1 240px; display: flex; gap: 8px; min-width: 0; }
