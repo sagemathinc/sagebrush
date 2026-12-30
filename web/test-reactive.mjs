@@ -1788,9 +1788,11 @@ try {
     await answer("yes");
     const e = await ended();
     await ev(`(sagebrush.kernels.get(${J(a.id)}).kernel.restart(), 1)`);
-    await until(`sagebrush.kernels.get(${J(a.id)}).kernel.ready === true`, 30000);
+    // (its package set isn't pinned while its notebook isn't shown, so it doesn't start then, but on return)
+    await until(`((k) => k.ready === true || k.unready !== null)(sagebrush.kernels.get(${J(a.id)}).kernel)`, 30000);
     await back(a.id);
     const o = await out(0), s0 = await state0();
+    await until(`sagebrush.kernels.get(${J(a.id)}).kernel.ready === true && /^ready /.test(document.querySelector("#status").textContent)`, 30000);
     ok(a.away && e === "ended" && !/BEFORE RESTART/.test(o), `a restart while away drops what the run kept: not shown on return, its interpreter's output gone with it (${J([o, s0])})`);
   }
   // (its scheduler made it stale while away (here: its output said to come from elsewhere): back, its output, stale)

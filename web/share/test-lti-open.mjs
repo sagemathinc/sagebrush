@@ -198,7 +198,8 @@ try {
   await launch(link(STUDENT_B, { wrong: "hw1.ipynb" }));
   await until("/hw1\\.ipynb could not be loaded/.test(document.querySelector('#status').textContent)", 20000).then(() => ok(true, "a file that isn't the one listed (wrong SHA-256) isn't opened"), async () => ok(false, "wrong file: " + J(await status())));
 
-  // ---- 7. where the sandbox doesn't start (its page held unanswered): the assignment's own words, never a share's
+  // ---- 7. where the sandbox doesn't start (its page can't be had): the assignment's own words, never a share's
+  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === "Fetch.requestPaused") void send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionRefused" }); });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/runner/*" }] });
   await launch(link(STUDENT_B));
   await until("!!document.querySelector('#nb .cell')", 30000);

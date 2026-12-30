@@ -200,7 +200,7 @@ function execute(k, code, mode, on) {
       clear() { r.out = ""; r.displays = []; tell(); },
       done(ms) { r.ms = ms; resolve(r); },
       stopped(message) { r.stopped = message; r.error = true; resolve(r); },
-      skipped() { r.stopped = "not run"; resolve(r); },
+      skipped(info) { r.stopped = info?.note?.trim() || "not run"; r.error ||= !!info?.note; resolve(r); },
     });
   });
 }

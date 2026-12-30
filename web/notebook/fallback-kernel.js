@@ -136,7 +136,8 @@ export const frameConnect = (src) => (runtime, opened, failed) => {
   iframe.sandbox = "allow-scripts";
   // (cross-origin isolated like the page, so webR gets its SharedArrayBuffer channel: R starts in seconds, not a
   //  minute and more over PostMessage)
-  iframe.allow = "cross-origin-isolated";
+  //  ("*": the frame's origin is opaque, which newer WebKit doesn't take for its src's: web/notebook/runner-worker.js)
+  iframe.allow = "cross-origin-isolated *";
   iframe.hidden = true;
   iframe.title = `${runtime} runtime`;
   iframe.src = src;
@@ -597,6 +598,7 @@ export function routeFallback(inner, makeFallback) {
       // (Stop: the fallback's run while one is in flight, Sagebrush's interpreter only if it has runs of its own; never
       //  a restart of the one idle, whose restart would make the fallback's outputs look gone)
       if (p === "interrupt") return (m) => { if (fb?.busy()) { fb.interrupt(m); if (t.pending?.size) t.interrupt(m); } else t.interrupt(m); };
+      if (p === "stopRestarts") return !fb?.busy() && t.stopRestarts;
       // (the notebook's listeners hear both: a fallback runtime's restart makes its outputs stale too)
       if (p === "on") return (ev, f) => {
         const off = t.on(ev, f);

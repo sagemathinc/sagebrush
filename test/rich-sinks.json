@@ -24,6 +24,10 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
+  "web/index.html :: execute :: const had = cell.out.childNodes.length > 0, begun = cell.begun, asked = kernel?.refusals; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/index.html :: execute :: return { content: [{ type: \"text\", text: cell.md.textContent.slice(0, 2000) }] }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
@@ -40,7 +44,7 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: applyEdits :: return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : \"\"])) }; #0": {
+  "web/notebook/notebook.js :: applyEdits :: return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : \"\"])), ...(notRun.length ? { notRun, ...(reason ? { reason } : {}) } : {}) }; #0": {
    "owner": "phase-2",
    "role": "agent-text"
   },
@@ -120,6 +124,14 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: keptOutput :: const keptOutput = () => !started && !cleared && cell.out.childNodes.length > 0; #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: showStatus :: if (st.why === \"unstarted\" && st.note && !cell.out.childNodes.length) appendText(cell.out, st.note, true); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: reactiveLoad :: const pending = as ? cells().filter((c) => ran.has(c.id) && c.out.firstChild) : []; #0": {
    "owner": "phase-2",
    "role": "host"
@@ -172,11 +184,15 @@
    "owner": "phase-2",
    "role": "selftest"
   },
-  "web/notebook-console.ts :: pictures :: display(b: Record<string, string>) { const box = pictures(); box.replaceChildren(); nb.output.display(box, b); out(`[${b[\"text/plain\"] ?? \"picture\"}: shown on the right]\\n`, false); }, #0": {
+  "web/console-host.ts :: consoleHost :: pictures(): HTMLElement; #0": {
    "owner": "phase-3",
    "role": "host"
   },
-  "web/notebook-console.ts :: pictures :: interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
+  "web/console-host.ts :: end :: display(b: Record<string, string>) { const box = o.pictures(); box.replaceChildren(); o.output().display(box, b); out(`[${b[\"text/plain\"] ?? \"picture\"}: shown on the right]\\n`, false); }, #0": {
+   "owner": "phase-3",
+   "role": "host"
+  },
+  "web/console-host.ts :: end :: interact(spec: object) { const box = o.pictures(); o.output().forget(box); box.replaceChildren(); o.output().interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
    "owner": "phase-3",
    "role": "host"
   },
@@ -558,7 +574,7 @@
    "owner": "terminal",
    "readers": []
   },
-  "web/notebook/runner-worker.js :: say :: f.srcdoc = FILES_RUNNER; #0": {
+  "web/notebook/runner-worker.js :: giveUp :: f.srcdoc = FILES_RUNNER; #0": {
    "kind": "host",
    "owner": "host"
   },
