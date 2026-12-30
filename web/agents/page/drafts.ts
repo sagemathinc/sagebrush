@@ -358,11 +358,11 @@ function around(words: string, all: string) {
   if (k + words.length < all.length) editor.putBeside(words.length, 0, all.slice(k + words.length));
   if (k) editor.putBeside(0, 0, all.slice(0, k));
 }
-/** In the draft, and only once that is stored let go of here. */
+/** In the draft, and only once that is stored let go of here. Typed when the last of them was, not now. */
 function drafted(id: string, all: string, was: string, mine: Early[]) {
   if (mine.length) taken.set(id, [...(taken.get(id) ?? []), ...mine]);
   const typed = draftsPending.has(id);
-  if (all !== was) putDraft(id, all, true);
+  if (all !== was) putDraft(id, all, true, mine.length ? Math.max(typedAt(id), ...mine.map((e) => e.at).filter(Number.isFinite)) : undefined);
   // (no room for them as one: they stay stored as they are, and a reload, or the next look at this chat, has them again.
   //  Nothing was typed here, so nothing is this tab's to keep)
   if (!typed && draftsPending.get(id) === all && comesBack(id, all)) { draftsPending.delete(id); refused.delete(id); unkept.delete(id); sayUnkept(); }
@@ -448,7 +448,8 @@ export function earlyDrafts(known: (id: string) => boolean) {
 export function dropOwnEarly() { early = ""; asks(); mend(HOST_EARLY); changeEarly((l) => l.filter((e) => e.page !== page || !ofHost(e.chat))); doneApart(); }
 /** A chat that's gone: nothing typed for it stays. */
 export function forgetEarly(...ids: string[]) { mend(HOST_EARLY); changeEarly((l) => l.filter((e) => !(ids.includes(e.chat) && ours(e)))); }
-export function putDraft(id: string, text: string, now = false) {
+/** `at`: when it was typed, if that isn't now (words kept from before, put together or back). */
+export function putDraft(id: string, text: string, now = false, at?: number) {
   if (waits(id)) {
     early = text;
     if (text.trim()) hold();
@@ -459,7 +460,7 @@ export function putDraft(id: string, text: string, now = false) {
     sayUnkept();
     return;
   }
-  if (draftsPending.get(id) !== text) when.set(id, Date.now());
+  if (draftsPending.get(id) !== text) when.set(id, at || Date.now());
   draftsPending.set(id, text);
   fresh.add(id);
   tooLong.delete(id);
@@ -504,7 +505,7 @@ function changed(id: string, at: number, gone: number, words: string): string {
 const added = (id: string, text: string): string => { const was = unsentIn(id); return was.trim() ? changed(id, was.length, 0, `\n\n${text}`) : changed(id, 0, 0, was ? `${text}\n\n` : text); };
 /** The same, kept at once. */
 export const changeUnsent = (id: string, at: number, gone: number, words = "") => putDraft(id, changed(id, at, gone, words), true);
-export const addUnsent = (id: string, text: string) => putDraft(id, added(id, text), true);
+export const addUnsent = (id: string, text: string, at?: number) => putDraft(id, added(id, text), true, at && Math.max(typedAt(id), at));
 /** The chat shown's draft in the composer, when another chat's was there. */
 export function showDraft() {
   const id = current().id;
