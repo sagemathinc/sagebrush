@@ -238,6 +238,7 @@ export const ENV_REVIEWED = {
   RUN_URL: "the run's own URL, written into a record (record.mjs, attempt.mjs, issue.mjs)",
   RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
   COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps; the D1 migrations steps (both workflows): the commit deployed, named in the refusal when d1-migrate.mjs is missing",
+  PAST_STRICT_ONCE: "the cloud-prod.yml: the one commit whose deploy may go past cf's refusal once deploy/prod-settings.mjs finds PROD's settings ours (empty: none); compared with COMMIT by the step and by that script",
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
   CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step and its list of deploys)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",

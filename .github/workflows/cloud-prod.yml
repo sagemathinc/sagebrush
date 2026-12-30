@@ -30,6 +30,9 @@ name: cloud-prod
 #     named files, nothing more or less, every database's list before any apply, or the run stops before anything is
 #     applied; then cf d1 migrations apply on a dir holding only the named files of each database (none named in it:
 #     no apply), and every list after must be [].  Only then are the Workers deployed.
+# cf deploy refuses once something was saved in Cloudflare's dashboard.  PAST_STRICT_ONCE (in this file, by a reviewed
+# commit; empty: never) names the one commit whose deploy may go past that, only after web/cloud/deploy/prod-settings.mjs
+# found every setting of PROD's Workers equal to the artifact's; the same comparison runs again after the deploy.
 # No schedule, no pull_request_target, no automatic rollback: a failure is recorded and reported, and William decides.
 on:
   workflow_dispatch:
@@ -137,6 +140,13 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      # (one file of this workflow's own commit, which can be newer than the promoted one: the check for PAST_STRICT_ONCE below)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow
+          sparse-checkout: web/cloud/deploy
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
@@ -194,11 +204,21 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          COMMIT: ${{ inputs.commit }}
+          # (the one commit whose deploy may go past cf's refusal, after our own comparison is equal; empty: none, ever)
+          PAST_STRICT_ONCE: ""
           SCAN_NAMES: CLOUDFLARE_API_TOKEN
           NO_COLOR: "1"
           CF_SEND_TELEMETRY: "false"
         run: |
           set -o pipefail
+          CHECK=.workflow/web/cloud/deploy/prod-settings.mjs once=
+          if [ -n "$PAST_STRICT_ONCE" ] && [ "$PAST_STRICT_ONCE" = "$COMMIT" ]; then
+            echo settings-before > "$RUNNER_TEMP/step"
+            echo "4d38ff93f9f0584b1ae35e4fa8d7e4cd5a0f62e4f7bbd8d402f4a205b865644c  $CHECK" | sha256sum -c -
+            node "$CHECK" before "$RUNNER_TEMP/release"
+            once=1
+          fi
           for w in site:prod files:files-prod; do
             dir=web/cloud/${w%%:*}; out=${w#*:}
             echo "cf-deploy-${w%%:*}" > "$RUNNER_TEMP/step"
@@ -207,7 +227,8 @@ jobs:
             LOG="$RUNNER_TEMP/deploy-${w%%:*}.log"
             rc=0; (cd "$dir" && npx cf deploy --prebuilt --message "$PROD_MESSAGE") > "$LOG" 2>&1 || rc=$?
             node web/cloud/deploy/scan-log.mjs "$LOG"
-            if [ "$rc" = 0 ]; then tail -20 "$LOG"; continue; fi
+            # (past its refusal cf prints its whole comparison, values too: then its log stays unseen)
+            if [ "$rc" = 0 ]; then if [ "$once" ]; then echo "${w%%:*}: deployed"; else tail -20 "$LOG"; fi; continue; fi
             # a refused deploy (settings changed in Cloudflare's dashboard since the last one): what differs.  No line of cf's is
             # copied: each is rebuilt from the words below and the names that stand in this Worker's public cloudflare.config.ts;
             # whatever else a line holds, a value above all, is only said to be there.  (Written here and not as a file of
@@ -229,6 +250,10 @@ jobs:
           NAMES
             exit "$rc"
           done
+          if [ "$once" ]; then
+            echo cf-deploy-settings-after > "$RUNNER_TEMP/step"
+            node "$CHECK" after "$RUNNER_TEMP/release"
+          fi
       - name: PROD serves the artifact's n and exactly its stamp
         run: |
           echo verify > "$RUNNER_TEMP/step"

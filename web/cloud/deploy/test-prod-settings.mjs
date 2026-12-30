@@ -1,0 +1,162 @@
+// ci: web-sync.11 order=46
+// The one deploy that may go past cf's refusal (prod-settings.mjs, and cloud-prod.yml's cf deploy step as written): only
+// for the commit named, only when PROD's settings are ours, never a value said.  A made-up Cloudflare answers; no network.
+//   node --test web/cloud/deploy/test-prod-settings.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CF, WORKERS, compare, observed, ours, pastStrict, read, run } from "./prod-settings.mjs";
+
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const M = "a".repeat(40), V = (c) => `${c.repeat(8)}-1111-2222-3333-${c.repeat(12)}`, PLANT = "planted-value-7f3e";
+const sum = (s) => createHash("sha256").update(s).digest("hex");
+const config = (name) => name === "sagebrush-files" ? { name, compatibilityDate: "2026-10-01", domains: ["files.example"], env: { B: { type: "r2", name: "bucket" }, K: { type: "secret" } }, manifest: {} } : {
+  name, compatibilityDate: "2026-10-01", assets: {}, domains: ["site.example"], triggers: [{ type: "scheduled", schedule: "17 3 * * *" }], exports: {}, manifest: {},
+  env: { ASSETS: { type: "assets" }, B: { type: "r2", name: "bucket" }, T: { type: "text", value: "plain" }, D: { type: "d1", name: "db", id: "db-id" }, L: { type: "rate-limit", namespace: "42", simple: { limit: 10, period: 60 } },
+    O: { type: "durable-object", worker: name, exportName: "Doc" }, SECRET_ONE: { type: "secret" }, SECRET_TWO: { type: "secret" } } };
+/** Cloudflare as it answers when PROD's settings are ours, for one Worker; edit changes the answers. */
+function cloud(name, edit = () => {}) {
+  const c = config(name), kinds = { assets: () => ({ type: "assets" }), r2: (b) => ({ type: "r2_bucket", bucket_name: b.name }), text: (b) => ({ type: "plain_text", text: b.value }), d1: (b) => ({ type: "d1", id: b.id }), secret: () => ({ type: "secret_text" }),
+    "rate-limit": (b) => ({ type: "ratelimit", namespace_id: b.namespace, simple: b.simple }), "durable-object": (b) => ({ type: "durable_object_namespace", class_name: b.exportName, namespace_id: "x" }) };
+  const a = {
+    service: { default_environment: { environment: "production", script: { last_deployed_from: "dash" } } }, bindings: Object.entries(c.env).map(([n, b]) => ({ name: n, ...kinds[b.type](b) })), routes: [],
+    domains: c.domains.map((hostname) => ({ hostname, zone_name: "example", enabled: true, previews_enabled: false })), subdomain: { enabled: false, previews_enabled: false }, meta: { script: { compatibility_date: c.compatibilityDate, compatibility_flags: [], observability: { enabled: false } } },
+    schedules: { schedules: (c.triggers ?? []).map((t) => ({ cron: t.schedule })) }, deployments: { deployments: [{ versions: [{ version_id: V(name === "sagebrush-site" ? "a" : "b"), percentage: 100 }] }, { versions: [{ version_id: V("0"), percentage: 100 }] }] },
+  };
+  edit(a);
+  return a;
+}
+function server(answers, seen = []) {
+  return async (url, init) => {
+    const u = new URL(url), name = Object.keys(answers).find((n) => url.includes(n)), a = answers[name], p = u.pathname;
+    seen.push(`${init.method ?? "GET"} ${p}`);
+    const what = p.endsWith("/bindings") ? "bindings" : p.endsWith("/routes") ? "routes" : p.endsWith("/domains/records") ? "domains" : p.endsWith("/subdomain") ? "subdomain" : p.endsWith("/schedules") ? "schedules" : p.endsWith("/deployments") ? "deployments" : p.endsWith("/environments/production") ? "meta" : "service";
+    const r = a[what];
+    if (r instanceof Error) throw r;
+    if (typeof r === "number") return new Response(JSON.stringify({ success: false, errors: [{ message: PLANT }] }), { status: r });
+    return new Response(JSON.stringify({ success: true, result: r }), { status: 200 });
+  };
+}
+const FAKE = "x;" + CF.from + ";y", cf = { ...CF, before: sum(FAKE), after: sum(FAKE.replace(CF.from, CF.to)) };
+/** One run of the check on made-up folders: what it says, its error, and whether each Worker's cf goes past its refusal. */
+async function go(phase, edits = {}, { env = {}, seen = [], file = FAKE, art = () => {}, answers } = {}) {
+  const d = mkdtempSync(join(tmpdir(), "settings-")), said = [];
+  try {
+    for (const w of WORKERS) {
+      const c = config(w.name); art(c);
+      mkdirSync(join(d, "rel", w.out, "output/v0/workers/default"), { recursive: true }); writeFileSync(join(d, "rel", w.out, "output/v0/workers/default/worker.config.json"), JSON.stringify(c));
+      mkdirSync(dirname(join(d, w.dir, cf.file)), { recursive: true }); writeFileSync(join(d, w.dir, cf.file), file);
+    }
+    const all = answers ?? Object.fromEntries(WORKERS.map((w) => [w.name, cloud(w.name, edits[w.name])]));
+    let error = "";
+    try { await run(phase, join(d, "rel"), { root: d, cf, say: (l) => said.push(l), wait: async () => {}, fetchImpl: server(all, seen), env: { COMMIT: M, PAST_STRICT_ONCE: M, CLOUDFLARE_API_TOKEN: "made-up-token", CLOUDFLARE_ACCOUNT_ID: "c".repeat(32), ...env } }); } catch (e) { error = e.message; }
+    const past = WORKERS.map((w) => readFileSync(join(d, w.dir, cf.file), "utf8") !== file), text = said.join("\n") + "\n" + error;
+    assert.ok(!text.includes(PLANT) && !text.includes("made-up-token"), `a value was said: ${text}`);
+    return { said, error, past, text };
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}
+const S = "sagebrush-site", F = "sagebrush-files", site = (edit) => ({ [S]: edit }), bind = (n, x) => site((a) => Object.assign(a.bindings.find((b) => b.name === n), x));
+
+test("equal, and last changed in the dashboard: goes past, says the version live before; only GETs", async () => {
+  const seen = [], r = await go("before", {}, { seen });
+  assert.equal(r.error, ""); assert.deepEqual(r.past, [true, true]);
+  assert.match(r.text, new RegExp(`${S}: last change from dash\n${S}: live before this deploy, the way back: ${V("a")}\n`)); assert.match(r.text, /every secret ours declares is there: 2/);
+  assert.equal(seen.length, 16); assert.ok(seen.every((l) => l.startsWith("GET ")));
+});
+test("a Worker not last changed in the dashboard keeps cf's refusal; one changed through the API stops it all", async () => {
+  const r = await go("before", { [F]: (a) => { a.service.default_environment.script.last_deployed_from = "wrangler"; } });
+  assert.equal(r.error, ""); assert.deepEqual(r.past, [true, false]);
+  for (const n of [S, F]) { const x = await go("before", { [n]: (a) => { a.service.default_environment.script.last_deployed_from = "api"; } }); assert.match(x.error, /through the API/); assert.deepEqual(x.past, [false, false]); }
+  const odd = await go("before", site((a) => { a.service.default_environment.script.last_deployed_from = `${PLANT} 12`; })); assert.match(odd.text, /\(no plain word\)/); assert.deepEqual(odd.past, [false, true]);
+});
+test("only for the commit named: empty, missing, short, or another commit reads nothing", async () => {
+  for (const env of [{ PAST_STRICT_ONCE: "" }, { PAST_STRICT_ONCE: undefined }, { PAST_STRICT_ONCE: "b".repeat(40) }, { PAST_STRICT_ONCE: "a".repeat(12), COMMIT: "a".repeat(12) }, { PAST_STRICT_ONCE: "", COMMIT: "" }]) {
+    const seen = [], r = await go("before", {}, { env, seen }); assert.match(r.error, /cf's refusal stands/); assert.deepEqual([r.past, seen.length], [[false, false], 0]);
+  }
+});
+const DIFFERS = {
+  "a secret saved as plain text": [bind("SECRET_ONE", { type: "plain_text", text: PLANT }), /SECRET_ONE: plain_text there, secret_text in ours/],
+  "a secret missing": [site((a) => { a.bindings = a.bindings.filter((b) => b.name !== "SECRET_TWO"); }), /SECRET_TWO \(secret_text\): not there/],
+  "a plain value changed": [bind("T", { text: PLANT }), /T \(plain_text\): differs/],
+  "one more, its name not said": [site((a) => a.bindings.push({ name: PLANT, type: "secret_text" })), /1 of kind secret_text there that ours doesn't name/],
+  "one more of an unknown kind": [site((a) => a.bindings.push({ name: "X", type: PLANT })), /1 of kind a kind not known here/],
+  "one of ours of an unknown kind": [bind("T", { type: PLANT }), /T: a kind not known here there/],
+  "one twice": [site((a) => a.bindings.push({ name: "T", type: "plain_text", text: "plain" })), /T: there twice/],
+  "another bucket": [bind("B", { bucket_name: PLANT }), /B \(r2_bucket\): differs/], "a bucket's jurisdiction": [bind("B", { jurisdiction: "eu" }), /B \(r2_bucket\): differs/], "another database": [bind("D", { id: PLANT }), /D \(d1\): differs/],
+  "a limit": [bind("L", { simple: { limit: 11, period: 60 } }), /L \(ratelimit\): differs/], "another Worker's object": [bind("O", { script_name: PLANT }), /O \(durable_object_namespace\): differs/],
+  "a route": [site((a) => a.routes.push({ pattern: PLANT })), /routes: 1 there/], "another domain": [site((a) => { a.domains[0].hostname = PLANT; }), /domains: differ/], "a domain more": [site((a) => a.domains.push({ hostname: PLANT })), /domains: differ/],
+  "a domain's previews": [site((a) => { a.domains[0].previews_enabled = true; }), /serves previews/], "workers.dev on": [site((a) => { a.subdomain.enabled = true; }), /workers\.dev address: on/], "previews on": [site((a) => { a.subdomain.previews_enabled = true; }), /preview addresses: on/],
+  "a schedule more": [site((a) => a.schedules.schedules.push({ cron: "* * * * *" })), /schedules: differ/], "no schedule": [site((a) => { a.schedules.schedules = []; }), /schedules: differ/], "another date": [site((a) => { a.meta.script.compatibility_date = "2026-10-02"; }), /compatibility date/],
+  "a flag": [site((a) => { a.meta.script.compatibility_flags = [PLANT]; }), /compatibility flags/], "logs on": [site((a) => { a.meta.script.observability = { enabled: true }; }), /observability: differs/], "limits": [site((a) => { a.meta.script.limits = { cpu_ms: 5 }; }), /limits: set there/],
+  "a tail consumer": [site((a) => { a.meta.script.tail_consumers = [{ service: PLANT }]; }), /tail consumers: set there/], "placement": [site((a) => { a.meta.script.placement_mode = "smart"; }), /placement: set there/],
+  "two versions live": [site((a) => { a.deployments.deployments[0].versions = [{ version_id: V("a"), percentage: 50 }, { version_id: V("b"), percentage: 50 }]; }), /isn't one alone at 100 %/], "a version that is no id": [site((a) => { a.deployments.deployments[0].versions[0].version_id = PLANT; }), /isn't one alone/],
+  "the files Worker": [{ [F]: (a) => { a.bindings[1].type = "plain_text"; } }, /sagebrush-files: K: plain_text there/],
+};
+for (const [name, [edits, says]] of Object.entries(DIFFERS)) test(`differs, ${name}: stops before the deploy, no cf goes past; after it: fails loudly`, async () => {
+  const r = await go("before", edits); assert.match(r.text, says); assert.match(r.error, /nothing was deployed/); assert.deepEqual(r.past, [false, false]);
+  const x = await go("after", edits); assert.match(x.text, says); assert.match(x.error, /AFTER the deploy/);
+});
+test("what can't be read stops it: each of the eight reads refused, broken, or of another shape", async () => {
+  const shapes = { service: {}, bindings: [{ name: 5 }], routes: null, domains: Array(5).fill({ hostname: "x" }), subdomain: {}, meta: { script: null }, schedules: [], deployments: { deployments: [] } };
+  for (const k of Object.keys(shapes)) for (const bad of [403, 500, new Error(PLANT), shapes[k]]) { const r = await go("before", site((a) => { a[k] = bad; })); assert.match(r.error, /can't be read/, k); assert.deepEqual(r.past, [false, false]); }
+  for (const env of [{ CLOUDFLARE_API_TOKEN: "" }, { CLOUDFLARE_ACCOUNT_ID: "" }, { CLOUDFLARE_ACCOUNT_ID: "../x" }]) assert.match((await go("before", {}, { env })).error, /is missing/);
+});
+test("our own settings with something this check doesn't know, or not complete: stops", async () => {
+  for (const art of [(c) => { c.placement = {}; }, (c) => { c.env.X = { type: "queue" }; }, (c) => { c.env.X = { type: "constructor" }; }, (c) => { c.triggers = [{ type: "queue" }]; }, (c) => { c.name = "x"; }, (c) => { c.domains = []; }, (c) => { delete c.env.B.name; }])
+    { const r = await go("before", {}, { art }); assert.notEqual(r.error, ""); assert.deepEqual(r.past, [false, false]); }
+});
+test("cf's file: another one, or the place not there exactly once, isn't touched", async () => {
+  const r = await go("before", {}, { file: FAKE + " " }); assert.match(r.error, /isn't the one that was read/); assert.deepEqual(r.past, [false, false]);
+  const d = mkdtempSync(join(tmpdir(), "cf-")); mkdirSync(dirname(join(d, CF.file)), { recursive: true });
+  for (const t of [CF.from + CF.from, "none"]) { writeFileSync(join(d, CF.file), t); assert.throws(() => pastStrict(d, { ...cf, before: sum(t) }), /exactly once/); assert.equal(readFileSync(join(d, CF.file), "utf8"), t); }
+  rmSync(d, { recursive: true, force: true });
+});
+test("after: equal passes, changes no cf, warns when the mark is still the dashboard's; an old answer is asked again", async () => {
+  const r = await go("after"); assert.equal(r.error, ""); assert.deepEqual(r.past, [false, false]); assert.match(r.text, /::warning::sagebrush-site: its last change still counts as dash/); assert.match(r.text, /live now: /);
+  let n = 0; const all = Object.fromEntries(WORKERS.map((w) => [w.name, cloud(w.name)])), good = all[S].bindings; Object.defineProperty(all[S], "bindings", { get: () => (n++ < 2 ? [] : good) });
+  assert.equal((await go("after", {}, { answers: all })).error, ""); assert.equal(n, 3);
+  n = 0; assert.match((await go("before", {}, { answers: all })).error, /nothing was deployed/); assert.equal(n, 1, "before: asked once");
+});
+test("observability as cf fills it in", () => { assert.deepEqual(observed(undefined), observed({ enabled: false })); assert.notDeepEqual(observed({ enabled: false, logs: { enabled: true } }), observed(undefined)); });
+
+// ---- the workflow's step, as written, with stand-ins for node, npx and tail's log
+const wf = readFileSync(join(ROOT, ".github/workflows/cloud-prod.yml"), "utf8"), lines = wf.split("\n"), at = lines.findIndex((l) => l.startsWith("      - name: deploy the PROD site and files Workers")), from = lines.indexOf("        run: |", at) + 1;
+const step = lines.slice(from, lines.findIndex((l, i) => i > from && /^ {6}- /.test(l))).map((l) => l.replace(/^ {10}/, "")).join("\n");
+function runStep({ once, commit = M, before = 0, after = 0, deploy = 0, change = false }) {
+  const d = mkdtempSync(join(tmpdir(), "step-")), calls = join(d, "calls");
+  try {
+    for (const p of ["bin", "tmp/release/prod/output", "tmp/release/files-prod/output", "web/cloud/site", "web/cloud/files", ".workflow/web/cloud/deploy"]) mkdirSync(join(d, p), { recursive: true });
+    for (const w of ["site", "files"]) writeFileSync(join(d, `web/cloud/${w}/cloudflare.config.ts`), "export default {}");
+    copyFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs"), join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"));
+    if (change) writeFileSync(join(d, ".workflow/web/cloud/deploy/prod-settings.mjs"), "// another\n");
+    const bin = (n, t) => { writeFileSync(join(d, "bin", n), `#!/bin/bash\n${t}\n`); chmodSync(join(d, "bin", n), 0o755); };
+    bin("node", `case "$1" in *prod-settings.mjs) echo "settings $2" >> ${calls}; [ "$2" = before ] && exit ${before}; exit ${after};; *scan-log.mjs) exit 0;; *) cat > /dev/null; exit 0;; esac`);
+    bin("npx", `echo "deploy $(basename "$PWD")" >> ${calls}; echo "${PLANT}"; exit ${deploy}`);
+    writeFileSync(join(d, "step.sh"), step);
+    const r = spawnSync("bash", ["-e", join(d, "step.sh")], { cwd: d, encoding: "utf8", env: { PATH: `${join(d, "bin")}:/usr/bin:/bin`, RUNNER_TEMP: join(d, "tmp"), COMMIT: commit, PAST_STRICT_ONCE: once, PROD_MESSAGE: "x" } });
+    return { rc: r.status, out: r.stdout + r.stderr, calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [], step: readFileSync(join(d, "tmp/step"), "utf8").trim() };
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}
+const PLAIN = ["deploy site", "deploy files"];
+test("the step: no commit named, or another: deploys as always, and the check never runs", () => {
+  for (const once of ["", "b".repeat(40)]) { const r = runStep({ once }); assert.deepEqual([r.rc, r.calls], [0, PLAIN]); assert.ok(r.out.includes(PLANT)); }
+  const r = runStep({ once: "", commit: "" }); assert.deepEqual(r.calls, PLAIN);
+});
+test("the step: the commit named: before, both deploys, after; cf's log stays unseen", () => {
+  const r = runStep({ once: M }); assert.deepEqual([r.rc, r.calls], [0, ["settings before", ...PLAIN, "settings after"]], r.out); assert.ok(!r.out.includes(PLANT)); assert.match(r.out, /site: deployed\nfiles: deployed/); assert.equal(r.step, "cf-deploy-settings-after");
+});
+test("the step: a check that stops, or another file, deploys nothing; a deploy that fails, or a check after it, fails the job", () => {
+  let r = runStep({ once: M, before: 1 }); assert.deepEqual([r.rc, r.calls, r.step], [1, ["settings before"], "settings-before"]);
+  r = runStep({ once: M, change: true }); assert.notEqual(r.rc, 0); assert.deepEqual(r.calls, []);
+  r = runStep({ once: M, deploy: 7 }); assert.deepEqual([r.rc, r.calls], [7, ["settings before", "deploy site"]]); assert.ok(!r.out.includes(PLANT));
+  r = runStep({ once: M, after: 1 }); assert.equal(r.rc, 1); assert.equal(r.step, "cf-deploy-settings-after", "a step begun with cf-deploy: PROD may run the new version");
+});
+test("the workflow: the commit that may go past stands in one place, empty or a whole commit", () => {
+  const m = [...wf.matchAll(/^ +PAST_STRICT_ONCE: (.*)$/gm)]; assert.equal(m.length, 1); assert.match(m[0][1], /^"([0-9a-f]{40})?"$/);
+  assert.ok(wf.includes(`echo "${sum(readFileSync(join(ROOT, "web/cloud/deploy/prod-settings.mjs")))}  $CHECK" | sha256sum -c -`), "the step names this file's sum");
+});
