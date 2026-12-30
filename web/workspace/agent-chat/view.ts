@@ -5,7 +5,7 @@ import { againAt, type EndKind, END_ROW } from "./turn-end";
 import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { creditHelp, creditLinks, creditWords } from "./credit-help";
-import { useBox } from "./use-box";
+import { subscriptionHtml, useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 import { modelWords } from "./use-box";
 import { fileIcon, iconHtml, type IconName } from "../icons";
@@ -37,8 +37,8 @@ export interface TurnHooks {
   lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
-  retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string } | null;
-  retry?(turn: Turn, other: boolean): void;
+  retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string; /** what the page needs to know of the buttons as they were drawn: a press gives it back */ drawn?: unknown } | null;
+  retry?(turn: Turn, other: boolean, drawn?: unknown): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
   ended?(turn: Turn): { kind: EndKind; again?: number; paused?: boolean; goOn?: () => void; stuck?: boolean } | null;
@@ -231,7 +231,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
+      if (u?.marker === "woken") parts.push(`<div class="marker" role="separator"><span>${esc(u.text)}</span></div>`);
+      else if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) steps[parts.length] = "card";
@@ -268,9 +269,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     install && !turn.away && !(h.lost && !turn.outcome) && (h.next ? turn.outcome !== "error" : !turn.outcome)
       ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
       : turn.outcome && cutWords(turn)
-      ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
+      ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true, h.place) : ""}`
       : turn.outcome === "interrupted"
-      ? `<div class="status">${esc((h.next && reloaded(thread, turn)) || "Interrupted")}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
+      ? `<div class="status">${esc((h.next && reloaded(thread, turn)) || "Interrupted")}</div>${h.next && turn.usage ? turnMeta(turn, true, h.place) : ""}`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
       : !turn.outcome && h.lost
@@ -278,7 +279,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : !turn.outcome
         ? `<div class="status working"><span class="spinner"></span>${h.next ? nowWords(turn, nowShown(scope, now), !!h.redraw) : "Working…"}</div>`
         : turn.usage
-          ? turnMeta(turn, !!h.next)
+          ? turnMeta(turn, !!h.next, h.place)
           : "";
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const why = end && end.kind !== "unknown" ? `Stopped: ${END_ROW[end.kind]}.` : "";
@@ -298,7 +299,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const resume = rt?.goOn ?? goOn;
   const goOnLine = resume ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
   const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
-  const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button> ` : "";
+  const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same"${rt.drawn === undefined ? "" : ` data-drawn="${esc(JSON.stringify(rt.drawn))}"`}>${esc(rt.words ?? "Retry")}</button> ` : "";
   const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">${esc(rt.others ?? "Retry with another model…")}</button>` : "";
   // (also where the provider refuses every message: with another key it may not)
   const key = failed && !turn.retried && turn.error?.code === "key_refused" && h.newKey ? `<button type="button" class="retry" data-retry="key">Replace key…</button> ` : "";
@@ -337,7 +338,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) resume!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
-  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other", b.dataset.drawn === undefined ? undefined : JSON.parse(b.dataset.drawn)); };
   return div;
 }
 
@@ -612,7 +613,8 @@ export function diffHtml(before: string, after: string): string {
 }
 // (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
 //  tokens by kind: new input, read from the cache, written to the cache, output; in the next UI, the box of use-box.ts)
-function turnMeta(turn: Turn, next = false): string {
+function turnMeta(turn: Turn, next = false, place?: string): string {
+  const sub = next && subscriptionHtml(turn, place);
   // (each count as a number, 0 when missing or malformed: a usage without, say, its input count still shows, as before)
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0);
   const raw = turn.usage!;
@@ -624,7 +626,7 @@ function turnMeta(turn: Turn, next = false): string {
   const when = new Date(turn.started);
   const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
   const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
-  const time = secs > 0 ? `<details class="meta"${next ? ` data-k="meta:time"` : ""}><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  const time = secs > 0 ? `<details class="meta"${next ? ` data-k="meta:time"` : ""}><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}${sub ? `<br>Subscription · ${sub}` : ""}</span></details> · ` : "";
   // (the next UI: how fast the model read and wrote, where it's known (a model on this browser's GPU most of all), and
   //  what the turn cost, as its provider reported)
   const usd = next && typeof raw.cost_usd === "number" && Number.isFinite(raw.cost_usd) && raw.cost_usd >= 0 ? raw.cost_usd : undefined;
@@ -633,7 +635,7 @@ function turnMeta(turn: Turn, next = false): string {
   const pt = next ? num(raw.prefill_tps) : 0, dt = next ? num(raw.decode_tps) : 0;
   // (each its own piece, so a narrow chat wraps between them rather than cutting the second off)
   const speed = [pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).map((x) => ` · <span class="speed" title="How fast the model read its input and wrote its output">${x}</span>`).join("");
-  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary>${next ? useBox(turn, secs > 0 ? `${secs.toFixed(1)} s` : "") : `<span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span>`}</details>${speed}${cost}</div>`;
+  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary>${next ? useBox(turn, secs > 0 ? `${secs.toFixed(1)} s` : "", place) : `<span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span>`}</details>${speed}${cost}</div>`;
 }
 
 /** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,

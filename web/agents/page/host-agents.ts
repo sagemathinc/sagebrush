@@ -1058,7 +1058,8 @@ function offerAgain() {
     if (!d.offered || d.offered === "pressed" || !l || d.making || d.made !== undefined || d.thread.entries.length) continue;
     const lacks = standing(l, d.choice).lacks;
     if (d.offered === "said" && (!lacks || unsentIn(d.thread.id).trim())) continue;
-    const facts = factsOf(l.link), whole = !!l.opens && (facts.old || (["claude", "codex"] as const).every((a) => facts.program(a)?.asking === false)), c = offer(l);
+    // (all is said once both programs are found and their sign-ins known: else the one that answers first would stay)
+    const facts = factsOf(l.link), whole = !!l.opens && (facts.old || (["claude", "codex"] as const).every((a) => { const p = facts.program(a); return p?.asking === false && p.accounts.every((s) => !s.asking); })), c = offer(l);
     if (whole && d.offered === "yet") d.offered = "said", changed = true;
     // (what it may do there, and its folder, are the person's, and stay with the agent they were for)
     if (c.agent === d.choice.agent) { if (c.model !== d.choice.model || c.effort !== d.choice.effort) d.choice = { ...d.choice, model: c.model, effort: c.effort }, changed = true; }
@@ -1856,10 +1857,11 @@ const hostAgents: import("./state").HostAgents = {
   ids: () => [...drafts.keys(), ...[...live.values()].flatMap((l) => l.chats.chats).sort((a, b) => b.updated - a.updated).map((c) => c.id)],
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
   signIn(chat, which) { const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id); if (l) hooks.hostSignIn?.(l.record, which, () => {}); },
-  async retry(id, turn) {
+  whose(id) { const s = summaryOf(id); return s ? { agent: s.agent, ...(s.agent === "open" ? { model: s.model ?? "" } : {}) } : undefined; },
+  async retry(id, turn, install, to) {
     const l = hostOf(id);
     if (!l) return;
-    const to = insteadOf(id, turn), r = (await ensure(l)) ? await l.chats.retry(id, turn.turn_id, !!to?.size) : { failed: `${l.record.name} can't be reached` };
+    const r = (await ensure(l)) ? await l.chats.retry(id, turn.turn_id, install, to) : { failed: `${l.record.name} can't be reached` };
     if (typeof r === "object") toast(`Not tried again: ${r.failed}`, 6000);
     // (already tried again, from another browser say: its turn is on its way here)
     else if (!r && l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn")?.turn_id === turn.turn_id) toast("Nothing is waiting there. Send your message again.", 5000);

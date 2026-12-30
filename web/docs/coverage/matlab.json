@@ -26,7 +26,7 @@
     {
       "id": "elementary-math",
       "title": "Elementary math",
-      "catalog": { "files": [], "tags": ["elementary math", "combinatorics"] },
+      "catalog": { "files": [], "tags": ["elementary math", "combinatorics", "special functions"] },
       "suites": ["matlab-tests/test_arith.m", "matlab-tests/test_cmul.m", "matlab-tests/test_cpow_int.m", "matlab-tests/test_special.m", "matlab-tests/test_elliptic.m", "test/matlab-bessel.test.ts"],
       "search": "sqrt exp mod"
     },

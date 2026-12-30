@@ -1,0 +1,12 @@
+{
+ "engine/algo-metrics-calibration/tests/util/mod.rs :: curve_as :: check::check_curve(p, y, m, check::Edges { quantile, numpy: convention == Convention::ScikitLearn }, &list, c.expected_error, c.maximum_error).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-metrics-calibration/tests/util/mod.rs :: isotonic :: check::check_isotonic(x, y, w, m.increasing(), (p.low.unwrap_or(f64::MIN), p.high.unwrap_or(f64::MAX)), tx, ty).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

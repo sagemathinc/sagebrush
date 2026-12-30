@@ -724,6 +724,36 @@ The reference is SciPy 1.18.1.
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
+## scipy.optimize.lsq_linear: dependent columns
+
+| Input | SciPy | Sagebrush |
+|---|---|---|
+| `lsq_linear([[1, 1, 0]] * 3 + [[1, 0, 1]] * 3, [0, 1, 4, 9, 16, 25])` | `success=True`, x near `2e15`, cost `69.875` | `x = (55, -40, 95)/9`, cost `206/3 = 68.67` |
+
+The first column is the sum of the others. SciPy divides by a singular value that is only rounding. Sagebrush leaves such
+singular values out, as `numpy.linalg.lstsq` does by default, and returns the shortest solution of least cost (for a sparse A, one of least cost). The least cost
+is that of the means $5/3$ and $50/3$ of the two halves of b.
+
+The reference is SciPy 1.18.1, whose digits here depend on the machine.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/packs/bounded_nnls_bvls.py`.
+
+## scipy.optimize.minimize, SLSQP: far from 0 without a derivative
+
+| Input | SciPy | Sagebrush |
+|---|---|---|
+| `minimize(lambda x: -(x[0] + x[1]), [1, 1], method="SLSQP", bounds=[(0, 1e8), (0, 3e8)])` | `success=True`, x = `1e8, 104886525` | `success=True`, x = `1e8, 3e8` |
+
+SciPy's gradient comes from a step of `1.5e-8`, which rounding swallows beyond about `6.7e7`: the difference is 0, and the
+point passes for a minimum. Sagebrush takes central differences with a step in proportion to x where rounding would change
+the fixed step by a hundredth or more.
+
+The reference is SciPy 1.18.1, whose digits here depend on the machine.
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/packs/nonlinear_sqp_filter.py`.
+
 ## Matplotlib: categories of an axis shared after something was drawn
 
 Matplotlib gives an Axes that joins an axis with `sharex` after strings were drawn on it (or draws its first strings after

@@ -37,7 +37,7 @@
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
 //               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
 //               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
-//               there, every message ends as "overloaded"; with $STUB_DOWN.limit, as "limit"
+//               there, every message ends as "overloaded", or as the file says; with $STUB_DOWN.limit, as "limit"
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // Each message it's given goes to $STUB_LOG.told, {id, text}: its session and the words.
@@ -94,6 +94,8 @@ const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringif
 
 // (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
 //  turn running for ever, with no result and no exit)
+/** "slow …" and "hold …" that end with "till F" wait, for as long as it takes, until the file F is beside $STUB_LOG, in place of their time. */
+const till = async (text, ms, over = () => false) => { const f = /^(?:slow|hold).* till (\S+)$/.exec(text)?.[1]; if (!f) return sleep(ms); while (!over() && !existsSync(join(dirname(process.env.STUB_LOG), f))) await sleep(25); };
 const held = (text) => { try { return !!process.env.STUB_HOLD && text.includes(readFileSync(process.env.STUB_HOLD, "utf8")); } catch (e) { if (e.code === "ENOENT") return false; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
 const more = () => { try { return readFileSync(`${process.env.STUB_HOLD}.more`, "utf8"); } catch (e) { if (e.code === "ENOENT") return ""; process.stderr.write(`stub: ${e.message}\n`); process.exit(4); } };
 
@@ -146,7 +148,7 @@ async function handle(x) {
   if (text.startsWith("hold")) {
     out({ type: "assistant", message: { id: `${id}t`, content: [{ type: "tool_use", id: `call${n}`, name: "Bash", input: { command: "make" } }] } });
     if (text.startsWith("hold until interrupted")) return;
-    await sleep(text.startsWith("hold for long") ? 5000 : 1500);
+    await till(text, text.startsWith("hold for long") ? 5000 : 1500);
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `call${n}`, content: "made" }] } });
     await sleep(300);
     // (what came meanwhile goes to the model with its next request)
@@ -164,7 +166,7 @@ async function handle(x) {
     overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
   };
   const down = process.env.STUB_DOWN;
-  const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? "overloaded" : null);
+  const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? readFileSync(down, "utf8") || "overloaded" : null);
   for (const x of isOut() ? [] : fault ? [fault] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
     if (/^(run|edit|think|say)-/.test(x)) {
       const [what, ms] = x.split("-"), k = `${id}d${++acts}`, says = (content) => out({ type: "assistant", message: { id: `${k}m`, model, content: [content] } });
@@ -189,7 +191,7 @@ async function handle(x) {
   }
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
-  if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
+  if (text.startsWith("slow")) await till(text, text.startsWith("slower") ? 5000 : 1500);
   // (another agent's message comes quoted, after a line that says whose it is)
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
@@ -284,7 +286,7 @@ for await (const chunk of process.stdin) {
       const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
       if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? (/haiku/.test(model) ? "low" : "medium") } });
       else if (m.request?.subtype === "apply_flag_settings") { model = m.request.settings?.model ?? model; say({}); }
-      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: null });
+      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: process.env.STUB_RATE_LIMITS ? JSON.parse(process.env.STUB_RATE_LIMITS) : null });
       else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
     }
     if (m.type === "user") {

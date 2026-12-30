@@ -18,6 +18,7 @@
 // The pairing code is made here, for the host's own terminal or panel (pairing()), never by a verb.
 import { join } from "node:path";
 import { Beats, type Clocks } from "./beat.ts";
+import { AccountLists } from "./link/account-lists.ts";
 import { MAX_TEXT } from "./link/channel.mjs";
 import { noiseServer, type Conn, type ConnHandlers } from "./link/conn.ts";
 import { loadKeys } from "./link/keys.ts";
@@ -118,7 +119,7 @@ export function startTransport(o: TransportOptions) {
   }
   const sessions = new Sessions({ ...o.sessions, path: join(o.stateDir, "sessions.json"), onChange, host: { id: keys.id, key: b64u(keys.noise.raw) } });
   const beats = new Beats(o.clocks);
-  registerDeviceVerbs(o.verbs, { sessions, host: { id: keys.id, name: o.host.name }, beats, whose, loopback: () => loop, direct: o.direct?.mode });
+  registerDeviceVerbs(o.verbs, { sessions, lists: new AccountLists(join(o.stateDir, "account-lists.json")), host: { id: keys.id, name: o.host.name }, beats, whose, loopback: () => loop, direct: o.direct?.mode });
 
   const touch = (l: Live) => { clearTimeout(l.idle); l.idle = setTimeout(() => kill(l, 4408, "idle"), connIdleMs); };
 

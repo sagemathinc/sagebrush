@@ -35,7 +35,7 @@ export type Pin = { version: string; platforms: Record<string, Pinned> };
 export type Pins = Record<AgentKind, Pin>;
 export type Found = { bin: string; version: string; how: "given" | "host" | "path"; /** folders its helpers are in, for its PATH */ pathDirs: string[] };
 /** `unknown`: the program didn't say (it failed, or took too long): neither signed in nor out. */
-export type SignInStatus = { signedIn: boolean; who?: string; unknown?: true };
+export type SignInStatus = { signedIn: boolean; who?: string; unknown?: true; /** which account, where the program says one, as a hash: the same person's stays the same */ mark?: string };
 
 /** How far an install is: the bytes that came, of how many (0: not known), then unpacking them. */
 export type Progress = { step: "download" | "unpack"; got: number; total: number };
@@ -91,7 +91,9 @@ export function readStatus(k: AgentKind, out: string, err: string): SignInStatus
     try { j = JSON.parse(out); } catch {}
     const signedIn = j ? j.loggedIn === true : /"loggedIn"\s*:\s*true/.test(out);
     const who = j ? [j.email ?? j.account?.email, j.subscriptionType ?? j.plan ?? j.orgName].filter((x) => typeof x === "string" && WHO_RE.test(x)).join(", ") : "";
-    return { signedIn, ...(signedIn && who ? { who } : {}) };
+    // (the address, and the organization the plan is of; not the plan, which changes with the person staying)
+    const mark = j ? [j.email ?? j.account?.email, j.orgId ?? j.orgName].map((x) => (typeof x === "string" ? x : "")) : [];
+    return { signedIn, ...(signedIn && who ? { who } : {}), ...(signedIn && mark[0] ? { mark: createHash("sha256").update(`${k}\0${mark.join("\n")}`).digest("hex").slice(0, 32) } : {}) };
   }
   const all = out + err;
   const byKey = /^\s*API key configured\b/im.test(all) || /logged in using an API key/i.test(all);

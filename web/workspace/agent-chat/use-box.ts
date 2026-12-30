@@ -53,7 +53,17 @@ export function costOfTurn(turn: Turn): { rows: [string, string][]; words: strin
   return { rows, words };
 }
 
-export function useBox(turn: Turn, time: string): string {
+/** The name the host's sign-in list uses. Fill in who only when the person opens this panel. */
+export function subscriptionHtml(turn: Turn, place?: string): string {
+  const sub = turn.subscription;
+  if (!sub || typeof sub.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(sub.id)) return "";
+  const name = sub.id === "default" ? `${place?.replace(/^on /, "") || "this host"}'s own` : sub.id;
+  const who = typeof sub.identity === "string" && /^[a-f0-9]{32}$/.test(sub.identity) ? `<span data-identity="${sub.identity}"></span>` : "";
+  return esc(name) + who;
+}
+
+export function useBox(turn: Turn, time: string, place?: string): string {
+  const sub = subscriptionHtml(turn, place);
   const all = modelsOf(turn.models), main = all.filter((m) => !m.by), info = turn.info ?? {};
   const word = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
   const model = word(info.model, /^[A-Za-z0-9._:\/@[\]-]{1,128}$/) ?? main[0]?.model, effort = word(info.effort, /^[a-z0-9]{1,16}$/) ?? main[0]?.effort;
@@ -75,5 +85,5 @@ export function useBox(turn: Turn, time: string): string {
     ...(time ? [["Time", time] as [string, string]] : []),
     ...cost.rows,
   ];
-  return `<div class="use-box"><dl>${rows.map(([k, v, id]) => `<dt>${esc(k)}</dt><dd${id ? ` title="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>${cost.words.map((w) => `<p>${esc(w)}.</p>`).join("")}${turn.outcome === "interrupted" ? `<p>It was stopped, so its last request may count more than this.</p>` : ""}<p><button type="button" class="use-all" data-use-all>All usage</button></p></div>`;
+  return `<div class="use-box"><dl>${sub ? `<dt>Subscription</dt><dd>${sub}</dd>` : ""}${rows.map(([k, v, id]) => `<dt>${esc(k)}</dt><dd${id ? ` title="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>${cost.words.map((w) => `<p>${esc(w)}.</p>`).join("")}${turn.outcome === "interrupted" ? `<p>It was stopped, so its last request may count more than this.</p>` : ""}<p><button type="button" class="use-all" data-use-all>All usage</button></p></div>`;
 }

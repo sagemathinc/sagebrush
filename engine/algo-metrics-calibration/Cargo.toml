@@ -1,0 +1,14 @@
+[package]
+name = "sagebrush-algos-metrics-calibration"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+
+[lib]
+name = "calibration"
+
+[dev-dependencies]
+calibration_check = { path = "../algo-metrics-calibration-check", package = "sagebrush-algos-metrics-calibration-check" }
+
+[lints]
+workspace = true

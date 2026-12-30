@@ -15,7 +15,8 @@
 .mb > :has(+ .mb-fenced), .mb > .mb-fenced + * { position: relative; z-index: 1; }
 /* the block being written */
 .mb-edit { position: relative; display: flow-root; } /* (its margins its own, not one with the field's: fitHeight) */
-.mb-edit > pre { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; pointer-events: none; }
+/* (its copy isn't cut at the field's edge: accents and marks of a tall script stand over a heading's close line, as they do rendered) */
+.mb-edit > pre { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; pointer-events: none; }
 .mb-edit > textarea { position: relative; display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; font: inherit; color: transparent; caret-color: var(--fg, #1d2330); white-space: pre-wrap; overflow-wrap: anywhere; }
 .mb-edit > textarea::placeholder { color: var(--muted, #8a8f99); }
 .mb-edit > textarea::selection { background: rgba(42, 111, 47, .25); color: transparent; }

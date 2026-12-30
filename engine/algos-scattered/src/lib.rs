@@ -5,6 +5,7 @@
 mod rbf;
 mod scattered;
 mod sphere_lebedev;
+mod spherical_harmonics;
 
 /// The module's kernels, a line each.
 const KERNELS: &[algohost::Kernel] = &[
@@ -17,6 +18,8 @@ const KERNELS: &[algohost::Kernel] = &[
     scattered::TREE,
     scattered::NEAREST,
     sphere_lebedev::LEBEDEV,
+    spherical_harmonics::LEGENDRE_AT,
+    spherical_harmonics::LEGENDRE_TABLE,
 ];
 
 #[no_mangle]
