@@ -464,7 +464,16 @@ for _f, _m in ((sqrt(_x), "([x == 0], [1])"), (sqrt(_x - _a), "([x == a], [1])")
 # (solutions there are, and their multiplicities aren't known: never "no solutions")
 for _f in (sin(_x)/_x, sqrt(_x)*(exp(_x) - _y), sqrt(_x)*sin(_x), sqrt(_x)*(exp(_x) - 1)**2, abs(_x)):
     assert solve(_f == 0, _x, explicit_solutions=True), _f
-    raises(NotImplementedError, solve, _f == 0, _x, explicit_solutions=True, multiplicities=True)
+    for _g in (_f == 0, [_f == 0], (_f == 0,)):
+        raises(NotImplementedError, solve, _g, _x, explicit_solutions=True, multiplicities=True)
+# (nor a part of them: x == 1 alone, without the multiples of pi)
+for _f in ((_x - 1)*sin(_x)/_x, sin(_x)/_x, (_x - 1)*sin(_x)/sqrt(_x), (exp(_x) - 1)/_x, sqrt(_x)*(_x**5 - _x + 1)):
+    for _g in (_f == 0, [_f == 0]):
+        for _kw in ({}, {"algorithm": "maxima"}):
+            raises(NotImplementedError, solve, _g, _x, explicit_solutions=True, multiplicities=True, **_kw)
+    raises(NotImplementedError, solve, _f == 0, _x, algorithm="maxima", multiplicities=True)
+# (all of them known)
+assert str(solve([(_x - 1)**2*(_x + 2)/_x == 0], _x, explicit_solutions=True, multiplicities=True)) == "([x == -2, x == 1], [1, 2])"
 assert str(solve(sexp(2 * _x) - sexp(_x) == 0, _x, algorithm="maxima")) == "[x == 0]"  # Sage: [x == 0]
 assert str(solve(sin(sexp(_x)) == QQ(1) / 2, _x, algorithm="maxima")) == "[x == log(1/6*pi)]"  # Sage: [x == log(1/6*pi)]
 assert str(solve(sin(cos(_x)) == 0, _x, algorithm="maxima")) == "[x == 1/2*pi]"  # Sage: [x == 1/2*pi]

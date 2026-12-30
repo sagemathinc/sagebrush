@@ -11153,9 +11153,9 @@ def solve(f, *args, **kw):
             # not proved per member); else the equation stays unsolved, as before
             new = [(s, 1) for s in kf]
         elif alg == "maxima":
-            # (a multiplicity is counted only at a root where the equation has a value: abs(x)/sqrt(x) has none at 0)
-            new = [(s, _root_mult(eq, x, s) if mu else 1) for s in _sage_expr_more._sage_principal(eq, x, out)
-                   if not mu or _sage_expr_more._has_value_at(eq, x, s)]
+            new = [(s, 1) for s in _sage_expr_more._sage_principal(eq, x, out)]
+            if mu:
+                new = _sage_expr_more._with_multiplicities(eq, x, [s for s, _ in new])
         else:
             new = _generic(out, eq, mults)
         if alg is None and not mu and len(new) == 1 and str(new[0][0].lhs()) != str(x):

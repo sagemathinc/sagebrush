@@ -1009,6 +1009,20 @@ def _root_mult(eq, x, s):
             raise NotImplementedError("solve: the multiplicity of %s is not determined" % s)
 
 
+def _with_multiplicities(eq, x, sols):
+    """[(s, its multiplicity)] for the principal solutions sols of eq at which eq has a value: abs(x)/sqrt(x) has none at
+    0.  Where that leaves one out, or the derivative has no value at one, the equation may have solutions that aren't
+    among them, as sin(x)/x == 0 has: refused, unless those left are proved to be all."""
+    kept = [s for s in sols if _has_value_at(eq, x, s)]
+    d = (eq.lhs() - eq.rhs()).diff(_expr(x)) == 0
+    if len(kept) < len(sols) or not all(_has_value_at(d, x, s) for s in kept):
+        whole = solve(eq, x)
+        if {str(s) for s in whole} != {str(s) for s in kept} or any(
+                str(s.lhs()) != str(x) or set(s.rhs()._names()) & _E._FAMILY_INTEGERS for s in whole):
+            raise NotImplementedError("solve: the multiplicities of the solutions of %s are not determined" % eq)
+    return [(s, _root_mult(eq, x, s)) for s in kept]
+
+
 def _infinite_at(d, v, a, conds):
     """Whether 1/d is proved to be 0 at v = a."""
     try:
@@ -1295,6 +1309,9 @@ def _explicit_solutions(f, args, kw):
     """solve(..., explicit_solutions=True): the solutions of solve that give
     their variable's value (its left side, not on the right one)."""
     from _sage_expr import Solution, _SolutionDict, solve
+    if isinstance(f, (list, tuple)) and len(f) == 1 and isinstance(f[0], Expression) \
+            and sum(len(a) if isinstance(a, (list, tuple)) else 1 for a in args) <= 1:
+        f = f[0]   # (one equation in a list: as one equation, as solve takes it)
     sd, mu = kw.pop("solution_dict", False), kw.get("multiplicities", False)
     r = solve(f, *args, _members=True, **kw)
     sols, mults = r if mu else (r, None)
