@@ -136,13 +136,15 @@ export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel |
   if (current().id !== t.id) return null;
   picking?.gone.abort();
   const mine = picking = { chat: t.id, gone: new AbortController() };
-  const m = await got.c.pickOpenModel(modelOf(t.id), undefined, mine.gone.signal);
+  const m = await got.c.pickOpenModel(modelOf(t.id), undefined, mine.gone.signal, false, () => isRunning(t));
   if (picking === mine) picking = null;
   if (!m) return null;
   const had = modelOf(t.id), before = { was: had && { ...had }, label: pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null };
-  if (isRunning(t)) interrupt(t);
+  // (the same one, with another key say: the answer it's writing goes on)
+  const same = !!had && had.provider === m.provider && had.model === m.model && had.base === m.base && isRunning(t);
+  if (isRunning(t) && !same) interrupt(t);
   got.om.set(t as OMThread, m);
-  session.agentChanged(t);
+  if (!same) session.agentChanged(t);
   renderAll();
   renderHeader();
   return before;

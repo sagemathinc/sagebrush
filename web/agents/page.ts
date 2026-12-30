@@ -532,6 +532,7 @@ renderHeader();
 // (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
 let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
 mountReadPlaces();
+const whoReady = mountWhoPopover();
 firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
@@ -663,8 +664,8 @@ $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
 $("#all-arts-chat").onclick = () => artifactBrowser();
 $("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
 
-mountWhoPopover();
 renderHeader();
+whoReady();
 // (from the Files page's Agents section: ?chat=<id> shows that chat, ?new a new one; the address then made plain)
 {
   const q = new URLSearchParams(location.search), want = q.get("chat");

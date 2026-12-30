@@ -279,7 +279,7 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #new-top, #home-new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    const b = row ? null : e.target.closest("#new, #new-top, #home-new, #who, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.dataset.home === "notebook") {
       const n = F.notebook ??= Object.assign(document.createElement("textarea"), { className: "vh", inputMode: "none", tabIndex: -1, ariaLabel: "New notebook", autocapitalize: "off", spellcheck: false });
       if (!n.isConnected) { F.notebookKeys(n); root.append(n); }

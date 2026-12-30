@@ -47,6 +47,8 @@ export interface SafeOptions {
    * notebook's pasted picture (`/blobs/<name>?uuid=<uuid>`) is shown from there, fetched without credentials. Without
    * it (any other page), such a picture is a placeholder naming CoCalc. */
   cocalcBlobs?: string | null;
+  /** a tag that isn't HTML's, or stands alone and would be dropped, is shown as text (what an agent says in a chat) */
+  unknown?: boolean;
 }
 
 const COCALC_ORIGIN = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i;
@@ -212,6 +214,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       continue;
     }
     if (DROP.has(name)) {
+      if (o.unknown && m[0] === html && name !== "iframe") { text(m[0]); continue; }
       // (an embedded page, IPython's IFrame or YouTubeVideo: not embedded,
       // a link to it instead, checked as <a href> is, https only; its
       // contents dropped all the same)
@@ -221,7 +224,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
     }
     // (its own entries only: not "constructor", "__proto__" or the like)
     const allowed = Object.hasOwn(TAGS, name) ? TAGS[name] : undefined;
-    if (!allowed) continue;
+    if (!allowed) { if (o.unknown) text(m[0]); continue; }
     if (close) {
       if (!VOID.has(name)) out += `</${name}>`;
       continue;
@@ -248,7 +251,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       out += cocalcBlobMarkup(rawSrc, alt, o, attrs.replace(/ alt="[^"]*"/, ""));
       continue;
     }
-    if (name === "img" && !/ src="/.test(attrs)) continue;
+    if (name === "img" && !/ src="/.test(attrs)) { if (o.unknown && !seen.has("src")) text(m[0]); continue; }
     // (the address as checked, any case of its scheme: SEC-3BC-1)
     if (name === "img" && o.remote === "click" && /^https?:/i.test(src)) {
       out += remotePicture(src, alt);
