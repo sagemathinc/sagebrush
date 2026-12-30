@@ -84,6 +84,8 @@ export type LinuxFrameDeps = {
   /** one tab of this browser has Linux at a time (page/linux-tab.ts): this one is to; and its frame is gone. Nothing goes to the
    *  frame before the first says yes */
   claim?(): Promise<boolean>;
+  /** its frame is an older one, which can't give Linux up: other tabs may have one too */
+  shares?(): void;
   dropped?(): void;
   /** another tab has it: true, and the person is asked whether this one is to have it (`open`: once it does) */
   elsewhere?(open: () => void): boolean;
@@ -210,6 +212,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
   //  only with a frame that knows of sizes)
   let sized: FrameMemory | null = null;
+  /** the frame is one from before Linux could be given up: it said nothing of its memory before it was ready (both came to it
+   *  together). It goes at once, as it always did: asked to leave, it would refuse, and no more is known of its disk */
+  let older = false;
   /** whose sign-in the terminal shows now ("": nobody's) */
   let asking = "";
   /** this browser keeps what is made in the Linux that runs; and the chats that were told it doesn't */
@@ -264,7 +269,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
     asking = "";
-    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; signInOpen(whose); trust.textContent = signInWords(whose, lasts); trust.hidden = !whose; drawMemory(); own.placed(); };
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; signInOpen(older ? "" : whose); trust.textContent = signInWords(whose, lasts); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -292,7 +297,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       memory: memoryChosen,
       sized: (m) => { sized = m; drawMemory(); },
       lasts: (on) => { lasts = on; toldNot.clear(); for (const id of telling.keys()) notKept(id); },
-      ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
+      ready: (v) => { if ((older = !sized)) d.shares?.(); signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { progress.status(s); if (/ · signed in$/.test(s.short)) { ran = true; signedIn(s.short); } signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       // (off: no sign-in is open there any more, nor one to go on with; asked for again, it's a new one)
       show: (on) => { if (!on) { signsIn(""); signInOpen(""); } show(on); },
@@ -315,7 +320,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     }, 1000);
     if (!has) void (ending ?? Promise.resolve()).then(() => d.claim?.() ?? true).then((ok) => {
       if (host !== h) { if (ok && !host) d.dropped?.(); return; }
-      if ((has = ok)) return h.release();
+      // (an older frame may have been ready before this tab had Linux: another's was loading at the same moment)
+      if ((has = ok)) { if (older) d.shares?.(); return h.release(); }
       away("Linux is open in another tab of this browser, so nothing was sent. Press Use it here, then Retry.");
     });
     return host;
@@ -330,7 +336,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   /** …closed at once, and out of sight; the frame gone once its Linux has written its disk and ended. */
   function ends(why?: string) {
     const h = host, t = tab, lock = !!d.claim && has;
-    if (!h?.connected() || !t) return away(why);
+    if (!h?.connected() || !t || older) return away(why);
     host = tab = null;
     t.going();
     afresh();
@@ -344,7 +350,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   function afresh() {
     clearTimeout(late);
     if (asking) signInOpen("");
-    dressed = unasked = ran = false; sized = null; asking = ""; lasts = true;
+    dressed = unasked = ran = false; older = false; sized = null; asking = ""; lasts = true;
     progress.gone();
     termBtn.title = "Linux in this tab: show the terminal";
     termBtn.setAttribute("aria-pressed", "false");

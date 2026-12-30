@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { NOT_SIGNED_IN } from "../agents/turn.ts";
+import { readMeta } from "../chats/log.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { attachmentName } from "./attachment.ts";
 import { contextForFile, contextOf, linesOf, maskAll } from "./context.ts";
@@ -23,6 +24,8 @@ export type Make = {
 export type Made = { title: string; size: number; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
 const FILES = 500_000_000, NOT_OTHERS = new Set(["thinking_delta", "tool_call_started", "tool_call_finished", "turn_meta", "turn_error"]);
 
+/** Claude Code's record as far as that message, where its agent has gone back to it and hasn't begun there yet. */
+const upTo = (text: string, id?: string) => { const at = id ? text.indexOf(`"uuid":"${id}"`) : -1, end = at < 0 ? -1 : text.indexOf("\n", at); return end < 0 ? text : text.slice(0, end + 1); };
 /** The log's events in order, whole: its closed chunks, then what follows them. */
 function* logOf(chat: string): Generator<Record<string, any>> {
   let last = 0;
@@ -180,7 +183,7 @@ export function make(j: Make): Made {
     const { program } = j.agent, at = join(j.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl");
     // (the program can have written down a message before it refused it)
     const withheld = j.other && j.context && refused.size > 0;
-    const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, readFileSync(at, "utf8"), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
+    const wanted = !j.other || j.context && !withheld, raw = wanted && existsSync(at) ? contextOf(program, upTo(readFileSync(at, "utf8"), program === "claude" ? readMeta(join(j.chat, "meta.json"))?.from?.id : undefined), { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
     const c = raw && contextForFile(program, raw, j.other, j.other ? unplaced : mask, (s) => refs(s, false));
     if (c) f.add(`context/${program}.jsonl`, c.text);
     if (withheld) left.push("The agent's context may contain a message that was waiting for sign-in, even one taken back since. A new agent gets the end of the chat instead");

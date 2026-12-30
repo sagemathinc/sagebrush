@@ -1035,6 +1035,12 @@ class MPolynomialRing_(_ParentMethods):
                 except ValueError as e:
                     raise TypeError(*e.args)
             raise TypeError("fraction must have unit denominator")
+        if self._base is _sa().QQ and type(x) is not int and _sa()._real_kind(x) is not None:
+            # (the simplest fraction, as QQ reads it: 0.1 is 1/10)
+            if x != x or x in (float("inf"), float("-inf")):
+                raise TypeError("unable to convert %s to an element of %r" % (x, self))
+            import _sage_matrix
+            x = _sage_matrix._decimal_in_qq(x)
         if _parents._is_a(x, _parents._SERIES) and _is_number_field(self._base):
             x = _parents._series_value(x)
         if _parents._is_a(x, _parents._INTERVAL) and _is_number_field(self._base):

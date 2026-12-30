@@ -237,7 +237,7 @@ export function groupOf(path: string, sets: Record<string, Set<string>>): string
 // _sage_additive_groups takes helpers from _sage_groups, whose users (GL, AbelianGroup) seldom need it; sage_plot takes
 // the matrix and field pictures' helpers inside functions, so a plain plot() doesn't fetch them; _sage_conic builds on
 // _sage_mpoly, whose users (polynomials in several variables) seldom need conics
-const SAGE_OWN_GROUP = new Set(["_sage_additive_groups", "_sage_conic", "_sage_graph", "_sage_graph_more", "_sage_graph_plot", "_sage_nf_ideal", "sage_plot_fields"]);
+const SAGE_OWN_GROUP = new Set(["_sage_additive_groups", "_sage_conic", "_sage_graph", "_sage_graph_generators", "_sage_graph_more", "_sage_graph_orientation", "_sage_graph_plot", "_sage_nf_ideal", "sage_plot_fields"]);
 // The group of Sage-layer module `top` no start uses: its DEPS parent's, while that isn't a start's, else its own
 function sageDomainGroup(top: string, sets: Record<string, Set<string>>): string {
   return "mod-sage-" + sageDomainRoot(top, sets).replace(/^_?sage_/, "").replace(/_/g, "-");

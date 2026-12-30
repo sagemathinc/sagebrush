@@ -904,16 +904,23 @@ export async function runA14({ site, ok, want = () => true }) {
         if (still) await tap(await center(red));
         await sleep(500);
         ok(stops() - n1 === 1, `A14-stop-double: ${who}: a tap on it a moment later stops the turn, once`, { stops: stops() - n1 });
-        // (an artifact shown over the whole page while the question is open: the question is under it)
+        // (an artifact comes while the question is open: the chat stays in front, the question with it. Opened from its card,
+        //  it covers the page, no question over it, and the turn goes on)
         await P.ev(`document.querySelector('#stop').click()`);
         await P.until(`!!document.querySelector('.stop-confirm')`, 3000);
         const q = await center(`document.querySelector('.stop-confirm')`), m = A.messages().at(-1);
-        const turn_id = (await turnsIn(P, m.conversation)).at(-1);
+        const turn_id = (await turnsIn(P, m.conversation)).at(-1), n2 = stops();
         A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation: m.conversation, turn_id, event: { type: "artifact", id: "a1", kind: "markdown", title: "Notes", body: "# Notes" } } }));
+        await P.until(`!!document.querySelector('.artifact-card')`, 5000);
+        await sleep(200);
+        const came = await P.ev(`({ asked: !!document.querySelector('.stop-confirm'), pane: document.body.classList.contains('has-artifact') })`);
+        ok(came.asked && !came.pane && stops() === n2, `A14-stop-double: ${who}: an artifact that comes leaves the chat and its question in front`, came);
+        await tap(await center(`document.querySelector('.artifact-card')`));
         await P.until(`document.body.classList.contains('has-artifact')`, 5000);
         await sleep(200);
         const over = await P.ev(`(() => { const e = document.elementFromPoint(${q.x}, ${q.y}); return e?.closest('#artifacts') ? "pane" : e?.closest('.stop-confirm') ? "question" : e?.tagName; })()`);
-        ok(over === "pane", `A14-stop-double: ${who}: an artifact that covers the page covers the question too`, over);
+        const asked = await P.ev(`!!document.querySelector('.stop-confirm')`);
+        ok(over === "pane" && !asked && stops() === n2, `A14-stop-double: ${who}: opened from its card it covers the page, the question gone, nothing stopped`, { over, asked, stops: stops() - n2 });
         await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
         A.hold = false;
         A.stop();

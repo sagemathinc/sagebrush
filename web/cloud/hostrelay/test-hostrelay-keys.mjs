@@ -25,7 +25,7 @@ const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const b32 = (b) => { let bits = 0, v = 0, out = ""; for (const x of b) { v = ((v << 8) | x) & 0xffff; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += B32[(v << (5 - bits)) & 31]; return out; };
 const idOf = (pub) => b32(createHash("sha256").update("sb-relay/1 id ").update(pub).digest()).slice(0, 26);
 const registerText = (origin, nonce) => `sb-relay/1 register ${origin} ${nonce}`;
-const connectText = (origin, host, nonce) => `sb-relay/1 connect ${origin} ${host} ${nonce}`, joinText = (origin, until) => `sb-relay/1 join ${origin} ${until}`;
+const connectText = (origin, host, nonce) => `sb-relay/1 connect ${origin} ${host} ${nonce}`, reachText = (origin, host, nonce) => `sb-relay/1 reach ${origin} ${host} ${nonce}`, joinText = (origin, until) => `sb-relay/1 join ${origin} ${until}`;
 const acceptText = (origin, pipe) => `sb-relay/1 accept ${origin} ${pipe}`;
 const signer = (sk) => { const pub = ed25519.getPublicKey(sk); return { pub, sign: (t) => b64u(ed25519.sign(new TextEncoder().encode(t), sk)) }; };
 
@@ -174,6 +174,57 @@ const H = await hostOf(ca, "host A"), HB = await hostOf(cb, "host B");
   ok(await wrong(await byKey(K, HB.id), 4403), "another account's host: 4403");
   const told = await H.L.json(200);
   ok(told === null, "…and none of those refused was ever said to a host", told);
+}
+// ---- a client by its token, that names its key beside it, as a host that reaches another does
+{
+  const { token } = (await newToken(ca, "host C")).body, C = newSigner(), key = b64u(C.pub), X = newSigner(), bin = (...b) => new Uint8Array(b);
+  /** It says its key and its first messages at once, and signs when it's asked (o.more: what it sends in place of that) */
+  const both = async (o = {}) => {
+    const d = await dial(`/relay/v1/connect?host=${(o.to ?? H).id}`, o.headers ?? {});
+    if (!d.leg) return d;
+    d.leg.send(JSON.stringify({ t: "connect", token, key }));
+    for (const m of o.early ?? [bin(1), bin(2)]) d.leg.send(m);
+    d.ch = o.mute ? null : await d.leg.json();
+    if (d.ch) d.leg.send(JSON.stringify({ t: "connect", token, key, sig: C.sign(reachText(ORIGIN, (o.to ?? H).id, d.ch.nonce)), ...o.more?.(d.ch) }));
+    return d;
+  };
+  const d = await both(), m = await H.L.json(2000), a = m?.t === "open" ? await accept(H.s, H.id, m.pipe) : {};
+  d.leg.send(bin(3));
+  const got = []; for (let i = 0; i < 3; i++) got.push((await a.leg?.next())?.[0]);
+  a.leg?.send("back");
+  ok(d.ch?.t === "challenge" && d.ch.origin === ORIGIN && got.join() === "1,2,3" && (await d.leg.next()) === "back", "with a token and its key: asked to sign, let in by the token (nobody let the key in), and what it said before it signed comes first and in order", [d.ch, m, got]);
+  const bad = [
+    await both({ more: (c) => ({ sig: X.sign(reachText(ORIGIN, H.id, c.nonce)) }) }),
+    await both({ more: (c) => ({ key: b64u(X.pub), sig: X.sign(reachText(ORIGIN, H.id, c.nonce)) }) }),
+    await both({ more: (c) => ({ key: undefined, pub: b64u(X.pub), sig: X.sign(reachText(ORIGIN, H.id, c.nonce)) }) }),
+    await both({ more: (c) => ({ sig: C.sign(reachText("wss://other.example", H.id, c.nonce)) }) }),
+    await both({ more: (c) => ({ sig: C.sign(reachText(ORIGIN, HB.id, c.nonce)) }) }),
+    await both({ more: () => ({ sig: C.sign(reachText(ORIGIN, H.id, d.ch.nonce)) }) }),
+    await both({ more: () => ({ sig: undefined }) }),
+    await both({ more: (c) => ({ sig: C.sign(connectText(ORIGIN, H.id, c.nonce)) }) }),
+    await both({ more: (c) => ({ sig: C.sign(registerText(ORIGIN, c.nonce)) }) }),
+    await both({ more: () => ({ sig: C.sign(joinText(ORIGIN, Date.now() + 60_000)) }) }),
+    await both({ more: () => ({ key: undefined, sig: undefined }) }),
+  ];
+  const codes = await Promise.all(bad.map((b) => b.leg.closedWith()));
+  ok(codes.every((c) => c === 4401), "another's signature, another key than it named, another relay, another host, an earlier nonce, none, one for a connect, a registration or a join, and the token alone after a key was named: 4401", codes);
+  const junk = await dial(`/relay/v1/connect?host=${H.id}`); junk.leg.send(JSON.stringify({ t: "connect", token, key: "x" }));
+  ok(await wrong(junk, 4401), "a key that isn't one: 4401");
+  ok((await wrong(await both({ more: () => ({ token: "x".repeat(40) }) }), 4403)) && (await wrong(await both({ more: () => ({ token: undefined }) }), 4403)) && (await wrong(await both({ to: HB }), 4403)), "a right signature with a wrong token, with none, or for another account's host: 4403");
+  ok((await wrong(await both({ mute: true, early: [new Uint8Array(1000), new Uint8Array(100)] }), 4413)) && (await wrong(await both({ mute: true, early: Array.from({ length: 5 }, () => new Uint8Array(0)) }), 4413)), "more than a little before the signature: 4413");
+  ok((await H.L.json(200)) === null, "…and the host was told of none of them");
+  await letIn(C, ca);
+  const swap = await dial(`/relay/v1/connect?host=${H.id}`); swap.leg.send(JSON.stringify({ t: "connect", pub: key }));
+  swap.leg.send(JSON.stringify({ t: "connect", pub: key, sig: C.sign(reachText(ORIGIN, H.id, (await swap.leg.json())?.nonce)) }));
+  ok(await wrong(swap, 4401), "a signature for a host's way in doesn't let the same key in as an agent outside's: 4401");
+  const k = await open(C, H), t = await connect(H.id, { token }), m2 = await H.L.json(2000);
+  ok(k.first === "hello through it" && m2?.t === "open" && (await t.leg.next(200)) === null, "the same key let in as an agent outside's comes in as one, and a client with the token alone is asked for nothing, as before", [k.first, m2]);
+  await remove(idOf(C.pub), ca);
+  ok((await k.d.leg.closedWith()) === 4403 && d.leg.closed === null, "…that key taken away ends what it admitted, not what the token did", [k.d.leg.closed, d.leg.closed]);
+  const list = (await (await site("/api/relay/v1/tokens", { headers: { cookie: ca } })).json()).tokens, its = list.find((x) => x.label === "host C");
+  await post("/api/relay/v1/tokens/revoke", { id: its?.id }, { cookie: ca });
+  ok((await d.leg.closedWith()) === 4403 && (await wrong(await both(), 4403)), "the token revoked: what it admitted ends, and it doesn't come in again", d.leg.closed);
+  t.leg.close();
 }
 // ---- those that stand there and prove nothing
 {

@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-nf"
+version = "0.1.0"
+edition = "2021"
+description = "Arithmetic of the maximal order of a number field: elements in machine words where they fit, prepared prime ideals, residue fields (clean-room, MIT/Apache-2.0)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+sagebrush-fq = { path = "../fq" }
+sagebrush-classgroup = { path = "../classgroup" }
+sagebrush-interrupt = { path = "../interrupt" }
+num-integer = "0.1"
+num-traits = "0.2"
+
+[lints]
+workspace = true

@@ -15,7 +15,7 @@ A **collection** is a directory of notebooks, boards and data files that someone
   - a frozen version's link (`/s/<id>@<hash prefix>`) never changes;
   - the collection's own link (`/s/<id>`) follows its latest version.
 - **D1** holds accounts, sessions, collections and versions, which version uses which file, and *holdings*: which account uploaded which file (by SHA-256), in which object. The schema is in `web/share/migrations/`.
-- **The database is the index.** R2 objects alone don't say who owns what, so D1's nightly export is an essential backup, not an optional one.
+- **The database is the index.** R2 objects alone don't say who owns what, so a copy of D1 outside Cloudflare is essential, not optional. A nightly export is planned for it (see Backups).
 
 ## Accounts
 
@@ -87,11 +87,13 @@ Users can always delete their data.
 
 ## Backups
 
-- **What is copied:** R2 (files, manifests, and the nightly D1 export, which is the index) to two places outside Cloudflare.
+*This is the plan. Besides it, Cloudflare's own [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can put D1 back to any minute of the last 30 days (7 on the free plan). It doesn't cover R2.*
+
+- **What is to be copied:** R2 (files, manifests, and a nightly D1 export, which is the index) to two places outside Cloudflare.
 - **Credentials:** read-only credentials, and no delete permission at the second copy.
 - **Encryption:** client-side, since private links mean private content.
 - **Retention:** 30 days, so deleted data leaves the backups within 30 days.
-- **The planned off-site copy** is William's office rclone mirror, which snapshots R2 and drops snapshots after about a month. It reads the sagebrush buckets with a read-only R2 token from William's side. So deleted data leaves it within about 31 days, well under the DPA's four-month bound.
+- **One of the two** is a copy outside Cloudflare that takes snapshots of R2 and drops them after about a month. It reads the sagebrush buckets with a read-only R2 token. So deleted data normally leaves it within about 31 days, well under the DPA's four-month bound.
 
 ## Security
 

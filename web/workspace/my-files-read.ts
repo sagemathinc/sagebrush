@@ -13,6 +13,14 @@ import type { Bytes, Repo } from "./cloud-core";
 import { keepParts, sha256, volumeFetch, type BaseStore, type VolumeSync } from "./cloud-volume";
 import type { Copy } from "./my-files-ws";
 
+/** Cloud hasn't got all that opens the files here. */
+export class NotWhole extends Error {}
+export const READ_BACK = {
+  /** no longer than this is waited for one answer of Cloud's (ms) */
+  waitMs: 15_000,
+  /** packs asked about at once */
+  atOnce: 8,
+};
 type Kept = { generation: number; not: string[] };
 
 export class ReadBack {
@@ -104,6 +112,58 @@ export class ReadBack {
       }
     }
     this.save();
+  }
+
+  /** Those of `files` that Cloud can give back now, asked of its store itself, whatever was read back or is kept here: HEAD, no
+   *  older than this browser has seen it, the index files and the snapshot it names, read and opened; in that each file with
+   *  its bytes; and every pack that holds it, there and as long as the index says. One of these isn't there: NotWhole. Cloud
+   *  didn't answer, or not with that: any other error. */
+  async inCloud(files: ReadonlyMap<string, string>): Promise<Map<string, string>> {
+    const { sync, client, open } = this.o, base = sync.agreed(), out = new Map<string, string>();
+    if (!base) return out;
+    let late: ReturnType<typeof setTimeout> | undefined, over = false, stop = (_: Error) => {};
+    const again = () => { clearTimeout(late); if (!over) late = setTimeout(() => stop(new Error("Cloud didn't answer")), READ_BACK.waitMs); };
+    const answer = async <T>(p: Promise<T>): Promise<T> => { const v = await p; if (over) throw new Error("no longer asked"); again(); return v; };
+    const named = async () => {
+      const head = await answer(client.head(sync.vid));
+      if (!Number.isSafeInteger(head?.generation) || !Array.isArray(head.index)) throw new Error("HEAD wasn't said");
+      return head;
+    };
+    const look = async (tries = 3): Promise<void> => {
+      const head = await named();
+      out.clear();
+      if (head.generation < base.generation || (head.generation === base.generation && head.snapshot !== base.snapshot)) throw new NotWhole("an older HEAD");
+      if (!head.snapshot || !head.index.length) { if (base.snapshot || files.size) throw new NotWhole("HEAD names nothing"); return; }
+      const read = volumeFetch(client, sync.vid), fetch = keepParts((key, range) => answer(read(key, range)));
+      const repo = await answer(open());
+      await repo.loadIndex(head.index, fetch);
+      const snap = await repo.snapshot(head.snapshot, fetch), sizes = new Map<string, number>();
+      for (const [p, sha] of files) {
+        again(); // (what this browser has to do itself takes its time)
+        const here = await this.o.files.peek(p), packs = here?.sha === sha ? await repo.packs(snap, p, fetch) : null;
+        if (!here || !packs) continue;
+        // (a document's text here isn't the volume's bytes, which are read)
+        if (!((await sha256(here.bytes)) === sha ? await repo.holds(snap, p, here.bytes, fetch) : (await sha256(await repo.read(snap, p, fetch))) === sha)) continue;
+        for (const x of packs) sizes.set(x.id, x.bytes);
+        out.set(p, sha);
+      }
+      const all = [...sizes];
+      await Promise.all(Array.from({ length: READ_BACK.atOnce }, async () => {
+        for (let x = all.pop(); x && !over; x = all.pop()) if (!(await answer(client.isLong(sync.vid, "data", ...x)))) throw new NotWhole("a pack isn't there, or not as long");
+      }));
+      // (what was looked at is what HEAD names still)
+      const last = await named();
+      if (last.generation === head.generation && last.snapshot === head.snapshot && last.index.join() === head.index.join()) return;
+      if (tries === 1) throw new Error("HEAD moves on");
+      return look(tries - 1);
+    };
+    try {
+      await Promise.race([look(), new Promise<never>((_, no) => { stop = no; again(); })]);
+      return out;
+    } catch (e) {
+      const { status, kind } = e as { status?: number; kind?: string };
+      throw status === 404 || status === 410 || status === 416 || kind === "MissingBlob" || kind === "CorruptBlob" ? new NotWhole(String((e as Error).message)) : e;
+    } finally { over = true; clearTimeout(late); }
   }
 
   forget() {

@@ -1310,6 +1310,8 @@ class PolynomialRing_(_ParentMethods):
         if type(x).__name__ in ("Vector", "FFVector"):
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple, range)):
+            if type(x).__name__ == "_ContinuedFraction":
+                return x._element_of(self)
             # (each coefficient in the base or an error: Polynomial() itself
             # moves to QQ for one that is not integral, as arithmetic wants)
             return Polynomial(self, _coefficients(self._base, x))

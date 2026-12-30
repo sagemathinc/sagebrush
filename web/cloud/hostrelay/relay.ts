@@ -7,21 +7,27 @@
 // The routes reach it only through the Worker (server.ts), which sets the x-hr-* headers (a client's are dropped):
 //   /host     a host's control socket for this id. {"t":"challenge","nonce","origin"} first; the host answers
 //             {"t":"register","pub","sig","token"}: its key (whose idOf must be this object's id), its signature over
-//             registerText(origin, nonce) (host/src/relay/wire.ts), and its relay token (relay_tokens: the account).
+//             registerText(origin, nonce) (host/src/relay/wire.ts), and its relay token (relay_tokens: the account),
+//             and "signs":1 from one that signs as a client too (/connect): nothing is asked of that yet.
 //             One live registration: a newer one, proved again, replaces the older (4409).
 //   /accept   the host's side of one pipe: {"t":"accept","id","sig"} over acceptText(origin, pipe).
 //   /connect  a client's side: {"t":"connect"[,"token"]}. A browser on the site is admitted by its session (the Worker
 //             checked it: x-hr-account); a terminal or app client by a relay token; an agent outside by its key
 //             (host/docs/outside.md): {"t":"connect","pub"}, then {"t":"challenge","nonce","origin"} from here, then
 //             {"t":"connect","pub","sig"} over connectText(origin, host, nonce). Its key may register too, without a token:
-//             that's how the person's page reaches it, once, to say who its person is.
+//             that's how the person's page reaches it, once, to say who its person is. A client that is a host itself is
+//             admitted by its token, and may name its key beside it as "key" (not "pub", which is an agent outside's):
+//             {"t":"connect","token","key"}, the same challenge, then {"t":"connect","token","key","sig"} over
+//             reachText(origin, host, nonce). It needn't wait for the challenge: its binary messages before the
+//             signature are held (UNSIGNED_BYTES), and thrown away if it's wrong.
 // Close codes as the self-hosted relay's: 4400, 4401, 4403, 4404, 4408, 4409, 4413, 4429, 4430; 1009 a frame over
 // maxFrame.
 //
 // Hibernation: the sockets are accepted with ctx.acceptWebSocket, and every socket's state is in its attachment, so the
 // object can be evicted while a host is registered and idle and come back with nothing lost.  A pipe's messages held
 // before the host accepts are in the object's storage (h:<pipe>:<n>), not its memory; only a connecting client's
-// messages while its admission is asked are in memory, and that's one event in progress (no eviction then).  Every
+// messages while its admission is asked are in memory, and that's one event in progress (no eviction then), and the few
+// sent before a signature (within registerMs: if they are lost, the client comes again).  Every
 // deadline (register, connect, accept, a pipe the host must take, a pipe gone idle) is in an attachment and enforced
 // by the object's alarm, so an eviction loses none.  The pipe-open token bucket is in storage too, and all of
 // it goes once no socket is left.
@@ -37,7 +43,7 @@ import { DurableObject } from "cloudflare:workers";
 import { DEFAULTS } from "../../../host/src/defaults.ts";
 import { answered, ask, dueAt, QUIET_BYTES, settled, share, told, windowOf, type Flow } from "../../../host/src/relay/marks.ts";
 import { Readers } from "../../../host/src/relay/readers.ts";
-import { acceptText, b64u, connectText, ID_RE, idOf, PIPE_RE, registerText, unb64u, verifySig } from "../../../host/src/relay/wire.ts";
+import { acceptText, b64u, connectText, ID_RE, idOf, PIPE_RE, reachText, registerText, unb64u, UNSIGNED_BYTES, UNSIGNED_FRAMES, verifySig } from "../../../host/src/relay/wire.ts";
 import { accountAllowed, keyAccount, MAX_TOKEN_HOSTS, sessionLive, tokenAccount, tokenById, type Ending, type HostRelayEnv } from "./tokens.ts";
 export type { HostRelayEnv };
 type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number } & { connectsPending: number; connectsPendingPerIp: number; hostsPending: number; heldFrames: number; recheckMs: number; unsureMs: number; hostRecheckMs: number };
@@ -64,7 +70,7 @@ export const HOST_RELAY_LIMITS: Limits = {
 // (`by`: the deadline of a socket that must say something (register, connect, accept) or of a pipe the host must take,
 // in ms; the alarm enforces it)
 type HostAtt = { k: "host"; state: "new" | "checking" | "registered" | "closed"; id: string; nonce: string; origin: string; by?: number; opened?: number; pub?: string; account?: string; tokenId?: string; seen?: number; tried?: number };
-type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; /** for one that comes with its key: the host it asks for, and what it's to sign */ id?: string; nonce?: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; seen?: number; tried?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number; rest?: Rest; reads?: { client?: boolean; host?: boolean }; flow?: { up: Flow; down: Flow }; owed?: number };
+type ConnAtt = { k: "connect"; state: "new" | "checking" | "open" | "closed"; origin: string; /** for one that comes with its key: the host it asks for, and what it's to sign */ id?: string; nonce?: string; /** the key named beside a token */ key?: string; by?: number; ip?: string; session?: string; sid?: string; pipe?: string; account?: string; hostToken?: string; clientToken?: string; taken?: boolean; openedAt?: number; last?: number; seen?: number; tried?: number; up?: number; down?: number; held?: number; frames?: number; seq?: number; rest?: Rest; reads?: { client?: boolean; host?: boolean }; flow?: { up: Flow; down: Flow }; owed?: number };
 type AcceptAtt = { k: "accept"; state: "new" | "taken" | "closed"; id: string; origin: string; by?: number; pipe: string; rest?: Rest; owed?: number };
 // (`reads`: the sides that say what they've read, `flow`: how much each way (host/src/relay/marks.ts); `owed`: what a side
 // hadn't said it read when this object closed it. A Worker's socket keeps that until its peer reads it or goes)
@@ -301,11 +307,13 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
       if (c && !this.proved(c, ws, m, "up")) this.forward(c, m, false);
       return;
     }
-    if (a.state === "new") { await this.connect(ws, a, m); return; }
-    if (a.state === "checking") {
+    // (before the signature it was asked for, one with a token and a key: held, but only a little)
+    const unsigned = a.state === "new" && a.key !== undefined && typeof m !== "string";
+    if (a.state === "new" && !unsigned) { await this.connect(ws, a, m); return; }
+    if (a.state === "checking" || unsigned) {
       const p = this.pre.get(ws) ?? { msgs: [], bytes: 0 };
       p.bytes += size(m);
-      if (p.bytes > this.L.heldBytes || p.msgs.length >= this.L.heldFrames) { this.pre.delete(ws); await this.fail(ws, a, 4413, "too much before the host answered"); return; }
+      if (p.bytes > (unsigned ? Math.min(UNSIGNED_BYTES, this.L.heldBytes) : this.L.heldBytes) || p.msgs.length >= (unsigned ? UNSIGNED_FRAMES : this.L.heldFrames)) { await this.fail(ws, a, 4413, "too much before the host answered"); return; }
       p.msgs.push(m); this.pre.set(ws, p);
       return;
     }
@@ -332,6 +340,7 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   async fail(ws: WebSocket, a: Att, code: number, reason: string) {
     if (a.k === "connect" && a.pipe) { await this.endPipe(a.pipe, code, reason, ws); return; }
     if (a.k === "accept" && a.state === "taken") { await this.endPipe(a.pipe, code, reason, ws); return; }
+    this.pre.delete(ws);
     this.set(ws, { ...a, state: "closed" } as Att);
     close(ws, code, reason);
   }
@@ -399,16 +408,21 @@ export class HostRelay extends DurableObject<HostRelayEnv> {
   async connect(ws: WebSocket, a: ConnAtt, m: string | ArrayBuffer) {
     const r = jsonOf(m);
     // (by its key: what it's to sign, once; nothing is looked up before the signature is right)
-    if (r?.t === "connect" && r.pub !== undefined && !a.session && !a.nonce) {
+    // (or by its token, with its key named beside it)
+    if (r?.t === "connect" && (r.pub !== undefined || r.key !== undefined) && !a.session && !a.nonce) {
+      const key = r.pub === undefined ? r.key : undefined;
+      if (key !== undefined && !unb64u(key, 32)) { await this.fail(ws, a, 4401, "bad key"); return; }
       const nonce = b64u(crypto.getRandomValues(new Uint8Array(24)));
-      this.set(ws, { ...a, nonce });
+      this.set(ws, { ...a, nonce, ...(key === undefined ? {} : { key }) });
       ws.send(JSON.stringify({ t: "challenge", nonce, origin: a.origin }));
       return;
     }
     this.set(ws, { ...a, state: "checking" });
-    const pub = a.nonce ? unb64u(r?.pub, 32) : null;
-    if (a.nonce && (r?.t !== "connect" || !pub || !verifySig(pub, connectText(a.origin, a.id!, a.nonce), r.sig))) { await this.fail(ws, a, 4401, "bad signature"); return; }
+    const signs = a.nonce ? unb64u(a.key === undefined ? r?.pub : r?.key === a.key ? a.key : undefined, 32) : null;
+    if (a.nonce && (r?.t !== "connect" || !signs || !verifySig(signs, (a.key === undefined ? connectText : reachText)(a.origin, a.id!, a.nonce), r.sig))) { await this.fail(ws, a, 4401, "bad signature"); return; }
     if (r?.t !== "connect") { await this.fail(ws, a, 4400, "say connect first"); return; }
+    // (an agent outside's key admits it by itself; one named beside a token doesn't)
+    const pub = a.key === undefined ? signs : null;
     // (the host's token first, checked again at each pipe asked for, whoever asks: a token revoked, or an account no
     // longer allowed, since the host registered ends its registration here, and every pipe to it)
     // (one that can't be looked at now ends nothing; no pipe is opened on it either)

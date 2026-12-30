@@ -1315,6 +1315,8 @@ class Rational(_Fraction):
             return _Fraction.__new__(cls, n, d)
         if x is None:
             return _Fraction.__new__(cls, 0)
+        if isinstance(x, _ContinuedFraction):
+            x = x.value()  # (a tuple too: QQ of [1; 2] is 3/2, not the pair's 1/2)
         if isinstance(x, tuple) and len(x) == 2:
             n, d = _int_value(x[0]), _int_value(x[1])
             if d == 0:
@@ -7852,6 +7854,24 @@ class _ContinuedFraction(tuple):
 
     def value(self):
         return self._value if self._value is not None else self.convergent(len(self) - 1)
+
+    def _element_of(self, R):
+        """The number in the ring R, which reads any other tuple as coefficients. As in Sage it has none in
+        positive characteristic or over ZZ.
+
+        TESTS::
+
+            sage: c = continued_fraction(3/2); QQ['z'](c), QQ[['z']](c), QuadraticField(2)(c)
+            (3/2, 3/2, 3/2)
+            sage: GF(5)['z'](c)
+            Traceback (most recent call last):
+            ...
+            TypeError: unable to convert [1; 2] to an element of Univariate Polynomial Ring in z over Finite Field of size 5
+        """
+        import _sage_ffmat, _sage_matrix
+        if _sage_ffmat._characteristic(R) or _sage_matrix._innermost_base(R) is ZZ:
+            raise TypeError("unable to convert %r to an element of %r" % (self, R))
+        return R(QQ(self.value()))
 
 
 class _ContinuedFractionReal:
