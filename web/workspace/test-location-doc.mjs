@@ -10,6 +10,7 @@ import { LocationDoc } from "./location-doc.ts";
 import { mergeText, resolveText } from "./review/merge3.ts";
 import { placesIn } from "./text-place.ts";
 import { followed } from "./followed-file.ts";
+import { joinTexts } from "./merge-both.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
@@ -1218,9 +1219,10 @@ for (const theirs of [false, true]) {
 
 // A file of this browser's own (DocEvents.beside): what can't be put together is a copy beside it at once, nothing asked.
 {
-  const beside = (L, path, made = []) => {
+  const mergeOld = (b, m, t) => { const r = mergeText(b, m, t); return typeof r === "string" ? r : r?.clean ? r.text : null; };
+  const beside = (L, path, made = [], merge = mergeOld) => {
     const states = [], shown = [], own = followed(L, () => d.unsaved());
-    const d = new LocationDoc(own, path, { text: (t) => shown.push(t), state: () => states.push(d?.state().kind), merge: (b, m, t) => { const r = mergeText(b, m, t); return typeof r === "string" ? r : r?.clean ? r.text : null; }, beside: (e, why) => { own.goOn(e); made.push([e.path, why]); } });
+    const d = new LocationDoc(own, path, { text: (t) => shown.push(t), state: () => states.push(d?.state().kind), merge, beside: (e, why) => { own.goOn(e); made.push([e.path, why]); } });
     return { d, states, shown, made };
   };
   const place = (files) => stand(files, { fileOf: (v) => "f" + (ids.get(v) ?? v), where: async (f) => at(f) });
@@ -1234,7 +1236,7 @@ for (const theirs of [false, true]) {
     L.versions = async (ps) => { const r = await versions(ps); for (const x of r) if (!x.missing) id(x.path, x.version); return r; };
     L.create = async (p, b) => { const e = await create(p, b); id(p, e.version); return e; };
     L.writeIfUnchanged = async (p, b, sha) => { const r = await write(p, b, sha); if (r.ok) id(p, r.version); return r; };
-    L.moveNow = async (a, b) => { const t = L.now(a); own.set(b, own.get(a)); own.delete(a); L.quiet = true; await L.theirs(a, null); L.quiet = false; await L.theirs(b, t); };
+    L.moveNow = async (a, b, told = true) => { const t = L.now(a); own.set(b, own.get(a)); own.delete(a); L.quiet = true; await L.theirs(a, null); L.quiet = !told; await L.theirs(b, t); L.quiet = false; };
     at = (f) => [...own].find(([p, x]) => "f" + x === f && L.now(p) !== null)?.[0] ?? null;
   };
   for (const [what, theirs, why] of [["changed elsewhere in the same place", "theirs\n", "changed"], ["deleted elsewhere", null, "missing"]]) {
@@ -1246,6 +1248,25 @@ for (const theirs of [false, true]) {
     o.d.edit("mine\nmore\n"); await o.d.save();
     ok(L.now("/a (copy).txt") === "mine\nmore\n" && L.now("/a.txt") === theirs && o.made.length === 1, "…and what is typed from then on goes there", [L.now("/a (copy).txt"), L.now("/a.txt")]);
     ok((await o.d.close()) === null && L.creates.length === 1, "…closed: no other copy", L.creates);
+  }
+  // (moved right after any of the answers to where it is, and told of only later: with nothing at its name then, or another file)
+  for (const other of [null, "another\n"]) for (const nth of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    start({ "/a.txt": "one\n\ntwo\n" });
+    const o = beside(L, "/a.txt", [], (b, m, t) => joinTexts("/a.txt", b, m, t));
+    await o.d.ready();
+    const versions = L.versions;
+    let left = nth;
+    L.versions = async (ps) => {
+      const r = await versions(ps);
+      if (ps[0] === "/a.txt" && left && !--left) { await L.moveNow("/a.txt", "/b/a.txt", false); if (other) { L.quiet = true; await L.theirs("/a.txt", other); L.quiet = false; } }
+      return r;
+    };
+    o.d.edit("one\n\ntwo, mine\n"); await L.theirs("/a.txt", "one, theirs\n\ntwo\n");
+    await until(() => left === 0 || o.d.state().kind === "clean"); if (!left) await sleep(20);
+    L.poke(); void o.d.save();
+    await until(() => L.now("/b/a.txt") === "one, theirs\n\ntwo, mine\n" && o.d.state().kind === "clean", 1000);
+    ok(left === 0 && L.now("/b/a.txt") === "one, theirs\n\ntwo, mine\n" && L.now("/a.txt") === other && !L.creates.length && o.d.state().kind === "clean", `beside: moved right after answer ${nth} to where it is${other ? ", another file put at its name" : ""}: what was typed is in it, and in no copy`, { left, there: L.now("/b/a.txt"), made: o.made, st: o.d.state() });
+    o.d.dispose();
   }
   // (typed on while the copy is made)
   start({ "/a.txt": "one\n" });
