@@ -18,7 +18,7 @@ const NONE = "() => {}", stubs = {
   "page/global": { hasGlobal: NONE, reopenGlobal: NONE, shutGlobal: NONE }, "page/kept-files": { flush: NONE }, "page/questions": { keepAnswers: "() => []" },
   "page/unsent": { unsentSaid: NONE, wordsFor: NONE }, "page/host-live": { hasHostLinks: "() => !!globalThis.linked", letGoOfHosts: "() => { globalThis.linked = false; }", onNotAdmitted: "new Set()", ourHosts: NONE },
   "page/state": { draftOf: "null", editor: "{}", workspace: "null" }, "page/session": { session: "{}", state: "{ threads: [] }" }, "page/ui-flag": { uiNext: "() => !globalThis.oldPage" },
-  "page/settings": { openSettings: NONE, settingsInMenu: "() => []" },
+  "page/settings": { openSettings: NONE, settingsInMenu: "() => []" }, "page/about": { openAbout: NONE },
   "hostlink/hosts": { hostRecords: "() => []" },
 };
 async function script(faults = []) {
